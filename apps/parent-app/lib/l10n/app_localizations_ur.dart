@@ -5881,12 +5881,12 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String alertBodyGeofenceEnterDevice(String device, String label) {
-    return '$device، $label میں داخل ہوئی۔';
+    return '$device، $label میں داخل ہوا۔';
   }
 
   @override
   String alertBodyGeofenceExitDevice(String device, String label) {
-    return '$device، $label سے نکل گئی۔';
+    return '$device، $label سے نکل گیا۔';
   }
 
   @override

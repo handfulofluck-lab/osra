@@ -235,7 +235,10 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
     required Device? ringDevice,
     required bool sayWhich,
     String keySuffix = '',
+    String? spokenName,
   }) {
+    // A screen reader that jumps from button to button passes over the block's name.
+    String? spoken(String label) => spokenName == null ? null : '$label, $spokenName';
     final l10n = context.l10n;
     final tokens = context.tokens;
     final accuracy = ping != null && ping.accuracyM > 0 ? ping.accuracyM.round() : null;
@@ -307,6 +310,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                 : const Icon(Icons.refresh, size: 18),
             label: Text(
               refreshing ? l10n.locationP13Refreshing : l10n.locationP13Refresh,
+              semanticsLabel: spoken(refreshing ? l10n.locationP13Refreshing : l10n.locationP13Refresh),
             ),
           ),
           FilledButton.tonalIcon(
@@ -316,7 +320,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                 : () => openInMaps(ping, Theme.of(context).platform),
             style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
             icon: const Icon(Icons.directions_outlined, size: 18),
-            label: Text(l10n.locationP13Directions),
+            label: Text(l10n.locationP13Directions, semanticsLabel: spoken(l10n.locationP13Directions)),
           ),
           FilledButton.tonalIcon(
             key: ValueKey('p13RingButton$keySuffix'),
@@ -336,6 +340,11 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
               isIosDevice
                   ? l10n.locationP13RingNotYetOnIphone
                   : (ringing ? l10n.commandStopRing : l10n.ring),
+              semanticsLabel: spoken(
+                isIosDevice
+                    ? l10n.locationP13RingNotYetOnIphone
+                    : (ringing ? l10n.commandStopRing : l10n.ring),
+              ),
             ),
           ),
         ],
@@ -605,47 +614,56 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                   ),
                   for (final d in blocks) ...[
                     const SizedBox(height: AppSpace.sm),
-                    Card(
-                      key: ValueKey('p13Device-${d.id}'),
-                      color: tokens.surfaceContainer,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        side: BorderSide(color: tokens.border),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpace.lg),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              isolateDeviceLabel(d.effectiveName),
-                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    color: tokens.onSurface,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
-                            const SizedBox(height: AppSpace.xxs),
-                            if (byDevice[d.id] case final at?)
-                              PlaceNameText(
-                                ping: at,
-                                style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: tokens.onSurface),
-                              )
-                            else
-                              Text(
-                                l10n.locationP13NoLocationYet,
-                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
-                              ),
-                            ..._deviceDetails(
-                              focusedChild,
-                              d,
-                              byDevice[d.id],
-                              ringDevice: d,
-                              sayWhich: true,
-                              keySuffix: '-${d.id}',
-                            ),
-                          ],
+                    Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      label: isolateDeviceLabel(d.effectiveName),
+                      child: Card(
+                        key: ValueKey('p13Device-${d.id}'),
+                        color: tokens.surfaceContainer,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          side: BorderSide(color: tokens.border),
                         ),
-                      ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpace.lg),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // The group's label says it.
+                              ExcludeSemantics(
+                                child: Text(
+                                  isolateDeviceLabel(d.effectiveName),
+                                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                        color: tokens.onSurface,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpace.xxs),
+                              if (byDevice[d.id] case final at?)
+                                PlaceNameText(
+                                  ping: at,
+                                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: tokens.onSurface),
+                                )
+                              else
+                                Text(
+                                  l10n.locationP13NoLocationYet,
+                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
+                                ),
+                              ..._deviceDetails(
+                                focusedChild,
+                                d,
+                                byDevice[d.id],
+                                ringDevice: d,
+                                sayWhich: true,
+                                keySuffix: '-${d.id}',
+                                spokenName: isolateDeviceLabel(d.effectiveName),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ),
                     ),
                   ],
                   const SizedBox(height: AppSpace.sm),

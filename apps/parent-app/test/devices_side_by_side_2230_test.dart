@@ -29,7 +29,8 @@ import 'test_app.dart';
 /// #2230 part 2 (Karim, 25 Dec 2026: "All devices, side by side"). Made-up family and places. With `OSRA_FRAME_DIR`
 /// set the pictures for the Bureaus are written there.
 void main() {
-  final now = DateTime.utc(2026, 12, 25, 12);
+  final start = DateTime.utc(2026, 12, 25, 12);
+  late DateTime now;
 
   /// Minutes since each device's newest position, and where it was. A device that is missing here has none.
   late Map<String, (int, double, double)> places;
@@ -41,6 +42,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     places = {'dev-phone': (5, 25.1100, 55.2000), 'dev-tablet': (1, 25.1160, 55.2070)};
     oldServer = false;
+    now = start;
     sent = [];
     answers = {};
   });
@@ -78,7 +80,7 @@ void main() {
       'lat': lat,
       'lng': lng,
       'accuracyM': 18,
-      'timestamp': now.subtract(Duration(minutes: minutes ?? age)).toIso8601String(),
+      'timestamp': start.subtract(Duration(minutes: minutes ?? age)).toIso8601String(),
     };
   }
 
@@ -282,34 +284,150 @@ void main() {
   test('devices at the same place share one pin with all names', () {
     DevicePin pin(String name, double lat) => (name: name, ping: LocationPing(deviceId: name, lat: lat, lng: 55.2));
     final places = pinsByPlace([pin('Phone', 25.11), pin('Tablet', 25.1101), pin('Watch', 25.12)]);
-    expect([for (final p in places) p.names], [
+    expect([for (final p in places) [for (final pin in p) pin.name]], [
       ['Phone', 'Tablet'],
       ['Watch'],
     ]);
   });
 
+  Finder onMap(String name) => find.descendant(
+      of: find.byKey(const ValueKey('p13DevicesOsmMap')), matching: find.textContaining(name));
+
+  /// The pin that carries [name]: the innermost column with a pin in it.
+  Finder pinOf(String name) => find
+      .ancestor(
+        of: onMap(name),
+        matching: find.byWidgetPredicate((w) => w is Column && w.children.any((c) => c is OutlinedPin)),
+      )
+      .first;
+
+  // Mutants: the main colour for every pin; quiet when one device of a shared pin is old; no timer.
+  testWidgets('an old position has a quiet pin, also when it becomes old while the page is open', (tester) async {
+    places['dev-phone'] = (3 * 24 * 60, 25.1100, 55.2000);
+    places['dev-watch'] = (3 * 24 * 60, 25.1160, 55.2070); // At the tablet's place, which has a new position.
+    await show(tester, family());
+    final scheme = Theme.of(tester.element(find.byType(DevicePinsMap))).colorScheme;
+    Color colorOf(String name) => tester
+        .widget<OutlinedPin>(find.descendant(
+            of: pinOf(name), matching: find.byType(OutlinedPin)))
+        .color;
+    expect(colorOf('Pixel 7a'), scheme.onSurfaceVariant);
+    expect(pinOf('Galaxy Tab').evaluate().single, pinOf('Old Redmi').evaluate().single, reason: 'one shared pin');
+    expect(colorOf('Galaxy Tab'), scheme.primary);
+    now = start.add(const Duration(minutes: 29, seconds: 1)); // The tablet's position is 30 min and 1 s old.
+    await tester.pump(const Duration(minutes: 29, seconds: 1));
+    await tester.pump();
+    expect(colorOf('Galaxy Tab'), scheme.onSurfaceVariant);
+    await leave(tester);
+  });
+
+  // Mutants: no label on the group; buttons that don't say whose they are.
+  testWidgets('a screen reader hears whose block and whose button it is', (tester) async {
+    final handle = tester.ensureSemantics();
+    await show(tester, family());
+    for (final name in ['Galaxy Tab', 'Pixel 7a', 'Old Redmi']) {
+      final own = RegExp('^.?$name.?\$');
+      expect(find.bySemanticsLabel(own), findsOneWidget, reason: 'the group $name');
+      expect(find.bySemanticsLabel(RegExp(name)), findsNWidgets(name == 'Old Redmi' ? 4 : 5),
+          reason: '$name: the group, its three buttons and the map, and not once more');
+      for (final button in ['Refresh', 'Directions', 'Ring']) {
+        expect(find.bySemanticsLabel(RegExp('^$button, .?$name')), findsOneWidget, reason: '$button of $name');
+      }
+    }
+    handle.dispose();
+    await leave(tester);
+  });
+
+  // Mutant: leave the line to the page's direction.
+  testWidgets("the map's source line runs left to right in Arabic too", (tester) async {
+    await show(tester, family(), language: 'ar');
+    expect(tester.widget<Text>(find.text('© OpenStreetMap contributors')).textDirection, TextDirection.ltr);
+    await leave(tester);
+  });
+
+  // Mutants: join only by metres (names lie on each other); never part again.
+  testWidgets('pins that would cover each other are joined, and part when the parent looks closer', (tester) async {
+    places['dev-watch'] = (9, 25.1163, 55.2075); // Some 60 m from the tablet, while the phone is far away.
+    await show(tester, family());
+    expect(find.descendant(of: find.byType(DevicePinsMap), matching: find.byType(OutlinedPin)), findsNWidgets(2));
+    expect(pinOf('Galaxy Tab').evaluate().single, pinOf('Old Redmi').evaluate().single);
+    tester
+        .widget<fm.FlutterMap>(find.byKey(const ValueKey('p13DevicesOsmMap')))
+        .mapController!
+        .move(const LatLng(25.1161, 55.2072), 19);
+    await tester.pump();
+    expect(pinOf('Galaxy Tab').evaluate().single, isNot(pinOf('Old Redmi').evaluate().single));
+    await leave(tester);
+  });
+
+  // The UI/UX Bureau's question. Mutants: padding for one line only; Ring outside the page.
+  for (final language in ['en', 'ar']) {
+    testWidgets('three devices, a very long name, the smallest window, $language', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(() {
+        tester.view.reset();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+      });
+      places['dev-watch'] = (9, 25.1130, 55.2140);
+      const long = "Alex's extraordinarily old tablet from Grandma and Grandpa";
+      await show(tester, family(names: const {'dev-tablet': long}), language: language);
+      expect(tester.takeException(), isNull);
+      final map = find.byKey(const ValueKey('p13DevicesOsmMap'));
+      final frame = tester.getRect(map);
+      final labels = [
+        for (final e in find.descendant(of: map, matching: find.byType(OutlinedPin)).evaluate())
+          tester.getRect(find.ancestor(of: find.byWidget(e.widget), matching: find.byType(Column)).first),
+      ];
+      expect(labels, isNotEmpty);
+      for (final (i, a) in labels.indexed) {
+        expect(frame.contains(a.topLeft) && frame.contains(a.bottomRight - const Offset(1, 1)), isTrue, reason: '$a in $frame');
+        for (final b in labels.skip(i + 1)) {
+          expect(a.deflate(0.5).overlaps(b.deflate(0.5)), isFalse, reason: '$a on $b');
+        }
+      }
+      for (final id in ['dev-phone', 'dev-tablet', 'dev-watch']) {
+        await press(tester, 'p13RingButton-$id');
+        // The answer lies over the lower part for a few seconds; at this size that can be the next button.
+        for (var i = 0; i < 60 && find.byType(SnackBar).evaluate().isNotEmpty; i++) {
+          await tester.pump(const Duration(seconds: 1));
+        }
+      }
+      expect(sent, ['dev-phone ring', 'dev-tablet ring', 'dev-watch ring']);
+      await leave(tester);
+    });
+  }
+
   // Mutants: never draw the names; one marker; no room for the names at the map's edge.
   testWidgets("Google's map gets one marker per place, with the name drawn on it", (tester) async {
     tester.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform_views, (_) => Completer<Object?>().future);
+        .setMockMethodCallHandler(SystemChannels.platform_views, (call) async => call.method == 'create' ? Completer<Object?>().future : null);
     addTearDown(() =>
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform_views, null));
     await show(tester, family(), engine: MapEngine.google);
     gm.GoogleMap map() => tester.widget<gm.GoogleMap>(find.byKey(const ValueKey('p13DevicesGoogleMap')));
     expect({for (final m in map().markers) plain(m.infoWindow.title!)}, {'Galaxy Tab', 'Pixel 7a'});
     expect({for (final m in map().markers) m.position.latitude}, {25.1160, 25.1100});
-    expect(map().padding.top, greaterThan(80));
+    expect(map().padding.top, greaterThan(64), reason: 'a pin of 40 and a name above it');
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     await tester.pump();
     expect(map().markers.map((m) => m.icon), everyElement(isA<gm.BytesMapBitmap>()));
+    // Mutant: don't hear that the map came to rest.
+    for (final (zoom, pins) in [(5.0, 1), (18.0, 2)]) {
+      map().onCameraMove!(gm.CameraPosition(target: const gm.LatLng(25.113, 55.2), zoom: zoom));
+      map().onCameraIdle!();
+      await tester.pump();
+      expect(map().markers, hasLength(pins), reason: 'zoom $zoom');
+    }
     await leave(tester);
   });
 
   // Mutant: draw the pin without its name (the picture then has the size of the bare pin).
   testWidgets('the pin for Google has the name on it and is as sharp as the screen', (tester) async {
     await tester.runAsync(() async {
-      Future<ui.Image> drawn(String name, double ratio) async {
-        final pin = await drawNamedPin(name,
+      Future<ui.Image> drawn(List<String> names, double ratio) async {
+        final pin = await drawNamedPin(names,
             style: const TextStyle(fontSize: 12),
             scaler: TextScaler.noScaling,
             direction: TextDirection.ltr,
@@ -322,10 +440,10 @@ void main() {
         return (await codec.getNextFrame()).image;
       }
 
-      final short = await drawn('Tab', 1);
-      final long = await drawn('Galaxy Tab', 1);
-      final two = await drawn('Galaxy Tab\nPixel 7a', 1);
-      final sharp = await drawn('Galaxy Tab', 3);
+      final short = await drawn(['Tab'], 1);
+      final long = await drawn(['Galaxy Tab'], 1);
+      final two = await drawn(['Galaxy Tab', 'Pixel 7a'], 1);
+      final sharp = await drawn(['Galaxy Tab'], 3);
       expect(long.width, greaterThan(short.width));
       expect(two.height, greaterThan(long.height));
       expect(sharp.width, long.width * 3);
@@ -407,6 +525,7 @@ void main() {
   for (final (name, language, dark, narrow) in [
     ('light', 'en', false, false),
     ('dark', 'en', true, false),
+    ('old-position', 'en', false, false),
     ('arabic', 'ar', false, false),
     ('large-text', 'en', false, true),
     ('arabic-large-text', 'ar', true, true),
@@ -423,6 +542,7 @@ void main() {
         const MethodChannel('plugins.flutter.io/path_provider'),
         (_) async => Directory.systemTemp.path,
       );
+      if (name == 'old-position') places['dev-phone'] = (3 * 24 * 60, 25.1100, 55.2000);
       await tester.runAsync(loadFrameFonts);
       await show(
         tester,
