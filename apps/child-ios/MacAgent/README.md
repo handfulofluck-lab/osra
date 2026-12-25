@@ -227,7 +227,8 @@ adds the time, and closes an app whose minutes for the day are used up, in the w
   A video that runs in front does count.
 - The parent gets identifiers and whole minutes in dated windows with the heartbeat (`usageWindows`, #1729). A window
   never crosses midnight. It is kept on disk until the server has stored it, for up to 29 days. One that the server
-  refuses three times by itself is dropped, so it can't hold up the others.
+  refuses three times by itself is dropped, so it can't hold up the others. One that is only ahead of the server's
+  clock is kept.
 - Without a pairing or the family's consent nothing is counted, and the count is deleted.
 - Minutes are counted on this Mac alone: an hour on the phone does not shorten the hour here.
 - `screen_time` is still reported `unavailable` until the signed rows below pass.
