@@ -56,6 +56,7 @@ class SearchCaptureColdStartTest {
         Mockito.`when`(rules.socialMonitoringEnabled("youtube")).thenReturn(true)
         Mockito.`when`(rules.socialMonitoringEnabled("web_search")).thenReturn(true)
         kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.isSignAndUploadAllowed()).thenReturn(true)
             Mockito.`when`(settings.childId()).thenReturn("child-1")
             Mockito.`when`(settings.deviceId()).thenReturn("device-1")
         }

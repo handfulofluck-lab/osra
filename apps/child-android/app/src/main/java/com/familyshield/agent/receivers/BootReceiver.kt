@@ -90,7 +90,7 @@ class BootReceiver : BroadcastReceiver() {
         // assumed, so the boot path cannot start a foreground service on a deleted family's device.
         val isPaired = EntryPointAccessors.fromApplication(ctx, WorkerEntryPoint::class.java)
             .agentSettings()
-            .isPairedSync()
+            .isManagedToStartNewSync()
         if (!BootStartPolicy.shouldStartLocationService(isPaired, hasFine, hasCoarse, hasBackground, Build.VERSION.SDK_INT)) {
             Log.i(
                 TAG,

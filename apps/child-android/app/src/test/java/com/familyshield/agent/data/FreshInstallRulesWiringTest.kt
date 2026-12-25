@@ -39,7 +39,7 @@ class FreshInstallRulesWiringTest {
         assertTrue("the refresh result must be inspected", doWork.contains("val rules = entryPoint.ruleRepository().refresh()"))
         assertTrue(
             "null rules on a paired device means retry, not a false success",
-            doWork.contains("refreshOutcome(rules, entryPoint.agentSettings().isPaired())") &&
+            doWork.contains("refreshOutcome(rules, entryPoint.agentSettings().isSignAndUploadAllowed())") &&
                 doWork.contains("RefreshOutcome.RETRY -> return Result.retry()"),
         )
     }

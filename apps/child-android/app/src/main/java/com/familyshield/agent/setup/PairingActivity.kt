@@ -76,6 +76,7 @@ import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.security.Digits
 import com.familyshield.agent.security.EnrolmentOutcome
 import com.familyshield.agent.security.ParentPin
+import com.familyshield.agent.security.ParentPinStatus
 import com.familyshield.agent.security.ParentPinStore
 import com.familyshield.agent.security.ProtectionStatusNote
 import com.familyshield.agent.security.ProtectionTier
@@ -231,7 +232,7 @@ class PairingActivity : ComponentActivity() {
     /** #442: tells the server now, and after Agree sends the first list, instead of at the next 15-minute tick. */
     private fun sendAppInfoState() {
         lifecycleScope.launch {
-            if (!settings.isPaired()) return@launch
+            if (!settings.isSignAndUploadAllowed()) return@launch
             val entry = dagger.hilt.android.EntryPointAccessors.fromApplication(
                 applicationContext,
                 com.familyshield.agent.di.WorkerEntryPoint::class.java,
@@ -413,7 +414,7 @@ class PairingActivity : ComponentActivity() {
 
     private fun syncRecentsExclusion() {
         if (!MiuiBackgroundPopupPolicy.isXiaomiFamily(Build.MANUFACTURER)) return
-        val paired = settings.isPairedSync()
+        val paired = settings.isManagedWhenAlreadyActiveSync()
         val setupCompleted = SetupCompletionStore.isCompletedForDevice(this, settings.deviceIdSync())
         val exclude = RecentsExclusionPolicy.shouldExcludeFromRecents(Build.MANUFACTURER, paired, setupCompleted)
         runCatching {
@@ -512,42 +513,58 @@ class PairingActivity : ComponentActivity() {
                 showForm()
                 return@launch
             }
-            if (settings.isPaired()) {
-                SetupCompletionStore.seedUpgradeLatchIfNeeded(this@PairingActivity, settings.deviceId())
-                val restoredStage = SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), activeGuidedStage)
-                val stage = if (savedInstanceState == null && isLauncherIntent(intent) && !forceLegacyStatusView && !awaitingExternalSetupReturn) {
-                    SetupResumePolicy.resolvePairedLaunchStage(
-                        pinConfigured = pinStore.isConfigured(),
-                        activeStage = restoredStage,
-                        openDeviceSetup = false,
-                        returningFromSetupPrompt = false,
-                    )
-                } else {
-                    restoredStage
+            when (resolvePairingUiRoute(settings.classifyPairingState())) {
+                PairingUiRoute.PAIRED_ACTIVE -> {
+                    val devId = settings.deviceId()
+                    SetupCompletionStore.seedUpgradeLatchIfNeeded(this@PairingActivity, devId)
+                    val pinStatus = resolvePinStatusOnce(devId)
+                    val restoredStage = SetupResumePolicy.resolvePairedStage(pinStatus, activeGuidedStage)
+                    if (restoredStage == null) {
+                        showTemporarilyUnavailableRetry()
+                        return@launch
+                    }
+                    val stage = if (savedInstanceState == null && isLauncherIntent(intent) && !forceLegacyStatusView && !awaitingExternalSetupReturn) {
+                        SetupResumePolicy.resolvePairedLaunchStage(
+                            pinStatus = pinStatus,
+                            activeStage = restoredStage,
+                            openDeviceSetup = false,
+                            returningFromSetupPrompt = false,
+                        )
+                    } else {
+                        restoredStage
+                    }
+                    if (stage == null) {
+                        showTemporarilyUnavailableRetry()
+                        return@launch
+                    }
+                    if (SetupResumePolicy.shouldKeepParentSettingsOnCreate(
+                            pinConfigured = pinStatus == ParentPinStatus.SET,
+                            stage = stage,
+                            parentSettingsAuthorized = forceLegacyStatusView ||
+                                (parentSettingsAuthorizedOnCreate && legacyStatusVisible),
+                        )
+                    ) {
+                        forceLegacyStatusView = true
+                        showStatus()
+                    } else {
+                        renderStage(stage)
+                    }
                 }
-                if (SetupResumePolicy.shouldKeepParentSettingsOnCreate(
-                        pinConfigured = pinStore.isConfigured(),
-                        stage = stage,
-                        parentSettingsAuthorized = forceLegacyStatusView ||
-                            (parentSettingsAuthorizedOnCreate && legacyStatusVisible),
+                PairingUiRoute.TEMPORARILY_UNAVAILABLE_RETRY -> showTemporarilyUnavailableRetry()
+                PairingUiRoute.PAIRING_REQUIRED_RECONNECT ->
+                    showForm(scanError = if (dataClearedDetected()) null else getString(R.string.pairing_secure_store_failed))
+                PairingUiRoute.UNPAIRED -> {
+                    SetupCompletionStore.markUpgradeMigrated(this@PairingActivity)
+                    val hasTypedOrScanned = restoredScan != null ||
+                        typedServer.isNotEmpty() || typedCode.isNotEmpty() || typedName.isNotEmpty()
+                    renderUnpairedStage(
+                        prefillServer = typedServer,
+                        prefillCode = typedCode,
+                        prefillName = typedName,
+                        scanned = restoredScan,
+                        hasTypedOrScanned = hasTypedOrScanned,
                     )
-                ) {
-                    forceLegacyStatusView = true
-                    showStatus()
-                } else {
-                    renderStage(stage)
                 }
-            } else {
-                SetupCompletionStore.markUpgradeMigrated(this@PairingActivity)
-                val hasTypedOrScanned = restoredScan != null ||
-                    typedServer.isNotEmpty() || typedCode.isNotEmpty() || typedName.isNotEmpty()
-                renderUnpairedStage(
-                    prefillServer = typedServer,
-                    prefillCode = typedCode,
-                    prefillName = typedName,
-                    scanned = restoredScan,
-                    hasTypedOrScanned = hasTypedOrScanned,
-                )
             }
         }
     }
@@ -557,25 +574,41 @@ class PairingActivity : ComponentActivity() {
         setIntent(intent)
         if (consumeOpenDeviceSetupIntent(intent)) {
             lifecycleScope.launch {
-                if (settings.isPaired()) showStatus()
+                when (resolvePairingUiRoute(settings.classifyPairingState())) {
+                    PairingUiRoute.PAIRED_ACTIVE -> showStatus()
+                    PairingUiRoute.TEMPORARILY_UNAVAILABLE_RETRY -> showTemporarilyUnavailableRetry()
+                    PairingUiRoute.PAIRING_REQUIRED_RECONNECT ->
+                        showForm(scanError = if (dataClearedDetected()) null else getString(R.string.pairing_secure_store_failed))
+                    PairingUiRoute.UNPAIRED -> Unit
+                }
             }
             return
         }
         if (isLauncherIntent(intent)) {
             lifecycleScope.launch {
-                if (settings.isPaired()) {
-                    val stage = SetupResumePolicy.resolvePairedLaunchStage(
-                        pinConfigured = pinStore.isConfigured(),
-                        activeStage = activeGuidedStage,
-                        openDeviceSetup = false,
-                        returningFromSetupPrompt = false,
-                    )
-                    ParentSettingsConfigChangeCarry.clear()
-                    forceLegacyStatusView = false
-                    legacyStatusVisible = false
-                    restoredParentSettingsFromConfigChange = false
-                    awaitingExternalSetupReturn = false
-                    renderStage(stage)
+                when (resolvePairingUiRoute(settings.classifyPairingState())) {
+                    PairingUiRoute.PAIRED_ACTIVE -> {
+                        val stage = SetupResumePolicy.resolvePairedLaunchStage(
+                            pinStatus = resolvePinStatusOnce(),
+                            activeStage = activeGuidedStage,
+                            openDeviceSetup = false,
+                            returningFromSetupPrompt = false,
+                        )
+                        if (stage == null) {
+                            showTemporarilyUnavailableRetry()
+                            return@launch
+                        }
+                        ParentSettingsConfigChangeCarry.clear()
+                        forceLegacyStatusView = false
+                        legacyStatusVisible = false
+                        restoredParentSettingsFromConfigChange = false
+                        awaitingExternalSetupReturn = false
+                        renderStage(stage)
+                    }
+                    PairingUiRoute.TEMPORARILY_UNAVAILABLE_RETRY -> showTemporarilyUnavailableRetry()
+                    PairingUiRoute.PAIRING_REQUIRED_RECONNECT ->
+                        showForm(scanError = if (dataClearedDetected()) null else getString(R.string.pairing_secure_store_failed))
+                    PairingUiRoute.UNPAIRED -> Unit
                 }
             }
         }
@@ -607,6 +640,10 @@ class PairingActivity : ComponentActivity() {
      * [showForm]). Both refresh paths check it, so neither can replace a half-typed pairing form.
      */
     @Volatile private var statusScreenShown = false
+    @Volatile private var retryScreenShown = false
+
+    /** True while the PIN page is drawn; see [showSetPin]. */
+    private var pinPageShown = false
     private var welcomeCompleted = false
     private var activeGuidedStage: GuidedStage? = null
     private var guidedFirstRun = true
@@ -662,7 +699,7 @@ class PairingActivity : ComponentActivity() {
                         showChecklist(rows, firstRun = guidedFirstRun)
                     }
                     BackAction.TO_PROTECTION_SETUP -> {
-                        if (settings.isPairedSync()) showProtectionSetup() else showChecklist(rows, firstRun = true)
+                        if (settings.isSignAndUploadAllowedSync()) showProtectionSetup() else showChecklist(rows, firstRun = true)
                     }
                     BackAction.TO_STATUS -> finishGuidedSetupAndShowStatus()
                     BackAction.SYSTEM_DEFAULT -> {
@@ -690,8 +727,29 @@ class PairingActivity : ComponentActivity() {
     private val unlinkedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != DeviceUnlinker.ACTION_UNLINKED) return
+            refreshRemovedNotice()
             lifecycleScope.launch {
-                if (!settings.isPaired() && statusScreenShown) showForm()
+                val decision = settings.classifyPairingState()
+                if (showsPairedScreen() && resolvePairingUiRoute(decision) != PairingUiRoute.PAIRED_ACTIVE) {
+                    routeNonActiveUi(decision)
+                }
+            }
+        }
+    }
+
+    /** A screen that only makes sense while the phone is paired, so a removal replaces it. */
+    private fun showsPairedScreen(): Boolean =
+        statusScreenShown || retryScreenShown || activeGuidedStage == GuidedStage.SET_PIN
+
+    /** Read inside the pairing page, so a removal that ends while the page is open shows without a redraw. */
+    private val removedNotice = mutableStateOf<Pair<String, String>?>(null)
+
+    private fun refreshRemovedNotice() {
+        lifecycleScope.launch {
+            removedNotice.value = if (settings.removedFromFamily()) {
+                getString(R.string.unlinked_title) to getString(R.string.unlinked_body)
+            } else {
+                null
             }
         }
     }
@@ -699,6 +757,7 @@ class PairingActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         closeParentSettingsIfReturnIsStale()
+        refreshRemovedNotice()
         androidx.core.content.ContextCompat.registerReceiver(
             this,
             unlinkedReceiver,
@@ -742,8 +801,8 @@ class PairingActivity : ComponentActivity() {
             RepairHandoffCoordinator.clearFailed()
         }
         if (!isChangingConfigurations && SetupResumePolicy.shouldResetToChildHomeOnBackground(
-                paired = settings.isPairedSync(),
-                pinConfigured = pinStore.isConfigured(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
+                pinConfigured = resolvePinStatusOnce().guardsArmed,
                 activeStage = activeGuidedStage,
                 legacyStatusVisible = legacyStatusVisible,
                 awaitingExternalSetupReturn = awaitingExternalSetupReturn,
@@ -818,10 +877,17 @@ class PairingActivity : ComponentActivity() {
                 showForm()
                 return@launch
             }
-            if (settings.isPaired()) {
+            val route = resolvePairingUiRoute(settings.classifyPairingState())
+            if (route == PairingUiRoute.PAIRED_ACTIVE) {
+                val pinStatus = resolvePinStatusOnce()
+                if (pinStatus == ParentPinStatus.UNVERIFIABLE) {
+                    showTemporarilyUnavailableRetry()
+                    return@launch
+                }
+                val pinConfigured = pinStatus == ParentPinStatus.SET
                 startLocationServiceIfPermitted()
                 val stage = activeGuidedStage
-                if (activityResumed && !parentSettingsOnDisplay() && pinStore.isConfigured() &&
+                if (activityResumed && !parentSettingsOnDisplay(pinStatus) && pinConfigured &&
                     (stage == null || stage == GuidedStage.STATUS)
                 ) {
                     shownUpdate = ChildUpdateSchedule.showForegroundUpdate(this@PairingActivity, shownUpdate)
@@ -829,7 +895,7 @@ class PairingActivity : ComponentActivity() {
                     ChildUpdateSchedule.resumePending(applicationContext)
                 }
                 val resumeAction = SetupResumePolicy.pairedResumeAction(
-                    pinConfigured = pinStore.isConfigured(),
+                    pinConfigured = pinConfigured,
                     activeStage = stage,
                     parentSettingsVisible = legacyStatusVisible,
                     returningFromOwnPrompt = returningFromExternalSetup,
@@ -844,11 +910,18 @@ class PairingActivity : ComponentActivity() {
                         showStatus()
                     }
                     PairedResumeAction.RENDER_STAGE -> {
-                        renderStage(SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), stage))
+                        val nextStage = SetupResumePolicy.resolvePairedStage(pinStatus, stage)
+                        if (nextStage == null) showTemporarilyUnavailableRetry() else renderStage(nextStage)
                     }
                     PairedResumeAction.CONTINUE_SETUP -> onPermissionOrActionReturned()
                 }
-            } else if (statusScreenShown) {
+            } else if (route == PairingUiRoute.TEMPORARILY_UNAVAILABLE_RETRY) {
+                showTemporarilyUnavailableRetry()
+            } else if (route == PairingUiRoute.PAIRING_REQUIRED_RECONNECT) {
+                if (statusScreenShown || activeGuidedStage != null) {
+                    showForm(scanError = if (dataClearedDetected()) null else getString(R.string.pairing_secure_store_failed))
+                }
+            } else if (showsPairedScreen()) {
                 // Issue #471 review: this is the return-from-background path. The receiver is
                 // unregistered in onStop, so an unlink that happens while the child is in another app
                 // used to leave this screen claiming admin and web filter until the activity was
@@ -868,44 +941,66 @@ class PairingActivity : ComponentActivity() {
 
     private fun onPermissionOrActionReturned(staleKnox: Boolean = false) {
         lifecycleScope.launch {
-            if (!settings.isPaired()) {
-                if (staleKnox) {
-                    showStaleKnoxAdmin()
+            val decision = settings.classifyPairingState()
+            when (resolvePairingUiRoute(decision)) {
+                PairingUiRoute.PAIRED_ACTIVE -> Unit
+                PairingUiRoute.TEMPORARILY_UNAVAILABLE_RETRY -> {
+                    showTemporarilyUnavailableRetry()
                     return@launch
                 }
-                welcomeCompleted = true
-                renderUnpairedStage()
-                return@launch
+                PairingUiRoute.PAIRING_REQUIRED_RECONNECT -> {
+                    showForm(scanError = if (dataClearedDetected()) null else getString(R.string.pairing_secure_store_failed))
+                    return@launch
+                }
+                PairingUiRoute.UNPAIRED -> {
+                    if (staleKnox) {
+                        showStaleKnoxAdmin()
+                        return@launch
+                    }
+                    welcomeCompleted = true
+                    renderUnpairedStage()
+                    return@launch
+                }
             }
             val rows = currentOnboardingRows()
+            val pinStatus = resolvePinStatusOnce()
             val next = SetupResumePolicy.stageAfterPermissionReturn(
-                pinConfigured = pinStore.isConfigured(),
+                pinStatus = pinStatus,
                 currentStage = activeGuidedStage,
                 isAdminActive = deviceAdmin.isAdminActive(),
                 staleKnox = staleKnox,
                 canComplete = OnboardingPolicy.canComplete(rows),
                 forceChecklist = forceChecklistView,
             )
+            if (next == null) {
+                showTemporarilyUnavailableRetry()
+                return@launch
+            }
             // #1725: a prompt opened from parent settings (VPN consent, admin sheet, location) reports back
             // here. The STATUS stage would draw Child Home over the settings the parent has already unlocked.
-            if (next == GuidedStage.STATUS && parentSettingsOnDisplay()) refreshStatusScreen() else renderStage(next)
+            if (next == GuidedStage.STATUS && parentSettingsOnDisplay(pinStatus)) refreshStatusScreen(pinStatus) else renderStage(next)
         }
     }
 
-    /** #1725: read at the moment of a redraw; `onStop` and a refused PIN have closed parent settings by then. */
-    private fun parentSettingsOnDisplay(): Boolean = SetupResumePolicy.statusRefreshKeepsParentSettings(
-        pinConfigured = pinStore.isConfigured(),
-        activeStage = activeGuidedStage,
-        parentSettingsVisible = legacyStatusVisible,
-    )
+    /** #1725: uses the already-resolved [pinStatus] snapshot. */
+    private fun parentSettingsOnDisplay(pinStatus: ParentPinStatus): Boolean =
+        SetupResumePolicy.statusRefreshKeepsParentSettings(
+            pinConfigured = pinStatus == ParentPinStatus.SET,
+            activeStage = activeGuidedStage,
+            parentSettingsVisible = legacyStatusVisible,
+        )
+
+    /** #1725: read at the moment of a standalone redraw; `onStop` and a refused PIN have closed parent settings by then. */
+    private fun parentSettingsOnDisplay(): Boolean = parentSettingsOnDisplay(resolvePinStatusOnce())
 
     /**
      * #1725: redraws the paired status screen without changing which one is on display. Parent settings stays
      * parent settings; anything else gets what `showStatus()` always drew (Child Home). A redraw never opens
      * parent settings, it only stops closing it.
      */
-    private fun refreshStatusScreen() {
-        if (parentSettingsOnDisplay()) forceLegacyStatusView = true
+    private fun refreshStatusScreen(pinStatus: ParentPinStatus? = null) {
+        val keeps = if (pinStatus != null) parentSettingsOnDisplay(pinStatus) else parentSettingsOnDisplay()
+        if (keeps) forceLegacyStatusView = true
         showStatus()
     }
 
@@ -1056,6 +1151,107 @@ class PairingActivity : ComponentActivity() {
         }
     }
 
+    /** Routes confirmed non-active UI states without ever clearing stores on S2/S4. */
+    private fun routeNonActiveUi(decision: PairingDecision) {
+        when (resolvePairingUiRoute(decision)) {
+            PairingUiRoute.UNPAIRED -> showForm()
+            PairingUiRoute.PAIRING_REQUIRED_RECONNECT ->
+                showForm(scanError = if (dataClearedDetected()) null else getString(R.string.pairing_secure_store_failed))
+            PairingUiRoute.TEMPORARILY_UNAVAILABLE_RETRY -> showTemporarilyUnavailableRetry()
+            PairingUiRoute.PAIRED_ACTIVE -> Unit
+        }
+    }
+
+    /** Single-read three-way PIN status check. */
+    private fun resolvePinStatusOnce(deviceId: String? = settings.deviceIdSync()): ParentPinStatus =
+        pinStore.resolveStatus(
+            deviceId = deviceId,
+            setupCompletedOnce = SetupCompletionStore.isCompletedForDevice(this, deviceId),
+        )
+
+    /** Decision 1A / C8 / P1: S2/S4/UNVERIFIABLE retry surface — zero writes, never opens pairing form or PIN setup. */
+    private fun showTemporarilyUnavailableRetry() {
+        statusScreenShown = false
+        activeGuidedStage = null
+        legacyStatusVisible = false
+        syncRecentsExclusion()
+        val pinUnverifiable = settings.isManagedWhenAlreadyActiveSync() &&
+            resolvePinStatusOnce() == ParentPinStatus.UNVERIFIABLE
+        val titleRes = if (pinUnverifiable) R.string.pin_gate_unverifiable_title else R.string.pair_title
+        val progress = ProgressBar(this).apply { visibility = View.GONE }
+        replaceWith {
+            val scroll = android.widget.ScrollView(this@PairingActivity).apply {
+                isFillViewport = true
+                clipToPadding = false
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                )
+            }
+            val content = LinearLayout(this@PairingActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                )
+                addView(label(getString(titleRes)).apply { textDirection = View.TEXT_DIRECTION_LOCALE })
+                addView(label(getString(R.string.setup_retry_temporarily_unavailable)).apply { textDirection = View.TEXT_DIRECTION_LOCALE })
+                addView(
+                    Button(this@PairingActivity).apply {
+                        text = getString(R.string.sos_retry)
+                        setOnClickListener {
+                            // The parent sees that the tap did something, also when the answer stays the same.
+                            isEnabled = false
+                            progress.visibility = View.VISIBLE
+                            lifecycleScope.launch {
+                                delay(RETRY_FEEDBACK_MS)
+                                isEnabled = true
+                                progress.visibility = View.GONE
+                                val decision = settings.classifyPairingState()
+                                when (resolvePairingUiRoute(decision)) {
+                                    PairingUiRoute.PAIRED_ACTIVE -> {
+                                        val pinStatus = resolvePinStatusOnce()
+                                        val nextStage = SetupResumePolicy.resolvePairedStage(pinStatus, activeGuidedStage)
+                                        if (nextStage == null) {
+                                            showTemporarilyUnavailableRetry()
+                                            return@launch
+                                        }
+                                        startLocationServiceIfPermitted()
+                                        renderStage(nextStage)
+                                    }
+                                    PairingUiRoute.TEMPORARILY_UNAVAILABLE_RETRY -> showTemporarilyUnavailableRetry()
+                                    PairingUiRoute.PAIRING_REQUIRED_RECONNECT,
+                                    PairingUiRoute.UNPAIRED,
+                                    -> routeNonActiveUi(decision)
+                                }
+                            }
+                        }
+                    },
+                )
+                addView(
+                    Button(this@PairingActivity).apply {
+                        text = getString(R.string.c01_call_parent)
+                        setOnClickListener { openParentDialer() }
+                    },
+                )
+                addView(
+                    Button(this@PairingActivity).apply {
+                        text = getString(R.string.lock_emergency_call)
+                        setOnClickListener { openDialer() }
+                    },
+                )
+                addView(progress)
+                addView(label(getString(R.string.c02_emergency_note)).apply { textDirection = View.TEXT_DIRECTION_LOCALE })
+            }
+            scroll.addView(content)
+            addView(scroll)
+        }
+        retryScreenShown = true
+        // re-apply root's idempotent SystemBarPadding listener
+        // (derived from fixed base `pad`, so repeated insets never compound).
+        androidx.core.view.ViewCompat.requestApplyInsets(root)
+    }
+
     /**
      * The typed form, unchanged for a manual entry. The optional [scanned] payload fills the server
      * and code fields, disables them (the QR is authoritative) and adds the review card whose
@@ -1076,6 +1272,7 @@ class PairingActivity : ComponentActivity() {
         RepairHandoffCoordinator.acknowledgeTerminalState()
         skippedPermissionSteps.clear()
         syncRecentsExclusion()
+        refreshRemovedNotice()
         if (ChildUxFlags.c05FirstRunEnabled) {
             formServer = null
             formCode = null
@@ -1260,7 +1457,7 @@ class PairingActivity : ComponentActivity() {
             var errorMessage by remember(scanError) { mutableStateOf(scanError) }
 
             OnboardingPairingStepScreen(
-                copy = copy,
+                copy = copy.copy(removedNotice = removedNotice.value),
                 code = code,
                 onCodeChange = { updated ->
                     code = updated
@@ -1399,6 +1596,16 @@ class PairingActivity : ComponentActivity() {
         onError(null)
         val name = deviceName.trim()
         lifecycleScope.launch {
+            val entryDecision = settings.classifyPairingState()
+            if (!PairingClassifier.canStartSave(entryDecision)) {
+                onBusyChanged(false)
+                if (resolvePairingUiRoute(entryDecision) == PairingUiRoute.TEMPORARILY_UNAVAILABLE_RETRY) {
+                    showTemporarilyUnavailableRetry()
+                } else {
+                    showStatus()
+                }
+                return@launch
+            }
             val result = runCatching {
                 claim(serverUrl, code, name) {
                     // Plan 2.7: the code is claimed; nothing is paired until the parent taps Allow.
@@ -1409,14 +1616,21 @@ class PairingActivity : ComponentActivity() {
             onError(null)
             result.onSuccess { pairing ->
                 if (settings.savePairing(pairing.baseUrl, pairing.token, pairing.deviceId, pairing.childId, pairing.hmacSecret)) {
+                    com.familyshield.agent.network.UnlinkedNotice.cancel(this@PairingActivity)
+                    val pinStatus = resolvePinStatusOnce(pairing.deviceId)
                     val rows = currentOnboardingRows()
-                    if (OnboardingPolicy.canComplete(rows)) {
+                    if (pinStatus == ParentPinStatus.SET && OnboardingPolicy.canComplete(rows)) {
                         SetupCompletionStore.markCompleted(this@PairingActivity, pairing.deviceId)
                     }
                     startAgent()
-                    // ADR-0010: the parent is holding the phone right now — this is the moment to set the PIN
-                    // that gates every protection-removal action from here on.
-                    if (pinStore.isConfigured()) showProtectionSetup() else showSetPin()
+                    // ADR-0010: offer on-phone PIN setup ONLY when
+                    // PIN absence is positively confirmed (CONFIRMED_ABSENT); UNVERIFIABLE stays on
+                    // non-destructive Retry (replacement PIN after reconnect belongs in Parent app).
+                    when (pinStatus) {
+                        ParentPinStatus.SET -> showProtectionSetup()
+                        ParentPinStatus.CONFIRMED_ABSENT -> showSetPin()
+                        ParentPinStatus.UNVERIFIABLE -> showTemporarilyUnavailableRetry()
+                    }
                 } else {
                     // osra-security#8 F2 follow-up: the secure store could not persist the pairing, so nothing
                     // was started and nothing is cached as paired. The form already names the state above.
@@ -1430,6 +1644,12 @@ class PairingActivity : ComponentActivity() {
 
     /** ADR-0010 step 1: the parent chooses the PIN (4–8 digits, not a weak one). */
     private fun showSetPin() {
+        if (resolvePinStatusOnce() == ParentPinStatus.UNVERIFIABLE) {
+            showTemporarilyUnavailableRetry()
+            return
+        }
+        // Coming back to an open PIN page keeps it, with what the parent has typed.
+        if (pinPageShown) return
         statusScreenShown = false
         activeGuidedStage = GuidedStage.SET_PIN
         guidedFirstRun = true
@@ -1473,13 +1693,22 @@ class PairingActivity : ComponentActivity() {
                             error.visibility = View.VISIBLE
                             return@setOnClickListener
                         }
-                        pinStore.set(p)
+                        val saved = pinStore.set(p, settings.deviceIdSync())
+                        if (!saved) {
+                            error.text = getString(R.string.pairing_secure_store_failed)
+                            error.visibility = View.VISIBLE
+                            return@setOnClickListener
+                        }
+                        if (OnboardingPolicy.canComplete(currentOnboardingRows())) {
+                            SetupCompletionStore.markCompleted(this@PairingActivity, settings.deviceIdSync())
+                        }
                         showProtectionSetup()
                     }
                 },
             )
             addView(error)
         }
+        pinPageShown = true
     }
 
     /** ADR-0010 step 2: activate Device Admin (uninstall needs the PIN from then on; remote lock works). */
@@ -1537,7 +1766,7 @@ class PairingActivity : ComponentActivity() {
                 Button(this@PairingActivity).apply {
                     text = getString(R.string.setup_continue_without)
                     setOnClickListener {
-                        if (settings.isPairedSync()) showComplete() else showForm()
+                        if (settings.isSignAndUploadAllowedSync()) showComplete() else showForm()
                     }
                 },
             )
@@ -1581,7 +1810,11 @@ class PairingActivity : ComponentActivity() {
      * by [TamperGuardActivity] (`RESULT_OK`), and `false` on the no-PIN path.
      */
     private fun requirePinWithStatus(reason: String, action: (pinVerified: Boolean) -> Unit) {
-        if (!pinStore.isConfigured()) { action(false); return }
+        when (resolvePinStatusOnce()) {
+            ParentPinStatus.CONFIRMED_ABSENT -> { action(false); return }
+            ParentPinStatus.UNVERIFIABLE -> { showTemporarilyUnavailableRetry(); return }
+            ParentPinStatus.SET -> Unit
+        }
         pendingGuardedAction = { action(true) }
         awaitingExternalSetupReturn = true
         ownPromptResultPending = true
@@ -1591,7 +1824,7 @@ class PairingActivity : ComponentActivity() {
     private fun showComplete() {
         val rows = currentOnboardingRows()
         if (!OnboardingPolicy.canComplete(rows)) { showChecklist(rows, firstRun = guidedFirstRun); return }
-        if (settings.isPairedSync()) {
+        if (settings.isSignAndUploadAllowedSync()) {
             SetupCompletionStore.markCompleted(this, settings.deviceIdSync())
             SetupCompletionStore.markFinalPagePending(this, settings.deviceIdSync())
         }
@@ -1706,14 +1939,14 @@ class PairingActivity : ComponentActivity() {
             footerLabel = when {
                 !firstRun -> getString(R.string.setup_back)
                 OnboardingPolicy.canComplete(rows) -> getString(
-                    if (settings.isPairedSync()) R.string.setup_done else R.string.c05_continue_to_pairing,
+                    if (settings.isSignAndUploadAllowedSync()) R.string.setup_done else R.string.c05_continue_to_pairing,
                 )
                 else -> null
             },
             onFooterClick = when {
                 !firstRun -> { { finishGuidedSetupAndShowStatus() } }
                 OnboardingPolicy.canComplete(rows) -> {
-                    { if (settings.isPairedSync()) showComplete() else showForm() }
+                    { if (settings.isSignAndUploadAllowedSync()) showComplete() else showForm() }
                 }
                 else -> null
             },
@@ -1878,7 +2111,7 @@ class PairingActivity : ComponentActivity() {
                         skippedPermissionSteps.add(g)
                         val remaining = nextUngrantedPermissionStep(rows)
                         if (remaining != null) showPermissionStep(rows, remaining, firstRun)
-                        else if (!settings.isPairedSync()) {
+                        else if (!settings.isSignAndUploadAllowedSync()) {
                             if (OnboardingPolicy.canComplete(rows)) showForm() else showChecklist(rows, firstRun)
                         }
                         else if (firstRun) showComplete()
@@ -1959,7 +2192,7 @@ class PairingActivity : ComponentActivity() {
                     onPermissionOrActionReturned()
                     // The tunnel needs a moment to come up; redraw parent settings so its row says connected.
                     if (parentSettingsOnDisplay()) {
-                        lifecycleScope.launch { kotlinx.coroutines.delay(800); if (settings.isPaired()) refreshStatusScreen() }
+                        lifecycleScope.launch { kotlinx.coroutines.delay(800); if (settings.isSignAndUploadAllowed()) refreshStatusScreen() }
                     }
                 }
             }
@@ -2084,11 +2317,19 @@ class PairingActivity : ComponentActivity() {
     }
 
     private fun showStatus() {
-        // ADR-0010 §2 (#440 Flip4 follow-up): no status screen, and so no ungated action, before a PIN exists.
-        if (SetupResumePolicy.pairedScreen(pinStore.isConfigured()) == PairedScreen.SET_PIN) {
-            statusScreenShown = false
-            showSetPin()
-            return
+        // ADR-0010 §2 (#440 Flip4 follow-up): single-read three-way PIN gate.
+        when (SetupResumePolicy.pairedScreen(resolvePinStatusOnce())) {
+            PairedScreen.SET_PIN -> {
+                statusScreenShown = false
+                showSetPin()
+                return
+            }
+            PairedScreen.UNVERIFIABLE_RETRY -> {
+                statusScreenShown = false
+                showTemporarilyUnavailableRetry()
+                return
+            }
+            PairedScreen.STATUS -> Unit
         }
         activeGuidedStage = GuidedStage.STATUS
         statusScreenShown = true
@@ -2505,11 +2746,18 @@ class PairingActivity : ComponentActivity() {
             .onFailure { TamperState.endOwnPermissionPrompt() }
     }
 
-    private fun startLocationServiceIfPermitted() {
+    /** False when the service was not started. */
+    private fun startLocationServiceIfPermitted(): Boolean {
         // Issue #472: an unlinked phone has nothing to locate. Without this guard every launch after
         // an unlink started a location foreground service again — an ongoing notification on a device
         // the family was told it could uninstall.
-        if (!settings.isPairedSync()) return
+        val consentPaused = runCatching {
+            dagger.hilt.android.EntryPointAccessors.fromApplication(
+                applicationContext,
+                com.familyshield.agent.di.WorkerEntryPoint::class.java,
+            ).consentState().isPaused()
+        }.getOrDefault(false)
+        if (!settings.mayCollectSync(consentCurrent = !consentPaused, scopeStillCurrent = !settings.unlinkPendingSync())) return false
         val hasFine = ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val hasCoarse = ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (hasFine || hasCoarse) {
@@ -2519,10 +2767,12 @@ class PairingActivity : ComponentActivity() {
                 // (issue #132). Background start sites (BootReceiver, AccessibilityMonitorService,
                 // CommandDispatcher) go through LocationStartPolicy; see LocationServiceStartSitesTest.
                 ContextCompat.startForegroundService(this, Intent(this, LocationService::class.java))
+                return true
             } catch (e: Exception) {
                 android.util.Log.e("PairingActivity", "Failed to start LocationService", e)
             }
         }
+        return false
     }
 
     /**
@@ -2535,7 +2785,13 @@ class PairingActivity : ComponentActivity() {
             LocationStatus.MISSING_PERMISSION, LocationStatus.MISSING_BACKGROUND ->
                 requestDisclosure(DisclosureTopic.LOCATION)
             LocationStatus.SERVICE_STOPPED -> {
-                startLocationServiceIfPermitted()
+                if (!startLocationServiceIfPermitted()) {
+                    android.widget.Toast.makeText(
+                        this,
+                        getString(R.string.setup_retry_temporarily_unavailable),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                }
                 lifecycleScope.launch {
                     kotlinx.coroutines.delay(500)
                     refreshStatusScreen()
@@ -2566,7 +2822,7 @@ class PairingActivity : ComponentActivity() {
             ).consentState().isPaused()
             com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedToStartNewSync(),
                 consentPaused = consentPaused,
                 unlinkPending = settings.unlinkPendingSync(),
             )
@@ -2618,7 +2874,7 @@ class PairingActivity : ComponentActivity() {
                 if (!isChildHomeEligible()) return@repeatOnLifecycle
                 // #1442: ensure unlocked time spent directly on OSRA Child Home counts toward the
                 // daily screen-on timer even if Accessibility did not emit a fresh window event.
-                if (settings.isPairedSync()) {
+                if (settings.isManagedWhenAlreadyActiveSync()) {
                     runCatching {
                         dagger.hilt.android.EntryPointAccessors.fromApplication(
                             applicationContext,
@@ -2983,6 +3239,8 @@ class PairingActivity : ComponentActivity() {
 
     private fun replaceWith(build: LinearLayout.() -> Unit) {
         accessibilityBindObserver.stop()
+        retryScreenShown = false
+        pinPageShown = false
         repairButtonView = null
         repairErrorView = null
         val pad = (16 * resources.displayMetrics.density).toInt()
@@ -2993,6 +3251,8 @@ class PairingActivity : ComponentActivity() {
 
     private fun replaceWithCompose(content: @androidx.compose.runtime.Composable () -> Unit) {
         accessibilityBindObserver.stop()
+        retryScreenShown = false
+        pinPageShown = false
         repairButtonView = null
         repairErrorView = null
         root.setPadding(0, 0, 0, 0)
@@ -3177,6 +3437,7 @@ class PairingActivity : ComponentActivity() {
 
     companion object {
         private const val SCREEN_TIME_LOG_TAG = "OsraScreenTime"
+        private const val RETRY_FEEDBACK_MS: Long = 700L
         /** Launched after a parent-PIN-verified `manageSpaceActivity` gate to open OSRA's reset/setup controls. */
         const val EXTRA_OPEN_DEVICE_SETUP = "open_device_setup"
         /** Process-local single-use approval token paired with [EXTRA_OPEN_DEVICE_SETUP] (osra-security#138). */
