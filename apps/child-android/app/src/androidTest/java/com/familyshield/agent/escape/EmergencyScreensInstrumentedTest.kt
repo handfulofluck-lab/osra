@@ -1089,6 +1089,53 @@ class EmergencyScreensInstrumentedTest {
         report("leftCountdown", "alerts=${alerts()}")
     }
 
+    /**
+     * SOS is opened and pressed, and a blocked app is in front, all within the first two seconds after the tap that opened
+     * SOS. The block screen comes afterwards, and the press is one alert. Three rounds. One in which the app was later than
+     * two seconds doesn't count and is done again. The block screen and the one alert are asked for in every round.
+     */
+    @Test
+    fun aBlockedAppInTheFirstTwoSecondsGetsItsBlockScreen() {
+        rules(block = true)
+        val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component)
+        val times = mutableListOf<Long?>()
+        var button: android.graphics.Point? = null
+        while (times.count { it != null && it < 2_000L } < 3 && times.size < 8) {
+            val before = alerts()
+            val opened = System.currentTimeMillis()
+            EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+                SosActivity.noteOpening()
+                app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            // Finding the button takes too long for this, so only the first round looks for it.
+            val at = button ?: checkNotNull(device.wait(Until.findObject(text(R.string.sos_button)), WAIT_MS)) { inFront("SOS is there") }
+                .visibleCenter.also { button = it }
+            val pressing = SystemClock.elapsedRealtime() + 1_000L
+            while (!SosCountdown.isCounting && SystemClock.elapsedRealtime() < pressing) {
+                device.click(at.x, at.y)
+                SystemClock.sleep(100L)
+            }
+            assertTrue(inFront("the countdown runs"), SosCountdown.isCounting)
+            EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = 15_000L) {
+                EscapeTestSupport.pressHomeNow(instrumentation)
+                EscapeTestSupport.runShell(instrumentation, "am start -n ${target.flattenToString()}")
+            }
+            val arrived = logSince(opened)
+                .firstOrNull { "wm_on_resume_called" in it.second && target.className in it.second }?.first?.minus(opened)
+            times += arrived
+            // The countdown and the sending end first, and a saved press would go out ten seconds after the tap.
+            SystemClock.sleep(maxOf(0L, opened + 17_000L - System.currentTimeMillis()))
+            report("firstTwoSeconds", "arrived=$arrived counts=${arrived != null && arrived < 2_000L} alerts=${alerts() - before}")
+            assertEquals("one alert", before + 1, alerts())
+            closeSosAndWait()
+            EscapeTestSupport.runShell(instrumentation, "am force-stop ${blocked.packageName}")
+            device.pressHome()
+            SystemClock.sleep(2_500L) // two openings within two seconds are one for the service
+        }
+        report("firstTwoSeconds", "counted=${times.count { it != null && it < 2_000L }} of ${times.size}, times=$times")
+        assertTrue("no timing evidence: $times", times.any { it != null && it < 2_000L })
+    }
+
     @Test
     fun anSosArrivesWhenTheChildLeavesAfterOneSecond() = leaveDuringTheCountdown(1_000L)
 
