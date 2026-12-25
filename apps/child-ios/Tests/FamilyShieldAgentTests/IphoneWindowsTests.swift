@@ -110,6 +110,64 @@ final class IphoneWindowsTests: XCTestCase {
         XCTAssertEqual(ShieldPolicy.starting(activity: "routine.0", now: november(2, 21, 59), timeZone: utc), everything)
     }
 
+    // MARK: - What iOS is asked to monitor
+
+    /// Stands in for `DeviceActivityCenter` and the named stores: what is monitored, and in what order it changed.
+    private final class RecordingScheduler {
+        var monitored: Set<String> = []
+        var calls: [String] = []
+        var refuses: Set<String> = []
+
+        func sync() -> [String] {
+            calls = []
+            return RoutinePlan.sync(
+                RuleStore.routineSchedules(),
+                monitored: monitored.sorted(),
+                stop: { names in
+                    ActivityTeardown.stop(names, clearStore: { self.calls.append("clear \($0)") },
+                                          stopMonitoring: { $0.forEach { self.calls.append("stop \($0)") } })
+                    self.monitored.subtract(names)
+                },
+                start: { name, from, to in
+                    if self.refuses.contains(name) { throw CocoaError(.featureUnsupported) }
+                    self.calls.append("start \(name) \(from.hour ?? -1)-\(to.hour ?? -1)")
+                    self.monitored.insert(name)
+                }
+            )
+        }
+    }
+
+    func testARoutineSwitchedOffIsClearedAndNotRegisteredAndTheOthersKeepTheirNumber() throws {
+        let scheduler = RecordingScheduler()
+        scheduler.monitored = ["bedtime.bedtime"]
+        let lists = ", \"blockedApps\": [], \"allowedApps\": [\"com.example.reader\"]"
+        let school = ", \"schoolHoursOnIphone\": true"
+        try save(school: school, routine: homework + lists + ", \"blocksIphone\": true")
+        XCTAssertEqual(scheduler.sync(), [])
+        XCTAssertEqual(scheduler.calls, ["start routine.0 16-18", "start routine.1 8-15"])
+
+        // The parent says no. iOS would refuse the routine now; it must not even be asked.
+        try save(school: school, routine: homework + lists + ", \"blocksIphone\": false")
+        scheduler.refuses = ["routine.0"]
+        XCTAssertEqual(scheduler.sync(), [], "a routine that is off never makes the rules count as refused")
+        XCTAssertEqual(scheduler.calls, ["clear routine.0", "stop routine.0", "start routine.1 8-15"])
+        XCTAssertEqual(scheduler.monitored, ["bedtime.bedtime", "routine.1"])
+        XCTAssertEqual(running("routine.1", at: november(2, 9)), everything, "school hours are still number 1")
+        XCTAssertEqual(running("routine.0", at: november(2, 17)), .none)
+    }
+
+    func testARoutineNobodyWasAskedAboutIsStillRegisteredAndARefusalIsReported() throws {
+        let scheduler = RecordingScheduler()
+        try save(routine: homework + ", \"blockedApps\": [\"com.example.game\"], \"allowedApps\": []")
+        XCTAssertEqual(scheduler.sync(), [])
+        XCTAssertEqual(scheduler.calls, ["start routine.0 16-18"])
+
+        scheduler.refuses = ["routine.0"]
+        XCTAssertEqual(scheduler.sync().count, 1)
+        XCTAssertEqual(scheduler.calls, ["clear routine.0", "stop routine.0"], "no interval, no shield left behind")
+        XCTAssertTrue(scheduler.monitored.isEmpty)
+    }
+
     // MARK: - The block screen
 
     func testTheBlockScreenNamesTheWindowThatHoldsTheApp() throws {

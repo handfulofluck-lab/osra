@@ -66,6 +66,13 @@ export function reportedMissingAndroidGrants(raw: unknown): GrantKey[] {
   return requiredGrantsFor(capabilities).filter((grant) => capabilities.grants[grant] === "missing");
 }
 
+/** The grants the phone says it has. A grant it could not read is in neither this list nor the missing one. */
+export function grantedAndroidGrants(raw: unknown): GrantKey[] {
+  const capabilities = parsedCapabilities(raw);
+  if (!capabilities || capabilities.client.app !== "child-android") return [];
+  return requiredGrantsFor(capabilities).filter((grant) => capabilities.grants[grant] === "granted");
+}
+
 export function shouldHoldTamperDuringSetup(
   device: SetupDevice,
   category: string,
