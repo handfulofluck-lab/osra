@@ -29,7 +29,8 @@ import {
 } from "../lib/deviceSetup.js";
 import { AWAIT_REPORT, raisePhoneSetupNotice, SETUP_WINDOW_OPEN } from "../lib/deviceSetupTransitions.js";
 import { updateBlockedDedupeKey, updateDeclinedDedupeKey } from "../jobs/outdatedFullUpdate.js";
-import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocation.js";
+import { sanitizeAlertMetadata } from "../lib/alertLocation.js";
+import { redactAlertForPermissions } from "../lib/alertSiteNames.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, isFromEndedPeriod } from "../lib/consentPeriod.js";
 import { cleanByName } from "../lib/actingAdult.js";
@@ -178,11 +179,11 @@ export async function alertsRoutes(app: FastifyInstance) {
       include: { timeRequestResolution: true, accessRequestResolution: true },
     });
     // Issue #672 review (Fable B1, ADR-0014 amendment decision 3): a guardian may be given `alerts`
-    // without `location`. The alert is theirs to read; the child's coordinates are not, so the five keys
-    // come off every row on this broad read — the same rule that withholds geofences from `GET /v1/family`.
+    // without `location` or `social`. The alert is theirs to read; location coordinates need `location`
+    // and site names need `social`, so both come off every row through one helper.
     // `guardianPermissions` is null for owners, co-parents and device tokens, so their rows are untouched.
     const perms = await guardianPermissions(req);
-    const located = perms !== null && !perms.includes("location") ? alerts.map(withoutAlertLocation) : alerts;
+    const located = perms !== null ? alerts.map((item) => redactAlertForPermissions(item, perms)) : alerts;
     // #1602: attach server-owned family-local day + expiry on daily-limit time requests so parent
     // clients never perform local-clock maths. Only look up the family timezone when needed.
     const hasTimeRequests = located.some((item) => timeRequestMinutes(item) !== null);
@@ -353,7 +354,7 @@ export async function alertsRoutes(app: FastifyInstance) {
     // or re-broadcasting `sos_dismissed` or recording a duplicate access-request denial.
     if (target?.acknowledged === true) {
       const perms = await guardianPermissions(req);
-      return { alert: withoutSearchUrl(perms !== null && !perms.includes("location") ? withoutAlertLocation(target as any) : target) };
+      return { alert: withoutSearchUrl(redactAlertForPermissions(target as any, perms)) };
     }
     // #1305 Item 10: for SOS alerts, gate the `acknowledged: false -> true` transition atomically so
     // concurrent dismiss taps across parent devices broadcast `sos_dismissed` at most once.
@@ -429,7 +430,7 @@ export async function alertsRoutes(app: FastifyInstance) {
     // A reopened row must stay pending, even if ingest won just after our UPDATE.
     if (seenCount !== undefined && !alert.acknowledged) {
       const perms = await guardianPermissions(req);
-      const current = withoutSearchUrl(perms !== null && !perms.includes("location") ? withoutAlertLocation(alert) : alert);
+      const current = withoutSearchUrl(redactAlertForPermissions(alert, perms));
       return reply.code(409).send({ error: "alert_changed", alert: current });
     }
     if (alert?.category === "sos" && shouldBroadcastDismissal) {
@@ -456,10 +457,10 @@ export async function alertsRoutes(app: FastifyInstance) {
     if (shouldNotifyAccessDenied && target?.childId) {
       void notifyDevicesForRequestDecision(target.childId, "access_request_denied").catch(() => undefined);
     }
-    // Issue #672 review (Claude's B1b): the ack returns the row, so a guardian holding `alerts` without
-    // `location` would read the place here even though the list withholds it. Same rule, same helper.
+    // Issue #672 review (Claude's B1b): the ack returns the row, so guardian permission redactions
+    // (`location`, `social`) apply here through the same helper as the alert list.
     const perms = await guardianPermissions(req);
-    return { alert: withoutSearchUrl(perms !== null && !perms.includes("location") ? withoutAlertLocation(alert) : alert) };
+    return { alert: withoutSearchUrl(redactAlertForPermissions(alert, perms)) };
   });
 
   /** Resolve a daily-limit request exactly once, with the bonus grant and acknowledgement together. */
