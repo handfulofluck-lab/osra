@@ -66,7 +66,7 @@ public enum PushTokenRegistrar {
         do {
             let (data, response) = try await session.data(for: request)
             status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            // #690: a removed phone stops being paired.
+            // #690: a "removed" answer is noted; the rule sync of the same app open or wake can confirm it.
             DeviceRevocation.handle(status: status, body: data)
         } catch {
             logger.error("push token upload failed: \(error.localizedDescription, privacy: .public)")

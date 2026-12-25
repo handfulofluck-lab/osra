@@ -102,6 +102,7 @@ Do not edit state by hand; use `terraform state ...`. `down.sh` only touches `en
 | `env/waf.tf` | WAFv2 web ACL on the ALB (production) |
 | `env/alarms.tf` | SNS alarm topic and ALB/ECS/RDS alarms (production) |
 | `env/retention_alarms.tf` | alarms when the nightly deletion job fails or has not completed for 27 hours (production) |
+| `env/help_request_alarms.tf` | alarms when the 30-day clean-up of "Ask for help" messages fails once or has not completed for an hour (production) |
 | `*/tests/*.tftest.hcl` | `terraform test` checks against a mocked provider; CI runs them |
 
 ## Prerequisites
@@ -652,10 +653,80 @@ The API sends as `osratech.com` through SES in eu-central-1. Once, in this order
 4. Set `email_provider = "ses"` and `email_from` in `env/production.tfvars`. The guard refuses this before step 1.
 5. **Leave the sandbox.** A new account may only mail verified addresses, 200 a day. Lifting that is a request to AWS
    (`aws sesv2 put-account-details`, transactional mail, `https://osratech.com`), not Terraform. Until AWS agrees,
-   verify a tester's address with `aws sesv2 create-email-identity --email-identity <address>`; AWS mails them a link.
+   use tester addresses at `osratech.com`. One verified on its own is probably refused by the role (proof 3 below).
 
 The task role `osra-production-api-task` may call `ses:SendEmail` as that domain and nothing else. Two alarms ring
 before AWS would review the account: bounces above 3% and complaints above 0.05%.
+
+**Proof before the first real family** (Ahmed's review of #1982). Post each result on #637 without any address:
+
+1. One message the API sent, delivered to a tester, whose `Authentication-Results` header shows `dkim=pass` and
+   `dmarc=pass` for `osratech.com`.
+2. One send from another domain, made with the task role, refused with `AccessDenied`.
+3. While the account is in the sandbox: one send to a tester, made with the task role. Expect a refusal for an address
+   verified on its own, because in the sandbox SES also asks for permission on the recipient's identity (staging
+   needed a second policy for this). Use tester addresses at `osratech.com`: the role already covers that identity.
+   **Never widen the role to `identity/*`.** Another address needs a security review first.
+
+**A parent gets no e-mail.** An address that bounced or complained goes on the account's suppression list. SES then
+accepts a send and drops it, so the API sees no error. Only Claude or Codex may do this, with the production
+role, and only after the parent wrote to support from another address or confirmed by another channel:
+
+1. Look: `aws sesv2 get-suppressed-destination --region eu-central-1 --email-address <address>`. `NotFoundException`
+   means it is not suppressed, so look elsewhere. Otherwise note the `Reason` and the date.
+2. `BOUNCE`: ask the parent to check that the address is right and the mailbox takes mail. `COMPLAINT`: the parent
+   marked OSRA as spam, so remove it only if they ask for our mail again.
+3. Remove: `aws sesv2 delete-suppressed-destination --region eu-central-1 --email-address <address>`, then ask the
+   parent to request the message again. If it bounces again, do not repeat this: change the account's address.
+4. Record the date, reason and who did it in the support case. Never put the address on GitHub.
+
+### Who may create an account (`signup_allowed`)
+
+Until families may join, production accepts sign-ups only from the addresses whose digests are in `signup_allowed`
+(`env/production.tfvars`); the guard refuses to plan without it. Keep the addresses themselves in the team's private
+list of test accounts, never on GitHub. A digest of a guessable address can be guessed, so treat the value as private too.
+
+- Digest of one address, in lower case: `printf '%s' "$ADDRESS" | sha256sum | cut -d' ' -f1`.
+- Adding or removing one is an ordinary service-phase plan and apply. Removing one stops a new account only. An
+  account that exists keeps working until it is deleted.
+- An invited second parent registers too, so that address must be listed as well.
+- Proof after each apply: a listed address can register; another one gets `403 signup_closed`.
+- `"open"` lets everyone sign up. It needs Ahmed's `Security-signoff:` on #637 and Karim's separate go.
+
+`allowed_cidrs` is the second lock, in front of the whole API. The list still holds when that one has to be wide,
+for example for store reviewers.
+
+### Names production may look up (`env/dns_allow_list.tf`)
+
+Production's network resolves only the names listed there. Every other lookup fails, is logged and rings
+`osra-production-dns-blocked`. A new provider therefore needs its name added first, by a reviewed change. After an
+apply, prove it from a one-off task in the API's subnets and security group: each listed name resolves, and
+`bedrock-runtime.eu-central-1.amazonaws.com` and `example.com` do not.
+
+### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
+
+OSRA's own models run in a private service that only the API can call (ADR-0077). Its subnets have no route to
+the internet. It starts only from a pinned image and a pinned release record, and counts as healthy only when
+every released language has passed its controls. In this order:
+
+1. Set `ai_engine_enabled = true` in `base/production.tfvars`, then plan and apply base.
+2. Copy each archive the release record names to the `ai_release_bucket` output, under the exact key in the record.
+3. Publish the image: `gh workflow run ai-engine-publish.yml`. Its summary prints the digest.
+4. Set `ai_engine` in `env/production.tfvars` without `approval_sha256`, plan, review and apply. No task serves yet.
+5. Prove the release: run the task definition once, in the same subnets and security group, with the command
+   `python -m production_scoring`. It prints one JSON line and exits.
+6. Get the four reviews and store the approval file, as `services/ai-engine/releases/README.md` describes.
+7. Set `approval_sha256`, plan and review. Before the apply, open all four review comments and check who wrote them,
+   in which role and for which subject digest. No script does this yet.
+8. Apply, then check the task that runs, at the released commit: `aws ecs describe-task-definition --task-definition
+   osra-production-ai-engine > engine.json`, then `node scripts/check-production-taskdef.mjs --file engine.json
+   --approval approval.json --account <12 digits>`. It fails if the approval names another record or image.
+
+**Changing the release takes two applies.** First add the new configuration to `accepted_config_sha256` and wait
+until every old API task is gone. Then change the engine. Going back is the reverse order: engine first, then the API.
+The locked gate step that ADR-0077 D2 asks for does not exist yet, so do not change a release before it does.
+
+The endpoints for ECR and logs use private DNS, so the API's own image pulls and logs go through them as well.
 
 ### Load balancer to task: plain HTTP inside the VPC (#766 item 4, proposed acceptance)
 
