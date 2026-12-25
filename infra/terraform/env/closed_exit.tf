@@ -7,10 +7,10 @@
 # These are the names it needs. Adding one is a reviewed change. A model provider's name never belongs here.
 
 locals {
-  # Google Play billing gets its hosts here when production's billing settings exist.
   provider_hosts = concat(
     var.push_enabled ? ["oauth2.googleapis.com", "fcm.googleapis.com"] : [],
     var.apns_enabled ? ["api.push.apple.com"] : [],
+    local.store_hosts, # store_billing.tf
   )
 
   # The push settings go to whichever service sends: the exit when it is on, otherwise the API (ecs.tf).
@@ -130,7 +130,8 @@ resource "aws_cloudwatch_log_group" "exit" {
   retention_in_days = local.audit_retention
 }
 
-# ECS uses this role to start the container. The container itself gets no role.
+# ECS uses this role to start the container. The container itself gets no role, or the one without permissions that
+# Google Play recognises (store_billing.tf).
 resource "aws_iam_role" "exit_execution" {
   count = var.closed_exit ? 1 : 0
 
@@ -145,7 +146,7 @@ resource "aws_iam_role_policy_attachment" "exit_execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
-# To start the container, ECS reads the two push keys and no other secret.
+# To start the container, ECS reads the two push keys, the App Store key when it is set, and no other secret.
 resource "aws_iam_role_policy" "exit_push_keys" {
   count = var.closed_exit ? 1 : 0
 
@@ -157,7 +158,7 @@ resource "aws_iam_role_policy" "exit_push_keys" {
       Sid      = "ReadPushKeys"
       Effect   = "Allow"
       Action   = ["secretsmanager:GetSecretValue"]
-      Resource = [for s in local.push_secrets : s.valueFrom]
+      Resource = [for s in concat(local.push_secrets, local.exit_store_secrets) : s.valueFrom]
     }]
   })
 }
@@ -171,6 +172,7 @@ resource "aws_ecs_task_definition" "exit" {
   cpu                      = 256
   memory                   = 512
   execution_role_arn       = aws_iam_role.exit_execution[0].arn
+  task_role_arn            = one(aws_iam_role.exit_billing[*].arn)
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -188,8 +190,8 @@ resource "aws_ecs_task_definition" "exit" {
       hostPort      = local.exit_port
       protocol      = "tcp"
     }]
-    environment = concat([{ name = "NODE_ENV", value = "production" }], local.apns_env)
-    secrets     = local.push_secrets
+    environment = concat([{ name = "NODE_ENV", value = "production" }], local.apns_env, local.exit_store_env)
+    secrets     = concat(local.push_secrets, local.exit_store_secrets)
     healthCheck = {
       command     = ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${local.exit_port}/health"]
       interval    = 10

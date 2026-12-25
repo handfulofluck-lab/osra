@@ -128,6 +128,7 @@ override_data {
       demo_password_secret_arn       = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:demo"
       fcm_service_account_secret_arn = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:fcm"
       apns_key_p8_secret_arn         = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apns"
+      apple_iap_key_secret_arn       = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apple-iap"
       log_group_name                 = "/ecs/test-api"
       internal_hmac_secret_arn       = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:hmac"
       execution_role_name            = "test-execution"
@@ -3497,4 +3498,102 @@ run "staging_refuses_the_production_ai_engine" {
   }
 
   expect_failures = [var.ai_engine]
+}
+
+run "production_asks_the_stores_through_the_exit_only" {
+  command = apply
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    closed_exit              = true
+    push_enabled             = true
+    test_plan_time           = "2027-01-05T08:00:00Z"
+    apns_enabled             = true
+    apns_key_id              = "KEY1234567"
+    apns_team_id             = "TEAM123456"
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+    play_billing = {
+      wif_provider               = "projects/123456789/locations/global/workloadIdentityPools/osra-production/providers/aws"
+      service_account_email      = "play-billing@osra-test.iam.gserviceaccount.com"
+      rtdn_audience              = "https://api.example.com/v1/billing/google/rtdn"
+      rtdn_service_account_email = "play-push@osra-test.iam.gserviceaccount.com"
+    }
+    apple_iap = { app_id = "1234567890", key = { key_id = "KEY1234567", issuer_id = "00000000-0000-0000-0000-000000000000" } }
+  }
+
+  assert {
+    condition = (
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x if contains(["PLAY_WIF_PROVIDER", "PLAY_SERVICE_ACCOUNT_EMAIL", "APPLE_IAP_KEY_ID", "APPLE_IAP_ISSUER_ID"], x.name)]) == 0 &&
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x if startswith(x.name, "APPLE_")]) == 0 &&
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x if startswith(x.name, "PLAY_") || startswith(x.name, "APPLE_IAP_")]) == 6 &&
+      length(aws_iam_role.api_billing) == 0
+    )
+    error_message = "the API may hold nothing that opens Google Play or the App Store (#637, #815)"
+  }
+  assert {
+    condition = (
+      toset([for x in jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].environment : x.name if startswith(x.name, "PLAY_") || startswith(x.name, "APPLE_")]) == toset(["PLAY_PACKAGE_NAME", "PLAY_WIF_PROVIDER", "PLAY_SERVICE_ACCOUNT_EMAIL", "APPLE_IAP_BUNDLE_ID", "APPLE_IAP_APP_ID", "APPLE_IAP_ALLOW_SANDBOX", "APPLE_IAP_KEY_ID", "APPLE_IAP_ISSUER_ID"]) &&
+      toset([for x in jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].secrets : x.name]) == toset(["FCM_SERVICE_ACCOUNT_JSON", "APNS_KEY_P8", "APPLE_IAP_KEY_P8"]) &&
+      length(aws_iam_role.exit_billing) == 1 &&
+      length(jsondecode(aws_iam_role_policy.exit_push_keys[0].policy).Statement[0].Resource) == 3
+    )
+    error_message = "the exit alone holds the store access, and may read three secrets"
+  }
+  assert {
+    condition     = toset(local.store_hosts) == toset(["sts.googleapis.com", "iamcredentials.googleapis.com", "androidpublisher.googleapis.com", "www.googleapis.com", "api.storekit.apple.com"])
+    error_message = "the store names a production task can look up are these five, and the sandbox only when it is allowed"
+  }
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.exit_store) == 3 && alltrue([for a in aws_cloudwatch_metric_alarm.exit_store : length(a.alarm_actions) == 1])
+    error_message = "failed and unusually many store questions must ring"
+  }
+}
+
+run "the_app_store_key_is_for_the_exit_only" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+    apple_iap = { app_id = "1234567890", key = { key_id = "KEY1234567", issuer_id = "00000000-0000-0000-0000-000000000000" } }
+  }
+
+  expect_failures = [var.apple_iap]
 }
