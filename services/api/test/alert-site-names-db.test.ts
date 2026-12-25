@@ -37,6 +37,7 @@ vi.mock("../src/lib/push/notify.js", async (original) => ({
 
 const { prisma } = await import("../src/db.js");
 const { recordBlockedAttempt } = await import("../src/lib/blockedAttemptWindow.js");
+const { notifyParentsOfAlert } = await import("../src/lib/push/notify.js");
 const { applyRetention } = await import("../src/lib/usageModel.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
@@ -121,6 +122,30 @@ describeDatabase("site names after 90 days (real Postgres)", () => {
     });
     expect(await text(young)).toBe(youngBefore);
     // The next night finds nothing left to do.
+    expect((await applyRetention(NOW, ENV)).alertSiteNames).toBe(0);
+  });
+
+  it.each(["access", "time"])("an open request (%s) closes after 90 days without an answer and without a push; a younger one stays open", async (requestType) => {
+    const request = (n: number) => ({
+      domain: HOST, requestType, ...(requestType === "access" ? { requestId: `00000000-0000-4000-8000-00000000000${n}` } : {}),
+    });
+    const old = await blocked(91, request(1));
+    const young = await blocked(89, request(2));
+    expect(young).not.toBe(old);
+    expect((await row(old))!.acknowledged).toBe(false);
+    vi.mocked(notifyParentsOfAlert).mockClear();
+
+    await applyRetention(NOW, ENV);
+    const closed = (await row(old))!;
+    expect(closed.acknowledged).toBe(true);
+    expect(closed.metadata).toMatchObject({ requestType, requestExpiredAt: NOW.toISOString() });
+    expect(JSON.stringify(closed)).not.toContain(HOST);
+    // Nobody answered, so nothing may say that a parent did.
+    expect(await prisma.accessRequestResolution.count({ where: { alertId: { in: [old, young] } } })).toBe(0);
+    expect(notifyParentsOfAlert).not.toHaveBeenCalled();
+    const open = (await row(young))!;
+    expect(open.acknowledged).toBe(false);
+    expect(open.metadata).not.toHaveProperty("requestExpiredAt");
     expect((await applyRetention(NOW, ENV)).alertSiteNames).toBe(0);
   });
 
