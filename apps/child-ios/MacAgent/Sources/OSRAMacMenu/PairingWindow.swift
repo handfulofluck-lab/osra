@@ -88,6 +88,11 @@ struct PairingPanel: View {
     var textScale: CGFloat = 1
     let close: () -> Void
 
+    static let margin: CGFloat = 24
+    static let codeSize: CGFloat = 15
+    /// Wider with large text, so that the hint in the code field fits in every language.
+    static func width(_ textScale: CGFloat) -> CGFloat { 420 + 240 * (textScale - 1) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             switch model.state?.phase {
@@ -97,8 +102,8 @@ struct PairingPanel: View {
             }
         }
         .font(.system(size: 13 * textScale))
-        .padding(24)
-        .frame(width: 420, alignment: .leading)
+        .padding(Self.margin)
+        .frame(width: Self.width(textScale), alignment: .leading)
         .environment(\.layoutDirection, text.isRightToLeft ? .rightToLeft : .leftToRight)
         .onChange(of: model.state) { old, new in announce(old, new) }
     }
@@ -108,7 +113,11 @@ struct PairingPanel: View {
         words(text.line("pair_parent_hint"))
         TextField(text.line("pair_code_field") ?? "", text: $model.code)
             .textFieldStyle(.roundedBorder)
-            .font(.system(size: 15 * textScale).monospacedDigit())
+            .font(.system(size: Self.codeSize * textScale).monospacedDigit())
+            // The digits run from the left in every language. In a language that runs from the right the hint and the
+            // digits stand on the right, and macOS doesn't do that by itself here.
+            .multilineTextAlignment(text.isRightToLeft ? .trailing : .leading)
+            .environment(\.layoutDirection, .leftToRight)
             .onSubmit(start)
         if let accounts = model.state?.accounts, !accounts.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
@@ -127,8 +136,7 @@ struct PairingPanel: View {
             note(text.problem(problem), "exclamationmark.triangle.fill")
         }
         Button(text.line("pair_button") ?? "", action: start)
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(PairingButton(isMain: true, textScale: textScale))
             .disabled(!model.isReady)
     }
 
@@ -144,7 +152,7 @@ struct PairingPanel: View {
         Label(text.line("status_paired") ?? "", systemImage: "checkmark.circle.fill")
             .font(.system(size: 17 * textScale, weight: .bold))
         Button(text.line("sos_close") ?? "", action: close)
-            .controlSize(.large)
+            .buttonStyle(PairingButton(isMain: false, textScale: textScale))
             .keyboardShortcut(.defaultAction)
     }
 
@@ -175,5 +183,26 @@ struct PairingPanel: View {
         case .notPaired: line = new.problem.flatMap(text.problem)
         }
         if let line { AccessibilityNotification.Announcement(line).post() }
+    }
+}
+
+/// macOS's own button keeps its height when its text grows. The colours are macOS's pairs, so the words can be read with
+/// every accent colour.
+struct PairingButton: ButtonStyle {
+    let isMain: Bool
+    let textScale: CGFloat
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 6 * textScale)
+        return configuration.label
+            .font(.system(size: 13 * textScale, weight: isMain ? .semibold : .regular))
+            .foregroundStyle(Color(nsColor: isMain ? .alternateSelectedControlTextColor : .controlTextColor))
+            .padding(.horizontal, 14 * textScale)
+            .padding(.vertical, 6 * textScale)
+            .background(Color(nsColor: isMain ? .selectedContentBackgroundColor : .controlColor), in: shape)
+            .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: isMain ? 0 : 1))
+            .contentShape(shape)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
     }
 }

@@ -141,9 +141,31 @@ final class PairingTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = view
         view.layoutSubtreeIfNeeded()
-        XCTAssertEqual(view.fittingSize.width, 420, language)
+        XCTAssertEqual(view.fittingSize.width, PairingPanel.width(textScale), language)
         let picture = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds), language)
         view.cacheDisplay(in: view.bounds, to: picture)
         return picture
+    }
+
+    // Mutant: a hint that is cut, with normal or with large text.
+    func testTheHintFitsIntoTheCodeField() throws {
+        for language in MenuText.languages {
+            let hint = try XCTUnwrap(MenuText(language: language).line("pair_code_field"), language)
+            for size: CGFloat in [1, 2] {
+                let font = NSFont.monospacedDigitSystemFont(ofSize: PairingPanel.codeSize * size, weight: .regular)
+                let needed = (hint as NSString).size(withAttributes: [.font: font]).width
+                // The field's own margins are a few points on each side.
+                XCTAssertLessThan(needed, PairingPanel.width(size) - 2 * PairingPanel.margin - 20, "\(language) \(size)")
+            }
+        }
+    }
+
+    // Mutant: a button that keeps its size while the text around it grows.
+    func testTheButtonGrowsWithTheText() {
+        func height(_ size: CGFloat) -> CGFloat {
+            let button = Button("OSRA") {}.buttonStyle(PairingButton(isMain: true, textScale: size))
+            return NSHostingView(rootView: button).fittingSize.height
+        }
+        XCTAssertGreaterThan(height(2), 1.8 * height(1))
     }
 }
