@@ -389,7 +389,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [soon1, soon2, soon3, nosoon]
+        code: [soon1, soon2, soonfast1, soonfast2, nosoon]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

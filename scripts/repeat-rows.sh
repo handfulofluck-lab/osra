@@ -36,7 +36,7 @@ open(p,'w').write(s.replace(a,''))
 E
   [ $? = 0 ] || exit 1
 fi
-case "${1:-fix}" in fast*)
+case "${1:-fix}" in fast*|soonfast*)
   sed -i 's/MAX_FALLBACK_WAITS: Int = 6/MAX_FALLBACK_WAITS: Int = 1/' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt
   grep -q 'MAX_FALLBACK_WAITS: Int = 1$' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt || exit 1 ;;
 esac
