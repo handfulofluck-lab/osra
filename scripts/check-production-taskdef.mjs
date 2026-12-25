@@ -122,6 +122,9 @@ const FORBIDDEN = {
   // #1305 item 7 / ADR-0053: 3-before / 3-after conversation context around flagged messages stays off in
   // production until legal clearance. Turning it on requires removing this line in its own reviewed change.
   SOCIAL_MESSAGE_CONTEXT_ENABLED: '3-before/3-after flagged message context stays off in production until legal clearance (#1305 item 7 / ADR-0053)',
+  // ADR-0088 (#1139): the marks of what a parent had on the screen need legal version 4, signed and online, first.
+  // Turning it on requires removing this line in its own reviewed change.
+  SUMMARY_SKIPS_SEEN_LINES_ENABLED: 'records which flagged messages a parent had on the screen; stays off in production until legal version 4 is signed and online (#1139 / ADR-0088)',
   // #1305 B3 (Claude 7303745741 / Ahmed 7304159886): emailing a copy of SMS codes defeats SMS 2FA because
   // email is also the password-reset channel. Strictly staging simulator testing only.
   OSRA_STAGING_SMS_EMAIL_MIRROR: 'staging-only SMS-to-email mirror for simulator testing (#1305 B3); forbidden in production',
@@ -741,6 +744,7 @@ function selftest() {
     ['load-test rate limit forbidden in production', (t) => setEnv(t, 'RATE_LIMIT_GLOBAL_MAX', '1000000'), 'RATE_LIMIT_GLOBAL_MAX: not allowed'],
     ['push-per-message switch forbidden in production, even as false', (t) => setEnv(t, 'SOCIAL_ALERT_PUSH_EVERY_MESSAGE', 'false'), 'SOCIAL_ALERT_PUSH_EVERY_MESSAGE: not allowed'],
     ['message context switch forbidden in production, even as false', (t) => setEnv(t, 'SOCIAL_MESSAGE_CONTEXT_ENABLED', 'false'), 'SOCIAL_MESSAGE_CONTEXT_ENABLED: not allowed'],
+    ['seen-lines switch forbidden in production, even as false', (t) => setEnv(t, 'SUMMARY_SKIPS_SEEN_LINES_ENABLED', 'false'), 'SUMMARY_SKIPS_SEEN_LINES_ENABLED: not allowed'],
     ['first-push budget out of range', (t) => setEnv(t, 'SOCIAL_ALERT_FIRST_PUSHES', '50'), 'SOCIAL_ALERT_FIRST_PUSHES: first pushes per child and app'],
     ['summary cadence out of range', (t) => setEnv(t, 'SOCIAL_ALERT_SUMMARY_MINUTES', '0'), 'SOCIAL_ALERT_SUMMARY_MINUTES: grouped summary every'],
     ['training batch switch not boolean string', (t) => setEnv(t, 'TRAINING_BATCH_ENABLED', '1'), 'TRAINING_BATCH_ENABLED: must be "true" or "false"'],
