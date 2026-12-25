@@ -362,7 +362,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         toolbarHeight: appBarMetrics.toolbarHeight,
         // Explicit inside a rule, so the way back to the list exists even when this screen is the first route.
         leading: _backShowsList ? BackButton(onPressed: () => _open(null)) : null,
-        title: appBarMetrics.fits ? Text(_title(l10n), maxLines: 2, overflow: TextOverflow.ellipsis) : null,
+        title: appBarMetrics.fits ? Text(_title(l10n), maxLines: 2, softWrap: true, overflow: TextOverflow.ellipsis) : null,
       ),
       body: rules.when(
         loading: () => const Center(child: CircularProgressIndicator()),

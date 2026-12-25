@@ -117,6 +117,12 @@ class InsightsV2View extends StatefulWidget {
   /// device list is pending or failed (a progress indicator or an inline retry).
   final Widget? usagePlaceholder;
 
+  /// #442: says which phone doesn't send its screen time, above the numbers that miss it.
+  final Widget? appInfoOffNotice;
+
+  /// #442: no device sends minutes, so a zero is not a measurement and isn't shown.
+  final bool noMinutesSent;
+
   const InsightsV2View({
     super.key,
     required this.insights,
@@ -130,6 +136,8 @@ class InsightsV2View extends StatefulWidget {
     this.scrollController,
     this.onTimelineItemTap,
     this.usagePlaceholder,
+    this.appInfoOffNotice,
+    this.noMinutesSent = false,
   });
 
   @override
@@ -178,6 +186,7 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
     final l10n = context.l10n;
     final insights = widget.insights;
     final isIos = isCupertinoInsights(context);
+    final noMinutesSent = widget.noMinutesSent;
 
     final filteredApps = _selectedCategory == null
         ? insights.apps
@@ -314,9 +323,19 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
         vertical: AppSpace.md,
       ),
       children: [
+        if (widget.usagePlaceholder == null &&
+            widget.appInfoOffNotice != null) ...[
+          CardTheme(
+            // As wide as the cards below it.
+            data: CardTheme.of(context).copyWith(margin: EdgeInsets.zero),
+            child: widget.appInfoOffNotice!,
+          ),
+          const SizedBox(height: AppSpace.md),
+        ],
         if (hasUsage) ...[
           _InsightsTodayCard(
             daily: insights.dailyRing,
+            hideRecorded: noMinutesSent && insights.dailyRing.usedMinutes == 0,
             appRings: insights.appRings,
             isIos: isIos,
           ),
@@ -332,12 +351,12 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
             padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
             child: widget.usagePlaceholder!,
           )
-        else if (insights.isEmpty)
+        else if (insights.isEmpty && !noMinutesSent)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
             child: Center(child: Text(l10n.noActivityDays(widget.days))),
           )
-        else
+        else if (!(noMinutesSent && insights.totalAppMinutes == 0))
           _InsightsSurfaceCard(
             isIos: isIos,
             child: Column(
@@ -702,11 +721,15 @@ int limitRingPercent(int used, int limit) {
 /// app that has its own limit.
 class _InsightsTodayCard extends StatelessWidget {
   final InsightsDailyLimitRing daily;
+
+  /// #442: no device sent minutes today, so there is no recorded time to show.
+  final bool hideRecorded;
   final List<InsightsAppLimitRing> appRings;
   final bool isIos;
 
   const _InsightsTodayCard({
     required this.daily,
+    required this.hideRecorded,
     required this.appRings,
     required this.isIos,
   });
@@ -733,14 +756,16 @@ class _InsightsTodayCard extends StatelessWidget {
             child: Text(l10n.p14DayToday, style: text.titleMedium),
           ),
           const SizedBox(height: AppSpace.xs),
-          Text(
-            l10n.insightsRingRecordedOnly(
-              formatInsightsDuration(l10n, daily.usedMinutes),
+          if (!hideRecorded) ...[
+            Text(
+              l10n.insightsRingRecordedOnly(
+                formatInsightsDuration(l10n, daily.usedMinutes),
+              ),
+              key: const ValueKey('insightsRingRecordedOnly'),
+              style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
             ),
-            key: const ValueKey('insightsRingRecordedOnly'),
-            style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: AppSpace.xxs),
+            const SizedBox(height: AppSpace.xxs),
+          ],
           if (hasFiniteLimit) ...[
             Text(
               l10n.insightsRingLimitOnly(
@@ -760,7 +785,7 @@ class _InsightsTodayCard extends StatelessWidget {
             ],
             // At or over the limit the bar would be full and grey, which reads as
             // "fine" beside the red app bars, so the text stands alone (#2122).
-            if (daily.usedMinutes < effectiveLimit) ...[
+            if (!hideRecorded && daily.usedMinutes < effectiveLimit) ...[
               const SizedBox(height: AppSpace.sm),
               // The two lines above say the same to a screen reader.
               ExcludeSemantics(

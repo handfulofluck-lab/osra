@@ -731,7 +731,7 @@ class _NeedsYouHeading extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: 1),
                 decoration: BoxDecoration(color: tokens.primary, borderRadius: BorderRadius.circular(999)),
                 child: Text(
-                  atLeast ? l10n.alertsCountAtLeast(number) : number,
+                  atLeast ? ltrIsolate(l10n.alertsCountAtLeast(number)) : number,
                   key: const ValueKey('p14-needs-you-count'),
                   style: textTheme.labelMedium?.copyWith(color: tokens.onPrimary, fontWeight: FontWeight.w700),
                 ),

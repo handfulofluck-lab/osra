@@ -76,6 +76,7 @@ fr | 320-200 | child-social | shortened | Numéro de téléphone
 fr | 320-200 | child-social | shortened | Unknown number
 fr | 320-200 | child-social | wordBroken | Non préoccupant
 fr | 320-200 | child-social | wordBroken | Préoccupant
+fr | 320-200 | child-social.app-list-off | shortened | Numéro de téléphone
 fr | 320-200 | child-social.message-sheet | boxTooSmall | Sollicitation à des fins sexuelles
 fr | 320-200 | child-web-filter | boxTooSmall | casino.example.com
 fr | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
@@ -98,7 +99,6 @@ fr | 320-200 | child.apps-tab-iphone | boxTooSmall | Limites d’utilisation (#)
 fr | 320-200 | child.iphone-only | wordBroken | Games
 fr | 320-200 | child.location-tab | shortened | Adresse non disponible
 fr | 320-200 | child.needs-attention | wordBroken | Games
-fr | 320-200 | child.needs-attention | wordBroken | La mise à jour se termine automatiquement
 fr | 320-200 | child.social-tab | shortened | Numéro de téléphone
 fr | 320-200 | child.social-tab | shortened | Unknown number
 fr | 320-200 | child.social-tab | wordBroken | Non préoccupant
@@ -253,6 +253,7 @@ ms | 320-200 | child-social | shortened | Nombor telefon
 ms | 320-200 | child-social | shortened | Unknown number
 ms | 320-200 | child-social | wordBroken | Membimbangkan
 ms | 320-200 | child-social | wordBroken | Tidak membimbangkan
+ms | 320-200 | child-social.app-list-off | shortened | Nombor telefon
 ms | 320-200 | child-social.message-sheet | wordBroken | Cara membincangkan perkara ini
 ms | 320-200 | child-web-filter | boxTooSmall | casino.example.com
 ms | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
@@ -334,9 +335,12 @@ tr | 320-200 | child-pair.denied | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.expired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.paired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.pending | shortened | Maya için telefonu bağlayın
+tr | 320-200 | child-screen-time.app-list-off | wordBroken | Ad henüz kullanılamıyor
 tr | 320-200 | child-social | shortened | Telefon numarası
 tr | 320-200 | child-social | shortened | Unknown number
 tr | 320-200 | child-social | wordBroken | Diğer uygulamalardaki aramalar
+tr | 320-200 | child-social.app-list-off | shortened | Telefon numarası
+tr | 320-200 | child-social.app-list-off | wordBroken | Diğer uygulamalardaki aramalar
 tr | 320-200 | child-web-filter | boxTooSmall | casino.example.com
 tr | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
 tr | 320-200 | child-web-filter | wordBroken | Pornografi

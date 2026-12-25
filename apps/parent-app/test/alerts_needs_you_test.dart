@@ -154,7 +154,7 @@ void main() {
 
   testWidgets('the count says "at least" while the server holds more than the app has loaded', (tester) async {
     await pump(tester, feed: [sos, site], unreviewedTotal: 70, feedTotal: 90);
-    expect(count(tester), '2+');
+    expect(count(tester), '\u20662+\u2069');
     await tester.tap(find.byKey(const ValueKey('p14-load-more')));
     await tester.pumpAndSettle();
     expect(count(tester), '2', reason: 'the whole feed is loaded');
