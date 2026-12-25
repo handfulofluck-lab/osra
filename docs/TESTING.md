@@ -1120,6 +1120,12 @@ signed-build checkout, inject the same secret into the environment and run
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
 
+**"Install anyway" help.** Google Play Protect asks about OSRA Kids Full, because it is installed outside the Play
+Store. The Parent app explains that only with `--dart-define=OSRA_FULL_CHILD_HELP=true`
+(`lib/widgets/play_protect_update_card.dart`); it is off by default, and the staging APK and the debug test APK set
+it. A store build stops with it on: on Android every build with `OSRA_UPLOAD_KEYSTORE` that isn't only an APK, on
+iPhone an `ipa`. Run `flutter test test/full_child_help_test.dart`.
+
 **Google's map only.** The privacy text names Google Maps only, so every Parent map screen draws Google's map
 or says that the map can't load and offers "Open in Maps" (`lib/features/map/map_engine.dart`). A test build
 without a Google key can draw OpenStreetMap with `--dart-define=OSRA_TEST_OSM_MAPS=true`; it is off by default.
