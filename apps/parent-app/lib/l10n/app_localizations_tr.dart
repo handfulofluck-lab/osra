@@ -1887,7 +1887,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String unsentChildResume(String child) {
-    return '$child için internet sürdürülemedi.';
+    return '$child için internet yeniden açılamadı.';
   }
 
   @override
