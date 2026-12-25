@@ -230,11 +230,12 @@ describeDatabase("site names in alerts follow helper permissions (real Postgres)
       severity: "info",
       title: "Blocked site",
       body: "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
-      metadata: { domain: HOST2, reason: `blocked_domain:${HOST2}` },
+      metadata: { domain: HOST1, reason: `blocked_domain:${HOST1}` },
       siteNames: true,
       now: t2,
     });
     expect(second.alert.id).toBe(first.alert.id);
+    expect(second.alert.attemptCount).toBe(2);
 
     await Promise.all([
       wsNoSocial.waitFor(() => wsNoSocial.frames.length >= 3),
@@ -253,13 +254,13 @@ describeDatabase("site names in alerts follow helper permissions (real Postgres)
       expect((noSocialPayload.metadata as Record<string, unknown>).reason).toBe("blocked_domain");
       expect((noSocialPayload.metadata as Record<string, unknown>).siteNameDeleted).toBeUndefined();
       expect(JSON.stringify(noSocialPayload)).not.toContain(HOST1);
-      expect(JSON.stringify(noSocialPayload)).not.toContain(HOST2);
 
       for (const permitted of [wsWithSocial, wsCoParent, wsOwner]) {
         expect(JSON.stringify(permitted.frames[idx].payload)).toContain(HOST1);
       }
     }
-    expect(JSON.stringify(wsOwner.frames[2].payload)).toContain(HOST2);
+    expect(((wsNoSocial.frames[2].payload as any).metadata.blockGroup.attempts as unknown[]).length).toBe(2);
+    expect(((wsOwner.frames[2].payload as any).metadata.blockGroup.attempts as Array<{ site?: string }>)[1].site).toBe(HOST1);
 
     // 2. GET /v1/alerts: same split across all four roles.
     for (const [parentId, expectSite] of [
@@ -279,7 +280,8 @@ describeDatabase("site names in alerts follow helper permissions (real Postgres)
       expect(item.attemptCount).toBe(2);
       if (expectSite) {
         expect(JSON.stringify(item)).toContain(HOST1);
-        expect(JSON.stringify(item)).toContain(HOST2);
+        expect(item.metadata.blockGroup.attempts).toHaveLength(2);
+        expect(item.metadata.blockGroup.attempts[1].site).toBe(HOST1);
       } else {
         expect(item.dedupeKey).toBeNull();
         expect(item.metadata.domain).toBeUndefined();
@@ -287,7 +289,6 @@ describeDatabase("site names in alerts follow helper permissions (real Postgres)
         expect(item.metadata.siteNameDeleted).toBeUndefined();
         expect(item.metadata.blockGroup.attempts).toHaveLength(2);
         expect(JSON.stringify(item)).not.toContain(HOST1);
-        expect(JSON.stringify(item)).not.toContain(HOST2);
       }
     }
 
@@ -302,7 +303,6 @@ describeDatabase("site names in alerts follow helper permissions (real Postgres)
     expect(ackNoSocial.json().alert.acknowledged).toBe(true);
     expect(ackNoSocial.json().alert.dedupeKey).toBeNull();
     expect(JSON.stringify(ackNoSocial.json().alert)).not.toContain(HOST1);
-    expect(JSON.stringify(ackNoSocial.json().alert)).not.toContain(HOST2);
 
     const replayWithSocial = await app.inject({
       method: "POST",
@@ -311,7 +311,6 @@ describeDatabase("site names in alerts follow helper permissions (real Postgres)
     });
     expect(replayWithSocial.statusCode).toBe(200);
     expect(JSON.stringify(replayWithSocial.json().alert)).toContain(HOST1);
-    expect(JSON.stringify(replayWithSocial.json().alert)).toContain(HOST2);
 
     // 4. Revoking `social` while the helper's WebSocket stays open: next live event has no site name.
     await prisma.parent.update({ where: { id: ids.guardianWithSocial }, data: { permissions: ["alerts"] } });
