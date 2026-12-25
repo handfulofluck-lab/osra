@@ -110,7 +110,7 @@ class ServiceRecoveryWiringTest {
             assertTrue(file, noted >= 0 && noted < opener.indexOf("SosActivity::class.java", noted))
         }
         val service = sourceFile(path + "services/AccessibilityMonitorService.kt")
-        assertTrue(service.contains("protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening,"))
+        assertTrue(service.contains("protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening && !childLeftSos(snapshot),"))
         assertTrue(service.contains("val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening"))
     }
 
