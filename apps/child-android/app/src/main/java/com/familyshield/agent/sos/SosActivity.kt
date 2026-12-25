@@ -187,8 +187,9 @@ class SosActivity : ComponentActivity() {
         super.onPause()
         resumed.stopped()
         pausedAtMs = SystemClock.uptimeMillis()
-        // Not only in onStop: Android can take seconds until then, and this is the way to cancel from outside.
-        if (!isFinishing) showCountdownNotice()
+        // Not in onStop: Android can take seconds until then, and this is the way to cancel from outside.
+        val counting = SosCountdown.state.value as? SosStateMachine.State.Counting
+        if (counting != null) SosCountdownNotice.show(this, SosCountdown.press?.dedupeKey, counting.remainingMs)
         if (!isFinishing) com.familyshield.agent.services.AccessibilityMonitorService.checkSosLeft()
     }
 
@@ -198,13 +199,7 @@ class SosActivity : ComponentActivity() {
             markedVisible = false
             onStoppedVisible()
         }
-        if (!isShowing) showCountdownNotice()
         if (!isFinishing && getSystemService(android.os.PowerManager::class.java)?.isInteractive == false) opening.leftInTheDark()
-    }
-
-    private fun showCountdownNotice() {
-        val counting = SosCountdown.state.value as? SosStateMachine.State.Counting ?: return
-        SosCountdownNotice.show(this, SosCountdown.press?.dedupeKey, counting.remainingMs)
     }
 
     override fun onDestroy() {

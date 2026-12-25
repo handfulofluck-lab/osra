@@ -102,6 +102,9 @@ internal object SosCountdown {
             withTimeoutOrNull(SAVE_WAIT_MS) { written.await() }
             current.value = machine.restart(SystemClock.elapsedRealtime())
             starting = false
+            // The child has left already, while the press was being written.
+            (current.value as? SosStateMachine.State.Counting)?.takeIf { !SosActivity.isResumed }
+                ?.let { SosCountdownNotice.show(app, started.dedupeKey, it.remainingMs) }
             while (isCounting) {
                 delay(TICK_MS)
                 current.value = machine.tick(SystemClock.elapsedRealtime())
