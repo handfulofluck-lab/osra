@@ -310,9 +310,7 @@
 
     <string name="onboarding_progress">الخطوات المكتملة: %1$s من %2$s</string>
     <string name="onboarding_progress_complete">اكتمل كل شيء. هاتفك محمي الآن.</string>
-    <string name="onboarding_capture_notifications">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة الإشعارات.</string>
-    <string name="onboarding_capture_call_sms">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة المكالمات والرسائل القصيرة.</string>
-    <string name="onboarding_capture_both">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة الإشعارات والمكالمات والرسائل القصيرة.</string>
+    <string name="onboarding_capture_screen_only">هذه النسخة تقرأ الرسائل من الشاشة فقط.</string>
 
     <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل مسؤول الجهاز» لإعادتها.</string>
     <string name="admin_stale_title">تعذّر تفعيل الحماية</string>
@@ -625,6 +623,13 @@
     <string name="disclosure_agree">أوافق وأتابع</string>
     <string name="disclosure_who_agrees">إذا كنت وليّ الأمر، يمكنك قراءة هذا والموافقة أثناء إعداد هذا الهاتف. وإذا كان هذا هاتفك، فاسأل أهلك عن أي شيء غير واضح.</string>
     <string name="disclosure_not_now">ليس الآن</string>
+    <string name="disclosure_app_info_title">كيف يستخدم تطبيق أسرة للأطفال معلومات التطبيقات</string>
+    <string name="disclosure_app_info_intro">يجمع تطبيق أسرة للأطفال معلومات عن التطبيقات الموجودة على هذا الهاتف، حتى عندما يكون التطبيق مغلقًا أو غير مستخدَم. يحتاج أهلك إلى هذه المعلومات لمعرفة التطبيقات المثبّتة، ووضع قواعد لها، ومتابعة وقت الشاشة. ويُرسِل التطبيق إلى خوادم تطبيق أسرة:</string>
+    <string name="disclosure_app_info_point_list">قائمة التطبيقات المثبّتة، مع أسمائها وأيقوناتها</string>
+    <string name="disclosure_app_info_point_use">وقت الشاشة: التطبيق المفتوح الآن، والتطبيقات المستخدمة، ومدة استخدامها، وعدد مرات الانتقال من تطبيق إلى آخر</string>
+    <string name="disclosure_app_info_point_new">متى يُثبَّت تطبيق جديد أو يُفتح لأول مرة</string>
+    <string name="disclosure_app_info_closing">يمكن لأهلك رؤية هذه المعلومات في تطبيق أسرة. ولا نستخدمها في الإعلانات ولا نبيعها. لا يمكن إكمال الإعداد دون موافقتك. إذا اخترت «ليس الآن»، فلن يُرسَل أي من هذه المعلومات، ويمكنك العودة إلى هذه الخطوة في أي وقت. وإذا سبق إعداد هذا الهاتف، فستظل القواعد التي وضعها أهلك تعمل، وسيظل أهلك يتلقّون تنبيهًا عند فتح تطبيق محظور.</string>
+    <string name="privacy_policy_link">سياسة الخصوصية: %1$s</string>
     <string name="disclosure_accessibility_title">كيف يستخدم تطبيق أسرة للأطفال خدمة إمكانية الوصول</string>
     <string name="disclosure_accessibility_intro">يستخدم التطبيق خدمة إمكانية الوصول في أندرويد لتطبيق القواعد التي وضعها أهلك. وهي تتيح له:</string>
     <string name="disclosure_accessibility_point_apps">معرفة التطبيق المفتوح، لحظر التطبيقات وتطبيق حدود الوقت ووقت النوم. وتُرسَل أسماء التطبيقات المستخدمة ومدة استخدامها إلى خوادم تطبيق أسرة ليراها أهلك</string>

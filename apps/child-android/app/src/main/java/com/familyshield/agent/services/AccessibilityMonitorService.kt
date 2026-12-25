@@ -135,7 +135,12 @@ class AccessibilityMonitorService : AccessibilityService() {
                 com.familyshield.agent.BuildConfig.CAPTURE_NOTIFICATIONS,
                 Build.MANUFACTURER,
             ) { grantChecks.isGranted(it) }
+            // #442: the same rule as the setup list. Android's own grant decides here, not whether someone agreed.
+            val usageOptional = com.familyshield.agent.setup.AppInfoSharing.setupMayFinishWithout(
+                com.familyshield.agent.setup.AppInfoSharing.choice(this),
+            )
             val computed = com.familyshield.agent.setup.OnboardingPolicy.missingRequired(rows)
+                .filterNot { usageOptional && it == com.familyshield.agent.setup.OnboardingPolicy.Grant.USAGE_ACCESS }
             lastIncompleteGrantCheckElapsedMs = nowElapsed
             lastIncompleteMissingGrants = computed
             computed
@@ -3275,7 +3280,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             TamperAlertWorker.enqueue(
                 this,
                 TamperAlertWorker.TYPE_MIUI_LAUNCH_BLOCKED,
-                detail = com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.alertBody(surface),
+                detail = com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.ALERT_BODY,
                 eventAtMs = System.currentTimeMillis(),
                 app = surface.wire,
             )

@@ -5759,8 +5759,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertBodyAgentUpdated => 'OSRA Kids was updated on a phone.';
 
   @override
-  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
-    return 'A newly paired $newModel replaced the previous $replacedModel enrollment and revoked its access. If you did not re-pair this phone, check your child\'s devices.';
+  String alertBodyDeviceReplaced(String newModel) {
+    return '$newModel was connected to OSRA again, and its older entry was removed. If you didn\'t do this, check your child\'s devices.';
   }
 
   @override
@@ -6163,6 +6163,47 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".';
+
+  @override
+  String get alertTitlePermissionMissing => 'A permission is missing';
+
+  @override
+  String alertBodyPermissionMissing(String childName, String steps) {
+    return 'OSRA needs this on $childName\'s phone: $steps. Open OSRA Kids on that phone to allow it.';
+  }
+
+  @override
+  String get alertTitlePhoneBlockedScreen => 'The phone blocked an OSRA screen';
+
+  @override
+  String get alertBodyPhoneBlockedScreen =>
+      'Your child\'s phone stopped an OSRA screen from opening, so OSRA covered the screen in another way. On that phone, open the settings for OSRA Kids and allow \"Display pop-up windows while running in the background\".';
+
+  @override
+  String get alertTitleDeviceReplaced => 'A device was connected again';
+
+  @override
+  String get alertTitleComputerPartNotStarted =>
+      'Part of OSRA couldn\'t start on the computer';
+
+  @override
+  String get alertBodyComputerPartNotStarted =>
+      'Part of OSRA could not start on the computer. If a lock or limit is active and this continues, OSRA will lock the computer to keep it protected.';
+
+  @override
+  String get alertTitleComputerLocked => 'OSRA locked the computer';
+
+  @override
+  String get alertBodyComputerLocked =>
+      'Part of OSRA stopped running on the computer while a lock or limit was active, so OSRA locked the computer. This can happen by itself or if someone closed it.';
+
+  @override
+  String get alertTitleRestrictionNotSaved =>
+      'A lock or limit couldn\'t be saved on the computer';
+
+  @override
+  String get alertBodyRestrictionNotSaved =>
+      'OSRA could not save the current lock or limit on the computer. It is still applied, and OSRA keeps trying to save it.';
 
   @override
   String get changePasswordMenu => 'Change password';

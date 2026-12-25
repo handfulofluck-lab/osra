@@ -6115,8 +6115,8 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.';
 
   @override
-  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
-    return 'استُبدل الجهاز السابق $replacedModel بالجهاز المقترن حديثًا $newModel، وأُلغي وصول الجهاز السابق. إذا لم تُعِد إقران هذا الهاتف، فتحقّق من أجهزة طفلك.';
+  String alertBodyDeviceReplaced(String newModel) {
+    return 'أُعيد إقران $newModel بتطبيق أسرة، وأُزيل إدخاله القديم من قائمة الأجهزة. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.';
   }
 
   @override
@@ -6520,6 +6520,48 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'هذا الهاتف لا يسمح لتطبيق أسرة للأطفال بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضبط البطارية على «بلا قيود».';
+
+  @override
+  String get alertTitlePermissionMissing => 'أحد الأذونات ناقص';
+
+  @override
+  String alertBodyPermissionMissing(String childName, String steps) {
+    return 'يحتاج تطبيق أسرة إلى ما يلي على هاتف $childName: $steps. افتح تطبيق أسرة للأطفال على ذلك الهاتف للسماح به.';
+  }
+
+  @override
+  String get alertTitlePhoneBlockedScreen =>
+      'منع الهاتف فتح شاشة لتطبيق أسرة للأطفال';
+
+  @override
+  String get alertBodyPhoneBlockedScreen =>
+      'منع هاتف طفلك فتح إحدى شاشات تطبيق أسرة للأطفال، فغطّى التطبيق الشاشة بطريقة أخرى. على ذلك الهاتف، افتح إعدادات تطبيق أسرة للأطفال واسمح بخيار «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية».';
+
+  @override
+  String get alertTitleDeviceReplaced => 'أُعيد إقران أحد الأجهزة';
+
+  @override
+  String get alertTitleComputerPartNotStarted =>
+      'تعذّر تشغيل جزء من تطبيق أسرة للأطفال';
+
+  @override
+  String get alertBodyComputerPartNotStarted =>
+      'تعذّر تشغيل جزء من تطبيق أسرة للأطفال على الكمبيوتر. إذا استمرت المشكلة أثناء سريان قفل أو حد، فسيقفل التطبيق الكمبيوتر ليبقى محميًا.';
+
+  @override
+  String get alertTitleComputerLocked => 'أُقفل كمبيوتر طفلك تلقائيًا';
+
+  @override
+  String get alertBodyComputerLocked =>
+      'توقّف جزء من تطبيق أسرة للأطفال عن العمل على الكمبيوتر أثناء سريان قفل أو حد، لذلك أقفل التطبيق الكمبيوتر. قد يتوقّف هذا الجزء من تلقاء نفسه، أو لأن شخصًا أغلقه.';
+
+  @override
+  String get alertTitleRestrictionNotSaved =>
+      'تعذّر حفظ قفل أو حد على الكمبيوتر';
+
+  @override
+  String get alertBodyRestrictionNotSaved =>
+      'تعذّر على تطبيق أسرة للأطفال حفظ القفل أو الحد الحالي على الكمبيوتر. ما زال مطبّقًا، وسيواصل التطبيق محاولة حفظه.';
 
   @override
   String get changePasswordMenu => 'تغيير كلمة المرور';
