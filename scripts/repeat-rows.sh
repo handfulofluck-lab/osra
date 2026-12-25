@@ -50,6 +50,7 @@ case "${1:-fix}" in
   keepold*) x=1 ;;
   keepold*) x=1 ;;
   keepold*) x=1 ;;
+  keepold*) x=1 ;;
   keep*) rows=$E#aRunningCallBehindThePanelHasNoEnd,$E#aRunningCallBehindThePanelKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#aLateReportOfLockDoesNotBringItOverTheDialer,$E#aSilentDialerBehindThePanelKeepsLockAway,$E#emergencyCallStaysInFront; max=10 ;;
   nohold) rows=$E#anotherAppDuringTheCountdownGetsLock,$E#aBlockedAppDuringTheCountdownGetsItsBlockScreen; max=4 ;;
   wait*) rows=$E#howLongThePanelHoldsTheWait; max=3 ;;
@@ -65,6 +66,7 @@ case "${1:-fix}" in
   limit*|nolook) rows=$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#theDoubtWithoutUsageAccessEndsWithThePanel,$E#homeFromASentSosGetsLockAtOnce,$E#homeAndThePanelDuringTheWaitForTheDialerEndWithLock,$E#lockComesBackWhenAndroidSaysNothingAfterTheDialer,$E#aLateReportOfLockDoesNotBringItOverTheDialer,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess,$E#aRunningCallBehindThePanelKeepsLockAway,$E#aSilentDialerBehindThePanelKeepsLockAway; max=8 ;;
   panel*) rows=$E#aBlockedAppDoesNotCloseSosOpenedFromTheTile,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess; max=6 ;;
   tile*) rows=$E#aBlockedAppDoesNotCloseSosOpenedFromTheTile; max=3 ;;
+  late*) rows=$E#aLateReportOfLockDoesNotBringItOverTheDialer,$E#aRunningCallBehindThePanelHasNoEnd,$E#thePanelOverTheDialerHasAnEndWithoutUsageAccess; max=40 ;;
   side*) rows=$C.BlockEscapeInstrumentedTest#ab01_blockScreenStaysAwayWhileSosIsOpening,$C.BlockEscapeInstrumentedTest#ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt,$C.SosEscapeInstrumentedTest#aq01_sosCountdownCanBeCanceledAndResistsFastPocketDialTaps; max=10 ;;
   home*) rows=$E#homeRightAfterDarkGetsNoWait,$E#homeFromASentSosGetsLockAtOnce,$E#homeWhileTheAlertWaitsForTheNetwork,$E#homeAndStraightBackKeepsSosInFront,$E#aSentSosIsBackAfterTheScreenWasOff; max=40 ;;
   wake*) rows=$E#lockIsInFrontWhenTheScreenIsSwitchedOnAgain,$E#lockIsInFrontAfterDarkWithAnotherAppBehindIt,$E#lockIsInFrontAfterDarkWhenSosWasClosed,$E#lockComesWhenSosIsNotBackAfterDark,$E#homeRightAfterDarkGetsNoWait,$E#anotherAppRightAfterDarkGetsNoWait; max=24 ;;
@@ -82,6 +84,12 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   fi
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
+  if grep -qE 'am_anr.*osratech' log.txt || grep -q keyDispatching out.txt; then
+    echo "OWN ANR"; grep -A3 -iE 'keyDispatching|INSTRUMENTATION_(FAILED|RESULT)' out.txt | cut -c1-300
+    adb shell dumpsys activity lastanr | head -60 | cut -c1-240 | sed 's/^/LASTANR /'
+    adb shell dumpsys dropbox --print data_app_anr | grep -vE '^ *$' | head -400 | cut -c1-200 | sed 's/^/DROP /'
+    grep -E 'ActivityManager.*(ANR|Reason|CPU)|input_focus|InputDispatcher' log.txt | tail -60 | cut -c1-260 | sed 's/^/NEAR /'
+  fi
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
   grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (panelEnds|otherAlerts|sosBack|forced|appInCountdown|blockInCountdown|cancelAgain|sosOnLock|panelHolds|sosArrived|appFromPanel|callBehindPanel|callEnded|doubtEnds|panelOverDialer|measured|noEvents|homeInWait|panelInWait|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
   case $1 in noanswer*) true ;; *) false ;; esac && grep -E "Lock starts|the dialer is" log.txt | awk 'NR>0' | cut -c1-330 | tail -60
