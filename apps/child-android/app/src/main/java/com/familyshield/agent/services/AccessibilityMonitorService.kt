@@ -361,6 +361,8 @@ class AccessibilityMonitorService : AccessibilityService() {
     private var raiseToCheck: Pair<String, Long>? = null
     private val raiseCheck = Runnable { raiseAgainIfLost() }
     private val lookAfterRaise = Runnable { lookForBlockedApp() }
+    private var looksLeft = 0
+    private val lookAfterBlockScreen = Runnable { lookAfterBlockScreenLeft() }
 
     /** #741 AB01: the app only an event names, since when (monotonic), and the reads so far ([LateEventRead]). */
     private class LateEvent(val pkg: String, val sinceMs: Long, var reads: Int = 0)
@@ -1289,9 +1291,22 @@ class AccessibilityMonitorService : AccessibilityService() {
         enforceVisibleBlocks(snapshot, active, windowsReadAgain = true)
     }
 
+    /**
+     * #741 AB01: something came over the block screen, and the child did not leave it by its own button or Back. The one
+     * look can be too early for that: the app is on its way, and a quiet one sends nothing once it is there.
+     */
+    private fun lookAfterBlockScreenLeft() {
+        if (looksLeft <= 0) return
+        looksLeft -= 1
+        lookForBlockedApp()
+        if (looksLeft > 0) main.postDelayed(lookAfterBlockScreen, BlockRaisePolicy.LOOK_AGAIN_MS)
+    }
+
     private fun cancelRaiseCheck() {
         main.removeCallbacks(raiseCheck)
         main.removeCallbacks(lookAfterRaise)
+        main.removeCallbacks(lookAfterBlockScreen)
+        looksLeft = 0
         raiseToCheck = null
     }
 
@@ -3363,6 +3378,14 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     companion object {
+        /** The block screen is paused and not closed. On the main thread, as every look. */
+        internal fun blockScreenPaused() {
+            val service = activeInstance ?: return
+            service.looksLeft = BlockRaisePolicy.LOOKS_AFTER_BLOCK_SCREEN
+            service.main.removeCallbacks(service.lookAfterBlockScreen)
+            service.main.postDelayed(service.lookAfterBlockScreen, BlockRaisePolicy.LOOK_AGAIN_MS)
+        }
+
         private const val TAG = "AccessibilityMonitor"
 
         /** osra-security#186: our own Home and raise decisions, read by the emulator tests on failure. */
