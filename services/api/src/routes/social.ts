@@ -57,6 +57,7 @@ import { publishFamilyEvent } from "../realtime/gateway.js";
 import { failedProviders, flaggedProviders, readProviderAnalysis, readOwnScanScoreReceipt, readProviderModelSnapshot, type OwnScanScoreReceipt, type ProviderReceipts } from "../lib/stagingProviderOutcomes.js";
 import { reserveStagingAiCall } from "../lib/stagingAiQuota.js";
 import { STAGING_QA_MODEL, STAGING_QA_REGION, stagingAiAllChildrenEnabled, stagingQaDeadline, stagingQaModel, stagingQaModelEnabled, type StagingQaModel } from "../lib/stagingQaModel.js";
+import { keepMostSerious } from "../lib/concernTypes.js";
 
 /** The largest time a JavaScript date can hold. */
 const MAX_DATE_MS = 8.64e15;
@@ -404,7 +405,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
       ? {
           flagged: true,
           severity: SEVERITY_RANK[ai.verdict.severity] >= SEVERITY_RANK[local.severity] ? ai.verdict.severity : local.severity,
-          concernTypes: [...new Set([...ai.verdict.concernTypes, ...local.concernTypes])].slice(0, 3),
+          concernTypes: keepMostSerious([...ai.verdict.concernTypes, ...local.concernTypes], 3),
         }
       : ai.verdict
     : local.flagged

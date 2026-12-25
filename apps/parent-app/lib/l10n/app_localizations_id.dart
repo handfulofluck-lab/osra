@@ -3401,7 +3401,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleSos => 'SOS ditekan';
 
   @override
-  String get alertTitleBlockedSite => 'Percobaan buka situs diblokir';
+  String get alertTitleBlockedSite => 'Situs diblokir';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3423,11 +3423,6 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'Tidak dapat memblokir situs ini. Coba lagi.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'Situs: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -5762,7 +5757,12 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertBodyWebThreat =>
-      'Anak Anda mencoba membuka situs yang diblokir.';
+      'Perangkat ini mencoba terhubung ke situs yang diblokir, dan OSRA menghentikannya. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'Perangkat ini mencoba terhubung ke $site, dan OSRA menghentikannya. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya.';
+  }
 
   @override
   String get alertBodyAppBlocked =>
@@ -6781,16 +6781,16 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertTitleHelplineVisit =>
-      'Layanan bantuan atau krisis dikunjungi';
+      'Koneksi ke layanan bantuan atau krisis';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service dikunjungi. Layanan ini selalu dapat diakses.';
+    return 'Perangkat ini mencoba terhubung ke $service. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya. Layanan ini selalu dapat diakses.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses.';
+      'Perangkat ini mencoba terhubung ke layanan bantuan atau krisis. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya. Layanan ini selalu dapat diakses.';
 
   @override
   String get usageArchiveTailLabel => 'Sebelum pembaruan zona waktu';
@@ -6851,4 +6851,16 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.';
+
+  @override
+  String get quotedMaskDate => '[tanggal]';
+
+  @override
+  String get quotedMaskNumber => '[nomor]';
+
+  @override
+  String get quotedMaskPhone => '[nomor telepon]';
+
+  @override
+  String get quotedMaskEmail => '[alamat email]';
 }
