@@ -17,7 +17,8 @@ import { normalizeSocialMonitoring } from "./ruleSync.js";
  * 5. Android's notification access is on;
  * 6. "Social monitoring" is on for the app.
  *
- * Anything missing, malformed or unknown is off.
+ * Anything missing, malformed or unknown is off, with one exception: an app without a stored "Social monitoring" value
+ * is on, because the Parent app shows it as on and the phone reads it as on.
  */
 
 /** The apps whose previews may be read. Same keys as `MonitoredApps.APP_KEYS` on Android. */
@@ -263,12 +264,13 @@ const REPORT_REFRESH_MS = 10 * 60_000;
 
 /**
  * Stores what a phone says: the notice passed on it, and whether notification access is on. Only the current notice
- * counts; any other id, and none, is stored as "not passed". Returns the state to answer from.
+ * counts; any other id, and none, is stored as "not passed". Nothing is stored while previews are not offered to the
+ * phone. Returns the state to answer from.
  */
 export async function recordPreviewReport(
   childId: string,
   deviceId: string,
-  report: { agreedDisclosureId: string | null; notificationAccess: boolean },
+  report: { passedDisclosureId: string | null; notificationAccess: boolean },
   now: Date = new Date(),
 ): Promise<PreviewPermissionState> {
   for (let attempt = 0; ; attempt += 1) {
@@ -276,7 +278,8 @@ export async function recordPreviewReport(
     const phone = state.phones.get(deviceId);
     if (!phone) return state;
     const current = previewDisclosureId(state, deviceId);
-    const passed = current !== null && report.agreedDisclosureId === current ? current : null;
+    if (current === null) return state;
+    const passed = report.passedDisclosureId === current ? current : null;
     const changed = phone.previewDisclosureId !== passed || phone.previewAccess !== report.notificationAccess;
     const fresh = phone.previewReportedAt !== null && now.getTime() - phone.previewReportedAt.getTime() < REPORT_REFRESH_MS;
     if (!changed && fresh) return state;
@@ -302,7 +305,7 @@ export const PREVIEW_REPORT_MAX_AGE_MS = 24 * 60 * 60_000;
 export type MessagePreviewStatus =
   | "running"
   /** The notice was not passed in this pairing, or consent was given again since. */
-  | "needs_agreement"
+  | "needs_notice"
   /** The notice was passed, and Android's notification access is off. */
   | "needs_access"
   /** The phone has never said, as an older OSRA Kids, or not for a day. */
@@ -316,7 +319,7 @@ export function messagePreviewStatus(state: PreviewPermissionState, deviceId: st
   if (!state.marketOpen) return "not_available";
   const phone = state.phones.get(deviceId);
   if (!phone?.previewReportedAt) return "not_confirmed";
-  if (phone.previewDisclosureId !== previewDisclosureId(state, deviceId)) return "needs_agreement";
+  if (phone.previewDisclosureId !== previewDisclosureId(state, deviceId)) return "needs_notice";
   if (phone.previewAccess !== true) return "needs_access";
   return now.getTime() - phone.previewReportedAt.getTime() > PREVIEW_REPORT_MAX_AGE_MS ? "not_confirmed" : "running";
 }

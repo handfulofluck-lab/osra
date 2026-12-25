@@ -20,7 +20,8 @@ stays.
 1. **A preview is accepted only when all of this is true:** previews are released on the server; the family is known to
    be outside the United States; consent is active; "Agree and continue" was tapped on this phone in this pairing, under
    the consent in force; Android's notification access is on; and "Social monitoring" is on for the app. Anything
-   missing, damaged or unknown is off.
+   missing, damaged or unknown is off. There is one exception: an app without a stored "Social monitoring" value is on,
+   because the Parent app shows it as on and the phone reads it as on.
 2. **One server setting,** `INCOMING_PREVIEWS_ENABLED=true`, for the whole server. The production check refuses it until
    that line is removed in its own reviewed change.
 3. **The country rule also holds on the test server.** The other country rules are only enforced in production. This one
@@ -28,8 +29,10 @@ stays.
 4. **Connected children do not change.** A phone that has not passed the notice has no permission, whatever version it
    runs. An app update never opens the notice by itself.
 5. **The phone says two things** with each permission check: the notice that was passed, and whether it has notification
-   access. The server keeps them on the device record, so a new pairing starts with nothing.
-6. **The parent sees one word per phone,** made by the server: `running`, `needs_agreement`, `needs_access`,
+   access. The server keeps them on the device record, so a new pairing starts with nothing. It keeps nothing while
+   previews are not offered to that phone: before the release, in the United States, without a known country, or without
+   consent.
+6. **The parent sees one word per phone,** made by the server: `running`, `needs_notice`, `needs_access`,
    `not_confirmed` or `not_available`. `running` needs a report from the last 24 hours. There is no word while previews
    are not released, protection is off, or every chat app is switched off.
 7. **A stop is final for what was read before it.** The permission changes with every change of consent, of the app's
@@ -56,7 +59,8 @@ basis is the parent's consent.
 - A test build that sends only its device id gets no permission from a server with this change. No such build has left
   the team.
 - A phone that is offline for more than a day reads "not confirmed", also when it is still checking.
-- Turning the server setting off and on again leaves the same permission in force. The phone drops what is waiting when
+- Turning the server setting off and on again leaves the same permission in force, and so does a country that changes
+  and changes back. The phone drops what is waiting when
   it is told that previews are off; the server refuses everything meanwhile.
 - `Family.incomingPreviewsEnabled`, its version, date and person, and `RuleSet.incomingPreviews` are no longer read. A
   later migration drops them, once no running server version reads them.

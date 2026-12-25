@@ -76,11 +76,11 @@ describeDatabase("incoming previews on real PostgreSQL (#1981)", () => {
     const [row] = await prisma.$queryRaw<Array<Record<string, unknown>>>`
       SELECT "previewDisclosureId", "previewAccess", "previewRevision", "previewReportedAt" FROM "Device" WHERE "id" = ${first.id}`;
     expect(row).toEqual({ previewDisclosureId: null, previewAccess: null, previewRevision: 0, previewReportedAt: null });
-    const agreed = await recordPreviewReport(child.id, first.id, { agreedDisclosureId: await notice(child.id, first.id), notificationAccess: true });
+    const agreed = await recordPreviewReport(child.id, first.id, { passedDisclosureId: await notice(child.id, first.id), notificationAccess: true });
     expect(previewToken(agreed, first.id, "whatsapp")).toEqual(expect.any(String));
     // Mutant: keeping the tap on the child instead of the phone starts a new pairing without its own tap.
     const second = await pair(child.id);
-    const again = await recordPreviewReport(child.id, second.id, { agreedDisclosureId: await notice(child.id, first.id), notificationAccess: true });
+    const again = await recordPreviewReport(child.id, second.id, { passedDisclosureId: await notice(child.id, first.id), notificationAccess: true });
     expect(previewToken(again, second.id, "whatsapp")).toBeNull();
     expect(previewToken(again, first.id, "whatsapp")).toEqual(expect.any(String));
   });
@@ -91,12 +91,12 @@ describeDatabase("incoming previews on real PostgreSQL (#1981)", () => {
     const phone = await pair(child.id);
     const id = await notice(child.id, phone.id);
     const results = await Promise.allSettled([true, false, true].map((notificationAccess) =>
-      recordPreviewReport(child.id, phone.id, { agreedDisclosureId: id, notificationAccess })));
+      recordPreviewReport(child.id, phone.id, { passedDisclosureId: id, notificationAccess })));
     expect(results.some((r) => r.status === "fulfilled")).toBe(true);
     const stored = await prisma.device.findUniqueOrThrow({ where: { id: phone.id } });
     expect(stored.previewRevision).toBeGreaterThan(0);
     const before = stored.previewRevision;
-    await recordPreviewReport(child.id, phone.id, { agreedDisclosureId: id, notificationAccess: !stored.previewAccess });
+    await recordPreviewReport(child.id, phone.id, { passedDisclosureId: id, notificationAccess: !stored.previewAccess });
     expect((await prisma.device.findUniqueOrThrow({ where: { id: phone.id } })).previewRevision).toBe(before + 1);
   });
 
@@ -104,7 +104,7 @@ describeDatabase("incoming previews on real PostgreSQL (#1981)", () => {
     // Mutant: reading the revision without selecting it always reads zero, which a mock cannot show.
     const { family, owner, child } = await makeChild();
     const phone = await pair(child.id);
-    await recordPreviewReport(child.id, phone.id, { agreedDisclosureId: await notice(child.id, phone.id), notificationAccess: true });
+    await recordPreviewReport(child.id, phone.id, { passedDisclosureId: await notice(child.id, phone.id), notificationAccess: true });
     const app = await buildApp(rulesRoutes, "/v1/rules");
     try {
       const save = async (on: boolean) => {

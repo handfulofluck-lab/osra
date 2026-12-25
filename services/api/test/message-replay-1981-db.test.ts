@@ -66,8 +66,8 @@ describeDatabase("the same message read again after a restart (#1981)", () => {
     const secret = `device-key-${crypto.randomUUID()}`;
     const row = await prisma.device.create({ data: { childId, platform: "android", model: "Synthetic", osVersion: "13", internalSecret: secret, clientFlavour: "play" } });
     // Set up as ADR-0090 asks: "Agree" was tapped on this phone, and it has notification access.
-    const agreedDisclosureId = previewDisclosureId(await loadPreviewPermission(childId), row.id);
-    await recordPreviewReport(childId, row.id, { agreedDisclosureId, notificationAccess: true });
+    const passedDisclosureId = previewDisclosureId(await loadPreviewPermission(childId), row.id);
+    await recordPreviewReport(childId, row.id, { passedDisclosureId, notificationAccess: true });
     return { id: row.id, secret };
   };
   /** As the phone sends a preview: the chat is always uncertain, because a notification never proves who wrote. */

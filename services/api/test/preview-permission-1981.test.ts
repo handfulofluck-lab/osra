@@ -105,7 +105,7 @@ const signed = (url: string, body: Record<string, unknown>, client: string | und
 type Answer = { tokens: Record<string, string>; disclosureId: string | null };
 const ask = async (over: Record<string, unknown> = {}) => (await signed("/v1/social/preview-permission", { deviceId: "dev-1", ...over })).json() as Answer;
 /** What the phone does after "Agree and continue": it names the notice that was shown, and the access. */
-const agree = async (notificationAccess = true) => ask({ agreedDisclosureId: (await ask()).disclosureId, notificationAccess });
+const agree = async (notificationAccess = true) => ask({ passedDisclosureId: (await ask()).disclosureId, notificationAccess });
 /** The answer for a phone that is set up: it tapped "Agree" for the notice in force and has the access. */
 const permission = agree;
 const loadToken = async (appKey = "whatsapp", deviceId = "dev-1") => previewToken(await loadPreviewPermission("child-1"), deviceId, appKey);
@@ -154,16 +154,16 @@ describe("the permission check", () => {
     // Point 3 of the decision. Mutant: treating "never said" as agreed switches every connected child on.
     const first = await ask();
     expect(first).toEqual({ tokens: {}, disclosureId: expect.any(String) });
-    expect((await ask({ agreedDisclosureId: null, notificationAccess: true })).tokens).toEqual({});
-    expect((await ask({ agreedDisclosureId: "from-another-pairing", notificationAccess: true })).tokens).toEqual({});
-    expect((await ask({ agreedDisclosureId: first.disclosureId, notificationAccess: false })).tokens).toEqual({});
-    expect(Object.keys((await ask({ agreedDisclosureId: first.disclosureId, notificationAccess: true })).tokens)).toHaveLength(14);
+    expect((await ask({ passedDisclosureId: null, notificationAccess: true })).tokens).toEqual({});
+    expect((await ask({ passedDisclosureId: "from-another-pairing", notificationAccess: true })).tokens).toEqual({});
+    expect((await ask({ passedDisclosureId: first.disclosureId, notificationAccess: false })).tokens).toEqual({});
+    expect(Object.keys((await ask({ passedDisclosureId: first.disclosureId, notificationAccess: true })).tokens)).toHaveLength(14);
   });
 
   it("stores nothing for a phone that leaves the notice or the access out", async () => {
     await ask();
     await ask({ notificationAccess: true });
-    await ask({ agreedDisclosureId: "x" });
+    await ask({ passedDisclosureId: "x" });
     expect(w.phone).toEqual(newPhone());
   });
 
@@ -180,19 +180,32 @@ describe("the permission check", () => {
     const id = (await agree()).disclosureId;
     const writes = () => prismaMock.device.updateMany.mock.calls.filter(([c]) => "previewReportedAt" in c.data).length;
     expect(writes()).toBe(1);
-    await ask({ agreedDisclosureId: id, notificationAccess: true });
+    await ask({ passedDisclosureId: id, notificationAccess: true });
     expect(writes()).toBe(1);
     w.phone.previewReportedAt = new Date(Date.now() - 11 * 60_000);
     const token = await loadToken();
-    expect((await ask({ agreedDisclosureId: id, notificationAccess: true })).tokens.whatsapp).toBe(token);
+    expect((await ask({ passedDisclosureId: id, notificationAccess: true })).tokens.whatsapp).toBe(token);
     expect(writes()).toBe(2);
     expect(Date.now() - w.phone.previewReportedAt!.getTime()).toBeLessThan(60_000);
+  });
+
+  it.each([
+    ["not released", () => { vi.stubEnv("INCOMING_PREVIEWS_ENABLED", ""); }],
+    ["in the United States", () => { w.family = { timezone: "America/New_York", timezoneSource: "device", region: "US" }; }],
+    ["country not known", () => { w.family = { ...DUBAI, timezoneSource: "default" }; }],
+    ["no consent", () => { w.consent = null; }],
+  ])("stores nothing while previews are not offered: %s", async (_label, arrange) => {
+    // Mutant: writing first keeps every Play phone's notification access before anybody may use it.
+    arrange();
+    await ask({ passedDisclosureId: null, notificationAccess: true });
+    await ask({ passedDisclosureId: "x", notificationAccess: false });
+    expect(w.phone).toEqual(newPhone());
   });
 
   it("gives a phone running Full nothing, and stores nothing about it", async () => {
     // Mutant: issuing tokens to Full makes its notification checks look switched.
     w.flavour = "full";
-    const res = await signed("/v1/social/preview-permission", { deviceId: "dev-1", agreedDisclosureId: null, notificationAccess: true }, "child-android/1.2.0+2132 (full)");
+    const res = await signed("/v1/social/preview-permission", { deviceId: "dev-1", passedDisclosureId: null, notificationAccess: true }, "child-android/1.2.0+2132 (full)");
     expect(res.json()).toEqual({ tokens: {}, disclosureId: null });
     expect(w.phone).toEqual(newPhone());
   });
@@ -358,8 +371,8 @@ describe("what the parent is told", () => {
   it.each([
     ["the phone never said anything", async () => { w.phone = newPhone(); }, "not_confirmed"],
     ["the phone has been silent for more than a day", async () => { w.phone.previewReportedAt = new Date(NOW.getTime() - 24 * 3_600_000 - 1); }, "not_confirmed"],
-    ["a new pairing asked, and nobody tapped Agree", async () => { w.phone = { ...newPhone(), previewAccess: true, previewReportedAt: NOW }; }, "needs_agreement"],
-    ["consent was withdrawn and given again", async () => { w.consent = "consent-2"; }, "needs_agreement"],
+    ["a new pairing asked, and nobody tapped Agree", async () => { w.phone = { ...newPhone(), previewAccess: true, previewReportedAt: NOW }; }, "needs_notice"],
+    ["consent was withdrawn and given again", async () => { w.consent = "consent-2"; }, "needs_notice"],
     ["notification access was taken away", async () => { w.phone.previewAccess = false; }, "needs_access"],
     ["the family is in the United States", async () => { w.family = { timezone: "America/New_York", timezoneSource: "device", region: "US" }; }, "not_available"],
     ["the country is not known", async () => { w.family = { ...DUBAI, timezoneSource: "default" }; }, "not_available"],

@@ -98,7 +98,7 @@ const ScanSchema = z.object({
  */
 const PreviewPermissionSchema = z.object({
   deviceId: z.string().min(1),
-  agreedDisclosureId: z.string().max(128).nullable().optional(),
+  passedDisclosureId: z.string().max(128).nullable().optional(),
   notificationAccess: z.boolean().optional(),
 }).strict();
 
@@ -630,10 +630,10 @@ export async function socialRoutes(app: FastifyInstance) {
       storedFlavour: clientFlavour,
       requestFlavour: parseClientHeader(req.headers["x-osra-client"])?.flavour,
     })) return { tokens: {}, disclosureId: null };
-    const { agreedDisclosureId, notificationAccess } = parsed.data;
-    const state = agreedDisclosureId === undefined || notificationAccess === undefined
+    const { passedDisclosureId, notificationAccess } = parsed.data;
+    const state = passedDisclosureId === undefined || notificationAccess === undefined
       ? await loadPreviewPermission(childId)
-      : await recordPreviewReport(childId, deviceId, { agreedDisclosureId, notificationAccess });
+      : await recordPreviewReport(childId, deviceId, { passedDisclosureId, notificationAccess });
     return { tokens: previewTokens(state, deviceId), disclosureId: previewDisclosureId(state, deviceId) };
   });
 
