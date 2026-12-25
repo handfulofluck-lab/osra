@@ -96,7 +96,7 @@
 "status_child_name" = "الطفل";
 "status_last_synced" = "آخر تحديث: %@";
 "status_never_synced" = "لم يتم التحديث بعد";
-"status_sync_stale" = "لم يتم التحديث منذ %@. تحقّق من اتصال الإنترنت، ثم اضغط «تحديث الآن».";
+"status_sync_stale" = "آخر تحديث: %@. تحقّق من اتصال الإنترنت، ثم اضغط «تحديث الآن».";
 "status_sync_now" = "تحديث الآن";
 "status_syncing" = "جارٍ التحديث…";
 "status_sync_failed" = "تعذّر الاتصال بخدمة أسرة. حاول مرة أخرى بعد قليل.";
@@ -155,3 +155,6 @@
 "help_take_back" = "استرجاع";
 "help_take_back_note" = "عند استرجاع الرسالة تُحذف. وقد يكون أحد قرأها قبل ذلك.";
 "help_not_deleted" = "لم تُحذف الرسالة. حاول مرة أخرى.";
+
+/* The row at the bottom of the home page, in the Android app's words (c01_parent_settings). */
+"status_parent_settings" = "إعدادات الوالدين";

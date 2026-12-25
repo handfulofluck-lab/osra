@@ -144,3 +144,6 @@
 "help_take_back" = "Retirer";
 "help_take_back_note" = "Retirer un message le supprime. Quelqu’un l’a peut-être déjà lu.";
 "help_not_deleted" = "Non supprimé. Réessayez.";
+
+/* The row at the bottom of the home page, in the Android app's words (c01_parent_settings). */
+"status_parent_settings" = "Paramètres parent";

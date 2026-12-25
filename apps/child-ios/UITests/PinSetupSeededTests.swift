@@ -82,6 +82,7 @@ final class PinSetupSeededTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["status.paired"].waitForExistence(timeout: 20),
                       "the status screen did not follow the PIN save")
 
+        app.openParentSettings()
         let repair = app.buttons["status.repair"]
         for _ in 0..<4 {
             if repair.exists { break }

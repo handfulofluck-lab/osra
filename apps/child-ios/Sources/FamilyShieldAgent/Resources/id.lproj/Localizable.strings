@@ -153,3 +153,6 @@
 "help_take_back" = "Tarik kembali";
 "help_take_back_note" = "Menarik kembali pesan akan menghapusnya. Mungkin sudah ada yang membacanya.";
 "help_not_deleted" = "Tidak terhapus. Coba lagi.";
+
+/* The row at the bottom of the home page, in the Android app's words (c01_parent_settings). */
+"status_parent_settings" = "Pengaturan orang tua";

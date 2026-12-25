@@ -154,3 +154,6 @@
 "help_take_back" = "Geri al";
 "help_take_back_note" = "Mesajı geri almak onu siler. Biri onu zaten okumuş olabilir.";
 "help_not_deleted" = "Silinmedi. Tekrar dene.";
+
+/* The row at the bottom of the home page, in the Android app's words (c01_parent_settings). */
+"status_parent_settings" = "Ebeveyn ayarları";
