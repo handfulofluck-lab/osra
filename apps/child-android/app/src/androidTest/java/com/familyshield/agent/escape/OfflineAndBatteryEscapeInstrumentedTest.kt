@@ -26,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -50,6 +51,10 @@ class OfflineAndBatteryEscapeInstrumentedTest {
     private var rulesVersionCounter: Int = 0
     private var lastBlockActivity: BlockActivity? = null
     private val touchedTargetPackages = mutableSetOf<String>()
+
+    /** #741/#1879: on failure only, say in which order Home, the raise and the block screen ran. */
+    @get:Rule
+    val blockOrder = BlockEventOrder(instrumentation) { touchedTargetPackages }
 
     @Before
     fun setUp() {
@@ -78,6 +83,7 @@ class OfflineAndBatteryEscapeInstrumentedTest {
 
     @After
     fun tearDown() {
+        blockOrder.endOfTest()
         runCatching { EscapeTestSupport.runShell(instrumentation, "svc wifi enable") }
         runCatching { EscapeTestSupport.runShell(instrumentation, "svc data enable") }
         runCatching { EscapeTestSupport.runShell(instrumentation, "settings put global low_power 0") }

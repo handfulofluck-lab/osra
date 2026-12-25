@@ -84,7 +84,8 @@ public enum LocationUploadOutcome: Equatable {
     case stored
     /// 428: consent was withdrawn; collection stops and the buffer is emptied (ADR-0008 §2b).
     case consentWithdrawn
-    /// 401: kept. A `device_revoked` 401 has already unpaired the phone (#690), which empties the buffer.
+    /// 401: kept. When a `device_revoked` 401 was confirmed, the phone is already unpaired (#690), which empties
+    /// the buffer.
     case unauthorized
     /// 400 and the other refusals: the batch is dropped, so one bad ping cannot wedge the buffer.
     case rejected(status: Int)
@@ -172,8 +173,12 @@ public struct LocationClient {
         do {
             let (data, response) = try await session.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            // #690: a removed phone stops being paired here too; the 401 still answers the caller as before.
+            // #690: a removed phone stops being paired here too, once the rules route says the same; the 401 still
+            // answers the caller as before.
             DeviceRevocation.handle(status: status, body: data)
+            if DeviceRevocation.isRevoked(status: status, body: data) {
+                await DeviceRevocation.confirmIfDue(session: session)
+            }
             return status
         } catch {
             Self.logger.error("location request failed: \(error.localizedDescription, privacy: .public)")
