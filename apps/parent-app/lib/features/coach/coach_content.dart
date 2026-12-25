@@ -234,6 +234,18 @@ const _concernCards = <String, CoachCard>{
   'hate_speech': _hateSpeech,
 };
 
+/// The cards a chat alert can resolve to, most serious topic first. One alert can group messages about
+/// several topics, and a later topic is only added behind the earlier ones, so the order of the list
+/// on the alert says nothing about which one matters most.
+const _concernCardsBySeriousness = <CoachCard>[
+  _selfHarm,
+  _grooming,
+  _sexualContent,
+  _violence,
+  _cyberbullying,
+  _hateSpeech,
+];
+
 /// Every card, once, for the invariant rows (#727 review, Hydrogen's item 1): a card that tells a parent to call a
 /// crisis or child-protection line must also say what to do in immediate danger. A test checks this list against the
 /// source, so a card added without being added here is caught rather than silently unchecked.
@@ -253,7 +265,8 @@ const List<CoachCard> allCoachCards = <CoachCard>[
 ];
 
 /// Returns the coaching card for [category]; `social_concern` alerts resolve
-/// through [concernTypes] first, and anything unknown gets the generic card.
+/// through [concernTypes] first, taking the most serious topic wherever it stands in the list, and
+/// anything unknown gets the generic card.
 ///
 /// #1735: on a chat alert (`social_concern`) the cyberbullying card follows who wrote the flagged
 /// line. [flaggedDirection] is `inbound` (the child received it: the existing card), `outbound`
@@ -271,11 +284,11 @@ CoachCard coachCardFor(String category,
 CoachCard _baseCardFor(String category, List<String> concernTypes) {
   final cat = category.trim().toLowerCase();
   if (cat == 'social_concern') {
-    for (final t in concernTypes) {
-      final card = _concernCards[t.trim().toLowerCase()];
-      if (card != null) return card;
-    }
-    return _socialConcern;
+    final cards = {
+      for (final t in concernTypes) _concernCards[t.trim().toLowerCase()],
+    };
+    return _concernCardsBySeriousness.firstWhere(cards.contains,
+        orElse: () => _socialConcern);
   }
   return _categoryCards[cat] ?? _default;
 }

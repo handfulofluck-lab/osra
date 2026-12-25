@@ -88,6 +88,28 @@ void main() {
       expect(coachCardFor('social_concern', const ['late_night']).title, coachCardFor('social_concern').title);
     });
 
+    // Mutants: taking the first known topic, or swapping any two neighbours in the order, fails here.
+    test('social_concern takes the most serious topic, wherever it stands in the list', () {
+      const order = ['self_harm', 'grooming', 'sexual_content', 'violence', 'cyberbullying', 'hate_speech'];
+      for (var i = 0; i < order.length; i++) {
+        final alone = coachCardFor('social_concern', [order[i]], 'inbound');
+        for (final lesser in order.skip(i + 1)) {
+          for (final types in [
+            [order[i], lesser],
+            [lesser, order[i]],
+            ['late_night', lesser, ' ${order[i].toUpperCase()} '],
+          ]) {
+            expect(coachCardFor('social_concern', types, 'inbound'), same(alone), reason: '$types');
+            expect(coachCardForAlert('social_concern', types, 'inbound'), same(alone), reason: '$types');
+          }
+        }
+        expect(coachCardFor('social_concern', order.sublist(i).reversed.toList(), 'inbound'), same(alone));
+      }
+      // The engine's other names for the same topics rank with them.
+      expect(coachCardFor('social_concern', const ['violence', 'grooming_risk']).id, CoachCardId.grooming);
+      expect(coachCardFor('social_concern', const ['violence', 'explicit_content']).id, CoachCardId.sexualContent);
+    });
+
     test('screen_time alerts get the collaboration card', () {
       expect(coachCardFor('screen_time').title, contains('screen-time'));
       expect(coachCardFor('screen_time_exceeded').title, coachCardFor('screen_time').title);
@@ -167,6 +189,26 @@ void main() {
       expect(find.textContaining('Take every sign seriously'), findsOneWidget);
       expect(find.text(card.tips.first), findsOneWidget);
       expect(find.text(card.tips.last), findsOneWidget);
+    });
+
+    testWidgets('a chat alert that began with violence shows the grooming guidance once grooming is on it',
+        (tester) async {
+      final api = FakeApiClient(standardRoutes(alerts: [
+        {
+          ...alertJson('c1', 'warning', 'social_concern', 'Concerning messages', DateTime.now()),
+          'metadata': {
+            'app': 'whatsapp',
+            'concernTypes': ['violence', 'grooming'],
+          },
+        },
+      ]));
+      await pumpApp(tester, const AlertsScreen(), api);
+      await flushFakeHttp(tester);
+      await tester.tap(find.byType(ListTile).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text(coachCardFor('grooming').title), findsOneWidget);
+      expect(find.text(coachCardFor('violence').title), findsNothing);
     });
 
     testWidgets('language toggle switches the dialog coach card to Arabic', (tester) async {
