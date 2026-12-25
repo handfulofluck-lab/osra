@@ -10,7 +10,7 @@ It only reads, and sends one kind of thing: a mail through an SNS topic.
 - What cannot be read is a problem of its own. It never counts as fine.
 - "Fine again" needs a last look that found nothing wrong there. A server that fails in a new way, or can no longer
   be read, stays an open problem. A problem seen only in the last look is "not settled": it is written down, and
-  counts as a problem if the next hour is not settled either.
+  counts as a problem if the next hour is not settled at the same place either.
 
 What the last run saw comes from this function's own log, so the function needs no right to write anywhere.
 """
@@ -235,8 +235,13 @@ def run(targets, clients_for, logs, group, publish, daily_hour, now=None, sleep=
     before = None if earlier is None else earlier["problems"]
 
     problems, unsettled = settle(first, last, before or [])
-    if unsettled and (earlier is None or earlier.get("unsettled")):
-        problems, unsettled = {**unsettled, **problems}, {}
+    # Not settled twice in a row at the same place is a problem, and so is one with no last run to compare with.
+    counts = {
+        name: text for name, text in unsettled.items()
+        if earlier is None or any(_same_place(e, name) for e in earlier.get("unsettled", []))
+    }
+    problems.update(counts)
+    unsettled = {name: text for name, text in unsettled.items() if name not in counts}
 
     mail = compose(problems, unsettled, before, facts, now, daily=now.hour == daily_hour)
     if mail:

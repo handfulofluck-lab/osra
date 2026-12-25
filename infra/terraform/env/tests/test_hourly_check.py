@@ -223,6 +223,18 @@ class HourlyCheck(unittest.TestCase):
         self.assertEqual((result["problems"], mails[0][0]), ([name], "OSRA servers: 1 problem"))
         self.assertEqual(self.go(*looks, before=None)[0]["problems"], [name])
 
+    def test_not_settled_somewhere_else_does_not_count_here(self):
+        looks = (Aws(free_gb=1), Aws(deny={"list_services"}))
+        for elsewhere in ("test server:unread:the cost", "test server:unread:the servers", "live server:unread:the cost"):
+            result, mails, _ = self.go(*looks, unsettled=[elsewhere])
+            self.assertEqual((result["problems"], result["unsettled"], mails), ([], ["live server:unread:the servers"], []))
+        for here in ("live server:unread:all", "live server:down:api"):
+            self.assertEqual(self.go(*looks, unsettled=[here])[0]["problems"], ["live server:unread:the servers"])
+
+    def test_healthy_now_with_an_unreadable_last_run_is_silent_and_says_so(self):
+        result, mails, _ = self.go(broken_log=True)
+        self.assertEqual((result["problems"], mails, result["last_run_unread"]), ([], [], "AccessDenied"))
+
     def test_before_the_server_is_switched_on_nothing_is_missing(self):
         result, mails, _ = self.go(Aws(exists=False), target={**TARGET, "services": []}, now=DAILY)
         self.assertEqual(result["problems"], [])
