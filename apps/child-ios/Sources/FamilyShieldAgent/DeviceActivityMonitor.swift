@@ -231,10 +231,15 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
             DailyScreenTimeMonitor.intervalChanged()
             return
         }
-        let store = ManagedSettingsStore(named: ManagedSettingsStore.Name(activity.rawValue))
+        Self.applyShield(of: activity.rawValue)
+    }
+
+    /// Shields what a bedtime or routine shields now. Of its own so that a bedtime can come back after a parent PIN (#2248).
+    static func applyShield(of activity: String) {
+        let store = ManagedSettingsStore(named: ManagedSettingsStore.Name(activity))
         // The day the interval starts on decides, so an overnight routine is judged by its first day.
         let weekday = Calendar.current.component(.weekday, from: Date())
-        let policy = ShieldPolicy.current(activity: activity.rawValue, weekday: weekday)
+        let policy = ShieldPolicy.current(activity: activity, weekday: weekday)
         switch policy {
         case .allExcept(let allowed):
             // Everything but the allowed apps. A bundle id with no token stays shielded: fails closed.

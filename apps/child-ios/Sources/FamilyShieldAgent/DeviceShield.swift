@@ -211,6 +211,16 @@ public struct LiveDeviceShield: DeviceShielding {
 
     #if os(iOS)
     public func shield(_ set: ShieldSet, blockAllWebContent: Bool) async -> ShieldOutcome {
+        guard AuthorizationCenter.shared.authorizationStatus == .approved else {
+            return .failed("not_authorized")
+        }
+        // The safety net first: a shield that cannot lift by itself is never applied (Ahmed, #1275).
+        guard Self.startFailsafe(for: set) else { return .failed("failsafe_not_scheduled") }
+        return Self.write(set, blockAllWebContent: blockAllWebContent)
+    }
+
+    /// The shield alone. Of its own for a Lock whose end is already scheduled (#2248).
+    static func write(_ set: ShieldSet, blockAllWebContent: Bool) -> ShieldOutcome {
         // A write without Screen Time authorization is dropped by iOS. Never report that as a lock.
         guard AuthorizationCenter.shared.authorizationStatus == .approved else {
             return .failed("not_authorized")
@@ -229,10 +239,8 @@ public struct LiveDeviceShield: DeviceShielding {
                 phoneMissing = true
             }
         }
-        // Then the safety net: a shield that cannot lift by itself is never applied (Ahmed, #1275).
-        guard Self.startFailsafe(for: set) else { return .failed("failsafe_not_scheduled") }
         let adapter = ManagedSettingsStoreAdapter(store: set.store, exceptions: exceptions)
-        return Self.applyShield(to: adapter, blockAllWebContent: blockAllWebContent, phoneMissing: phoneMissing)
+        return applyShield(to: adapter, blockAllWebContent: blockAllWebContent, phoneMissing: phoneMissing)
     }
 
     public func unshield(_ set: ShieldSet) async -> ShieldOutcome {
@@ -244,7 +252,7 @@ public struct LiveDeviceShield: DeviceShielding {
 
     /// Starts (or restarts) the one-off interval whose end lifts this store's shield. False when iOS refuses
     /// it, so the caller can refuse the shield rather than risk a lock with no way out.
-    private static func startFailsafe(for set: ShieldSet, now: Date = Date()) -> Bool {
+    static func startFailsafe(for set: ShieldSet, now: Date = Date()) -> Bool {
         let calendar = Calendar.current
         let fields: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
         let schedule = DeviceActivitySchedule(
