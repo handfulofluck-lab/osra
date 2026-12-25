@@ -282,15 +282,17 @@ function computer(c, key) {
 <article class="card"><span class="tile">${icons[key === "windows" ? "windows" : "laptop"]}</span><h3>${esc(k.needsTitle)}</h3>${list(d.needs)}</article>
 </div></section>
 <section class="band"><div class="wrap">
+<article class="card"><span class="tile">${icons.family}</span><h3>${esc(k.adminTitle)}</h3><p>${esc(d.admin)}</p></article>
+</div></section>
+<section class="band alt"><div class="wrap">
 <div class="section-head"><h2>${esc(k.installTitle)}</h2></div>
 <ol class="steps">${d.steps.map((t) => `<li><p>${esc(t)}</p></li>`).join("")}</ol>
 </div></section>
-<section class="band alt"><div class="wrap">
+<section class="band"><div class="wrap">
 <div class="section-head"><h2>${esc(k.pairTitle)}</h2></div>
 <ol class="steps">${d.pair.map((t) => `<li><p>${esc(t)}</p></li>`).join("")}</ol>
 </div></section>
-<section class="band"><div class="wrap grid two">
-<article class="card"><span class="tile">${icons.family}</span><h3>${esc(k.adminTitle)}</h3><p>${esc(d.admin)}</p></article>
+<section class="band alt"><div class="wrap">
 <article class="card"><span class="tile">${icons.noad}</span><p>${esc(k.free)}</p></article>
 </div></section>
 `;

@@ -162,7 +162,7 @@ export default {
   // of each client (site-pages.yml leaves them out until then): no "coming soon", no price, no payment path.
   computer: {
     pairTitle: "Pair it with your child", installTitle: "Install it in three steps", needsTitle: "What it needs",
-    doesTitle: "What it does", adminTitle: "Keep your child a Standard user",
+    doesTitle: "What it does", adminTitle: "Your child needs a standard account",
     download: "The download button is added here with the first release.",
     free: "OSRA Kids for computers sells nothing. Your family plan is managed in the OSRA app on your phone.",
     windows: {
@@ -174,11 +174,11 @@ export default {
       does: [
         "Filters the web in every browser, with SafeSearch and YouTube Restricted Mode",
         "Blocks the apps you block, and applies screen time and bedtime with a lock screen",
-        "Lets your child ask for more time, and send an SOS",
+        "Lets your child send you an SOS",
         "Tells you if OSRA is stopped or removed",
-        "In Arabic and English",
+        "In seven languages: Arabic, English, French, Indonesian, Malay, Turkish and Urdu",
       ],
-      needs: ["Windows 10 (22H2) or Windows 11, on Intel, AMD or ARM", "An administrator account for you, and a Standard account for your child"],
+      needs: ["Windows 10 (22H2) or Windows 11, on Intel, AMD or ARM", "An administrator account for you, and a standard account for your child"],
       steps: [
         "Sign in to the PC with your administrator account and download OSRA Kids from this page.",
         "Open the installer and follow it. Windows may ask for your administrator password.",
@@ -189,34 +189,33 @@ export default {
         "Type the six-digit code from your phone into OSRA Kids on the PC, then choose a parent PIN.",
         "Tap Allow on your phone when it asks. The PC now follows your child's rules.",
       ],
-      admin: "If your child's Windows account is an administrator, they could remove OSRA, and the OSRA app warns you. Give your child a Standard account.",
+      admin: "Your child needs a standard account on this computer. An administrator can turn OSRA off. If your child is an administrator today, the OSRA app shows you how to change it, before it shows the code.",
     },
     mac: {
       title: "OSRA Kids for Mac",
       description: "Install OSRA Kids on your child's Mac and pair it with the OSRA app on your phone.",
       kicker: "Mac",
       h1: "OSRA Kids for Mac",
-      lede: "The rules you set in the OSRA app, on your child's Mac, working alongside Apple's own parental controls.",
+      lede: "The rules you set in the OSRA app, on your child's Mac: limits, bedtime and a web filter.",
       does: [
-        "Filters the web in every browser, with SafeSearch",
+        "Filters the web in every browser",
         "Blocks the apps you block, and applies screen time and bedtime with a lock screen",
-        "Lets your child ask for more time",
-        "Checks which of Apple's protections are on, and helps you turn on the rest",
+        "Lets your child send you an SOS",
         "Tells you if OSRA is stopped or removed",
-        "In Arabic and English",
+        "In seven languages: Arabic, English, French, Indonesian, Malay, Turkish and Urdu",
       ],
-      needs: ["A Mac with a recent version of macOS", "An administrator account for you, and a Standard account for your child"],
+      needs: ["A Mac with macOS 14 or newer, on Apple silicon or Intel", "An administrator account for you, and a standard account for your child"],
       steps: [
         "Sign in to the Mac with your administrator account and download OSRA Kids from this page.",
-        "Open the installer. macOS asks you to allow OSRA's background service and web filter; allow both.",
+        "Open the installer and follow it. macOS asks for your administrator password, and then whether OSRA's web filter may run. Allow it.",
         "When OSRA Kids opens, keep it on the pairing screen for the next step.",
       ],
       pair: [
         "On your phone, open your child in the OSRA app and tap Add a computer, then Mac.",
-        "Type the six-digit code from your phone into OSRA Kids on the Mac, then choose a parent PIN.",
+        "In OSRA Kids on the Mac, choose the account your child uses, then type the six-digit code from your phone.",
         "Tap Allow on your phone when it asks. The Mac now follows your child's rules.",
       ],
-      admin: "If your child's Mac account is an administrator, they could remove OSRA, and the OSRA app warns you. Give your child a Standard account.",
+      admin: "Your child needs a standard account on this computer. An administrator can turn OSRA off. If your child is an administrator today, the OSRA app shows you how to change it, before it shows the code.",
     },
   },
 };

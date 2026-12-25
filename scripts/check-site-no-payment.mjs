@@ -21,14 +21,18 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIRS = ['site/windows', 'site/ar/windows', 'site/mac', 'site/ar/mac'];
 
+const DIGIT = '[\\d٠-٩۰-۹]';
+
 /** Each rule: a name and a test on the page text (tags kept, so links count too). */
 const RULES = [
-  ['a price', /(?:[$€£]\s?\d|\d\s?(?:USD|EUR|GBP|AED|SAR|ر\.س|د\.إ|درهم|ريال|دولار|يورو)\b|\b(?:USD|EUR|GBP|AED|SAR)\s?\d)/i],
+  // `\b` and `\d` are ASCII only, so Arabic words end at "no further letter" and Arabic-Indic digits are named (#687).
+  ['a price', new RegExp(`[$€£]\\s?${DIGIT}|${DIGIT}\\s?(?:[$€£]|(?:USD|EUR|GBP|AED|SAR|ر\\.س|د\\.إ|درهم|دراهم|ريال|دولار|يورو)(?!\\p{L}))|(?<!\\p{L})(?:USD|EUR|GBP|AED|SAR)\\s?${DIGIT}`, 'iu')],
   ['the word buy', /\bbuy(?:ing|s)?\b/i],
+  ['the word purchase', /\bpurchas(?:e|es|ed|ing)\b/i],
   ['the word subscribe', /\bsubscri(?:be|bes|bing|ption)\b/i],
   ['the word checkout', /\bcheck-?out\b/i],
   ['the word pricing', /\bpric(?:e|es|ing)\b/i],
-  ['an Arabic word to pay', /(?:اشتر(?:ِ|ك|اك)|شراء|ادفع|الدفع|سعر|الأسعار|أسعار)/],
+  ['an Arabic word to pay', /(?:اشتر|شراء|ادفع|الدفع|سعر|الأسعار|أسعار)/],
   ['a link to a payment host', /href\s*=\s*["'][^"']*(?:stripe\.com|paypal\.|checkout\.|paddle\.|lemonsqueezy|gumroad|fastspring|\/pay(?:ment)?\b|\/buy\b|\/checkout\b|\/pricing\b)/i],
 ];
 
@@ -60,6 +64,11 @@ function selftest() {
     ['pricing', '<a>See pricing</a>', ['the word pricing']],
     ['Arabic buy', '<a>اشترك الآن</a>', ['an Arabic word to pay']],
     ['Arabic price', '<p>السعر</p>', ['an Arabic word to pay']],
+    ['Arabic price in words, at the end', '19 درهم', ['a price']],
+    ['Arabic-Indic digits', '<p>٤٩ درهم شهريًا</p>', ['a price']],
+    ['Arabic buy without the vowel mark', '<a>اشتر الآن</a>', ['an Arabic word to pay']],
+    ['purchase', '<p>Purchase the plan</p>', ['the word purchase']],
+    ['symbol after the number', '<p>5 € a month</p>', ['a price']],
     ['stripe link', '<a href="https://buy.stripe.com/x">Go</a>', ['a link to a payment host']],
     ['pay path', '<a href="/pay">Go</a>', ['a link to a payment host']],
   ];

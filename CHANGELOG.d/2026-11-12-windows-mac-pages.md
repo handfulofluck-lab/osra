@@ -5,4 +5,7 @@
 - `site-pages.yml` leaves all four out of what is published: ADR-0041 D4 puts no page online before its client's
   first working release.
 - `scripts/check-site-no-payment.mjs` (ADR-0041 claim 8) fails CI if any of these pages holds a price, a buy,
-  subscribe or checkout word in English or Arabic, or a link to a payment host; 12-case self-test.
+  subscribe, purchase or checkout word in English or Arabic, or a link to a payment host; 17-case self-test.
+- 25 Dec 2026: the pages say what the clients do today. Both ask for a standard account for the child, before the
+  install steps and with the same sentence as the OSRA app (#627); the Mac page no longer names SafeSearch, more-time
+  requests, a parent PIN or a check of Apple's protections; both name the seven languages.
