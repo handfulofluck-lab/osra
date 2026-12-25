@@ -34,6 +34,7 @@ import java.io.InputStreamReader
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -398,6 +399,12 @@ internal class LocalRulesServer : Closeable {
     val alertPostCount: AtomicInteger = AtomicInteger(0)
     val alertBodies: MutableList<String> = CopyOnWriteArrayList()
 
+    /** Handed out once, to whichever poll comes first. */
+    val commands: ConcurrentLinkedQueue<String> = ConcurrentLinkedQueue()
+
+    /** The request line and body of every command ack. */
+    val acks: MutableList<String> = CopyOnWriteArrayList()
+
     /** How long an alert is on its way before it counts as arrived. */
     @Volatile
     var alertDelayMs: Long = 0L
@@ -452,6 +459,7 @@ internal class LocalRulesServer : Closeable {
                         alertBodies.add(posted)
                         alertPostCount.incrementAndGet()
                     }
+                    if (requestLine.contains("/ack ")) acks.add("$requestLine $posted")
                     if (silent) return@use
                     val isRead = requestLine.startsWith("GET") &&
                         (requestLine.contains("/v1/rules/") || requestLine.contains("/commands"))
@@ -461,6 +469,7 @@ internal class LocalRulesServer : Closeable {
                         claim -> """{"claimId":"$PAIRING_CLAIM_ID","pollSecret":"test-poll-secret"}"""
                         poll -> """{"token":"test-jwt-paired","device":{"id":"$PAIRED_DEVICE_ID"},"childId":"test-child-paired"}"""
                         requestLine.contains("/v1/rules/") -> rulesJsonBody
+                        requestLine.contains("/commands?") -> "[${commands.poll().orEmpty()}]"
                         isRead -> "[]"
                         else -> """{"ok":true}"""
                     }

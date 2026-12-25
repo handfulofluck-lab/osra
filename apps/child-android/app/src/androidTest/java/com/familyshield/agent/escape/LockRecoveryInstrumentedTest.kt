@@ -1,8 +1,11 @@
 package com.familyshield.agent.escape
 
 import android.app.Application
+import android.app.admin.DevicePolicyManager
 import android.content.Intent
+import android.os.Process
 import android.os.SystemClock
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -11,6 +14,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
+import com.familyshield.agent.commands.CommandDispatcher
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.LockState
@@ -43,11 +47,14 @@ class LockRecoveryInstrumentedTest {
     private lateinit var server: LocalRulesServer
     private lateinit var entry: WorkerEntryPoint
 
+    /** Set by `scripts/check-unlock-after-kill.sh` for its second run: what the killed run stored stays as it is. */
+    private val afterTheKill get() = argument("afterTheKill")
+
     @Before
     fun setUp() {
         device = EscapeTestSupport.configureUiDevice(instrumentation)
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, app)
-        EscapeTestSupport.clearLockAndDismiss(app)
+        if (!afterTheKill) EscapeTestSupport.clearLockAndDismiss(app)
         server = LocalRulesServer()
         entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
         runBlocking {
@@ -58,6 +65,7 @@ class LockRecoveryInstrumentedTest {
             """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[]}"""
         assertEquals(1, runBlocking { entry.ruleRepository().refresh() }?.rulesVersion)
 
+        if (afterTheKill) return
         device.pressHome()
         LockState.set(app, LockActivity.MODE_LOCKED)
         EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) {
@@ -225,6 +233,93 @@ class LockRecoveryInstrumentedTest {
         EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) { runRecovery() }
         assertTrue(inFront("lock"), lockComesBack())
     }
+
+    /** A parent's Lock during SOS waits, is not reported as done, and is applied and reported once SOS is closed. */
+    @Test
+    fun aLockCommandWaitsForSos() {
+        openSosWithoutLock()
+        receive("lock", "lock-1")
+
+        assertFalse(inFront("lock over SOS"), lockComesBack())
+        assertEquals("not reported while it waits", emptyList<String>(), acksOf("lock-1"))
+        assertTrue("the lock is stored", LockState.isActive(app))
+
+        EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) { tap(R.string.sos_close) }
+        assertTrue("reported once Lock is up", eventually { acksOf("lock-1").size == 1 })
+        assertTrue(acksOf("lock-1").single(), acksOf("lock-1").single().contains("\"status\":\"ok\""))
+        assertTrue(inFront("lock after SOS"), lockComesBack())
+    }
+
+    /** An unlock during SOS ends the waiting lock, also when the server offers the lock again. */
+    @Test
+    fun anUnlockEndsALockThatWaits() {
+        openSosWithoutLock()
+        receive("lock", "lock-2")
+        receive("unlock", "unlock-2")
+        assertTrue("the lock is answered", eventually { acksOf("lock-2").isNotEmpty() })
+        assertTrue(acksOf("lock-2").first(), acksOf("lock-2").first().contains("lock_withdrawn"))
+
+        receive("lock", "lock-2")
+        tap(R.string.sos_close)
+        assertFalse(inFront("lock after the unlock"), lockComesBack())
+        assertFalse(LockState.isActive(app))
+    }
+
+    /**
+     * The same when the app has restarted in between: only what is stored is left of the waiting lock. In the normal run
+     * a new dispatcher stands for the restart. `scripts/check-unlock-after-kill.sh` runs the two halves in two processes.
+     */
+    @Test
+    fun anUnlockEndsALockThatWaitedBeforeARestart() {
+        if (!afterTheKill) {
+            openSosWithoutLock()
+            receive("lock", "lock-3")
+        }
+        assertTrue("the lock is stored", LockState.isActive(app))
+        assertEquals("not reported while it waits", emptyList<String>(), acksOf("lock-3"))
+        if (argument("dieWhileLockWaits")) {
+            Log.i("OsraLockWaits", "killed while the lock waits")
+            Process.killProcess(Process.myPid())
+        }
+
+        val restarted = CommandDispatcher(
+            app,
+            entry.ruleRepository(),
+            app.getSystemService(DevicePolicyManager::class.java),
+            entry.consentState(),
+            entry.deviceAdminManager(),
+            entry.apiService(),
+            entry.agentSettings(),
+        )
+        runBlocking { restarted.dispatchAndAck("unlock", emptyMap(), "unlock-3") }
+        runBlocking { restarted.dispatchAndAck("lock", emptyMap(), "lock-3") }
+        if (afterTheKill) {
+            // The start after the kill may have raised Lock, as it should; the unlock takes it away.
+            assertTrue(inFront("the unlock"), device.wait(Until.gone(text(R.string.lock_locked_title)), EscapeTestSupport.DEFAULT_TIMEOUT_MS))
+        } else {
+            tap(R.string.sos_close)
+        }
+        assertFalse(inFront("lock after the unlock"), lockComesBack())
+        assertFalse(LockState.isActive(app))
+        assertTrue("answered as not applied", eventually { acksOf("lock-3").any { it.contains("lock_withdrawn") } })
+    }
+
+    private fun argument(name: String) = InstrumentationRegistry.getArguments().getString(name) == "true"
+
+    private fun openSosWithoutLock() {
+        EscapeTestSupport.clearLockAndDismiss(app)
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    private fun receive(type: String, id: String) {
+        server.commands.add("""{"id":"$id","type":"$type","payload":{},"ts":"2026-01-01T00:00:00.000Z"}""")
+        runBlocking { entry.commandPoller().pollOnce() }
+        assertTrue("$type is fetched", eventually { server.commands.isEmpty() })
+    }
+
+    private fun acksOf(id: String): List<String> = server.acks.filter { it.contains("/commands/$id/ack") }
 
     private fun dialerStaysInFront() {
         tap(R.string.lock_emergency_call)
