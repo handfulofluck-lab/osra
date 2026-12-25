@@ -142,12 +142,17 @@ ANDROID_HOME=/c/KARIM/tools/android-sdk ./gradlew assemblePlayRelease assembleFu
 cd ../../apps/parent-app
 flutter clean && flutter pub get && flutter build appbundle --release --dart-define=OSRA_UX_FINAL=true
 
-# Windows agent: keep the flags the previous bundle used. A switch between framework-dependent and
-# self-contained is user-visible (a tester without .NET 8 either can or cannot run it), so it is a
-# release decision, not a build detail.
+# Windows app (in PowerShell). The installer brings its own .NET 10, so a family installs nothing else.
 cd ../agent-desktop
-dotnet publish -c Release -o <output-dir>
+./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64
 ```
+
+**.NET inside the Windows installer (#2210).** Windows Update does not touch it. A security update of .NET reaches a
+family only in a new OSRA version. Microsoft releases them on the second Tuesday of the month. After each one that
+fixes a security fault: install the new .NET 10 SDK on the release computer, raise the `Microsoft.Extensions.*` and
+`Microsoft.Data.Sqlite` versions in the project files and `$minimumRuntime` in `installer/Build-Msi.ps1` to that
+number, and release. The script refuses to build an installer with an older .NET than that, and a unit test keeps the
+numbers equal. .NET 10 is supported until 14 November 2028.
 
 Keep `OSRA_UX_FINAL=true` on the manual Parent build: it enables the same reviewed P-07/P-14/P-15/P-22
 surfaces that `.github/workflows/parent-app.yml` and `scripts/build-parent-staging-apk.sh` build. Omitting
