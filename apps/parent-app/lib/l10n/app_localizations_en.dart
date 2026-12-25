@@ -6786,4 +6786,72 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.';
+
+  @override
+  String get addComputer => 'Add a computer';
+
+  @override
+  String get addComputerWhich => 'Which computer does your child use?';
+
+  @override
+  String get addComputerWindows => 'Windows';
+
+  @override
+  String get addComputerMac => 'Mac';
+
+  @override
+  String get addComputerStandardAccount =>
+      'Your child needs a standard account on this computer. An administrator can turn OSRA off.';
+
+  @override
+  String get addComputerIfAdministrator =>
+      'If your child is an administrator today';
+
+  @override
+  String get addComputerMakeStandardWindows =>
+      'Sign in to the computer with your own administrator account. If you don\'t have one, add one first. Your child shouldn\'t know its password.\nOpen Settings, then Accounts, then Other users.\nSelect your child\'s account, then “Change account type”.\nChoose “Standard User”, then “OK”. Then restart the computer.';
+
+  @override
+  String get addComputerMakeStandardMac =>
+      'Sign in to the Mac with your own administrator account. If you don\'t have one, add one first. Your child shouldn\'t know its password.\nOpen System Settings, then Users & Groups.\nClick the info button next to your child\'s account.\nTurn off “Allow this user to administer this computer”, then restart the Mac.';
+
+  @override
+  String get addComputerShowCode => 'Show the code';
+
+  @override
+  String get addComputerInstallThenType =>
+      'On the computer, open this address and install OSRA Kids. Then type the code there.';
+
+  @override
+  String get addComputerWaiting => 'Waiting for the computer…';
+
+  @override
+  String get addComputerAllowed =>
+      'Allowed. The computer is finishing pairing…';
+
+  @override
+  String get addComputerDenied =>
+      'Declined. Make a new code to pair a computer.';
+
+  @override
+  String get addComputerConnected => 'Computer connected.';
+
+  @override
+  String get computerSetupTitle => 'Computer setup';
+
+  @override
+  String get computerSetupNeverReported =>
+      'This computer has not reported what it can do yet.';
+
+  @override
+  String computerSetupStale(String age) {
+    return 'Last reported $age — the computer may not have caught up yet.';
+  }
+
+  @override
+  String get computerSetupFixList => 'What to fix on the computer';
+
+  @override
+  String get computerSetupNothingMissing =>
+      'Every permission this computer needs is in place.';
 }

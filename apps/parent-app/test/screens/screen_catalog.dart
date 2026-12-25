@@ -14,6 +14,8 @@ import 'package:familyshield_parent/features/coach/coach_content.dart';
 import 'package:familyshield_parent/features/content/snippet_vault_modal.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
+import 'package:familyshield_parent/features/pairing/add_computer_screen.dart';
+import 'package:familyshield_parent/features/pairing/computer_target.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
@@ -242,6 +244,27 @@ Future<void> _deviceMenu(ScreenDriver d, String item) async {
   await d.tap('${item}DeviceMenuItem-dev-1');
 }
 
+Widget _addComputer(BuildContext _) => const AddComputerScreen(childId: 'child-1', computers: ComputerTarget.values);
+
+Future<void> _computerCode(ScreenDriver d, ComputerTarget target) async {
+  await d.tap('addComputer-${target.path}');
+  await d.tap('addComputerShowCode');
+}
+
+/// A Windows computer the child uses as an administrator.
+Map<String, dynamic> _computer(GalleryFamily f) => {
+      ...f.mayaPhone,
+      'platform': 'windows',
+      'model': 'Maya-PC',
+      'osVersion': '11',
+      'setup': {
+        'reportedAt': f.now.subtract(const Duration(minutes: 5)).toUtc().toIso8601String(),
+        'stale': false,
+        'features': {'web_filter': 'ready', 'screen_time': 'ready', 'child_account_admin': 'degraded'},
+        'missing': <String>[],
+      },
+    };
+
 final _child = [
   const ScreenCase('child', route: '/child/child-1'),
   const ScreenCase('child.needs-attention', route: '/child/child-2'),
@@ -304,6 +327,24 @@ final _child = [
     ScreenCase('child-pair.$status',
         route: '/child/child-1/pair',
         routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)}),
+  // The store build has no "Add a computer" button until the first download page is online.
+  ScreenCase('add-computer', screen: _addComputer),
+  for (final target in ComputerTarget.values) ...[
+    ScreenCase('add-computer.${target.path}-account',
+        screen: _addComputer, open: (d) => d.tap('addComputer-${target.path}')),
+    ScreenCase('add-computer.${target.path}-code', screen: _addComputer, open: (d) => _computerCode(d, target)),
+  ],
+  for (final status in ['pending', 'approved', 'denied', 'paired'])
+    ScreenCase('add-computer.$status',
+        screen: _addComputer,
+        routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => {...f.claim(status), 'platform': 'windows', 'model': 'Maya-PC', 'deviceName': 'Maya-PC'}},
+        open: (d) => _computerCode(d, ComputerTarget.windows)),
+  ScreenCase('child.add-computer-button',
+      route: '/child/child-1', overrides: [computersOnOfferProvider.overrideWithValue(ComputerTarget.values)]),
+  ScreenCase('child.computer-administrator',
+      route: '/child/child-1', routes: (f) => f.routes(me: f.me(devices: [_computer(f)]))),
+  ScreenCase('settings-permissions.computer',
+      route: '/settings/permissions', routes: (f) => f.routes(me: f.me(devices: [_computer(f)]))),
   const ScreenCase('child-commands', route: '/child/child-1/commands'),
   const ScreenCase('child-consent', route: '/child/child-1/consent'),
   for (final reason in ['revoked', 'expired'])

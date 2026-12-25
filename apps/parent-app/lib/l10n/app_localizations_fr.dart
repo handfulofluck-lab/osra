@@ -6912,4 +6912,72 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.';
+
+  @override
+  String get addComputer => 'Ajouter un ordinateur';
+
+  @override
+  String get addComputerWhich => 'Quel ordinateur votre enfant utilise-t-il ?';
+
+  @override
+  String get addComputerWindows => 'Windows';
+
+  @override
+  String get addComputerMac => 'Mac';
+
+  @override
+  String get addComputerStandardAccount =>
+      'Votre enfant a besoin d’un compte standard sur cet ordinateur. Un administrateur peut désactiver OSRA.';
+
+  @override
+  String get addComputerIfAdministrator =>
+      'Si votre enfant est actuellement administrateur';
+
+  @override
+  String get addComputerMakeStandardWindows =>
+      'Ouvrez une session sur l’ordinateur avec votre propre compte administrateur. Si vous n’en avez pas, ajoutez-en un d’abord. Votre enfant ne doit pas en connaître le mot de passe.\nOuvrez Paramètres, puis Comptes, puis Autres utilisateurs.\nSélectionnez le compte de votre enfant, puis « Modifier le type de compte ».\nChoisissez « Utilisateur standard », puis « OK ». Redémarrez ensuite l’ordinateur.';
+
+  @override
+  String get addComputerMakeStandardMac =>
+      'Ouvrez une session sur le Mac avec votre propre compte administrateur. Si vous n’en avez pas, ajoutez-en un d’abord. Votre enfant ne doit pas en connaître le mot de passe.\nOuvrez Réglages Système, puis Utilisateurs et groupes.\nCliquez sur le bouton Infos à côté du compte de votre enfant.\nDésactivez « Autoriser cet utilisateur à administrer cet ordinateur », puis redémarrez le Mac.';
+
+  @override
+  String get addComputerShowCode => 'Afficher le code';
+
+  @override
+  String get addComputerInstallThenType =>
+      'Sur l’ordinateur, ouvrez cette adresse et installez OSRA Kids. Tapez-y ensuite le code.';
+
+  @override
+  String get addComputerWaiting => 'En attente de l’ordinateur…';
+
+  @override
+  String get addComputerAllowed =>
+      'Autorisé. L’ordinateur termine l’association…';
+
+  @override
+  String get addComputerDenied =>
+      'Refusé. Générez un nouveau code pour associer un ordinateur.';
+
+  @override
+  String get addComputerConnected => 'Ordinateur connecté.';
+
+  @override
+  String get computerSetupTitle => 'Configuration de l’ordinateur';
+
+  @override
+  String get computerSetupNeverReported =>
+      'Cet ordinateur n’a pas encore indiqué ce qu’il peut faire.';
+
+  @override
+  String computerSetupStale(String age) {
+    return 'Dernière mise à jour : $age. L’ordinateur n’a peut-être pas encore pris en compte les changements.';
+  }
+
+  @override
+  String get computerSetupFixList => 'Points à corriger sur l’ordinateur';
+
+  @override
+  String get computerSetupNothingMissing =>
+      'Toutes les autorisations dont cet ordinateur a besoin sont en place.';
 }

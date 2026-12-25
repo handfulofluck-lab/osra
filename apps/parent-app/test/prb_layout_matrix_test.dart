@@ -1159,6 +1159,8 @@ void main() {
 
         expect(formatDevicePlatformLabel('android', '16'), 'Android 16');
         expect(formatDevicePlatformLabel('ios', '18'), 'iPhone 18');
+        expect(formatDevicePlatformLabel('windows', '11'), 'Windows 11');
+        expect(formatDevicePlatformLabel('macos', '27.1'), 'macOS 27.1');
         expect(formatDevicePlatformLabel('', '16'), '16');
         expect(formatDevicePlatformLabel('  ', ''), '');
         expect(formatDevicePlatformLabel('android', ''), 'Android');

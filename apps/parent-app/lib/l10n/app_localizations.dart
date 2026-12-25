@@ -10825,6 +10825,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
   String get alertReviewFailedAnswerSaved;
+
+  /// Button on a child's page and title of the pages it opens (#627).
+  ///
+  /// In en, this message translates to:
+  /// **'Add a computer'**
+  String get addComputer;
+
+  /// No description provided for @addComputerWhich.
+  ///
+  /// In en, this message translates to:
+  /// **'Which computer does your child use?'**
+  String get addComputerWhich;
+
+  /// No description provided for @addComputerWindows.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows'**
+  String get addComputerWindows;
+
+  /// No description provided for @addComputerMac.
+  ///
+  /// In en, this message translates to:
+  /// **'Mac'**
+  String get addComputerMac;
+
+  /// Every parent reads this before the pairing code, for Windows and Mac (#627).
+  ///
+  /// In en, this message translates to:
+  /// **'Your child needs a standard account on this computer. An administrator can turn OSRA off.'**
+  String get addComputerStandardAccount;
+
+  /// Heading above the steps in addComputerMakeStandardWindows or ...Mac.
+  ///
+  /// In en, this message translates to:
+  /// **'If your child is an administrator today'**
+  String get addComputerIfAdministrator;
+
+  /// One step on each line (\n). Names in Windows 11 as Windows itself shows them in this language: Settings > Accounts > Other users > Change account type > Standard User.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to the computer with your own administrator account. If you don\'t have one, add one first. Your child shouldn\'t know its password.\nOpen Settings, then Accounts, then Other users.\nSelect your child\'s account, then “Change account type”.\nChoose “Standard User”, then “OK”. Then restart the computer.'**
+  String get addComputerMakeStandardWindows;
+
+  /// One step on each line (\n). Names in macOS 27 as the Mac itself shows them in this language: System Settings > Users & Groups > info button > Allow this user to administer this computer.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to the Mac with your own administrator account. If you don\'t have one, add one first. Your child shouldn\'t know its password.\nOpen System Settings, then Users & Groups.\nClick the info button next to your child\'s account.\nTurn off “Allow this user to administer this computer”, then restart the Mac.'**
+  String get addComputerMakeStandardMac;
+
+  /// No description provided for @addComputerShowCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the code'**
+  String get addComputerShowCode;
+
+  /// Stands under the pairing code and the download address, such as osratech.com/windows.
+  ///
+  /// In en, this message translates to:
+  /// **'On the computer, open this address and install OSRA Kids. Then type the code there.'**
+  String get addComputerInstallThenType;
+
+  /// No description provided for @addComputerWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the computer…'**
+  String get addComputerWaiting;
+
+  /// No description provided for @addComputerAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed. The computer is finishing pairing…'**
+  String get addComputerAllowed;
+
+  /// No description provided for @addComputerDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Declined. Make a new code to pair a computer.'**
+  String get addComputerDenied;
+
+  /// No description provided for @addComputerConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer connected.'**
+  String get addComputerConnected;
+
+  /// No description provided for @computerSetupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer setup'**
+  String get computerSetupTitle;
+
+  /// No description provided for @computerSetupNeverReported.
+  ///
+  /// In en, this message translates to:
+  /// **'This computer has not reported what it can do yet.'**
+  String get computerSetupNeverReported;
+
+  /// No description provided for @computerSetupStale.
+  ///
+  /// In en, this message translates to:
+  /// **'Last reported {age} — the computer may not have caught up yet.'**
+  String computerSetupStale(String age);
+
+  /// No description provided for @computerSetupFixList.
+  ///
+  /// In en, this message translates to:
+  /// **'What to fix on the computer'**
+  String get computerSetupFixList;
+
+  /// No description provided for @computerSetupNothingMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Every permission this computer needs is in place.'**
+  String get computerSetupNothingMissing;
 }
 
 class _AppLocalizationsDelegate
