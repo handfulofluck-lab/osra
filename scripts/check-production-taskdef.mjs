@@ -107,6 +107,7 @@ const FORBIDDEN = {
   HELP_REQUESTS_ENABLED: '"Ask for help" messages stay off until the Parent app part has shipped and the review is done (#2031 / ADR-0081)',
   ACTIVITY_V2_ENABLED: 'the v2 activity upload stays off until the privacy review of ADR-0068 and the Android part have shipped (#1912)',
   CRITICAL_REPEAT_ENABLED: 'repeats of an unread critical alert stay off until they are tried on the test server with a real phone (#2088; Karim agreed the times on 24 Dec 2026)',
+  TRAINING_BATCH_BUCKET: 'no training set goes to the bucket until its own design and review allow messages in it (ADR-0033, ADR-0050, #1373)',
   SUGGESTIVE_SITE_ALERTS_ENABLED: 'suggestive site alerts stay off until the #1817 disclosure and release review',
   // #1305 F1: ADR-0059 box 2 (the AI-training opt-in at sign-up) is parked by counsel's amendment (A2/A8) until
   // its evidence exists, so production serves box 1 only. Offering it there means removing this line in its own
@@ -744,6 +745,7 @@ function selftest() {
     ['training batch threshold below 2,000 floor', (t) => setEnv(t, 'TRAINING_BATCH_MIN_VOTES', '1999'), 'TRAINING_BATCH_MIN_VOTES: production training batches require at least 2,000'],
     ['training batch day of month out of range', (t) => setEnv(t, 'TRAINING_BATCH_DAY_OF_MONTH', '29'), 'TRAINING_BATCH_DAY_OF_MONTH: monthly training batch day of month'],
     ['training batch hour out of range', (t) => setEnv(t, 'TRAINING_BATCH_HOUR_UTC', '24'), 'TRAINING_BATCH_HOUR_UTC: monthly training batch hour'],
+    ['training sets to the bucket before its review', (t) => setEnv(t, 'TRAINING_BATCH_BUCKET', 'some-bucket'), 'TRAINING_BATCH_BUCKET: not allowed'],
     ['training batch output dir traversal', (t) => setEnv(t, 'TRAINING_BATCH_OUTPUT_DIR', '/var/../tmp/batches'), 'TRAINING_BATCH_OUTPUT_DIR: must be a normalized absolute path'],
     ['SOS critical alerts flag invalid', (t) => setEnv(t, 'APNS_CRITICAL_ALERTS_ENABLED', 'yes'), 'APNS_CRITICAL_ALERTS_ENABLED: must be "true" or "false"'],
     ['SMS code HMAC secret in plain env', (t) => setEnv(t, 'SMS_CODE_HMAC_SECRET', 'plain-secret'), 'SMS_CODE_HMAC_SECRET: is a plain environment value'],

@@ -106,16 +106,14 @@ safety check's data, not training data.
 
 **Training sets: 29 days, counted from the export.** The training run always comes after the export, so this is never later
 than the signed text, and the spare day covers a lost one. A training run must start and end within those 29 days, or
-use a new set. `jobs/trainingDataExpiry.ts` runs hourly on every server, also while the export is off. It deletes
+use a new set. `jobs/trainingDataExpiry.ts` runs every half hour on every server, also while the export is off. It deletes
 
 - the set's file and manifest in `TRAINING_BATCH_OUTPUT_DIR`,
 - the vote rows of that set, even when the file can't be reached,
 - the path in `TrainingBatchRun`; `artifactDeletedAt` records when. The month, the counts and the checksum stay as evidence.
 - files left by a run that was killed before it saved its row.
 
-A set outside this server's output folder is never recorded as deleted: the run is logged as
-`training_data_expiry_failed`. So the step that will copy sets to a bucket must also bring a way to delete them there and
-confirm it, and must delete the local file after the copy. That step isn't built.
+A set outside this server's reach is never recorded as deleted (see the amendment of 25 Dec).
 
 **Bucket.** `infra/terraform/ml-training` deletes everything under `input/` after at most 29 days, because S3 rounds up to the
 next midnight UTC. Model files keep their own setting. That bucket still accepts nothing derived from a child's message
@@ -124,7 +122,35 @@ next midnight UTC. Model files keep their own setting. That bucket still accepts
 **Cost.** After a set is deleted, a parent who sends the same vote again on an alert that still exists creates a new row,
 which can enter a later set.
 
-**Before any training intake opens:** the separate consent and its approval table (#1373); an alarm on
-`training_data_expiry_failed` and on an hour without `training_data_expiry_completed`, since the signed text requires an
-alert on failure; and the deletion of a published set when a parent in it withdraws. Withdrawal deletes the vote rows
-at once, but nothing yet removes that vote from a set that was already exported before its 29 days are over.
+**Before any training intake opens:** see the amendment of 25 Dec.
+
+## Amendment 2026-12-25: withdrawal, the bucket and the alarms (#1373)
+
+**A record leaves an exported set when its vote row is gone.** Every way out already deletes that row: a withdrawn or
+changed vote, a withdrawn consent, a deleted child, parent or family, and an alert past its 90 days. The clean-up also
+deletes the exported rows of a child without a valid consent. It then compares each set with its rows, writes the
+set again without the missing ones, and updates the checksum, the count and the manifest. A set without rows is deleted.
+The 29 days are not restarted. A set can fall below 2,000 records this way; that number is a condition for the export only.
+
+**When.** The clean-up runs every half hour, and at once when a parent withdraws the consent. If the API can't reach the
+set, the task that holds it does the work on its next run.
+
+**The bucket.** With `TRAINING_BATCH_BUCKET` set, a set is written straight to `input/feedback/` in that bucket, in Frankfurt
+only, with no copy on a server. A delete covers all versions and is confirmed by listing them again. If anything is
+left, the set isn't recorded as deleted and the run counts as failed. Files that belong to no stored set are deleted after
+two hours. Production refuses the variable (`check-production-taskdef.mjs`): the bucket accepts nothing derived from a
+child's message until a design and review of its own (ADR-0033), and the API's role has no access to it.
+
+**Who cleans the bucket.** The task that exports also runs `node dist/scripts/run-training-cleanup.js`, at least every half
+hour while a set exists. An API server that finds work it can't reach logs `training_data_expiry_waiting`, never `completed`.
+
+**Alarms.** `infra/terraform/env/training_data_alarms.tf` mails on the first `training_data_expiry_failed`, and after an hour
+without `training_data_expiry_completed`. So a set that waits for a task that doesn't run raises an alarm too.
+
+**A training run** must take its set right before it starts, check it against `TrainingBatchRun.artifactSha256`, and delete
+its own copy at the end. A withdrawal during a run can't reach that copy, and doesn't undo what a model has learned; the signed
+text says so.
+
+**Before any training intake opens:** the separate consent and its approval table, and the sample code reading that table
+instead of `ai_improvement` (#1373); the bucket's design and review; the scheduled task and its permissions; and the alarms
+applied on the server. Each needs its own go.

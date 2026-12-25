@@ -1,14 +1,16 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import type { S3Client } from "@aws-sdk/client-s3";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * #1373, ADR-0050 on a real Postgres and a real folder, with a moved clock: no raw message waits for training, and a
- * training set is gone within 30 days. Runs on the loopback, trust-only osra_test_* database CI provides, in its own
+ * #1373, ADR-0050 on a real Postgres and a real folder, with a moved clock: no raw message waits for training, a
+ * training set is gone within 30 days, and a family that withdraws is taken out of it. The bucket is a stand-in. Runs on the loopback, trust-only osra_test_* database CI provides, in its own
  * schema. Synthetic families and messages only.
  */
 const execFileAsync = promisify(execFile);
@@ -40,7 +42,10 @@ const { prisma } = await import("../src/db.js");
 const { encryptSnippet } = await import("../src/lib/snippetVault.js");
 const { syncTrainingFeedbackSample } = await import("../src/lib/trainingFeedback.js");
 const { runMonthlyTrainingBatch } = await import("../src/jobs/trainingFeedbackBatch.js");
-const { expireTrainingSets } = await import("../src/lib/trainingRetention.js");
+const { cleanTrainingSets } = await import("../src/lib/trainingRetention.js");
+const { createBucketBatchArtifactWriter, createFileBatchArtifactWriter } = await import("../src/lib/trainingSetStore.js");
+const { purgeTrainingFeedbackForParent } = await import("../src/lib/trainingFeedback.js");
+const { eraseChildData } = await import("../src/lib/usageModel.js");
 const { runTrainingDataExpiry } = await import("../src/jobs/trainingDataExpiry.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
@@ -68,8 +73,58 @@ async function vote(text = TEXT) {
 }
 const exportSet = (monthKey = "2026-11", now = RUN) =>
   runMonthlyTrainingBatch({ monthKey, now, minVotes: 1, outputDir: dir });
+const nothing = { samples: 0, sets: 0, records: 0, strayFiles: 0, waiting: 0, failed: 0 };
+const textsIn = (raw: string) => raw.trim().split("\n").map((line) => (JSON.parse(line) as { text: string }).text).sort();
 const manifestOf = (uri: string) => uri.replace(/\.jsonl$/, ".manifest.json");
 const runRow = (id: string) => prisma.trainingBatchRun.findUniqueOrThrow({ where: { id } });
+
+/** S3 as far as a set needs it: versions, one key per page, and the two ways a delete can disappoint. */
+function fakeBucket(options: { versioned: boolean; ignoreDeletes?: boolean; failPut?: RegExp }) {
+  type Item = { Key: string; VersionId: string; Body: string | null; LastModified: Date };
+  let items: Item[] = []; // newest last
+  let next = 0;
+  const add = (Key: string, Body: string | null, LastModified = RUN) => {
+    if (!options.versioned) items = items.filter((item) => item.Key !== Key);
+    items.push({ Key, Body, LastModified, VersionId: options.versioned ? `v${next++}` : "null" });
+  };
+  const send = async (command: { constructor: { name: string }; input: Record<string, string> }) => {
+    const { Key, Body, VersionId, Prefix, KeyMarker, VersionIdMarker } = command.input;
+    switch (command.constructor.name) {
+      case "PutObjectCommand":
+        if (options.failPut?.test(Key)) throw new Error("put");
+        return add(Key, Body);
+      case "GetObjectCommand": {
+        const found = items.filter((item) => item.Key === Key).at(-1);
+        if (!found?.Body) throw new Error("NoSuchKey");
+        return { Body: { transformToString: async () => found.Body } };
+      }
+      case "DeleteObjectCommand":
+        if (options.ignoreDeletes) return {};
+        if (VersionId) items = items.filter((item) => !(item.Key === Key && item.VersionId === VersionId));
+        else if (options.versioned) add(Key, null);
+        else items = items.filter((item) => item.Key !== Key);
+        return {};
+      case "ListObjectVersionsCommand": {
+        const all = items.filter((item) => item.Key.startsWith(Prefix));
+        const at = KeyMarker ? all.findIndex((item) => item.Key === KeyMarker && item.VersionId === VersionIdMarker) + 1 : 0;
+        const item = all[at];
+        if (!item) return { IsTruncated: false };
+        const entry = { ...item, IsLatest: items.filter((other) => other.Key === item.Key).at(-1) === item };
+        return {
+          [item.Body === null ? "DeleteMarkers" : "Versions"]: [entry],
+          IsTruncated: at + 1 < all.length, NextKeyMarker: item.Key, NextVersionIdMarker: item.VersionId,
+        };
+      }
+      default: throw new Error(`unexpected ${command.constructor.name}`);
+    }
+  };
+  return {
+    client: { send } as unknown as Pick<S3Client, "send">,
+    keys: () => items.map((item) => item.Key),
+    everything: () => items.map((item) => item.Body).join("\n"),
+    leave: (key: string, at: Date) => add(key, "x", at),
+  };
+}
 
 describeDatabase("how long AI training data is kept (real Postgres)", () => {
   beforeAll(async () => {
@@ -121,7 +176,7 @@ describeDatabase("how long AI training data is kept (real Postgres)", () => {
     const marks = Object.keys(JSON.parse(encryptSnippet(TEXT)));
     const skipped = await runMonthlyTrainingBatch({ monthKey: "2026-11", now: RUN, minVotes: 2, outputDir: dir });
     expect(skipped).toMatchObject({ status: "skipped_below_threshold", eligibleCount: 1 });
-    await expireTrainingSets(after(RUN, 24 * HOUR));
+    await cleanTrainingSets(after(RUN, 24 * HOUR));
 
     // The vote still waits, but the only place with the message is the alert itself.
     expect(await prisma.trainingFeedbackSample.count()).toBe(1);
@@ -152,20 +207,19 @@ describeDatabase("how long AI training data is kept (real Postgres)", () => {
   it("deletes a set's files, votes and path 29 days after the run, and not before", async () => {
     await vote();
     const { runId, artifactUri } = await exportSet();
-    const nothing = { samples: 0, sets: 0, strayFiles: 0, notDeleted: 0 };
-    expect(await expireTrainingSets(after(RUN, 29 * DAY - 1))).toEqual(nothing);
+        expect(await cleanTrainingSets(after(RUN, 29 * DAY - 1))).toEqual(nothing);
     expect(existsSync(artifactUri!)).toBe(true);
     expect(await prisma.trainingFeedbackSample.count()).toBe(1);
 
     const due = after(RUN, 29 * DAY);
-    expect(await expireTrainingSets(due)).toEqual({ ...nothing, samples: 1, sets: 1 });
+    expect(await cleanTrainingSets(due)).toEqual({ ...nothing, samples: 1, sets: 1 });
     expect(existsSync(artifactUri!)).toBe(false);
     expect(existsSync(manifestOf(artifactUri!))).toBe(false);
     expect(await prisma.trainingFeedbackSample.count()).toBe(0);
     expect(await runRow(runId)).toMatchObject({ status: "exported", artifactUri: null, artifactDeletedAt: due });
 
     // A repeat does nothing, and the month is not exported a second time.
-    expect(await expireTrainingSets(after(due, HOUR))).toEqual(nothing);
+    expect(await cleanTrainingSets(after(due, HOUR))).toEqual(nothing);
     expect((await exportSet("2026-11", after(due, HOUR))).status).toBe("already_exported");
   });
 
@@ -176,7 +230,7 @@ describeDatabase("how long AI training data is kept (real Postgres)", () => {
     await vote("second made up message");
     const newer = await exportSet("2026-12", after(RUN, 28 * DAY));
     await vote("third made up message");
-    await expireTrainingSets(after(RUN, 30 * DAY));
+    await cleanTrainingSets(after(RUN, 30 * DAY));
     expect(existsSync(old.artifactUri!)).toBe(false);
     expect(existsSync(newer.artifactUri!)).toBe(true);
     const left = await prisma.trainingFeedbackSample.findMany({ select: { exportedBatchId: true } });
@@ -184,48 +238,204 @@ describeDatabase("how long AI training data is kept (real Postgres)", () => {
     expect((await runRow(newer.runId)).artifactDeletedAt).toBeNull();
   });
 
-  // Mutants: mark a set as deleted because its file isn't found on this server; keep the votes until the file is gone.
+  // Mutants: mark a set as deleted because its file isn't found on this server; keep the votes until the file is gone;
+  // write "completed" while a set still waits, which would keep the alarm quiet.
   it.each([
-    ["a bucket", "s3://bucket/input/feedback.jsonl"],
+    ["a bucket", "s3://bucket/input/feedback/2026-11/feedback-batch-x.jsonl"],
     ["a folder beside the output folder", null],
-  ])("never calls a set deleted when it lies in %s, and says so in the log", async (_where, uri) => {
+  ])("never calls a set deleted when it lies in %s, and says that it waits", async (_where, uri) => {
     await vote();
     const { runId } = await exportSet();
-    const artifactUri = uri ?? `${dir}-other/feedback.jsonl`;
+    const artifactUri = uri ?? `${dir}-other/2026-11/feedback-batch-x.jsonl`;
     await prisma.trainingBatchRun.update({ where: { id: runId }, data: { artifactUri } });
-    await runTrainingDataExpiry(after(RUN, 29 * DAY));
+    expect(await runTrainingDataExpiry(after(RUN, 29 * DAY))).toBe(false);
     expect(await runRow(runId)).toMatchObject({ artifactUri, artifactDeletedAt: null });
     expect(await prisma.trainingFeedbackSample.count()).toBe(0);
-    expect(console.error).toHaveBeenCalledTimes(1);
-    const line = String(vi.mocked(console.error).mock.calls[0][0]);
-    expect(JSON.parse(line)).toMatchObject({ event: "training_data_expiry_failed", reason: "set_not_deleted", notDeleted: 1 });
-    expect(line).not.toContain("feedback.jsonl");
+    const line = String(vi.mocked(console.log).mock.calls.at(-1)![0]);
+    expect(JSON.parse(line)).toMatchObject({ event: "training_data_expiry_waiting", waiting: 1, sets: 0 });
+    expect(line).not.toContain("feedback-batch");
   });
 
   // Mutant: treat a server without the output folder as proof that the file is gone.
-  it("keeps the path when this server has no output folder", async () => {
-    await vote();
-    const { runId, artifactUri } = await exportSet();
-    expect((await expireTrainingSets(after(RUN, 29 * DAY), `${dir}-missing`)).notDeleted).toBe(1);
-    expect((await runRow(runId)).artifactUri).toBe(artifactUri);
-    expect(existsSync(artifactUri!)).toBe(true);
-  });
+  it.each([["no store", () => null], ["a missing folder", () => createFileBatchArtifactWriter(`${dir}-missing`)]])(
+    "keeps the path on a server with %s", async (_what, store) => {
+      await vote();
+      const { runId, artifactUri } = await exportSet();
+      expect((await cleanTrainingSets(after(RUN, 29 * DAY), store())).waiting).toBe(1);
+      expect((await runRow(runId)).artifactUri).toBe(artifactUri);
+      expect(existsSync(artifactUri!)).toBe(true);
+    });
 
-  // Mutant: only delete files that a database row names, or delete other files in the folder.
-  it("deletes files left by a run that was killed, and nothing else in the folder", async () => {
+  // Mutants: only delete files that a row names; delete one that may still be written; delete other files in the folder.
+  it("deletes files that belong to no stored set, and nothing else in the folder", async () => {
+    await vote();
+    const { artifactUri } = await exportSet();
     const month = join(dir, "2026-11");
-    mkdirSync(month);
     const put = (name: string, at: Date) => {
       writeFileSync(join(month, name), "x");
       utimesSync(join(month, name), at, at);
     };
+    utimesSync(artifactUri!, RUN, RUN);
+    utimesSync(manifestOf(artifactUri!), RUN, RUN);
     put("feedback-batch-a1.jsonl", RUN);
     put("feedback-batch-a1.manifest.json.tmp", RUN);
-    put("feedback-batch-b2.jsonl", after(RUN, DAY));
+    put("feedback-batch-b2.jsonl", after(RUN, 1));
     put("notes.txt", RUN);
-    expect((await expireTrainingSets(after(RUN, 29 * DAY))).strayFiles).toBe(2);
+    expect(await cleanTrainingSets(after(RUN, 2 * HOUR))).toEqual({ ...nothing, strayFiles: 2 });
     expect(["feedback-batch-a1.jsonl", "feedback-batch-a1.manifest.json.tmp", "feedback-batch-b2.jsonl", "notes.txt"]
       .map((name) => existsSync(join(month, name)))).toEqual([false, false, true, true]);
+    expect(existsSync(artifactUri!)).toBe(true);
+  });
+
+  // Mutants: compare with the first count and not the current one; leave the checksum, the count or the manifest as they were.
+  it("takes a withdrawn vote's message out of an exported set, and keeps the rest", async () => {
+    await vote("first message");
+    const gone = await vote("message to take out");
+    await vote("third message");
+    const { runId, artifactUri, artifactSha256 } = await exportSet();
+    expect(await cleanTrainingSets(after(RUN, HOUR))).toEqual(nothing);
+
+    await prisma.trainingFeedbackSample.deleteMany({ where: { socialEventId: gone } });
+    expect(await cleanTrainingSets(after(RUN, HOUR))).toEqual({ ...nothing, records: 1 });
+    const raw = readFileSync(artifactUri!, "utf8");
+    expect(textsIn(raw)).toEqual(["first message", "third message"]);
+    const row = await runRow(runId);
+    expect(row).toMatchObject({ exportedCount: 2, eligibleCount: 3, artifactUri, artifactDeletedAt: null });
+    expect(row.artifactSha256).toBe(createHash("sha256").update(raw).digest("hex"));
+    expect(row.artifactSha256).not.toBe(artifactSha256);
+    expect(JSON.parse(readFileSync(manifestOf(artifactUri!), "utf8"))).toMatchObject({
+      exportedCount: 2, artifactSha256: row.artifactSha256,
+    });
+    const again = createFileBatchArtifactWriter(dir);
+    const read = vi.spyOn(again, "read");
+    expect(await cleanTrainingSets(after(RUN, 2 * HOUR), again)).toEqual(nothing);
+    expect(read).not.toHaveBeenCalled();
+    // The clock of the 29 days is not restarted.
+    expect((await cleanTrainingSets(after(RUN, 29 * DAY))).sets).toBe(1);
+    expect(existsSync(artifactUri!)).toBe(false);
+  });
+
+  // Mutant: clean only on a withdrawn vote and forget one of the other ways out.
+  it.each<[string, () => Promise<unknown>]>([
+    ["the parent withdraws the consent", () => purgeTrainingFeedbackForParent(parentId)],
+    ["the parent withdraws the consent for the child", () => prisma.consentRecord.updateMany({ data: { revokedAt: RUN } })],
+    ["the consent for the child has run out", () => prisma.consentRecord.updateMany({ data: { expiresAt: RUN } })],
+    ["the child is deleted", () => eraseChildData(childId, 60)],
+    ["the alert is past its time", () => prisma.socialEvent.deleteMany()],
+  ])("deletes the whole set when %s and nobody else is in it", async (_way, leave) => {
+    await vote();
+    await vote("second made up message");
+    const { runId, artifactUri } = await exportSet();
+    await leave();
+    expect(await cleanTrainingSets(after(RUN, HOUR))).toMatchObject({ sets: 1, waiting: 0, failed: 0 });
+    expect(existsSync(artifactUri!)).toBe(false);
+    expect(existsSync(manifestOf(artifactUri!))).toBe(false);
+    expect(await runRow(runId)).toMatchObject({ artifactUri: null, artifactDeletedAt: after(RUN, HOUR) });
+  });
+
+  // Mutant: drop the row lock. The slow server then writes the message back that the fast one took out.
+  it("keeps a message out when two servers clean the same set at once", async () => {
+    const a = await vote("first to go");
+    const b = await vote("second to go");
+    await vote("stays");
+    const { artifactUri, runId } = await exportSet();
+    const store = createFileBatchArtifactWriter(dir);
+    let reached!: () => void;
+    let release!: () => void;
+    const reading = new Promise<void>((done) => { reached = done; });
+    const gate = new Promise<void>((done) => { release = done; });
+    const slow = { ...store, read: async (uri: string) => { const raw = await store.read(uri); reached(); await gate; return raw; } };
+    await prisma.trainingFeedbackSample.deleteMany({ where: { socialEventId: a } });
+    const first = cleanTrainingSets(after(RUN, HOUR), slow);
+    await reading;
+    await prisma.trainingFeedbackSample.deleteMany({ where: { socialEventId: b } });
+    const second = cleanTrainingSets(after(RUN, HOUR), store);
+    await new Promise((done) => setTimeout(done, 300));
+    release();
+    await Promise.all([first, second]);
+    expect(textsIn(readFileSync(artifactUri!, "utf8"))).toEqual(["stays"]);
+    expect((await runRow(runId)).exportedCount).toBe(1);
+  });
+
+  // Mutants: record a set as done when its files could not be cleaned; stop at the first set that fails.
+  it("reports a set it can't clean, tries again, and still cleans the others", async () => {
+    await vote();
+    const broken = await exportSet();
+    await vote("second made up message");
+    const fine = await exportSet("2026-12", after(RUN, HOUR));
+    const store = createFileBatchArtifactWriter(dir);
+    const failing = {
+      ...store,
+      cleanup: async (uri: string) => {
+        if (uri === broken.artifactUri) throw new Error("disk");
+        await store.cleanup(uri);
+      },
+    };
+    const due = after(RUN, 30 * DAY);
+    expect(await cleanTrainingSets(due, failing)).toMatchObject({ sets: 1, failed: 1 });
+    expect(existsSync(fine.artifactUri!)).toBe(false);
+    expect((await runRow(broken.runId)).artifactDeletedAt).toBeNull();
+    expect(await cleanTrainingSets(due, store)).toMatchObject({ sets: 1, failed: 0 });
+    expect(existsSync(broken.artifactUri!)).toBe(false);
+  });
+
+  // Mutant: rewrite a set that was damaged or changed outside, which would hide it.
+  it("fails loudly, without the text, when a set doesn't match its votes", async () => {
+    await vote("first message");
+    const gone = await vote("second message");
+    const { artifactUri } = await exportSet();
+    writeFileSync(artifactUri!, "");
+    await prisma.trainingFeedbackSample.deleteMany({ where: { socialEventId: gone } });
+    expect(await runTrainingDataExpiry(after(RUN, HOUR))).toBe(false);
+    expect(JSON.parse(String(vi.mocked(console.error).mock.calls[0][0]))).toEqual({
+      event: "training_data_expiry_failed", reason: "set_failed", ...nothing, failed: 1,
+    });
+  });
+
+  // Mutants: a plain delete in a bucket that keeps versions; replace without removing the old version; skip a page.
+  it("exports to the bucket without a local copy, and leaves no old version behind", async () => {
+    const bucket = fakeBucket({ versioned: true });
+    const store = createBucketBatchArtifactWriter("training", bucket.client);
+    await vote("stays");
+    const gone = await vote("message to take out");
+    const { runId, artifactUri } = await runMonthlyTrainingBatch({ monthKey: "2026-11", now: RUN, minVotes: 1, writer: store });
+    expect(artifactUri).toBe(`s3://training/input/feedback/2026-11/feedback-batch-${runId}.jsonl`);
+    expect(existsSync(join(dir, "2026-11"))).toBe(false);
+    expect(bucket.keys()).toHaveLength(2);
+
+    await prisma.trainingFeedbackSample.deleteMany({ where: { socialEventId: gone } });
+    expect(await cleanTrainingSets(after(RUN, HOUR), store)).toEqual({ ...nothing, records: 1 });
+    expect(bucket.keys()).toHaveLength(2);
+    expect(bucket.everything()).toContain("stays");
+    expect(bucket.everything()).not.toContain("message to take out");
+
+    expect(await cleanTrainingSets(after(RUN, 29 * DAY), store)).toEqual({ ...nothing, samples: 1, sets: 1 });
+    expect(bucket.keys()).toEqual([]);
+    expect(await runRow(runId)).toMatchObject({ artifactUri: null, artifactDeletedAt: after(RUN, 29 * DAY) });
+  });
+
+  // Mutant: trust the answer of the delete call.
+  it("doesn't record a set as deleted when the bucket still has it", async () => {
+    const bucket = fakeBucket({ versioned: false, ignoreDeletes: true });
+    const store = createBucketBatchArtifactWriter("training", bucket.client);
+    await vote();
+    const { runId, artifactUri } = await runMonthlyTrainingBatch({ monthKey: "2026-11", now: RUN, minVotes: 1, writer: store });
+    expect(await cleanTrainingSets(after(RUN, 29 * DAY), store)).toMatchObject({ sets: 0, failed: 1 });
+    expect(await runRow(runId)).toMatchObject({ artifactUri, artifactDeletedAt: null });
+  });
+
+  // Mutant: leave the first file behind when the second can't be written.
+  it("leaves nothing in the bucket when an export breaks off, and finds what a killed export left", async () => {
+    const bucket = fakeBucket({ versioned: false, failPut: /manifest/ });
+    const store = createBucketBatchArtifactWriter("training", bucket.client);
+    await vote();
+    await expect(runMonthlyTrainingBatch({ monthKey: "2026-11", now: RUN, minVotes: 1, writer: store })).rejects.toThrow("put");
+    expect(bucket.keys()).toEqual([]);
+    bucket.leave("input/feedback/2026-11/feedback-batch-killed.jsonl", RUN);
+    bucket.leave("input/feedback/2026-11/feedback-batch-killed2.jsonl", RUN);
+    bucket.leave("input/other.jsonl", RUN);
+    expect(await cleanTrainingSets(after(RUN, 2 * HOUR), store)).toEqual({ ...nothing, strayFiles: 2 });
+    expect(bucket.keys()).toEqual(["input/other.jsonl"]);
   });
 
   // Mutant: look at TRAINING_BATCH_ENABLED before deleting.
@@ -236,7 +446,7 @@ describeDatabase("how long AI training data is kept (real Postgres)", () => {
     await runTrainingDataExpiry(after(RUN, 29 * DAY));
     expect(existsSync(artifactUri!)).toBe(false);
     expect(JSON.parse(String(vi.mocked(console.log).mock.calls.at(-1)![0]))).toEqual({
-      event: "training_data_expiry_completed", samples: 1, sets: 1, strayFiles: 0, notDeleted: 0,
+      event: "training_data_expiry_completed", ...nothing, samples: 1, sets: 1,
     });
   });
 });

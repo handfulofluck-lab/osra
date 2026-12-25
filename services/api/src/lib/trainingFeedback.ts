@@ -380,6 +380,11 @@ export function redactDirectIdentifiers(text: string): string {
     });
 }
 
+/** A record's id in a set. It names the vote row only to someone who has that row. */
+export function trainingRecordId(sampleId: string): string {
+  return createHash("sha256").update(`osra-feedback:${sampleId}`).digest("hex").slice(0, 32);
+}
+
 /**
  * Build a de-identified JSONL record for model training. Deliberately omits every family, parent,
  * child, event, contact, and display-name identifier; hashes `sample.id` into an opaque sample id;
@@ -397,9 +402,8 @@ export function buildTrainingFeedbackRecord(
   if (!rawText) return null;
   const text = redactDirectIdentifiers(rawText).trim();
   if (!text) return null;
-  const opaqueId = createHash("sha256").update(`osra-feedback:${sample.id}`).digest("hex").slice(0, 32);
   return {
-    id: opaqueId,
+    id: trainingRecordId(sample.id),
     text,
     label: sample.verdict,
     top_category: sample.topCategory,

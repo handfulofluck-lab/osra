@@ -7,6 +7,7 @@ import { SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/si
 import { registerParentPushToken, type ParentSessionClaims } from "../lib/sessions.js";
 import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseParentAccount } from "../lib/accountDeletion.js";
 import { TRAINING_CONSENT_PURPOSE, lockTrainingParent, purgeTrainingFeedbackForParent } from "../lib/trainingFeedback.js";
+import { runTrainingDataExpiry } from "../jobs/trainingDataExpiry.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import {
   LOCKED_NOTIFICATION_CATEGORIES,
@@ -313,6 +314,8 @@ export async function meRoutes(app: FastifyInstance) {
             prisma,
             recordCtx,
           );
+    // After the commit, and without waiting: sets that were already exported lose this parent's messages now.
+    if (purpose === TRAINING_CONSENT_PURPOSE && write.action === "withdrawn") void runTrainingDataExpiry();
     // 201 when a row was appended; 200 when the newest row already said exactly this (Ahmed's N1).
     return reply
       .code(recorded ? 201 : 200)
