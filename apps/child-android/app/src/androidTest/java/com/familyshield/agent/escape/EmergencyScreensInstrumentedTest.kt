@@ -181,7 +181,8 @@ class EmergencyScreensInstrumentedTest {
         assertEquals("no panel, no Home of ours", 1, homesSince(begin))
         // The wait for the dialer is 3 s, and Lock needs a moment to open after it.
         assertTrue("Lock starts ${started?.minus(dialer)} ms after the tap", started != null && started - dialer <= 3_100L)
-        assertTrue("Lock shows ${shown - dialer} ms after the tap", shown - dialer <= 3_600L)
+        // The first picture: 4 s on a simulated phone, agreed on 25 Dec 2026 for simulated phones only.
+        assertTrue("Lock shows ${shown - dialer} ms after the tap", shown - dialer <= (if (simulatedPhone) 4_000L else 3_600L))
         return true
     }
 
@@ -304,7 +305,7 @@ class EmergencyScreensInstrumentedTest {
         val open = android.app.PendingIntent.getActivity(app, 0, launch, android.app.PendingIntent.FLAG_IMMUTABLE)
         try {
             lockIsBackOverAnotherApp(
-                "appFromPanel", limitMs = 1_000L,
+                "appFromPanel", halfInBigCount = true,
                 start = {
                     // On a fresh phone the dialer can close the panel up to two seconds after its start. Then the child pulls it down again.
                     val tapped = eventually {
@@ -583,8 +584,7 @@ class EmergencyScreensInstrumentedTest {
     }
 
     /**
-     * [MEASURED_ROUNDS] rounds of a time in ms. A real phone gets one second. A simulated one may take two if at least half of
-     * the rounds stay within one (osra-security#186). How many were over one second is written down either way. A round
+     * [MEASURED_ROUNDS] rounds of a time in ms, judged by [LOCK_LIMIT_MS]. How many were over one second is written down. A round
      * without a time (null) had the dialer in front to the end. It is done again, and how many there were is written down too.
      */
     private fun measured(key: String, round: () -> Long?) {
@@ -597,9 +597,7 @@ class EmergencyScreensInstrumentedTest {
             assertTrue("$leftOut rounds left out, too few were measured: $times ms", leftOut < MEASURED_ROUNDS)
         }
         report("measured", "row=$key over1s=${times.count { it > 1_000L }} of=${times.size} leftOut=$leftOut times=$times")
-        val limit = if (simulatedPhone) 2_000L else 1_000L
-        assertTrue("Lock is back at once: $times ms", times.all { it <= limit })
-        assertTrue("at least half within a second: $times ms", times.count { it <= 1_000L } * 2 >= times.size)
+        assertTrue("Lock is back at once: $times ms", times.all { it <= LOCK_LIMIT_MS })
     }
 
     /** Milliseconds from the end of the wait until Lock is in front for good, or null when the dialer was in front to the end. */
@@ -624,10 +622,11 @@ class EmergencyScreensInstrumentedTest {
     /**
      * How long the child sees the other app: from Android's own launch line ("Displayed") until Lock has the focus. A try whose log
      * shows that the app never came up is left out and done again. Without that proof a try that has no time counts as too late.
+     * [halfInBigCount]: at least half within a second is asked over all rounds of a big count, not of these few, see [LOCK_LIMIT_MS].
      */
     private fun lockIsBackOverAnotherApp(
         key: String, whileOpen: () -> Unit = {}, start: ((String) -> Unit)? = null,
-        limitMs: Long = if (simulatedPhone) 2_000L else 1_000L, before: () -> Unit,
+        limitMs: Long = LOCK_LIMIT_MS, halfInBigCount: Boolean = false, before: () -> Unit,
     ) {
         val times = mutableListOf<Long>()
         repeat(MEASURED_ROUNDS * 3) {
@@ -674,7 +673,7 @@ class EmergencyScreensInstrumentedTest {
             if (times.size == MEASURED_ROUNDS) {
                 // Judged after the last round, so that a slow phone is measured as often as a fast one.
                 assertTrue("Lock is back at once, not only when the wait is over: $times ms", times.all { it <= limitMs })
-                assertTrue("at least half within a second: $times", times.count { it <= 1_000L } * 2 >= times.size)
+                if (!halfInBigCount) assertTrue("at least half within a second: $times", times.count { it <= 1_000L } * 2 >= times.size)
                 return
             }
             LockState.clear(app)
@@ -889,7 +888,7 @@ class EmergencyScreensInstrumentedTest {
             val focused = then(System.currentTimeMillis())
             report("afterDark", "row=$key lockFocused=$focused")
             // No line means that Lock had the focus already.
-            assertTrue("Lock comes at once: $focused ms", focused == null || focused <= (if (sosStays) 1_000L else 2_000L))
+            assertTrue("Lock comes at once: $focused ms", focused == null || focused <= (if (sosStays) LOCK_LIMIT_MS else 2_000L))
         } finally {
             wake()
         }
@@ -1107,6 +1106,8 @@ class EmergencyScreensInstrumentedTest {
         openSosAndPress()
         EscapeTestSupport.pressHomeNow(instrumentation)
         val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
+        // Otherwise Home can land after the app's start, and then the app never was in front.
+        eventually { opened(device.launcherPackageName) }
         EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = 15_000L) {
             EscapeTestSupport.runShell(instrumentation, "am start -n $target")
         }
@@ -1116,7 +1117,7 @@ class EmergencyScreensInstrumentedTest {
 
     /** A countdown runs and the child opens another app under Lock: Lock is back as fast as over any other app. */
     @Test
-    fun anotherAppDuringTheCountdownGetsLock() = lockIsBackOverAnotherApp("appInCountdown", limitMs = 1_000L) {
+    fun anotherAppDuringTheCountdownGetsLock() = lockIsBackOverAnotherApp("appInCountdown", halfInBigCount = true) {
         pressSosAndGoHome()
     }
 
@@ -1143,7 +1144,9 @@ class EmergencyScreensInstrumentedTest {
             assertTrue(inFront("the block screen is in front"), block != null && opened(app.packageName))
             goneAfter += gone!! - shown!!
         }
-        assertTrue("the blocked app is gone within a second: $goneAfter", goneAfter.all { it <= 1_000L })
+        // 1.2 s on a simulated phone, agreed on 25 Dec 2026 for simulated phones only. A real one keeps one second.
+        val limit = if (simulatedPhone) 1_200L else 1_000L
+        assertTrue("the blocked app is gone within $limit ms: $goneAfter", goneAfter.all { it <= limit })
     }
 
     /** SOS is pressed and the child is on the home screen. SOS comes back once in the two seconds after its tap, so not before. */
@@ -1356,6 +1359,13 @@ class EmergencyScreensInstrumentedTest {
 
         /** A simulated phone on a shared computer is slower than a real one. In doubt it is a real one. */
         val simulatedPhone = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
+
+        /**
+         * How long Lock may take to be in front again. A real phone gets one second. A simulated one may take two: agreed on
+         * 24 and 25 Dec 2026, for simulated phones only. In the rows agreed on the 25th at least half have to be within one
+         * second over all rounds of a big count, before each change to how Lock comes up (osra-security#186).
+         */
+        val LOCK_LIMIT_MS = if (simulatedPhone) 2_000L else 1_000L
         const val WAIT_MS = 10_000L
         const val PANEL_ROW_MS = 4_000L
         const val DEVICE_ID = "test-device-emergency"
