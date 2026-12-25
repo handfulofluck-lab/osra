@@ -36,7 +36,7 @@ open(p,'w').write(s.replace(a,''))
 E
   [ $? = 0 ] || exit 1
 fi
-case "${1:-fix}" in noagain*|nosoon) sed -i 's/LOOKS_AFTER_BLOCK_SCREEN: Int = 4/LOOKS_AFTER_BLOCK_SCREEN: Int = 0/' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt; grep -q 'BLOCK_SCREEN: Int = 0' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt || exit 1 ;; esac
+case "${1:-fix}" in noagain*|nosoon) sed -i 's/MAX_LOOKS: Int = 4/MAX_LOOKS: Int = 1/' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt; grep -q 'MAX_LOOKS: Int = 1' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt || exit 1 ;; esac
 case "${1:-fix}" in ev*) python3 ../../scripts/arm-event.py || exit 1 ;; esac
 case "${1:-fix}" in fast*|soonfast*|sh*|noagain*)
   sed -i 's/MAX_FALLBACK_WAITS: Int = 6/MAX_FALLBACK_WAITS: Int = 1/' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt
@@ -77,6 +77,7 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   fi
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
+  echo "LOOKS $(for k in 1 2 3 4; do echo "look$k=$(grep OsraBlockTrace log.txt | grep -c "in front, look $k *$")"; done | xargs)"
   T='OsraBlockTrace'; echo "COUNTS raise=$(grep "$T" log.txt | grep -cE ': raise *$') again=$(grep "$T" log.txt | grep -c ': raise again') landed=$(grep "$T" log.txt | grep -c 'landed=true') landedVisible=$(grep "$T" log.txt | grep -c 'landed=true visible=true') old=$(grep "$T" log.txt | grep -c 'landed=false')"
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
   grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (openedRightAfter|gap|openedInTheGap|gap|openedAgain|againCovered|lateCheck|forced|appFromPanel|callBehindPanel|callEnded|doubtEnds|panelOverDialer|measured|noEvents|homeInWait|panelInWait|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
