@@ -51,6 +51,17 @@ import {
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { cutPreview } from "../lib/previewCut.js";
 import { replayKey } from "../lib/messageReplay.js";
+import {
+  EVENT_ID_REUSED,
+  UPLOAD_UNFINISHED,
+  claimUpload,
+  finishCountedAlert,
+  releaseUpload,
+  settleAlert,
+  storeUploadAnswer,
+  uploadFingerprint,
+  type UploadClaim,
+} from "../lib/uploadReceipt.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { isValidTimeZone } from "../lib/digestSchedule.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
@@ -88,6 +99,8 @@ const ScanSchema = z.object({
    */
   messageAt: z.number().int().positive().max(MAX_DATE_MS).nullish().catch(null),
   messageIndex: z.number().int().min(0).max(999).nullish().transform((v): number | null => v ?? 0).catch(null),
+  /** #1603: the phone's own ID for this item, the same in every attempt. An unusable one counts as absent. */
+  eventId: z.string().uuid().transform((id): string | null => id.toLowerCase()).nullish().catch(null),
 });
 
 /** ADR-0076 (#1981): the permission check names the phone and nothing else, not even the app a message came from. */
@@ -297,14 +310,38 @@ function repeatedMessage(event: { severity: string; concernTypes: string[] }): S
   return { ok: true, flagged: true, severity: event.severity as Severity, concernTypes: event.concernTypes, repeated: true };
 }
 
+const UNFINISHED: ScanItemResult = { ok: false, reason: UPLOAD_UNFINISHED, status: 503 };
+
+/** The claim of the item being scanned, for the code that has to give it back. */
+type ClaimHolder = { eventId?: string; claim?: UploadClaim };
+
+/**
+ * [scanItem], and for an item with an ID also: a failure is "try again", never an error the phone takes for final, and
+ * the claim is given back unless the item was finished (#1603).
+ */
+async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity, requestFlavour?: string): Promise<ScanItemResult> {
+  const holder: ClaimHolder = {};
+  let result: ScanItemResult;
+  try {
+    result = await scanItem(input, device, holder, log, batchDeadline, requestFlavour);
+  } catch (err) {
+    if (!holder.eventId) throw err;
+    log?.warn({ err }, "scan with an upload ID failed");
+    result = UNFINISHED;
+  }
+  if (!result.ok && holder.claim) await releaseUpload(holder.claim).catch((err) => log?.warn({ err }, "upload claim not released"));
+  return result;
+}
+
 /**
  * Scans one capture: ownership, consent, the verdict, the vault write and the throttled alert. Shared
  * by the single-item body and each item of a batch (#490), so the checks are identical for both.
  */
-async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity, requestFlavour?: string): Promise<ScanItemResult> {
+async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder, log: FastifyRequest["log"] | undefined, batchDeadline: number, requestFlavour?: string): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
   const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod, messageAt, messageIndex } = parsed.data;
+  holder.eventId = parsed.data.eventId ?? undefined;
   const isSmsApp = appName.trim().toLowerCase() === "sms";
   const isSmsSource = source === "sms";
   if (isSmsApp !== isSmsSource) {
@@ -373,8 +410,22 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   // #1981: the phone reads an unread message again after a restart. Known and dealt with: no second analysis, entry,
   // count or push. Stored but without its alert (the first try broke off): go on, so the alert isn't lost.
   const replay = replayKey({ childId, app: appName, contact, contactUncertain, secondCopy, text, messageAt, messageIndex });
-  const known = replay ? await prisma.socialEvent.findUnique({ where: { replayKey: replay } }) : null;
+  let known = replay ? await prisma.socialEvent.findUnique({ where: { replayKey: replay } }) : null;
   if (known?.alertSettledAt) return repeatedMessage(known);
+  // #1603: the same upload again, because its reply was lost. After every check above, so a repeat needs them too.
+  // The ID counts per phone, so without a phone's own signature it means nothing.
+  if (device && holder.eventId) {
+    const upload = await claimUpload(
+      { deviceId: device.id, route: "scan", eventId: holder.eventId },
+      uploadFingerprint(childId, "scan", [appName, contact, text, source ?? null]),
+    );
+    if (upload.kind === "busy") return UNFINISHED;
+    if (upload.kind === "reused") return { ok: false, reason: EVENT_ID_REUSED, status: 409 };
+    if (upload.kind === "answered") return { ok: true, ...upload.answer, repeated: true };
+    holder.claim = upload.claim;
+    known ??= upload.event;
+  }
+  const { claim } = holder;
 
   const qa = allChildren && !familyRegion ? null
     : stagingQaModel({ device, deviceId, childId, app: appName, source, text, socialMonitoring: child.ruleSet?.socialMonitoring });
@@ -440,6 +491,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   const receipt = ai.providers && qa ? { childId, traceId: qa.traceId, providers: ai.providers } : undefined;
   if (!verdict.flagged) {
     if (receipt) await prisma.stagingScanOutcome.create({ data: receipt });
+    if (claim) await storeUploadAnswer(prisma, claim, false);
     if (qaProof) log?.info(qaProof, "staging QA scan resolved without alert");
     return { ok: true, flagged: false, severity: "info", concernTypes: [] };
   }
@@ -475,27 +527,34 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     ...aiStatusColumns(aiStatus),
     ...(replay ? { replayKey: replay } : {}),
   };
-  const store = () => receipt ? prisma.$transaction(async (tx) => {
+  const store = () => receipt || claim ? prisma.$transaction(async (tx) => {
     const created = await tx.socialEvent.create({ data: eventData });
-    await tx.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created.id } });
+    if (receipt) await tx.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created.id } });
+    if (claim) await storeUploadAnswer(tx, claim, true, created.id);
     return created;
   }) : prisma.socialEvent.create({ data: eventData });
   let event = known;
+  let stored = false;
   if (!event) {
     try {
       event = await store();
+      stored = true;
     } catch (err) {
       // The same message arrived twice at once and the other request stored it first.
       if (!replay || (err as { code?: string }).code !== "P2002") throw err;
       event = await prisma.socialEvent.findUnique({ where: { replayKey: replay } });
       if (!event) throw err;
-      if (event.alertSettledAt) return repeatedMessage(event);
     }
   }
+  // An event that was there already, from an earlier attempt or from the same message under another ID.
+  if (claim && !stored) {
+    await storeUploadAnswer(prisma, claim, true, event.id);
+  }
+  if (event?.alertSettledAt) return repeatedMessage(event);
   const settle = async () => {
-    if (!replay || !event?.id) return;
+    if ((!replay && !claim) || !event?.id) return;
     try {
-      await prisma.socialEvent.updateMany({ where: { id: event.id, alertSettledAt: null }, data: { alertSettledAt: new Date() } });
+      await settleAlert(event.id);
     } catch (err) {
       // The alert is out. Without the mark a repeat alerts once more, which is better than an error for this one.
       log?.warn({ err }, "message replay mark failed");
@@ -527,6 +586,11 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     };
   }
 
+  if (known && (await finishCountedAlert(child.familyId, known, child.displayName))) {
+    await settle();
+    return repeatedMessage(known);
+  }
+
   const category = GAMING_APPS.has(appName.toLowerCase()) ? "gaming_chat" : "social_concern";
   const attribution = ai.providers && flaggedProviders(ai.providers);
   const alertOutcome = await recordFlaggedSocialAlert({
@@ -549,6 +613,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   const alertId = alertOutcome.alertId;
   const throttled = alertOutcome.throttled;
   if (!alertOutcome.retryable) await settle();
+  else if (claim) return UNFINISHED;
   if (qaProof) log?.info({ ...qaProof, socialEventId: event?.id, alertId, throttled, bypassed: alertOutcome.bypassed, flaggedCount: alertOutcome.flaggedCount }, "staging QA scan resolved");
   const boundDeviceId = device?.id;
   const contextReceipt = contextEnabled &&
@@ -652,12 +717,18 @@ export async function socialRoutes(app: FastifyInstance) {
       // Leave five seconds for persistence and the response before Android's 30-second read timeout.
       const batchDeadline = Date.now() + 25000;
       const scanned = await Promise.all(batch.data.items.map((item) => scanOne(item, auth.device, req.log, batchDeadline, requestFlavour)));
+      // One unfinished item makes the whole reply a 503, which every phone answers by keeping the batch. The finished
+      // items get their stored answers next time (#1603).
+      if (scanned.some((r) => !r.ok && r.reason === UPLOAD_UNFINISHED)) {
+        return reply.code(503).header("retry-after", "30").send({ error: UPLOAD_UNFINISHED });
+      }
       // A failed item carries its reason only; status codes belong to the single-item body.
       const results = scanned.map((r) => (r.ok ? r : { ok: false, reason: r.reason }));
       return { results };
     }
     const single = await scanOne(req.body, auth.device, req.log, Infinity, requestFlavour);
     if (!single.ok) {
+      if (single.reason === UPLOAD_UNFINISHED) reply.header("retry-after", "30");
       return reply.code(single.status).send(single.body ?? { error: single.reason });
     }
     return {

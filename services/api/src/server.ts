@@ -30,6 +30,7 @@ import { registerRealtime, WEBSOCKET_OPTIONS } from "./realtime/gateway.js";
 import { startUsageRollupScheduler } from "./jobs/usageRollup.js";
 import { startHelpRequestPurgeScheduler } from "./jobs/helpRequestPurge.js";
 import { startActivityReceiptPurgeScheduler } from "./jobs/activityReceiptPurge.js";
+import { startUploadReceiptPurgeScheduler } from "./jobs/uploadReceiptPurge.js";
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
 import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
@@ -223,6 +224,7 @@ startUsageRollupScheduler();
 startHelpRequestPurgeScheduler();
 // ADR-0068 §9 (#1912): receipts of the v2 activity route go after 8 days.
 startActivityReceiptPurgeScheduler();
+startUploadReceiptPurgeScheduler();
 // Plan 1.9 finding: a wiped or removed agent cannot alert; the server notices the silence instead.
 startDeviceSilenceScheduler();
 // ADR-0031: the 24-hour witness deadline and the 12-month retention of MFA reset rows.

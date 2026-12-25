@@ -270,6 +270,10 @@ export async function recordFlaggedSearchAlert(
     ...(primarySocialEventId ? { primarySocialEventId } : {}),
     ...(latestSourceEventId ? { latestSourceEventId } : {}),
     ...(nextSourceEventIds.length > 0 ? { sourceEventIds: nextSourceEventIds } : {}),
+    // Which searches are counted here, by the name the chat alerts use (#1603). `sourceEventIds` keeps only 25.
+    ...(input.sourceEventId
+      ? { appliedDeferredIds: [...(Array.isArray(existingMeta.appliedDeferredIds) ? existingMeta.appliedDeferredIds : []), input.sourceEventId].slice(-100) }
+      : {}),
     flaggedCount: nextFlaggedCount,
   };
 

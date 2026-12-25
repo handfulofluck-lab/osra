@@ -916,7 +916,8 @@ export async function recordFlaggedSocialAlert(
     const windowEndsAtIso = new Date(nowMs + socialAlertWindowMs()).toISOString();
     const redis = getRedis();
     const observation: DeferredSocialObservation = {
-      id: randomUUID(),
+      // The event's own ID, so a repeat after a crash finds that this alert counts it already (#1603).
+      id: sourceEventId ?? randomUUID(),
       severity,
       concernTypes,
       observedAt: nowIso,
