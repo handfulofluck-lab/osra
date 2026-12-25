@@ -933,12 +933,11 @@ class EmergencyScreensInstrumentedTest {
         try {
             // As a child does it: the panel is open first, and the tile is in it.
             val label = Pattern.compile(".*" + Pattern.quote(app.getString(R.string.sos_tile_label)) + ".*", Pattern.DOTALL)
-            val (w, h) = device.displayWidth to device.displayHeight
             val there = (1..3).any {
                 EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-settings")
                 // Android can open the tiles on their last page of three. The new tile is on the first, so go back page by page.
                 device.wait(Until.hasObject(By.desc(label)), 2_000L) == true || (1..3).any {
-                    device.swipe(w / 5, h * 2 / 5, w * 4 / 5, h * 2 / 5, 20)
+                    previousTilePage()
                     device.wait(Until.hasObject(By.desc(label)), 1_000L) == true
                 }
             }
@@ -1118,6 +1117,18 @@ class EmergencyScreensInstrumentedTest {
     private fun openChildHome() {
         EscapeTestSupport.seedParentCode(app)
         app.startActivity(Intent(app, PairingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** One page back in Android's tiles, asked of the pager itself: a swipe on a phone that just started is often lost. */
+    private fun previousTilePage() {
+        val back = android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD
+        fun pager(node: android.view.accessibility.AccessibilityNodeInfo?): android.view.accessibility.AccessibilityNodeInfo? = when {
+            node == null -> null
+            back in node.actionList && "SeekBar" !in node.className?.toString().orEmpty() -> node
+            else -> (0 until node.childCount).firstNotNullOfOrNull { pager(node.getChild(it)) }
+        }
+        instrumentation.getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES).windows
+            .firstNotNullOfOrNull { pager(it.root) }?.performAction(back.id)
     }
 
     /** What Android's panel shows, for the message of a row that looks for something in it. */
