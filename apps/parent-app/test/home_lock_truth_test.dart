@@ -1,0 +1,173 @@
+import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
+import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/theme/app_theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'fake_api_client.dart';
+
+/// Home says "Paused" only when the child's devices have confirmed the lock, and a child who has only
+/// computers gets only the buttons those computers can run (#627).
+void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  Future<void> flushHttp(WidgetTester tester) async {
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  Map<String, dynamic> device(String id, String platform, [Map<String, String>? features]) => {
+        'id': id,
+        'childId': 'child-1',
+        'platform': platform,
+        'model': id,
+        'osVersion': '1',
+        'status': 'online',
+        if (features != null)
+          'setup': {
+            'reportedAt': '2026-12-25T06:00:00.000Z',
+            'stale': false,
+            'features': features,
+            'missing': <String>[],
+          },
+      };
+
+  Map<String, dynamic> command(String type, String status, int minute) => {
+        'id': '$type-$minute',
+        'type': type,
+        'status': status,
+        'createdAt': DateTime.utc(2026, 12, 25, 6, minute).toIso8601String(),
+      };
+
+  /// Shows the card. [histories] is what the server answers per device; [answer] is its reply to a command.
+  Future<FakeApiClient> pumpCard(
+    WidgetTester tester,
+    List<Map<String, dynamic>> devices,
+    Map<String, List<Map<String, dynamic>>> histories, {
+    Map<String, dynamic> Function(String deviceId, String command)? answer,
+  }) async {
+    final me = {...familyMeTwoChildren(), 'devices': devices};
+    final api = FakeApiClient({
+      ...standardRoutes(familyMe: me),
+      'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+      for (final d in devices) ...{
+        'GET /v1/devices/${d['id']}/commands/history': (_) => {'items': histories[d['id']] ?? const []},
+        'POST /v1/devices/${d['id']}/command': (req) => answer!(d['id'] as String, req.body['command'] as String),
+      },
+    });
+    final overview = FamilyOverview.fromJson(me);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(api)],
+      child: MaterialApp(
+        theme: AppTheme.light,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HomeP07ChildCard(child: overview.children.first, overview: overview),
+          ),
+        ),
+      ),
+    ));
+    await flushHttp(tester);
+    await tester.pumpAndSettle();
+    return api;
+  }
+
+  final lock = find.byKey(const ValueKey('homeActionLock-child-1'));
+  final internet = find.byKey(const ValueKey('homeActionPauseInternet-child-1'));
+  String state(WidgetTester tester) =>
+      tester.widget<Text>(find.byKey(const ValueKey('homeChildState-child-1'))).data!;
+  Finder onLock(String label) => find.descendant(of: lock, matching: find.text(label));
+
+  Future<void> tapLock(WidgetTester tester) async {
+    await tester.ensureVisible(lock);
+    await tester.tap(lock);
+    await flushHttp(tester);
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  testWidgets('a refused Lock says why and never "Paused"', (tester) async {
+    final histories = <String, List<Map<String, dynamic>>>{'phone': []};
+    await pumpCard(tester, [device('phone', 'android')], histories, answer: (id, type) {
+      histories[id] = [command(type, 'failed', 1)];
+      return {'status': 'failed', 'reason': 'lock_screen_unavailable'};
+    });
+    await tapLock(tester);
+
+    expect(state(tester), isNot('Paused'));
+    expect(onLock('Lock'), findsOneWidget);
+    expect(find.textContaining("The lock can't hold on your child's phone"), findsOneWidget);
+    expect(find.textContaining('Sent to phone'), findsNothing);
+  });
+
+  testWidgets('a Lock on its way offers Unlock, and "Paused" waits for the device', (tester) async {
+    final histories = <String, List<Map<String, dynamic>>>{'phone': []};
+    await pumpCard(tester, [device('phone', 'android')], histories, answer: (id, type) {
+      histories[id] = [command(type, 'pending', 1)];
+      return {'status': 'pending'};
+    });
+    await tapLock(tester);
+
+    expect(state(tester), isNot('Paused'));
+    expect(onLock('Unlock'), findsOneWidget);
+    expect(find.textContaining('Sent to phone'), findsOneWidget);
+  });
+
+  testWidgets('a confirmed Lock says "Paused"', (tester) async {
+    await pumpCard(tester, [device('phone', 'android')], {'phone': [command('lock', 'acked', 1)]});
+    expect(state(tester), 'Paused');
+    expect(onLock('Unlock'), findsOneWidget);
+  });
+
+  testWidgets('one device locks and one refuses: not "Paused", but Unlock is offered', (tester) async {
+    await pumpCard(tester, [device('phone', 'android'), device('tablet', 'android')], {
+      'phone': [command('lock', 'acked', 1)],
+      'tablet': [command('lock', 'failed', 1)],
+    });
+    expect(state(tester), isNot('Paused'));
+    expect(onLock('Unlock'), findsOneWidget);
+  });
+
+  for (final platform in ['windows', 'macos']) {
+    testWidgets('$platform: a child with only a computer gets only what it can do', (tester) async {
+      await pumpCard(tester, [device('pc', platform, {'lock_screen': 'unavailable'})], {});
+      expect(lock, findsNothing);
+      expect(internet, findsNothing);
+      expect(find.byKey(const ValueKey('homeActionPlus15-child-1')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$platform: Lock and Pause internet come with the computer\'s own report', (tester) async {
+      await pumpCard(tester, [device('pc', platform, {'lock_screen': 'ready', 'pause_internet': 'degraded'})], {});
+      expect(onLock('Lock'), findsOneWidget);
+      expect(internet, findsOneWidget);
+    });
+  }
+
+  testWidgets('a locked computer that can no longer lock can still be unlocked', (tester) async {
+    await pumpCard(tester, [device('pc', 'windows')], {'pc': [command('lock', 'acked', 1)]});
+    expect(onLock('Unlock'), findsOneWidget);
+  });
+
+  testWidgets('phone and computer: Lock goes only to the one that can', (tester) async {
+    final api = await pumpCard(tester, [device('phone', 'android'), device('pc', 'macos')], {},
+        answer: (_, __) => {'status': 'pending'});
+    await tapLock(tester);
+    expect(api.calls('POST', '/v1/devices/phone/command'), hasLength(1));
+    expect(api.calls('POST', '/v1/devices/pc/command'), isEmpty);
+  });
+
+  test('standingLock: an unlock that failed leaves the lock in place', () {
+    DeviceCommand c(String type, String status, int minute) => DeviceCommand.fromJson(command(type, status, minute));
+    expect(standingLock([c('unlock', 'failed', 2), c('lock', 'acked', 1)]), StandingLock.locked);
+    expect(standingLock([c('unlock', 'pending', 2), c('lock', 'acked', 1)]), StandingLock.none);
+    expect(standingLock([c('lock', 'expired', 1)]), StandingLock.refused);
+    expect(standingLock(const []), StandingLock.none);
+  });
+}

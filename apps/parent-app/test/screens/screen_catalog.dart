@@ -154,6 +154,26 @@ final _home = [
   ScreenCase('home.no-children', route: '/', routes: (f) => f.routes(me: f.me(children: [], devices: []), alerts: [])),
   ScreenCase('home.phone-not-paired',
       route: '/', prefs: const {'pairing_pending': true}, routes: (f) => f.routes(me: _noDevices(f), alerts: [])),
+  // A computer that can neither lock nor pause the internet has neither button (#627).
+  ScreenCase('home.computer-only',
+      route: '/',
+      routes: (f) => {
+            ...f.routes(
+          me: f.me(devices: [
+            {...f.omarTablet, 'childId': 'child-1', 'platform': 'macos', 'model': 'MacBook Air', 'displayName': 'MacBook Air', 'clientApp': 'child-mac', 'status': 'online', 'setup': null},
+          ]),
+          alerts: []),
+            'GET /v1/devices/dev-2/commands/history': (_) => {'items': []},
+            'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+          }),
+  ScreenCase('home.lock-refused',
+      route: '/',
+      routes: (f) => {
+            ...f.routes(alerts: []),
+            'GET /v1/devices/dev-1/commands/history': (_) => {'items': []},
+            'POST /v1/devices/dev-1/command': (_) => {'status': 'failed', 'reason': 'lock_screen_unavailable'},
+          },
+      open: (d) => d.tap('homeActionLock-child-1')),
   ScreenCase('home.offline', route: '/', routes: (_) => {'GET /v1/family/me': (_) => const FakeNetworkError()}),
   ScreenCase('home.reset-request',
       route: '/',
