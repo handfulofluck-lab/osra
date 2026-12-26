@@ -8,7 +8,9 @@ namespace FamilyShield.Agent.Services;
 /// <summary>
 /// Windows' event log can refuse an entry or take long over it, and .NET passes that on to whoever wrote the entry. Here an
 /// entry waits in a short queue and one thread writes it, so nobody waits for it and nobody gets its error. What is lost is
-/// counted, and the next entry that Windows takes is followed by that number.
+/// counted, and the next entry that Windows takes is followed by that number. While the log hangs for good, nothing is written
+/// any more, so nobody can read the number either. After a refused entry the next one is tried at once, on purpose: a refusal
+/// is quick, and nobody waits for this thread.
 /// </summary>
 [ProviderAlias("EventLog")]
 public sealed class SteadyLog : ILoggerProvider
@@ -46,15 +48,37 @@ public sealed class SteadyLog : ILoggerProvider
 
     public ILogger CreateLogger(string categoryName) => new Entry(this, _log.CreateLogger(categoryName));
 
-    /// <summary>Gives the last entries a moment. A log that hangs doesn't hold up the end.</summary>
+    /// <summary>
+    /// Gives the last entries a moment. A log that hangs doesn't hold up the end. The thread that writes also closes Windows'
+    /// log, when it has written its last entry, so it is never closed during a write and never left open after one.
+    /// </summary>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _waiting.CompleteAdding();
-        if (_writer.Join(LastWords)) _log.Dispose();
+        _writer.Join(LastWords);
     }
 
     private void Write()
+    {
+        try
+        {
+            WriteAll();
+        }
+        finally
+        {
+            try
+            {
+                _log.Dispose();
+            }
+            catch (Exception)
+            {
+                // An error on this thread would end the whole program.
+            }
+        }
+    }
+
+    private void WriteAll()
     {
         foreach (var entry in _waiting.GetConsumingEnumerable())
         {

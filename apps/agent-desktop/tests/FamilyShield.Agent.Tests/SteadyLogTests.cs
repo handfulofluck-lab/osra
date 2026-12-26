@@ -38,7 +38,22 @@ public sealed class SteadyLogTests : IDisposable
             for (var i = 1; i <= 5; i++) logger.LogWarning("entry {Number}", i);
         }
         Assert.Equal(["entry 4", "Log entries that could not be written before this one: 3", "entry 5"], windows.Written);
-        Assert.True(windows.Disposed);
+        Assert.Equal(1, windows.Closed);
+    }
+
+    // Mutant: forget the number when the line that says it is refused.
+    [Fact]
+    public void ANumberThatIsRefusedIsSaidLater()
+    {
+        var windows = new WindowsLog();
+        var tries = 0;
+        windows.OnWrite = _ => { if (++tries is 1 or 3) throw new InvalidOperationException("Cannot open log for source"); };
+        using (var log = new SteadyLog(windows))
+        {
+            var logger = log.CreateLogger("Part");
+            for (var i = 1; i <= 3; i++) logger.LogWarning("entry {Number}", i);
+        }
+        Assert.Equal(["entry 2", "entry 3", "Log entries that could not be written before this one: 1"], windows.Written);
     }
 
     // Mutants: wait for a free place; keep everything; leave out of the count what found no place; let the end wait for the log.
@@ -66,15 +81,35 @@ public sealed class SteadyLogTests : IDisposable
         logger.LogWarning("too late");
         Assert.Equal(SteadyLog.Room + 2, windows.Written.Count);
 
-        using var never = new ManualResetEventSlim();
-        var stuck = new WindowsLog { OnWrite = _ => never.Wait(Limit) };
-        var second = new SteadyLog(stuck);
-        second.CreateLogger("Part").LogWarning("stuck");
-        watch.Restart();
-        second.Dispose();
+    }
+
+    // Mutants: close it only when the wait was long enough; close it during a write; close it again with the second Dispose;
+    // let an error while closing out of the thread, which ends the whole test program.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWriteThatOutlivesTheEndClosesTheLogOnce(bool closingFails)
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var closed = new ManualResetEventSlim();
+        var windows = new WindowsLog
+        {
+            OnWrite = _ => { entered.Set(); release.Wait(TimeSpan.FromMinutes(1)); },
+            OnClose = () => { closed.Set(); if (closingFails) throw new InvalidOperationException("can't be closed"); },
+        };
+        var log = new SteadyLog(windows);
+        log.CreateLogger("Part").LogWarning("slow");
+        Assert.True(entered.Wait(Limit));
+        var watch = Stopwatch.StartNew();
+        log.Dispose();
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{watch.Elapsed}");
-        Assert.False(stuck.Disposed);
-        never.Set();
+        Assert.Equal(0, windows.Closed);
+        release.Set();
+        Assert.True(closed.Wait(Limit));
+        log.Dispose();
+        Assert.Equal(1, windows.Closed);
+        Assert.Equal(["slow"], windows.Written);
     }
 
     // A text that cannot be made is the writer's mistake, and it stops nobody either.
@@ -265,9 +300,14 @@ public sealed class SteadyLogTests : IDisposable
     {
         public Action<string> OnWrite { get; set; } = _ => { };
         public List<string> Written { get; } = [];
-        public bool Disposed { get; private set; }
+        public Action OnClose { get; set; } = () => { };
+        public int Closed;
         public ILogger CreateLogger(string categoryName) => this;
-        public void Dispose() => Disposed = true;
+        public void Dispose()
+        {
+            Interlocked.Increment(ref Closed);
+            OnClose();
+        }
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
 
