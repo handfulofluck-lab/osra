@@ -3955,7 +3955,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String alertSearchMade(String when) {
-    return 'تلاش کیا گیا: $when';
+    return 'تلاش کی گئی: $when';
   }
 
   @override

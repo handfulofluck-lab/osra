@@ -3940,7 +3940,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertSearchMade(String when) {
-    return 'Arandı: $when';
+    return 'Arama yapıldı: $when';
   }
 
   @override
