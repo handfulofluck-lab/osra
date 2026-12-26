@@ -1501,6 +1501,9 @@ command reports `unconfirmed` at that deadline if it received no acknowledgement
 newer request gets a new ID and that missing or newly paired devices show unknown. Check the actual
 allowed app and site separately after Resume.
 
+`services/api/test/command-taken-back-db.test.ts` holds the way back (ADR-0095): a Windows computer answers `lost` for a
+Lock or Pause it has confirmed, and `ok` when it holds again. It needs the same real database as the rows above.
+
 On both Parent dashboard variants, check the child card after Pause and Resume. The waiting state persists
 while the phones are queued or have only fetched the command. Verify that a recorded request with
 no devices or only unknown devices shows an unconfirmed result. A completed chip requires receipts
@@ -1836,6 +1839,10 @@ isn't UTC: more than two pages of old alerts are all cleaned with at most 500 ro
 none of them, one row that fails doesn't stop the others and the run still fails, and an alert changed meanwhile keeps
 the change. Rule for new steps of `applyRetention` that read rows: use `cleanInPages`, and let the read select only
 rows that still need work.
+
+`test/rollup-day-pages-2297-db.test.ts` does the same for the nightly summary of app minutes: one very full day gives
+exactly the minutes that one read of the whole day gives, every child is reached, and one that fails doesn't stop the
+others.
 
 ### Parent session identity boundary (ADR-0067)
 
@@ -2687,3 +2694,18 @@ Native source controls (isolated fixture against `MainActivity.kt` / `AppDelegat
 - **Stale timer control:** start share A, finish it by return or let its 120 s bound clear `chooserLaunched`, then start share B and replay A's old 60 s and 120 s callbacks. B's pending result and chooser-in-hand state must survive; removing the launch-id guard must fail this control.
 - Also check focus loss/regain without pause, pause then resume, `ActivityNotFoundException` → `unavailable`, other launch errors → `failed`, destroy → `ambiguous`, and exactly one result per call. On iOS check the free/busy/dismissing/inactive-scene `sharePresentationBlocked` controls, Swift parse, and completion mapping; `copyToPasteboard` completes as `presented` without Dart copying again.
 - Still separate build/device rows: physical Android chooser and focus behavior on Android 7.0+ (minSdk 24), iOS/iPadOS 15.0+ cancellation/error behavior and real iPad popover placement, packaged builds and the live `https://osratech.com/install`.
+
+## Message previews without their own switch, server (#1981, ADR-0090)
+
+From `services/api`:
+
+1. `npx vitest run test/preview-permission-1981.test.ts test/market-gate.test.ts`: each condition alone turns the
+   permission off; the permission never returns to an earlier value in any history of up to four changes; the word the
+   parent gets; what a parent's answer must not contain.
+2. With `OSRA_TEST_DATABASE_URL` set: `npx vitest run --pool=forks test/incoming-previews-1981-db.test.ts
+   test/message-replay-1981-db.test.ts`: the new columns, a new pairing, reports that arrive at once, real saves.
+3. `node scripts/check-production-taskdef.mjs --selftest` from the root: production refuses `INCOMING_PREVIEWS_ENABLED`.
+
+To try it on a test server, set `INCOMING_PREVIEWS_ENABLED=true` and use a family with a known time zone outside the
+United States. A family in the United States gets no notice and no permission there either. Owed on a real phone, once
+the phone part exists: switch an app off while a preview waits on the phone, and nothing arrives.

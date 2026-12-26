@@ -75,11 +75,14 @@ import { getRedis } from "../redis.js";
 import { isBearerSession, isParentSessionLive } from "../lib/sessions.js";
 import { effectiveDeviceStatus } from "../lib/deviceStatus.js";
 
+/** ADR-0090: the raw preview columns. A parent gets the one word the server makes of them (`messagePreviews`). */
+type PreviewColumn = "previewDisclosureId" | "previewAccess" | "previewRevision" | "previewReportedAt";
+
 export function sanitizeDevice<T extends Record<string, any>>(
   device: T,
-): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel" | "legacyFullSeenAt" | "childAccountSince" | "pinOpening"> {
+): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel" | "legacyFullSeenAt" | "childAccountSince" | "pinOpening" | PreviewColumn> {
   if (!device) return device;
-  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, childAccountSince: _accountSince, pinOpening, ...others } = device;
+  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, childAccountSince: _accountSince, previewDisclosureId: _pd, previewAccess: _pa, previewRevision: _pr, previewReportedAt: _pt, pinOpening, ...others } = device;
   // #2248: only what a parent reads, and only where the query asked for it.
   const rest: Record<string, any> = pinOpening && !pinOpening.closedAt
     ? { ...others, pinOpening: { openedAt: pinOpening.openedAt, openUntil: pinOpening.openUntil, lockedAgainAt: pinOpening.lockedAgainAt } }

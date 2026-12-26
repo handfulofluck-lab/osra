@@ -20,6 +20,7 @@ model Family {
   createdAt DateTime @default(now())
   /// ADR-0041 D1: opaque random purchase-account identifier, created on first owner purchase use.
   storeAccountId String? @unique @map("store_account_id") @db.Char(32)
+  /// Not read since ADR-0090 (#1981): previews have no switch of their own. Dropped in a later migration.
   /// ADR-0076 (#1981): the family switch for incoming message previews. Off until the owner turns it on. The
   /// version rises by one with every accepted change, so a phone or a parent screen can tell an old state.
   incomingPreviewsEnabled   Boolean   @default(false)
@@ -466,6 +467,12 @@ model Device {
   /// ADR-0076 (#1981): when a phone that did not call itself `play` first sent something only OSRA Kids Full can
   /// send. After the Store listener ships, a phone with no stored edition keeps Full's rules only with this set.
   legacyFullSeenAt DateTime? @db.Timestamptz(3)
+  /// ADR-0090 (#1981): the message preview notice passed on this phone (null: none, or no longer the current one),
+  /// whether Android's notification access is on, one higher with every change of the two, and when the phone last said.
+  previewDisclosureId String?
+  previewAccess       Boolean?
+  previewRevision     Int       @default(0)
+  previewReportedAt   DateTime? @db.Timestamptz(3)
   // Per-device internal HMAC secret (minted at pair/claim; handoff item 5).
   internalSecret String?
   /// Roadmap 3.4: when the agent last replaced its installed-launchable-app list, and the report
@@ -615,6 +622,8 @@ model RuleSet {
   bedtimeEnabled      Boolean  @default(true)
   /// #1172: School-hours blocking only applies when on. Rows from before the column keep it on.
   schoolHoursEnabled  Boolean  @default(true)
+  /// #1627: the parent's yes to school hours on an iPhone, which never blocked in them before.
+  schoolHoursOnIphone Boolean  @default(false)
   schoolHoursStart    String   @default("08:00")
   schoolHoursEnd      String   @default("15:00")
   schoolDays          Int[]    @default([1,2,3,4,5])
@@ -627,10 +636,11 @@ model RuleSet {
   bonusMinutesToday   Int      @default(0)
   socialMonitoring    Json     @default("{}")
   socialMonitoringOrigin String?
+  /// Not read since ADR-0090 (#1981); dropped in a later migration.
   /// ADR-0076 (#1981): `{appKey: boolean}`, the per-app preview switches of this child. An absent key is off.
   incomingPreviews    Json     @default("{}")
-  /// ADR-0076 (#1981): `{appKey: number}`, one higher with every accepted change of that app's preview switch.
-  /// Server-owned: no save can set it and no answer carries it. It makes an off-and-on visible in the token.
+  /// ADR-0090 (#1981): `{appKey: number}`, one higher each time that app's "Social monitoring" switch changes. Part of
+  /// the preview permission, so a preview read before a switch-off is refused after it. Never sent to anyone.
   incomingPreviewRevisions Json @default("{}")
   contactAllowlist    String[] @default([])
   appRules            Json     @default("[]")
