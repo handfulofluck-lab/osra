@@ -24,6 +24,7 @@ import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
+import 'package:familyshield_parent/push/push_registration.dart';
 
 import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
@@ -148,7 +149,10 @@ void main() {
   Future<void> pumpApp(WidgetTester tester, FakeApiClient api) async {
     await tester.pumpWidget(SessionScope(
       controller: SessionScopeController(tokenStore: api.sessionTokenStore),
-      overrides: [apiClientProvider.overrideWithValue(api)],
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        pushTokenSourceProvider.overrideWithValue(const UnavailablePushTokenSource()),
+      ],
       child: const FamilyShieldApp(),
     ));
     await flush(tester);
@@ -727,6 +731,8 @@ void main() {
             'family_controls': states['family_controls'] ?? 'granted',
             'background_refresh': states['background_refresh'] ?? 'granted',
             'battery': states['battery'] ?? 'missing',
+            if (states.containsKey('notifications'))
+              'notifications': states['notifications'],
           },
         },
       };
@@ -809,6 +815,22 @@ void main() {
       expect(find.text(expectedCount(7, 8)), findsOneWidget);
       expect(find.text('Waiting'), findsOneWidget);
       expect(find.byKey(const ValueKey('p06-grant-notification_listener')),
+          findsOneWidget);
+      expect(find.text('Done'), findsNothing);
+    });
+
+    testWidgets('notifications count only for a phone that reports them',
+        (tester) async {
+      await p06Prefs();
+      final api = FakeApiClient(onboardingRoutes(
+        children: [childJson('child-1', 'Alex')],
+        devices: [
+          p06Device(flavour: 'play', states: {'notifications': 'missing'})
+        ],
+      ));
+      await pumpStep(tester, const SetupDoneScreen(), api);
+      expect(find.text(expectedCount(7, 8)), findsOneWidget);
+      expect(find.byKey(const ValueKey('p06-grant-notifications')),
           findsOneWidget);
       expect(find.text('Done'), findsNothing);
     });
