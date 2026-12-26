@@ -132,6 +132,40 @@ public sealed class AccountReport241Tests
     }
 
     [Fact]
+    public void TheStoredReportSaysWhetherAnAccountIsNamedAndNeverCarriesIt()
+    {
+        // osra#2333 / osra-security#241: the report the API receives says childAccountNamed yes or no beside source,
+        // never the account's name or its Windows ID. Mutant: putting the SID or the name in the report, omitting the
+        // bit for a computer with no account named, or saying true when no account is named.
+        var store = new DesktopCapabilitiesStore();
+        store.Update(TrayReport(false), ChildSid, ChildSid, _ => AccountAdministratorState.Standard);
+        Assert.True(store.Current()!.Value.GetProperty("childAccountNamed").GetBoolean());
+        Assert.Equal("ready", StoredChildAccountAdmin(store));
+
+        store.Update(TrayReport(true), ChildSid, ChildSid, _ => AccountAdministratorState.Standard);
+        Assert.True(store.Current()!.Value.GetProperty("childAccountNamed").GetBoolean());
+        Assert.Equal("degraded", StoredChildAccountAdmin(store));
+
+        var unnamed = new DesktopCapabilitiesStore();
+        unnamed.Update(TrayReport(false), ChildSid, childSid: null, _ => AccountAdministratorState.Standard);
+        Assert.False(unnamed.Current()!.Value.GetProperty("childAccountNamed").GetBoolean());
+        Assert.Equal("unavailable", StoredChildAccountAdmin(unnamed));
+
+        var unreadable = new DesktopCapabilitiesStore();
+        unreadable.Update(TrayReport(false), ChildSid, ChildSid, _ => AccountAdministratorState.Unknown);
+        Assert.True(unreadable.Current()!.Value.GetProperty("childAccountNamed").GetBoolean());
+        Assert.Equal("unavailable", StoredChildAccountAdmin(unreadable));
+
+        foreach (var stored in new[] { store, unnamed, unreadable })
+            Assert.DoesNotContain(ChildSid, stored.Current()!.Value.GetRawText(), StringComparison.OrdinalIgnoreCase);
+
+        // An old caller (no state reader) stores the report as given, with no bit.
+        var legacy = new DesktopCapabilitiesStore();
+        legacy.Update(TrayReport(false));
+        Assert.False(legacy.Current()!.Value.TryGetProperty("childAccountNamed", out _));
+    }
+
+    [Fact]
     public void AnAccountThatBecomesAnAdministratorLaterTurnsDegradedWithoutANewPairing()
     {
         // Mutant: caching the verdict at pairing → the second report stays ready.
