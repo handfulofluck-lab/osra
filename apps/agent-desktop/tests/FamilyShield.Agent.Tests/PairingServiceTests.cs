@@ -69,7 +69,7 @@ public sealed class PairingServiceTests
         Assert.Equal("ab12", config.HmacSecret);
         Assert.Equal(new[] { "/v1/devices/pair/claim", "/v1/devices/pair/claims/c-1/poll", "/v1/devices/pair/claims/c-1/poll" }, handler.Paths);
         Assert.Contains("\"pollSecret\":\"s-1\"", handler.Bodies[1]);
-        Assert.All(handler.ClientHeaders, header => Assert.Equal("agent-desktop/0.1.0+1 (windows)", header));
+        Assert.All(handler.ClientHeaders, header => Assert.Equal("agent-desktop/0.1.1+1 (windows)", header));
         var claim = JsonDocument.Parse(handler.Bodies[0]);
         Assert.Equal("degraded", claim.RootElement.GetProperty("capabilities").GetProperty("features").GetProperty("child_account_admin").GetString());
         Assert.Equal("degraded", claim.RootElement.GetProperty("capabilities").GetProperty("features").GetProperty("lock_screen").GetString());
