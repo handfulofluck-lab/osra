@@ -33,16 +33,15 @@
 "pair_button" = "أقرن هذا الجهاز";
 "pair_button_busy" = "جارٍ الإقران…";
 "status_paired" = "مقترن";
-/* The Parent app's p06AdminWarning, unchanged. */
-"pair_account_admin" = "حساب %@ على هذا الكمبيوتر حساب مسؤول، لذا يمكنه إيقاف تطبيق أسرة للأطفال. استخدم حسابًا قياسيًا لحماية كاملة.";
-/* The Mac's own. Waiting for the Bureau, 25 December 2026: left out until then. */
-"pair_account_question" = "";
-"pair_error_failed" = "";
-/* Waiting for the Bureau, 25 December 2026: these still speak to a child, like the iPhone's. */
-"pair_parent_hint" = "اطلب من والدك أو والدتك رمز الإقران الظاهر في تطبيق الوالدين.";
-"pair_parent_waiting" = "بانتظار أن يضغط والدك أو والدتك على «سماح» في هاتفه…";
-"pair_parent_error_invalid" = "رمز الإقران غير صالح أو منتهي الصلاحية. اطلب من والدك أو والدتك رمزًا جديدًا.";
-"pair_parent_error_claimed" = "هذا الرمز مستخدم بالفعل على جهاز آخر. اطلب من أهلك رمزًا جديدًا.";
-"pair_parent_error_denied" = "رفض أهلك إقران هذا الكمبيوتر. إن كان ذلك بالخطأ، فاطلب منهم رمزًا جديدًا.";
-"pair_parent_error_expired" = "انتهت صلاحية الرمز قبل أن يسمح أهلك بإقران هذا الكمبيوتر. اطلب منهم رمزًا جديدًا.";
-"pair_parent_error_consent" = "يلزم أن يوافق أهلك في تطبيق أسرة قبل إقران هذا الكمبيوتر.";
+/* The Parent app's p06AdminWarning. The two characters around the name keep it in one piece. */
+"pair_account_admin" = "حساب \U2068%@\U2069 على هذا الكمبيوتر حساب مسؤول، لذا يمكنه إيقاف تطبيق أسرة للأطفال. استخدم حسابًا قياسيًا لحماية كاملة.";
+/* The Mac's own, from the Arabic Bureau (#2198). */
+"pair_account_question" = "ما الحساب الذي يستخدمه طفلك؟";
+"pair_error_failed" = "تعذّر إقران هذا الكمبيوتر. تحقّق من اتصال الإنترنت، ثم حاول مرة أخرى برمز جديد.";
+"pair_parent_hint" = "أدخل رمز الإقران الظاهر في تطبيق أسرة على هاتفك.";
+"pair_parent_waiting" = "بانتظار أن تضغط «السماح» في تطبيق أسرة على هاتفك…";
+"pair_parent_error_invalid" = "هذا الرمز غير صحيح أو انتهت صلاحيته. أنشئ رمزًا جديدًا في تطبيق أسرة.";
+"pair_parent_error_claimed" = "يستخدم جهاز آخر هذا الرمز بالفعل. أنشئ رمزًا جديدًا في تطبيق أسرة.";
+"pair_parent_error_denied" = "رُفض إقران هذا الكمبيوتر في تطبيق أسرة. إذا حدث ذلك بالخطأ، فأنشئ رمزًا جديدًا وحاول مرة أخرى.";
+"pair_parent_error_expired" = "انتهت صلاحية الرمز قبل أن تضغط «السماح». أنشئ رمزًا جديدًا في تطبيق أسرة.";
+"pair_parent_error_consent" = "امنح موافقتك في تطبيق أسرة أولًا، ثم يمكنك إقران هذا الكمبيوتر.";
