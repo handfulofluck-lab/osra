@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         rid: [win-arm64, win-x64]
-        part: [web-filter]
+        part: [web-filter, lock-screen]
     env:
       DOTNET_ROLL_FORWARD: Major
     defaults:
@@ -27,7 +27,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Unit tests
-        if: matrix.rid == 'win-arm64'
+        if: matrix.rid == 'win-arm64' && matrix.part == 'web-filter'
         run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo --blame-hang-timeout 4m --blame-hang-dump-type none --logger "console;verbosity=normal"
       - name: Build the package
         if: always()
@@ -49,10 +49,17 @@ jobs:
           Set-Content -Path artifacts/old/obsolete-0.0.9-test-only.txt -Value 'old-only test file; must not survive the update' -Encoding utf8
           ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -Version 0.0.9 -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: Web filter
-        if: always()
+        if: always() && matrix.part == 'web-filter'
         run: |
           $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
           $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
           ./tests/run-windows-web-filter.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs -Windows11
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: Lock the computer, and try to get around the page
+        if: always() && matrix.part == 'lock-screen'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs -Part lock-screen
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
