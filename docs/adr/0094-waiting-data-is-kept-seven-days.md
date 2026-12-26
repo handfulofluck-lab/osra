@@ -108,7 +108,8 @@ others had no limit in time, and most were deleted at every pause.
 
 ## Evidence
 
-Nothing is built yet. The change that builds it has to show, for each kind:
+Nothing is built yet. The change that builds it has to show the rows below for each kind. For site visits and lock periods
+the two boundaries of row 3 stand in for those of rows 1 and 2, also in rows 5 and 6:
 
 | # | Case | Expected |
 |---|---|---|
@@ -117,7 +118,7 @@ Nothing is built yet. The change that builds it has to show, for each kind:
 | 3 | a site visit or lock period at 604,739 and at 604,740 seconds | sent, and deleted |
 | 4 | one second left, and the request before it takes two seconds | not sent, also when deleting fails |
 | 5 | rows 1 and 2 after a restart of the app, and after a restart of the phone | the same, no time counted twice |
-| 6 | rows 1 and 2 with the date a month ahead or back, also followed by a restart of the phone | the same |
+| 6 | rows 1 and 2 with the date moved a month ahead or back while the app runs and can save it, also followed by a restart of the phone | the same |
 | 7 | the phone loses its date in a restart | the clock doesn't go back |
 | 8 | a pause of 2 days, then protection again on day 3 | sent |
 | 9 | an item reaches seven days during a pause; protection is back a second later | deleted, not sent |
@@ -127,8 +128,8 @@ Nothing is built yet. The change that builds it has to show, for each kind:
 | 13 | unpaired without a new pairing; paired again | deleted, never sent |
 | 14 | a parent switches one kind off while it waits | that kind deleted, never sent, the others stay |
 | 15 | 1,990 messages in one chat and 10 in others, then 100 more in the first | the 10 are all still there, 100 counted as dropped |
-| 16 | two chats with 1,000 each and the same oldest time, then one more in the first | the oldest of the first goes |
-| 17 | two messages read at the same time | the lower id goes first |
+| 16 | two chats with 1,000 each and the same oldest time, then one more in the first | the oldest of the first goes, because the new one counts |
+| 17 | chats with 999, 1,000 and 1, then one more in the first | of the two chats with 1,000 the line read earlier goes; read at the same time, the lower id |
 | 18 | messages and searches both full, then one more search | the oldest search goes, no message |
 | 19 | a new message, place, search or help service visit during a pause | not stored |
 | 20 | a pause begins while the phone is locked | the period ends with the pause, none is opened during it |
