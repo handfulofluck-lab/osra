@@ -918,6 +918,7 @@
   "alertActionBlockSiteDone": "Disekat untuk {childName}",
   "alertActionBlockSiteFailed": "Tidak dapat menyekat laman ini. Cuba lagi.",
   "blockedSiteNamesNotCollected": "Nama laman belum dikumpulkan lagi, jadi hanya sekatan ditunjukkan.",
+  "blockedSiteNameDeleted": "Nama laman dipadamkan selepas 90 hari.",
   "alertTitleDailyLimit": "Had harian dicapai",
   "alertTitleAppBlocked": "Apl disekat",
   "alertTitleTimeRequest": "Permintaan masa tambahan",

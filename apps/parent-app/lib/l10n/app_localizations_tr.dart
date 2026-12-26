@@ -3419,6 +3419,9 @@ class AppLocalizationsTr extends AppLocalizations {
       'Site adları henüz toplanmadığı için yalnızca engelleme bilgisi gösterilir.';
 
   @override
+  String get blockedSiteNameDeleted => 'Sitenin adı 90 gün sonra silinir.';
+
+  @override
   String get alertTitleDailyLimit => 'Günlük sınıra ulaşıldı';
 
   @override

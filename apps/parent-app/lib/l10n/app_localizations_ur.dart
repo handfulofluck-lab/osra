@@ -3436,6 +3436,10 @@ class AppLocalizationsUr extends AppLocalizations {
       'سائٹ کے نام ابھی جمع نہیں کیے جا رہے، اس لیے صرف بلاک دکھایا گیا ہے۔';
 
   @override
+  String get blockedSiteNameDeleted =>
+      'سائٹ کا نام 90 دن بعد حذف کر دیا جاتا ہے۔';
+
+  @override
   String get alertTitleDailyLimit => 'روزانہ حد مکمل ہو گئی';
 
   @override

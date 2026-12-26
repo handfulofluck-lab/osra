@@ -1104,6 +1104,7 @@
   "alertActionBlockSiteDone": "تم حظر الموقع على {childName}",
   "alertActionBlockSiteFailed": "تعذّر حظر هذا الموقع. حاول مرة أخرى.",
   "blockedSiteNamesNotCollected": "لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.",
+  "blockedSiteNameDeleted": "يُحذف اسم الموقع الإلكتروني بعد 90 يومًا.",
   "alertTitleDailyLimit": "تم بلوغ الحد اليومي",
   "alertTitleAppBlocked": "تم حظر تطبيق",
   "alertTitleTimeRequest": "طلب وقت إضافي",

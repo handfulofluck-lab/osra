@@ -1,0 +1,2 @@
+### An old alert about a blocked site says why it has no site name
+- 90 days after a blocked site was recorded, the server deletes the site's name and keeps the alert. The Parent app then says "The site's name is deleted after 90 days." in seven languages, instead of "Site names aren't collected yet". It says so only when the server marks the alert (`siteNameDeleted`), so nothing changes on a server that doesn't keep site names.

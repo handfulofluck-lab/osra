@@ -3403,6 +3403,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Site names aren\'t collected yet, so only the block is shown.';
 
   @override
+  String get blockedSiteNameDeleted =>
+      'The site\'s name is deleted after 90 days.';
+
+  @override
   String get alertTitleDailyLimit => 'Daily limit reached';
 
   @override
