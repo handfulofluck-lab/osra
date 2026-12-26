@@ -1930,6 +1930,7 @@
   "alertReviewRateLimited": "Şu anda çok fazla istek var. Biraz bekleyin ve tekrar deneyin.",
   "alertReviewFailed": "İncelendi olarak işaretlenemedi. Tekrar deneyin.",
   "alertReviewFailedAnswerSaved": "Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.",
+  "noConnectionStaysSignedIn": "Bu telefonda oturumunuz açık kalır. OSRA tekrar bağlanmaya çalışıyor.",
   "insightsTimeByAppTitle": "Uygulama ve kategoriye göre süre",
   "insightsLatest": "En son: {item}",
   "insightsItemWithKind": "{item} ({kind})",
