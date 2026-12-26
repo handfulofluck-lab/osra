@@ -1,0 +1,4 @@
+# Copy to signin-users.hcl (gitignored). State in the management account's existing state bucket.
+bucket = "<management state bucket>"
+key    = "signin-users/terraform.tfstate"
+region = "<that bucket's region>"

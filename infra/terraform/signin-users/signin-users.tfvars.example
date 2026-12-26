@@ -1,0 +1,4 @@
+# Copy to signin-users.tfvars (gitignored). No real IDs in the repository.
+region                = "eu-central-1"
+management_account_id = "<management-account-id>"
+production_account_id = "<prod-account-id>"

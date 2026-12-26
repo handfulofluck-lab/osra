@@ -44,3 +44,7 @@ bootstrap-state/*.tfstate.*
 # Organisation audit trail stack (#766 item 2).
 backend/org-audit.hcl
 org-audit/.terraform/
+
+# The two 90-day sign-in users (osra-security#201).
+backend/signin-users.hcl
+signin-users/.terraform/

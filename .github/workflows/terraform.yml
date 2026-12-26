@@ -74,6 +74,13 @@ jobs:
           terraform -chdir=org-audit validate
           terraform -chdir=org-audit test
 
+      # The two 90-day sign-in users, their limits and alarms (osra-security#201).
+      - name: signin-users - init (no backend), validate and test
+        run: |
+          terraform -chdir=signin-users init -backend=false -input=false
+          terraform -chdir=signin-users validate
+          terraform -chdir=signin-users test
+
       - name: agent credential and source policy fakes
         env:
           AWS_CONFIG_FILE: /dev/null
