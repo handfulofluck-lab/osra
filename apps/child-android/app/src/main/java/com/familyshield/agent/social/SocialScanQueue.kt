@@ -33,8 +33,9 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Feature #2/#17 social scan queue: batches redacted captures for 3 s, dedupes repeated capture
- * occurrences and matching cross-source lines, caps the send rate at [MAX_SENDS_PER_MINUTE] and HMAC-POSTs the batch, six captures per request
- * (#490), to POST /v1/social/scan (the server runs the AI scan and raises alerts). On 200 nothing extra happens
+ * occurrences and matching cross-source lines, and HMAC-POSTs the batch, six captures per request (#490), to
+ * POST /v1/social/scan (the server runs the AI scan and raises alerts). Every line is stored first;
+ * [MAX_SENDS_PER_MINUTE] only paces the sending. On 200 nothing extra happens
  * here — flagged content surfaces as server-side alerts. A numeric contact (e.g. an unsaved
  * WhatsApp number) is also checked against the Feature #27 allowlist; an unknown number raises a
  * throttled unknown_contact alert (1 per hour per number, allowlist empty = disabled).
@@ -56,7 +57,12 @@ class SocialScanQueue @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val dedupe = ScanDedupeTracker()
+
+    /** When new lines were sent, on the running clock: setting the phone's time must not stop the sending. */
     private val sendTimestamps = ArrayDeque<Long>()
+
+    /** [enqueue] has no caller that waits, so its lines queue up here one by one and are stored in the order they came. */
+    private val storeInOrder = Dispatchers.IO.limitedParallelism(1)
     private val lastAlertAt = HashMap<String, Long>()
     private var flushJob: Job? = null
     private var flushDelayMs: Long = Long.MAX_VALUE
@@ -246,8 +252,8 @@ class SocialScanQueue @Inject constructor(
 
     /**
      * Queues one capture **durably** (plan 2.6: a Room row, so a kill, a reboot or an offline stretch
-     * loses nothing) and flushes after [FLUSH_DELAY_MS] of quiet. Dedupe and the send-rate cap are
-     * applied before the row is written. [source] is where the text came from (screen / notification);
+     * loses nothing) and flushes after [FLUSH_DELAY_MS] of quiet. Dedupe is applied before the row is written, the
+     * pace only when it is sent. [source] is where the text came from (screen / notification);
      * [occurrenceId] distinguishes a genuinely new line from a redraw with the same text; null keeps
      * the legacy text-only same-source cooldown for callers without stable occurrence ids.
      */
@@ -263,7 +269,7 @@ class SocialScanQueue @Inject constructor(
         direction: Direction? = null,
     ) {
         if (text.isBlank()) return
-        scope.launch {
+        scope.launch(storeInOrder) {
             enqueueDurable(
                 app,
                 contact,
@@ -281,7 +287,7 @@ class SocialScanQueue @Inject constructor(
     /**
      * #1435/#1800: suspending durable queue admission under [mutex]. Returns `true` only once the row
      * is durably inserted into Room or its occurrence was already admitted (including after a restart),
-     * and `false` if rate-limited or if the Room write failed so callers (such as [com.familyshield.agent.comms.CommsLogger]) can
+     * and `false` during a pause or if the Room write failed so callers (such as [com.familyshield.agent.comms.CommsLogger]) can
      * hold their watermark and retry on the next harvest.
      */
     suspend fun enqueueDurable(
@@ -311,10 +317,7 @@ class SocialScanQueue @Inject constructor(
                 return@withLock false
             }
             if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId)) return@withLock true
-            if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
-                return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
-            }
-            pruneLocked(nowMs)
+            dedupe.prune(nowMs)
             val entity = com.familyshield.agent.data.db.PendingScanEntity(
                 app = app,
                 contact = contact,
@@ -351,7 +354,7 @@ class SocialScanQueue @Inject constructor(
                 } else {
                     FLUSH_DELAY_MS
                 }
-                val targetDelayMs = retry.delayMs(normalDelayMs, elapsedClock())
+                val targetDelayMs = maxOf(retry.delayMs(normalDelayMs, elapsedClock()), paceWaitMsLocked())
                 if (flushJob == null || flushJob?.isActive != true || targetDelayMs < flushDelayMs) {
                     armFlushLocked(targetDelayMs)
                 }
@@ -410,8 +413,13 @@ class SocialScanQueue @Inject constructor(
             val oldest = runCatching { dao.oldestForScope(valueScope, ScanQueuePolicy.BATCH_SIZE + retry.asideCount) }
                 .onFailure { if (it is CancellationException) throw it }
                 .getOrDefault(emptyList())
-            val batch = retry.order(oldest, ScanQueuePolicy.BATCH_SIZE) { it.id }
-            if (batch.isEmpty()) return@withLock
+            // The pace is for new lines. What waited longer than a minute goes in any case, so no line waits long.
+            val next = retry.order(oldest, ScanQueuePolicy.BATCH_SIZE) { it.id }
+            val batch = if (paceWaitMsLocked() == 0L) next else next.filter { now - it.createdAt > RATE_WINDOW_MS }
+            if (batch.isEmpty()) {
+                if (next.isNotEmpty()) armFlushLocked(paceWaitMsLocked())
+                return@withLock
+            }
             val childId = settings.childId()
             val deviceId = settings.deviceId()
             if (childId == null || deviceId == null ||
@@ -446,8 +454,8 @@ class SocialScanQueue @Inject constructor(
             val nowElapsed = elapsedClock()
             for ((row, result) in outcome.sentResults) {
                 // #1900: the cap is for the pace of new lines. A backlog sent after an outage must not use it up,
-                // or the lines that arrive in the next minute would be turned away.
-                if (now - row.createdAt <= RATE_WINDOW_MS) sendTimestamps.addLast(System.currentTimeMillis())
+                // or new lines would wait behind it.
+                if (now - row.createdAt <= RATE_WINDOW_MS) sendTimestamps.addLast(nowElapsed)
                 val occurrenceId = synchronized(contextLock) {
                     pendingOccurrences.remove(row.id)
                 }
@@ -499,6 +507,8 @@ class SocialScanQueue @Inject constructor(
                 reconnectWatcher(::onReconnect)
             } else if (ScanQueuePolicy.continueBacklog(batch.size, settled.size, networkFailure, remaining)) {
                 armFlushLocked(FLUSH_DELAY_MS)
+            } else if (!networkFailure && batch.size < next.size) {
+                armFlushLocked(paceWaitMsLocked())
             }
         }
         for (upload in contextUploads) {
@@ -686,11 +696,12 @@ class SocialScanQueue @Inject constructor(
         }
     }
 
-    private fun pruneLocked(nowMs: Long) {
-        dedupe.prune(nowMs)
-        while (sendTimestamps.isNotEmpty() && nowMs - sendTimestamps.first() > RATE_WINDOW_MS) {
-            sendTimestamps.removeFirst()
-        }
+    /** How long new lines still wait for their turn; 0 when they may go now. */
+    private fun paceWaitMsLocked(): Long {
+        val nowElapsed = elapsedClock()
+        while (sendTimestamps.isNotEmpty() && nowElapsed - sendTimestamps.first() >= RATE_WINDOW_MS) sendTimestamps.removeFirst()
+        if (withinRateLimit(sendTimestamps, nowElapsed, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) return 0L
+        return sendTimestamps[sendTimestamps.size - MAX_SENDS_PER_MINUTE] + RATE_WINDOW_MS - nowElapsed
     }
 
     companion object {
@@ -714,7 +725,7 @@ class SocialScanQueue @Inject constructor(
         /** Send-rate cap window. */
         const val RATE_WINDOW_MS: Long = 60_000L
 
-        /** Max POST /v1/social/scan calls per [RATE_WINDOW_MS]. */
+        /** New lines sent within [RATE_WINDOW_MS] before the next ones wait for their turn. */
         const val MAX_SENDS_PER_MINUTE: Int = 30
 
         /** Min delay between unknown_contact alerts for the same number. */

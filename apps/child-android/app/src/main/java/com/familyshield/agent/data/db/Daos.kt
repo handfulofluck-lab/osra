@@ -184,11 +184,11 @@ interface PendingScanDao {
     }
 
     /** Oldest rows first, so a backlog drains in order. */
-    @Query("SELECT * FROM pending_scans ORDER BY createdAt ASC LIMIT :limit")
+    @Query("SELECT * FROM pending_scans ORDER BY createdAt ASC, id ASC LIMIT :limit")
     suspend fun oldest(limit: Int): List<PendingScanEntity>
 
     /** Oldest rows strictly belonging to [scope]. */
-    @Query("SELECT * FROM pending_scans WHERE scanScope = :scope ORDER BY createdAt ASC LIMIT :limit")
+    @Query("SELECT * FROM pending_scans WHERE scanScope = :scope ORDER BY createdAt ASC, id ASC LIMIT :limit")
     suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity>
 
     @Query("DELETE FROM pending_scans WHERE id = :id")
