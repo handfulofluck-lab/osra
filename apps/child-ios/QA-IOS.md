@@ -381,6 +381,6 @@ Close the browser fully before each check: an open page may stay (Apple forum th
 | AF1 | Adult category on, one site typed in. Open a harmless adult-filter test site, in Safari and in Chrome | Blocked |
 | AF2 | The same rules: a helpline (`childline.org.uk`), a normal site, the typed site | Open, open, blocked |
 | AF3 | Allow the test site from AF1 | Open |
-| AF4 | Adult category off | The typed site is blocked, the test site is open. A developer reports that iOS 26.6 blocks adult sites here too (Apple forum thread 828215): note the iOS version |
-| AF5 | 50 typed sites, then 51 | With 50, the first and the last are blocked. With 51, the first 50 still are |
-| AF6 | Pause Internet on and off, adult category on | Adult sites blocked again afterwards |
+| AF4 | Take the test site off the allowed list again: it is blocked. Then the adult category off | The typed site is blocked, the test site is open. A developer reports that iOS 26.6 blocks adult sites here too (Apple forum thread 828215): note the iOS version |
+| AF5 | 50 typed sites, then 51 (all different, no helpline among them) | With 50, the first and the last are blocked. With 51, the first 50 still are, and the 51st is open |
+| AF6 | Clear the typed list from AF5, adult category on, no exception: the test site is blocked. Then Pause Internet on and off | The test site is blocked again and a normal site opens, so the phone isn't just still offline |
