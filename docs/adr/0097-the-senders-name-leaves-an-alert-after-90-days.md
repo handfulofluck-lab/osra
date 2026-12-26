@@ -48,7 +48,7 @@ it. What doesn't fit the signed legal text gets its own issue.
 
 | Alert | Also kept for 12 months |
 |---|---|
-| Flagged search | Search engine, kinds of concern, ids of the search records. No words; some older rows need a clean-up |
+| Flagged search | Search engine, kinds of concern, ids of the search records. No words; older rows are cleaned up after 90 days |
 | New, installed or removed app | App name and package name |
 | Blocked app, time limit | App name, package name, time of each attempt (the last 50); for a child's request the minutes or the app, no free text. |
 | Blocked website | With site names off: only the coarse reason and the day. **With site names on: the site's name**, in the attempts and in `dedupeKey`. The visit itself goes after 90 days |
