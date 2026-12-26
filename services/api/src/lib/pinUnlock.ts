@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { storeAlertOnce } from "./alerts.js";
-import { deviceLifecycleLockKey, ENDS, SUPERSEDED, ttlFor } from "./deviceCommands.js";
+import { deviceLifecycleLockKey, ENDS, SUPERSEDED, TAKEN_BACK, ttlFor } from "./deviceCommands.js";
 import { deviceDisplayName } from "./deviceDisplayName.js";
 
 /** Alert `metadata.type`: a phone was opened with the parent PIN. Only this module writes it. */
@@ -74,7 +74,8 @@ export async function recordPinUnlock(
           deviceId: device.id,
           type: { in: [type, ending] },
           createdAt: { lt: opened },
-          OR: [{ status: "acked" }, { expiresAt: { gt: opened } }],
+          // One that a computer took back was confirmed too.
+          OR: [{ status: "acked" }, { expiresAt: { gt: opened } }, { status: "delivered", result: { path: ["reason"], equals: TAKEN_BACK } }],
         },
         orderBy: { createdAt: "desc" },
         select: { type: true },

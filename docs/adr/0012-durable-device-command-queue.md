@@ -30,6 +30,10 @@ locks silently, nothing recorded delivery, any parent JWT could drain (and so co
    message finds the row on its next poll.
 7. **Wire shape is additive.** Agents still receive `[{type, payload, …}]`; `id`, `ts`, `expiresAt`
    and `attempt` are new fields existing DTOs ignore.
+8. **A confirmation can be taken back (2026-12-26).** A Windows computer may answer `lost` for the newest Lock or Pause
+   that it has confirmed: `acked → delivered`, with `result.reason = taken_back`, no `ackedAt` and no tries left, so it is
+   not offered again. The next `ok` confirms it, also after `expiresAt`. A newer command of the pair wins, and nobody is
+   notified; the family's open apps get the same `command_acked` frame. Phones get 404 for `lost`.
 
 ## Alternatives rejected
 

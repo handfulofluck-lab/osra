@@ -82,6 +82,39 @@ function pairOf(type: string): [string, string] | null {
 /** `result.reason` of a command that a later one ended before the phone confirmed it. */
 export const SUPERSEDED = "superseded";
 
+/** `result.reason` of a Lock or Pause that a computer had confirmed and then took back. */
+export const TAKEN_BACK = "taken_back";
+
+/** What a computer can take back. Their endings can't be: a computer that is open stays open. */
+const CAN_BE_TAKEN_BACK = new Set(["lock", "pause"]);
+
+/**
+ * A Windows computer takes back its confirmation of a Lock or Pause: it reads as not confirmed until the next `ok`.
+ * Only the newest of its pair, so nothing that was sent later, nor an opening with the PIN, is touched. It has no tries
+ * left, so it is never offered a second time. Returns null when there is nothing to take back.
+ */
+export async function takeBackConfirmation(deviceId: string, commandId: string) {
+  return prisma.$transaction(async (tx) => {
+    // The lock of `enqueueDeviceCommand`: an Unlock sent now is either before or after this.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
+    const row = await tx.deviceCommand.findUnique({
+      where: { id: commandId }, include: { device: { select: { platform: true } } },
+    });
+    if (!row || row.deviceId !== deviceId || row.device.platform !== "windows" || !CAN_BE_TAKEN_BACK.has(row.type)) return null;
+    const newer = await tx.deviceCommand.findFirst({
+      where: { deviceId, type: { in: pairOf(row.type) ?? [row.type] }, createdAt: { gt: row.createdAt } }, select: { id: true },
+    });
+    if (newer) return null;
+    // The answer to the first report got lost.
+    const again = row.status === "delivered" && (row.result as { reason?: string } | null)?.reason === TAKEN_BACK;
+    if (row.status !== "acked" && !again) return null;
+    return tx.deviceCommand.update({
+      where: { id: commandId },
+      data: { status: "delivered", ackedAt: null, attempts: MAX_ATTEMPTS, result: { reason: TAKEN_BACK } },
+    });
+  });
+}
+
 /**
  * #2024: Unlock ends every older Lock that nobody confirmed, Lock every such Unlock, and so on. Otherwise one whose
  * confirmation got lost is offered again after `REDELIVER_AFTER_SECONDS` and undoes what the parent sent last. It says
