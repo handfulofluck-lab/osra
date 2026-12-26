@@ -6948,6 +6948,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.';
 
   @override
+  String get noConnectionStaysSignedIn =>
+      'This phone stays signed in. OSRA keeps trying to connect.';
+
+  @override
   String get insightsTimeByAppTitle => 'Time by app and category';
 
   @override
