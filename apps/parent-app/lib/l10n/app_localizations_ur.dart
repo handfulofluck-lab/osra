@@ -3724,6 +3724,14 @@ class AppLocalizationsUr extends AppLocalizations {
   String get grantNotificationListener => 'اطلاعات تک رسائی';
 
   @override
+  String get grantNotifications => 'OSRA Kids کی اطلاعات';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return '$time سے بند';
+  }
+
+  @override
   String get grantFullScreenIntent => 'فل اسکرین الرٹس';
 
   @override
@@ -4538,6 +4546,10 @@ class AppLocalizationsUr extends AppLocalizations {
   String homeTimeRequestDeclinedSnack(String child) {
     return '$child کی درخواست مسترد کر دی گئی';
   }
+
+  @override
+  String get alertExcerptLimit =>
+      'آپ ایک مختصر اقتباس دیکھ رہے ہیں، پوری گفتگو نہیں۔';
 
   @override
   String get p15CanBeWrong => 'ممکنہ تشویش — خودکار جانچ غلط ہو سکتی ہے۔';
@@ -6212,6 +6224,13 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
+  String get alertTitleNotificationsOff => 'OSRA Kids کی اطلاعات بند ہیں';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'OSRA Kids آپ کے بچے کے فون پر اپنی اطلاع نہیں دکھا سکتی کیونکہ اس کی اطلاعات بند ہیں۔ اس فون پر OSRA Kids کھولیں اور اطلاعات آن کریں۔';
 
   @override
   String get alertTitleBatteryExemptionLost =>
