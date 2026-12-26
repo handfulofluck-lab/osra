@@ -127,8 +127,8 @@
 "sos_cancelled" = "SOS cancelled.";
 "sos_sending_title" = "Sending SOS…";
 "sos_queued_title" = "Queued. Will send when online.";
-"sos_sent_title" = "Alert sent — stay where you are";
-"sos_sent_body" = "OSRA received the alert.";
+"sos_sent_title" = "Alert sent";
+"sos_sent_body" = "OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.";
 "sos_failed_title" = "SOS could not be sent.";
 "sos_retry" = "Try again";
 "sos_close" = "Close";

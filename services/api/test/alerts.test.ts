@@ -84,6 +84,7 @@ describe("alerts routes", () => {
         pushDeliveryId: "producer-fixture",
         pushDeliverySeq: 1,
         pushDeliveries: [],
+        eventNotices: [{ eventId: "forged" }],
         summaryGroupedInto: "producer-fixture",
       },
     });
@@ -269,8 +270,10 @@ describe("alerts routes", () => {
     expect(stored.dedupeKey).toMatch(/^grp:web::\d{4}-\d{2}-\d{2}:\d+$/);
     expect(JSON.stringify(stored)).not.toContain("tiktok");
     // No client text either: a title or body could carry the name.
-    expect(stored.title).toBe("Blocked site opened");
-    expect(stored.body).toBe("Your child tried to open a blocked site.");
+    expect(stored.title).toBe("Blocked site");
+    expect(stored.body).toBe(
+      "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+    );
     await app.close();
   });
 

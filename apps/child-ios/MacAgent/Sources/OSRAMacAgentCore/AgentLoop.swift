@@ -61,7 +61,7 @@ public final class AgentLoop {
         public var syncRules: () async -> Sync
         /// Returns the HTTP status, 0 when offline.
         public var heartbeat: (AgentIdentity) async -> Int
-        /// Asks the rules route when a "removed" answer waits for its second one; true when this Mac let go.
+        /// Asks the server whether this Mac was removed, when it refuses the secret; true when this Mac let go.
         public var confirmRemoval: () async -> Bool
         public var childAccount: () -> ChildAccount.Kind?
         /// Brings the filter in line with what the parent last asked for: after a restart, when a pause has run
@@ -127,9 +127,11 @@ public final class AgentLoop {
                 enter(.paired)
                 if let kind = deps.childAccount() { deps.log("child_account=\(kind.rawValue)") }
             case .refused(let reason):
-                // The server also refuses the secret of a removed Mac. After a restart between the two "removed"
-                // answers the poll is never reached, so the second one is asked for here.
-                if await deps.confirmRemoval() { return removedByParent() }
+                // The server also refuses the secret of a removed Mac, and then the poll is never reached. So it is
+                // asked here, once now and once per `Cadence.refused`: two answers, minutes apart, let go.
+                // Only for a refusal that a removal can cause: otherwise the question alone would make the Mac look online
+                // in the parent app while nothing works.
+                if SecretProof.removalReasons.contains(reason), await deps.confirmRemoval() { return removedByParent() }
                 enter(.secretRefused, detail: "reason=\(reason)")
                 return Cadence.refused
             case .clockSkew:
@@ -154,6 +156,7 @@ public final class AgentLoop {
             case .synced, .consentWithdrawn:
                 lastRuleSync = now
             case .notPaired:
+                deps.release()
                 forgetPairing()
                 enter(.notPaired)
                 return Cadence.unpaired
@@ -225,10 +228,7 @@ extension AgentLoop.Dependencies {
                 let status = FilterObservation.current(safeSearchRequested: snapshot?.policy.safeSearchEnforced ?? false)
                 return await HeartbeatClient().send(identity, report: MacCapabilityReport(filterStatus: status))
             },
-            confirmRemoval: {
-                await DeviceRevocation.confirmIfDue()
-                return AgentIdentityStore.load() == nil
-            },
+            confirmRemoval: { await AgentRuntime.askWhetherRemoved() },
             childAccount: { MacAgentState.childUser().map(ChildAccount.kind(ofUser:)) },
             reconcilePause: { pause.reconcile() },
             release: { pause.release() },
@@ -257,6 +257,33 @@ public enum AgentRuntime {
     public static func loadIdentity() -> AgentIdentity? {
         guard let identity = AgentIdentityStore.load(), MacAgentServer.isBuiltIn(identity.apiBaseURL) else { return nil }
         return identity
+    }
+
+    /// Forgets the pairing, then empties the filter's rules, in that order: after a crash in between, a start without
+    /// a pairing empties them. False when the rules could not be emptied.
+    static func unpair(_ pause: MacInternetPause) -> Bool {
+        AgentIdentityStore.clear()
+        AgentIdentityStore.clearOrphanedSecrets()
+        MacAgentState.clear()
+        return pause.release()
+    }
+
+    /// Asks the rules route, the only one that can confirm a removal, and leaves the pairing when it does. True when
+    /// this Mac is not paired any more.
+    ///
+    /// It asks even when no "removed" answer is waiting: a Mac that was off when the parent removed it never got a
+    /// first one. This call is then the first, and `DeviceRevocation` counts it; it takes another, at least a
+    /// minute later, to let go. The rules in a good answer are not used, because the secret is still refused.
+    static func askWhetherRemoved(client: RuleSyncClient = RuleSyncClient()) async -> Bool {
+        guard let identity = AgentIdentityStore.load() else { return true }
+        do {
+            _ = try await client.fetch(for: identity)
+        } catch RuleSyncClient.SyncError.deviceRevoked {
+            if AgentIdentityStore.load() == identity { DeviceRevocation.unpair() }
+        } catch {
+            // One "removed" answer, no connection, or another answer: asked again on the next cycle.
+        }
+        return AgentIdentityStore.load() == nil
     }
 
     /// One rule sync through the shared `RuleSyncer`. `enforce: false`: the rules are stored for the steps that
