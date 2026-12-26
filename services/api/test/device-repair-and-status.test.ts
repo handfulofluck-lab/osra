@@ -280,12 +280,13 @@ function wireDeviceStore(
       where,
       data,
     }: {
-      where: { deviceId: string; status?: { in: string[] } };
+      where: { deviceId: string; type?: string; status?: { in: string[] } };
       data: Partial<StoredCommand>;
     }) => {
       let count = 0;
       for (const c of commands) {
         if (c.deviceId !== where.deviceId) continue;
+        if (where.type && c.type !== where.type) continue;
         if (where.status?.in && !where.status.in.includes(c.status)) continue;
         Object.assign(c, data);
         count++;

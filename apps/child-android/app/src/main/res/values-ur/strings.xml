@@ -24,6 +24,7 @@
     <string name="reset_code_instruction">انہیں یہ کوڈ صرف سامنے دکھائیں۔ اسے بھیجیں نہیں، اور کال پر پڑھ کر نہ سنائیں۔</string>
     <string name="reset_code_safety">اگر کوئی اور یہ کوڈ مانگے تو انکار کر دیں اور اپنے کسی قابلِ بھروسہ بڑے کو بتائیں۔ OSRA آپ سے یہ کوڈ کبھی نہیں مانگے گا۔</string>
     <string name="reset_code_notification_text">دیکھنے کے لیے ٹیپ کریں۔ اسے صرف اپنے والدین کو سامنے دکھائیں۔</string>
+    <string name="pin_reset_notice">آپ کے والدین نے پِن ری سیٹ کر دیا</string>
     <string name="reset_code_close">بند کریں</string>
 
     <!-- Plan 2.7 (#433, #439): pairing screen and parent-PIN step. -->
