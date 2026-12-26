@@ -17,7 +17,7 @@ public sealed class RuleSyncService : BackgroundService
     private static readonly TimeSpan LastRetry = TimeSpan.FromMinutes(10);
     private readonly List<Receipt> _unconfirmed = [];
     private bool _confirming;
-    private readonly ConfirmedLock _confirmed = new();
+    private readonly ConfirmedLock _confirmed;
 
     internal Func<TimeSpan, CancellationToken, Task> ConfirmDelay = Task.Delay;
     internal Task Confirming { get; private set; } = Task.CompletedTask;
@@ -37,6 +37,7 @@ public sealed class RuleSyncService : BackgroundService
         _api = api;
         _config = config;
         _tray = tray;
+        _confirmed = new ConfirmedLock(() => _store.ConfirmedLock, saved => _store.ConfirmedLock = saved);
     }
 
     /// <summary>Syncs rules and dispatches commands until the worker stops; failures are logged, never thrown.</summary>

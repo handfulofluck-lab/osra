@@ -9,7 +9,7 @@ public interface ITrayCommandSink
     /// <summary>True when everybody who is signed in at the screen sees the lock page in front, as of the last moments.</summary>
     bool LockPageInFront => false;
 
-    /// <summary>The same, and null while it says nothing about a lock: nobody is signed in, or the PIN has opened the page.</summary>
+    /// <summary>The same, and null while it says nothing about a lock: nobody is signed in, Windows shows its own page, or the PIN has opened ours.</summary>
     bool? LockPageHolds => LockPageInFront;
 }
 

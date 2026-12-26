@@ -13,6 +13,7 @@ public sealed class PageReporter : BackgroundService
     private readonly ILogger<PageReporter> _log;
 
     internal Func<(bool Open, bool InFront)> Look = LockOverlay.Look;
+    internal Func<bool> WindowsOwn = () => !ScreenFront.IsOurDesktop();
 
     public PageReporter(ITrayCommandSink sink, ILogger<PageReporter> log)
     {
@@ -46,7 +47,8 @@ public sealed class PageReporter : BackgroundService
     internal async Task Report(CancellationToken cancellationToken)
     {
         var (open, inFront) = await Task.Run(Look, cancellationToken).WaitAsync(cancellationToken);
+        var windowsOwn = !inFront && WindowsOwn();
         await _sink.SendAsync(new TrayMessage(TrayMessageKind.page,
-            JsonSerializer.SerializeToElement(new { open, inFront })), cancellationToken);
+            JsonSerializer.SerializeToElement(new { open, inFront, windowsOwn })), cancellationToken);
     }
 }

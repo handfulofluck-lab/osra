@@ -151,14 +151,59 @@ public sealed class PageInFrontTests : IDisposable
             watched.Look(inFront, TimeSpan.FromSeconds(second), (_, holds) => { said.Add(holds); return Task.FromResult(true); });
         watched.Confirmed("lock", "one");
         for (var i = 0; i < 60; i++) await Look(null, i);
-        await Look(false, 60);
-        await Look(null, 65);
-        await Look(false, 71); // counted from here
-        await Look(false, 80);
+        for (var i = 60; i < 66; i++) await Look(false, i); // five seconds away
+        for (var i = 66; i < 90; i++) await Look(null, i); // a page of Windows stops the clock, and doesn't set it back
+        for (var i = 90; i < 95; i++) await Look(false, i);
         Assert.Empty(said);
+        await Look(false, 96);
+        Assert.Equal([false], said);
+
+        said.Clear();
         watched.Ended();
         for (var i = 100; i < 160; i++) await Look(false, i);
         Assert.Empty(said);
+    }
+
+    // Mutants: remember the lock only in memory, so that after a restart the parent goes on reading "locked"; forget the end of it.
+    [Fact]
+    public async Task ARestartOfTheComputerForgetsNothing()
+    {
+        string? saved = null;
+        var said = new List<bool>();
+        async Task Restarted(bool inFront, int seconds)
+        {
+            var watched = new ConfirmedLock(() => saved, value => saved = value);
+            for (var i = 0; i < seconds; i++)
+                await watched.Look(inFront, TimeSpan.FromSeconds(i), (id, holds) => { Assert.Equal("one", id); said.Add(holds); return Task.FromResult(true); });
+        }
+        new ConfirmedLock(() => saved, value => saved = value).Confirmed("lock", "one");
+        await Restarted(false, 15);
+        Assert.Equal([false], said);
+        await Restarted(false, 30);
+        Assert.Equal([false], said);
+        await Restarted(true, 5);
+        Assert.Equal([false, true], said);
+        new ConfirmedLock(() => saved, value => saved = value).Ended();
+        await Restarted(false, 30);
+        Assert.Equal(2, said.Count);
+    }
+
+    // Mutants: count Windows' own page as "away"; believe a report of it for ever.
+    [Fact]
+    public async Task WindowsOwnPageIsNotAway()
+    {
+        await using var pipe = await Pipe.Open(this);
+        async Task Says(bool windowsOwn) => await TrayProtocol.WriteAsync(pipe.Tray, new TrayMessage(TrayMessageKind.page,
+            JsonSerializer.SerializeToElement(new { open = true, inFront = false, windowsOwn })), TrayDirection.ToService);
+        await Says(true);
+        Assert.True(await Until(() => pipe.Worker.LockPageHolds is null));
+        Assert.False(pipe.Worker.LockPageInFront); // no first confirmation for it either
+        await Says(false);
+        Assert.True(await Until(() => pipe.Worker.LockPageHolds == false));
+        await Says(true);
+        Assert.True(await Until(() => pipe.Worker.LockPageHolds is null));
+        await Task.Delay(3500);
+        Assert.False(pipe.Worker.LockPageHolds);
     }
 
     // Mutants: take the lock back that a parent has opened with the PIN; go on so with a wrong PIN, or after the next Lock.

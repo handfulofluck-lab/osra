@@ -153,8 +153,13 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     {
         get
         {
-            lock (_gate) if (_openedWithPin) return null;
-            return ListSessions().Any(s => s.SessionId > 0 && s.IsActive) ? LockPageInFront : null;
+            var active = ListSessions().Where(s => s.SessionId > 0 && s.IsActive).Select(s => s.SessionId).ToArray();
+            lock (_gate)
+            {
+                if (_openedWithPin) return null;
+                var seen = active.Select(id => _slots.TryGetValue(id, out var slot) ? slot : null).Where(slot => slot?.WindowsOwnPage != true).ToArray();
+                return seen.Length == 0 ? null : seen.All(slot => slot?.PageInFront == true);
+            }
         }
     }
 
@@ -497,6 +502,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         private bool _heard;
         private int _silentLooks;
         private bool _inFront;
+        private bool _windowsOwn;
         private bool _skipReport;
         private long _reportedAt;
 
@@ -522,6 +528,15 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             get
             {
                 lock (_gate) return _connected && !_completed && _inFront && Environment.TickCount64 - _reportedAt < 3000;
+            }
+        }
+
+        /// <summary>The same for a page of Windows itself, such as the sign-in.</summary>
+        public bool WindowsOwnPage
+        {
+            get
+            {
+                lock (_gate) return _connected && !_completed && _windowsOwn && Environment.TickCount64 - _reportedAt < 3000;
             }
         }
 
@@ -555,6 +570,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 _heard = true;
                 _reportedAt = Environment.TickCount64;
                 _inFront = !_skipReport && report.GetProperty("open").GetBoolean() && report.GetProperty("inFront").GetBoolean();
+                _windowsOwn = report.TryGetProperty("windowsOwn", out var own) && own.GetBoolean();
                 _skipReport = false;
             }
         }

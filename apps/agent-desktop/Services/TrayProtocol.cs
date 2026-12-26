@@ -187,6 +187,9 @@ public static class TrayProtocol
     {
         [JsonRequired] public bool Open { get; set; }
         [JsonRequired] public bool InFront { get; set; }
+
+        /// <summary>Windows shows its own page, such as the sign-in. Nobody can use the computer then.</summary>
+        public bool WindowsOwn { get; set; }
     }
 
     private sealed class WindDownPayload
