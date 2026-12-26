@@ -333,6 +333,7 @@ locals {
   role_arn_prefix    = "arn:aws:iam::${local.account_id}:role/"
   roles_no_boundary  = [for name, rule in var.agent_role_exceptions : "${local.role_arn_prefix}${name}" if rule.without_boundary]
   roles_inline       = [for name, rule in var.agent_role_exceptions : "${local.role_arn_prefix}${name}" if rule.inline_policies]
+  inline_rule_alone  = length(local.roles_no_boundary) + length(local.roles_inline) > 0
   roles_own_services = [for name, rule in var.agent_role_exceptions : "${local.role_arn_prefix}${name}"]
 }
 
@@ -481,18 +482,20 @@ resource "aws_iam_policy" "agent_no_escalation" {
         # A named exception (agent_role_exceptions) is carved out by name, and never widens to other roles.
         Sid    = "RolesCarryTheBoundary"
         Effect = "Deny"
-        Action = concat(["iam:CreateRole", "iam:AttachRolePolicy", "iam:PutRolePermissionsBoundary"], length(local.roles_inline) == 0 ? ["iam:PutRolePolicy"] : [])
+        Action = concat(["iam:CreateRole", "iam:AttachRolePolicy", "iam:PutRolePermissionsBoundary"], local.inline_rule_alone ? [] : ["iam:PutRolePolicy"])
         # Exactly one of the two keys: everything, or everything but the named roles.
         Resource    = length(local.roles_no_boundary) == 0 ? local.management_roles : null
         NotResource = length(local.roles_no_boundary) == 0 ? null : local.roles_no_boundary
         Condition   = { StringNotEquals = { "iam:PermissionsBoundary" = local.boundary_arn } }
       },
       {
-        # Left out while no exception may carry inline policies: the statement above covers the action then.
+        # On its own as soon as there is an exception to either rule: a role freed from the boundary rule isn't
+        # freed here too. Left out while there is none: the statement above covers the action then.
         Sid         = "InlineRolePoliciesOnlyOnStagingRoles"
         Effect      = "Deny"
         Action      = "iam:PutRolePolicy"
-        NotResource = local.roles_inline
+        Resource    = length(local.roles_inline) == 0 ? local.management_roles : null
+        NotResource = length(local.roles_inline) == 0 ? null : local.roles_inline
         Condition   = { StringNotEquals = { "iam:PermissionsBoundary" = local.boundary_arn } }
       },
       {
@@ -600,7 +603,7 @@ resource "aws_iam_policy" "agent_no_escalation" {
         Resource  = "${local.role_arn_prefix}${name}"
         Condition = { StringNotEquals = { "iam:PassedToService" = rule.pass_only_to } }
       }]) : { for key, value in statement : key => value if value != null }
-      if(var.mac_agent_enabled || !contains(local.mac_only_statements, statement.Sid)) && (length(local.roles_inline) > 0 || statement.Sid != "InlineRolePoliciesOnlyOnStagingRoles")
+      if(var.mac_agent_enabled || !contains(local.mac_only_statements, statement.Sid)) && (local.inline_rule_alone || statement.Sid != "InlineRolePoliciesOnlyOnStagingRoles")
     ]
   })
 }

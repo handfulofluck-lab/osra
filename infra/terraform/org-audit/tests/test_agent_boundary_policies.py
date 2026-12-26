@@ -79,6 +79,7 @@ class BoundaryPolicyTests(unittest.TestCase):
             "management_roles": "arn:aws:iam::fixture-account:role/*",
             "role_arn_prefix": "arn:aws:iam::fixture-account:role/",
             "roles_no_boundary": [],
+            "inline_rule_alone": False,
             "roles_inline": [],
             "roles_own_services": [],
             "stack_services": ["cloudtrail.amazonaws.com"],

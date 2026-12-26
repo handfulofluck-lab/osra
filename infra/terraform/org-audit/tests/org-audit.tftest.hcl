@@ -602,6 +602,27 @@ run "named_role_exceptions_carve_out_only_their_names" {
   }
 }
 
+run "a_role_without_the_boundary_is_not_free_to_carry_inline_policies" {
+  command = plan
+
+  variables {
+    agent_role_exceptions = {
+      "osra-one-*" = { sid = "OneOnly", without_boundary = true, pass_only_to = ["ecs-tasks.amazonaws.com"] }
+    }
+  }
+
+  # Mutant: the inline action left in the boundary rule, whose NotResource leaves this role out.
+  assert {
+    condition = jsonencode([for st in jsondecode(aws_iam_policy.agent_no_escalation.policy).Statement :
+      [st.Sid, try(st.Resource, null), try(st.NotResource, null), st.Action, st.Condition.StringNotEquals]
+      if contains(["RolesCarryTheBoundary", "InlineRolePoliciesOnlyOnStagingRoles"], st.Sid)]) == jsonencode([
+      ["RolesCarryTheBoundary", null, ["arn:aws:iam::000000000000:role/osra-one-*"], ["iam:CreateRole", "iam:AttachRolePolicy", "iam:PutRolePermissionsBoundary"], { "iam:PermissionsBoundary" = local.boundary_arn }],
+      ["InlineRolePoliciesOnlyOnStagingRoles", local.management_roles, null, "iam:PutRolePolicy", { "iam:PermissionsBoundary" = local.boundary_arn }],
+    ])
+    error_message = "a role that may be made without the boundary still can't get an inline policy without it"
+  }
+}
+
 run "role_exceptions_are_narrow_names" {
   command = plan
 

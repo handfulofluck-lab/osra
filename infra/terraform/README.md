@@ -849,6 +849,8 @@ Owner decision, rationale and runbook: osra-security#27 (private).
   plan holds only them, get the yes to that file's hash, and apply that file in the owner's session. For a read-only
   trial plan of everything, add `-var whole_stack_reviewed=true` and don't apply it. A whole apply needs its
   full change list approved first.
+  The switch stops an ordinary plan or apply of the whole stack, and that is all its test covers. It doesn't
+  promise to stop a plan that removes everything (`-destroy`), only refreshes (`-refresh-only`) or names targets.
   Role names that the deployer user manages under other rules (`agent_role_exceptions`) stand only in the private
   tfvars, each with its reason. The default is none.
 - `rotate-agent-key.sh` replaces the key without a gap: new key, written to the credentials file, proved,
