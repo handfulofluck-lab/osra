@@ -5607,7 +5607,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleBlockedSite.
   ///
   /// In en, this message translates to:
-  /// **'Blocked site attempted'**
+  /// **'Blocked site'**
   String get alertTitleBlockedSite;
 
   /// No description provided for @alertTitleSuggestiveSite.
@@ -5639,12 +5639,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t block this site. Try again.'**
   String get alertActionBlockSiteFailed;
-
-  /// No description provided for @blockedSiteDomainLine.
-  ///
-  /// In en, this message translates to:
-  /// **'Site: {domain}'**
-  String blockedSiteDomainLine(String domain);
 
   /// No description provided for @blockedSiteNamesNotCollected.
   ///
@@ -6125,6 +6119,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Notification access'**
   String get grantNotificationListener;
+
+  /// The child phone can show OSRA Kids' own notices. Not grantNotificationListener, which reads other apps' notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids notifications'**
+  String get grantNotifications;
+
+  /// No description provided for @phoneSetupOffSince.
+  ///
+  /// In en, this message translates to:
+  /// **'Off since {time}'**
+  String phoneSetupOffSince(String time);
 
   /// No description provided for @grantFullScreenIntent.
   ///
@@ -7202,6 +7208,12 @@ abstract class AppLocalizations {
   /// **'Declined {child}\'s request'**
   String homeTimeRequestDeclinedSnack(String child);
 
+  /// No description provided for @alertExcerptLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You see a short excerpt, not the whole conversation.'**
+  String get alertExcerptLimit;
+
   /// No description provided for @p15CanBeWrong.
   ///
   /// In en, this message translates to:
@@ -7256,12 +7268,6 @@ abstract class AppLocalizations {
   /// **'Not yet available on iPhone'**
   String get p15IphoneNotYet;
 
-  /// No description provided for @p14SegmentRequests.
-  ///
-  /// In en, this message translates to:
-  /// **'Requests'**
-  String get p14SegmentRequests;
-
   /// No description provided for @p14LevelUrgent.
   ///
   /// In en, this message translates to:
@@ -7285,12 +7291,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All'**
   String get p14FilterAll;
-
-  /// No description provided for @p14NoRequestsYet.
-  ///
-  /// In en, this message translates to:
-  /// **'No requests yet'**
-  String get p14NoRequestsYet;
 
   /// No description provided for @p14GroupedCount.
   ///
@@ -7987,18 +7987,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{hours} h {minutes} min'**
   String hoursMinutesShort(int hours, int minutes);
-
-  /// No description provided for @insightsLimitRingsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Today\'s limits'**
-  String get insightsLimitRingsTitle;
-
-  /// No description provided for @insightsDailyBudgetLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Daily budget'**
-  String get insightsDailyBudgetLabel;
 
   /// No description provided for @insightsNoDailyLimit.
   ///
@@ -9113,8 +9101,14 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyWebThreat.
   ///
   /// In en, this message translates to:
-  /// **'Your child tried to open a blocked site.'**
+  /// **'This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.'**
   String get alertBodyWebThreat;
+
+  /// Blocked site alert when site names are on. The filter sees that the device asked for the address, never whether a person opened the page. site is a bare domain.
+  ///
+  /// In en, this message translates to:
+  /// **'This device tried to connect to {site}, and OSRA stopped it. This can happen in the background, even if nobody opened the page.'**
+  String alertBodyWebThreatNamed(String site);
 
   /// No description provided for @alertBodyAppBlocked.
   ///
@@ -9179,8 +9173,8 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyDeviceReplaced.
   ///
   /// In en, this message translates to:
-  /// **'A newly paired {newModel} replaced the previous {replacedModel} enrollment and revoked its access. If you did not re-pair this phone, check your child\'s devices.'**
-  String alertBodyDeviceReplaced(String newModel, String replacedModel);
+  /// **'{newModel} was connected to OSRA again, and its older entry was removed. If you didn\'t do this, check your child\'s devices.'**
+  String alertBodyDeviceReplaced(String newModel);
 
   /// No description provided for @alertBodyVpnDetected.
   ///
@@ -9494,6 +9488,18 @@ abstract class AppLocalizations {
   /// **'Updated'**
   String get playProtectAnimDone;
 
+  /// No description provided for @alertTitleUnlockedByParentPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked with the parent PIN'**
+  String get alertTitleUnlockedByParentPin;
+
+  /// Alert body when somebody opened a locked child phone with the parent PIN, perhaps earlier and offline (#2024). Every parent reads it, also the one who did it.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} was unlocked with the parent PIN. If no parent did this, change the PIN.'**
+  String alertBodyUnlockedByParentPin(String device);
+
   /// No description provided for @alertTitleUnpairedByParentPin.
   ///
   /// In en, this message translates to:
@@ -9788,6 +9794,18 @@ abstract class AppLocalizations {
   /// **'OSRA Kids'**
   String get aboutDeviceAppKids;
 
+  /// No description provided for @alertTitleNotificationsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids notifications are off'**
+  String get alertTitleNotificationsOff;
+
+  /// No description provided for @alertBodyNotificationsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.'**
+  String get alertBodyNotificationsOff;
+
   /// No description provided for @alertTitleBatteryExemptionLost.
   ///
   /// In en, this message translates to:
@@ -9799,6 +9817,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".'**
   String get alertBodyBatteryExemptionLost;
+
+  /// Tamper alert metadata.type 'permission_missing': setup was completed before, and a permission is now off or was added by an update.
+  ///
+  /// In en, this message translates to:
+  /// **'A permission is missing'**
+  String get alertTitlePermissionMissing;
+
+  /// steps is one or more permission names, separated as in a list.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA needs this on {childName}\'s phone: {steps}. Open OSRA Kids on that phone to allow it.'**
+  String alertBodyPermissionMissing(String childName, String steps);
+
+  /// Tamper alert metadata.type 'miui_launch_blocked': a Xiaomi, Redmi or POCO phone did not open an OSRA screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone blocked an OSRA screen'**
+  String get alertTitlePhoneBlockedScreen;
+
+  /// The quoted setting is the one Xiaomi phones show, in the same words as miui_popup_off in OSRA Kids.
+  ///
+  /// In en, this message translates to:
+  /// **'Your child\'s phone stopped an OSRA screen from opening, so OSRA covered the screen in another way. On that phone, open the settings for OSRA Kids and allow \"Display pop-up windows while running in the background\".'**
+  String get alertBodyPhoneBlockedScreen;
+
+  /// Tamper alert metadata.type 'device_replaced': the same device was paired again. It is not a new device.
+  ///
+  /// In en, this message translates to:
+  /// **'A device was connected again'**
+  String get alertTitleDeviceReplaced;
+
+  /// Tamper alert metadata.type 'tray_pipe_create_failed' (Windows). Nothing is locked yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Part of OSRA couldn\'t start on the computer'**
+  String get alertTitleComputerPartNotStarted;
+
+  /// No description provided for @alertBodyComputerPartNotStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Part of OSRA could not start on the computer. If a lock or limit is active and this continues, OSRA will lock the computer to keep it protected.'**
+  String get alertBodyComputerPartNotStarted;
+
+  /// Tamper alert metadata.type 'tray_offline_fallback' (Windows): OSRA already locked the computer.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA locked the computer'**
+  String get alertTitleComputerLocked;
+
+  /// No description provided for @alertBodyComputerLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Part of OSRA stopped running on the computer while a lock or limit was active, so OSRA locked the computer. This can happen by itself or if someone closed it.'**
+  String get alertBodyComputerLocked;
+
+  /// Tamper alert metadata.type 'restriction_store_write_failed' (Windows). The lock or limit still applies.
+  ///
+  /// In en, this message translates to:
+  /// **'A lock or limit couldn\'t be saved on the computer'**
+  String get alertTitleRestrictionNotSaved;
+
+  /// No description provided for @alertBodyRestrictionNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA could not save the current lock or limit on the computer. It is still applied, and OSRA keeps trying to save it.'**
+  String get alertBodyRestrictionNotSaved;
 
   /// No description provided for @changePasswordMenu.
   ///
@@ -10715,19 +10799,19 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleHelplineVisit.
   ///
   /// In en, this message translates to:
-  /// **'Help or crisis service visited'**
+  /// **'Connection to a help or crisis service'**
   String get alertTitleHelplineVisit;
 
-  /// Alert body when a child visits a crisis or support helpline (#1811).
+  /// Alert body when a child's device looks up a crisis or support service (#1811). It must not say that the child visited it: apps can look it up in the background.
   ///
   /// In en, this message translates to:
-  /// **'{service} was visited. This service always stays open.'**
+  /// **'This device tried to connect to {service}. This can happen in the background, even if nobody opened the page. This service always stays open.'**
   String alertBodyHelplineVisit(String service);
 
   /// No description provided for @alertBodyHelplineVisitNoName.
   ///
   /// In en, this message translates to:
-  /// **'A help or crisis service was visited. This service always stays open.'**
+  /// **'This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.'**
   String get alertBodyHelplineVisitNoName;
 
   /// Subtitle on the separate pre-cutover partial UTC day row in Usage History (#1842).
@@ -10771,6 +10855,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA is no longer available for this child.'**
   String get childNoLongerAvailable;
+
+  /// Edit rules list: which days a limit covers and the limit, e.g. "Mon–Fri: 2 hours".
+  ///
+  /// In en, this message translates to:
+  /// **'{days}: {value}'**
+  String rulesDaysValue(String days, String value);
+
+  /// Edit rules list: a rule's start and end time, e.g. "9:00 PM to 7:00 AM".
+  ///
+  /// In en, this message translates to:
+  /// **'{start} to {end}'**
+  String rulesTimeRange(String start, String end);
+
+  /// Edit rules list: school days or a routine name, then its time range from rulesTimeRange.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {time}'**
+  String rulesNameAndTime(String name, String time);
+
+  /// Edit rules list: school hours are on but no weekday is selected, so they never apply.
+  ///
+  /// In en, this message translates to:
+  /// **'No school days chosen'**
+  String get rulesNoSchoolDays;
+
+  /// Edit rules list: how many website categories the web filter blocks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No categories blocked} =1{1 category blocked} other{{count} categories blocked}}'**
+  String rulesCategoriesBlocked(int count);
+
+  /// Edit rules list: SafeSearch is enforced.
+  ///
+  /// In en, this message translates to:
+  /// **'SafeSearch on'**
+  String get rulesSafeSearchOn;
+
+  /// Edit rules list: SafeSearch is not enforced.
+  ///
+  /// In en, this message translates to:
+  /// **'SafeSearch off'**
+  String get rulesSafeSearchOff;
+
+  /// Edit rules list: how many apps are blocked. Shown only when above zero.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app blocked} other{{count} apps blocked}}'**
+  String rulesAppsBlocked(int count);
+
+  /// Edit rules list: how many apps have their own time limit. Shown only when above zero.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app with a time limit} other{{count} apps with a time limit}}'**
+  String rulesAppsLimited(int count);
+
+  /// Edit rules list: how many apps stay open at bedtime and in school hours. Shown only when above zero.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app always allowed} other{{count} apps always allowed}}'**
+  String rulesAppsAlwaysAllowed(int count);
+
+  /// Edit rules list: no app is blocked, limited or always allowed.
+  ///
+  /// In en, this message translates to:
+  /// **'No apps blocked or limited'**
+  String get rulesAppsNone;
+
+  /// Edit rules list: the child has no routines.
+  ///
+  /// In en, this message translates to:
+  /// **'No routines yet'**
+  String get rulesRoutinesNone;
+
+  /// Edit rules list: routines beyond the two named above.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more} other{{count} more}}'**
+  String rulesRoutinesMore(int count);
+
+  /// Alerts page: heading of the group of alerts and requests that still wait for the parent.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs you'**
+  String get alertsNeedsYou;
+
+  /// Alerts page: shown above the history when no alert or request waits for the parent.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing needs you right now'**
+  String get alertsNothingNeedsYou;
+
+  /// Alerts page: count next to "Needs you" when more may wait than the app has loaded, e.g. "50+".
+  ///
+  /// In en, this message translates to:
+  /// **'{count}+'**
+  String alertsCountAtLeast(String count);
+
+  /// Alerts page: an alert from an earlier day in the "Needs you" group, day then time, e.g. "Yesterday, 14:05".
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, {time}'**
+  String alertsDayAndTime(String day, String time);
 
   /// While the server is asked to mark an alert as reviewed (#1908).
   ///
@@ -10825,6 +11011,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
   String get alertReviewFailedAnswerSaved;
+
+  /// Insights: name of the row that opens the time per app and per category.
+  ///
+  /// In en, this message translates to:
+  /// **'Time by app and category'**
+  String get insightsTimeByAppTitle;
+
+  /// Insights, under the Activity timeline row: the newest item, e.g. "Latest: YouTube".
+  ///
+  /// In en, this message translates to:
+  /// **'Latest: {item}'**
+  String insightsLatest(String item);
+
+  /// Insights: a timeline item and what it was, e.g. "example.com (Blocked site)".
+  ///
+  /// In en, this message translates to:
+  /// **'{item} ({kind})'**
+  String insightsItemWithKind(String item, String kind);
+
+  /// Insights, under the "Time by app and category" row: the app with the most time and that time.
+  ///
+  /// In en, this message translates to:
+  /// **'Most used: {app}, {time}'**
+  String insightsMostUsed(String app, String time);
+
+  /// Insights, under the "Phone calls & texts" row: number of calls, then number of texts, e.g. "2 calls, 4 SMS".
+  ///
+  /// In en, this message translates to:
+  /// **'{calls}, {texts}'**
+  String insightsCallsAndTextsCount(String calls, String texts);
+
+  /// Insights, under the "Screen time & web history" row, which opens a page with the time of each day and the visited sites.
+  ///
+  /// In en, this message translates to:
+  /// **'Day by day, with the sites visited'**
+  String get insightsHistoryRowNote;
+
+  /// Screen reader name of a delete button next to an app rule or a routine. {name} is the app or routine name.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String removeNamedItem(String name);
+
+  /// Insights, under the recorded screen time: the days that the total covers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Last day} other{Last {count} days}}'**
+  String insightsLastDays(int count);
+
+  /// Stands in a quoted message of the child where OSRA hides a full date. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[date]'**
+  String get quotedMaskDate;
+
+  /// Stands in a quoted message of the child where OSRA hides a long number. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[number]'**
+  String get quotedMaskNumber;
+
+  /// Stands in a quoted message of the child where OSRA hides a phone number. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[phone number]'**
+  String get quotedMaskPhone;
+
+  /// Stands in a quoted message of the child where OSRA hides an email address. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[email address]'**
+  String get quotedMaskEmail;
+
+  /// Child's phone was opened with the parent PIN for a chosen time (#2248). {time} is a clock time.
+  ///
+  /// In en, this message translates to:
+  /// **'Open until {time}'**
+  String pinOpenUntil(String time);
+
+  /// Opened with the parent PIN without an end time (#2248).
+  ///
+  /// In en, this message translates to:
+  /// **'Open until a parent locks it again'**
+  String get pinOpenUntilParentLocks;
+
+  /// Small line below 'Open until …' (#2248).
+  ///
+  /// In en, this message translates to:
+  /// **'Opened with the parent PIN'**
+  String get pinOpenedWithPin;
+
+  /// The phone locked again by itself when the chosen time was over (#2248).
+  ///
+  /// In en, this message translates to:
+  /// **'Locked again at {time}'**
+  String pinLockedAgainAt(String time);
+
+  /// The chosen time is over and the phone hasn't reported that it is locked (#2248).
+  ///
+  /// In en, this message translates to:
+  /// **'Should be locked again since {time}. Not confirmed yet.'**
+  String pinLockNotConfirmed(String time);
+
+  /// Tamper alert metadata.type 'parent_pin_count_reset' (Windows): the parent PIN is paused for an hour.
+  ///
+  /// In en, this message translates to:
+  /// **'The parent PIN is paused on this computer'**
+  String get alertTitlePinPaused;
+
+  /// The sentence below alertTitlePinPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids couldn\'t read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.'**
+  String get alertBodyPinPaused;
 }
 
 class _AppLocalizationsDelegate

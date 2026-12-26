@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -27,6 +28,7 @@ import 'package:familyshield_parent/providers/locale_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 
 void main() {
@@ -179,7 +181,9 @@ void main() {
 
     testWidgets('rules editor', (tester) async {
       await pumpArabic(tester, const RulesEditorScreen(childId: 'child-1'), arabicApi());
-      expect(find.text('وقت الشاشة'), findsWidgets);
+      expect(find.text('الحد اليومي'), findsOneWidget);
+      expectRtlAndNoOverflow(tester);
+      await openRule(tester, RulesSection.limits);
       expect(find.text('الحد اليومي: ساعتان'), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
@@ -463,6 +467,14 @@ void main() {
             find.textContaining(ar.alertBodyRingTimedOut),
             findsWidgets,
             reason: '"$category" shows no localized body sentence under its title',
+          );
+        } else if (category == 'install_request') {
+          // UI/UX Bureau (#2168): the label repeated the title, so the child's name stands there.
+          expect(label, ar.alertTitleInstallRequest);
+          expect(
+            find.textContaining(RegExp('^\u2068[^\u2069]+\u2069 · ')),
+            findsWidgets,
+            reason: '"$category" shows no name under its title',
           );
         } else {
           expect(
@@ -817,7 +829,7 @@ void main() {
       final ar = await arabic();
       final en = await AppLocalizations.delegate.load(const Locale('en'));
       expect(ar.alertTitleFor('sos', 'SOS pressed', isEnglish: false), 'تم الضغط على زر الاستغاثة');
-      expect(ar.alertTitleFor('web_threat', 'Blocked site attempted', isEnglish: false), 'تمت محاولة زيارة موقع محظور');
+      expect(ar.alertTitleFor('web_threat', 'Blocked site', isEnglish: false), 'موقع محظور');
       expect(ar.alertTitleFor('screen_time_exceeded', 'Daily limit reached', isEnglish: false), 'تم بلوغ الحد اليومي');
       // An unknown category: English keeps the server's own title (it is already
       // English and says more than "Alert"), any other locale shows the generic one.
@@ -853,10 +865,17 @@ void main() {
         'setup_complete',
         'setup_incomplete',
         'setup_incomplete_permissions',
+        'permission_missing',
+        'miui_launch_blocked',
+        'device_replaced',
+        'tray_pipe_create_failed',
+        'tray_offline_fallback',
+        'restriction_store_write_failed',
         'location_disabled',
         'location_restored',
         'accessibility_restored',
         'battery_exemption_lost',
+        'notifications_off',
         'replaced',
         'device_silent',
         'accessibility',
@@ -864,6 +883,8 @@ void main() {
         'device_admin_removed',
         'protection_screen_opened',
         'parent_pin_locked',
+        'parent_pin_count_reset',
+        'unlocked_by_parent_pin',
         'content_filter_disconnected',
         'proxy_failed',
         'private_dns_bypass',

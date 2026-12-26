@@ -19,6 +19,7 @@ import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
+import '../children/pin_opening_notice.dart' show pinOpenUntilText;
 import '../children/phone_setup_section.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
@@ -30,6 +31,7 @@ import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
+import 'alert_safety_notes.dart';
 import 'alert_acknowledge_button.dart';
 import 'alert_review.dart';
 import 'alert_detail_p15.dart';
@@ -132,14 +134,15 @@ String formatGeneralAlertBody(
     return formatSuggestiveSiteBody(alert, l10n, childName: childName);
   }
   if (alert.category == 'web_threat') {
-    final domain = alert.metadata['domain']?.toString().trim() ?? '';
-    final base = isEnglish && alert.body.trim().isNotEmpty
-        ? alert.body.trim()
-        : '';
-    final detail = domain.isNotEmpty
-        ? l10n.blockedSiteDomainLine(ltrIsolate(domain))
-        : l10n.blockedSiteNamesNotCollected;
-    return base.isEmpty ? detail : '$base\n$detail';
+    // The filter sees that the device asked for the address, not that a person opened the page. The words are
+    // the app's own in every language, so a stored alert and an older child app read the same.
+    // OSRA for Windows sends the site as `host`, the phones as `domain`.
+    final site = [alert.metadata['domain'], alert.metadata['host']]
+        .map((value) => value?.toString().trim() ?? '')
+        .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+    return site.isNotEmpty
+        ? l10n.alertBodyWebThreatNamed(ltrIsolate(site))
+        : '${l10n.alertBodyWebThreat}\n${l10n.blockedSiteNamesNotCollected}';
   }
   if (alert.category == 'device_restarted') {
     return RestartAlertText.tryFormat(
@@ -171,6 +174,7 @@ String formatGeneralAlertBody(
   const parameterizedNonEnglishFailClosed = <String>{
     'alertBodySetupCompleted',
     'alertBodySetupIncomplete',
+    'alertBodyPermissionMissing',
     'alertBodyDataCleared',
     'alertBodyAppUninstalled',
     'alertBodyChildDeleted',
@@ -187,6 +191,7 @@ String formatGeneralAlertBody(
     'alertBodyUpdateDeclined',
     'alertBodyUpdateOverdue',
     'alertBodyUnpairedByParentPin',
+    'alertBodyUnlockedByParentPin',
   };
 
   String fallback() => isEnglish || !parameterizedNonEnglishFailClosed.contains(bodyKey)
@@ -222,6 +227,41 @@ String formatGeneralAlertBody(
         steps = rawSteps;
       }
       return l10n.alertBodySetupIncomplete(isolatedName, count, ': $steps');
+    case 'alertBodyPermissionMissing':
+      final childName = stringParam('childName');
+      final rawMissing = alert.metadata['missing'];
+      if (childName.isNotEmpty &&
+          rawMissing is List &&
+          rawMissing.isNotEmpty &&
+          rawMissing.every((grant) => grant is String && grant.isNotEmpty)) {
+        return l10n.alertBodyPermissionMissing(
+          firstStrongIsolate(childName),
+          rawMissing
+              .map((grant) => PhoneSetupSection.grantLabel(l10n, grant as String))
+              .join(l10n.listSeparator),
+        );
+      }
+    // Sent by the child's phone or computer in English only; the parent reads their own language.
+    case 'alertBodyPhoneBlockedScreen':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'miui_launch_blocked':
+      return l10n.alertBodyPhoneBlockedScreen;
+    case 'alertBodyComputerPartNotStarted':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'tray_pipe_create_failed':
+      return l10n.alertBodyComputerPartNotStarted;
+    case 'alertBodyComputerLocked':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'tray_offline_fallback':
+      return l10n.alertBodyComputerLocked;
+    case 'alertBodyRestrictionNotSaved':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'restriction_store_write_failed':
+      return l10n.alertBodyRestrictionNotSaved;
+    case 'alertBodyPinPaused':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'parent_pin_count_reset':
+      return l10n.alertBodyPinPaused;
     case 'alertBodyDataCleared':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyDataCleared(isolateDeviceLabel(model));
@@ -237,6 +277,9 @@ String formatGeneralAlertBody(
       if (childName.isNotEmpty) {
         return l10n.alertBodyUnpairedByParentPin(firstStrongIsolate(childName));
       }
+    case 'alertBodyUnlockedByParentPin':
+      final model = stringParam('model');
+      if (model.isNotEmpty) return l10n.alertBodyUnlockedByParentPin(isolateDeviceLabel(model));
     case 'alertBodyLocationDisabled':
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'location_disabled':
@@ -254,6 +297,10 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'battery_exemption_lost':
       return l10n.alertBodyBatteryExemptionLost;
+    case 'alertBodyNotificationsOff':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'notifications_off':
+      return l10n.alertBodyNotificationsOff;
     case 'alertBodyChildDeleted':
       final who = stringParam('who');
       final child = stringParam('child');
@@ -336,12 +383,8 @@ String formatGeneralAlertBody(
       return l10n.alertBodyAgentUpdated;
     case 'alertBodyDeviceReplaced':
       final newModel = stringParam('newModel');
-      final replacedModel = stringParam('replacedModel');
-      if (newModel.isNotEmpty && replacedModel.isNotEmpty) {
-        return l10n.alertBodyDeviceReplaced(
-          ltrIsolate(newModel),
-          ltrIsolate(replacedModel),
-        );
+      if (newModel.isNotEmpty) {
+        return l10n.alertBodyDeviceReplaced(ltrIsolate(newModel));
       }
     case 'alertBodyVpnDetected':
       return l10n.alertBodyVpnDetected;
@@ -1106,6 +1149,11 @@ class _SocialAlertDetailBodyState
           ),
         ],
         const SizedBox(height: AppSpace.md),
+        if (isUrgentAlert(alert.severity, alert.category,
+            [...concernTypes, ...latestMessageConcerns(alert, eventsAsync.valueOrNull)])) ...[
+          const UrgentHelpNote(),
+          const SizedBox(height: AppSpace.md),
+        ],
         // 2. Short localized framing (never message content).
         if (appLabel != null) ...[
           Text(
@@ -1113,8 +1161,13 @@ class _SocialAlertDetailBodyState
             key: const ValueKey('alertDetailFraming'),
             style: theme.textTheme.bodyLarge,
           ),
-          const SizedBox(height: AppSpace.lg),
+          const SizedBox(height: AppSpace.sm),
         ],
+        // This screen links to the excerpt instead of showing it.
+        AlertLimitsNote(
+          hasExcerpt: availability == SocialPreviewAvailability.available && concernId != null,
+        ),
+        const SizedBox(height: AppSpace.lg),
         // 3. Primary Social activity action OR preview-availability / retry callout (inside scroll for 200%).
         if (availability == SocialPreviewAvailability.available) ...[
           if (concernId == null) ...[
@@ -1514,6 +1567,19 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           Text(
             body,
             key: const ValueKey('alertDetailBody'),
+            style: theme.textTheme.bodyLarge,
+          ),
+          const SizedBox(height: AppSpace.md),
+        ],
+        // #2248: the time that was chosen with the PIN. An older server sends no `openUntil`.
+        if (alert.metadata['type'] == 'unlocked_by_parent_pin' && alert.metadata.containsKey('openUntil')) ...[
+          Text(
+            pinOpenUntilText(
+              context,
+              DateTime.tryParse(alert.metadata['openUntil']?.toString() ?? ''),
+              now: nowProvider?.call(),
+            ),
+            key: const ValueKey('alertDetailPinOpenUntil'),
             style: theme.textTheme.bodyLarge,
           ),
           const SizedBox(height: AppSpace.md),

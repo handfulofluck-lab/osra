@@ -12,6 +12,7 @@ import {
   aiModelLearningReleased, CHAT_CHECK_RELEASED_MARKETS, CHAT_CHECK_RULE_KEYS, chatCheckAvailability, childGate,
   closeChatCheckSwitches, LEGAL_FLAGS, marketOfTimeZone, releaseGatesEnforced, resolveMarket, US_UNDER_13_PAIRING_RELEASED,
 } from "../src/lib/marketGate.js";
+import { previewMarketOpen } from "../src/lib/incomingPreviews.js";
 import { filterAgentRules } from "../src/lib/ruleSync.js";
 import { evaluateTrainingEligibility } from "../src/lib/trainingFeedback.js";
 import { familyRoutes } from "../src/routes/family.js";
@@ -128,16 +129,15 @@ describe("#1372 Chat Check", () => {
     expect(rules.socialMonitoring.whatsapp).toBe(true);
   });
 
-  // Mutants: send the stored preview switch from a closed market; or drop the family switch where it is open.
-  it.each([[true, false], [false, false]])("message previews (family switch %s) are off on the phone where Chat Check is closed", async (stored, closed) => {
-    prismaMock.child.findUnique.mockResolvedValue({
-      familyId: "fam-1", family: { ...UAE, incomingPreviewsEnabled: stored, incomingPreviewsVersion: 3 },
-    });
-    prismaMock.parent.findMany.mockResolvedValue([]);
-    const rules = { socialMonitoring: {}, incomingPreviews: { whatsapp: true } };
-    expect(await filterAgentRules("child-1", rules)).toMatchObject({ incomingPreviewsEnabled: stored, incomingPreviewsVersion: 3 });
+  // ADR-0090. Mutants: leave Chat Check's own gate out of the preview gate; or open previews in the US with it.
+  it("message previews need Chat Check open and a known country outside the US", () => {
+    const us = { region: "US", timezone: "America/New_York", timezoneSource: "device" };
+    expect(previewMarketOpen(UAE)).toBe(true);
+    for (const closed of [us, { ...UAE, timezoneSource: "default" }, { ...UAE, region: "US" }, null]) {
+      expect(previewMarketOpen(closed)).toBe(false);
+    }
     production();
-    expect(await filterAgentRules("child-1", rules)).toMatchObject({ incomingPreviewsEnabled: closed, incomingPreviewsVersion: 3 });
+    expect(previewMarketOpen(UAE)).toBe(false);
   });
 });
 

@@ -8,19 +8,7 @@ import { requireConsent } from "../middleware/requireConsent.js";
 import { assertDeviceReadAllowed } from "../lib/consent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { DEFAULT_RULESET } from "../lib/defaultRules.js";
-import {
-  FAMILY_PREVIEW_SELECT,
-  IncomingPreviewMapSchema,
-  familyPreviewState,
-  newlyEnabledApps,
-  nextPreviewRevisions,
-  previewSaveRefusal,
-  readPreviewMap,
-  readPreviewRevisions,
-  type IncomingPreviewMap,
-  type PreviewRevisions,
-  type PreviewSaveRefusal,
-} from "../lib/incomingPreviews.js";
+import { nextPreviewRevisions, type PreviewRevisions } from "../lib/incomingPreviews.js";
 import { filterAgentRules, toApiRuleSet } from "../lib/ruleSync.js";
 import { actingAdultName, withByName } from "../lib/actingAdult.js";
 import { reconcileAccessRequests } from "../lib/accessRequests.js";
@@ -126,10 +114,6 @@ const RuleSetInputSchema = z.object({
   socialMonitoringSelection: z.boolean().optional(),
   // Zero means "no row expected" for the first selection; positive values match the stored version.
   expectedRulesVersion: z.number().int().min(0).optional(),
-  // ADR-0076 (#1981): the child's preview switches. Absent keeps what is stored, and so does an absent app.
-  incomingPreviews: IncomingPreviewMapSchema.optional(),
-  // The family version the parent saw. Needed only by a save that turns a preview switch on.
-  expectedIncomingPreviewsVersion: z.number().int().min(0).optional(),
 });
 
 const RuleSetPatchSchema = z.object({
@@ -144,10 +128,6 @@ const RuleSetPatchSchema = z.object({
   contactAllowlist: z.array(z.string()).optional(),
   socialMonitoringSelection: z.boolean().optional(),
   expectedRulesVersion: z.number().int().min(0).optional(),
-  // ADR-0076 (#1981): the child's preview switches. Absent keeps what is stored, and so does an absent app.
-  incomingPreviews: IncomingPreviewMapSchema.optional(),
-  // The family version the parent saw. Needed only by a save that turns a preview switch on.
-  expectedIncomingPreviewsVersion: z.number().int().min(0).optional(),
 });
 
 type SocialMonitoringOrigin = "seeded" | "submitted" | "unknown";
@@ -200,47 +180,6 @@ export function withStoredInAppSearch(
   return out;
 }
 
-type RulesTx = Pick<typeof prisma, "family">;
-
-/**
- * ADR-0076 (#1981): the preview map a save stores, or why the save is refused.
- *
- * Runs inside the save's transaction, after the revision check. The family row needs no lock: a family switch-off
- * that commits between this check and the write leaves the same state as a save that came just before it, and the
- * server admits nothing while the family switch is off.
- */
-async function resolvePreviewSave(
-  tx: RulesTx,
-  familyId: string,
-  data: {
-    incomingPreviews?: IncomingPreviewMap;
-    expectedRulesVersion?: number;
-    expectedIncomingPreviewsVersion?: number;
-  },
-  existing: { incomingPreviews?: unknown; incomingPreviewRevisions?: unknown } | null,
-): Promise<{ ok: true; map: IncomingPreviewMap; revisions: PreviewRevisions } | ({ ok: false } & PreviewSaveRefusal)> {
-  const stored = readPreviewMap(existing?.incomingPreviews);
-  const revisions = readPreviewRevisions(existing?.incomingPreviewRevisions);
-  const requested = data.incomingPreviews;
-  if (requested === undefined) return { ok: true, map: stored, revisions };
-  let family = familyPreviewState(null);
-  if (newlyEnabledApps(requested, stored).length > 0) {
-    family = familyPreviewState(
-      await tx.family.findUnique({ where: { id: familyId }, select: FAMILY_PREVIEW_SELECT }),
-    );
-  }
-  const refusal = previewSaveRefusal({
-    requested,
-    stored,
-    expectedRulesVersion: data.expectedRulesVersion,
-    expectedFamilyVersion: data.expectedIncomingPreviewsVersion,
-    family,
-  });
-  if (refusal) return { ok: false, ...refusal };
-  const map = { ...stored, ...requested };
-  return { ok: true, map, revisions: nextPreviewRevisions(revisions, stored, map) };
-}
-
 /** Convert "HH:MM" to minutes since midnight. */
 export function toMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
@@ -284,7 +223,7 @@ function toRow(
   data: z.infer<typeof RuleSetInputSchema>,
   childId: string,
   socialMonitoringOrigin: SocialMonitoringOrigin,
-  previews: { map: IncomingPreviewMap; revisions: PreviewRevisions },
+  incomingPreviewRevisions: PreviewRevisions,
 ) {
   return {
     childId,
@@ -310,8 +249,7 @@ function toRow(
     alwaysAllowedApps: data.alwaysAllowedApps,
     socialMonitoring: data.socialMonitoring,
     socialMonitoringOrigin,
-    incomingPreviews: previews.map,
-    incomingPreviewRevisions: previews.revisions,
+    incomingPreviewRevisions,
     contactAllowlist: data.contactAllowlist,
   };
 }
@@ -400,8 +338,6 @@ export async function rulesRoutes(app: FastifyInstance) {
         : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
       const conflict = rulesVersionConflict(parsed.data.expectedRulesVersion, existing);
       if (conflict) return { ok: false as const, status: 409 as const, body: conflict };
-      const previews = await resolvePreviewSave(tx, familyId, parsed.data, existing);
-      if (!previews.ok) return previews;
       const data = { ...parsed.data, routines: keepIphoneAnswers(parsed.data.routines, previous.routines) };
       // #1863 / osra-security#157: an unversioned PUT (every Parent build before #1856) keeps the stored
       // in_app_search; only the revision-checked PUT above may change it. With no row yet there is nothing to keep.
@@ -426,12 +362,13 @@ export async function rulesRoutes(app: FastifyInstance) {
         previous.socialMonitoring as Record<string, boolean>,
         parsed.data.socialMonitoringSelection === true,
       );
+      const revisions = nextPreviewRevisions(existing, input.socialMonitoring);
       const row = await tx.ruleSet.upsert({
         where: { childId },
         // A new row gets the effective switches (the request's, else off as the no-row read shows); an update
         // writes only the switches the request sent, so an omitted one keeps its stored value.
-        create: toRow(effective, childId, origin, previews),
-        update: { ...toRow(input, childId, origin, previews), rulesVersion: { increment: 1 } },
+        create: toRow(effective, childId, origin, revisions),
+        update: { ...toRow(input, childId, origin, revisions), rulesVersion: { increment: 1 } },
       });
       const resolvedAlerts = await reconcileAccessRequests(tx, { childId, parentId, previous, next: input });
       return { ok: true as const, row, resolvedAlerts };
@@ -463,8 +400,6 @@ export async function rulesRoutes(app: FastifyInstance) {
         : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
       const conflict = rulesVersionConflict(parsed.data.expectedRulesVersion, existing);
       if (conflict) return { ok: false as const, status: 409 as const, body: conflict };
-      const previews = await resolvePreviewSave(tx, familyId, parsed.data, existing);
-      if (!previews.ok) return previews;
       const patch = parsed.data as Record<string, unknown>;
       const merged = {
         screenTime: { ...(current.screenTime as object), ...(patch.screenTime as object) },
@@ -507,10 +442,11 @@ export async function rulesRoutes(app: FastifyInstance) {
         current.socialMonitoring as Record<string, boolean>,
         parsed.data.socialMonitoringSelection === true,
       );
+      const revisions = nextPreviewRevisions(existing, validated.data.socialMonitoring);
       const row = await tx.ruleSet.upsert({
         where: { childId },
-        create: toRow(validated.data, childId, origin, previews),
-        update: { ...toRow(validated.data, childId, origin, previews), rulesVersion: { increment: 1 } },
+        create: toRow(validated.data, childId, origin, revisions),
+        update: { ...toRow(validated.data, childId, origin, revisions), rulesVersion: { increment: 1 } },
       });
       const resolvedAlerts = await reconcileAccessRequests(tx, {
         childId,

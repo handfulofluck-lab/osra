@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 
 /// #872, Codex's AR 320 / 200 % frames: the Always-allowed chip and the routine chip cut the Bureaus'
 /// fallback sentence mid-phrase. `InputChip` lays its label out with `maxHeight: contentSize`
@@ -83,8 +85,7 @@ void main() {
         (_) => installedAppsPayload(apps: [installedAppJson('com.example.video', 'Video')]);
 
     await pumpArabic(tester, FakeApiClient(routes));
-    DefaultTabController.of(tester.element(find.byType(TabBar))).animateTo(2);
-    await tester.pumpAndSettle();
+    await openRule(tester, RulesSection.apps);
 
     final ar = AppLocalizationsAr();
     // 320 px at 200 % puts the Always-allowed section below the fold, and the Apps tab is a lazy list:
@@ -123,8 +124,7 @@ void main() {
         (_) => installedAppsPayload(apps: [installedAppJson('com.example.video', 'Video')]);
 
     await pumpArabic(tester, FakeApiClient(routes));
-    DefaultTabController.of(tester.element(find.byType(TabBar))).animateTo(3);
-    await tester.pumpAndSettle();
+    await openRule(tester, RulesSection.routines);
     await tester.tap(find.text('Homework'));
     await tester.pumpAndSettle();
 
@@ -190,8 +190,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    DefaultTabController.of(tester.element(find.byType(TabBar))).animateTo(3);
-    await tester.pumpAndSettle();
+    await openRule(tester, RulesSection.routines);
     await tester.tap(find.text('Homework'));
     await tester.pumpAndSettle();
 

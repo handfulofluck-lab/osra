@@ -261,14 +261,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Alerts segment holds the real blocked app (NOT time or access requests).
-      expect(find.textContaining('Space Run'), findsOneWidget);
-      expect(find.textContaining('asked for 15'), findsNothing);
-      expect(find.textContaining('Roblox'), findsNothing);
-
-      // Requests segment holds access request and time request with their distinct titles.
-      await tester.tap(find.byKey(const ValueKey('p14-seg-requests')));
-      await tester.pumpAndSettle();
+      // The blocked app is history; both requests wait above it, with their distinct titles.
+      final blocked = find.textContaining('Space Run');
+      expect(blocked, findsOneWidget);
+      for (final request in ['asked for 15', 'asks to use']) {
+        expect(
+          tester.getTopLeft(find.textContaining(request)).dy,
+          lessThan(tester.getTopLeft(blocked).dy),
+        );
+      }
       expect(find.textContaining('asked for 15 more minutes'), findsOneWidget);
       expect(find.textContaining('asks to use'), findsOneWidget);
       expect(find.textContaining('Roblox'), findsWidgets);
@@ -278,10 +279,10 @@ void main() {
 
   group('#1709 fault 2: Requests badge never counts already-decided requests', () {
     // Mutant M2: removing `hasParentRequestResolution(a)` from
-    // `isPendingParentRequest` makes `computeP14BadgeCount` return 1 for a
+    // `isPendingParentRequest` makes `p14NeedsParent` true for a
     // declined/granted request whose `acknowledged` was reset to false.
     test(
-        'computeP14BadgeCount ignores decided time/access requests even when acknowledged is false',
+        'p14NeedsParent ignores decided time/access requests even when acknowledged is false',
         () {
       final declinedReopened = _timeRequestAlert(
         id: 't-declined',
@@ -325,21 +326,21 @@ void main() {
       final openTime = _timeRequestAlert(id: 't-open', acknowledged: false);
 
       expect(
-        computeP14BadgeCount([
+        [
           declinedReopened,
           grantedReopened,
           expiredTime,
           accessResolvedReceipt,
           accessResolvedMeta,
-        ]),
+        ].where(p14NeedsParent).length,
         0,
       );
       expect(
-        computeP14BadgeCount([
+        [
           declinedReopened,
           accessResolvedReceipt,
           openTime,
-        ]),
+        ].where(p14NeedsParent).length,
         1,
       );
     });
@@ -443,7 +444,6 @@ void main() {
           ],
           child: localizedTestApp(
             AlertsP14Screen(
-              initialSegment: P14Segment.requests,
               nowProvider: () => localNow,
               liveRefreshInterval: Duration.zero,
             ),
@@ -452,17 +452,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Both requests are listed and the Requests pill shows no "1" badge even
+      // Both requests are listed and nothing is counted under "Needs you" even
       // though req-2 arrived with acknowledged: false alongside its resolution.
       expect(find.byKey(const ValueKey('p14-row-req-1')), findsOneWidget);
       expect(find.byKey(const ValueKey('p14-row-req-2')), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('p14-seg-requests')),
-          matching: find.text('1'),
-        ),
-        findsNothing,
-      );
+      expect(find.byKey(const ValueKey('p14-needs-you')), findsNothing);
+      expect(find.byKey(const ValueKey('p14-nothing-needs-you')), findsOneWidget);
     });
   });
 
@@ -543,7 +538,6 @@ void main() {
           ],
           child: localizedTestApp(
             AlertsP14Screen(
-              initialSegment: P14Segment.requests,
               nowProvider: () => localNow,
               liveRefreshInterval: Duration.zero,
             ),
