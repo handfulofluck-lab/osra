@@ -81,6 +81,10 @@ jobs:
           AWS_EC2_METADATA_DISABLED: "true"
         run: python3 -B -m unittest discover -s org-audit/tests -p 'test_agent_*.py'
 
+      # The hourly server check against stand-ins for AWS: what it calls a problem and when it mails.
+      - name: hourly server check
+        run: python3 -B -m unittest discover -s env/tests -p 'test_*.py'
+
       # Its own root (own-model training bucket and role). The test pins who can reach the bucket and
       # what the training role can do, so "it has no access to anything else" survives the next edit.
       - name: ml-training — init (no backend), validate and test

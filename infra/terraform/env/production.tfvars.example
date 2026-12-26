@@ -115,3 +115,16 @@ backup_offsite_copy_enabled = false
 #   serving_config_sha256  = "<64 hex>"
 #   accepted_config_sha256 = ["<64 hex>"]
 # }
+
+# The hourly read-only check of both servers (hourly_check.tf). Apply staging's hourly_check_reader first, or
+# the first mails say that the test server cannot be read. AWS then sends alarm_email one confirmation link.
+# hourly_check = {
+#   budgets = ["osra-production-monthly"]
+#   staging = {
+#     account_id = "<staging-account-id>"
+#     region     = "eu-north-1"
+#     cluster    = "<staging cluster_name output>"
+#     services   = ["<staging service_name output>"]
+#     database   = "<staging rds_identifier output>"
+#   }
+# }

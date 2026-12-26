@@ -95,6 +95,16 @@ mock_provider "aws" {
       arn = "arn:aws:servicediscovery:eu-central-1:000000000000:service/srv-test"
     }
   }
+  mock_resource "aws_lambda_function" {
+    defaults = {
+      arn = "arn:aws:lambda:eu-central-1:000000000000:function:test"
+    }
+  }
+  mock_resource "aws_cloudwatch_event_rule" {
+    defaults = {
+      arn = "arn:aws:events:eu-central-1:000000000000:rule/test"
+    }
+  }
   mock_resource "aws_ecs_task_definition" {
     defaults = {
       arn = "arn:aws:ecs:eu-central-1:000000000000:task-definition/test:1"
@@ -3309,4 +3319,234 @@ run "staging_refuses_the_production_ai_engine" {
   }
 
   expect_failures = [var.ai_engine]
+}
+
+# --- The hourly read-only check (hourly_check.tf) ---------------------------------------------------------
+
+run "hourly_check_is_off_by_default" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition = (
+      length(aws_lambda_function.hourly_check) == 0 && length(aws_iam_role.hourly_check) == 0 &&
+      length(aws_sns_topic.hourly_check) == 0 && length(aws_iam_role.hourly_check_reader) == 0
+    )
+    error_message = "without its settings the hourly check must create nothing"
+  }
+}
+
+run "hourly_check_only_reads_both_servers" {
+  command = apply
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    hourly_check = {
+      budgets = ["month"]
+      staging = {
+        account_id = "222222222222"
+        region     = "eu-north-1"
+        cluster    = "osra-staging"
+        services   = ["osra-staging-api"]
+        database   = "osra-staging-postgres"
+      }
+    }
+  }
+
+  assert {
+    condition = toset(flatten([for x in jsondecode(aws_iam_role_policy.hourly_check[0].policy).Statement : x.Action])) == toset(concat(
+      ["ecs:ListServices", "ecs:DescribeServices", "elasticloadbalancing:DescribeTargetHealth", "cloudwatch:GetMetricStatistics", "rds:DescribeDBInstances", "budgets:ViewBudget"],
+      ["logs:CreateLogStream", "logs:PutLogEvents", "logs:FilterLogEvents", "sns:Publish", "kms:Decrypt", "kms:GenerateDataKey*", "sts:AssumeRole"],
+    ))
+    error_message = "the check may read, write its own log and send its mail: nothing that changes, restarts or deletes"
+  }
+  assert {
+    condition = (
+      one([for x in jsondecode(aws_iam_role_policy.hourly_check[0].policy).Statement : x.Resource if x.Sid == "ReadTheTestServer"]) == "arn:aws:iam::222222222222:role/osra-staging-hourly-check-reader" &&
+      one([for x in jsondecode(aws_iam_role_policy.hourly_check[0].policy).Statement : x.Resource if x.Sid == "MailOnly"]) == aws_sns_topic.hourly_check[0].arn &&
+      one([for x in jsondecode(aws_iam_role_policy.hourly_check[0].policy).Statement : x.Resource if x.Sid == "ReadBudgets"]) == ["arn:aws:budgets::000000000000:budget/month"]
+    )
+    error_message = "one role in the test account, one mail topic, and only the named budgets"
+  }
+  assert {
+    condition = (
+      [for t in jsondecode(aws_lambda_function.hourly_check[0].environment[0].variables.CHECK_SETTINGS).targets : t.services] == [["osra-production-api"], ["osra-staging-api"]] &&
+      aws_cloudwatch_event_rule.hourly_check[0].schedule_expression == "cron(7 * * * ? *)" &&
+      aws_sns_topic_subscription.hourly_check[0].endpoint == "alerts@example.test"
+    )
+    error_message = "both servers, every hour, to one inbox; no AI service is expected while none is approved"
+  }
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.hourly_check["stopped"].treat_missing_data == "breaching" &&
+      aws_cloudwatch_metric_alarm.hourly_check["stopped"].evaluation_periods == 3 &&
+      aws_cloudwatch_metric_alarm.hourly_check["failed"].threshold == 1 &&
+      alltrue([for a in aws_cloudwatch_metric_alarm.hourly_check : length(a.alarm_actions) > 0 && a.alarm_actions != toset([aws_sns_topic.hourly_check[0].name])])
+    )
+    error_message = "a check that stops or fails must raise its own alarm"
+  }
+}
+
+run "hourly_check_expects_no_server_before_the_start" {
+  command = plan
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    api_service_enabled      = false
+    hourly_check             = {}
+  }
+
+  assert {
+    condition     = length(aws_lambda_function.hourly_check) == 1 && length(local.hourly_check_targets[0].services) == 0 && length(local.hourly_check_targets) == 1
+    error_message = "before the server is switched on, its absence is not a problem"
+  }
+}
+
+run "staging_refuses_the_hourly_check" {
+  command = plan
+
+  variables {
+    api_image    = "example/api:test"
+    hourly_check = {}
+  }
+
+  expect_failures = [aws_sns_topic.hourly_check]
+}
+
+run "staging_gives_the_hourly_check_a_reading_role" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+    hourly_check_reader = {
+      production_account_id    = "333333333333"
+      permissions_boundary_arn = "arn:aws:iam::000000000000:policy/test-boundary"
+    }
+  }
+
+  assert {
+    condition = (
+      length(aws_lambda_function.hourly_check) == 0 &&
+      aws_iam_role.hourly_check_reader[0].name == "osra-staging-hourly-check-reader" &&
+      aws_iam_role.hourly_check_reader[0].permissions_boundary == "arn:aws:iam::000000000000:policy/test-boundary" &&
+      jsondecode(aws_iam_role.hourly_check_reader[0].assume_role_policy).Statement[0].Condition.ArnEquals["aws:PrincipalArn"] == "arn:aws:iam::333333333333:role/osra-production-hourly-check"
+    )
+    error_message = "only production's own check may use the reading role"
+  }
+  assert {
+    condition = toset(flatten([for x in jsondecode(aws_iam_role_policy.hourly_check_reader[0].policy).Statement : x.Action])) == setsubtract(
+      ["ecs:ListServices", "ecs:DescribeServices", "elasticloadbalancing:DescribeTargetHealth", "cloudwatch:GetMetricStatistics", "rds:DescribeDBInstances", "budgets:ViewBudget"], ["budgets:ViewBudget"]
+    )
+    error_message = "the reading role must hold only these reads, and no budget unless one is named"
+  }
+}
+
+run "production_refuses_a_reading_role" {
+  command = plan
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    hourly_check_reader = {
+      production_account_id    = "333333333333"
+      permissions_boundary_arn = "arn:aws:iam::000000000000:policy/test-boundary"
+    }
+  }
+
+  expect_failures = [aws_iam_role.hourly_check_reader]
 }
