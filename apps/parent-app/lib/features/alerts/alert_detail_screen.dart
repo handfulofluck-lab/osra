@@ -12,6 +12,7 @@ import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../social/social_direction.dart';
+import '../../providers/content_provider.dart' show alertSearchEventsProvider;
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../push/app_read_alerts.dart';
@@ -1451,6 +1452,15 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
     final device = rawDevice == null
         ? null
         : resolveDeviceDisplayName(rawDevice, renameOverrides);
+    // The search that the head of the alert is about, once the searches are loaded.
+    final newestSearch = isFlaggedSearchAlert(alert) && alert.newestMessage != null
+        ? ref
+            .watch(alertSearchEventsProvider(
+                (alertId: alert.id, revision: searchAlertRevision(alert))))
+            .valueOrNull
+            ?.where((item) => item.searchedAt?.at == alert.newestMessage!.at)
+            .firstOrNull
+        : null;
     final isAppBlocked = alert.category == 'app_blocked';
     final isChildDeleted = alert.category == 'child_deleted';
     final isTimeRequest = alert.requestedScreenTimeMinutes != null;
@@ -1574,13 +1584,28 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                       forceDate: alert.timeRequestExpired,
                     ),
                   ))
-                : formatAlertLocalTime(
-                    alert.createdAt!,
-                    l10n: l10n,
-                    localeName: context.localeName,
-                    now: nowProvider?.call(),
-                    sent: isAccessRequestAlert(alert),
-                  ),
+                : alert.newestMessage != null
+                    ? [
+                        formatMessageTime(
+                          alert.newestMessage!,
+                          l10n: l10n,
+                          localeName: context.localeName,
+                          now: nowProvider?.call(),
+                        ),
+                        searchRecordedLine(
+                          newestSearch,
+                          l10n: l10n,
+                          localeName: context.localeName,
+                          now: nowProvider?.call(),
+                        ),
+                      ].nonNulls.join('\n')
+                    : formatAlertLocalTime(
+                        alert.createdAt!,
+                        l10n: l10n,
+                        localeName: context.localeName,
+                        now: nowProvider?.call(),
+                        sent: isAccessRequestAlert(alert),
+                      ),
             key: const ValueKey('alertDetailTime'),
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: tokens.onSurfaceVariant),

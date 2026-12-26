@@ -68,11 +68,42 @@ void main() {
     expect(line(alert(message: now), raised: yesterday), startsWith('Recorded by OSRA yesterday'));
   });
 
-  test('both sentences exist in every language', () {
+  test('a search says when it was made', () {
+    final searchAlert = Alert(
+      id: 'a', childId: 'c', severity: 'warning', category: 'self_harm', title: 't', body: 'b',
+      createdAt: now, lastActivityAt: now,
+      metadata: {
+        'bodyKey': 'alertBodySearchFlagged',
+        'newestMessage': {'at': iso(yesterday), 'kind': 'read'},
+      },
+    );
+    expect(row(searchAlert), 'Searched yesterday at \u206615:52\u2069');
+    expect(lateAlertLine(NotificationDelivery(alert: searchAlert, createdAt: now), l10n: en, now: now),
+        'Searched yesterday at \u206615:52\u2069');
+    SocialConcernEvent event(String app) => SocialConcernEvent.fromJson(
+        {'id': 'e', 'app': app, 'preview': 'x', 'createdAt': iso(now), 'capturedAt': iso(yesterday)});
+    expect(event('search:google').messageTime?.searched, isTrue);
+    expect(event('whatsapp').messageTime?.searched, isFalse);
+  });
+
+  test('a search carries the time it was made and the time the server got it', () {
+    SearchEventItem item(Object? captured) => SearchEventItem.fromJson(
+        {'id': 's', 'engine': 'google', 'query': 'q', 'createdAt': iso(now), 'capturedAt': captured});
+    expect(item(iso(yesterday)).createdAt!.toLocal(), now);
+    expect(item(iso(yesterday)).shownAt!.toLocal(), yesterday);
+    final again = SearchEventItem.fromJson(item(iso(yesterday)).toJson());
+    expect((again.searchedAt?.at.toLocal(), again.createdAt?.toLocal()), (yesterday, now));
+    for (final none in [null, 'soon', 5]) {
+      expect(item(none).shownAt!.toLocal(), now);
+      expect(item(none).searchedAt, isNull);
+    }
+  });
+
+  test('the sentences exist in every language', () {
     for (final locale in AppLocalizations.supportedLocales) {
       final l10n = lookupAppLocalizations(locale);
-      final lines = {l10n.alertMessageWritten('X'), l10n.alertMessageRead('X'), l10n.alertDetailRecorded('X')};
-      expect(lines, hasLength(3), reason: '$locale');
+      final lines = {l10n.alertMessageWritten('X'), l10n.alertMessageRead('X'), l10n.alertSearchMade('X'), l10n.alertDetailRecorded('X')};
+      expect(lines, hasLength(4), reason: '$locale');
       for (final line in lines) {
         expect(line, contains('X'));
       }

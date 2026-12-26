@@ -3918,6 +3918,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertSearchMade(String when) {
+    return 'Searched $when';
+  }
+
+  @override
   String alertDetailRecorded(String when) {
     return 'Recorded by OSRA $when';
   }

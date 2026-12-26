@@ -3950,6 +3950,11 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertSearchMade(String when) {
+    return 'Dicari $when';
+  }
+
+  @override
   String alertDetailRecorded(String when) {
     return 'Dicatat oleh OSRA $when';
   }

@@ -7,7 +7,16 @@ import 'alerts_screen.dart' show formatAlertDetailTime;
 /// the times of writing and reading have to be apart before it shows both.
 const kLateMessageAfter = Duration(minutes: 10);
 
-/// "Written yesterday at 15:52", or "Read by OSRA …" when the phone only knows when it read the message.
+/// The sentence for [time] around a ready text such as "yesterday at 15:52".
+String messageTimeWords(MessageTime time, String when, AppLocalizations l10n) =>
+    time.searched
+        ? l10n.alertSearchMade(when)
+        : time.written
+            ? l10n.alertMessageWritten(when)
+            : l10n.alertMessageRead(when);
+
+/// "Written yesterday at 15:52", or "Read by OSRA …" when the phone only knows when it read the message. A search says
+/// "Searched …".
 String formatMessageTime(
   MessageTime time, {
   required AppLocalizations l10n,
@@ -16,9 +25,7 @@ String formatMessageTime(
 }) {
   final when =
       formatAlertDetailTime(time.at, l10n: l10n, localeName: localeName, now: now);
-  return time.written
-      ? l10n.alertMessageWritten(when)
-      : l10n.alertMessageRead(when);
+  return messageTimeWords(time, when, l10n);
 }
 
 /// The second line for a message that was read long after it was written, otherwise null. Without it nobody could tell an

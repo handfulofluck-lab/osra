@@ -4126,6 +4126,11 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertSearchMade(String when) {
+    return 'أُجري البحث $when';
+  }
+
+  @override
   String alertDetailRecorded(String when) {
     return 'سجّله تطبيق أسرة $when';
   }

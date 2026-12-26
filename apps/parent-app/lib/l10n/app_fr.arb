@@ -2149,6 +2149,14 @@
       }
     }
   },
+  "alertSearchMade": "Recherche effectuée {when}",
+  "@alertSearchMade": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
   "alertDetailRecorded": "Enregistré par OSRA {when}",
   "@alertDetailRecorded": {
     "placeholders": {

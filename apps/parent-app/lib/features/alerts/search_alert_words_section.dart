@@ -12,6 +12,7 @@ import '../content/search_safety_screen.dart'
     show searchEngineIcon, searchSeverityColor;
 import '../social/quoted_message_text.dart';
 import 'alert_detail_screen.dart' show formatAlertLocalTime;
+import 'message_time.dart';
 
 /// Whether [alert] is a server-issued flagged-search alert (`bodyKey: alertBodySearchFlagged`).
 bool isFlaggedSearchAlert(Alert alert) =>
@@ -64,6 +65,50 @@ String formatSearchEngineLabel(String raw, AppLocalizations l10n) {
     'web' => l10n.searchSourceBrowser,
     _ => trimmed[0].toUpperCase() + trimmed.substring(1),
   };
+}
+
+/// "Recorded by OSRA …" for a search that reached OSRA long after it was made, otherwise null. It says why an old search
+/// gives an alert now.
+String? searchRecordedLine(
+  SearchEventItem? item, {
+  required AppLocalizations l10n,
+  required String localeName,
+  DateTime? now,
+}) {
+  final searchedAt = item?.searchedAt;
+  final recordedAt = item?.createdAt;
+  if (searchedAt == null ||
+      recordedAt == null ||
+      recordedAt.difference(searchedAt.at) <= kLateMessageAfter) {
+    return null;
+  }
+  return formatAlertLocalTime(recordedAt, l10n: l10n, localeName: localeName, now: now);
+}
+
+/// The time on the card of one search. Null when the head of the alert says the same time already, within a minute.
+String? _searchCardTime(
+  Alert alert,
+  SearchEventItem item,
+  BuildContext context,
+  DateTime Function()? nowProvider,
+) {
+  final l10n = context.l10n;
+  final localeName = context.localeName;
+  final now = nowProvider?.call();
+  final searchedAt = item.searchedAt;
+  if (searchedAt == null) {
+    return item.createdAt == null
+        ? null
+        : formatAlertLocalTime(item.createdAt!, l10n: l10n, localeName: localeName, now: now);
+  }
+  final head = alert.newestMessage;
+  if (head != null && head.at.difference(searchedAt.at).abs() <= const Duration(minutes: 1)) {
+    return null;
+  }
+  return [
+    formatMessageTime(searchedAt, l10n: l10n, localeName: localeName, now: now),
+    searchRecordedLine(item, l10n: l10n, localeName: localeName, now: now),
+  ].nonNulls.join('\n');
 }
 
 /// #1517: In-app alert detail section displaying the vault-decrypted search words for a flagged-search
@@ -160,6 +205,7 @@ class SearchAlertWordsSection extends ConsumerWidget {
         final primary = items.first;
         final others = items.length > 1 ? items.sublist(1) : const <SearchEventItem>[];
         final primaryEngine = formatSearchEngineLabel(primary.engine, l10n);
+        final primaryTime = _searchCardTime(alert, primary, context, nowProvider);
         final primarySev = searchSeverityColor(primary.severity, context);
         final primaryText = primary.query.trim().isEmpty
             ? l10n.searchSafetyEmptyQuery
@@ -188,20 +234,18 @@ class SearchAlertWordsSection extends ConsumerWidget {
                         Icon(searchEngineIcon(primary.engine),
                             color: primarySev, size: 18),
                         Text(
-                          '${l10n.searchAlertSearchedLabel} · ${firstStrongIsolate(primaryEngine)}',
+                          // The time says "Searched" already, here or in the head of the alert.
+                          primary.searchedAt != null
+                              ? firstStrongIsolate(primaryEngine)
+                              : '${l10n.searchAlertSearchedLabel} · ${firstStrongIsolate(primaryEngine)}',
                           style: theme.textTheme.labelLarge?.copyWith(
                             color: tokens.onSurfaceVariant,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        if (primary.createdAt != null)
+                        if (primaryTime != null)
                           Text(
-                            formatAlertLocalTime(
-                              primary.createdAt!,
-                              l10n: l10n,
-                              localeName: context.localeName,
-                              now: nowProvider?.call(),
-                            ),
+                            primaryTime,
                             style: theme.textTheme.bodySmall
                                 ?.copyWith(color: tokens.onSurfaceVariant),
                           ),
@@ -267,7 +311,7 @@ class SearchAlertWordsSection extends ConsumerWidget {
               for (final item in others)
                 _AdditionalSearchRow(
                   item: item,
-                  nowProvider: nowProvider,
+                  time: _searchCardTime(alert, item, context, nowProvider),
                 ),
             ],
             if (alert.childId.isNotEmpty) ...[
@@ -292,11 +336,11 @@ class SearchAlertWordsSection extends ConsumerWidget {
 
 class _AdditionalSearchRow extends StatelessWidget {
   final SearchEventItem item;
-  final DateTime Function()? nowProvider;
+  final String? time;
 
   const _AdditionalSearchRow({
     required this.item,
-    this.nowProvider,
+    required this.time,
   });
 
   @override
@@ -336,14 +380,9 @@ class _AdditionalSearchRow extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (item.createdAt != null)
+                if (time != null)
                   Text(
-                    formatAlertLocalTime(
-                      item.createdAt!,
-                      l10n: l10n,
-                      localeName: context.localeName,
-                      now: nowProvider?.call(),
-                    ),
+                    time!,
                     style: theme.textTheme.bodySmall
                         ?.copyWith(color: tokens.onSurfaceVariant),
                   ),
