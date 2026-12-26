@@ -120,7 +120,7 @@ const SAFE_WEB_THREAT_BODIES = new Set([
   LEGACY_WEB_THREAT_BODY,
   ACCESS_REQUEST_WEB_THREAT_BODY,
 ]);
-const SITE_METADATA_KEYS = ["domain", "host", "url", "site"] as const;
+const SITE_METADATA_KEYS = ["domain", "host", "hostname", "url", "site"] as const;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DOMAIN_IN_TEXT_RE =
@@ -207,12 +207,17 @@ export interface StrippedBlockedSiteAlert {
  * Sets `metadata.siteNameDeleted = true` only when a stored site name was actually removed (#2258).
  * Returns `null` when the row already carries no site name (idempotent).
  */
-export function stripBlockedSiteAlert(alert: {
-  metadata?: unknown;
-  dedupeKey?: string | null;
-  title?: string;
-  body?: string;
-}): StrippedBlockedSiteAlert | null {
+export function stripBlockedSiteAlert(
+  alert: {
+    metadata?: unknown;
+    dedupeKey?: string | null;
+    title?: string;
+    body?: string;
+  },
+  options: { marker?: "deleted" | "withheld" | "none"; replaceCopy?: boolean } = {},
+): StrippedBlockedSiteAlert | null {
+  const marker = options.marker ?? "deleted";
+  const replaceCopy = options.replaceCopy ?? true;
   let changed = false;
   let removedSiteName = false;
   const update: StrippedBlockedSiteAlert = {};
@@ -294,13 +299,13 @@ export function stripBlockedSiteAlert(alert: {
     changed = true;
   }
 
-  if (typeof alert.title === "string" && !SAFE_WEB_THREAT_TITLES.has(alert.title)) {
+  if (replaceCopy && typeof alert.title === "string" && !SAFE_WEB_THREAT_TITLES.has(alert.title)) {
     if (DOMAIN_IN_TEXT_RE.test(alert.title)) removedSiteName = true;
     update.title = GENERIC_WEB_THREAT_TITLE;
     changed = true;
   }
 
-  if (typeof alert.body === "string" && !SAFE_WEB_THREAT_BODIES.has(alert.body)) {
+  if (replaceCopy && typeof alert.body === "string" && !SAFE_WEB_THREAT_BODIES.has(alert.body)) {
     if (DOMAIN_IN_TEXT_RE.test(alert.body)) removedSiteName = true;
     update.body = GENERIC_WEB_THREAT_BODY;
     changed = true;
@@ -308,8 +313,13 @@ export function stripBlockedSiteAlert(alert: {
 
   if (!changed) return null;
 
-  if (removedSiteName) {
+  if (removedSiteName && marker === "deleted") {
     update.metadata = { ...(update.metadata ?? existingMeta ?? {}), siteNameDeleted: true };
+  } else if (removedSiteName && marker === "withheld") {
+    const baseMeta = update.metadata ?? existingMeta ?? {};
+    if (baseMeta.siteNameDeleted !== true) {
+      update.metadata = { ...baseMeta, siteNameWithheld: true };
+    }
   }
   return update;
 }
