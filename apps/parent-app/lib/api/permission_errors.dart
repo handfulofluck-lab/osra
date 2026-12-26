@@ -138,6 +138,14 @@ void logParentError(Object error) {
   debugPrint('OSRA parent error: $error');
 }
 
+/// True when the server gave no verdict on the request: no answer at all, or an answer that says "not now"
+/// (a server error, too many requests). Nothing it says about the sign-in can be read from it (osra#2243).
+bool isUnansweredDioError(DioException error) {
+  if (error.type == DioExceptionType.cancel) return false;
+  final status = error.response?.statusCode;
+  return status == null || status >= 500 || status == 429 || status == 408;
+}
+
 /// True when [error] looks like an offline socket, DNS, or timeout failure.
 bool isNetworkDioError(DioException error) {
   if (error.type == DioExceptionType.connectionError ||
