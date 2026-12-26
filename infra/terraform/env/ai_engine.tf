@@ -227,8 +227,9 @@ resource "aws_cloudwatch_log_group" "ai_engine" {
 resource "aws_iam_role" "ai_engine_task" {
   count = local.ai_engine_enabled ? 1 : 0
 
-  name               = "${local.ai_engine_name}-task"
-  assume_role_policy = local.ai_engine_trust
+  name                 = "${local.ai_engine_name}-task"
+  permissions_boundary = var.permissions_boundary_arn
+  assume_role_policy   = local.ai_engine_trust
 }
 
 resource "aws_iam_role_policy" "ai_engine_task" {
@@ -249,8 +250,9 @@ resource "aws_iam_role_policy" "ai_engine_task" {
 resource "aws_iam_role" "ai_engine_execution" {
   count = local.ai_engine_enabled ? 1 : 0
 
-  name               = "${local.ai_engine_name}-execution"
-  assume_role_policy = local.ai_engine_trust
+  name                 = "${local.ai_engine_name}-execution"
+  permissions_boundary = var.permissions_boundary_arn
+  assume_role_policy   = local.ai_engine_trust
 }
 
 resource "aws_iam_role_policy" "ai_engine_execution" {

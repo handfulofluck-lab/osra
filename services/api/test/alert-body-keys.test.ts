@@ -47,8 +47,9 @@ describe("alert body keys (#711)", () => {
       visit(source);
     }
     // #1561: the flagged-search producer moved to storeAlertOnce (inside its grouping lock); its bodyKey is
-    // asserted in search-alert-words-1517.test.ts.
-    expect(producers).toHaveLength(4);
+    // asserted in search-alert-words-1517.test.ts. The silence alert moved there too (one transaction with the
+    // device's status); its bodyKey is required by the type KeyedRaiseAlertInput and asserted in device-silence.test.ts.
+    expect(producers).toHaveLength(3);
     expect(missing).toEqual([]);
   });
 
@@ -315,12 +316,14 @@ describe("alert localization defaults (#1148)", () => {
     ["tamper", { type: "location_restored" }, "alertBodyLocationRestored"],
     ["tamper", { type: "accessibility_restored" }, "alertBodyAccessibilityRestored"],
     ["tamper", { type: "battery_exemption_lost" }, "alertBodyBatteryExemptionLost"],
+    ["tamper", { type: "notifications_off" }, "alertBodyNotificationsOff"],
     // #2167: these four come from a phone or a computer in English only. Mutant: without their keys the parent reads
     // the general "OSRA's protection needs attention" sentence.
     ["tamper", { type: "miui_launch_blocked" }, "alertBodyPhoneBlockedScreen"],
     ["tamper", { type: "tray_pipe_create_failed" }, "alertBodyComputerPartNotStarted"],
     ["tamper", { type: "tray_offline_fallback" }, "alertBodyComputerLocked"],
     ["tamper", { type: "restriction_store_write_failed" }, "alertBodyRestrictionNotSaved"],
+    ["tamper", { type: "parent_pin_count_reset" }, "alertBodyPinPaused"],
     ["vpn_detected", {}, "alertBodyVpnDetected"],
     ["install_request", {}, "alertBodyInstallNoName"],
     ["app_first_used", {}, "alertBodyAppFirstUsedNoName"],

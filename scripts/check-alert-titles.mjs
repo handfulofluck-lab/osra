@@ -32,7 +32,7 @@ export const GENERIC_TITLE = new Map([
 /** Other `type` values in the same files: live events, commands and alerts of another category. */
 export const NOT_AN_ALERT = new Set([
   "alert", "alert_acknowledged", "command_acked", "command_delivered", "device_restarted", "device_revoked",
-  "live_activity", "rules_applied", "sos_dismissed", "update_blocked", "update_declined", "vpn_interface",
+  "live_activity", "pin_opening_changed", "rules_applied", "sos_dismissed", "update_blocked", "update_declined", "vpn_interface",
 ]);
 
 const CATEGORY = /\bcategory\s*[:=]\s*"tamper"/i;

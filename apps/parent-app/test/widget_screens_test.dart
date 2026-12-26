@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -17,10 +18,12 @@ import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
+import 'package:familyshield_parent/widgets/play_protect_update_card.dart' show debugFullChildHelp;
 
 import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 
 void main() {
   installNoopLocalNotifications();
@@ -693,6 +696,7 @@ void main() {
       final api = FakeApiClient(standardRoutes());
       await pumpRules(tester, api);
 
+      await openRule(tester, RulesSection.limits);
       expect(find.text('Daily limit: 2 hours'), findsOneWidget);
       // #1577: a 200 px drag now reaches the 24 h cap, where the label reads "No limit";
       // a small drag keeps this test about the label following the thumb.
@@ -869,15 +873,22 @@ void main() {
         await reveal(tester, categoryTile(c));
         expect(categoryChecked(tester, c), isTrue, reason: '$c should be checked');
       }
-      // Flip4, 11 Dec: recommended protection never switches on an optional category.
-      await reveal(tester, categoryTile('lgbt'));
-      expect(categoryChecked(tester, 'lgbt'), isFalse);
+      // Flip4, 11 Dec: recommended protection never switches on an optional category. Karim, 25 Dec: a normal
+      // build doesn't list one, so this also reads what is saved.
+      expect(categoryTile('lgbt'), findsNothing);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final saved = api.calls('PATCH', '/v1/rules/child-1').single.body['webFilter'] as Map;
+      expect(saved['blockedCategories'], unorderedEquals(kRecommendedCategories));
     });
 
     // Flip4, 11 Dec (Karim): LGBT is an optional category a parent turns on by itself, and it is saved.
-    // Mutant: dropping kOptionalWebCategories from the list fails the reveal; adding 'lgbt' to the
-    // recommended list fails the "stays unchecked" line above.
-    testWidgets('the optional LGBT category is listed, off by default, and saved when checked', (tester) async {
+    // Mutant: dropping the optional categories from the list fails the reveal; adding 'lgbt' to the
+    // recommended list fails the saved list above. Karim, 25 Dec: only in a build that goes with Full.
+    testWidgets('with Full, the optional LGBT category is listed, off by default, and saved when checked',
+        (tester) async {
+      debugFullChildHelp = true;
+      addTearDown(() => debugFullChildHelp = false);
       final api = FakeApiClient(standardRoutes(blockedCategories: kRecommendedCategories));
       await pumpWebFilter(tester, api);
 

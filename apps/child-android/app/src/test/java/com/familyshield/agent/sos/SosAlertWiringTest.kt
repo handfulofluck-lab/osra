@@ -51,7 +51,7 @@ class SosAlertWiringTest {
             "and the start is gated on SOS-fresh-fix rules: no location grant kills the process (#128/#132), " +
                 "an unpaired phone has nobody to show the ping to (#672 review, Fable note 1)",
             sos.contains(
-                "if (!SosFreshFixPolicy.shouldRequest(settings.isPairedSync(), hasLocationPermission())) return",
+                "if (!SosFreshFixPolicy.shouldRequest(settings.isSignAndUploadAllowedSync(), hasLocationPermission())) return",
             ),
         )
     }

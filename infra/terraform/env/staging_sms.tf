@@ -16,7 +16,8 @@ locals {
 resource "aws_iam_role" "staging_api_task" {
   count = local.staging_api_task_enabled ? 1 : 0
 
-  name = "${local.name_prefix}-api-task"
+  name                 = "${local.name_prefix}-api-task"
+  permissions_boundary = var.permissions_boundary_arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
