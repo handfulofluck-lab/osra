@@ -1028,6 +1028,9 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
   second and never gets an address, the filter is back afterwards and those rules are gone. That a new version which can't
   run its filter opens the computer, and that an update which never comes ends after ten minutes, are unit tests;
 - the same rules with no service at all: no name is answered, and the removal takes them away;
+- on Windows 11 only: ten rounds of "VPN on, VPN off, stop the service", and a removal right after a VPN. Five seconds later no
+  connection may have a DNS list that starts with this computer, for IPv4 and for IPv6. In one run Windows had brought such a list
+  back; since then the service looks for a second whether it stays away, and the log of the run says how often it did not;
 - removal right after a crash: every DNS list and browser policy is as it was before OSRA.
 
 ##### A Windows that is too old (#2287)
