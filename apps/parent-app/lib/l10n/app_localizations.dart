@@ -6120,6 +6120,18 @@ abstract class AppLocalizations {
   /// **'Notification access'**
   String get grantNotificationListener;
 
+  /// The child phone can show OSRA Kids' own notices. Not grantNotificationListener, which reads other apps' notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids notifications'**
+  String get grantNotifications;
+
+  /// No description provided for @phoneSetupOffSince.
+  ///
+  /// In en, this message translates to:
+  /// **'Off since {time}'**
+  String phoneSetupOffSince(String time);
+
   /// No description provided for @grantFullScreenIntent.
   ///
   /// In en, this message translates to:
@@ -7196,6 +7208,12 @@ abstract class AppLocalizations {
   /// **'Declined {child}\'s request'**
   String homeTimeRequestDeclinedSnack(String child);
 
+  /// No description provided for @alertExcerptLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You see a short excerpt, not the whole conversation.'**
+  String get alertExcerptLimit;
+
   /// No description provided for @p15CanBeWrong.
   ///
   /// In en, this message translates to:
@@ -7250,12 +7268,6 @@ abstract class AppLocalizations {
   /// **'Not yet available on iPhone'**
   String get p15IphoneNotYet;
 
-  /// No description provided for @p14SegmentRequests.
-  ///
-  /// In en, this message translates to:
-  /// **'Requests'**
-  String get p14SegmentRequests;
-
   /// No description provided for @p14LevelUrgent.
   ///
   /// In en, this message translates to:
@@ -7279,12 +7291,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All'**
   String get p14FilterAll;
-
-  /// No description provided for @p14NoRequestsYet.
-  ///
-  /// In en, this message translates to:
-  /// **'No requests yet'**
-  String get p14NoRequestsYet;
 
   /// No description provided for @p14GroupedCount.
   ///
@@ -7981,18 +7987,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{hours} h {minutes} min'**
   String hoursMinutesShort(int hours, int minutes);
-
-  /// No description provided for @insightsLimitRingsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Today\'s limits'**
-  String get insightsLimitRingsTitle;
-
-  /// No description provided for @insightsDailyBudgetLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Daily budget'**
-  String get insightsDailyBudgetLabel;
 
   /// No description provided for @insightsNoDailyLimit.
   ///
@@ -9800,6 +9794,18 @@ abstract class AppLocalizations {
   /// **'OSRA Kids'**
   String get aboutDeviceAppKids;
 
+  /// No description provided for @alertTitleNotificationsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids notifications are off'**
+  String get alertTitleNotificationsOff;
+
+  /// No description provided for @alertBodyNotificationsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.'**
+  String get alertBodyNotificationsOff;
+
   /// No description provided for @alertTitleBatteryExemptionLost.
   ///
   /// In en, this message translates to:
@@ -10850,6 +10856,108 @@ abstract class AppLocalizations {
   /// **'OSRA is no longer available for this child.'**
   String get childNoLongerAvailable;
 
+  /// Edit rules list: which days a limit covers and the limit, e.g. "Mon–Fri: 2 hours".
+  ///
+  /// In en, this message translates to:
+  /// **'{days}: {value}'**
+  String rulesDaysValue(String days, String value);
+
+  /// Edit rules list: a rule's start and end time, e.g. "9:00 PM to 7:00 AM".
+  ///
+  /// In en, this message translates to:
+  /// **'{start} to {end}'**
+  String rulesTimeRange(String start, String end);
+
+  /// Edit rules list: school days or a routine name, then its time range from rulesTimeRange.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {time}'**
+  String rulesNameAndTime(String name, String time);
+
+  /// Edit rules list: school hours are on but no weekday is selected, so they never apply.
+  ///
+  /// In en, this message translates to:
+  /// **'No school days chosen'**
+  String get rulesNoSchoolDays;
+
+  /// Edit rules list: how many website categories the web filter blocks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No categories blocked} =1{1 category blocked} other{{count} categories blocked}}'**
+  String rulesCategoriesBlocked(int count);
+
+  /// Edit rules list: SafeSearch is enforced.
+  ///
+  /// In en, this message translates to:
+  /// **'SafeSearch on'**
+  String get rulesSafeSearchOn;
+
+  /// Edit rules list: SafeSearch is not enforced.
+  ///
+  /// In en, this message translates to:
+  /// **'SafeSearch off'**
+  String get rulesSafeSearchOff;
+
+  /// Edit rules list: how many apps are blocked. Shown only when above zero.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app blocked} other{{count} apps blocked}}'**
+  String rulesAppsBlocked(int count);
+
+  /// Edit rules list: how many apps have their own time limit. Shown only when above zero.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app with a time limit} other{{count} apps with a time limit}}'**
+  String rulesAppsLimited(int count);
+
+  /// Edit rules list: how many apps stay open at bedtime and in school hours. Shown only when above zero.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app always allowed} other{{count} apps always allowed}}'**
+  String rulesAppsAlwaysAllowed(int count);
+
+  /// Edit rules list: no app is blocked, limited or always allowed.
+  ///
+  /// In en, this message translates to:
+  /// **'No apps blocked or limited'**
+  String get rulesAppsNone;
+
+  /// Edit rules list: the child has no routines.
+  ///
+  /// In en, this message translates to:
+  /// **'No routines yet'**
+  String get rulesRoutinesNone;
+
+  /// Edit rules list: routines beyond the two named above.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more} other{{count} more}}'**
+  String rulesRoutinesMore(int count);
+
+  /// Alerts page: heading of the group of alerts and requests that still wait for the parent.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs you'**
+  String get alertsNeedsYou;
+
+  /// Alerts page: shown above the history when no alert or request waits for the parent.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing needs you right now'**
+  String get alertsNothingNeedsYou;
+
+  /// Alerts page: count next to "Needs you" when more may wait than the app has loaded, e.g. "50+".
+  ///
+  /// In en, this message translates to:
+  /// **'{count}+'**
+  String alertsCountAtLeast(String count);
+
+  /// Alerts page: an alert from an earlier day in the "Needs you" group, day then time, e.g. "Yesterday, 14:05".
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, {time}'**
+  String alertsDayAndTime(String day, String time);
+
   /// While the server is asked to mark an alert as reviewed (#1908).
   ///
   /// In en, this message translates to:
@@ -10904,6 +11012,54 @@ abstract class AppLocalizations {
   /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
   String get alertReviewFailedAnswerSaved;
 
+  /// Insights: name of the row that opens the time per app and per category.
+  ///
+  /// In en, this message translates to:
+  /// **'Time by app and category'**
+  String get insightsTimeByAppTitle;
+
+  /// Insights, under the Activity timeline row: the newest item, e.g. "Latest: YouTube".
+  ///
+  /// In en, this message translates to:
+  /// **'Latest: {item}'**
+  String insightsLatest(String item);
+
+  /// Insights: a timeline item and what it was, e.g. "example.com (Blocked site)".
+  ///
+  /// In en, this message translates to:
+  /// **'{item} ({kind})'**
+  String insightsItemWithKind(String item, String kind);
+
+  /// Insights, under the "Time by app and category" row: the app with the most time and that time.
+  ///
+  /// In en, this message translates to:
+  /// **'Most used: {app}, {time}'**
+  String insightsMostUsed(String app, String time);
+
+  /// Insights, under the "Phone calls & texts" row: number of calls, then number of texts, e.g. "2 calls, 4 SMS".
+  ///
+  /// In en, this message translates to:
+  /// **'{calls}, {texts}'**
+  String insightsCallsAndTextsCount(String calls, String texts);
+
+  /// Insights, under the "Screen time & web history" row, which opens a page with the time of each day and the visited sites.
+  ///
+  /// In en, this message translates to:
+  /// **'Day by day, with the sites visited'**
+  String get insightsHistoryRowNote;
+
+  /// Screen reader name of a delete button next to an app rule or a routine. {name} is the app or routine name.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String removeNamedItem(String name);
+
+  /// Insights, under the recorded screen time: the days that the total covers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Last day} other{Last {count} days}}'**
+  String insightsLastDays(int count);
+
   /// Stands in a quoted message of the child where OSRA hides a full date. Keep the square brackets.
   ///
   /// In en, this message translates to:
@@ -10957,6 +11113,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Should be locked again since {time}. Not confirmed yet.'**
   String pinLockNotConfirmed(String time);
+
+  /// Tamper alert metadata.type 'parent_pin_count_reset' (Windows): the parent PIN is paused for an hour.
+  ///
+  /// In en, this message translates to:
+  /// **'The parent PIN is paused on this computer'**
+  String get alertTitlePinPaused;
+
+  /// The sentence below alertTitlePinPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids couldn\'t read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.'**
+  String get alertBodyPinPaused;
 }
 
 class _AppLocalizationsDelegate

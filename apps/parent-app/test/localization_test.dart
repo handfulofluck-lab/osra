@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -27,6 +28,7 @@ import 'package:familyshield_parent/providers/locale_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 
 void main() {
@@ -179,7 +181,9 @@ void main() {
 
     testWidgets('rules editor', (tester) async {
       await pumpArabic(tester, const RulesEditorScreen(childId: 'child-1'), arabicApi());
-      expect(find.text('وقت الشاشة'), findsWidgets);
+      expect(find.text('الحد اليومي'), findsOneWidget);
+      expectRtlAndNoOverflow(tester);
+      await openRule(tester, RulesSection.limits);
       expect(find.text('الحد اليومي: ساعتان'), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
@@ -463,6 +467,14 @@ void main() {
             find.textContaining(ar.alertBodyRingTimedOut),
             findsWidgets,
             reason: '"$category" shows no localized body sentence under its title',
+          );
+        } else if (category == 'install_request') {
+          // UI/UX Bureau (#2168): the label repeated the title, so the child's name stands there.
+          expect(label, ar.alertTitleInstallRequest);
+          expect(
+            find.textContaining(RegExp('^\u2068[^\u2069]+\u2069 · ')),
+            findsWidgets,
+            reason: '"$category" shows no name under its title',
           );
         } else {
           expect(
@@ -863,6 +875,7 @@ void main() {
         'location_restored',
         'accessibility_restored',
         'battery_exemption_lost',
+        'notifications_off',
         'replaced',
         'device_silent',
         'accessibility',
@@ -870,6 +883,7 @@ void main() {
         'device_admin_removed',
         'protection_screen_opened',
         'parent_pin_locked',
+        'parent_pin_count_reset',
         'unlocked_by_parent_pin',
         'content_filter_disconnected',
         'proxy_failed',

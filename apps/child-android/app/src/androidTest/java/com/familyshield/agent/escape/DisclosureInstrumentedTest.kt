@@ -77,6 +77,7 @@ class DisclosureInstrumentedTest {
                     deviceJwt = "test-jwt-442",
                     deviceId = TEST_DEVICE_ID,
                     childId = "test-child-442",
+                    hmacSecret = "test-hmac",
                 ),
             )
         }

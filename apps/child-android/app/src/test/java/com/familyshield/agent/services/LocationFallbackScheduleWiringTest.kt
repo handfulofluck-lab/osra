@@ -41,7 +41,7 @@ class LocationFallbackScheduleWiringTest {
     @Test
     fun `paused consent and an unpaired device never collect`() {
         assertTrue(worker.contains("Outcome.PAUSED"))
-        assertTrue(worker.contains("isPairedSync()"))
+        assertTrue(worker.contains("isSignAndUploadAllowedSync()"))
         assertTrue(worker.contains("SecurityException"))
     }
 }
