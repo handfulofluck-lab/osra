@@ -80,9 +80,9 @@ type PreviewColumn = "previewDisclosureId" | "previewAccess" | "previewRevision"
 
 export function sanitizeDevice<T extends Record<string, any>>(
   device: T,
-): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel" | "legacyFullSeenAt" | "pinOpening" | "computerZone" | PreviewColumn> {
+): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel" | "legacyFullSeenAt" | "childAccountSince" | "pinOpening" | "computerZone" | PreviewColumn> {
   if (!device) return device;
-  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, previewDisclosureId: _pd, previewAccess: _pa, previewRevision: _pr, previewReportedAt: _pt, computerZone: _zone, pinOpening, ...others } = device;
+  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, childAccountSince: _accountSince, previewDisclosureId: _pd, previewAccess: _pa, previewRevision: _pr, previewReportedAt: _pt, computerZone: _zone, pinOpening, ...others } = device;
   // #2248: only what a parent reads, and only where the query asked for it.
   const rest: Record<string, any> = pinOpening && !pinOpening.closedAt
     ? { ...others, pinOpening: { openedAt: pinOpening.openedAt, openUntil: pinOpening.openUntil, lockedAgainAt: pinOpening.lockedAgainAt } }

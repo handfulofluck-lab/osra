@@ -199,7 +199,7 @@ export async function familyRoutes(app: FastifyInstance) {
           // `reportedAt: null` inside it, which is the app's "has not reported yet".
           devices: c.devices.map((d) => ({
             ...sanitizeDevice(d),
-            setup: setupFor({ capabilities: d.capabilities, capabilitiesReportedAt: d.capabilitiesReportedAt }),
+            setup: setupFor(d),
             // #1133: what the parents are asked about a computer's clock; left out while there is nothing to ask.
             ...withComputerZoneQuestion(d.computerZone, family),
             ...(previews.has(d.id) ? { messagePreviews: previews.get(d.id) } : {}),

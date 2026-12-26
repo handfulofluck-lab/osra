@@ -498,6 +498,9 @@ model Device {
   /// a modified agent could otherwise future-date a report and keep it "fresh" forever.
   capabilities           Json?
   capabilitiesReportedAt DateTime? @db.Timestamptz(3)
+  /// Windows: since when the stored report says what it says about the child's account (none chosen, no answer,
+  /// answered), by the server's clock. A repeated report does not move it. Null for every device that does not say.
+  childAccountSince      DateTime? @db.Timestamptz(3)
   /// ADR-0034 decision 4 / A3: the build the AGENT last reported in `X-OSRA-Client`. Written only from a
   /// device-JWT request for that same device — a parent opening the device screen must not overwrite it.
   clientApp     String?
