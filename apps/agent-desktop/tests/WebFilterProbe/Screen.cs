@@ -93,6 +93,7 @@ internal static class Screen
         ["watched"] => Watched(),
         ["count"] => CountStarts(),
         ["counted"] => Counted(),
+        ["click", var x, var y] => OnInput(() => Click(int.Parse(x), int.Parse(y))),
         ["small"] => OnInput(MakeSmall),
         // Several at once, as near to each other as it goes.
         ["end", .. var pids] => End([.. pids.Select(int.Parse)]),
@@ -127,7 +128,7 @@ internal static class Screen
                 [.. parts.Where(p => p.Kind.Contains($".{kind}.") && (p.On || !visible)).Select(p => p.Text)];
             windows.Add(new
             {
-                pid, program = ProgramOf(pid), front = window == front, width = box.Right - box.Left, height = box.Bottom - box.Top,
+                pid, left = box.Left, top = box.Top, program = ProgramOf(pid), front = window == front, width = box.Right - box.Left, height = box.Bottom - box.Top,
                 fields = Of("EDIT", true), words = string.Join(" | ", Of("STATIC", true)), buttons = Of("BUTTON", true),
             });
             return true;
@@ -141,6 +142,19 @@ internal static class Screen
         var kind = new StringBuilder(256);
         GetClassName(front, kind, 256);
         return new { asked = kind.ToString() == "ApplicationFrameWindow" && ShowWindowAsync(front, 6) };
+    }
+
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+
+    private static object Click(int x, int y)
+    {
+        var done = SetCursorPos(x, y);
+        Thread.Sleep(80);
+        mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(60);
+        mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+        return new { done };
     }
 
     private static object PressButton(string name)

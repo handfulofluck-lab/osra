@@ -48,6 +48,7 @@ internal sealed class LockScreenHelper : IDisposable
     private SessionLauncher.Token? _marked;
     private volatile Page? _page;
     private bool _aidsStarted;
+    private string? _listed;
     private int _openings;
     private readonly HashSet<Aid> _ranBefore = [];
     private readonly HashSet<Aid> _ours = [];
@@ -164,6 +165,15 @@ internal sealed class LockScreenHelper : IDisposable
     {
         try
         {
+            // TRIAL: three ways to the rights of Windows' three programs.
+            var way = Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\OSRA", "TrialWay", null) as string;
+            if (way == "service") return SessionLauncher.SmallAccount(_sessionId, _mark);
+            if (way == "first")
+            {
+                var first = SessionLauncher.First(_sessionId);
+                _listed = first.UserSid;
+                return first;
+            }
             return SessionLauncher.SignInAgain(_sessionId, _mark);
         }
         catch (Exception ex)
@@ -535,7 +545,7 @@ internal sealed class LockScreenHelper : IDisposable
         SessionLauncher.Require(ScreenNative.SetUserObjectSecurity(_desktop, ref list, Marshal.ReadIntPtr(memory.Security(List(alsoTheMark)), 8)), "SetUserObjectSecurity");
     }
 
-    private string List(bool alsoTheMark) => "D:P(A;;GA;;;SY)" + (alsoTheMark ? $"(A;;GA;;;{_mark})" : "");
+    private string List(bool alsoTheMark) => "D:P(A;;GA;;;SY)" + (alsoTheMark ? $"(A;;GA;;;{_listed ?? _mark})" : "");
 
     private void ForgetEndedAids()
     {

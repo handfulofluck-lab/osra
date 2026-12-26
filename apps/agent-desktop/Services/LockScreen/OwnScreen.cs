@@ -45,6 +45,12 @@ internal static class LockPageProgram
             Sos = () => link.Say(new ScreenMessage(ScreenMessageKind.sos)),
         };
         using var report = new System.Threading.Timer(_ => link.Report(), null, Timeout.Infinite, Timeout.Infinite);
+        // TRIAL: does anything read this page aloud?
+        using var heard = new System.Threading.Timer(_ =>
+        {
+            try { System.IO.File.WriteAllText(@"C:\Windows\Temp\osra-heard-" + Environment.ProcessId + ".txt", UiaClientsAreListening() + " " + (SystemParametersInfo(0x46, 0, out var on, 0) && on)); }
+            catch (Exception) { }
+        }, null, 500, 500);
         try
         {
             while (ScreenChannel.Read(incoming) is { } message)
@@ -81,6 +87,9 @@ internal static class LockPageProgram
             ToTheOrdinaryDesktop();
         }
     }
+
+    [DllImport("uiautomationcore.dll")] private static extern bool UiaClientsAreListening();
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] private static extern bool SystemParametersInfo(uint what, uint size, out bool value, uint flags);
 
     /// <summary>The same as on the tray's page.</summary>
     private static (string Title, string Text) Words(PageReason reason) => reason switch

@@ -63,6 +63,10 @@ internal static class ScreenNative
 
     [DllImport("advapi32.dll")] public static extern int LsaNtStatusToWinError(int status);
 
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool LogonUserExExW(string user, string domain, string? password, int logonType, int provider, IntPtr groups,
+        out IntPtr token, IntPtr logonSid, IntPtr profile, IntPtr profileSize, IntPtr quotas);
+
     [DllImport("advapi32.dll", SetLastError = true)]
     public static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
 

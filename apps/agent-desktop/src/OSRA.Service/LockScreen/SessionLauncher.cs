@@ -98,6 +98,32 @@ internal static class SessionLauncher
         return Create(token, $"\"{program}\"", @"winsta0\default", null, inherit: false, forWindowsOwn: false, IntPtr.Zero);
     }
 
+    /// <summary>TRIAL: Windows' own small account for services, with our mark. It needs no answer about the person's account.</summary>
+    public static Token SmallAccount(int sessionId, string mark)
+    {
+        AllowOurselves();
+        using var person = Token.OfPerson(sessionId);
+        using var memory = new Memory();
+        var sids = new (IntPtr Sid, long Attributes)[] { (memory.Sid(mark), 7), (memory.Sid("S-1-5-4"), 7), (person.SessionSid(), 0xC0000007L) };
+        var groups = memory.Take(8 + sids.Length * 16);
+        Marshal.WriteInt32(groups, sids.Length);
+        for (var i = 0; i < sids.Length; i++)
+        {
+            Marshal.WriteIntPtr(groups, 8 + i * 16, sids[i].Sid);
+            Marshal.WriteInt64(groups, 16 + i * 16, sids[i].Attributes);
+        }
+        Require(ScreenNative.LogonUserExExW("LocalService", "NT AUTHORITY", null, 5, 0, groups, out var token, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero), "LogonUserExExW");
+        return new Token(token);
+    }
+
+    /// <summary>TRIAL: the sign-in that the person has already.</summary>
+    public static Token First(int sessionId)
+    {
+        AllowOurselves();
+        using var person = Token.OfPerson(sessionId);
+        return person.Limited();
+    }
+
     internal static Token SignInAgain(string account, IntPtr sessionSid, string mark)
     {
         var parts = account.Split('\\', 2);
