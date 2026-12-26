@@ -7082,4 +7082,11 @@ class AppLocalizationsId extends AppLocalizations {
   String pinLockNotConfirmed(String time) {
     return 'Seharusnya sudah terkunci lagi sejak $time. Belum dikonfirmasi.';
   }
+
+  @override
+  String get alertTitlePinPaused => 'PIN orang tua dijeda di komputer ini';
+
+  @override
+  String get alertBodyPinPaused =>
+      'OSRA Kids tidak dapat membaca jumlah percobaan PIN-nya. Demi keamanan, PIN orang tua akan berfungsi kembali dalam 1 jam. Anda dapat membuka kunci komputer dari ponsel Anda kapan saja.';
 }
