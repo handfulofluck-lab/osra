@@ -5462,6 +5462,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertBodyChildDeletedNoName(String who) {
+    return '$who, OSRA\'daki ailenizden bir çocuğu kaldırdı. Çocuğun verileri silindi ve cihazları artık korunmuyor. Aile listenizde kimlerin hâlâ yer aldığı görünür. Bu bir hataysa $who, çocuğu yeniden ekleyip cihazlarını eşleştirebilir.';
+  }
+
+  @override
   String get alertTitleLocationDisabled => 'Konum kapatıldı';
 
   @override

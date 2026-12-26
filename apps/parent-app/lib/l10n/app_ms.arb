@@ -1419,6 +1419,7 @@
   "alertCategoryChildDeleted": "Anak dialih keluar",
   "alertTitleChildDeleted": "{child} telah dialih keluar",
   "alertBodyChildDeleted": "{who} mengalih keluar {child} daripada keluarga anda di OSRA. Data {child} telah dipadamkan dan telefon mereka tidak dilindungi lagi. Jika ini satu kesilapan, {who} boleh menambah {child} semula dan menggandingkan telefon mereka.",
+  "alertBodyChildDeletedNoName": "{who} mengalih keluar seorang anak daripada keluarga anda di OSRA. Data anak ini telah dipadamkan dan perantinya tidak dilindungi lagi. Senarai keluarga anda menunjukkan siapa yang masih ada. Jika ini satu kesilapan, {who} boleh menambah anak ini semula dan menggandingkan perantinya.",
   "alertTitleLocationDisabled": "Lokasi dimatikan",
   "alertBodyLocationDisabled": "Perkhidmatan lokasi telah dimatikan pada peranti ini. Apl lain disekat sehingga lokasi dihidupkan semula.",
   "alertTitleLocationRestored": "Lokasi dihidupkan semula",
