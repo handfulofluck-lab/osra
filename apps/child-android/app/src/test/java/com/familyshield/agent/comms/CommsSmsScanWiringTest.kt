@@ -54,7 +54,10 @@ class CommsSmsScanWiringTest {
             "harvestSms must preserve null watch cursor instead of treating provider failure as empty",
             harvest.contains("val watchCursor: Cursor? = context.contentResolver.query("),
         )
-        assertTrue("SocialScanQueue must admit SMS scans atomically via dao.insertOnce", scanQueue.contains("dao.insertOnce("))
+        assertTrue(
+            "SocialScanQueue must admit SMS scans with their occurrence in one transaction (SevenDaysWaitingTest runs it)",
+            scanQueue.contains("dao.insertAndMakeRoom(entity, onceId, markerTimestampMs,"),
+        )
         assertTrue("SocialScanQueue must define IMMEDIATE_DROP_REASONS", scanQueue.contains("val IMMEDIATE_DROP_REASONS"))
         assertTrue("harvestSms must pass candidate.occurrenceId for dedupe", harvest.contains("occurrenceId = candidate.occurrenceId"))
         assertTrue("harvestSms must pass candidate.source", harvest.contains("source = candidate.source"))

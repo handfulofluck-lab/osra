@@ -171,6 +171,7 @@ class NotificationCaptureService : NotificationListenerService() {
                 userId = capture.userId,
                 direction = capture.direction,
                 admittedAtMs = System.currentTimeMillis(),
+                writtenAtMs = capture.writtenAtMs,
             )
         }
     }

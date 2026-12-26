@@ -67,6 +67,8 @@ object NotificationCapturePolicy {
         val userId: Int = 0,
         /** #1708: verified direction from MessagingStyle self vs sender, or [Direction.UNKNOWN] when unconfirmed. */
         val direction: Direction = Direction.UNKNOWN,
+        /** The message's own time. Null when the app gave none; the time of the notification doesn't count as one. */
+        val writtenAtMs: Long? = null,
     ) {
         val secondCopy: Boolean get() = userId > 0
     }
@@ -416,6 +418,7 @@ object NotificationCapturePolicy {
                     text = indexed.value.text,
                     key = snapshot.key,
                     postedAtMs = indexed.value.atMs ?: snapshot.postedAtMs,
+                    writtenAtMs = indexed.value.atMs,
                     occurrenceId = occurrenceId(snapshot, indexed.index),
                     userId = snapshot.userId,
                     direction = directionFor(snapshot, indexed.value.senderId, indexed.value.isExplicitSelf),
@@ -509,6 +512,7 @@ object NotificationCapturePolicy {
                     text = line.text,
                     key = snapshot.key,
                     postedAtMs = line.atMs,
+                    writtenAtMs = line.atMs,
                     occurrenceId = occurrence.occurrenceId,
                     userId = snapshot.userId,
                     direction = line.identity.direction,

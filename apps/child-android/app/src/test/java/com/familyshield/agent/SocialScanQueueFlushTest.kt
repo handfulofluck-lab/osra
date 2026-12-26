@@ -518,6 +518,11 @@ class SocialScanQueueFlushTest {
             return synchronized(data) { data.sortedBy { it.createdAt }.take(limit) }
         }
 
+        override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
+            synchronized(data) {
+                data.filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()
+            }
+
         override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> {
             oldestEntered.complete(Unit)
             when {
@@ -563,11 +568,13 @@ class SocialScanQueueFlushTest {
             before
         }
 
+        override suspend fun deleteOldestOfFullestChat(): Int = 0
+        override suspend fun apps(): List<String> = emptyList()
         override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int {
             yield()
             return synchronized(data) {
                 val before = data.size
-                data.removeAll { it.createdAt < olderThanMs || it.attempts >= maxAttempts }
+                data.removeAll { it.createdAt <= olderThanMs || it.attempts >= maxAttempts }
                 before - data.size
             }
         }

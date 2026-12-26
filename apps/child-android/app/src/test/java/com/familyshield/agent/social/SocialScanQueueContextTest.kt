@@ -59,12 +59,16 @@ class SocialScanQueueContextTest {
             override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
             override suspend fun oldest(limit: Int): List<PendingScanEntity> =
                 rows.sortedBy { it.createdAt }.take(limit)
+            override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
+                rows.filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()
             override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> =
                 rows.filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) {
                 rows.removeIf { it.id == id }
             }
             override suspend fun bumpAttempts(id: Long) {}
+            override suspend fun deleteOldestOfFullestChat(): Int = 0
+            override suspend fun apps(): List<String> = emptyList()
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
@@ -108,6 +112,7 @@ class SocialScanQueueContextTest {
             Mockito.mock(com.familyshield.agent.data.ConsentState::class.java),
         )
         queue.elapsedClock = { 5_500L }
+        queue.waitingClock = { 5_500L } // the lines below were read at 3 and 4 seconds on this clock
 
         // 1. Default OFF: zero uploads even when staged lines arrive.
         assertEquals(false, queue.contextEnabled)
@@ -122,11 +127,11 @@ class SocialScanQueueContextTest {
         queue.stagedContextSink.onLine(staged("occ-flag", 4_000L, Direction.INBOUND, "flagged message"))
 
         // Insert the newer row first to exercise the real DAO's createdAt ordering.
-        queue.enqueue("whatsapp", "Peer", "flagged message", nowMs = 4_000L, occurrenceId = "occ-flag")
+        queue.enqueue("whatsapp", "Peer", "flagged message", occurrenceId = "occ-flag", readAtMs = 4_000L)
         withTimeout(2_000) {
             while (rows.isEmpty()) yield()
         }
-        queue.enqueue("whatsapp", "Peer", "hello friend", nowMs = 3_000L, occurrenceId = "occ-benign")
+        queue.enqueue("whatsapp", "Peer", "hello friend", occurrenceId = "occ-benign", readAtMs = 3_000L)
         withTimeout(2_000) {
             while (rows.size < 2 || queue.contextBuffer.trackedOccurrenceCount < 4) yield()
         }
@@ -178,9 +183,13 @@ class SocialScanQueueContextTest {
             override suspend fun insertOccurrenceMarker(marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity): Long = 1L
             override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
             override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
+            override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
+                rows.filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()
             override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> = rows.filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
+            override suspend fun deleteOldestOfFullestChat(): Int = 0
+            override suspend fun apps(): List<String> = emptyList()
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
@@ -474,9 +483,13 @@ class SocialScanQueueContextTest {
             override suspend fun insertOccurrenceMarker(marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity): Long = 1L
             override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
             override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
+            override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
+                rows.filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()
             override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> = rows.filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
+            override suspend fun deleteOldestOfFullestChat(): Int = 0
+            override suspend fun apps(): List<String> = emptyList()
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
