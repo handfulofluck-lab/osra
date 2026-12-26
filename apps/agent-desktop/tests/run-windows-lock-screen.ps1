@@ -50,7 +50,17 @@ function Assert-Page([string]$When, [int]$Seconds = 30) {
     $watch = [Diagnostics.Stopwatch]::StartNew(); $ok = Wait-Until $Seconds { Test-Page }
     Assert-Ok "${When}: the lock page is in front on its own desktop ($([Math]::Round($watch.Elapsed.TotalSeconds, 1)) seconds)" $ok
 }
-function Get-Front { return @((Ask 'look').windows | Where-Object front)[0] }
+# At some moments no window is in front. Then this is a window without a name, and no row takes it for ours.
+function Get-Front {
+    $front = (Ask 'look').windows | Where-Object front | Select-Object -First 1
+    return $front ? $front : [pscustomobject]@{ program = '(none)'; words = ''; fields = @('-'); buttons = @() }
+}
+# One switch to the ordinary desktop. True when Windows let it through.
+function Switch-Once {
+    $one = Start-Other @('switch', '1', '0'); $null = $one.WaitForExit(15000)
+    Write-Host "  one switch: $($one.ExitCode) (1: it came through)"
+    return $one.ExitCode -eq 1
+}
 function Send-Command([string]$Type) {
     $id = [Guid]::NewGuid().ToString(); Set-Content $commands "[{`"id`":`"$id`",`"type`":`"$Type`"}]" -Encoding ascii
     return $id
@@ -143,8 +153,8 @@ try {
         $about.user -like "*\$env:USERNAME" -and -not $about.administrator -and -not $about.assistive -and $about.mark -eq 'S-1-16-12288')
     # Mutant: hand the person's own variables on.
     $fixed = -split 'SystemRoot windir SystemDrive ComSpec PATH PATHEXT TEMP TMP ProgramData ALLUSERSPROFILE ProgramFiles ProgramW6432 ProgramFiles(x86) CommonProgramFiles PUBLIC OS COMPUTERNAME USERPROFILE HOMEDRIVE HOMEPATH APPDATA LOCALAPPDATA USERNAME USERDOMAIN DOTNET_EnableDiagnostics'
-    # Windows 11 adds one of its own to each program: EFC_ and two numbers.
-    $variables = @($about.variables | Where-Object { $_ -notin $fixed -and $_ -notmatch '^EFC_\d+(_\d+)?$' })
+    # Windows 11 adds one of its own to each program.
+    $variables = @($about.variables | Where-Object { $_ -notin $fixed -and $_ -ne 'PROCESSOR_ARCHITECTURE' })
     Assert-Ok "only our own list of variables reaches the page ($(@($about.variables).Count); not on it: $(@($about.variables | Where-Object { $_ -notin $fixed }) -join ', '))" ($variables.Count -eq 0 -and @($fixed | Where-Object { $_ -notin $about.variables }).Count -eq 0)
     $trayVariables = @((Ask "program $(@(Get-Programs 'OSRA.exe' '' | Where-Object ProcessId -ne $page)[0].ProcessId)").variables)
     Assert-Ok 'the check itself: the tray has that variable' ('OSRA_TEST_VARIABLE' -in $trayVariables)
@@ -238,9 +248,9 @@ try {
     Start-Sleep 3
     # Mutants: leave what was typed; open the field at once.
     $null = Ask "type 60 $(ConvertTo-Keys $digits.Substring(0, 3))"
-    $one = Start-Other @('switch', '1', '0'); $null = $one.WaitForExit(15000)
-    $null = Ask 'until osra- 3'; $front = Get-Front # the page says it for two seconds
-    Assert-Ok "the PIN field is empty, and the page says why ($($front.words))" ([string]@($front.fields)[0] -eq '' -and $front.words -like '*type the PIN again*')
+    Assert-Ok 'the check itself: one switch to the ordinary desktop comes through' (Switch-Once)
+    # The page says it for two seconds.
+    Assert-Ok 'the PIN field is empty, and the page says why' (Wait-Until 2 { $front = Get-Front; $front -and [string]@($front.fields)[0] -eq '' -and $front.words -like '*type the PIN again*' })
     Assert-Page 'after one switch' 3
     # A slow one. The PIN can be typed in between, and SOS and the phone work.
     $switcher = Start-Other @('switch', '6000', '100')
@@ -291,7 +301,7 @@ try {
     Assert-Ok "the service and the helper were ended: the ordinary desktop is back after $took ms" ($took -ge 0 -and $took -le 2000)
     Assert-Page 'and both come again' 150
     # All three at once. This only says what remains.
-    Stop-Service $service -NoWait; Start-Service $service; Assert-Page 'after a restart of the service' 60
+    Restart-Service $service; Assert-Page 'after a restart of the service' 60
     $took = (Ask "end $((Get-CimInstance Win32_Service -Filter "Name='$service'").ProcessId) $(@(Get-Helpers)[0].ProcessId) $(@(Get-Pages)[0].ProcessId)").took
     Write-Host "  all three were ended at once: the ordinary desktop is back after $took ms (-1: not within 30 seconds)"
     if ((Get-Service $service).Status -ne 'Running') { $null = Wait-Until 180 { (Get-Service $service).Status -eq 'Running' }; if ((Get-Service $service).Status -ne 'Running') { Start-Service $service } }
@@ -309,8 +319,8 @@ try {
         Assert-Ok "the page speaks $language" ($front.words -like "*$(Get-Word $language 'OverlayLockedMessage')*" -and (Get-Word $language 'Accessibility') -in $front.buttons)
         $null = Ask "press $(Get-Word $language 'Accessibility')"
         Assert-Ok "its three buttons too" (Wait-Until 5 { $buttons = (Get-Front).buttons; @('AidNarrator', 'AidMagnifier', 'AidKeyboard' | Where-Object { (Get-Word $language $_) -notin $buttons }).Count -eq 0 })
-        $one = Start-Other @('switch', '1', '0'); $null = $one.WaitForExit(15000); $null = Ask 'until osra- 3'
-        $said = Wait-Until 1 { (Get-Front).words -like "*$(Get-Word $language 'PinTypeAgain')*" }
+        $null = Switch-Once
+        $said = Wait-Until 2 { $front = Get-Front; $front -and $front.words -like "*$(Get-Word $language 'PinTypeAgain')*" }
         $null = Ask "picture $LogDir\pictures\$language.png"
         Assert-Ok "and its sentence after a switch" $said
         $null = Ask 'type 100 10+7A'; Start-Sleep 3

@@ -340,17 +340,30 @@ internal static class Screen
 
     // ---- the person's own programs ----
 
+    /// <summary>
+    /// Ends with how often it came through. Windows refuses some switches, so each one is tried for up to two seconds; when
+    /// none came through, it ends with 1000 and Windows' own number for the last refusal.
+    /// </summary>
     private static int SwitchAway(int every, int seconds)
     {
         var ordinary = OpenDesktop("Default", 0, false, 0x0100);
         var watch = Stopwatch.StartNew();
+        var (through, refused) = (0, 0);
         do
         {
-            SwitchDesktop(ordinary);
+            var tries = Stopwatch.StartNew();
+            bool done;
+            while (!(done = SwitchDesktop(ordinary)))
+            {
+                refused = Marshal.GetLastWin32Error();
+                if (tries.ElapsedMilliseconds > Math.Min(every, 2000) && every > 1 || tries.ElapsedMilliseconds > 2000) break;
+                Thread.Sleep(5);
+            }
+            if (done) through++;
             Thread.Sleep(every);
         }
         while (watch.Elapsed.TotalSeconds < seconds);
-        return 0;
+        return through > 0 ? through : 1000 + refused;
     }
 
     /// <summary>A desktop of the person's own that nobody else may open, not even SYSTEM, and it is in front.</summary>
