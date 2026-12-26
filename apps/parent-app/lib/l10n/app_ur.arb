@@ -999,7 +999,7 @@
   "phoneSetupRulesNotActive": "آپ کے تازہ ترین قواعد اس iPhone پر ابھی فعال نہیں ہیں۔ جب یہ آن لائن ہو تو اس پر OSRA Kids کھولیں، اور ایپ دوبارہ کوشش کرے گی۔",
   "phoneSetupChildAccountTitle": "آپ کے بچے کا اکاؤنٹ",
   "phoneSetupChildAccountChoose": "وہ Windows اکاؤنٹ منتخب کریں جو آپ کا بچہ اس کمپیوٹر پر استعمال کرتا ہے۔",
-  "phoneSetupChildAccountNoAnswer": "OSRA Kids اس کمپیوٹر پر آپ کے بچے کے اکاؤنٹ کی جانچ نہیں کر سکتا۔ کمپیوٹر دوبارہ شروع کریں۔",
+  "phoneSetupChildAccountNoAnswer": "OSRA Kids اس کمپیوٹر پر آپ کے بچے کے اکاؤنٹ کی جانچ نہیں کر سکتی۔ کمپیوٹر دوبارہ شروع کریں۔",
   "grantNotificationListener": "اطلاعات تک رسائی",
   "grantNotifications": "OSRA Kids کی اطلاعات",
   "phoneSetupOffSince": "{time} سے بند",

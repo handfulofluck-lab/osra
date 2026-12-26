@@ -3716,7 +3716,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get phoneSetupChildAccountNoAnswer =>
-      'OSRA Kids, çocuğunuzun bu bilgisayardaki hesabını denetleyemiyor. Bilgisayarı yeniden başlatın.';
+      'OSRA Kids, çocuğunuzun bu bilgisayardaki hesabını kontrol edemiyor. Bilgisayarı yeniden başlatın.';
 
   @override
   String get grantNotificationListener => 'Bildirim erişimi';

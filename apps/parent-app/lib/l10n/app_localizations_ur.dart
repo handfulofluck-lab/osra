@@ -3732,7 +3732,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get phoneSetupChildAccountNoAnswer =>
-      'OSRA Kids اس کمپیوٹر پر آپ کے بچے کے اکاؤنٹ کی جانچ نہیں کر سکتا۔ کمپیوٹر دوبارہ شروع کریں۔';
+      'OSRA Kids اس کمپیوٹر پر آپ کے بچے کے اکاؤنٹ کی جانچ نہیں کر سکتی۔ کمپیوٹر دوبارہ شروع کریں۔';
 
   @override
   String get grantNotificationListener => 'اطلاعات تک رسائی';
