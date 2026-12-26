@@ -1,4 +1,5 @@
-### CI: the Google Play upload key belongs to main only (#741)
-- `play-upload.yml` reads the key from the `play-publish` environment, which accepts only `main`. A run started on
-  an older branch gets no key, whatever its copy of the workflow says.
-- Without a key the upload stops with a clear message before anything is sent.
+### CI: uploads to Google Play need no stored key and work only from main (#741)
+- `play-upload.yml` signs in to Google with a proof from GitHub instead of a key. Google accepts only this repository,
+  `main`, the `play-publish` environment and this workflow, and the access ends after 15 minutes.
+- A run on an older branch gets no access, whatever its copy of the workflow says.
+- When the sign-in is refused, the upload stops with the step and the reason before anything is sent.
