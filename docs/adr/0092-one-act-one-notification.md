@@ -1,9 +1,9 @@
 # ADR-0092 — A permission turned off on the phone gives one notification
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-25
 - **Deciders:** Claude (lead) set the rules in #2299. Ahmed (security) agreed on condition of rule 3,
-  which is in. Karim is asked.
+  which is in. Karim said yes on 26 Dec 2026.
 - **Related:** ADR-0087 (stays as it is; this record adds the alert about the act), #1419, #2299.
 
 ## Context

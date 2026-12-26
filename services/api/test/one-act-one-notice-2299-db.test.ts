@@ -61,10 +61,12 @@ const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 
 const GRANTS = [
   "accessibility", "usage_access", "overlay", "device_admin", "web_filter", "location", "private_dns", "notification_listener",
+  "notifications",
 ] as const;
 type Grant = (typeof GRANTS)[number];
 const TYPE: Partial<Record<Grant, string>> = {
   accessibility: "accessibility_off", overlay: "overlay_revoked", web_filter: "content_filter_disconnected",
+  notifications: "notifications_off",
 };
 const caps = (missing: readonly Grant[]) => ({
   client: { app: "child-android", version: "0.2.0", build: 42, flavour: "full" },
@@ -153,6 +155,20 @@ describeDatabase("#2299: one act, one notification", () => {
     // Mutant: without sequence 0 the Parent app shows this row with the next push for any other alert.
     expect(alert.metadata).toMatchObject({ pushDeliverySeq: 0 });
     expect(sent.published).toContain(alert.id);
+  });
+
+  // Mutant: leave `notifications` out of `requiredGrantsFor`: the notice never names it, and the second half fails.
+  it("the notifications of OSRA Kids turned off: one push, whichever of the two is first", async () => {
+    const first = await phone();
+    await first.act("notifications");
+    await first.report(["notifications"]);
+    expect(rang()).toEqual(["notifications off"]);
+
+    sent.pushes.length = 0;
+    const second = await phone();
+    await second.report(["notifications"]);
+    await second.act("notifications");
+    expect(rang()).toEqual([NOTICE]);
   });
 
   it("no act ever arrives: the notice alone rings, once", async () => {

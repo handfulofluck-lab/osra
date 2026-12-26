@@ -328,6 +328,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
       ["device_admin_removed", "device_admin"],
       ["content_filter_disconnected", "web_filter"],
       ["overlay_revoked", "overlay"],
+      ["notifications_off", "notifications"],
       ["private_dns_bypass", "private_dns"],
     ])("%s: the act rings, the notice about %s doesn't", async (type, grant) => {
       expect((await post({ type })).statusCode).toBe(201);
