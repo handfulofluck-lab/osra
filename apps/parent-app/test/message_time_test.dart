@@ -39,6 +39,9 @@ void main() {
         formatEventTime(event(times), l10n: en, localeName: 'en', now: now);
     final read = {'capturedAt': iso(DateTime(2026, 12, 25, 16, 0))};
     expect(line({...read, 'writtenAt': iso(yesterday)}), 'Written yesterday at \u206615:52\u2069');
+    // Read a day later: both, because it can be an old message or a wrong clock on the phone.
+    expect(line({'writtenAt': iso(yesterday), 'capturedAt': iso(now)}),
+        'Written yesterday at \u206615:52\u2069\nRead by OSRA at \u206612:00\u2069');
     expect(line(read), 'Read by OSRA yesterday at \u206616:00\u2069');
     expect(line({}), 'Recorded by OSRA at \u206612:00\u2069');
     expect(line({'writtenAt': 'soon', 'capturedAt': 5}), startsWith('Recorded'));

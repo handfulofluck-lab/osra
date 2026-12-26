@@ -1301,6 +1301,8 @@ class SocialConcernEvent {
   /// The time of the message ([messageTime]), or when the server got it if the phone gave none.
   final DateTime? createdAt;
   final MessageTime? messageTime;
+  /// When the phone read the message, also when it knows when it was written.
+  final DateTime? readAt;
   final String? latestFeedbackVerdict;
   final String? latestFeedbackParentDisplayName;
   final DateTime? latestFeedbackFirstVotedAt;
@@ -1324,6 +1326,7 @@ class SocialConcernEvent {
     this.concernTypes = const [],
     this.createdAt,
     this.messageTime,
+    this.readAt,
     this.latestFeedbackVerdict,
     this.latestFeedbackParentDisplayName,
     this.latestFeedbackFirstVotedAt,
@@ -1347,8 +1350,9 @@ class SocialConcernEvent {
         .toLowerCase();
     final flaggedDirection =
         (rawDir == 'inbound' || rawDir == 'outbound') ? rawDir : null;
-    final messageTime = MessageTime.tryParse(json['writtenAt'], written: true) ??
-        MessageTime.tryParse(json['capturedAt'], written: false);
+    final read = MessageTime.tryParse(json['capturedAt'], written: false);
+    final messageTime =
+        MessageTime.tryParse(json['writtenAt'], written: true) ?? read;
     return SocialConcernEvent(
       id: _str(json['id']),
       app: _str(json['app']),
@@ -1362,6 +1366,7 @@ class SocialConcernEvent {
       concernTypes: _strList(json['concernTypes']),
       createdAt: messageTime?.at ?? DateTime.tryParse(_str(json['createdAt'])),
       messageTime: messageTime,
+      readAt: read?.at,
       latestFeedbackVerdict: verdict.isEmpty ? null : verdict,
       latestFeedbackParentDisplayName:
           parentDisplayName.isEmpty ? null : parentDisplayName,

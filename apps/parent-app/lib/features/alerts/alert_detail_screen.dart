@@ -1005,7 +1005,7 @@ class _SocialAlertDetailBodyState
         ? firstStrongIsolate(contactName)
         : l10n.socialAlertUnknownContact;
     final newestMessage = alert.newestMessage;
-    final countLatestLine =
+    String? countLatestLine =
         newestMessage != null
             ? formatMessageTime(
                 newestMessage,
@@ -1036,6 +1036,21 @@ class _SocialAlertDetailBodyState
     final availability = resolveSocialPreviewAvailability(alert, eventsAsync,
         exactConcernId: concernId);
     final voteEventId = answerableEventId(alert, eventsAsync);
+    final newestEvent = eventsAsync.valueOrNull
+        ?.where((event) => event.id == concernId)
+        .firstOrNull;
+    // Only when the header is about this message.
+    if (newestMessage != null && newestEvent?.messageTime?.at == newestMessage.at) {
+      countLatestLine = [
+        countLatestLine,
+        messageReadLine(
+          newestEvent,
+          l10n: l10n,
+          localeName: context.localeName,
+          now: nowProvider?.call(),
+        ),
+      ].nonNulls.join('\n');
+    }
     // #1735: the header and the card follow who wrote the flagged line; not loaded or not known is neutral.
     // This screen loads one message. For an alert that groups several it cannot see whether they all
     // agree, so it uses only what the alert itself carries.

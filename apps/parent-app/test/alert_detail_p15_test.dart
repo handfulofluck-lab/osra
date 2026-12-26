@@ -901,6 +901,72 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // ADR-0096: the header has the time of the newest message, 11:42. The line below it has its own when it differs by more
+  // than a minute, older or newer. Mutants: only older ones; both times always; the second time only above the line.
+  for (final (label, writtenAt, readAt, header, own) in [
+    ('a minute older', '2026-11-26T11:41:00Z', '2026-11-26T11:41:00Z', ['Written '], null),
+    ('more than a minute older', '2026-11-26T11:40:59.999Z', '2026-11-26T11:41:00Z', ['Written '], ['Written ']),
+    ('a minute newer', '2026-11-26T11:43:00Z', '2026-11-26T11:43:00Z', ['Written '], null),
+    ('more than a minute newer', '2026-11-26T11:43:00.001Z', '2026-11-26T11:44:00Z', ['Written '], ['Written ']),
+    ('read ten minutes later', '2026-11-26T11:42:00Z', '2026-11-26T11:52:00Z', ['Written '], null),
+    ('read more than ten minutes later', '2026-11-26T11:42:00Z', '2026-11-26T11:52:00.001Z', ['Written ', 'Read by OSRA '], null),
+    ('older, and read much later', '2026-11-26T09:00:00Z', '2026-11-26T11:42:00Z', ['Written '], ['Written ', 'Read by OSRA ']),
+  ]) {
+    testWidgets('the times of an opened alert: $label', (tester) async {
+      final alert = Alert(
+        id: 'alert-times',
+        childId: 'child-1',
+        deviceId: 'dev-1',
+        severity: 'warning',
+        category: 'social_concern',
+        title: 'Social concern in WhatsApp',
+        body: '1 concerning message on WhatsApp',
+        createdAt: DateTime.utc(2026, 11, 26, 11, 55),
+        metadata: const {
+          'app': 'whatsapp',
+          'contact': 'Jay',
+          'concernTypes': ['cyberbullying'],
+          'latestAt': '2026-11-26T11:55:00Z',
+          'newestMessage': {'at': '2026-11-26T11:42:00Z', 'kind': 'written'},
+          'primarySocialEventId': 'ev-1',
+          'latestSourceEventId': 'ev-1',
+          'sourceEventIds': ['ev-1'],
+        },
+      );
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/social/events': (_) => {
+              'items': [
+                {
+                  'id': 'ev-1',
+                  'childId': 'child-1',
+                  'app': 'whatsapp',
+                  'contact': 'Jay',
+                  'preview': 'Excerpt ev-1',
+                  'createdAt': '2026-11-26T11:55:00Z',
+                  'writtenAt': writtenAt,
+                  'capturedAt': readAt,
+                },
+              ],
+            },
+      });
+      await tester.pumpWidget(_harness(api: api, alert: alert, p15Enabled: true));
+      await tester.pumpAndSettle();
+      void lines(String key, List<String>? starts) {
+        final text = find.byKey(ValueKey(key));
+        if (starts == null) return expect(text, findsNothing);
+        final shown = tester.widget<Text>(text).data!.split('\n');
+        expect(shown, [for (final start in starts) startsWith(start)]);
+      }
+      lines('p15Time', header);
+      lines('p15NewestReadAt', own);
+      // The older layout has only the header, and adds the second time when the header is about this message.
+      await tester.pumpWidget(_harness(api: api, alert: alert, p15Enabled: false));
+      await tester.pumpAndSettle();
+      lines('alertDetailCountLatest', header);
+    });
+  }
+
   // ADR-0096: a message that waited on the phone. Mutants: the time it reached the server; no time for the newest one.
   for (final (readAt, shown) in [('2026-11-26T09:15:00Z', true), ('2026-11-26T11:41:30Z', false)]) {
     testWidgets('a message shows when it was read, not when it arrived: $readAt', (tester) async {
