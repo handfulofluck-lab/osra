@@ -2977,12 +2977,10 @@
   "p15AdjustLimits": "Adjust screen time & bedtime",
   "p15ReviewAppRules": "Review app rules",
   "p15IphoneNotYet": "Not yet available on iPhone",
-  "p14SegmentRequests": "Requests",
   "p14LevelUrgent": "Urgent",
   "p14LevelCheckSoon": "Check soon",
   "p14LevelInfo": "Info",
   "p14FilterAll": "All",
-  "p14NoRequestsYet": "No requests yet",
   "p14GroupedCount": "{count, plural, =1{1 time · last {time}} other{{count} times · last {time}}}",
   "@p14GroupedCount": {
     "placeholders": {
@@ -3256,8 +3254,6 @@
       }
     }
   },
-  "insightsLimitRingsTitle": "Today's limits",
-  "insightsDailyBudgetLabel": "Daily budget",
   "insightsNoDailyLimit": "No daily limit",
   "insightsBonusIncluded": "+{minutes} bonus",
   "@insightsBonusIncluded": {
@@ -4593,6 +4589,136 @@
   },
   "childNotAvailableYet": "OSRA isn't available for this child yet.",
   "childNoLongerAvailable": "OSRA is no longer available for this child.",
+  "rulesDaysValue": "{days}: {value}",
+  "@rulesDaysValue": {
+    "description": "Edit rules list: which days a limit covers and the limit, e.g. \"Mon–Fri: 2 hours\".",
+    "placeholders": {
+      "days": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "rulesTimeRange": "{start} to {end}",
+  "@rulesTimeRange": {
+    "description": "Edit rules list: a rule's start and end time, e.g. \"9:00 PM to 7:00 AM\".",
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "rulesNameAndTime": "{name}, {time}",
+  "@rulesNameAndTime": {
+    "description": "Edit rules list: school days or a routine name, then its time range from rulesTimeRange.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "rulesNoSchoolDays": "No school days chosen",
+  "@rulesNoSchoolDays": {
+    "description": "Edit rules list: school hours are on but no weekday is selected, so they never apply."
+  },
+  "rulesCategoriesBlocked": "{count, plural, =0{No categories blocked} =1{1 category blocked} other{{count} categories blocked}}",
+  "@rulesCategoriesBlocked": {
+    "description": "Edit rules list: how many website categories the web filter blocks.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rulesSafeSearchOn": "SafeSearch on",
+  "@rulesSafeSearchOn": {
+    "description": "Edit rules list: SafeSearch is enforced."
+  },
+  "rulesSafeSearchOff": "SafeSearch off",
+  "@rulesSafeSearchOff": {
+    "description": "Edit rules list: SafeSearch is not enforced."
+  },
+  "rulesAppsBlocked": "{count, plural, =1{1 app blocked} other{{count} apps blocked}}",
+  "@rulesAppsBlocked": {
+    "description": "Edit rules list: how many apps are blocked. Shown only when above zero.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rulesAppsLimited": "{count, plural, =1{1 app with a time limit} other{{count} apps with a time limit}}",
+  "@rulesAppsLimited": {
+    "description": "Edit rules list: how many apps have their own time limit. Shown only when above zero.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rulesAppsAlwaysAllowed": "{count, plural, =1{1 app always allowed} other{{count} apps always allowed}}",
+  "@rulesAppsAlwaysAllowed": {
+    "description": "Edit rules list: how many apps stay open at bedtime and in school hours. Shown only when above zero.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rulesAppsNone": "No apps blocked or limited",
+  "@rulesAppsNone": {
+    "description": "Edit rules list: no app is blocked, limited or always allowed."
+  },
+  "rulesRoutinesNone": "No routines yet",
+  "@rulesRoutinesNone": {
+    "description": "Edit rules list: the child has no routines."
+  },
+  "rulesRoutinesMore": "{count, plural, =1{1 more} other{{count} more}}",
+  "@rulesRoutinesMore": {
+    "description": "Edit rules list: routines beyond the two named above.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "alertsNeedsYou": "Needs you",
+  "@alertsNeedsYou": {
+    "description": "Alerts page: heading of the group of alerts and requests that still wait for the parent."
+  },
+  "alertsNothingNeedsYou": "Nothing needs you right now",
+  "@alertsNothingNeedsYou": {
+    "description": "Alerts page: shown above the history when no alert or request waits for the parent."
+  },
+  "alertsCountAtLeast": "{count}+",
+  "@alertsCountAtLeast": {
+    "description": "Alerts page: count next to \"Needs you\" when more may wait than the app has loaded, e.g. \"50+\".",
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "alertsDayAndTime": "{day}, {time}",
+  "@alertsDayAndTime": {
+    "description": "Alerts page: an alert from an earlier day in the \"Needs you\" group, day then time, e.g. \"Yesterday, 14:05\".",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "alertReviewPending": "Marking as reviewed…",
   "@alertReviewPending": {
     "description": "While the server is asked to mark an alert as reviewed (#1908)."
@@ -4628,6 +4754,77 @@
   "alertReviewFailedAnswerSaved": "Your answer was saved. We couldn't mark this alert as reviewed. Try again.",
   "@alertReviewFailedAnswerSaved": {
     "description": "The answer to 'Was OSRA right to flag this?' was saved, the review after it failed (#1908)."
+  },
+  "insightsTimeByAppTitle": "Time by app and category",
+  "@insightsTimeByAppTitle": {
+    "description": "Insights: name of the row that opens the time per app and per category."
+  },
+  "insightsLatest": "Latest: {item}",
+  "@insightsLatest": {
+    "description": "Insights, under the Activity timeline row: the newest item, e.g. \"Latest: YouTube\".",
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsItemWithKind": "{item} ({kind})",
+  "@insightsItemWithKind": {
+    "description": "Insights: a timeline item and what it was, e.g. \"example.com (Blocked site)\".",
+    "placeholders": {
+      "item": {
+        "type": "String"
+      },
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsMostUsed": "Most used: {app}, {time}",
+  "@insightsMostUsed": {
+    "description": "Insights, under the \"Time by app and category\" row: the app with the most time and that time.",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsCallsAndTextsCount": "{calls}, {texts}",
+  "@insightsCallsAndTextsCount": {
+    "description": "Insights, under the \"Phone calls & texts\" row: number of calls, then number of texts, e.g. \"2 calls, 4 SMS\".",
+    "placeholders": {
+      "calls": {
+        "type": "String"
+      },
+      "texts": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsHistoryRowNote": "Day by day, with the sites visited",
+  "@insightsHistoryRowNote": {
+    "description": "Insights, under the \"Screen time & web history\" row, which opens a page with the time of each day and the visited sites."
+  },
+  "removeNamedItem": "Remove {name}",
+  "@removeNamedItem": {
+    "description": "Screen reader name of a delete button next to an app rule or a routine. {name} is the app or routine name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsLastDays": "{count, plural, =1{Last day} other{Last {count} days}}",
+  "@insightsLastDays": {
+    "description": "Insights, under the recorded screen time: the days that the total covers.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "quotedMaskDate": "[date]",
   "@quotedMaskDate": {
@@ -4679,5 +4876,13 @@
         "type": "String"
       }
     }
+  },
+  "alertTitlePinPaused": "The parent PIN is paused on this computer",
+  "@alertTitlePinPaused": {
+    "description": "Tamper alert metadata.type 'parent_pin_count_reset' (Windows): the parent PIN is paused for an hour."
+  },
+  "alertBodyPinPaused": "OSRA Kids couldn't read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.",
+  "@alertBodyPinPaused": {
+    "description": "The sentence below alertTitlePinPaused."
   }
 }

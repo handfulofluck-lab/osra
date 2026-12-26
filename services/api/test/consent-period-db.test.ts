@@ -285,6 +285,130 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
     expect(await minutes()).toBe(before);
   });
 
+  it("stores positions, calls and texts once when the phone sends them again after a lost answer", async () => {
+    const at = ago(1);
+    const pings = [ping(at), ping(new Date(at.getTime() + 1000), undefined, 26)];
+    const events = [
+      call(at, undefined, 30),
+      { type: "sms", ts: at.toISOString(), payload: { number: "+971500000000", bodyPreview: "first" } },
+    ];
+    expect((await sendPings(...pings)).json().count).toBe(2);
+    expect((await sendEvents(...events)).statusCode).toBe(202);
+    const again = await sendPings(...pings, ping(at, undefined, 27));
+    expect([again.statusCode, again.json().count]).toEqual([201, 1]);
+    const onlyOld = await sendPings(...pings);
+    expect([onlyOld.statusCode, onlyOld.json()]).toEqual([200, { ping: null, pings: [], count: 0 }]);
+    // Same moment, other content: a second text, and a call of another length.
+    const more = [call(at, undefined, 31), { type: "sms", ts: at.toISOString(), payload: { number: "+971500000000", bodyPreview: "second" } }];
+    expect((await sendEvents(...events, ...more)).statusCode).toBe(202);
+    expect((await sendEvents(...events, ...more)).json()).toEqual({ accepted: 4 });
+    expect(await prisma.locationPing.count({ where: { childId } })).toBe(3);
+    expect(await prisma.activityEvent.count({ where: { childId } })).toBe(4);
+
+    // Another phone of the same child, at the same moment.
+    const other = await prisma.device.create({
+      data: { childId, platform: "android", model: "Second", osVersion: "15", internalSecret: "other-key", pairedAt: ago(72) },
+    });
+    const first = deviceId;
+    deviceId = other.id;
+    expect((await sendPings(pings[0])).json().count).toBe(1);
+    expect((await sendEvents(events[0])).statusCode).toBe(202);
+    deviceId = first;
+    expect(await prisma.activityEvent.count({ where: { childId } })).toBe(5);
+  });
+
+  describe("two uploads at the same moment", () => {
+    const waiting = async () => {
+      const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE wait_event_type = 'Lock' AND datname = current_database()`;
+      return n;
+    };
+
+    /** Nothing can be written to the table until every request waits, for the table or for the other one. Reads go on. */
+    async function together<R>(table: "LocationPing" | "ActivityEvent", ...sends: Array<() => PromiseLike<R>>): Promise<R[]> {
+      let answers!: Promise<R[]>;
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe(`LOCK TABLE "${table}" IN SHARE MODE`);
+        answers = Promise.all(sends.map((send) => send()));
+        await vi.waitFor(async () => expect(await waiting()).toBeGreaterThanOrEqual(sends.length), { timeout: 4_000, interval: 20 });
+      }, { timeout: 6_000 });
+      return answers;
+    }
+
+    it("stores equal positions once and announces the arrival once", async () => {
+      await prisma.geofence.create({ data: { childId, label: "Test place", lat: 25, lng: 55, radiusM: 200 } });
+      await sendPings(ping(ago(2), undefined, 26));
+      const pings = [ping(ago(1.1), undefined, 26), ping(ago(1))];
+      const answers = await together("LocationPing", () => sendPings(...pings), () => sendPings(...pings));
+      expect(answers.map((a) => [a.statusCode, a.json().count]).sort()).toEqual([[200, 0], [201, 2]]);
+      expect(await prisma.locationPing.count({ where: { childId } })).toBe(3);
+      expect(await prisma.alert.count({ where: { childId } })).toBe(1);
+    });
+
+    it.each(["default", "parent"])("stores equal calls, texts and used minutes once (time zone: %s)", async (timezoneSource) => {
+      await prisma.family.update({ where: { id: familyId }, data: { timezoneSource } });
+      const ts = new Date().toISOString();
+      const events = [
+        call(ago(1), undefined, 30),
+        { type: "sms", ts, payload: { number: "+971500000000", bodyPreview: "first" } },
+        { type: "app_usage", ts, payload: { app: "com.example.game", minutes: 7 } },
+      ];
+      const answers = await together("ActivityEvent", () => sendEvents(...events), () => sendEvents(...events));
+      expect(answers.map((a) => [a.statusCode, a.json()])).toEqual([[202, { accepted: 3 }], [202, { accepted: 3 }]]);
+      expect(await prisma.activityEvent.count({ where: { childId } })).toBe(3);
+      const daily = await prisma.appUsageDaily.findMany({ where: { childId } });
+      const local = await prisma.appUsageLocalDaily.findMany({ where: { childId } });
+      expect([daily.map((d) => d.minutes), local.map((d) => d.activityMinutes)])
+        .toEqual(timezoneSource === "default" ? [[7], []] : [[], [7]]);
+    });
+
+    it("stores both when they differ, and judges the second one against the first", async () => {
+      await prisma.geofence.create({ data: { childId, label: "Test place", lat: 25, lng: 55, radiusM: 200 } });
+      await sendPings(ping(ago(3), undefined, 26));
+      await together("LocationPing", () => sendPings(ping(ago(2))), () => sendPings(ping(ago(1))));
+      expect(await prisma.locationPing.count({ where: { childId } })).toBe(3);
+      expect(await prisma.alert.count({ where: { childId } })).toBe(1);
+      await together("ActivityEvent", () => sendEvents(call(ago(2))), () => sendEvents(call(ago(1))));
+      expect(await prisma.activityEvent.count({ where: { childId } })).toBe(2);
+    });
+
+    it("doesn't let one phone wait for another", async () => {
+      const mine = deviceId;
+      const other = await prisma.device.create({
+        data: { childId, platform: "android", model: "Second", osVersion: "15", internalSecret: "other-key", pairedAt: ago(72) },
+      });
+      let slow!: Promise<{ statusCode: number }[]>;
+      await prisma.$transaction(async (tx) => {
+        // The second phone's upload stops in the middle: its rows point to a device that is being changed.
+        await tx.$executeRaw`SELECT 1 FROM "Device" WHERE id = ${other.id} FOR UPDATE`;
+        deviceId = other.id;
+        slow = Promise.all([sendPings(ping(ago(1)))]);
+        deviceId = mine;
+        await vi.waitFor(async () => expect(await waiting()).toBeGreaterThanOrEqual(1), { timeout: 4_000, interval: 20 });
+        expect((await sendPings(ping(ago(1)))).statusCode).toBe(201);
+        expect((await sendEvents(call(ago(1)))).statusCode).toBe(202);
+      }, { timeout: 12_000 });
+      expect((await slow)[0].statusCode).toBe(201);
+    });
+
+    it("asks the phone to send again when the other upload takes too long", async () => {
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`device-upload:${deviceId}`}))`;
+        const answers = await Promise.all([sendPings(ping(ago(1))), sendEvents(call(ago(1)))]);
+        // Mutant: without the database's own limit both wait for as long as the other upload takes.
+        expect(answers.map((a) => a.statusCode)).toEqual([503, 503]);
+      }, { timeout: 15_000 });
+      expect((await sendPings(ping(ago(1)))).statusCode).toBe(201);
+    }, 20_000);
+  });
+
+  it("keeps every event without a time of its own", async () => {
+    await sendEvents(call(undefined), call(undefined));
+    await sendEvents(call(undefined));
+    expect(await prisma.activityEvent.count({ where: { childId } })).toBe(3);
+  });
+
   it("keeps everything after a renewal without a break, and in a first period with a slow clock", async () => {
     const old = await reference();
     await grant();
@@ -371,6 +495,64 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
       const { before } = await breakConsent();
       expect((await alert(category, { consentPeriod: before })).statusCode).toBe(201);
       expect(await prisma.alert.count({ where: { childId, category: category as "sos" } })).toBe(1);
+    });
+
+    describe("an alert that the phone captured in the present period under the earlier reference", () => {
+      const MIN = 60_000;
+      /** The present period began `minutes` ago, after a pause of ten minutes. */
+      const renewed = async (minutes: number) => {
+        const before = await reference();
+        await withdraw();
+        await grant();
+        const start = new Date(Date.now() - minutes * MIN);
+        await prisma.consentRecord.updateMany({ where: { childId, revokedAt: null }, data: { grantedAt: start } });
+        await prisma.consentRecord.updateMany({
+          where: { childId, revokedAt: { not: null } }, data: { revokedAt: new Date(start.getTime() - 10 * MIN) },
+        });
+        await prisma.child.update({ where: { id: childId }, data: { protectionRestartedAt: start } });
+        return { before, start };
+      };
+      const send = (category: string, consentPeriod: string, capturedAgoMs?: unknown) =>
+        alert(category, { consentPeriod, capturedAgoMs, dedupeKey: crypto.randomUUID(), metadata: category === "helpline_visit" ? { serviceId: "test" } : { packageId: "test.app" } });
+
+      it.each(["helpline_visit", "install_request"])("takes %s two minutes after the start and refuses it a second earlier", async (category) => {
+        const { before, start } = await renewed(30);
+        const edge = () => Date.now() - start.getTime() - 2 * MIN;
+        const early = await send(category, before, edge() + 1000);
+        expect([early.statusCode, early.json()]).toEqual([403, { error: ENDED }]);
+        // Between the withdrawal and the new consent, and long before.
+        expect((await send(category, before, 35 * MIN)).statusCode).toBe(403);
+        expect((await send(category, before, 24 * HOUR)).statusCode).toBe(403);
+        expect(await prisma.alert.count({ where: { childId } })).toBe(0);
+        const late = await send(category, before, edge() - 1000);
+        expect(late.statusCode, late.body).toBeLessThan(300);
+        expect(await prisma.alert.count({ where: { childId } })).toBe(1);
+      });
+
+      it("refuses a visit from before the start that needed a minute and a half on a slow connection", async () => {
+        const { before, start } = await renewed(30);
+        // Captured a minute before the start. The phone measured, then the request travelled.
+        const measured = Date.now() - 90_000 - (start.getTime() - MIN);
+        expect((await send("helpline_visit", before, measured)).statusCode).toBe(403);
+      });
+
+      it.each([undefined, null, -1, 1.5, "60000", {}, Number.MAX_SAFE_INTEGER, 1e300])("reads %s as no value", async (value) => {
+        const { before } = await renewed(30);
+        expect((await send("helpline_visit", before, value)).statusCode).toBe(403);
+      });
+
+      it.each(["web_threat", "app_blocked", "app_first_used", "unknown_contact", "geofence", "screen_time_exceeded"])(
+        "keeps refusing %s, whatever it sends", async (category) => {
+          const { before } = await renewed(30);
+          expect((await send(category, before, 0)).statusCode).toBe(403);
+        },
+      );
+
+      it("answers that consent is missing first", async () => {
+        const before = await reference();
+        await withdraw();
+        expect((await send("helpline_visit", before, 0)).statusCode).toBe(428);
+      });
     });
 
     it("doesn't let the reference hold back a ring report", async () => {

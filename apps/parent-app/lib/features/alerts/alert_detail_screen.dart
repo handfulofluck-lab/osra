@@ -258,6 +258,10 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'restriction_store_write_failed':
       return l10n.alertBodyRestrictionNotSaved;
+    case 'alertBodyPinPaused':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'parent_pin_count_reset':
+      return l10n.alertBodyPinPaused;
     case 'alertBodyDataCleared':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyDataCleared(isolateDeviceLabel(model));
