@@ -1,0 +1,46 @@
+name: Windows' own first page and the lock page (trial, #624)
+on:
+  push:
+    branches: [claude/624-first-page-try]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: windows-11-arm
+    timeout-minutes: 55
+    env:
+      DOTNET_ROLL_FORWARD: Major
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: apps/agent-desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the package
+        run: |
+          foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
+            dotnet publish $project -c Release -r win-x64 --self-contained true -o artifacts/new
+            if ($LASTEXITCODE -ne 0) { throw "$project did not publish." }
+          }
+          dotnet publish tests/WebFilterProbe -c Release -r win-x64 --self-contained true -o artifacts/web-filter-probe
+          if ($LASTEXITCODE -ne 0) { throw 'The test helper did not publish.' }
+          dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
+          ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
+      - name: Measure
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          ./tests/run-first-page.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-page-pictures
+          path: apps/agent-desktop/artifacts/logs/pictures
+          if-no-files-found: ignore
