@@ -70,14 +70,21 @@ true (attribute condition of the provider, in the Google Cloud project of the se
 ```
 assertion.repository_id == "1389037772" && assertion.repository_owner_id == "329687611"
   && assertion.ref == "refs/heads/main" && assertion.environment == "play-publish"
-  && assertion.event_name == "workflow_dispatch"
+  && assertion.event_name == "workflow_dispatch" && assertion.run_attempt == "1"
   && assertion.job_workflow_ref == "handfulofluck-lab/osra/.github/workflows/play-upload.yml@refs/heads/main"
 ```
 
 - The numbers stay the same when a name changes, and nobody else can take them over.
-- The identity pool holds this one provider only. Only the subject
-  `repo:handfulofluck-lab/osra:environment:play-publish` may borrow the service account (`roles/iam.workloadIdentityUser`
-  on that account, nothing on the project).
+- `run_attempt`: a re-run would use the file and the scripts of its own old commit. So a second try is a new run by hand.
+- The identity pool holds this one provider only. It maps `google.subject=assertion.sub` and
+  `attribute.repository_id=assertion.repository_id`. Only identities with `attribute.repository_id/1389037772` may borrow
+  the service account (`roles/iam.workloadIdentityUser` on that account, nothing on the project).
+- **After the repository, its owner or `play-upload.yml` gets a new name,** uploads are refused until the file name in
+  `assertion.job_workflow_ref` above is changed at Google. Nothing else has to change. Change it there and here together.
+- What is sent: `scripts/check-bundle-run.mjs` takes only a green run of the app's own workflow, started by a merge into
+  `main`, whose commit is part of `main`.
+- `check` opens a temporary edit and throws it away. Google keeps one open edit for each account, so start it only while
+  nothing else is uploading.
 - The environment `play-publish` accepts only `main` and holds two variables: `PLAY_IDENTITY_PROVIDER`
   (`projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`) and `PLAY_SERVICE_ACCOUNT`.
 - Google's record of sign-ins (Security Token Service, data access) is on, so every exchange can be read afterwards.
