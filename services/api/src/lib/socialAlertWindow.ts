@@ -1139,7 +1139,6 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
     // A line that was itself only shown told nobody.
     if (maybeRepeatEventIds(metadata).includes(event.id)) continue;
     const onlyUnread = input.severity === "critical";
-    if (onlyUnread && alert.acknowledged) return false;
     const throttleKey = `social:alert:${input.childId}:${window.app.trim().toLowerCase()}:${window.contactKey}`;
     const result = await withThrottleKeyLock(throttleKey, () => applyObservationsToAlert(alert, null, [{
       id: input.sourceEventId,
