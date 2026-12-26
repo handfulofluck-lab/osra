@@ -995,6 +995,8 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
       }
       effects.invalidateFamily();
       effects.invalidateCommandHistory();
+    // #1133: the same for the question about a computer's time zone.
+    case 'computer_zone_changed':
     case 'pin_opening_changed':
       // #2248: a phone opened with the parent PIN locked again by itself, or its time ended with nothing to lock.
       effects.invalidateFamily();

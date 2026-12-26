@@ -1,0 +1,1 @@
+- **The messages before and after a flagged message preview are never stored (#1981, ADR-0076).** `POST /v1/social/context` refuses them on every server, and `POST /v1/social/scan` gives no receipt for a preview. No phone version sent them, and production never accepted them. Nothing changes for the check of messages on the screen.
