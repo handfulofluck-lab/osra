@@ -3715,6 +3715,17 @@ class AppLocalizationsId extends AppLocalizations {
       'Aturan terbaru Anda belum aktif di iPhone ini. Buka OSRA Kids di iPhone tersebut saat terhubung ke internet, lalu aplikasi akan mencoba lagi.';
 
   @override
+  String get phoneSetupChildAccountTitle => 'Akun anak Anda';
+
+  @override
+  String get phoneSetupChildAccountChoose =>
+      'Pilih akun Windows yang digunakan anak Anda di komputer ini.';
+
+  @override
+  String get phoneSetupChildAccountNoAnswer =>
+      'OSRA Kids tidak dapat memeriksa akun anak Anda di komputer ini. Mulai ulang komputer.';
+
+  @override
   String get grantNotificationListener => 'Akses notifikasi';
 
   @override

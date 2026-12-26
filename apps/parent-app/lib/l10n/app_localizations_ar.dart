@@ -3892,6 +3892,17 @@ class AppLocalizationsAr extends AppLocalizations {
       'لم تُفعَّل أحدث قواعدك على هذا الآيفون بعد. افتح تطبيق أسرة للأطفال عليه وهو متصل بالإنترنت، وسيحاول مرة أخرى.';
 
   @override
+  String get phoneSetupChildAccountTitle => 'حساب طفلك';
+
+  @override
+  String get phoneSetupChildAccountChoose =>
+      'اختر حساب Windows الذي يستخدمه طفلك على هذا الكمبيوتر.';
+
+  @override
+  String get phoneSetupChildAccountNoAnswer =>
+      'يتعذّر على تطبيق أسرة للأطفال التحقّق من حساب طفلك على هذا الكمبيوتر. أعد تشغيل الكمبيوتر.';
+
+  @override
   String get grantNotificationListener => 'الوصول إلى الإشعارات';
 
   @override

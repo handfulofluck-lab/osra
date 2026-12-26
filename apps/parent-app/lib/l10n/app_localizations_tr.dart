@@ -3705,6 +3705,17 @@ class AppLocalizationsTr extends AppLocalizations {
       'Son kurallarınız bu iPhone\'da henüz etkin değil. İnternete bağlıyken bu iPhone\'da OSRA Kids\'i açın; uygulama yeniden deneyecektir.';
 
   @override
+  String get phoneSetupChildAccountTitle => 'Çocuğunuzun hesabı';
+
+  @override
+  String get phoneSetupChildAccountChoose =>
+      'Çocuğunuzun bu bilgisayarda kullandığı Windows hesabını seçin.';
+
+  @override
+  String get phoneSetupChildAccountNoAnswer =>
+      'OSRA Kids, çocuğunuzun bu bilgisayardaki hesabını denetleyemiyor. Bilgisayarı yeniden başlatın.';
+
+  @override
   String get grantNotificationListener => 'Bildirim erişimi';
 
   @override

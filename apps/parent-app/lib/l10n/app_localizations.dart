@@ -6114,6 +6114,24 @@ abstract class AppLocalizations {
   /// **'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.'**
   String get phoneSetupRulesNotActive;
 
+  /// Setup list of a Windows computer: title of the open step while no Windows account is chosen for the child.
+  ///
+  /// In en, this message translates to:
+  /// **'Your child\'s account'**
+  String get phoneSetupChildAccountTitle;
+
+  /// The text under phoneSetupChildAccountTitle. The parent does this on the computer, in OSRA Kids.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the Windows account your child uses on this computer.'**
+  String get phoneSetupChildAccountChoose;
+
+  /// Setup list of a Windows computer: an account is chosen, but for more than a day the computer could not check whether it is a standard account.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids can\'t check your child\'s account on this computer. Restart the computer.'**
+  String get phoneSetupChildAccountNoAnswer;
+
   /// No description provided for @grantNotificationListener.
   ///
   /// In en, this message translates to:

@@ -3716,6 +3716,17 @@ class AppLocalizationsMs extends AppLocalizations {
       'Peraturan terbaharu anda belum aktif pada iPhone ini. Buka OSRA Kids pada iPhone itu semasa ia dalam talian, dan apl akan mencuba lagi.';
 
   @override
+  String get phoneSetupChildAccountTitle => 'Akaun anak anda';
+
+  @override
+  String get phoneSetupChildAccountChoose =>
+      'Pilih akaun Windows yang digunakan oleh anak anda pada komputer ini.';
+
+  @override
+  String get phoneSetupChildAccountNoAnswer =>
+      'OSRA Kids tidak dapat menyemak akaun anak anda pada komputer ini. Mulakan semula komputer.';
+
+  @override
   String get grantNotificationListener => 'Akses pemberitahuan';
 
   @override

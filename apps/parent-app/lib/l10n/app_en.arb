@@ -2076,6 +2076,18 @@
   "grantInstallUpdates": "Allow OSRA Kids to install its updates",
   "phoneSetupUpdateStale": "This phone could not check for the latest OSRA Kids update.",
   "phoneSetupRulesNotActive": "Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.",
+  "phoneSetupChildAccountTitle": "Your child's account",
+  "@phoneSetupChildAccountTitle": {
+    "description": "Setup list of a Windows computer: title of the open step while no Windows account is chosen for the child."
+  },
+  "phoneSetupChildAccountChoose": "Choose the Windows account your child uses on this computer.",
+  "@phoneSetupChildAccountChoose": {
+    "description": "The text under phoneSetupChildAccountTitle. The parent does this on the computer, in OSRA Kids."
+  },
+  "phoneSetupChildAccountNoAnswer": "OSRA Kids can't check your child's account on this computer. Restart the computer.",
+  "@phoneSetupChildAccountNoAnswer": {
+    "description": "Setup list of a Windows computer: an account is chosen, but for more than a day the computer could not check whether it is a standard account."
+  },
   "grantNotificationListener": "Notification access",
   "grantNotifications": "OSRA Kids notifications",
   "@grantNotifications": {
