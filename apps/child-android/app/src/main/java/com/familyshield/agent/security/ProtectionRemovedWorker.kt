@@ -20,8 +20,9 @@ import kotlinx.coroutines.sync.withLock
  * #1419: uploads a PIN-authorized protection removal (`POST /v1/devices/:id/protection-removed`)
  * with normal device JWT auth, queuing offline and retrying until delivered once only.
  *
- * Enqueued ONLY from [GuardianAdminReceiver.onDisabled] when [ProtectionRemovedPolicy.shouldNotifyServer]
+ * Saved ONLY from [GuardianAdminReceiver.onDisabled] when [ProtectionRemovedPolicy.shouldNotifyServer]
  * is true (`AdminDisabledOutcome.SANCTIONED_PARENT_REMOVAL`, parent PIN configured, AND PIN verified).
+ * The regular round queues a saved notice again when it has no job ([enqueueIfSaved]).
  * Reads exclusively from persisted [TamperState.pendingProtectionRemoved] with no work-input
  * fallback, so a cleared queue can never be revived.
  */
@@ -149,6 +150,16 @@ class ProtectionRemovedWorker(
                 return
             }
             TamperState.setPendingProtectionRemoved(appContext, pending)
+            queue(appContext, ExistingWorkPolicy.REPLACE)
+        }
+
+        /** For the regular round: a saved notice without a job gets one again. A job that waits stays as it is. */
+        fun enqueueIfSaved(context: Context) {
+            val appContext = context.applicationContext
+            if (TamperState.pendingProtectionRemoved(appContext) != null) queue(appContext, ExistingWorkPolicy.KEEP)
+        }
+
+        private fun queue(appContext: Context, existing: ExistingWorkPolicy) {
             val request = OneTimeWorkRequestBuilder<ProtectionRemovedWorker>()
                 .apply {
                     if (AccessibilityRecoveryPolicy.shouldUseExpeditedWork(0L)) {
@@ -161,7 +172,7 @@ class ProtectionRemovedWorker(
                 .build()
             WorkManager.getInstance(appContext).enqueueUniqueWork(
                 UNIQUE_WORK_NAME,
-                ExistingWorkPolicy.REPLACE,
+                existing,
                 request,
             )
         }
