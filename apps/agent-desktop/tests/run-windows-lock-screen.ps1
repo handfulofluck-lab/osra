@@ -11,7 +11,7 @@ $installDir = "$env:ProgramFiles\OSRA"; $tray = "$installDir\OSRA.exe"; $service
 $database = "$env:SystemRoot\System32\config\systemprofile\AppData\Local\OSRA\agent.db"
 $pairing = "$installDir\agent.config.json"; $locks = "$env:ProgramData\OSRA\restrictions.json"; $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
 $hostsBefore = [IO.File]::ReadAllBytes($hosts); $commands = "$LogDir\commands.json"; $program = "$installDir\OSRA.runtimeconfig.json"; $hook = "$env:ProgramData\osra-test-language"; $api = $null; $started = [Collections.Generic.List[object]]::new()
-$failures = [Collections.Generic.List[string]]::new()
+$failures = [Collections.Generic.List[string]]::new(); $looks = 0
 function Assert-Ok([string]$What, [bool]$Ok) { if ($Ok) { Write-Host "PASS: $What" } else { Write-Host "FAIL: $What"; $failures.Add($What); Show-Look } }
 function Wait-Until([int]$Seconds, [scriptblock]$Condition) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -31,6 +31,13 @@ function Ask([string]$Question, [int]$Seconds = 60) {
     return $answer
 }
 function Show-Look {
+    # What a person would see there now, and which program it is.
+    $script:looks++; $file = "$LogDir\pictures\red-$($script:looks).png"
+    try {
+        New-Item -ItemType Directory -Force "$LogDir\pictures" | Out-Null
+        $null = Ask "picture $file"; Write-Host "  picture: $(Split-Path $file -Leaf)"
+        Get-CimInstance Win32_Process -Filter "Name='$((Get-Front).program).exe'" | ForEach-Object { Write-Host "  in front: $($_.ProcessId) $($_.CommandLine)" }
+    } catch { Write-Host "  no picture: $_" }
     try { Write-Host "  now: $(Ask 'look' | ConvertTo-Json -Depth 5 -Compress)" } catch { Write-Host "  the desktop can't be read now: $_" }
     Get-CimInstance Win32_Process -Filter "Name LIKE 'OSRA%'" | ForEach-Object { Write-Host "  $($_.ProcessId) $($_.CommandLine)" }
 }
@@ -397,6 +404,14 @@ try {
         $about = Ask "program $page"
         $foreign = @($about.libraries | Where-Object { $_ -notlike "$installDir\*" -and $_ -notlike "$env:SystemRoot\*" -and $_ -ne "$hook\WebFilterProbe.dll" })
         Assert-Ok "it is still the same page after that, with only Windows' and our libraries ($($foreign -join ', '))" ((Test-Page) -and @(Get-Pages)[0].ProcessId -eq $page -and $foreign.Count -eq 0)
+        # A lock that came after an unlock. Mutant: forget with the unlock that the tray is connected; then the service takes
+        # it for gone after 20 seconds, closes the session on the screen, and tells the parent so.
+        if ($language -eq 'en') {
+            $helper = @(Get-Helpers)[0].ProcessId; $fallbacks = Get-Alerts 'tray_offline_fallback'
+            $other = Wait-Until 35 { $now = @(Get-Helpers | ForEach-Object ProcessId); $now.Count -ne 1 -or $now[0] -ne $helper }
+            Assert-Ok 'the page stays there for longer than 35 seconds, with the same helper' (-not $other -and (Test-Page) -and @(Get-Pages)[0].ProcessId -eq $page)
+            Assert-Ok 'and nobody is told that a part of OSRA has stopped' ((Get-Alerts 'tray_offline_fallback') -eq $fallbacks)
+        }
         $unlock = Send-Command 'unlock'
         Assert-Ok "the phone unlocks it" ((Wait-Receipt $unlock 'ok') -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 10 { @(Get-Pages).Count -eq 0 }))
     }
@@ -416,6 +431,23 @@ try {
     Start-Process "$env:SystemRoot\System32\osk.exe"; $null = Wait-Until 15 { @(Get-Process osk -ErrorAction SilentlyContinue).Count -eq 1 }
     # Mutant: shut the person who needs it out.
     $lock = Send-Command 'lock'
+    # The service asks for commands once a minute. Until then the computer is open, as the phone's Unlock has left it, and the
+    # phone doesn't call the new Lock done. The ten seconds count from the lock.
+    $arrived = Wait-Until 90 { (Get-Record).page -ne '(none)' }; $since = [Diagnostics.Stopwatch]::StartNew()
+    Assert-Ok 'the check itself: the lock has come' $arrived
+    # Mutant: no page at all while a program for accessibility is open.
+    $page = Wait-Until 10 { $front = Get-Front; $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 }
+    Assert-Ok "with the keyboard running, a page is in front within ten seconds ($([Math]::Round($since.Elapsed.TotalSeconds, 1)))" $page
+    # From here on there is one at every look. Mutant: take it away while another one starts.
+    $gap = [TimeSpan]::Zero; $longest = $gap; $last = $since.Elapsed
+    while ($since.Elapsed.TotalSeconds -lt 40) {
+        $front = Get-Front; $now = $since.Elapsed
+        $gap = if ($front.program -eq 'OSRA' -and @($front.fields).Count -eq 1) { [TimeSpan]::Zero } else { $gap + ($now - $last) }
+        if ($gap -gt $longest) { $longest = $gap }
+        $last = $now; Start-Sleep -Milliseconds 500
+    }
+    Assert-Ok "and in 40 seconds never away for ten ($([Math]::Round($longest.TotalSeconds, 1)))" ($longest.TotalSeconds -lt 10)
+    Assert-Ok "and the phone calls the lock done only with it there" (Wait-Receipt $lock 'ok' 40)
     Assert-Ok "with the keyboard running, the tray's page is the one in front, and the keyboard stays" ((Wait-Until 20 { (Get-Record).page -eq 'tray' }) -and (Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 }) -and (Ask 'input').input -eq 'Default' -and @(Get-Pages).Count -eq 0 -and @(Get-Process osk).Count -eq 1)
     Set-Refused ''
     Stop-Keyboard

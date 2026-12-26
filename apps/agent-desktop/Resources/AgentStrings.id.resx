@@ -85,7 +85,7 @@
     <value>OSRA Kids tidak merespons. Tunggu satu menit, lalu coba lagi. Jika masih belum berhasil, mulai ulang komputer.</value>
   </data>
   <data name="PinTypeAgain" xml:space="preserve">
-    <value>Program lain mengganggu. Tunggu sebentar, lalu ketik PIN lagi.</value>
+    <value>Program lain menghalangi. Tunggu sebentar, lalu masukkan PIN lagi.</value>
   </data>
   <data name="Accessibility" xml:space="preserve">
     <value>Aksesibilitas</value>
