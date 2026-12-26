@@ -724,6 +724,170 @@ public sealed class WindowsUpdate626Tests
         }
     }
 
+    // #626 follow-up 4 (lead 8093369468/8093386148; Codex 8093348791): Started() runs once, right after the constructor.
+    // If the state file could not be read then, Started() saw an empty memory and could not decide; its decision is
+    // remembered and made exactly once when the memory comes back. This start was the restart: build 5 waits, build 5
+    // runs and both programs beside it are build 5 -> installed, nothing waits any more; the newer manifest is taken
+    // afterwards. Mutants: forgetting the start check (the parent never reads installed); deciding twice.
+    [Fact]
+    public async Task AfterARefusedReadAtTheStartTheStartCheckRunsOnceWhenTheMemoryIsBackAndReportsInstalled()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "osra-update-start-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var store = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+        var statePath = Path.Combine(dir, "state.json");
+        try
+        {
+            Assert.True(store.Save(new UpdateMemory
+            {
+                NewestBuild = 5,
+                NewestRelease = new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+                RebootPending = new UpdateMemory.RebootWaiting { Build = 5, Sha256 = new string('a', 64) },
+            }), store.LastError?.ToString());
+            var world = new World
+            {
+                RunningBuild = 5,
+                TrayExeBuild = 5,
+                ServiceExeBuild = 5,
+                StoreOverride = store,
+                Answer = (WindowsUpdate626Vectors.NewerJson, WindowsUpdate626Vectors.NewerSig),
+            };
+            WindowsUpdater updater;
+            using (new FileStream(statePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                updater = world.Build();
+                updater.Started(); // the read failed: the decision is remembered, nothing is decided yet
+                Assert.Null(updater.Report());
+            }
+
+            await updater.LookAsync(); // reads again first, makes the start decision once: installed
+            Assert.Equal("installed", updater.Report()!.Result);
+            Assert.Equal(5, updater.Report()!.Build);
+            Assert.Equal(0, world.Fetches);
+            Assert.Equal(0, world.Installs);
+            Assert.Contains(world.Log, entry => entry == "event=updated build=5");
+            var disk = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+            var afterStart = disk.Load();
+            Assert.Null(afterStart.RebootPending);
+            Assert.Null(afterStart.InstallingNow);
+            Assert.Equal(0, afterStart.Tries);
+
+            // The regular look then takes the newer manifest and installs build 6.
+            world.Now += TimeSpan.FromMinutes(11);
+            await updater.LookAsync();
+            Assert.Equal(1, world.Fetches);
+            Assert.Equal(1, world.Downloads);
+            Assert.Equal(1, world.Installs);
+            Assert.Equal(6, disk.Load().NewestBuild);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    // #626 follow-up 4 (lead 8093386148; Codex 8093348791): the remembered start decision on a build that is still old
+    // (build 4 runs, build 5 waits): exactly one failed try, as Started() decides today; a second look counts nothing more.
+    [Fact]
+    public async Task AfterARefusedReadAtTheStartAStillOldBuildCountsOneFailedTryAndNoSecondOne()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "osra-update-start-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var store = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+        var statePath = Path.Combine(dir, "state.json");
+        try
+        {
+            Assert.True(store.Save(new UpdateMemory
+            {
+                NewestBuild = 5,
+                NewestRelease = new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+                Tries = 1,
+                RebootPending = new UpdateMemory.RebootWaiting { Build = 5, Sha256 = new string('a', 64) },
+            }), store.LastError?.ToString());
+            var world = new World
+            {
+                RunningBuild = 4,
+                TrayExeBuild = 4,
+                ServiceExeBuild = 4,
+                StoreOverride = store,
+                Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig),
+            };
+            WindowsUpdater updater;
+            using (new FileStream(statePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                updater = world.Build();
+                updater.Started();
+            }
+
+            await updater.LookAsync();
+            Assert.Equal("failed", updater.Report()!.Result);
+            Assert.Equal(UpdateProblem.InstallerFailed, updater.Report()!.Problem);
+            Assert.Equal(5, updater.Report()!.Build);
+            var disk = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+            var afterStart = disk.Load();
+            Assert.Equal(2, afterStart.Tries); // one failed try more
+            Assert.Null(afterStart.RebootPending);
+
+            world.Now += TimeSpan.FromMinutes(1);
+            await updater.LookAsync();
+            Assert.Equal(2, disk.Load().Tries); // a second look counts nothing more
+            Assert.Equal(0, world.Fetches);
+            Assert.Equal(0, world.Installs);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    // #626 follow-up 4 (lead 8093369468 row 3; Codex 8093348791): a refused read at the start with InstallingNow of the
+    // build that runs now: the remembered start decision reports installed, not interrupted.
+    [Fact]
+    public async Task AfterARefusedReadAtTheStartTheInstallingBuildNowReportsInstalledNotInterrupted()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "osra-update-start-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var store = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+        var statePath = Path.Combine(dir, "state.json");
+        try
+        {
+            Assert.True(store.Save(new UpdateMemory
+            {
+                NewestBuild = 5,
+                NewestRelease = new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+                InstallingNow = new UpdateMemory.Installing { Build = 5, Sha256 = new string('a', 64), StartedAt = Now },
+            }), store.LastError?.ToString());
+            var world = new World
+            {
+                RunningBuild = 5,
+                TrayExeBuild = 5,
+                ServiceExeBuild = 5,
+                StoreOverride = store,
+                Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig),
+            };
+            WindowsUpdater updater;
+            using (new FileStream(statePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                updater = world.Build();
+                updater.Started();
+            }
+
+            await updater.LookAsync();
+            Assert.Equal("installed", updater.Report()!.Result);
+            Assert.Equal(5, updater.Report()!.Build);
+            var disk = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+            var afterStart = disk.Load();
+            Assert.Null(afterStart.InstallingNow);
+            Assert.Equal(0, afterStart.Tries);
+            Assert.Contains(world.Log, entry => entry == "event=updated build=5");
+            Assert.DoesNotContain(world.Log, entry => entry.Contains("interrupted", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
     // MARK: #2287 / #624 — Windows too old, and closing the tray before an update
 
     [Fact]

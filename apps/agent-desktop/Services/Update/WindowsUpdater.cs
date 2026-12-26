@@ -71,6 +71,7 @@ public sealed class WindowsUpdater
     private string? _heldSha;
     private bool _announcedOff;
     private bool _storageLogged;
+    private bool _startCheckPending;
 
     public WindowsUpdater(UpdateEnvironment environment)
     {
@@ -85,6 +86,15 @@ public sealed class WindowsUpdater
     /// <summary>First, so the service that this update restarted learns that it runs.</summary>
     public void Started()
     {
+        // #626 follow-up 4 (lead 8093386148; Codex 8093348791): Started() runs once, right after the constructor. If the
+        // state file could not be read then, the memory is empty and the decision cannot be made: remember it, and make
+        // it exactly once after the first good read (in LookAsync, before the waiting-for-a-restart return). Nothing can
+        // have been installed in between, because nothing starts while the store is unusable.
+        if (_env.Store.LoadFailed)
+        {
+            _startCheckPending = true;
+            return;
+        }
         var now = _env.Now();
         // #626 (leads 8086921417 and 8087955081): msiexec answered 3010, so the update waited for the restart. Now all
         // three must be the new build: the running service's own build, and on disk OSRA.exe and OSRA.Service.exe
@@ -152,6 +162,13 @@ public sealed class WindowsUpdater
                 }
                 Restore(loaded);
                 _storageLogged = false;
+                // #626 follow-up 4 (lead 8093386148; Codex 8093348791): Started() met a failed read at the start, so its
+                // decision was remembered: make it now, exactly once, on the memory that is finally read.
+                if (_startCheckPending)
+                {
+                    _startCheckPending = false;
+                    Started();
+                }
                 // The restored memory may be waiting for a restart: the rule above applies to it as if it had been
                 // read at the start, so nothing is started on top of a half-finished update.
                 if (_memory.RebootPending is not null) return;
