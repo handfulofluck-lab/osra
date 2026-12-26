@@ -60,16 +60,24 @@ namespace OSRA.WayOut
             GiveInternetBack(session);
             try
             {
+                Say(session, OurDnsLists.Remove(line => Say(session, line)) + " DNS lists of OSRA replaced by the earlier ones.");
+            }
+            catch (Exception ex)
+            {
+                Say(session, "The DNS lists could not be looked at: " + ex.Message);
+            }
+            try
+            {
                 using (var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
                 using (var key = machine.OpenSubKey(OurKey, true))
                 {
                     if (key == null) return ActionResult.Success;
-                    key.DeleteValue(WindowsServiceEntry.PipeValue, false);
+                    key.DeleteSubKey("Removal", false);
                     using (var filter = key.OpenSubKey("WebFilter"))
                         if (filter != null)
                         {
-                            Say(session, "The clean-up of the OSRA service did not run. Some settings stay: the browsers stay without encrypted DNS, "
-                                + "and Windows goes on to the next DNS server in its list. Neither of them blocks a website.");
+                            Say(session, "The clean-up of the OSRA service did not run. Some settings stay: the browsers stay without encrypted DNS. "
+                                + "That blocks no website.");
                             return ActionResult.Success;
                         }
                     if (key.SubKeyCount > 0 || key.ValueCount > 0) return ActionResult.Success;
