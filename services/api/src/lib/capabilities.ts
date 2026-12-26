@@ -137,7 +137,7 @@ export const PendingUpdateSchema = z
 export const UPDATE_CHECK_FUTURE_SKEW_MS = 10 * 60 * 1000;
 
 /**
- * ADR-0060 (#1683): a self-updater's last check (Android Full, and the Mac since #628), one terminal tuple. An unknown `failureCode` is stored as
+ * ADR-0060 (#1683): a self-updater's last check (Android Full, the Mac since #628 and Windows since #626), one terminal tuple. An unknown `failureCode` is stored as
  * `other` rather than costing the whole report (a newer agent may name a code this server does not know yet);
  * every other value is enum-only (A2). The phone's clock never orders anything: a `lastCheckAt` more than
  * 10 minutes ahead is replaced by the server's time.
@@ -151,6 +151,7 @@ export const SelfUpdateSchema = z
       .transform((v) => (Date.parse(v) - Date.now() > UPDATE_CHECK_FUTURE_SKEW_MS ? new Date().toISOString() : v)),
     lastResult: z.enum(UPDATE_RESULTS),
     failureCode: z.enum(UPDATE_FAILURE_CODES).catch("other").nullable().optional(),
+    // #628, #626: the build the result is about, when a verified manifest named one.
     build: z.number().int().min(1).optional(),
   })
   .strict()
@@ -161,6 +162,10 @@ export const SelfUpdateSchema = z
     }
     if (value.lastResult !== "failed" && hasCode) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["failureCode"], message: "failureCode is only for a failed check" });
+    }
+    // #626 follow-up 3: waiting_for_restart names the build it waits for. Existing results keep build optional.
+    if (value.lastResult === "waiting_for_restart" && value.build === undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["build"], message: "waiting_for_restart names the build it waits for" });
     }
   });
 
@@ -187,7 +192,7 @@ export const CapabilitiesSchema = z
     // Android child only: when OSRA's own notifications went off, so the parent sees the real start after an offline spell.
     notificationsOffSince: z.string().datetime().optional(),
     pendingUpdate: PendingUpdateSchema.optional(),
-    // ADR-0060: Full Android and the Mac (#628), see below.
+    // ADR-0060: Full Android, the Mac (#628) and Windows (#626); see below.
     update: SelfUpdateSchema.optional(),
     // Optional: an agent that cannot read profiles omits it, and [withStoredProfiles] keeps the last value.
     profiles: ProfilesSchema.optional(),
@@ -226,9 +231,14 @@ export const CapabilitiesSchema = z
       ) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["updateStatus"], message: "update status and install permission are Full Android only" });
       }
-      if (value.update !== undefined && value.client.app !== "agent-macos") {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["update"], message: "only Full Android and the Mac update themselves" });
+      // #628, #626: the Mac and Windows apps update themselves; nothing else outside Full Android does.
+      if (value.update !== undefined && value.client.app !== "agent-macos" && value.client.app !== "agent-desktop") {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["update"], message: "only Full Android, the Mac and Windows update themselves" });
       }
+    }
+    // #626 follow-up 3: waiting_for_restart is the Windows updater's own (msiexec 3010); no other client says it.
+    if (value.update?.lastResult === "waiting_for_restart" && value.client.app !== "agent-desktop") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["update", "lastResult"], message: "waiting_for_restart is a Windows updater result" });
     }
     const bytes = Buffer.byteLength(JSON.stringify(withoutGroups(value)), "utf8");
     if (bytes > CAPABILITIES_MAX_BYTES) {
