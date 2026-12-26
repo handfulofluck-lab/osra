@@ -307,6 +307,25 @@ describe("alerts routes", () => {
     await app.close();
   });
 
+  it.each(["app_blocked", "screen_time_exceeded"])("stores no window title with a %s alert", async (category) => {
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "a-1", ...data }));
+    const raw = JSON.stringify({
+      childId: CHILD.id, deviceId: "dev-1", severity: "warning", category, title: "Blocked app started: Game", body: "Closed.",
+      metadata: { process: "game", windowTitle: "canary page" },
+    });
+    const res = await app.inject({
+      method: "POST", url: "/v1/alerts/internal",
+      headers: { "content-type": "application/json", ...signV2(SECRET, raw, { caller: "ai-engine" }) }, payload: raw,
+    });
+    expect(res.statusCode).toBe(201);
+    const stored = (prismaMock.alert.create.mock.calls[0][0] as { data: Record<string, unknown> }).data;
+    expect(stored.metadata).toMatchObject({ process: "game" });
+    expect(JSON.stringify([stored, res.json()])).not.toMatch(/canary|windowTitle/);
+    await app.close();
+  });
+
   it("device-signed metadata cannot supply localized copy or server model attribution", async () => {
     // The phone's reserved fields are stripped, then the server derives its own category key. Putting the old
     // `return input.metadata` back would retain the forged search key and fail this row (Fable's n13).

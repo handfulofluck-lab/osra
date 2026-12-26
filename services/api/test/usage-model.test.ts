@@ -154,7 +154,7 @@ describe("usage model — reads and rollup", () => {
     const out = await applyRetention(now, { RETENTION_DAYS: "90", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.ProcessEnv);
     // #841: the url rows are deleted a second time against the 90-day site-name window, and calls and texts a third
     // time (ADR-0097); the counts add into `activityEvents`, so the mock's 2 + 2 + 2 is reported as 6.
-    expect(out).toEqual({ activityEvents: 6, webVisits: 2, socialEvents: 2, locationPings: 2, usageDays: 4, usageTelemetryWindows: 2, alerts: 2, alertLocations: expect.any(Number), alertSenderNames: expect.any(Number), expiredSenderMutes: expect.any(Number) });
+    expect(out).toEqual({ activityEvents: 6, webVisits: 2, socialEvents: 2, locationPings: 2, usageDays: 4, usageTelemetryWindows: 2, alerts: 2, alertLocations: expect.any(Number), alertSenderNames: expect.any(Number), expiredSenderMutes: expect.any(Number), alertSearchUrls: expect.any(Number) });
     const rawCutoff = new Date(now.getTime() - 90 * 86_400_000);
     // ADR-0028 decision 5 (#238): location history stops at 30 days even when the raw window is 90.
     // This assertion used to expect `rawCutoff` for locationPing; that was the old decision, so the

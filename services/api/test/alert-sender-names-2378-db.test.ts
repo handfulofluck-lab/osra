@@ -328,6 +328,33 @@ describeDatabase("the sender's name leaves an alert after 90 days (ADR-0097)", (
     expect(await ends()).toEqual([daysAgo(-7)]);
   });
 
+  // Mutants: every alert with a `url`; only one of the two forms; `createdAt`; `<=`; without the time zone; keep the row.
+  it("the address leaves an older search alert after 90 days, and nothing else changes", async () => {
+    const search = (id: string, metadata: object, days = 91) => ({
+      id, familyId: "fam", childId: "kid", severity: "warning", category: "ai_concern", title: "Search query concern on google",
+      body: "A concerning search was conducted on google", createdAt: daysAgo(200), lastActivityAt: daysAgo(days), metadata,
+    });
+    const url = "https://search.example/?q=canary";
+    await prisma.alert.createMany({
+      data: [
+        search("byEngine", { url, engine: "google", concernTypes: ["violence"] }),
+        search("byKey", { url, bodyKey: "alertBodySearchFlagged", bodyParams: { engine: "google" } }),
+        search("today", { url, engine: "google" }, 90), search("recent", { url, engine: "google" }, 89),
+        search("noSearch", { url }), search("noText", { url, engine: 1 }), search("clean", { engine: "google" }),
+      ],
+    });
+    const rows = () => prisma.alert.findMany({ orderBy: { id: "asc" } });
+    const before = await rows();
+    expect((await run()).alertSearchUrls).toBe(2);
+    expect(await rows()).toEqual(before.map((row) => {
+      if (!["byEngine", "byKey"].includes(row.id)) return row;
+      const { url: _url, ...metadata } = row.metadata as Record<string, unknown>;
+      return { ...row, metadata };
+    }));
+    expect((await run()).alertSearchUrls).toBe(0);
+    expect((await run({ RETENTION_DAYS: "30" })).alertSearchUrls).toBe(2);
+  });
+
   // Mutants: keep SocialEvent, or a text message in the activity log, on the raw period; take all activity along.
   it("the message goes after 90 days too when RETENTION_DAYS is raised, and other activity keeps its period", async () => {
     const event = (id: string, days: number) => ({ id, childId: "kid", app: "WhatsApp", contact: "Mia Canary", createdAt: daysAgo(days) });

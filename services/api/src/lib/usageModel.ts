@@ -1197,6 +1197,8 @@ export interface RetentionResult {
   alertSenderNames: number;
   /** ADR-0097: "Not concerning" entries whose time is over. */
   expiredSenderMutes: number;
+  /** Older search alerts whose `url` was removed. The rows stay. */
+  alertSearchUrls: number;
 }
 
 export type RetentionCategory =
@@ -1213,7 +1215,8 @@ export type RetentionCategory =
   | "alerts"
   | "alert_locations"
   | "alert_sender_names"
-  | "expired_sender_mutes";
+  | "expired_sender_mutes"
+  | "alert_search_urls";
 
 /** The database error's short code (`P2024`, `ECONNRESET`), never its text, which can carry query values. */
 export function safeErrorCode(err: unknown): string {
@@ -1349,6 +1352,20 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     (after) => alertsNamingTheSender(messageCutoff, after, RETENTION_PAGE_SIZE),
     (alert) => removeSenderName(messageCutoff, alert),
   ));
+  // Search alerts have not stored `url` since osra-security#123, and no answer shows it (`withoutSearchUrl`, same rule
+  // for what a search alert is). This takes it out of the older rows, when the stored searches go.
+  const alertSearchUrls = await attempt("alert_search_urls", cleanInPages(
+    (after) => prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Alert"
+      WHERE id > ${after}
+        AND "lastActivityAt" < (${messageCutoff}::timestamptz AT TIME ZONE 'UTC')
+        AND jsonb_typeof(metadata) = 'object' AND metadata ? 'url'
+        AND (metadata->>'bodyKey' = 'alertBodySearchFlagged' OR jsonb_typeof(metadata->'engine') = 'string')
+      ORDER BY id LIMIT ${RETENTION_PAGE_SIZE}`,
+    ({ id }) => prisma.$executeRaw`
+      UPDATE "Alert" SET metadata = metadata - 'url'
+      WHERE id = ${id} AND jsonb_typeof(metadata) = 'object' AND metadata ? 'url'`,
+  ));
   if (failed.length > 0) throw new RetentionError(failed, reasons);
   return {
     activityEvents: (a?.count ?? 0) + (url?.count ?? 0) + (messages?.count ?? 0),
@@ -1361,6 +1378,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     alertLocations: alertLocations ?? 0,
     alertSenderNames: alertSenderNames ?? 0,
     expiredSenderMutes: mutes?.count ?? 0,
+    alertSearchUrls: alertSearchUrls ?? 0,
   };
 }
 
