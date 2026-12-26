@@ -84,17 +84,26 @@ async function waitingCount(): Promise<number> {
   return row?.n ?? 0;
 }
 
-/** Runs `requests` while the child's row is held: a new alert needs that row, the search for an earlier one does not. */
+/**
+ * Runs `requests` while the child's row is held: a new alert needs that row, the search for an earlier one does not.
+ * Every request has ended when this returns or throws, so none of them can still notify during the next row.
+ */
 async function inTheSameMoment<T>(home: Home, requests: () => Promise<T>[]): Promise<T[]> {
-  let answers!: Promise<T[]>;
-  await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${home.child.id} FOR UPDATE`;
-    const running = requests();
-    answers = Promise.all(running);
-    answers.catch(() => undefined);
-    await vi.waitFor(async () => expect(await waitingCount()).toBe(running.length), { timeout: 5_000, interval: 20 });
-  }, { maxWait: 5_000, timeout: 20_000 });
-  return answers;
+  let ended: Promise<PromiseSettledResult<T>[]> = Promise.resolve([]);
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${home.child.id} FOR UPDATE`;
+      const running = requests();
+      ended = Promise.allSettled(running);
+      await vi.waitFor(async () => expect(await waitingCount()).toBe(running.length), { timeout: 5_000, interval: 20 });
+    }, { maxWait: 5_000, timeout: 20_000 });
+  } finally {
+    await ended; // The row is free again here, also when the wait above failed.
+  }
+  return (await ended).map((answer) => {
+    if (answer.status === "rejected") throw answer.reason;
+    return answer.value;
+  });
 }
 
 describeDatabase("one SOS that arrives twice in the same moment", () => {
