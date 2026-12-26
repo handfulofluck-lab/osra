@@ -39,13 +39,17 @@ export interface ScreenTimeRule { dailyLimitMinutes: number; weekendLimitMinutes
   bedtimeEnabled?: boolean;
   /** #1172: School-hours blocking applies only when true; the days still split the daily limits. Missing means on. */
   schoolHoursEnabled?: boolean;
+  /** #1627: school hours also block an iPhone, only when true. Missing means the parent has not said yes. */
+  schoolHoursOnIphone?: boolean;
   schoolHours: { start: string; end: string; days: number[] }; }
 export interface WebFilterRule { blockedCategories: string[]; allowedDomains: string[];
   blockedDomains: string[]; safeSearchEnforced: boolean; }
 export interface AppRule { packageId: string; appName: string;
   action: "allow"|"block"|"time_limit"; dailyLimitMinutes?: number; }
 export interface Routine { id: UUID; name: string; startTime: string; endTime: string;
-  days: number[]; blockedApps: string[]; allowedApps: string[]; }
+  days: number[]; blockedApps: string[]; allowedApps: string[];
+  /** #1627: on an iPhone, true blocks all apps and websites, false nothing. Missing: the parent was not asked yet. */
+  blocksIphone?: boolean; }
 export interface LocationPing { deviceId: UUID; lat: number; lng: number;
   accuracyM: number; timestamp: ISODate; }
 export interface Geofence { id: UUID; childId: UUID; label: string; lat: number; lng: number;
@@ -106,6 +110,7 @@ export const ALERT_BODY_KEYS = [
   "alertBodyComputerPartNotStarted",
   "alertBodyComputerLocked",
   "alertBodyRestrictionNotSaved",
+  "alertBodyComputerZone",
   "alertBodyPinPaused",
   "alertBodyUnknownContact",
   "alertBodyRingGeneric",
