@@ -15,6 +15,7 @@
     <string name="reset_code_instruction">Tunjukkan kepada mereka secara bersemuka. Jangan hantarkannya dan jangan bacakan semasa panggilan.</string>
     <string name="reset_code_safety">Jika sesiapa yang lain memintanya, katakan tidak dan beritahu orang dewasa yang anda percayai. OSRA tidak akan sekali-kali memintanya daripada anda.</string>
     <string name="reset_code_notification_text">Ketik untuk melihatnya. Tunjukkan hanya kepada ibu bapa anda secara bersemuka.</string>
+    <string name="pin_reset_notice">Ibu bapa anda telah menetapkan semula PIN</string>
     <string name="reset_code_close">Tutup</string>
     <string name="pair_intro">Gandingkan peranti ini dengan pelayan OSRA anda.</string>
     <string name="pair_server_label">URL pelayan</string>
