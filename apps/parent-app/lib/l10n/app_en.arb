@@ -4876,5 +4876,13 @@
         "type": "String"
       }
     }
+  },
+  "alertTitlePinPaused": "The parent PIN is paused on this computer",
+  "@alertTitlePinPaused": {
+    "description": "Tamper alert metadata.type 'parent_pin_count_reset' (Windows): the parent PIN is paused for an hour."
+  },
+  "alertBodyPinPaused": "OSRA Kids couldn't read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.",
+  "@alertBodyPinPaused": {
+    "description": "The sentence below alertTitlePinPaused."
   }
 }

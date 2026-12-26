@@ -1946,5 +1946,7 @@
   "pinOpenUntilParentLocks": "والدین کے دوبارہ لاک کرنے تک کھلا ہے",
   "pinOpenedWithPin": "والدین کے PIN سے کھولا گیا",
   "pinLockedAgainAt": "{time} پر دوبارہ لاک ہو گیا",
-  "pinLockNotConfirmed": "{time} سے دوبارہ لاک ہونا چاہیے۔ ابھی تصدیق نہیں ہوئی۔"
+  "pinLockNotConfirmed": "{time} سے دوبارہ لاک ہونا چاہیے۔ ابھی تصدیق نہیں ہوئی۔",
+  "alertTitlePinPaused": "اس کمپیوٹر پر والدین کا PIN موقوف ہے",
+  "alertBodyPinPaused": "OSRA Kids اپنے PIN کی کوششوں کی گنتی نہیں پڑھ سکی۔ حفاظت کے لیے، والدین کا PIN 1 گھنٹے میں دوبارہ کام کرے گا۔ آپ کسی بھی وقت اپنے فون سے کمپیوٹر کو ان لاک کر سکتے ہیں۔"
 }
