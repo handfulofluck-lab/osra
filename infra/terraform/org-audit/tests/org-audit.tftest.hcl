@@ -500,6 +500,10 @@ run "mac_agent_is_off_by_default_and_nothing_of_it_is_created" {
 
   # Mutants: default = true, one resource without its count, or an attachment that still names the Mac user.
   assert {
+    condition     = aws_organizations_policy.agent_cannot_erase_evidence.description == "No principal except the owner's administrator role can erase audit evidence or backups in production."
+    error_message = "with the Mac agent off, the policy's description must not mention a deadline that isn't in it"
+  }
+  assert {
     condition = (var.mac_agent_enabled == false && sum([
       length(aws_iam_user.codex_mac), length(aws_iam_user_policy.mac_authorization_deadline),
       length(aws_iam_policy.mac_expiry_boundary), length(aws_iam_role.mac_expiry), length(aws_iam_role_policy.mac_expiry),

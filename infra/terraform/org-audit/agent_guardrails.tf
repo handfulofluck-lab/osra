@@ -34,9 +34,12 @@ locals {
 # The added Mac deadline is a partial guard on requests carrying its SourceIdentity in this existing
 # production scope. It does not establish role attribution or cover separately delegated service work.
 resource "aws_organizations_policy" "agent_cannot_erase_evidence" {
-  name        = "osra-agent-cannot-erase-evidence"
-  description = "Production audit/backup protections plus the fixed deadline for SourceIdentity-attributed Mac access."
-  type        = "SERVICE_CONTROL_POLICY"
+  name = "osra-agent-cannot-erase-evidence"
+  description = join("", [
+    "No principal except the owner's administrator role can erase audit evidence or backups in production.",
+    var.mac_agent_enabled ? " Plus the fixed deadline for SourceIdentity-attributed Mac access." : "",
+  ])
+  type = "SERVICE_CONTROL_POLICY"
   content = jsonencode({
     Version = "2012-10-17"
     Statement = concat(var.mac_agent_enabled ? [local.mac_member_deadline_statement] : [], [
