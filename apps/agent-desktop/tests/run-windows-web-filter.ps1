@@ -529,7 +529,7 @@ try {
     $guid = (Get-NetAdapter -InterfaceIndex $connection).InterfaceGuid
     $written = [string](Get-Item "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\$guid").GetValue('NameServer')
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-1) } -ErrorAction SilentlyContinue |
-        Where-Object { $_.Message -match 'did not put the DNS list back|DNS could not be' } | ForEach-Object { Write-Host "  $($_.Message)" }
+        Where-Object { $_.Message -match 'did not put the DNS list back|brought our DNS list back|DNS could not be' } | ForEach-Object { Write-Host "  $($_.Message)" }
     Assert-Ok "IPv6: the network's own DNS list is back once the service stops ($took s; at first $first; now $(Get-Dns6); written down: $written)" ($took -gt 0)
     & netsh.exe interface ipv6 set dnsservers name=$connection source=dhcp | Out-Null
     Assert-Ok 'plan running, service stopped: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))

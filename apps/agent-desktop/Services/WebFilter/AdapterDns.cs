@@ -41,14 +41,16 @@ internal interface IAdapterBackend
 /// </para>
 /// The earlier fixed servers are saved in HKLM before a connection is changed. A standard account cannot write there.
 /// </summary>
-internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend backend, ILogger log, Func<long>? milliseconds = null)
+internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend backend, ILogger log, Func<long>? milliseconds = null, Action<TimeSpan>? wait = null)
 {
     internal const string JournalPath = @"HKLM\SOFTWARE\OSRA\WebFilter\Dns";
     private const string Interfaces4 = @"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\";
     private const string Interfaces6 = @"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\";
     private const int NetworkServersInList = 3;
     private const long IgnoredForMilliseconds = 8000;
+    private const int LooksAfterwards = 10;
     private static readonly TimeSpan BeforeSecondTry = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan BetweenLooks = TimeSpan.FromMilliseconds(100);
 
     /// <summary>The same two as Android's filter uses when the network names none.</summary>
     internal static readonly string[] Fallback4 = ["1.1.1.1", "8.8.8.8"];
@@ -56,6 +58,7 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
 
     private volatile IReadOnlyList<IPAddress> _upstreams = [];
     private readonly Func<long> _clock = milliseconds ?? (() => Environment.TickCount64);
+    private readonly Action<TimeSpan> _wait = wait ?? Thread.Sleep;
     private long? _ignoredSince;
 
     /// <summary>Where the resolver sends the questions it passes on, best first.</summary>
@@ -163,14 +166,18 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
     public void Restore()
     {
         _ignoredSince = null;
+        var back = new List<(string Id, DnsSlot Slot, string Servers)>();
         foreach (var name in registry.Names(JournalPath))
         {
             if (name.Split('|') is not [var id, var code]) continue;
             var slot = Array.Find(DnsSlot.All, s => s.Code == code);
             try
             {
-                if (IsOurs(Fixed(id, slot), slot.V6)) Write(id, slot, registry.Get(JournalPath, name) as string ?? "");
+                var current = Fixed(id, slot) ?? "";
+                var servers = IsOurs(current, slot.V6) ? registry.Get(JournalPath, name) as string ?? "" : current;
+                if (servers != current) Write(id, slot, servers);
                 registry.Delete(JournalPath, name);
+                back.Add((id, slot, servers));
             }
             catch (Exception ex)
             {
@@ -193,7 +200,33 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
                 }
             }
         }
+        KeepBack(back);
         _upstreams = [];
+    }
+
+    /// <summary>
+    /// Seen on GitHub's Windows 11, seconds after a VPN had gone: Windows took the earlier list, and then our own was there
+    /// again. So for one second this looks whether they stay. Nothing was on our list at most calls, and then there is no wait.
+    /// </summary>
+    private void KeepBack(List<(string Id, DnsSlot Slot, string Servers)> back)
+    {
+        for (var look = 0; back.Count > 0 && look < LooksAfterwards; look++)
+        {
+            _wait(BetweenLooks);
+            foreach (var (id, slot, servers) in back)
+            {
+                try
+                {
+                    if (!IsOurs(Fixed(id, slot), slot.V6)) continue;
+                    log.LogWarning("Windows brought our DNS list back after it was gone ({Kind}, look {Look}); it is put back again", slot.Code, look + 1);
+                    Write(id, slot, servers);
+                }
+                catch (Exception ex)
+                {
+                    log.LogError("DNS could not be put back on one connection: {Error}", ex.Message);
+                }
+            }
+        }
     }
 
     private void Write(string id, DnsSlot slot, string servers)
@@ -216,7 +249,7 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
                 attempt, slot.Code, inUse ? "in use" : "not in use", trouble);
             // One that is unplugged now: Windows reads the value below when it comes back. One in use would keep our list.
             if (!inUse || attempt == 2) break;
-            Thread.Sleep(BeforeSecondTry);
+            _wait(BeforeSecondTry);
         }
         if (IsOurs(Fixed(id, slot), slot.V6)) registry.Set(Key(id, slot.V6), slot.ValueName, servers);
     }
