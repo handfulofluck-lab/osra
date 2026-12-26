@@ -7216,4 +7216,12 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz.';
+
+  @override
+  String get authenticatorNeeded =>
+      'Bu adım için bir kimlik doğrulayıcı uygulamasına ihtiyacınız var. Bir kez kurun, sonra buraya dönün.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'Bundan 24 saat sonra PIN sıfırlayabilirsiniz.';
 }

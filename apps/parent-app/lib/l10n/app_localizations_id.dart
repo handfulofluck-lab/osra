@@ -7234,4 +7234,12 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids tidak dapat membaca jumlah percobaan PIN-nya. Demi keamanan, PIN orang tua akan berfungsi kembali dalam 1 jam. Anda dapat membuka kunci komputer dari ponsel Anda kapan saja.';
+
+  @override
+  String get authenticatorNeeded =>
+      'Untuk langkah ini, Anda memerlukan aplikasi autentikator. Atur sekali saja, lalu kembali ke sini.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'Setelah itu, Anda dapat mengatur ulang PIN 24 jam kemudian.';
 }

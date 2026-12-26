@@ -11359,6 +11359,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA Kids couldn\'t read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.'**
   String get alertBodyPinPaused;
+
+  /// Shown instead of the password and code fields on Remove device, Delete child and Reset PIN, to a parent who uses text-message codes and has no authenticator app. Button below: mfaSetupAuthenticator.
+  ///
+  /// In en, this message translates to:
+  /// **'For this step you need an authenticator app. Set it up once, then come back here.'**
+  String get authenticatorNeeded;
+
+  /// Only on Reset PIN, below authenticatorNeeded: a new authenticator starts a 24-hour wait.
+  ///
+  /// In en, this message translates to:
+  /// **'After that, you can reset a PIN 24 hours later.'**
+  String get resetPinAfterAuthenticator;
 }
 
 class _AppLocalizationsDelegate

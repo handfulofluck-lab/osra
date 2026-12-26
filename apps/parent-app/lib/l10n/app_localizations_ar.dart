@@ -7538,4 +7538,12 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'تعذّر على تطبيق أسرة للأطفال قراءة عدد محاولات إدخال رمز PIN للوالدين. ومن باب الاحتياط، لن يعمل الرمز إلا بعد ساعة. يمكنك فتح قفل الكمبيوتر من هاتفك في أي وقت.';
+
+  @override
+  String get authenticatorNeeded =>
+      'تحتاج في هذه الخطوة إلى تطبيق مصادقة. أعدّه مرة واحدة، ثم عُد إلى هنا.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'بعد ذلك، يمكنك إعادة تعيين رمز PIN بعد مرور 24 ساعة.';
 }

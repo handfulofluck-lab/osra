@@ -7174,4 +7174,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids couldn\'t read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.';
+
+  @override
+  String get authenticatorNeeded =>
+      'For this step you need an authenticator app. Set it up once, then come back here.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'After that, you can reset a PIN 24 hours later.';
 }

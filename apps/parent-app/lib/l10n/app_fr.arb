@@ -4048,5 +4048,7 @@
   "computerZoneKeep": "Garder {zone}",
   "computerZoneKept": "L’horloge de cet ordinateur indique {newZone}. L’heure du coucher et les limites de temps suivent {oldZone}.",
   "alertTitlePinPaused": "Le code parental est en pause sur cet ordinateur",
-  "alertBodyPinPaused": "OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment."
+  "alertBodyPinPaused": "OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment.",
+  "authenticatorNeeded": "Pour cette étape, il vous faut une application d’authentification. Configurez-la une seule fois, puis revenez ici.",
+  "resetPinAfterAuthenticator": "Ensuite, vous pourrez réinitialiser un code parental 24 heures plus tard."
 }

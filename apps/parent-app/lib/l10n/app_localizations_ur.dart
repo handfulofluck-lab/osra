@@ -7236,4 +7236,12 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids اپنے PIN کی کوششوں کی گنتی نہیں پڑھ سکی۔ حفاظت کے لیے، والدین کا PIN 1 گھنٹے میں دوبارہ کام کرے گا۔ آپ کسی بھی وقت اپنے فون سے کمپیوٹر کو ان لاک کر سکتے ہیں۔';
+
+  @override
+  String get authenticatorNeeded =>
+      'اس مرحلے کے لیے آپ کو توثیقی ایپ کی ضرورت ہے۔ اسے ایک بار سیٹ اپ کریں، پھر یہاں واپس آئیں۔';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'اس کے 24 گھنٹے بعد آپ PIN ری سیٹ کر سکتے ہیں۔';
 }

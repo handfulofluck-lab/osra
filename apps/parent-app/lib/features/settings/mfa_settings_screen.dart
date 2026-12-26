@@ -13,6 +13,7 @@ import '../../widgets/fitting_text.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
 import '../auth/mfa_reset_request_screen.dart';
+import 'authenticator_needed.dart';
 import 'mfa_enroll_screen.dart';
 import 'mfa_messages.dart';
 import 'reauth_dialog.dart';
@@ -173,7 +174,10 @@ class _MfaSettingsScreenState extends ConsumerState<MfaSettingsScreen> {
               key: const ValueKey('mfaSetupButton'),
               onPressed: _busy ? null : _openEnrollment,
               icon: const Icon(Icons.qr_code_2),
-              label: Text(enabled ? l10n.mfaReplaceAuthenticator : l10n.mfaSetupAuthenticator),
+              // #2375: with text-message codes only there is nothing to replace yet.
+              label: Text(enabled && !hasNoAuthenticator(ref, mfaEnabled: enabled)
+                  ? l10n.mfaReplaceAuthenticator
+                  : l10n.mfaSetupAuthenticator),
             ),
             const SizedBox(height: AppSpace.xl),
             Text(l10n.mfaRecoveryCodesTitle, style: theme.textTheme.titleMedium),
