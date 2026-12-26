@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rid: [win-arm64]
+        rid: [win-x64]
         part: [web-filter]
     env:
       DOTNET_ROLL_FORWARD: Major
@@ -27,7 +27,17 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Unit tests
-        if: matrix.rid == 'win-arm64' && matrix.part == 'web-filter'
+        if: matrix.part == 'web-filter'
+        run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo --blame-hang-timeout 4m --blame-hang-dump-type none --logger "console;verbosity=normal"
+      - uses: actions/checkout@v4
+        if: always()
+        with:
+          persist-credentials: false
+          ref: claude/2354-try
+          path: apps/agent-desktop/artifacts/other
+      - name: Unit tests of the command loop
+        if: always()
+        working-directory: apps/agent-desktop/artifacts/other/apps/agent-desktop
         run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo --blame-hang-timeout 4m --blame-hang-dump-type none --logger "console;verbosity=normal"
       - name: Build the package
         if: always()
