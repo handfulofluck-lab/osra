@@ -82,6 +82,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         TimeSpan.FromSeconds(60),
     ];
     private DateTime? _lastSosUtc;
+    private readonly SemaphoreSlim _oneSos = new(1, 1); // the page and the tray may both hear the keys, at the same moment
     private bool _openedWithPin;
     private static readonly TimeSpan FirstRestartPause = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan LastRestartPause = TimeSpan.FromMinutes(2);
@@ -434,6 +435,23 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
     private sealed record PipeFailureState(int Count, DateTime NextRetryUtc);
 
+    private async Task<TrayMessage> SendSos(int sessionId, CancellationToken cancellationToken)
+    {
+        var now = _clock();
+        if (_lastSosUtc is { } lastSos && now - lastSos < TimeSpan.FromSeconds(60))
+        {
+            _log.LogInformation("SOS ignored inside the per-device 60-second window");
+            Screens?.SosResult(sessionId, true);
+            return new TrayMessage(TrayMessageKind.sos_result,
+                JsonSerializer.SerializeToElement(new { accepted = true }));
+        }
+        var accepted = await _api.PostAlert(SosHotkey.BuildAlert(_config), cancellationToken);
+        if (accepted) _lastSosUtc = now;
+        Screens?.SosResult(sessionId, accepted);
+        return new TrayMessage(TrayMessageKind.sos_result,
+            JsonSerializer.SerializeToElement(new { accepted }));
+    }
+
     private async Task<TrayMessage?> HandleMessage(int sessionId, TrayMessage message, CancellationToken cancellationToken)
     {
         switch (message.Kind)
@@ -442,19 +460,15 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 _activity.AddSample(sessionId, message.Payload!.Value.GetProperty("processName").GetString()!, DateTime.UtcNow);
                 break;
             case TrayMessageKind.sos:
-                var now = _clock();
-                if (_lastSosUtc is { } lastSos && now - lastSos < TimeSpan.FromSeconds(60))
+                await _oneSos.WaitAsync(cancellationToken);
+                try
                 {
-                    _log.LogInformation("SOS ignored inside the per-device 60-second window");
-                    Screens?.SosResult(sessionId, true);
-                    return new TrayMessage(TrayMessageKind.sos_result,
-                        JsonSerializer.SerializeToElement(new { accepted = true }));
+                    return await SendSos(sessionId, cancellationToken);
                 }
-                var accepted = await _api.PostAlert(SosHotkey.BuildAlert(_config), cancellationToken);
-                if (accepted) _lastSosUtc = now;
-                Screens?.SosResult(sessionId, accepted);
-                return new TrayMessage(TrayMessageKind.sos_result,
-                    JsonSerializer.SerializeToElement(new { accepted }));
+                finally
+                {
+                    _oneSos.Release();
+                }
             case TrayMessageKind.pin_check:
                 var check = TrayMessages.Read<TrayMessages.PinCheckPayload>(message);
                 var reply = _events.Pairing?.CheckPin(check.Entered!) ?? PinAnswer.Wrong;

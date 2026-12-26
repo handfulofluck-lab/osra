@@ -269,7 +269,8 @@ internal static class Api
         var buffer = new byte[8192];
         var end = -1;
         var length = 0;
-        while (end < 0 || text.Length < end + 4 + length)
+        var pieces = false; // a body whose length .NET doesn't know before
+        while (end < 0 || (pieces ? !text.EndsWith("\r\n0\r\n\r\n", StringComparison.Ordinal) : text.Length < end + 4 + length))
         {
             var read = await stream.ReadAsync(buffer, stop);
             if (read == 0) break;
@@ -277,12 +278,13 @@ internal static class Api
             if (end >= 0 || (end = text.IndexOf("\r\n\r\n", StringComparison.Ordinal)) < 0) continue;
             var header = text[..end].Split("\r\n").FirstOrDefault(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
             if (header is not null) length = int.Parse(header.Split(':')[1]);
+            pieces = text[..end].Contains("Transfer-Encoding: chunked", StringComparison.OrdinalIgnoreCase);
         }
         var alert = text.StartsWith("POST /v1/alerts/internal ", StringComparison.Ordinal);
         if (alert) Console.WriteLine($"alert={text[(end + 4)..]}");
         var path = text.Split(' ', 3) is [_, var asked, _] ? asked : "";
         var receipt = commands is not null && path.EndsWith("/ack", StringComparison.Ordinal);
-        if (receipt) Console.WriteLine($"receipt={path.Split('/')[^2]} {text[(end + 4)..]}");
+        if (receipt) Console.WriteLine($"receipt={path.Split('/')[^2]} {text[(end + 4)..].ReplaceLineEndings(" ")}");
         var body = commands is not null && path.Contains("/commands?", StringComparison.Ordinal) ? File.ReadAllText(commands).Trim() : "{}";
         await stream.WriteAsync(Encoding.ASCII.GetBytes(alert || receipt || body != "{}"
             ? $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"

@@ -87,6 +87,17 @@ internal static class SessionLauncher
         return Create(token, $"\"{program}\"", @"winsta0\" + desktop, Guard(marked.UserSid), inherit: false, 1L << 44, job);
     }
 
+    /// <summary>One of Windows' own programs on the ordinary desktop, with the person's own sign-in, as Windows starts it.</summary>
+    public static Started StartAidOfPerson(int sessionId, string program)
+    {
+        AllowOurselves();
+        using var person = Token.OfPerson(sessionId);
+        using var limited = person.Limited();
+        using var token = limited.Copy();
+        token.SetAssistive();
+        return Create(token, $"\"{program}\"", @"winsta0\default", null, inherit: false, 0, IntPtr.Zero);
+    }
+
     internal static Token SignInAgain(string account, IntPtr sessionSid, string mark)
     {
         var parts = account.Split('\\', 2);

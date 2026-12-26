@@ -128,7 +128,7 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
             if (reason is null)
             {
                 Close(place);
-                (place.Wanted, place.GivenUp) = (false, false);
+                (place.Wanted, place.GivenUp, place.NeverHere) = (false, false, false);
                 place.Starts.Clear();
                 return;
             }

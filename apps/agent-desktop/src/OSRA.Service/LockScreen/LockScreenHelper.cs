@@ -23,6 +23,8 @@ internal sealed class LockScreenHelper : IDisposable
     public const int PageFailed = 3;
 
     private const string Ordinary = "Default", WindowsOwn = "Winlogon";
+    private const string Closed = "";
+    private const int AccessDenied = 5;
     private const uint GenericAll = 0x10000000, MaySwitch = 0x0100;
     private static readonly TimeSpan PageStarts = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan PageIsSilent = TimeSpan.FromSeconds(10);
@@ -44,6 +46,7 @@ internal sealed class LockScreenHelper : IDisposable
     private SessionLauncher.Token? _marked;
     private volatile Page? _page;
     private bool _aidsStarted;
+    private readonly HashSet<Aid> _ranBefore = [];
 
     private sealed class Page(Started program, Stream down, Stream up) : IDisposable
     {
@@ -100,7 +103,9 @@ internal sealed class LockScreenHelper : IDisposable
         new Thread(FromService) { IsBackground = true }.Start();
         try
         {
-            _marked = SessionLauncher.SignInAgain(_sessionId, _mark);
+            _marked = SignInAgain();
+            // A person who needs one of the three keeps today's page, where it runs.
+            if (_marked is null && Enum.GetValues<Aid>().Any(Runs)) return NotPossible;
             _desktop = MakeDesktop();
             _job = MakeJob();
         }
@@ -140,6 +145,23 @@ internal sealed class LockScreenHelper : IDisposable
             }
         }
         return _over.IsSet ? 0 : PageFailed;
+    }
+
+    /// <summary>
+    /// Only Windows' own three programs need it, not the page. An account of a school or a company may refuse it; then the
+    /// page comes without them.
+    /// </summary>
+    private SessionLauncher.Token? SignInAgain()
+    {
+        try
+        {
+            return SessionLauncher.SignInAgain(_sessionId, _mark);
+        }
+        catch (Exception ex)
+        {
+            Trouble("The lock page has no accessibility button here", ex);
+            return null;
+        }
     }
 
     /// <summary>Also the end of the service: then its pipe ends.</summary>
@@ -235,7 +257,7 @@ internal sealed class LockScreenHelper : IDisposable
         var said = (InFront: false, WindowsOwn: false, Disturbed: false);
         var saidAt = TimeSpan.FromSeconds(-10);
         TimeSpan last = default, looked = default;
-        bool shown = false, wasElsewhere = false;
+        bool shown = false, wasElsewhere = false, byWindows = false;
         while (!_over.Wait(10))
         {
             var page = _page!;
@@ -253,9 +275,10 @@ internal sealed class LockScreenHelper : IDisposable
             if (!ours && !windowsOwn) ScreenNative.SwitchDesktop(_desktop);
             if (shown)
             {
-                _away.Look(!ours && !windowsOwn, now);
+                _away.Look(!ours, now, windowsOwn);
                 // At its start and at its end: what was typed meanwhile may be incomplete.
-                if (ours == wasElsewhere) Tell(page, new ScreenMessage(ScreenMessageKind.away));
+                if (!ours) byWindows = windowsOwn;
+                if (ours == wasElsewhere) Tell(page, new ScreenMessage(ScreenMessageKind.away) { WindowsOwn = byWindows });
                 wasElsewhere = !ours;
             }
             var state = (InFront: ours && page.InFront, WindowsOwn: windowsOwn, Disturbed: _away.TooMuch(now));
@@ -275,10 +298,11 @@ internal sealed class LockScreenHelper : IDisposable
         return true;
     }
 
+    /// <summary>Null when Windows doesn't say, and <see cref="Closed"/> for one that even SYSTEM may not open: never one of Windows' own.</summary>
     private static string? InputDesktop()
     {
         var input = ScreenNative.OpenInputDesktop(0, false, 1);
-        if (input == IntPtr.Zero) return null;
+        if (input == IntPtr.Zero) return Marshal.GetLastWin32Error() == AccessDenied ? Closed : null;
         var name = new StringBuilder(256);
         var read = ScreenNative.GetUserObjectInformation(input, 2, name, name.Capacity * 2, out _);
         ScreenNative.CloseDesktop(input);
@@ -328,27 +352,74 @@ internal sealed class LockScreenHelper : IDisposable
         _ => "osk.exe",
     });
 
-    /// <summary>What the person had running goes on for the page, before it is shown. The one on the ordinary desktop stays there.</summary>
+    /// <summary>What the person had running goes on for the page, before it is shown.</summary>
     private void StartWhatRan()
     {
         _aidsStarted = true;
         foreach (var aid in Enum.GetValues<Aid>())
         {
-            var program = ProgramOf(aid);
-            var ran = false;
-            foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(program)))
-                using (process)
-                    ran |= process.SessionId == _sessionId &&
-                           string.Equals(ProcessIdentityQuery.TryReadImagePath(process.Id), program, StringComparison.OrdinalIgnoreCase);
-            if (ran) Toggle(aid);
+            if (Runs(aid)) Toggle(aid);
         }
+    }
+
+    private bool Runs(Aid aid)
+    {
+        var running = Running(aid);
+        foreach (var process in running) process.Dispose();
+        return running.Count > 0;
+    }
+
+    private List<Process> Running(Aid aid)
+    {
+        var program = ProgramOf(aid);
+        var all = new List<Process>();
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(program)))
+        {
+            if (process.SessionId == _sessionId &&
+                string.Equals(ProcessIdentityQuery.TryReadImagePath(process.Id), program, StringComparison.OrdinalIgnoreCase)) all.Add(process);
+            else process.Dispose();
+        }
+        return all;
+    }
+
+    /// <summary>
+    /// Windows lets each of the three run only once for a person, so the one on the ordinary desktop makes room. After the
+    /// lock it is started there again.
+    /// </summary>
+    private void MakeRoom(Aid aid)
+    {
+        foreach (var process in Running(aid))
+        {
+            using (process)
+            {
+                process.Kill();
+                process.WaitForExit(3000);
+            }
+            _ranBefore.Add(aid);
+        }
+    }
+
+    private void StartAgain()
+    {
+        foreach (var aid in _ranBefore)
+        {
+            try
+            {
+                SessionLauncher.StartAidOfPerson(_sessionId, ProgramOf(aid)).Dispose();
+            }
+            catch (Exception ex)
+            {
+                Trouble($"The {aid} did not start again after the lock", ex);
+            }
+        }
+        _ranBefore.Clear();
     }
 
     private void Toggle(Aid aid)
     {
         lock (_gate)
         {
-            if (_over.IsSet) return;
+            if (_over.IsSet || _marked is null) return;
             try
             {
                 if (_aids.Remove(aid, out var running))
@@ -358,7 +429,8 @@ internal sealed class LockScreenHelper : IDisposable
                 }
                 else
                 {
-                    _aids[aid] = SessionLauncher.StartAid(_marked!, _sessionId, ProgramOf(aid), _name, _job);
+                    MakeRoom(aid);
+                    _aids[aid] = SessionLauncher.StartAid(_marked, _sessionId, ProgramOf(aid), _name, _job);
                 }
             }
             catch (Exception ex)
@@ -388,7 +460,11 @@ internal sealed class LockScreenHelper : IDisposable
         }
     }
 
-    private void SayAids() => Tell(_page, new ScreenMessage(ScreenMessageKind.aids) { Running = [.. _aids.Keys] });
+    /// <summary>With this the page shows its button for them.</summary>
+    private void SayAids()
+    {
+        if (_marked is not null) Tell(_page, new ScreenMessage(ScreenMessageKind.aids) { Running = [.. _aids.Keys] });
+    }
 
     private static void Tell(Page? page, ScreenMessage message)
     {
@@ -423,6 +499,7 @@ internal sealed class LockScreenHelper : IDisposable
                 aid.Dispose();
             }
             _aids.Clear();
+            StartAgain();
         }
         _marked?.Dispose();
         if (_job != IntPtr.Zero) ScreenNative.CloseHandle(_job);

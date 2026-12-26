@@ -66,6 +66,16 @@ function Get-Alerts([string]$Word) { return @(Get-Content "$LogDir\api.out.txt" 
 function Set-Lock([string]$Record = '[{"sessionId":0,"locked":true}]') {
     Stop-Service $service; Set-Content $locks $Record -Encoding utf8; Start-Service $service
 }
+# OSRA's own words, from the same files as the app's.
+function Get-Word([string]$Language, [string]$Name) {
+    $file = if ($Language -eq 'en') { 'AgentStrings.resx' } else { "AgentStrings.$Language.resx" }
+    return [string](([xml](Get-Content "$PSScriptRoot/../Resources/$file" -Raw -Encoding utf8)).root.data | Where-Object name -eq $Name).value
+}
+# Which kinds of sign-in Windows refuses this account. Only on this runner, and it is taken back.
+function Set-Refused([string]$Account) {
+    Set-Content "$LogDir\rights.inf" "[Unicode]`r`nUnicode=yes`r`n[Version]`r`nsignature=`"`$CHICAGO`$`"`r`nRevision=1`r`n[Privilege Rights]`r`nSeDenyNetworkLogonRight = $Account" -Encoding unicode
+    & secedit.exe /configure /db "$LogDir\rights.sdb" /cfg "$LogDir\rights.inf" /areas USER_RIGHTS /quiet | Out-Null
+}
 function ConvertTo-Keys([string]$Digits) { return ($Digits.ToCharArray() | ForEach-Object { '3' + $_ }) -join ' ' }
 function Start-Other([string[]]$Arguments) {
     $p = Start-Process $probe -ArgumentList (@('screen') + $Arguments) -PassThru -WindowStyle Hidden; $started.Add($p); return $p
@@ -120,11 +130,14 @@ try {
     $look = Ask 'look'; $desktop = $look.input; $page = @(Get-Pages)[0].ProcessId
     $strangers = @($look.windows | Where-Object { $_.program -notin 'OSRA', 'osk' } | ForEach-Object program)
     Assert-Ok "nothing else is on that desktop ($($strangers -join ', '))" ($strangers.Count -eq 0)
-    # Mutants: don't start it again; end the one on the ordinary desktop.
+    # Windows lets it run only once for a person, so the first one makes room. Mutants: don't start it again; leave the first one.
     $now = @(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id)
-    Assert-Ok "the on-screen keyboard that ran before the lock runs for the page too ($($before -join ', '); now $($now -join ', '))" ($before.Count -eq 1 -and $now.Count -eq 2 -and $before[0] -in $now -and @($look.windows | Where-Object program -eq 'osk').Count -ge 1)
+    Assert-Ok "the on-screen keyboard that ran before the lock runs for the page ($($before -join ', '); now $($now -join ', '))" ($before.Count -eq 1 -and $now.Count -eq 1 -and $before[0] -notin $now -and @($look.windows | Where-Object program -eq 'osk').Count -ge 1)
     # Mutant: close the tray's page. It is the way back.
     Assert-Ok "the tray's page is there on the ordinary desktop" (Wait-Until 20 { @((Ask 'on Default').windows | Where-Object { $_.program -eq 'OSRA' -and @($_.fields).Count -eq 1 }).Count -ge 1 })
+    # Mutant: leave the error windows of Windows in front.
+    Assert-Ok 'the check itself: an error box comes on our desktop' (Ask 'box 12').came
+    Assert-Page 'with that box' 5
     $about = Ask "program $page"
     Assert-Ok "the page runs as the person, without an administrator's rights and without those of assistive programs ($($about.user), $($about.mark))" (
         $about.user -like "*\$env:USERNAME" -and -not $about.administrator -and -not $about.assistive -and $about.mark -eq 'S-1-16-12288')
@@ -136,7 +149,11 @@ try {
     $foreign = @($about.libraries | Where-Object { $_ -notlike "$installDir\*" -and $_ -notlike "$env:SystemRoot\*" })
     Assert-Ok "the page has loaded only OSRA's and Windows' libraries ($($foreign -join ', '))" ($foreign.Count -eq 0)
     Assert-Ok 'from now on Windows loads only signed libraries of Microsoft into it' $about.onlyMicrosoft
-    $keyboard = Ask "program $(@($now | Where-Object { $_ -ne $before[0] })[0])"
+    $keyboard = Ask "program $($now[0])"
+    # The one group that only Windows' three programs have, and that opens our desktop.
+    $marks = @($keyboard.groups | Where-Object { $_ -notin $about.groups -and $_ -match '^S-1-5-21-(\d+-){3}\d+$' })
+    Assert-Ok "the check itself: the keyboard has one private mark, and the page doesn't ($($marks.Count))" ($marks.Count -eq 1)
+    $null = Ask "watch $($marks[0])"
     Assert-Ok "and the same for the keyboard ($($keyboard.user))" ($keyboard.onlyMicrosoft -and -not $keyboard.administrator -and 'OSRA_TEST_VARIABLE' -notin $keyboard.variables)
     # Mutants: put the person on the desktop's list; leave the page's own list out.
     $tries = @(& $probe screen try $desktop $page)
@@ -167,23 +184,51 @@ try {
         Assert-Ok "$($aid[0]) can be chosen" (Ask "press $($aid[0])").done
         Assert-Ok "$($aid[0]) runs" (Wait-Until 20 { @(Get-Process $aid[1] -ErrorAction SilentlyContinue).Count -ge 1 })
         Start-Sleep 6; Assert-Page "while $($aid[0]) runs" 10
+        # What they offer to open: their help, their settings.
+        $null = Ask $(if ($aid[0] -eq 'Narrator') { 'type 1500 14+70 14+71 14+11+4E 14+12+46 70 5B+11+4E' } else { 'type 1500 70 5B+11+4D' }); Start-Sleep 2
+        Assert-Page "after the keys for the help of $($aid[0])" 10
         $about = Ask "program $(@(Get-Process $aid[1])[0].Id)"
         Assert-Ok "$($aid[0]) has only the page's few rights" ($about.onlyMicrosoft -and -not $about.administrator)
         $null = Ask "press $($aid[0])"
         Assert-Ok "a second press ends $($aid[0])" (Wait-Until 10 { @(Get-Process $aid[1] -ErrorAction SilentlyContinue).Count -eq 0 })
     }
     Assert-Page 'after that'
+    # Mutant: let the three start programs of their own.
+    $carriers = @((Ask 'watched').programs)
+    Assert-Ok "nothing but the three ever has the private mark ($($carriers -join ', '))" ($carriers.Count -ge 1 -and @($carriers | Where-Object { $_ -notin 'osk', 'Narrator', 'Magnify' }).Count -eq 0)
     Unlock 'after a wrong one'
     # Mutant: keep the lock in the service's record, so the page comes back at the next look.
     Start-Sleep 5
     Assert-Ok 'and the page does not come back' ((Ask 'input').input -eq 'Default' -and @(Get-Pages).Count -eq 0)
-    Assert-Ok 'what was started for the page has ended, and the keyboard on the ordinary desktop goes on' ((@(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id) -join ',') -eq ($before -join ','))
+    # Mutants: leave the page's keyboard running; forget the person's own.
+    Assert-Ok 'the keyboard is on the ordinary desktop again, and it is another program' ((Wait-Until 10 { @((Ask 'on Default').windows | Where-Object program -eq 'osk').Count -ge 1 }) -and @(Get-Process osk).Count -eq 1 -and @(Get-Process osk)[0].Id -notin $now)
+    Assert-Ok "it has the person's own sign-in there, without the page's" (-not (Ask "program $(@(Get-Process osk)[0].Id)").onlyMicrosoft)
     Get-Process osk -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     $null = Ask 'type 60 37 37 37'; Start-Sleep 1
     Assert-Ok 'the check itself: on the ordinary desktop the listener hears the keys' (@(Get-Content $heard | Where-Object { $_ -eq '37' }).Count -eq 3)
 
     # --- 4. A program that keeps switching to the ordinary desktop -----------------------------------------------------
     $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page 'locked again' 5
+    # Windows' own page for Ctrl+Alt+Del, three times. Mutants: count it like another program; leave what was typed before it.
+    Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System SoftwareSASGeneration 3 -Type DWord
+    Register-ScheduledTask 'osra-test-sas' -Action (New-ScheduledTaskAction -Execute $probe -Argument 'screen sas') -User 'S-1-5-18' -RunLevel Highest | Out-Null
+    $null = Ask "type 60 $(ConvertTo-Keys $digits.Substring(0, 3))"
+    foreach ($i in 1..3) {
+        Start-ScheduledTask 'osra-test-sas'
+        Assert-Ok "the check itself: Windows' own page comes ($i)" ((Ask 'until Winlogon 15').took -ge 0)
+        Start-Sleep 2; $null = Ask 'type 50 1B'
+        Assert-Ok "and our desktop is back behind it ($i)" ((Ask 'until osra- 10').took -ge 0)
+        Start-Sleep 3
+    }
+    $front = Get-Front
+    Assert-Ok "the PIN field is empty after it, and the page blames no other program ($($front.words))" ([string]@($front.fields)[0] -eq '' -and $front.words -notlike '*type the PIN again*')
+    Start-Sleep 5
+    Assert-Ok 'and nobody is told that another program gets in the way' ((Get-Alerts 'lock_page_disturbed') -eq 0 -and @(Get-Receipts $lock | Where-Object { $_ -like '*"lost"*' }).Count -eq 0)
+    # A desktop that the person made and that even SYSTEM may not open. Mutant: take it for one of Windows' own.
+    $closed = Start-Other @('closed', '8'); $null = Wait-Until 5 { $closed.HasExited -or (Ask 'input').input -notlike 'osra-*' }
+    Assert-Page 'after a desktop that nobody else may open' 3
+    $null = $closed.WaitForExit(15000); Assert-Ok 'the check itself: that desktop was in front' ($closed.ExitCode -eq 0)
+    Start-Sleep 3
     # Mutants: leave what was typed; open the field at once.
     $null = Ask "type 60 $(ConvertTo-Keys $digits.Substring(0, 3))"
     $one = Start-Other @('switch', '1', '0'); $null = $one.WaitForExit(15000)
@@ -197,6 +242,8 @@ try {
     while ($sosAt.Elapsed.TotalSeconds -lt 65) { Start-Sleep 1 } # within a minute the service takes two for one
     $alerts = Get-Alerts '"sos"'; $null = Ask 'type 100 10+7A'
     Assert-Ok 'meanwhile an SOS goes out' (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
+    # Mutant: let the page and the tray each send their own.
+    Start-Sleep 3; Assert-Ok 'and it is one' ((Get-Alerts '"sos"') -eq $alerts + 1)
     $unlock = Send-Command 'unlock'
     Assert-Ok 'and the phone can unlock' ((Wait-Receipt $unlock 'ok') -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 10 { @(Get-Pages).Count -eq 0 }))
     if (-not $switcher.HasExited) { $switcher.Kill() }
@@ -211,7 +258,7 @@ try {
     Assert-Ok 'only once' ((Get-Alerts 'lock_page_disturbed') -eq 1)
     Assert-Page 'when it has stopped'
     # Mutant: never take the word back.
-    Assert-Ok 'and then the lock is confirmed again' (Wait-Until 100 { @(Get-Receipts $lock)[-1] -like '*"ok"*' })
+    Assert-Ok 'and then the lock is confirmed again, after a minute' (Wait-Until 150 { @(Get-Receipts $lock)[-1] -like '*"ok"*' })
     Unlock 'after the quick one'
 
     # --- 5. Something ends or hangs ------------------------------------------------------------------------------------
@@ -243,13 +290,64 @@ try {
     if ((Get-Service $service).Status -ne 'Running') { $null = Wait-Until 180 { (Get-Service $service).Status -eq 'Running' }; if ((Get-Service $service).Status -ne 'Running') { Start-Service $service } }
     Assert-Page 'with the service back' 60
 
-    # --- 6. Switched off, an account without a password, and a removal during a lock -----------------------------------
+    # --- 6. Every language, with the real program ----------------------------------------------------------------------
+    # The rule "only libraries signed by Microsoft" is on, so a library of ours that loads late would end the page.
+    Unlock 'before the languages'
+    New-Item -ItemType Directory -Force "$LogDir\pictures" | Out-Null
+    $languages = [ordered]@{ en = 'en-US'; ar = 'ar-SA'; tr = 'tr-TR'; ur = 'ur-PK'; id = 'id-ID'; ms = 'ms-MY'; fr = 'fr-FR' }
+    foreach ($language in $languages.Keys) {
+        Set-ItemProperty 'HKCU:\Control Panel\Desktop' PreferredUILanguages ([string[]]@($languages[$language])) -Type MultiString
+        $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page "in $language" 10
+        $page = @(Get-Pages)[0].ProcessId; $front = Get-Front
+        Assert-Ok "the page speaks $language" ($front.words -like "*$(Get-Word $language 'OverlayLockedMessage')*" -and (Get-Word $language 'Accessibility') -in $front.buttons)
+        $null = Ask "press $(Get-Word $language 'Accessibility')"
+        Assert-Ok "its three buttons too" (Wait-Until 5 { $buttons = (Get-Front).buttons; @('AidNarrator', 'AidMagnifier', 'AidKeyboard' | Where-Object { (Get-Word $language $_) -notin $buttons }).Count -eq 0 })
+        $one = Start-Other @('switch', '1', '0'); $null = $one.WaitForExit(15000); $null = Ask 'until osra- 3'
+        $said = Wait-Until 1 { (Get-Front).words -like "*$(Get-Word $language 'PinTypeAgain')*" }
+        $null = Ask "picture $LogDir\pictures\$language.png"
+        Assert-Ok "and its sentence after a switch" $said
+        $null = Ask 'type 100 10+7A'; Start-Sleep 3
+        # In the last one also the wait after too many wrong PINs.
+        if ($language -eq 'fr') {
+            $few = (Get-Word 'fr' 'PinWaitFew') -split '\{0\}'
+            Assert-Ok 'too many wrong PINs: the page says how long to wait' (Wait-Until 60 {
+                    $null = Ask "type 120 $(ConvertTo-Keys $wrong) 0D"; Start-Sleep 1
+                    $words = (Get-Front).words; $words -like "*$(Get-Word 'fr' 'PinWaitOne')*" -or $words -like "*$($few[0])*$($few[1])*" })
+            $waits = [Diagnostics.Stopwatch]::StartNew()
+        }
+        $about = Ask "program $page"
+        $foreign = @($about.libraries | Where-Object { $_ -notlike "$installDir\*" -and $_ -notlike "$env:SystemRoot\*" })
+        Assert-Ok "it is still the same page after that, with only Windows' and our libraries ($($foreign -join ', '))" ((Test-Page) -and @(Get-Pages)[0].ProcessId -eq $page -and $foreign.Count -eq 0)
+        $unlock = Send-Command 'unlock'
+        Assert-Ok "the phone unlocks it" ((Wait-Receipt $unlock 'ok') -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 10 { @(Get-Pages).Count -eq 0 }))
+    }
+    Remove-ItemProperty 'HKCU:\Control Panel\Desktop' PreferredUILanguages
+
+    # --- 7. Windows refuses to sign the person in a second time, as it may for an account of a school or a company -------
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    Set-Refused "*$sid"
+    # Mutants: no page at all; a button that does nothing.
+    $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page 'without a second sign-in' 10
+    Start-Sleep 1; $front = Get-Front
+    Assert-Ok "the page has no button for accessibility then ($($front.buttons -join ', '))" ($front.buttons -contains 'Unlock' -and $front.buttons -notcontains 'Accessibility')
+    $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'; $null = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
+    Start-Process "$env:SystemRoot\System32\osk.exe"; $null = Wait-Until 15 { @(Get-Process osk -ErrorAction SilentlyContinue).Count -eq 1 }
+    # Mutant: shut the person who needs it out.
+    $lock = Send-Command 'lock'
+    Assert-Ok "with the keyboard running, the tray's page is the one in front, and the keyboard stays" ((Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 }) -and (Ask 'input').input -eq 'Default' -and @(Get-Pages).Count -eq 0 -and @(Get-Process osk).Count -eq 1)
+    Set-Refused ''
+    Get-Process osk -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
+    Set-Lock; Assert-Page 'and it is allowed again' 60
+
+    # --- 8. Switched off, an account without a password, and a removal during a lock -----------------------------------
     # Mutants: read the switch only at the start; leave the page there.
     if (-not (Test-Path HKLM:\SOFTWARE\OSRA)) { New-Item HKLM:\SOFTWARE\OSRA | Out-Null }
     Set-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop 0 -Type DWord
     Assert-Ok "switched off: the tray's page is the one in front" ((Ask 'until Default 10').took -ge 0 -and (Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }))
     Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop
     Assert-Page 'switched on again'
+    while ($waits.Elapsed.TotalSeconds -lt 75) { Start-Sleep 1 } # the wait after the wrong PINs
     Unlock 'after all that'
     # Many children have no password. Windows Server may refuse to take it away; then there is nothing to test here.
     $blank = $true
@@ -264,6 +362,7 @@ try {
 }
 finally {
     [IO.File]::WriteAllBytes($hosts, $hostsBefore)
+    Remove-ItemProperty 'HKCU:\Control Panel\Desktop' PreferredUILanguages -ErrorAction SilentlyContinue
     foreach ($p in $started) { if (-not $p.HasExited) { $p.Kill() } }
     if ($api -and -not $api.HasExited) { $api.Kill() }
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2, 3 } -MaxEvents 60 -ErrorAction SilentlyContinue | Sort-Object TimeCreated |

@@ -7,6 +7,8 @@
     <AssemblyName>WebFilterProbe</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <!-- For pictures of the lock page. -->
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
     <ProjectReference Include="..\..\FamilyShield.Agent.csproj" />
   </ItemGroup>
 </Project>

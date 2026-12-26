@@ -34,7 +34,7 @@ public sealed class LockScreenTests : IDisposable
         Assert.False(away.TooMuch(Ms(now)));
         Piece(30);
         Assert.True(away.TooMuch(Ms(now)));
-        Assert.False(away.TooMuch(Ms(now + 10_000)));
+        Assert.False(away.TooMuch(Ms(now + 60_000)));
     }
 
     // Mutant: count a time away only when it is over.
@@ -63,8 +63,39 @@ public sealed class LockScreenTests : IDisposable
         Assert.False(away.TooMuch(Ms(20_100)));
         Blink(40_000);
         Assert.True(away.TooMuch(Ms(40_100)));
-        away.Look(false, Ms(61_000));
-        Assert.False(away.TooMuch(Ms(61_000)));
+    }
+
+    // Mutants: take the word back as soon as the count is small again; never; start the minute at the first time away.
+    [Fact]
+    public void ItIsOverOnlyAfterAWholeMinuteWithoutAny()
+    {
+        var away = new AwayTime();
+        away.Look(true, Ms(0));
+        Assert.True(away.TooMuch(Ms(1500)));
+        away.Look(false, Ms(1500));
+        Assert.True(away.TooMuch(Ms(30_000)));
+        away.Look(true, Ms(50_000));
+        away.Look(false, Ms(50_005));
+        Assert.True(away.TooMuch(Ms(109_999)));
+        Assert.False(away.TooMuch(Ms(110_000)));
+    }
+
+    // Mutants: count Windows' own page like another program; count the moment after it; never count anything after it.
+    [Fact]
+    public void WindowsOwnPagesDoNotCount()
+    {
+        var away = new AwayTime();
+        for (var at = 0; at < 50_000; at += 5000)
+        {
+            for (var ms = 0; ms <= 3000; ms += 100) away.Look(true, Ms(at + ms), windowsOwn: true); // Ctrl+Alt+Del for three seconds
+            Assert.False(away.Look(true, Ms(at + 3050)));
+            away.Look(false, Ms(at + 3100));
+            Assert.False(away.TooMuch(Ms(at + 3100)));
+        }
+        // Another program that comes right behind it and stays.
+        away.Look(true, Ms(60_000), windowsOwn: true);
+        for (var ms = 0; ms <= 2100; ms += 10) away.Look(true, Ms(60_000 + ms));
+        Assert.True(away.TooMuch(Ms(62_100)));
     }
 
     // Mutant: go only by the time away. Fifty blinks of 5 ms are a quarter of a second, and nobody can type a PIN.
@@ -79,7 +110,6 @@ public sealed class LockScreenTests : IDisposable
             away.Look(false, Ms(at + 5));
         }
         Assert.True(away.TooMuch(Ms(10_205)));
-        Assert.False(away.TooMuch(Ms(12_300)));
     }
 
     // Mutants: leave a field out; let an unknown one in; take a number for a kind.
@@ -270,6 +300,12 @@ public sealed class LockScreenTests : IDisposable
         for (var i = 0; i < 3; i++) home.Host.Look();
         Assert.Single(home.Opened);
         Assert.Equal(ScreenState.None, home.Host.StateOf(7));
+        // Mutant: remember it for ever. The next lock may find it possible, for example without Narrator.
+        await home.Worker.SendAsync(new TrayMessage(TrayMessageKind.unlock));
+        home.Host.Look();
+        await home.Lock();
+        home.Host.Look();
+        Assert.Equal(2, home.Opened.Count);
     }
 
     // Mutants: tell the parent every time; never again.
@@ -304,6 +340,18 @@ public sealed class LockScreenTests : IDisposable
         home.Host.Look();
         await home.Host.SendSos(7).WaitAsync(TimeSpan.FromSeconds(20));
         Assert.Equal([false, true], home.Opened[0].Told.Where(m => m.Kind == ScreenMessageKind.sos_result).Select(m => m.Accepted));
+    }
+
+    // Mutant: let the page and the tray ask the server at the same moment, when both have heard the keys.
+    [Fact]
+    public async Task ThePageAndTheTrayTogetherSendOneSos()
+    {
+        using var home = new Home(_dir) { AlertTakes = TimeSpan.FromMilliseconds(300) };
+        var sos = new TrayMessage(TrayMessageKind.sos);
+        var both = new[] { home.Worker.FromScreen(7, sos, CancellationToken.None), home.Worker.FromScreen(7, sos, CancellationToken.None) };
+        await Task.WhenAll(both).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(1, home.Alerts);
+        Assert.All(both, answer => Assert.True(answer.Result!.Payload!.Value.GetProperty("accepted").GetBoolean()));
     }
 
     // Mutants: leave the old lock in the record after the PIN, so a new time ends at once; forget the new one.
@@ -372,6 +420,7 @@ public sealed class LockScreenTests : IDisposable
         public TimeSpan Now { get; set; } = TimeSpan.FromHours(1);
         public bool SwitchedOn { get; set; } = true;
         public int RefuseAlerts { get; set; }
+        public TimeSpan AlertTakes { get; set; }
         public int Alerts => Volatile.Read(ref _alerts);
         public TrayServerWorker Worker { get; }
         public LockScreenHost Host { get; }
@@ -415,11 +464,12 @@ public sealed class LockScreenTests : IDisposable
             page.ReportedAt = Now;
         }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (RefuseAlerts-- > 0) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            if (RefuseAlerts-- > 0) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
             Interlocked.Increment(ref _alerts);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created) { Content = new StringContent("{}") });
+            if (AlertTakes > TimeSpan.Zero) await Task.Delay(AlertTakes, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.Created) { Content = new StringContent("{}") };
         }
 
         void IDisposable.Dispose()

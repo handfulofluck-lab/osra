@@ -259,6 +259,13 @@ jobs:
           ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      # The lock page in seven languages, for the people who look at its layout.
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.part == 'lock-screen'
+        with:
+          name: windows-11-${{ matrix.rid }}-lock-page-pictures
+          path: apps/agent-desktop/artifacts/logs/pictures
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

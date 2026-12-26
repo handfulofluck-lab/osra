@@ -19,6 +19,8 @@ internal static class Screen
     {
         ["host", var session, var pipe] => Host(int.Parse(session), pipe),
         ["serve", var pipe] => Serve(pipe),
+        ["sas"] => SecureKeys(),
+        ["closed", var seconds] => ClosedDesktop(int.Parse(seconds)),
         ["switch", var every, var seconds] => SwitchAway(int.Parse(every), int.Parse(seconds)),
         ["hear", var file, var seconds] => Hear(file, int.Parse(seconds)),
         ["try", var desktop, var page] => Try(desktop, int.Parse(page)),
@@ -84,6 +86,10 @@ internal static class Screen
         ["until", var what, var seconds] => Until(what, int.Parse(seconds)),
         ["program", var pid] => Describe(int.Parse(pid)),
         ["freeze", var pid] => new { done = NtSuspendProcess(Process.GetProcessById(int.Parse(pid)).Handle) == 0 },
+        ["picture", .. var file] => OnInput(() => TakePicture(string.Join(' ', file))),
+        ["box", var seconds] => ErrorBox(int.Parse(seconds)),
+        ["watch", var group] => WatchFor(group),
+        ["watched"] => Watched(),
         // Several at once, as near to each other as it goes.
         ["end", .. var pids] => End([.. pids.Select(int.Parse)]),
         _ => throw new ArgumentException($"unknown: {words[0]}"),
@@ -132,6 +138,75 @@ internal static class Screen
             return true;
         }, IntPtr.Zero);
         return new { done };
+    }
+
+    private static object TakePicture(string file)
+    {
+        // The whole screen, so its size comes from Windows and not from a window.
+        var (width, height) = (GetSystemMetrics(0), GetSystemMetrics(1));
+        using var picture = new System.Drawing.Bitmap(width, height);
+        using (var on = System.Drawing.Graphics.FromImage(picture)) on.CopyFromScreen(0, 0, 0, 0, picture.Size);
+        picture.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+        return new { width, height };
+    }
+
+    /// <summary>A box like Windows' own for an error, on the desktop in front and above everything there. It ends by itself.</summary>
+    private static object ErrorBox(int seconds)
+    {
+        var desktop = OpenInputDesktop(0, false, All);
+        Check(desktop != IntPtr.Zero, "the desktop");
+        new Thread(() =>
+        {
+            if (SetThreadDesktop(desktop)) _ = MessageBoxTimeout(IntPtr.Zero, "A made-up error.", "OSRA test box", 0x00051010, 0, seconds * 1000);
+            CloseDesktop(desktop);
+        }) { IsBackground = true }.Start();
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed.TotalSeconds < 5)
+        {
+            if ((bool)OnInput(() => (object)(FindWindow(null, "OSRA test box") != IntPtr.Zero))) return new { came = true };
+            Thread.Sleep(20);
+        }
+        return new { came = false };
+    }
+
+    private static readonly HashSet<string> Carriers = [];
+    private static Thread? _watcher;
+    private static volatile bool _watching;
+
+    /// <summary>From now on: the name of every program that has this group.</summary>
+    private static object WatchFor(string group)
+    {
+        lock (Carriers) Carriers.Clear();
+        _watching = true;
+        _watcher = new Thread(() =>
+        {
+            while (_watching)
+            {
+                foreach (var process in Process.GetProcesses())
+                    using (process)
+                    {
+                        var handle = OpenProcess(0x1000, false, process.Id);
+                        if (handle == IntPtr.Zero) continue;
+                        if (OpenProcessToken(handle, 10, out var token))
+                        {
+                            using (var identity = new WindowsIdentity(token))
+                                if (identity.Groups!.Any(g => g.Value == group)) lock (Carriers) Carriers.Add(process.ProcessName);
+                            CloseHandle(token);
+                        }
+                        CloseHandle(handle);
+                    }
+                Thread.Sleep(20);
+            }
+        }) { IsBackground = true };
+        _watcher.Start();
+        return new { done = true };
+    }
+
+    private static object Watched()
+    {
+        _watching = false;
+        _watcher?.Join(10_000);
+        lock (Carriers) return new { programs = Carriers.Order().ToArray() };
     }
 
     private static object Type(int pause, string[] keys)
@@ -198,7 +273,7 @@ internal static class Screen
     private static object Describe(int pid)
     {
         using var process = Process.GetProcessById(pid);
-        Check(OpenProcessToken(process.Handle, 8, out var token), "OpenProcessToken");
+        Check(OpenProcessToken(process.Handle, 10, out var token), "OpenProcessToken");
         using var identity = new WindowsIdentity(token);
         var buffer = Marshal.AllocHGlobal(1024);
         Check(GetTokenInformation(token, 25, buffer, 1024, out _), "the mark");
@@ -215,7 +290,7 @@ internal static class Screen
         Marshal.FreeHGlobal(buffer);
         return new
         {
-            user = identity.Name, mark, assistive, onlyMicrosoft = (signed & 1) != 0,
+            user = identity.Name, groups = identity.Groups!.Select(g => g.Value).ToArray(), mark, assistive, onlyMicrosoft = (signed & 1) != 0,
             administrator = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator),
             variables = Encoding.Unicode.GetString(bytes).Split('\0', StringSplitOptions.RemoveEmptyEntries)
                 .Where(line => line.IndexOf('=') > 0).Select(line => line[..line.IndexOf('=')]).ToArray(),
@@ -242,6 +317,34 @@ internal static class Screen
             Thread.Sleep(every);
         }
         while (watch.Elapsed.TotalSeconds < seconds);
+        return 0;
+    }
+
+    /// <summary>A desktop of the person's own that nobody else may open, not even SYSTEM, and it is in front.</summary>
+    private static int ClosedDesktop(int seconds)
+    {
+        Check(ConvertStringSecurityDescriptorToSecurityDescriptor("D:P(D;;GA;;;SY)(A;;GA;;;WD)", 1, out var list, out _), "the list");
+        var security = new Security { Size = Marshal.SizeOf<Security>(), Descriptor = list };
+        var desktop = CreateDesktop("somebody-elses", IntPtr.Zero, IntPtr.Zero, 0, All, ref security);
+        Check(desktop != IntPtr.Zero, "CreateDesktop");
+        // The person may switch from the ordinary desktop, so that one comes first.
+        var ordinary = OpenDesktop("Default", 0, false, 0x0100);
+        var watch = Stopwatch.StartNew();
+        var done = false;
+        while (watch.Elapsed.TotalSeconds < seconds && !done)
+        {
+            SwitchDesktop(ordinary);
+            done = SwitchDesktop(desktop);
+        }
+        Console.WriteLine($"switched {done}");
+        Thread.Sleep(TimeSpan.FromSeconds(seconds) - watch.Elapsed is var rest && rest > TimeSpan.Zero ? rest : TimeSpan.Zero);
+        return done ? 0 : 1;
+    }
+
+    /// <summary>Ctrl+Alt+Del, which Windows takes only from a service or the like. From a scheduled task of SYSTEM.</summary>
+    private static int SecureKeys()
+    {
+        SendSAS(false);
         return 0;
     }
 
@@ -372,6 +475,18 @@ internal static class Screen
         public IntPtr Reserved3, Input, Output, Error;
     }
 
+    [StructLayout(LayoutKind.Sequential)] private struct Security { public int Size; public IntPtr Descriptor; public int Inherit; }
+
+    [DllImport("sas.dll")] private static extern void SendSAS(bool asUser);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "ConvertStringSecurityDescriptorToSecurityDescriptorW")]
+    private static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(string text, int revision, out IntPtr descriptor, out int size);
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "CreateDesktopW")]
+    private static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, uint flags, uint access, ref Security security);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "MessageBoxTimeoutW")]
+    private static extern int MessageBoxTimeout(IntPtr owner, string text, string title, uint kind, short language, int milliseconds);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "FindWindowW")] private static extern IntPtr FindWindow(string? kind, string title);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int what);
     [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool ReadProcessMemory(IntPtr process, nint place, byte[] value, nint size, out nint read);
