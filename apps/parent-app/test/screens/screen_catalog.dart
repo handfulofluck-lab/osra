@@ -290,6 +290,10 @@ final _child = [
     await d.tap('deviceActionsMenu-dev-1');
     await d.tap('resetPinMenuItem-dev-1');
   }),
+  ScreenCase('child.reset-pin-iphone', route: '/child/child-2', routes: _iphoneOnly, open: (d) async {
+    await d.tap('deviceActionsMenu-dev-3');
+    await d.tap('resetPinMenuItem-dev-3');
+  }),
   ScreenCase('child.remove-device-dialog', route: '/child/child-1', open: (d) => _deviceMenu(d, 'remove')),
   ScreenCase('child.wind-down-dialog',
       route: '/child/child-1', open: (d) => d.tapOn(find.widgetWithText(OutlinedButton, d.l10n.windDown))),
