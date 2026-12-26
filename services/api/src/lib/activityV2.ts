@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { CONSENT_PERIOD_ENDED, fromEndedPeriod, loadConsentPeriod, type ConsentPeriod } from "./consentPeriod.js";
 import { recordActivityUsage } from "./usageModel.js";
-import { isExcludedSiteHost, siteNamesEnabled } from "./siteNames.js";
+import { blockedSiteNamesEnabled, isExcludedSiteHost, siteNamesEnabled } from "./siteNames.js";
 
 /**
  * The v2 activity upload (ADR-0068, #1912): site visits and lock periods a phone kept while it was offline.
@@ -110,9 +110,15 @@ const lockPayload = z
 
 /**
  * What happens to an event the server has not seen before, under the clock, the settings period and the site-name
- * setting of this moment. An event from an earlier period is refused before anything else in it is looked at.
+ * settings of this moment. An event from an earlier period is refused before anything else in it is looked at.
  */
-export function judgeActivityEvent(event: ActivityV2Event, now: Date, siteNames: boolean, period: ConsentPeriod | null): Judgement {
+export function judgeActivityEvent(
+  event: ActivityV2Event,
+  now: Date,
+  siteNames: boolean,
+  period: ConsentPeriod | null,
+  blockedSiteNames: boolean = siteNames,
+): Judgement {
   if (fromEndedPeriod(period, { reference: event.consentPeriod, capturedAt: event.ts })) return { keep: false, reason: CONSENT_PERIOD_ENDED };
   const at = Date.parse(event.ts);
   if (at < now.getTime() - ACTIVITY_V2_MAX_AGE_MS) return { keep: false, reason: "stale" };
@@ -121,9 +127,11 @@ export function judgeActivityEvent(event: ActivityV2Event, now: Date, siteNames:
     const lock = lockPayload.safeParse(event.payload);
     return lock.success ? { keep: true, payload: lock.data } : { keep: false, reason: "invalid" };
   }
-  // With site names off the name is not even looked at.
-  if (!siteNames) return { keep: false, reason: "site_disabled" };
+  // With both switches off the name is not even looked at.
+  if (!siteNames && !blockedSiteNames) return { keep: false, reason: "site_disabled" };
   const visit = urlPayload.safeParse(event.payload);
+  // With only blocked-site names on, unblocked visits are discarded without inspecting the host.
+  if (visit.success && !siteNames && !visit.data.blocked) return { keep: false, reason: "site_disabled" };
   const host = visit.success ? strictHost(visit.data.host) : null;
   if (!visit.success || !host) return { keep: false, reason: "invalid" };
   if (isExcludedSiteHost(host)) return { keep: false, reason: "excluded" };
@@ -174,10 +182,11 @@ export async function recordActivityV2(
   now: Date = new Date(),
 ): Promise<{ reply: ActivityV2Reply; notice?: GapOutcome["notice"] }> {
   const siteNames = siteNamesEnabled();
+  const blockedSiteNames = blockedSiteNamesEnabled();
   return prisma.$transaction(async (tx) => {
     const period = batch.events.length > 0 ? await loadConsentPeriod(device.childId, tx, now) : null;
     const judged = new Map(
-      batch.events.map((event) => [event.eventId, { event, verdict: judgeActivityEvent(event, now, siteNames, period) }]),
+      batch.events.map((event) => [event.eventId, { event, verdict: judgeActivityEvent(event, now, siteNames, period, blockedSiteNames) }]),
     );
     const results = new Map<string, ActivityV2Result>();
     if (judged.size > 0) {
@@ -227,7 +236,7 @@ export async function recordActivityV2(
           })),
         });
         // Neither type carries usage minutes, so no family calendar is involved: this writes the site visits.
-        await recordActivityUsage(device.childId, device.id, fresh, { siteNames, at: now, tx });
+        await recordActivityUsage(device.childId, device.id, fresh, { siteNames, blockedSiteNames, at: now, tx });
       }
     }
     const gap = batch.counters ? await applyGapCounters(tx, device.id, batch.counters, now) : undefined;

@@ -36,6 +36,12 @@ data class RuleSetDto(
      * does not send the field, and the default is off on purpose.
      */
     val siteNames: Boolean = false,
+    /**
+     * Separate blocked-site-names switch (off by default). When true while [siteNames] is false,
+     * the phone reports bare domains for **blocked** sites only and keeps visited sites off the
+     * queue and off the server. An older app that only knows [siteNames] keeps seeing `false`.
+     */
+    val blockedSiteNames: Boolean = false,
     val suggestiveSiteAlerts: Boolean = false,
     /** F7 (#1179 / #1192): parents'/guardians' display names for child-facing copy (fallback when empty). */
     val adultNames: List<String> = emptyList(),

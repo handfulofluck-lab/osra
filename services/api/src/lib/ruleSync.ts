@@ -5,7 +5,7 @@ import { enqueueDeviceCommand } from "./deviceCommands.js";
 import { chatCheckAvailability, closeChatCheckSwitches } from "./marketGate.js";
 import { loadConsentPeriod } from "./consentPeriod.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
-import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
+import { blockedSiteNamesEnabled, siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
 import { activityV2Enabled } from "./activityV2.js";
 import { normalizeE164Phone } from "./sms/index.js";
 import { normalizeSocialMonitoring } from "./socialMonitoringMap.js";
@@ -237,6 +237,11 @@ export function toApiRuleSet(row: Record<string, unknown>) {
      * that has not synced since the flag went on behaves like one on a server where it is off.
      */
     siteNames: siteNamesEnabled(),
+    /**
+     * Separate blocked-site-names switch (off by default). Kept distinct from `siteNames` so an older
+     * app that reads only `siteNames` stays off for visited sites when only blocked-site names are on.
+     */
+    blockedSiteNames: blockedSiteNamesEnabled(),
     /** ADR-0068 §3 (#1912): the phone uses the v2 activity route only after it has seen this as true. */
     activityEventResultsV2: activityV2Enabled(),
     socialMonitoring: normalizeSocialMonitoring(row.socialMonitoring),

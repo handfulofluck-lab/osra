@@ -64,8 +64,8 @@ class UrlCategoryGuard @Inject constructor(
     private fun report(match: UrlCategoryPolicy.Match, nowMs: Long) {
         val name = DnsFilterPolicy.normalize(match.host)
         if (name.isEmpty() || SiteVisitGate.isExcludedHost(name)) return
-        val siteNames = rules.siteNamesEnabled()
-        val alertKey = if (siteNames) name else "blocked-day"
+        val blockedSiteNames = rules.blockedSiteNamesEnabled()
+        val alertKey = if (blockedSiteNames) name else "blocked-day"
         if (!AlertKeys.siteAlertDue(lastSiteAlert[alertKey], nowMs, SITE_ALERT_QUIET_MS)) return
         lastSiteAlert[alertKey] = nowMs
         val reason = "category:${match.category}"
@@ -83,14 +83,14 @@ class UrlCategoryGuard @Inject constructor(
                         title = "Blocked site",
                         body = "This device tried to connect to a blocked site, and OSRA stopped it. " +
                             "This can happen in the background, even if nobody opened the page.",
-                        // Same shape as the DNS path (#841 finding 5): the host only while site names are on,
+                        // Same shape as the DNS path (#841 finding 5): the host only while blocked-site names are on,
                         // the coarse reason otherwise, and never the page path.
-                        metadata = if (siteNames) {
+                        metadata = if (blockedSiteNames) {
                             mapOf("domain" to name, "reason" to reason)
                         } else {
                             mapOf("reason" to "category")
                         },
-                        dedupeKey = if (siteNames) AlertKeys.blockedSite(name, day) else "web:$day",
+                        dedupeKey = if (blockedSiteNames) AlertKeys.blockedSite(name, day) else "web:$day",
                         attemptCount = attempts,
                     ),
                 )

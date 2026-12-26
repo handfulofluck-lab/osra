@@ -307,6 +307,81 @@ describe("alerts routes", () => {
     await app.close();
   });
 
+  it("keeps bare domain (without path/query) on a web_threat when only BLOCKED_SITE_NAMES_ENABLED is on", async () => {
+    delete process.env.SITE_NAMES_ENABLED;
+    process.env.BLOCKED_SITE_NAMES_ENABLED = "true";
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "a-blocked-only", ...data }));
+
+    const raw = JSON.stringify({
+      childId: CHILD.id,
+      deviceId: "dev-1",
+      severity: "warning",
+      category: "web_threat",
+      title: "Blocked website: https://TikTok.com/secret/video?token=99",
+      body: "https://TikTok.com/secret/video?token=99 (category: social)",
+      metadata: {
+        domain: "https://TikTok.com/secret/video?token=99",
+        url: "https://TikTok.com/secret/video?token=99",
+        host: "tiktok.com",
+        reason: "blocked_domain:https://TikTok.com/secret/video?token=99",
+      },
+      dedupeKey: "web:https://tiktok.com/secret/video:2026-12-24",
+    });
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: { "content-type": "application/json", ...signV2(SECRET, raw, { caller: "ai-engine" }) },
+      payload: raw,
+    });
+    delete process.env.BLOCKED_SITE_NAMES_ENABLED;
+    expect(res.statusCode).toBe(201);
+    const stored = (prismaMock.alert.create.mock.calls[0][0] as { data: Record<string, unknown> }).data;
+    // Mutant: passing client title/body/url through or skipping hostOf leaks path/query into the alert row.
+    expect(stored.title).toBe("Blocked site");
+    expect(stored.body).toBe(
+      "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+    );
+    expect(stored.dedupeKey).toMatch(/^grp:web:tiktok\.com:\d{4}-\d{2}-\d{2}:\d+$/);
+    const meta = stored.metadata as Record<string, unknown>;
+    expect(meta).toMatchObject({ domain: "tiktok.com", reason: "blocked_domain:tiktok.com" });
+    for (const k of ["url", "host", "site"]) expect(meta).not.toHaveProperty(k);
+    expect(JSON.stringify(stored)).not.toContain("secret");
+    expect(JSON.stringify(stored)).not.toContain("token=99");
+    await app.close();
+  });
+
+  it("redacts excluded hosts on a web_threat even when BLOCKED_SITE_NAMES_ENABLED is on", async () => {
+    delete process.env.SITE_NAMES_ENABLED;
+    process.env.BLOCKED_SITE_NAMES_ENABLED = "true";
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "a-excl", ...data }));
+
+    const raw = JSON.stringify({
+      childId: CHILD.id,
+      deviceId: "dev-1",
+      severity: "info",
+      category: "web_threat",
+      title: "Blocked site opened",
+      body: "Your child tried to open a blocked site.",
+      metadata: { domain: "api.osratech.com", reason: "blocked_domain:api.osratech.com" },
+    });
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: { "content-type": "application/json", ...signV2(SECRET, raw, { caller: "ai-engine" }) },
+      payload: raw,
+    });
+    delete process.env.BLOCKED_SITE_NAMES_ENABLED;
+    expect(res.statusCode).toBe(201);
+    const stored = (prismaMock.alert.create.mock.calls[0][0] as { data: Record<string, unknown> }).data;
+    expect(stored.dedupeKey).toMatch(/^grp:web::\d{4}-\d{2}-\d{2}:\d+$/);
+    expect(JSON.stringify(stored)).not.toContain("osratech.com");
+    await app.close();
+  });
+
   it("device-signed metadata cannot supply localized copy or server model attribution", async () => {
     // The phone's reserved fields are stripped, then the server derives its own category key. Putting the old
     // `return input.metadata` back would retain the forged search key and fail this row (Fable's n13).
