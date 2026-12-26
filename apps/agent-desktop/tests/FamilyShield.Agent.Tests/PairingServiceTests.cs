@@ -130,7 +130,9 @@ public sealed class PairingServiceTests
         // #1133: the service claims and keeps the answer. Mutant: let the window claim, or read or write the pairing file.
         Assert.DoesNotContain("ClaimAsync", source);
         Assert.DoesNotContain("AgentConfig", source);
-        Assert.Contains("PairingService.ClaimAsync(AgentConfig.ProductionApiBase", ReadDesktopSource("ServicePairing.cs"));
+        // Which server that is, in Debug and in Release, stands in RuntimeCoordinatorTests.
+        Assert.Contains("PairingService.ClaimAsync(ApiBase", ReadDesktopSource("ServicePairing.cs"));
+        Assert.Contains("ApiBase = AgentConfig.CreateUnpairedTransport(allowEnvironmentOverrides).ApiBase", ReadDesktopSource("ServicePairing.cs"));
         Assert.DoesNotContain("check the code and server URL", source);
     }
 
