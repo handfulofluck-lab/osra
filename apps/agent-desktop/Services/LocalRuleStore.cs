@@ -95,6 +95,42 @@ public sealed class LocalRuleStore : IDisposable
     /// </summary>
     internal TimeZoneInfo Zone => _zone;
 
+    /// <summary>What Windows' clock says now, read anew each time. Tests put another one here.</summary>
+    internal Func<TimeZoneInfo> WindowsZone { get; set; } = static () =>
+    {
+        TimeZoneInfo.ClearCachedData();
+        return TimeZoneInfo.Local;
+    };
+
+    /// <summary>For the parents: Windows' zone and the one that the rules follow. Null when Windows can't name one of them.</summary>
+    internal ComputerZoneDto? ZoneReport() =>
+        TimeZoneInfo.TryConvertWindowsIdToIanaId(WindowsZone().Id, out var now) &&
+        TimeZoneInfo.TryConvertWindowsIdToIanaId(Zone.Id, out var follows)
+            ? new ComputerZoneDto(now, follows)
+            : null;
+
+    /// <summary>
+    /// A parent's answer, as it came with the rules. It is kept like the zone of the pairing. Without an answer, or with a
+    /// name that Windows doesn't know, the zone stays.
+    /// </summary>
+    internal void FollowZone(string? name)
+    {
+        if (!_keepsZone || string.IsNullOrEmpty(name)) return;
+        if (!TimeZoneInfo.TryConvertIanaIdToWindowsId(name, out var id) || !TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone))
+        {
+            _log.LogWarning("Windows does not know the time zone {Name} that a parent chose", name);
+            return;
+        }
+        EnsureOpen();
+        lock (_gate)
+        {
+            if (zone.Id == ReadAgentState(TimeZoneStateKey)) return;
+            WriteAgentState(TimeZoneStateKey, zone.Id);
+            _zone = zone;
+        }
+        _log.LogInformation("Times follow {Zone} now, as a parent chose", zone.Id);
+    }
+
     /// <summary>The date and the time for every rule about times.</summary>
     internal DateTime LocalNow => TimeZoneInfo.ConvertTimeFromUtc(UsageWindowSplitter.EnsureUtc(_utcClock()), Zone);
 
