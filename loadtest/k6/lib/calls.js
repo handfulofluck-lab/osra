@@ -19,6 +19,11 @@ export const deviceCalls = {
     name: "device_telemetry", method: "POST", path: `/v1/devices/${d.deviceId}/telemetry`, auth: "device",
     body: { batteryPct: Math.floor(rnd(20, 100)), totalMinutes: Math.floor(rnd(0, 15)), appUsage: [{ packageId: APPS[Math.floor(rnd(0, APPS.length))], minutes: Math.floor(rnd(1, 15)) }] },
   }),
+  // Stored minutes with their own time, unlike the live heartbeat above: what a phone sends again after a lost answer.
+  usedMinutes: (d, at = new Date().toISOString()) => ({
+    name: "device_used_minutes", method: "POST", path: `/v1/devices/${d.deviceId}/activity`, auth: "device",
+    body: { events: [{ ts: at, type: "app_usage", payload: { app: "YouTube", minutes: 1 } }] },
+  }),
   ruleSync: (d) => ({ name: "device_rule_sync", method: "GET", path: `/v1/rules/${d.childId}`, auth: "device" }),
   socialScan: (d) => ({
     name: "device_social_scan", method: "POST", path: "/v1/social/scan", auth: "device-hmac",

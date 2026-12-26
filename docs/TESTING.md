@@ -1837,6 +1837,10 @@ none of them, one row that fails doesn't stop the others and the run still fails
 the change. Rule for new steps of `applyRetention` that read rows: use `cleanInPages`, and let the read select only
 rows that still need work.
 
+`test/rollup-day-pages-2297-db.test.ts` does the same for the nightly summary of app minutes: one very full day gives
+exactly the minutes that one read of the whole day gives, every child is reached, and one that fails doesn't stop the
+others.
+
 ### Parent session identity boundary (ADR-0067)
 
 From `apps/parent-app`, run:

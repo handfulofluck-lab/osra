@@ -138,12 +138,7 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
       socialEventId: event.id,
       parentId: parent.id,
       modelVersion: "checkpoint-test",
-      lang: "en",
       topCategory: "self_harm",
-      topScore: 0.8,
-      cutoff: 0.6,
-      path: "own",
-      severity: "warning",
     };
 
     await Promise.all([
@@ -155,6 +150,7 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
     const written = await db.socialEventFeedback.findUniqueOrThrow({ where });
     expect(["concerning", "not_concerning"]).toContain(written.verdict);
     expect(written.changeCount).toBe(1);
+    expect(written).toMatchObject({ lang: null, topScore: null, cutoff: null, path: null, severity: null });
     const replayed = await writeSocialEventFeedback({ ...input, verdict: written.verdict }, db);
     expect(replayed.changeCount).toBe(1);
     expect(replayed.lastChangedAt).toEqual(written.lastChangedAt);
