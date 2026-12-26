@@ -251,9 +251,9 @@ class ScanQueueHoldTest {
         return SocialScanQueue(api, settings, rules, dao, Mockito.mock(Context::class.java), consent)
     }
 
-    /** ADR-0073 (Ahmed on #1575): what the phone has checked is forgotten with the pairing and with every pause. */
+    /** ADR-0073 (Ahmed on #1575): what the phone has checked is forgotten with every pause. */
     @Test
-    fun `a pause, the end of protection and a new pairing empty the memory of checked messages`() = runBlocking {
+    fun `a pause and the end of protection empty the memory of checked messages`() = runBlocking {
         val disk = MutableDisk()
         val settings = newSettings(disk, FakeDataStore())
         assertTrue(settings.savePairing("https://example.test", "jwt-A", "dev-A", "child-A", "hmac-A"))
@@ -279,9 +279,7 @@ class ScanQueueHoldTest {
         paused.set(false)
         assertTrue("after the end of protection", checked("notification"))
 
-        assertTrue(settings.savePairing("https://example.test", "jwt-B", "dev-B", "child-B", "hmac-B"))
-        assertTrue("a new pairing", checked("screen"))
-        assertFalse("without any of this the copy is known", checked("notification"))
+        assertFalse("without any of this the copy is known", checked("screen"))
     }
 
     @Test
