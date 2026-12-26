@@ -3,6 +3,7 @@ import 'dart:ui' show Tristate;
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
 import 'package:familyshield_parent/features/rules/web_filter_p12_screen.dart';
+import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/widgets/play_protect_update_card.dart';
 import 'package:flutter/material.dart';
@@ -183,6 +184,45 @@ void main() {
       });
     }
   }
+
+  // The Wrap turns round in Arabic (lead, #2254). Mutants: `!blocked` as the new value; the state word kept.
+  testWidgets('Arabic, 200 % text, only a store phone: the note, no state word, and a tap switches it off',
+      (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.view.physicalSize = const Size(360, 9000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final family = familyMeTwoChildren(alexModel: 'Redmi 15C');
+    final alex = (family['devices'] as List).firstWhere((d) => (d as Map)['childId'] == 'child-1') as Map;
+    alex['clientFlavour'] = 'play';
+    final api = FakeApiClient(standardRoutes(familyMe: family, blockedCategories: ['pornography', 'lgbt']));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        p12WebFilterEnabledProvider.overrideWithValue(true),
+      ],
+      child: localizedTestApp(
+        const RulesEditorScreen(childId: 'child-1', initialTab: RulesEditorScreen.webFilterTab),
+        locale: const Locale('ar'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final l10n = lookupAppLocalizations(const Locale('ar'));
+    final row = find.byKey(const ValueKey('p12-category-lgbt'));
+    expect(find.descendant(of: row, matching: find.textContaining('Redmi 15C')), findsOneWidget);
+    expect(Directionality.of(tester.element(row)), TextDirection.rtl);
+    expect(find.descendant(of: row, matching: find.byKey(const ValueKey('p12-category-state-lgbt'))), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.save));
+    await tester.pumpAndSettle();
+    final saved = api.calls('PATCH', '/v1/rules/child-1').single.body['webFilter'] as Map;
+    expect(saved['blockedCategories'], ['pornography']);
+  });
 
   test('the last request names the edition, the capability report is the fallback', () {
     Device phone(String? last, String? report) => Device.fromJson({
