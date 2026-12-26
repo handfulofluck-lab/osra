@@ -55,6 +55,8 @@ others had no limit in time, and most were deleted at every pause.
 5. **What ends the waiting early.** Everything that waits is deleted, and nothing of it is sent, as soon as the phone hears
    that protection has ended for good (`endKind: "final"`), when it is unpaired, and when it is paired again. If a parent
    switches one kind off, what waits of that kind is deleted as soon as the phone hears of it.
+   Only settings that arrive while protection is on count for that. During a pause the server may show every kind as off,
+   and that is no parent's choice.
 6. **A pause by itself deletes nothing.** Every other stop is a pause: `endKind: "pause"`, a 428 without the mark, and any
    word the phone doesn't know. The seven days go on, so an item that reaches them during the pause is deleted then. If the
    word `final` comes later, decision 5 applies.
@@ -127,6 +129,8 @@ the two boundaries of row 3 stand in for those of rows 1 and 2, also in rows 5 a
 | 12 | an unknown word | kept, nothing sent |
 | 13 | unpaired without a new pairing; paired again | deleted, never sent |
 | 14 | a parent switches one kind off while it waits | that kind deleted, never sent, the others stay |
+| 14a | a pause whose settings show every kind as off, also over a restart | nothing deleted, nothing sent, the seven days go on |
+| 14b | protection is back and the new settings have one kind off | that kind deleted before anything is sent, the others sent |
 | 15 | 1,990 messages in one chat and 10 in others, then 100 more in the first | the 10 are all still there, 100 counted as dropped |
 | 16 | two chats with 1,000 each and the same oldest time, then one more in the first | the oldest of the first goes, because the new one counts |
 | 17 | chats with 999, 1,000 and 1, then one more in the first | of the two chats with 1,000 the line read earlier goes; read at the same time, the lower id |
