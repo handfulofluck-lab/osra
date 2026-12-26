@@ -4,6 +4,7 @@ using System.Net;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using FamilyShield.Agent.Services;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -393,12 +394,70 @@ public sealed class ServicePairingTests : IDisposable
         }
     }
 
-    private static TrayServerWorker Server(DesktopRestrictionState restrictions, ServicePairing pairing, LocalRuleStore store, Process process)
+    // An error that nobody expects, after "waiting", over the real pipe. Mutants: only write it down; write it down first;
+    // answer without the number of the question.
+    [Fact]
+    public async Task AWindowThatWaitsGetsItsAnswerAlsoAfterAnUnexpectedError()
+    {
+        using var gate = TrayPipeTestGate.Acquire();
+        var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, Path.Combine(_dir, "rules.db"), Path.Combine(_dir, "status.json"));
+        using var process = Process.GetCurrentProcess();
+        var link = new ServiceLink(pairingFileExists: false);
+        var tries = 0;
+        // Each log entry throws, so PairAsync ends with an exception instead of its answer.
+        var pairing = new ServicePairing(_dir, false, (_, _) => Task.CompletedTask, Tries(), new ThrowingLog<ServicePairing>(),
+            (_, _, _, onWaiting, _) =>
+            {
+                onWaiting();
+                return ++tries == 1 ? throw new HttpRequestException("no network") : Task.FromResult<AgentConfig?>(Config());
+            });
+        await Assert.ThrowsAsync<IOException>(() => pairing.PairAsync(1, "123456", Pin, false, () => { }, CancellationToken.None));
+        tries = 0;
+        var limit = TimeSpan.FromSeconds(15);
+        try
+        {
+            using var client = new TrayPipeClientWorker(new TrayPipeClient(new AcceptingVerifier()),
+                new TrayUserActions(link, store, NullLogger<TrayUserActions>.Instance), NullLogger<TrayPipeClientWorker>.Instance, link: link);
+            using var server = Server(new DesktopRestrictionState(), pairing, store, process, new ThrowingLog<TrayServerWorker>());
+            await client.StartAsync(CancellationToken.None);
+            await server.StartAsync(CancellationToken.None);
+            await link.Known.WaitAsync(limit);
+            var waited = 0;
+            var answer = await link.PairAsync("123456", Pin, administrator: false, () => waited++).WaitAsync(limit);
+            Assert.Equal(new PairingAnswer(PairingStatus.failed), answer);
+            Assert.Equal(1, waited);
+            // The turn is free again, and the first answer doesn't end the second question.
+            Assert.Equal(PairingStatus.paired, (await link.PairAsync("123456", Pin, administrator: false, () => { }).WaitAsync(limit)).Status);
+            await client.StopAsync(CancellationToken.None);
+            await server.StopAsync(CancellationToken.None);
+        }
+        finally
+        {
+            store.Dispose();
+        }
+    }
+
+    /// <summary>As Windows' event log at a moment when it refuses an entry. Only warnings and errors.</summary>
+    private sealed class ThrowingLog<T> : ILogger<T>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Error || (logLevel == LogLevel.Warning && typeof(T) == typeof(ServicePairing)))
+                throw new IOException("Cannot open the log");
+        }
+    }
+
+    private static TrayServerWorker Server(DesktopRestrictionState restrictions, ServicePairing pairing, LocalRuleStore store, Process process,
+        ILogger<TrayServerWorker>? log = null)
     {
         var config = new AgentConfig { ApiBase = "https://unit.test" };
         return new TrayServerWorker(
             new FakeSessions(process.SessionId, WindowsIdentity.GetCurrent().User!.Value), new RealServerFactory(),
-            NullLogger<TrayServerWorker>.Instance, new ForegroundActivityAccumulator(store),
+            log ?? NullLogger<TrayServerWorker>.Instance, new ForegroundActivityAccumulator(store),
             new ApiClient(new HttpClient(new SuccessHandler()) { BaseAddress = new Uri(config.ApiBase!) }, config), config,
             new TrayServerEvents { Pairing = pairing }, new FakeRegistry(process.Id), restrictions, new FakeFallback());
     }

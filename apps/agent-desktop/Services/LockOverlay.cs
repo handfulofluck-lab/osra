@@ -271,6 +271,8 @@ internal static class LockOverlay
                 return;
             }
             if (!ScreenFront.HasTheKeys()) ScreenFront.TakeTheKeys(main.Handle);
+            // On its own desktop there are no menus.
+            if (Own is null && _lost > 1 && !ScreenFront.HasTheKeys()) ScreenFront.CloseMenu();
         }
 
         /// <summary>A screen was connected, removed, turned or changed. The window with the PIN field stays the same one.</summary>

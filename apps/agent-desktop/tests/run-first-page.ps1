@@ -36,6 +36,7 @@ function Show-Look {
     try {
         New-Item -ItemType Directory -Force "$LogDir\pictures" | Out-Null
         $null = Ask "picture $file"; Write-Host "  picture: $(Split-Path $file -Leaf)"
+        if ($quiet) { return }
         Get-CimInstance Win32_Process -Filter "Name='$((Get-Front).program).exe'" | ForEach-Object { Write-Host "  in front: $($_.ProcessId) $($_.CommandLine)" }
     } catch { Write-Host "  no picture: $_" }
     try { Write-Host "  now: $(Ask 'look' | ConvertTo-Json -Depth 5 -Compress)" } catch { Write-Host "  the desktop can't be read now: $_" }
@@ -104,27 +105,22 @@ function Get-AidList {
     if (-not $key) { return '' }
     return @(([string]$key.GetValue('Configuration')).Split(',') | ForEach-Object Trim | Where-Object { $_ } | Sort-Object) -join ','
 }
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-Add-Type -Namespace Lock -Name Native -MemberDefinition @'
-[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+Add-Type -Namespace Lock -Name Mouse -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
 '@
-# The buttons and links in the window in front, also in a page of Windows itself, which has none of the old kind.
-function Get-Links {
-    try {
-        $window = [Windows.Automation.AutomationElement]::FromHandle([Lock.Native]::GetForegroundWindow())
-        $kinds = [Windows.Automation.OrCondition]::new(@('Button', 'Hyperlink' | ForEach-Object {
-                    [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::$_) }))
-        return @($window.FindAll([Windows.Automation.TreeScope]::Descendants, $kinds) | ForEach-Object { $_ })
-    } catch { Write-Host "  the parts of the window can't be read: $_"; return @() }
+# What a person reads on the screen, and a click on one of those words. Windows gives the parts of its own first page to nobody.
+function Get-Words {
+    $file = "$LogDir\words.png"
+    try { $null = Ask "picture $file"; return @(powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\read-words.ps1" $file | ConvertFrom-Json | ForEach-Object { $_ }) }
+    catch { Write-Host "  the screen can't be read: $_"; return @() }
 }
-function Push-Link([string[]]$Names) {
-    foreach ($link in Get-Links) {
-        try {
-            if ($link.Current.Name -notin $Names -or -not $link.Current.IsEnabled) { continue }
-            $name = $link.Current.Name; $link.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); return $name
-        } catch { Write-Host "  not pressed: $_" }
-    }
-    return ''
+function Push-Word([string[]]$Names) {
+    $word = Get-Words | Where-Object text -in $Names | Select-Object -First 1
+    if (-not $word) { return '' }
+    $null = [Lock.Mouse]::SetCursorPos($word.x, $word.y); Start-Sleep -Milliseconds 200
+    [Lock.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [Lock.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    return $word.text
 }
 # Our page on the ordinary desktop is the one in front.
 function Test-TrayPage { $front = Get-Front; return $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }
@@ -182,78 +178,50 @@ try {
     Start-Service $service
     Assert-Ok 'without a lock there is only the tray' ((Wait-Until 60 { @(Get-Programs 'OSRA.exe' '').Count -eq 1 }) -and @(Get-Pages).Count -eq 0)
 
-    # --- Trial: Windows' own first page ------------------------------------------------------------
-    Add-Type -Namespace Trial -Name Mouse -MemberDefinition @'
-[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
-[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
-[DllImport("user32.dll")] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string name);
-[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
-'@
-    function Say([string]$What) { Write-Host "TRIAL $((Get-Date).ToUniversalTime().ToString('HH:mm:ss')) $What" }
-    $script:shots = 0
-    function Get-Words {
-        $script:shots++; $file = "$LogDir\pictures\words-$($script:shots).png"; New-Item -ItemType Directory -Force "$LogDir\pictures" | Out-Null
-        try {
-            $null = Ask "picture $file"
-            return @(powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\words.ps1" $file | ConvertFrom-Json | ForEach-Object { $_ })
-        } catch { Say "no words: $_"; return @() }
-    }
-    function Say-Words([string]$When) { $words = Get-Words; Say "${When}: front $((Ask 'look').front); reads: $(@($words | ForEach-Object { "$($_.text) [$($_.x),$($_.y)]" }) -join ' | ')"; return $words }
-    function Push-Word([string[]]$Names) {
-        foreach ($word in Get-Words) {
-            $text = $word.text -replace '^Lea.{1,2} more$', 'Learn more' # the reader takes 'rn' for 'm'
-            if ($text -notin $Names) { continue }
-            $null = [Trial.Mouse]::SetCursorPos($word.x, $word.y); Start-Sleep -Milliseconds 200
-            [Trial.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [Trial.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-            return $word.text
+    # --- 6b. Windows' own first page, and a program over the whole screen, on Windows 11 --------------------------------
+    # Windows shows "Choose privacy settings for your device" at the first sign-in of a new account, and it stays until
+    # somebody answers it. Nothing in the app may take it for harmless by its name: other apps run in the same program.
+    if ((Get-CimInstance Win32_OperatingSystem).ProductType -eq 1) {
+        $quiet = $true # a picture for a red row, and no list of what is open
+        if (-not (Test-Path HKLM:\SOFTWARE\OSRA)) { New-Item HKLM:\SOFTWARE\OSRA | Out-Null }
+        $first = Wait-Until 30 { (Ask 'look').front -eq 'WWAHost' -and @(Get-Words | Where-Object text -like '*privacy settings*').Count -ge 1 }
+        Assert-Ok "the check itself: Windows' own first page is there" $first
+        $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page "over Windows' own first page" 10
+        Set-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop 0 -Type DWord
+        # Mutants: say "in front" for a page that lies behind; let the phone go on calling the lock done.
+        Assert-Ok "behind Windows' own first page: the service says that our page is not in front" (Wait-Until 20 { $record = Get-Record; $record.page -eq 'tray' -and $record.inFront -eq $false })
+        Assert-Ok 'and the phone does not call the lock done any more' (Wait-Until 40 { $all = @(Get-Receipts $lock); $all.Count -eq 0 -or $all[-1] -notlike '*"ok"*' })
+        # Now as a person answers it. A click that hits nothing leaves the page there, and then this is the last row.
+        $watch = [Diagnostics.Stopwatch]::StartNew(); $pressed = @()
+        while ($watch.Elapsed.TotalSeconds -lt 60 -and (Ask 'look').front -eq 'WWAHost') {
+            $name = Push-Word @('Next', 'Accept')
+            if ($name) { $pressed += $name; $since = [Diagnostics.Stopwatch]::StartNew(); $null = Wait-Until 3 { (Ask 'look').front -ne 'WWAHost' } }
         }
-        return ''
-    }
-    function Show-Raw {
-        $window = [Lock.Native]::GetForegroundWindow(); $kids = @(); $child = [IntPtr]::Zero
-        do { $child = [Trial.Mouse]::FindWindowEx($window, $child, $null, $null); if ($child -ne [IntPtr]::Zero) { $kind = [Text.StringBuilder]::new(200); $null = [Trial.Mouse]::GetClassName($child, $kind, 200); $kids += "$kind" } } while ($child -ne [IntPtr]::Zero -and $kids.Count -lt 30)
-        Say "child windows: $($kids -join ', ')"
-        try {
-            $walker = [Windows.Automation.TreeWalker]::RawViewWalker; $found = [Collections.Generic.List[string]]::new()
-            $todo = [Collections.Generic.Queue[object]]::new(); $todo.Enqueue([Windows.Automation.AutomationElement]::FromHandle($window)); $clock = [Diagnostics.Stopwatch]::StartNew()
-            while ($todo.Count -and $found.Count -lt 120 -and $clock.Elapsed.TotalSeconds -lt 20) {
-                $one = $todo.Dequeue(); $found.Add("$($one.Current.ControlType.ProgrammaticName -replace '^ControlType.') '$($one.Current.Name)'")
-                $next = $walker.GetFirstChild($one); while ($next) { $todo.Enqueue($next); $next = $walker.GetNextSibling($next) }
-            }
-            Say "raw view: $($found -join '; ')"
-        } catch { Say "raw view: $_" }
-    }
-    function Get-Shown { return @(Get-Process | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "$($_.Id) $($_.ProcessName)" }) }
-    if (-not (Test-Path HKLM:\SOFTWARE\OSRA)) { New-Item HKLM:\SOFTWARE\OSRA | Out-Null }
-    Say "size: $((Get-CimInstance Win32_VideoController | ForEach-Object { "$($_.CurrentHorizontalResolution) x $($_.CurrentVerticalResolution)" }) -join ', ')"
-    $null = Wait-Until 30 { (Ask 'look').front -eq 'WWAHost' }; $null = Say-Words 'before the lock'; Show-Raw
-    $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page "over Windows' own first page" 10
-    Set-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop 0 -Type DWord
-    $null = Wait-Until 20 { $record = Get-Record; $record.page -eq 'tray' -and $record.inFront -eq $false }; Say "record: $(Get-Record | ConvertTo-Json -Compress)"
-    $null = Say-Words "tray's page, behind"; $before = Get-Shown
-    Say "pressed: $(Push-Word @('Learn more'))"; Start-Sleep 4
-    $null = Say-Words 'after Learn more'; Say "new windows: $(@(Get-Shown | Where-Object { $_ -notin $before }) -join ', ')"
-    $pressed = Push-Word @('Back', 'Close', 'OK', 'Done'); Say "pressed: $pressed"; if (-not $pressed) { $null = Ask 'type 700 1B' }; Start-Sleep 2; $null = Say-Words 'and back'
-    $watch = [Diagnostics.Stopwatch]::StartNew(); $ours = $false
-    while ($watch.Elapsed.TotalSeconds -lt 150 -and -not $ours) {
-        if ((Ask 'look').front -ne 'WWAHost') { $ours = Wait-Until 3 { Test-TrayPage }; Say "ours after the page: $ours; front $((Ask 'look').front)"; if (-not $ours) { $null = Say-Words 'not ours'; $null = Ask 'type 700 1B' } ; if ($ours) { break } }
-        $null = Say-Words 'answering'; $name = Push-Word @('Next', 'Accept'); Say "pressed: $name"
-        if (-not $name) { $null = Ask 'type 500 22 22' }
-        Start-Sleep 2
-    }
-    $null = Say-Words 'at the end of it'; Say "record: $(Get-Record | ConvertTo-Json -Compress)"
-    $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'; Start-Sleep 3
-    # Two ordinary programs over the whole screen, one after the other.
-    foreach ($app in 'settings', 'edge') {
-    if ($app -eq 'settings') { Start-Process 'ms-settings:display' } else { Start-Process msedge '--app=about:blank', '--start-fullscreen', '--no-first-run' }
-    $name = @{ settings = 'ApplicationFrameHost'; edge = 'msedge' }[$app]
-    Say "$app came: $(Wait-Until 30 { (Ask 'look').front -eq $name })"; Start-Sleep 3
-    $null = Ask $(if ($app -eq 'settings') { 'type 1500 5B+26' } else { 'type 1500 7A' }); $null = Say-Words "$app, large"
-    if ($app -eq 'edge' -and -not @((Ask 'look').windows | Where-Object { $_.front -and $_.height -ge 768 })) { $null = Ask 'type 1500 7A' }
-    Say "$app look: $((Ask 'look').windows | Where-Object { $_.front -or $_.program -eq $name } | ConvertTo-Json -Depth 5 -Compress)"
-    $lock = Send-Command 'lock'; $null = Wait-Until 90 { (Get-Record).page -ne '(none)' }
-    Say "in front of the app: $(Wait-Until 10 { Test-TrayPage }); record $(Get-Record | ConvertTo-Json -Compress)"; $null = Say-Words "locked over $app"
-    $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'; Start-Sleep 2; Say "record later: $(Get-Record | ConvertTo-Json -Compress)"
+        $gone = $pressed.Count -gt 0 -and (Ask 'look').front -ne 'WWAHost'
+        Assert-Ok "the check itself: Windows' own first page can be answered (pressed: $($pressed -join ', '))" $gone
+        if (-not $gone) { throw "Windows' own first page stays, so nothing after it can be judged." }
+        # Windows opens its Start menu then. Mutant: leave our page behind it.
+        $ours = Wait-Until 10 { Test-TrayPage }; $took = [Math]::Round($since.Elapsed.TotalSeconds, 1)
+        Assert-Ok "after it our page is in front within ten seconds ($took s after the last button)" ($ours -and $took -le 10)
+        Assert-Ok 'and the service says so' (Wait-Until 5 { (Get-Record).inFront -eq $true })
+        Start-Sleep 5; Assert-Ok 'and it stays there' (Test-TrayPage)
+        $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
+        # An ordinary program over the whole screen, and an app of Windows. Mutant: leave our page behind it.
+        foreach ($app in 'msedge', 'ApplicationFrameHost') {
+            if ($app -eq 'msedge') { Start-Process msedge '--app=about:blank', '--start-fullscreen', '--no-first-run' } else { Start-Process 'ms-settings:display' }
+            $there = Wait-Until 30 { (Get-Front).program -eq $app }
+            if ($app -ne 'msedge') { $null = Ask 'type 1500 5B+26' }
+            $front = Get-Front; $size = "$(if ($front.program -eq $app) { "$($front.width) x $($front.height)" })"
+            # The app of Windows is as large as it gets, above the taskbar.
+            Assert-Ok "the check itself: $app is in front and large ($size)" ($there -and $size -and $front.width -ge 1000 -and $front.height -ge $(if ($app -eq 'msedge') { 768 } else { 700 }))
+            $lock = Send-Command 'lock'; $null = Wait-Until 90 { (Get-Record).page -ne '(none)' }
+            Assert-Ok "our page on the ordinary desktop comes in front of $app" (Wait-Until 10 { Test-TrayPage })
+            Assert-Ok 'the service says so, and the phone calls the lock done with it there' ((Wait-Until 5 { (Get-Record).inFront -eq $true }) -and (Wait-Receipt $lock 'ok' 40))
+            $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
+        }
+        Get-Process msedge, SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop; $null = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
+        $quiet = $false
     }
 }
 finally {

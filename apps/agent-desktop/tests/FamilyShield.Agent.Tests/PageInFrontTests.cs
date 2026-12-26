@@ -349,6 +349,19 @@ public sealed class PageInFrontTests : IDisposable
         Assert.False(ScreenFront.IsHelper(Path.Combine(system, "notepad.exe")));
     }
 
+    // Mutants: send Escape to every program; to the touch keyboard; to a program elsewhere that has the name of a menu.
+    [Fact]
+    public void OnlyAMenuOfWindowsIsClosed()
+    {
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        Assert.True(ScreenFront.IsMenu(Path.Combine(windows, "SystemApps", "MicrosoftWindows.Client.CBS_cw5n1h2txyewy", "SearchHost.exe")));
+        Assert.True(ScreenFront.IsMenu(Path.Combine(windows, "SystemApps", "Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy", "StartMenuExperienceHost.exe")));
+        Assert.False(ScreenFront.IsMenu(Path.Combine(windows, "SystemApps", "MicrosoftWindows.Client.CBS_cw5n1h2txyewy", "TextInputHost.exe")));
+        Assert.False(ScreenFront.IsMenu(Path.Combine(windows, "SystemApps", "..", "Temp", "SearchHost.exe")));
+        Assert.False(ScreenFront.IsMenu(Path.Combine(windows, "Temp", "SearchHost.exe")));
+        Assert.False(ScreenFront.IsMenu(Path.Combine(windows, "System32", "WWAHost.exe")));
+    }
+
     // Mutant: take the time that an SOS needs on a slow network for a tray that hangs.
     [Fact]
     public async Task ASlowSosDoesNotCountAsSilence()

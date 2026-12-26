@@ -112,9 +112,36 @@ internal static class ScreenFront
     {
         var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
         if (Helpers.Any(name => path.Equals(Path.Combine(system, name), StringComparison.OrdinalIgnoreCase))) return true;
+        return IsWindowsApp(path) && Path.GetFileName(path).Equals(TouchKeyboard, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>One of the menus of Windows, such as Start, by its place in Windows' own folder.</summary>
+    internal static bool IsMenu(string path) => IsWindowsApp(path) && !IsHelper(path);
+
+    private static bool IsWindowsApp(string path)
+    {
         var apps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "SystemApps") + Path.DirectorySeparatorChar;
-        return path.StartsWith(apps, StringComparison.OrdinalIgnoreCase) && !path.Contains("..") &&
-               Path.GetFileName(path).Equals(TouchKeyboard, StringComparison.OrdinalIgnoreCase);
+        return path.StartsWith(apps, StringComparison.OrdinalIgnoreCase) && !path.Contains("..");
+    }
+
+    /// <summary>
+    /// Windows opens its Start menu by itself, for example after its first page for a new account, and a menu doesn't let
+    /// another program take the front. Escape closes it. Keys that somebody holds down are released first, in the same step,
+    /// so that nothing else comes of it.
+    /// </summary>
+    public static void CloseMenu()
+    {
+        var process = ProcessOf(GetForegroundWindow());
+        if (process == 0 || ProcessIdentityQuery.TryReadImagePath(process) is not { } path || !IsMenu(path)) return;
+        const ushort shift = 0x10, control = 0x11, alt = 0x12, escape = 0x1B;
+        const uint up = 0x0002;
+        KeyInput[] keys =
+        [
+            .. new[] { shift, control, alt }.Where(key => GetAsyncKeyState(key) < 0).Select(key => new KeyInput { Type = 1, Key = key, Flags = up }),
+            new KeyInput { Type = 1, Key = escape },
+            new KeyInput { Type = 1, Key = escape, Flags = up },
+        ];
+        SendInput((uint)keys.Length, keys, Marshal.SizeOf<KeyInput>());
     }
 
     private static int ProcessOf(IntPtr window)
@@ -155,6 +182,21 @@ internal static class ScreenFront
         public uint Type;
         public MouseInput Mouse;
     }
+
+    /// <summary>The same for a key. OSRA runs only on 64-bit Windows.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    private struct KeyInput
+    {
+        [FieldOffset(0)] public uint Type;
+        [FieldOffset(8)] public ushort Key;
+        [FieldOffset(12)] public uint Flags;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint count, KeyInput[] inputs, int size);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
 
     [DllImport("user32.dll")]
     private static extern bool EnumDisplayMonitors(IntPtr context, IntPtr clip, MonitorFound found, IntPtr data);
