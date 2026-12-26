@@ -5974,6 +5974,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get alertTitleParentPinSet => 'A parent PIN was set';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'A parent PIN was set in OSRA Kids on $childName\'s phone. If no parent did this, change the PIN.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Phone disconnected';
 
   @override
