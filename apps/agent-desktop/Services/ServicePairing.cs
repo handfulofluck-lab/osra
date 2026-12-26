@@ -119,7 +119,7 @@ public sealed class ServicePairing
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _log.LogWarning(ex, "Pairing failed");
-            return new PairingAnswer(PairingStatus.failed, ex.Message);
+            return new PairingAnswer(ex is HttpRequestException or OperationCanceledException ? PairingStatus.unreachable : PairingStatus.failed);
         }
         finally
         {

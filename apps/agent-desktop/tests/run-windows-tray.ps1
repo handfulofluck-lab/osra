@@ -158,7 +158,7 @@ try {
     Send-Entry $window 'Pair' @('123456', $digits, $digits)
     # Mutants: let the window ask the server itself; swallow the service's answer.
     $pressed = Get-Date
-    $answered = Wait-Until 90 { (Get-Words $window) -like '*Pairing failed:*' }
+    $answered = Wait-Until 90 { (Get-Words $window) -like "*Can't reach OSRA*" }
     Assert-Ok "the service answers the window ($(Get-Words $window))" $answered
     $seconds = [int]((Get-Date) - $pressed).TotalSeconds
     Write-Host "  the answer took $seconds seconds"

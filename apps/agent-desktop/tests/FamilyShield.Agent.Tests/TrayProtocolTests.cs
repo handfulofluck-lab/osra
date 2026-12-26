@@ -140,7 +140,7 @@ public sealed class TrayProtocolTests
         TrayMessage[] toTray =
         [
             TrayMessages.State(paired: true, pinSet: false), TrayMessages.PinResult(id, PinAnswer.Right), TrayMessages.PinResult(id, new PinReply(PinAnswer.Wait, 5)),
-            TrayMessages.PairResult(id, new PairingAnswer(PairingStatus.failed, new string('x', 1000))),
+            TrayMessages.PairResult(id, new PairingAnswer(PairingStatus.unreachable)),
         ];
         foreach (var (messages, there, back) in new[] { (toService, TrayDirection.ToService, TrayDirection.ToTray), (toTray, TrayDirection.ToTray, TrayDirection.ToService) })
         {

@@ -30,9 +30,10 @@ public static class PairingService
     /// parent taps Allow, mapped to a new <see cref="AgentConfig"/> (not yet persisted).
     /// <paramref name="parentPin"/> is the per-install PIN the parent enters (or is shown once) at pairing;
     /// a claim without a well-formed PIN is rejected, because an agent with no PIN refuses to arm
-    /// lock/bedtime/screen-time. Returns null when the code is unknown or the response is unusable;
+    /// lock/bedtime/screen-time. Returns null when the code is unknown;
     /// throws <see cref="PairingRefusedException"/> with the reason for a code already in use, a Deny or
-    /// an expiry; network errors on the claim propagate to the caller for message display.
+    /// an expiry; network errors on the claim, and an answer that
+    /// this version can't use, propagate to the caller.
     /// </summary>
     public static async Task<AgentConfig?> ClaimAsync(
         string apiBase,
@@ -88,13 +89,16 @@ public static class PairingService
                 throw new PairingRefusedException(PairingStatus.code_in_use);
             case 428:
                 throw new PairingRefusedException(PairingStatus.consent_required);
-            default:
+            case 400 or 404:
                 // NOTE: an unknown or expired code is 404 (invalid_or_expired_code); we don't parse the body.
                 return null;
+            default:
+                throw Unexpected(res);
         }
 
         var ticket = await res.Content.ReadFromJsonAsync<ClaimTicket>(JsonOptions, ct);
-        if (ticket is null || string.IsNullOrEmpty(ticket.ClaimId) || string.IsNullOrEmpty(ticket.PollSecret)) return null;
+        if (ticket is null || string.IsNullOrEmpty(ticket.ClaimId) || string.IsNullOrEmpty(ticket.PollSecret))
+            throw new InvalidDataException("The server's answer to the claim has no claim id or no poll secret.");
         onWaiting?.Invoke();
 
         var wait = delay ?? Task.Delay;
@@ -133,8 +137,11 @@ public static class PairingService
                         throw new PairingRefusedException(PairingStatus.expired);
                     case 428:
                         throw new PairingRefusedException(PairingStatus.consent_required);
+                    case >= 500:
+                        // Missed too: the parent may still be deciding.
+                        continue;
                     default:
-                        return null;
+                        throw Unexpected(poll);
                 }
             }
         }
@@ -142,12 +149,19 @@ public static class PairingService
         throw new PairingRefusedException(PairingStatus.expired);
     }
 
+    /// <summary>A fault on the server counts as no connection. Any other status is one that this version doesn't know.</summary>
+    private static Exception Unexpected(HttpResponseMessage answer)
+    {
+        var text = $"The server answered {(int)answer.StatusCode} while pairing.";
+        return (int)answer.StatusCode >= 500 ? new HttpRequestException(text) : new InvalidOperationException(text);
+    }
+
     private static async Task<AgentConfig?> ToConfig(HttpResponseMessage res, string baseUrl, string pin, CancellationToken ct)
     {
         var payload = await res.Content.ReadFromJsonAsync<ClaimResponse>(JsonOptions, ct);
         if (payload is null || string.IsNullOrEmpty(payload.Token) ||
             string.IsNullOrEmpty(payload.DeviceId) || string.IsNullOrEmpty(payload.ChildId))
-            return null;
+            throw new InvalidDataException("The server's answer has no token, no device or no child.");
 
         return new AgentConfig
         {
