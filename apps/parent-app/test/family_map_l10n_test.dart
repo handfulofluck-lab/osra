@@ -152,7 +152,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.requests.where((r) => r.method == 'POST').length, 1);
     expect(
-      find.text('«رنين» غير متاح على Pixel 7: لا يستطيع هذا الهاتف أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.'),
+      find.text('«رنين» غير متاح على Pixel 7: لا يستطيع هذا الجهاز أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.'),
       findsOneWidget,
       reason: 'the refusal must be the mapped sentence, not the raw reason or a "queued" claim',
     );
@@ -167,7 +167,7 @@ void main() {
 
   test('commandRefusalText maps not_supported and hides unknown raw codes (R-ID-1)', () {
     expect(commandRefusalText(ar, 'ring', 'Pixel 7', 'not_supported'),
-        '«رنين» غير متاح على Pixel 7: لا يستطيع هذا الهاتف أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.');
+        '«رنين» غير متاح على Pixel 7: لا يستطيع هذا الجهاز أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.');
     expect(commandRefusalText(ar, 'ring', 'Pixel 7', 'something_new'), isNot(contains('something_new')),
         reason: 'R-ID-1: raw internal reason codes must never reach the screen');
     expect(commandRefusalText(en, 'ring', 'Pixel 7', 'something_new'), en.commandFailed);
@@ -179,11 +179,11 @@ void main() {
   test('commandRefusalText explains a pause that never started', () {
     expect(
       commandRefusalText(ar, 'pause_internet', 'Pixel 7', 'web_filter_start_failed'),
-      'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف وحاول مرة أخرى.',
+      'تعذّر بدء إيقاف الإنترنت على جهاز طفلك. افتح تطبيق أسرة للأطفال على ذلك الجهاز وحاول مرة أخرى.',
     );
     expect(
       commandRefusalText(en, 'pause_internet', 'Pixel 7', 'web_filter_start_failed'),
-      "The internet pause couldn't start on your child's phone. Open OSRA Kids there and try again.",
+      "The internet pause couldn't start on your child's device. Open OSRA Kids there and try again.",
     );
     // The neighbouring refusal keeps its own sentence: the two are not interchangeable.
     expect(commandRefusalText(en, 'pause_internet', 'Pixel 7', 'web_filter_not_set_up'),
@@ -238,7 +238,7 @@ void main() {
     );
     // a reason the agent would have used keeps the same sentence as a 200 refusal
     expect(commandErrorText(ar, 'ring', 'Pixel 7', 'not_supported'),
-        '«رنين» غير متاح على Pixel 7: لا يستطيع هذا الهاتف أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.');
+        '«رنين» غير متاح على Pixel 7: لا يستطيع هذا الجهاز أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.');
     // the two 428 shapes, keyed on the body's `error`; a bare 428 with no code stays verbatim
     expect(
       commandErrorText(ar, 'lock', 'Pixel 7',
