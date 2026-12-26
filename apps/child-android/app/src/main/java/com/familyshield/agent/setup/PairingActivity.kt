@@ -406,7 +406,11 @@ class PairingActivity : ComponentActivity() {
     private val grants: GrantChecks by lazy { GrantChecks(this, deviceAdmin) }
 
     private fun currentOnboardingRows(): List<OnboardingPolicy.Row> {
-        val rows = OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS, Build.MANUFACTURER) { grants.isGranted(it) }
+        val rows = OnboardingPolicy.rows(
+            BuildConfig.CAPTURE_NOTIFICATIONS,
+            Build.MANUFACTURER,
+            batterySwitchAvailable = grants.batterySwitchAvailable(),
+        ) { grants.isGranted(it) }
             .let { OnboardingPolicy.withAppInfoChoice(it, AppInfoSharing.choice(this)) }
         val update = ChildUpdateSchedule.reportState(this) ?: return rows
         return rows + OnboardingPolicy.Row(OnboardingPolicy.Grant.INSTALL_UPDATES, update.installPermission)

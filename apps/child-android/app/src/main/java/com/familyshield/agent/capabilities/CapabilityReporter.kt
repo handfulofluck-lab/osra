@@ -79,8 +79,7 @@ class CapabilityReporter @Inject constructor(
             versionName = ClientHeader.wireVersionName(BuildConfig.VERSION_NAME),
             versionCode = BuildConfig.VERSION_CODE,
             fullBuild = full,
-            applicableGrants = CapabilitiesPolicy.GRANT_WIRE
-                .filterTo(LinkedHashSet()) { it != "notification_listener" || full },
+            applicableGrants = CapabilitiesPolicy.applicableGrants(full, grants.batterySwitchAvailable()),
             grantedGrants = OnboardingPolicy.Grant.entries
                 .filter { grants.isGranted(it) }
                 .map { GrantWire.name(it) }

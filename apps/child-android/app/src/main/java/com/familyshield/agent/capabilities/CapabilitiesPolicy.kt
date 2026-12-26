@@ -133,6 +133,16 @@ object CapabilitiesPolicy {
         return out
     }
 
+    /** The grants this build on this phone can have. ADR-0098: a phone may have no battery switch for OSRA. */
+    fun applicableGrants(fullBuild: Boolean, batterySwitchAvailable: Boolean): Set<String> =
+        GRANT_WIRE.filterTo(LinkedHashSet()) {
+            when (it) {
+                "notification_listener" -> fullBuild
+                "battery" -> batterySwitchAvailable
+                else -> true
+            }
+        }
+
     /** One state per grant key, in the vocabulary's order. */
     fun grants(facts: CapabilityFacts): Map<String, String> = LinkedHashMap<String, String>().apply {
         for (key in GRANT_WIRE) {

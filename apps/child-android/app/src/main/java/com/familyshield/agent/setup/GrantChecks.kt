@@ -34,7 +34,10 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
         OnboardingPolicy.Grant.WEB_FILTER -> VpnService.prepare(context) == null && VpnState.isEnabled(context)
         OnboardingPolicy.Grant.LOCATION -> locationGranted()
         OnboardingPolicy.Grant.PRIVATE_DNS -> OnboardingPolicy.privateDnsOk(Settings.Global.getString(context.contentResolver, "private_dns_mode"))
-        OnboardingPolicy.Grant.BATTERY -> MiuiAutostartPolicy.isFullBatteryStepGranted(context, batteryIgnoringOptimizations())
+        OnboardingPolicy.Grant.BATTERY -> MiuiAutostartPolicy.isFullBatteryStepGranted(
+            context,
+            batteryIgnoringOptimizations() || !batterySwitchAvailable(),
+        )
         OnboardingPolicy.Grant.USB_DEBUGGING -> OnboardingPolicy.usbDebuggingOff(
             runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED) }.getOrNull(),
         )
@@ -98,6 +101,11 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
         plan.fallbackIntent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return plan
     }
+
+    /** ADR-0098: false on a phone whose settings have no battery switch for OSRA; setup then goes on without it. */
+    fun batterySwitchAvailable(): Boolean = batteryIgnoringOptimizations() ||
+        MiuiAutostartPolicy.hasBatterySaverScreen(context) ||
+        BatterySwitchPolicy.routeFor(context, deviceAdmin.isAdminActive()) != BatterySwitchRoute.NONE
 
     private fun batteryIgnoringOptimizations(): Boolean =
         context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) ?: true

@@ -92,6 +92,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0091](0091-three-notifications-per-person.md) | Up to three different flagged messages of one person notify at once in ten minutes, the rest come in one summary that is only about them; the same words notify once, told apart by the name of the chat; a more serious message always notifies (#1430) | proposed |
 | [0094](0094-waiting-data-is-kept-seven-days.md) | What waits on a child's Android phone is kept for seven days from the moment it was read, also during a pause, and while the phone stays on also when its date is changed (a restart has a known limit); at most 2,000 messages, where the fullest chat gives way, and 2,000 searches; deleted as soon as the phone hears of the final end of protection, an unpairing or a new pairing; supersedes "428 purges the queue" in ADR-0068 | proposed |
 | [0095](0095-a-computer-takes-a-confirmation-back.md) | A Windows computer can take back that it confirmed a Lock or Pause: `lost` makes it read as not confirmed until the next `ok`; it is never handed out again and never runs out, a newer command of the pair wins, nobody is notified; supersedes ADR-0012 decision 1 in part (#624) | proposed |
+| [0098](0098-the-battery-setting-is-required.md) | The battery setting is a required setup step on every Android phone; a phone whose settings have no such switch is recognised and goes on without it; the step comes before Device admin; changes one point of ADR-0047 | proposed |
 
 ## Writing a new ADR
 

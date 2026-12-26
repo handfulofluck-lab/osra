@@ -15,10 +15,10 @@ import java.util.Locale
  * what the product does not work without — the accessibility service (every block and the tamper
  * guard), usage access (limits), display over other apps (the lock), device admin (uninstall
  * protection), the web filter consent (1.4), location (locate / geofences) and Private DNS off a
- * named host (otherwise the web filter is bypassed). Battery exemption and the notification
- * listener (2.6) are recommended: without them the agent is slower, not absent. USB debugging off
- * (#81) is recommended too: a phone with it on can have OSRA's data cleared from any computer, but
- * families switch it on for real reasons, so it warns rather than blocks.
+ * named host (otherwise the web filter is bypassed). The battery setting is required on every phone
+ * (ADR-0098), whoever made it. USB debugging off (#81) is recommended: a phone with it on can have
+ * OSRA's data cleared from any computer, but families switch it on for real reasons, so it warns
+ * rather than blocks.
  *
  * #709: the title and the reason are **resource ids**, resolved by the screen, so an Arabic phone reads
  * Arabic. The OEM hint is not: it quotes the phone maker's own menu, and the Arabic Language Bureau holds
@@ -58,6 +58,15 @@ object OnboardingPolicy {
             R.string.c05_grant_overlay_why,
             R.string.c05_grant_overlay_button,
         ),
+        // ADR-0098: asked before DEVICE_ADMIN. Android greys the setting out for an active device administrator.
+        BATTERY(
+            R.string.onboarding_grant_battery_title,
+            R.string.onboarding_grant_battery_why,
+            true,
+            R.string.c05_grant_battery_title,
+            R.string.c05_grant_battery_why,
+            R.string.c05_grant_battery_button,
+        ),
         DEVICE_ADMIN(
             R.string.onboarding_grant_device_admin_title,
             R.string.onboarding_grant_device_admin_why,
@@ -89,14 +98,6 @@ object OnboardingPolicy {
             R.string.c05_grant_private_dns_title,
             R.string.c05_grant_private_dns_why,
             R.string.c05_grant_private_dns_button,
-        ),
-        BATTERY(
-            R.string.onboarding_grant_battery_title,
-            R.string.onboarding_grant_battery_why,
-            false,
-            R.string.c05_grant_battery_title,
-            R.string.c05_grant_battery_why,
-            R.string.c05_grant_battery_button,
         ),
         USB_DEBUGGING(
             R.string.onboarding_grant_usb_title,
@@ -131,29 +132,27 @@ object OnboardingPolicy {
     data class ProgressLine(@StringRes val textRes: Int, val done: Int, val total: Int)
 
     /**
-     * osra-security#78: Xiaomi/Redmi/POCO requires unrestricted battery + Autostart (`Grant.BATTERY`)
-     * before setup can mark the phone protected, while non-Xiaomi families keep `Grant.BATTERY` optional.
-     */
-    fun isGrantRequired(grant: Grant, manufacturer: String? = null): Boolean =
-        grant.required || (grant == Grant.BATTERY && MiuiBackgroundPopupPolicy.isXiaomiFamily(manufacturer))
-
-    /**
      * The rows in the order the parent should grant them (cheapest and most important first).
      *
      * [notificationCaptureAvailable] is the build's capability, not the OS grant: the Play artefact has no
      * `NotificationListenerService`, so asking a Play parent for notification access would request a
      * permission the build cannot use — and a store reviewer sees the request (ADR-0016 §4). Full passes
      * `true`, Play `false`, from `BuildConfig.CAPTURE_NOTIFICATIONS`.
+     *
+     * [manufacturer] no longer changes anything (ADR-0098). [batterySwitchAvailable] is false on a phone whose
+     * settings have no battery switch for this app ([BatterySwitchPolicy]): there the row isn't shown.
      */
     fun rows(
         notificationCaptureAvailable: Boolean = true,
-        manufacturer: String? = null,
+        @Suppress("UNUSED_PARAMETER") manufacturer: String? = null,
+        batterySwitchAvailable: Boolean = true,
         granted: (Grant) -> Boolean,
     ): List<Row> =
         Grant.values()
             .filter { it != Grant.NOTIFICATION_LISTENER || notificationCaptureAvailable }
             .filter { it != Grant.INSTALL_UPDATES }
-            .map { Row(it, granted(it), required = isGrantRequired(it, manufacturer)) }
+            .filter { it != Grant.BATTERY || batterySwitchAvailable }
+            .map { Row(it, granted(it)) }
 
     /**
      * #442: usage access counts as done only once app information was agreed to, so a phone that has the grant already

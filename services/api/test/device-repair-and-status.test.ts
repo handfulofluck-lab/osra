@@ -846,7 +846,7 @@ describe("#1409: stale or PIN-removed device never keeps showing 'online' on par
             device_admin: "granted",
             web_filter: "granted",
             location: "granted",
-            private_dns: "granted",
+            private_dns: "granted", battery: "granted",
           },
           features: {},
         },

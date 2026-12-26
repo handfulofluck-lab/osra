@@ -134,8 +134,17 @@ object BatteryExemptionWatchdog {
         return SetupCompletionStore.isCompletedForDevice(context, deviceId)
     }
 
-    /** @return the OS answer, or `null` when the service is missing — an absent service is not a lost exemption. */
-    private fun ignoringOptimizations(context: Context): Boolean? =
-        context.getSystemService(PowerManager::class.java)
-            ?.isIgnoringBatteryOptimizations(context.packageName)
+    /**
+     * @return the OS answer, or `null` when the service is missing — an absent service is not a lost exemption. Also
+     * `null` on a phone without any screen for the setting (ADR-0098): a notice there would ask for something that
+     * nobody can do.
+     */
+    private fun ignoringOptimizations(context: Context): Boolean? {
+        val exempt = context.getSystemService(PowerManager::class.java)
+            ?.isIgnoringBatteryOptimizations(context.packageName) ?: return null
+        if (exempt || MiuiAutostartPolicy.hasBatterySaverScreen(context)) return exempt
+        return exempt.takeIf {
+            BatterySwitchPolicy.routeFor(context, activeDeviceAdmin = false) != BatterySwitchRoute.NONE
+        }
+    }
 }
