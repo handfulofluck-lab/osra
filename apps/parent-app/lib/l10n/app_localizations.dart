@@ -10967,7 +10967,7 @@ abstract class AppLocalizations {
   /// The sentence below alertTitleComputerZone. {newZone} is what the computer says now, {oldZone} what its rules follow, both as in settingsTimeZone (#1133).
   ///
   /// In en, this message translates to:
-  /// **'The computer now says {newZone}. Bedtime and time limits still follow {oldZone}. If you've moved or are traveling, switch to the new one.'**
+  /// **'The computer now says {newZone}. Bedtime and time limits still follow {oldZone}. If you\'ve moved or are traveling, switch to the new one.'**
   String alertBodyComputerZone(String newZone, String oldZone);
 
   /// Button: the computer's bedtime and time limits follow this new zone (#1133).
