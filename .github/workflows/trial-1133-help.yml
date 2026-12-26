@@ -1,0 +1,56 @@
+name: The lock page helps every account (trial, #1133)
+on:
+  push:
+    branches: [claude/1133-help-try]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [win-arm64, win-x64]
+        part: [lock-screen, lock-help]
+    env:
+      DOTNET_ROLL_FORWARD: Major
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: apps/agent-desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Unit tests
+        if: matrix.part == 'lock-help' && matrix.rid == 'win-arm64'
+        run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo --blame-hang-timeout 4m --blame-hang-dump-type none --logger "console;verbosity=normal"
+      - name: Build the package
+        if: always()
+        run: |
+          foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
+            dotnet publish $project -c Release -r ${{ matrix.rid }} --self-contained true -o artifacts/new
+            if ($LASTEXITCODE -ne 0) { throw "$project did not publish." }
+          }
+          dotnet publish tests/WebFilterProbe -c Release -r ${{ matrix.rid }} --self-contained true -o artifacts/web-filter-probe
+          if ($LASTEXITCODE -ne 0) { throw 'The test helper did not publish.' }
+          dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
+          ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
+      - name: Lock the computer, and try to get around the page
+        if: always()
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs -Part ${{ matrix.part }}
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: help-${{ matrix.rid }}-${{ matrix.part }}
+          path: apps/agent-desktop/artifacts/logs/pictures
+          if-no-files-found: ignore
