@@ -19,17 +19,20 @@ import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
+import '../children/pin_opening_notice.dart' show pinOpenUntilText;
 import '../children/phone_setup_section.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../map/family_map_screen.dart'
     show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../rules/app_picker.dart' show AppIconBadge;
+import '../children/computer_zone_question.dart';
 import '../settings/timezone_catalog.dart' show formatTimezoneLabel;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
+import 'alert_safety_notes.dart';
 import 'alert_acknowledge_button.dart';
 import 'alert_review.dart';
 import 'alert_detail_p15.dart';
@@ -179,10 +182,13 @@ String formatGeneralAlertBody(
     'alertBodyPermissionMissing',
     'alertBodyDataCleared',
     'alertBodyAppUninstalled',
+    'alertBodyLockScreenMissing',
     'alertBodyChildDeleted',
+    'alertBodyChildDeletedNoName',
     'alertBodyProtectionEnded',
     'alertBodyTimeZoneEnded',
     'alertBodyTimeZoneCheck',
+    'alertBodyComputerZone',
     'alertBodyProtectionOnAgain',
     'alertBodyDeviceReplaced',
     'alertBodyDeviceSilent',
@@ -193,6 +199,9 @@ String formatGeneralAlertBody(
     'alertBodyUpdateDeclined',
     'alertBodyUpdateOverdue',
     'alertBodyUnpairedByParentPin',
+    'alertBodyParentPinSet',
+    'alertBodyDevicePinReset',
+    'alertBodyDevicePinResetRefused',
     'alertBodyUnlockedByParentPin',
   };
 
@@ -260,12 +269,19 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'restriction_store_write_failed':
       return l10n.alertBodyRestrictionNotSaved;
+    case 'alertBodyPinPaused':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'parent_pin_count_reset':
+      return l10n.alertBodyPinPaused;
     case 'alertBodyDataCleared':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyDataCleared(isolateDeviceLabel(model));
     case 'alertBodyAppUninstalled':
       final formatted = formatAppUninstalledBody(alert, l10n: l10n);
       if (formatted != null) return formatted;
+    case 'alertBodyLockScreenMissing':
+      final model = stringParam('model');
+      if (model.isNotEmpty) return l10n.alertBodyLockScreenMissing(isolateDeviceLabel(model));
     case 'alertBodyProtectionRemovedForUninstall':
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'protection_removed_for_uninstall':
@@ -275,6 +291,9 @@ String formatGeneralAlertBody(
       if (childName.isNotEmpty) {
         return l10n.alertBodyUnpairedByParentPin(firstStrongIsolate(childName));
       }
+    case 'alertBodyParentPinSet':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) return l10n.alertBodyParentPinSet(firstStrongIsolate(childName));
     case 'alertBodyUnlockedByParentPin':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyUnlockedByParentPin(isolateDeviceLabel(model));
@@ -295,6 +314,10 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'battery_exemption_lost':
       return l10n.alertBodyBatteryExemptionLost;
+    case 'alertBodyNotificationsOff':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'notifications_off':
+      return l10n.alertBodyNotificationsOff;
     case 'alertBodyChildDeleted':
       final who = stringParam('who');
       final child = stringParam('child');
@@ -304,6 +327,9 @@ String formatGeneralAlertBody(
           firstStrongIsolate(child),
         );
       }
+    case 'alertBodyChildDeletedNoName':
+      final who = stringParam('who');
+      if (who.isNotEmpty) return l10n.alertBodyChildDeletedNoName(firstStrongIsolate(who));
     case 'alertBodyProtectionEnded':
       final who = stringParam('who');
       final child = stringParam('child');
@@ -326,6 +352,15 @@ String formatGeneralAlertBody(
                 firstStrongIsolate(formatTimezoneLabel(zone, languageCode: localeName.split('_').first)),
                 firstStrongIsolate(child))
             : l10n.alertBodyTimeZoneCheck(firstStrongIsolate(child));
+      }
+    case 'alertBodyComputerZone':
+      final newZone = stringParam('newZone');
+      final oldZone = stringParam('oldZone');
+      if (newZone.isNotEmpty && oldZone.isNotEmpty) {
+        final language = localeName.split('_').first;
+        int? offset(String name) => params[name] is int ? params[name] as int : null;
+        return l10n.alertBodyComputerZone(computerZoneName(newZone, language, offset('newOffset')),
+            computerZoneName(oldZone, language, offset('oldOffset')));
       }
     case 'alertBodySearchFlagged':
       final engine = stringParam('engine');
@@ -375,6 +410,17 @@ String formatGeneralAlertBody(
       return l10n.alertBodyTamper;
     case 'alertBodyAgentUpdated':
       return l10n.alertBodyAgentUpdated;
+    // #1108: every parent is told, the one who sent it included.
+    case 'alertBodyDevicePinReset' || 'alertBodyDevicePinResetRefused':
+      final who = stringParam('who');
+      final device = stringParam('device');
+      if (who.isNotEmpty && device.isNotEmpty) {
+        final by = firstStrongIsolate(who);
+        final phone = ltrIsolate(device);
+        return bodyKey == 'alertBodyDevicePinReset'
+            ? l10n.alertBodyDevicePinReset(by, phone)
+            : l10n.alertBodyDevicePinResetRefused(by, phone);
+      }
     case 'alertBodyDeviceReplaced':
       final newModel = stringParam('newModel');
       if (newModel.isNotEmpty) {
@@ -1143,6 +1189,11 @@ class _SocialAlertDetailBodyState
           ),
         ],
         const SizedBox(height: AppSpace.md),
+        if (isUrgentAlert(alert.severity, alert.category,
+            [...concernTypes, ...latestMessageConcerns(alert, eventsAsync.valueOrNull)])) ...[
+          const UrgentHelpNote(),
+          const SizedBox(height: AppSpace.md),
+        ],
         // 2. Short localized framing (never message content).
         if (appLabel != null) ...[
           Text(
@@ -1150,8 +1201,13 @@ class _SocialAlertDetailBodyState
             key: const ValueKey('alertDetailFraming'),
             style: theme.textTheme.bodyLarge,
           ),
-          const SizedBox(height: AppSpace.lg),
+          const SizedBox(height: AppSpace.sm),
         ],
+        // This screen links to the excerpt instead of showing it.
+        AlertLimitsNote(
+          hasExcerpt: availability == SocialPreviewAvailability.available && concernId != null,
+        ),
+        const SizedBox(height: AppSpace.lg),
         // 3. Primary Social activity action OR preview-availability / retry callout (inside scroll for 200%).
         if (availability == SocialPreviewAvailability.available) ...[
           if (concernId == null) ...[
@@ -1555,6 +1611,26 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.md),
         ],
+        // #2248: the time that was chosen with the PIN. An older server sends no `openUntil`.
+        if (alert.metadata['type'] == 'unlocked_by_parent_pin' && alert.metadata.containsKey('openUntil')) ...[
+          Text(
+            pinOpenUntilText(
+              context,
+              DateTime.tryParse(alert.metadata['openUntil']?.toString() ?? ''),
+              now: nowProvider?.call(),
+            ),
+            key: const ValueKey('alertDetailPinOpenUntil'),
+            style: theme.textTheme.bodyLarge,
+          ),
+          const SizedBox(height: AppSpace.md),
+        ],
+        // #1133: the question as it is now; the computer may have been changed again since this alert.
+        if (alert.metadata['type'] == 'computer_zone_changed' && device != null)
+          ComputerZoneQuestion(
+            device: device,
+            shownAbove: alert,
+            padding: const EdgeInsets.only(bottom: AppSpace.lg),
+          ),
         if (suggestiveSiteDomain(alert) != null) ...[
           SuggestiveSiteAction(key: ValueKey(alert.id), alert: alert),
           const SizedBox(height: AppSpace.lg),
