@@ -154,17 +154,19 @@ class SocialScanOutageTest {
         rig.queue.flush()
         assertEquals(50, rig.delivered.size)
         withTimeout(10_000) { while (rig.dao.rows().isNotEmpty()) delay(50) }
-        assertEquals((1..55).map { "line-$it" }, rig.delivered)
+        assertEquals("the newest request first", ((50..55) + (1..49)).map { "line-$it" }, rig.delivered)
     }
 
     @Test
     fun `sending a backlog leaves room for the lines that arrive now`() = runBlocking {
-        // Mutant: counting old lines against the per-minute cap turns new lines away for a minute.
+        // Mutant: counting old lines against the per-minute pace makes the new line wait for a minute.
         val rig = Rig(rows = lines(40, createdAt = System.currentTimeMillis() - 3_600_000L))
         rig.queue.flush()
         assertEquals(40, rig.delivered.size)
         assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "new line", source = "notification", occurrenceId = "n-1"))
         assertEquals(listOf("new line"), rig.dao.rows().map { it.text })
+        rig.queue.flush()
+        assertEquals("new line", rig.delivered.last())
     }
 
     @Test
@@ -494,6 +496,8 @@ class SocialScanOutageTest {
         override suspend fun insertOnce(occurrenceId: String, scan: PendingScanEntity, committedAtMs: Long): Long? = insert(scan)
         override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
         override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows().sortedBy { it.createdAt }.take(limit)
+        override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
+            rows().filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()
         override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> =
             rows().filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
 
