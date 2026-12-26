@@ -95,6 +95,14 @@ class CrossSourceDuplicate0073Test {
     @Test
     fun `C8a - a clock that went back matches nothing`() = row("C8a", 2) { n(30_000); s(29_999) }
 
+    // Mutant: a receipt from the future is kept and counts again once the clock has caught up.
+    @Test
+    fun `a receipt from before the clock went back is gone for good, in both sources`() {
+        row("C8b across sources", 3) { n(30_000); s(29_999); s(31_000) }
+        row("C8c within one source", 2) { s(30_000, id = null); s(29_999, id = null) }
+        row("C8d the new receipt counts as usual", 2) { s(30_000, id = null); s(29_999, id = null); s(31_000, id = null) }
+    }
+
     @Test
     fun `the same words in two apps are two messages`() {
         val p = Phone("whatsapp")

@@ -79,8 +79,9 @@ class ScanDedupeTracker {
         }
     }
 
+    /** A receipt from the future also goes: the clock was set back, so its age is not known (ADR-0073). */
     fun prune(nowMs: Long) {
-        recent.values.forEach { receipts -> receipts.removeAll { nowMs - it.atMs > CROSS_SOURCE_DEDUPE_WINDOW_MS } }
+        recent.values.forEach { receipts -> receipts.removeAll { nowMs < it.atMs || nowMs - it.atMs > CROSS_SOURCE_DEDUPE_WINDOW_MS } }
         recent.entries.removeAll { it.value.isEmpty() }
     }
 
