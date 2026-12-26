@@ -8,7 +8,7 @@ package com.familyshield.agent.social
  *   [MAX_WAIT_MS], so a busy chat on an offline phone does not wake the radio for every line;
  * - **one row the server always fails on**: after [FAULTS_BEFORE_ASIDE] server faults in a row the request's rows
  *   are set aside. They go last from then on, one per request, so the good ones among them still arrive and the bad
- *   one holds nobody up until the 48 hours end.
+ *   one holds nobody up until its seven days end.
  *
  * In memory only: after a restart the queue simply learns it again. Not thread-safe; the queue's mutex guards it.
  */

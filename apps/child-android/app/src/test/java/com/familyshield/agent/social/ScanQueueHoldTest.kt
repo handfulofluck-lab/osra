@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.data.WaitingData
 import com.familyshield.agent.data.db.PendingScanDao
 import com.familyshield.agent.data.db.PendingScanEntity
 import com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity
@@ -147,9 +148,11 @@ class ScanQueueHoldTest {
             rows.clear()
             before
         }
+        override suspend fun deleteOldestOfFullestChat(): Int = 0
+        override suspend fun apps(): List<String> = emptyList()
         override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = synchronized(rows) {
             val before = rows.size
-            rows.removeIf { it.createdAt < olderThanMs || it.attempts >= maxAttempts }
+            rows.removeIf { it.createdAt <= olderThanMs || it.attempts >= maxAttempts }
             before - rows.size
         }
     }
@@ -429,7 +432,7 @@ class ScanQueueHoldTest {
         assertTrue(settings.savePairing("https://example.test", "jwt-A", "dev-A", "child-A", "hmac-A"))
         disk.unreadable.set(true) // Hold S2
 
-        val expiredOld = now - ScanQueuePolicy.MAX_AGE_MS - 1_000L
+        val expiredOld = now - WaitingData.MAX_AGE_MS - 1_000L
         val dao = FakeDao(
             listOf(
                 PendingScanEntity(1, "whatsapp", "c", "expired", "notification", expiredOld, scanScope = "child-A:dev-A"),

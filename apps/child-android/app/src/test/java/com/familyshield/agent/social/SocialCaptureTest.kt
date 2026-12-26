@@ -2038,6 +2038,8 @@ class SocialCaptureTest {
             override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> = rows.filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
+            override suspend fun deleteOldestOfFullestChat(): Int = 0
+            override suspend fun apps(): List<String> = emptyList()
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }

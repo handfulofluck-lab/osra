@@ -1,5 +1,6 @@
 package com.familyshield.agent
 
+import com.familyshield.agent.data.WaitingData
 import com.familyshield.agent.social.ScanQueuePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,7 +21,7 @@ class ScanQueuePolicyTest {
     @Test
     fun `a row is dropped at the attempt cap or after two days`() {
         assertFalse(ScanQueuePolicy.shouldKeep(attempts = 8, createdAtMs = now - 1000, nowMs = now))
-        assertFalse(ScanQueuePolicy.shouldKeep(attempts = 0, createdAtMs = now - ScanQueuePolicy.MAX_AGE_MS - 1, nowMs = now))
+        assertFalse(ScanQueuePolicy.shouldKeep(attempts = 0, createdAtMs = now - WaitingData.MAX_AGE_MS - 1, nowMs = now))
     }
 
     @Test

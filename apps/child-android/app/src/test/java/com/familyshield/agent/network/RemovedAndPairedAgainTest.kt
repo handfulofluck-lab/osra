@@ -322,6 +322,8 @@ class RemovedAndPairedAgainTest {
         val stored = mutableListOf<PendingScanEntity>()
         val dao = object : PendingScanDao by Mockito.mock(PendingScanDao::class.java) {
             override suspend fun insert(scan: PendingScanEntity): Long { stored += scan; return stored.size.toLong() }
+            override suspend fun insertAndMakeRoom(scan: PendingScanEntity, occurrenceId: String?, committedAtMs: Long, max: Int) =
+                insert(scan) to 0
         }
         val rules = Mockito.mock(RuleRepository::class.java)
         Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
