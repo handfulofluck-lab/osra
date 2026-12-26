@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authRoutes } from "../src/routes/auth.js";
 import { consentCopyRoutes } from "../src/routes/consentCopy.js";
@@ -24,12 +26,15 @@ vi.mock("ioredis", async () => {
 /**
  * #1371 (WP1 / M1 server): Approval 1 copy contract, additive ledger fields, and re-accept.
  *
- * Verbatim English Schedule 3.3 strings from `docs/legal/final/OSRA-FINAL-PRODUCTION-IMPLEMENTATION-PACK.md`
- * (FINAL-2026-11-29, SHA-256 `3e73a685c332b5ebddea9fcd5417effaa55793aec70a0a125e08abc8027ac762`).
+ * Verbatim English Schedule 3.3 strings from the signed pack, version 3, as published in
+ * `site/legal/schedules/index.html` (24 Dec 2026).
  */
-const APPROVAL1_VERSION = "FINAL-2026-11-29";
-const FINAL_PACK_SHA256 = "3e73a685c332b5ebddea9fcd5417effaa55793aec70a0a125e08abc8027ac762";
-const FIXTURE_DOC_SHA256 = `fixture-${FINAL_PACK_SHA256}`;
+const APPROVAL1_VERSION = "FINAL-2026-12-24";
+const DOC_SHA256 = {
+  terms: "d507b62cf7ac3da53a1df1a5a47e64cdac27c069417936950a1086c3d24f8b36",
+  privacy: "55f8c623750dc011f40975d0c2faeaf618dd3be1b9d1eb517ed928ac4a56cbc1",
+  coreDataFlow: "f134764f653e22d8e419906293d4ec00af1506bbbd73104946ca95d718107856",
+};
 
 const VERBATIM_TITLE_EN = "Required Service and Safety Processing Acceptance";
 const VERBATIM_NOTICE_EN =
@@ -131,19 +136,19 @@ describe("M1 / #1371 Approval 1 server contract", () => {
           label: "Terms of Use",
           href: "https://osratech.com/terms",
           version: APPROVAL1_VERSION,
-          sha256: FIXTURE_DOC_SHA256,
+          sha256: DOC_SHA256.terms,
         },
         privacy: {
           label: "Privacy Policy",
           href: "https://osratech.com/privacy",
           version: APPROVAL1_VERSION,
-          sha256: FIXTURE_DOC_SHA256,
+          sha256: DOC_SHA256.privacy,
         },
         coreDataFlow: {
           label: "Core data-flow notice",
-          href: "https://osratech.com/privacy#data-flow",
+          href: "https://osratech.com/legal/schedules/#schedule-1",
           version: APPROVAL1_VERSION,
-          sha256: FIXTURE_DOC_SHA256,
+          sha256: DOC_SHA256.coreDataFlow,
         },
       },
     });
@@ -174,19 +179,19 @@ describe("M1 / #1371 Approval 1 server contract", () => {
           label: "شروط الاستخدام",
           href: "https://osratech.com/terms",
           version: APPROVAL1_VERSION,
-          sha256: FIXTURE_DOC_SHA256,
+          sha256: DOC_SHA256.terms,
         },
         privacy: {
           label: "سياسة الخصوصية",
           href: "https://osratech.com/privacy",
           version: APPROVAL1_VERSION,
-          sha256: FIXTURE_DOC_SHA256,
+          sha256: DOC_SHA256.privacy,
         },
         coreDataFlow: {
           label: "إشعار تدفّق البيانات الأساسية",
-          href: "https://osratech.com/privacy#data-flow",
+          href: "https://osratech.com/legal/schedules/#schedule-1",
           version: APPROVAL1_VERSION,
-          sha256: FIXTURE_DOC_SHA256,
+          sha256: DOC_SHA256.coreDataFlow,
         },
       },
     });
@@ -222,7 +227,7 @@ describe("M1 / #1371 Approval 1 server contract", () => {
     expect(sha256(String(row.exactWording))).toBe(ar.approval1.textHash);
   });
 
-  it("flag on: POST /v1/auth/register rejects signup-v1 and records full Approval 1 ledger fields at FINAL-2026-11-29", async () => {
+  it("flag on: POST /v1/auth/register rejects signup-v1 and records full Approval 1 ledger fields at FINAL-2026-12-24", async () => {
     // Mutant: accept `signup-v1` while Approval 1 is enabled, omit `eventType`/`documentHashes`/`region`,
     // or falsify `authEvent: "authenticated_session"` before email verification -> assertions below fail.
     vi.stubEnv("CONSENT_APPROVAL1_ENABLED", "true");
@@ -299,7 +304,7 @@ describe("M1 / #1371 Approval 1 server contract", () => {
     expect(stalePut.json().error).toBe("consent_text_outdated");
     expect(prismaMock.parentConsentEvent.create).not.toHaveBeenCalled();
 
-    // Valid re-accept at FINAL-2026-11-29 appends a new row (prior row untouched) with authenticated_session provenance.
+    // Valid re-accept at FINAL-2026-12-24 appends a new row (prior row untouched) with authenticated_session provenance.
     prismaMock.parentConsentEvent.findFirst.mockResolvedValue({
       action: "granted",
       textVersion: "signup-v1",
@@ -399,28 +404,32 @@ describe("M1 / #1371 Approval 1 server contract", () => {
     expect(prismaMock.parentConsentEvent.create).not.toHaveBeenCalled();
   });
 
-  it("marks every per-document proof hash with the synthetic fixture- prefix while #1330 pins are unapproved (Claude 7319886788)", async () => {
-    // Mutant: drop the `fixture-` prefix from any of `documents.{terms,privacy,coreDataFlow}.sha256`
-    // in EN or AR so a pack digest masquerades as a real per-document pin -> assertions below fail.
+  // Mutants: pin another page's hash; keep an old hash after the page changed; link the notice to a missing place.
+  it("names the pages that are published, and records exactly their hashes", async () => {
     vi.stubEnv("CONSENT_APPROVAL1_ENABLED", "true");
+    const pages = {
+      terms: ["terms", join(import.meta.dirname, "../../../site/terms/index.html")],
+      privacy: ["privacy", join(import.meta.dirname, "../../../site/privacy/index.html")],
+      coreDataFlow: ["legal/schedules", join(import.meta.dirname, "../../../site/legal/schedules/index.html")],
+    } as const;
     for (const locale of ["en", "ar"] as const) {
-      const copy = consentCopyFor(locale);
-      expect(copy.approval1).toBeDefined();
-      for (const [docKey, doc] of Object.entries(copy.approval1!.documents)) {
-        expect(doc.sha256, `${locale}.documents.${docKey}.sha256 must carry fixture- prefix`).toMatch(/^fixture-[0-9a-f]{64}$/);
+      const documents = consentCopyFor(locale).approval1!.documents;
+      for (const [key, [page, file]] of Object.entries(pages)) {
+        const { href, sha256: pinned } = documents[key as keyof typeof pages];
+        // The published bytes have LF line ends, whatever this checkout uses.
+        const html = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
+        expect(pinned, `${locale} ${key}: site/${page}/index.html changed, so pin its new hash`).toBe(sha256(html));
+        const url = new URL(href);
+        expect([url.origin, url.pathname.replace(/^\/|\/$/g, "")]).toEqual(["https://osratech.com", page]);
+        if (url.hash) expect(html).toContain(`id="${url.hash.slice(1)}"`);
       }
     }
 
-    const reg = await authApp.inject({
-      method: "POST",
-      url: "/v1/auth/register",
-      payload: registerBody(),
-    });
+    const reg = await authApp.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody() });
     expect(reg.statusCode).toBe(202);
-    const [row] = writtenRows();
-    const recorded = row.documentHashes as Record<string, { sha256: string }>;
-    for (const key of ["terms", "privacy", "coreDataFlow"]) {
-      expect(recorded[key].sha256).toMatch(/^fixture-[0-9a-f]{64}$/);
+    const recorded = writtenRows()[0].documentHashes as Record<string, { sha256: string }>;
+    for (const key of Object.keys(DOC_SHA256) as Array<keyof typeof DOC_SHA256>) {
+      expect(recorded[key].sha256).toBe(DOC_SHA256[key]);
     }
   });
 });
