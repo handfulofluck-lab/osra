@@ -320,6 +320,32 @@ public sealed class AccountReport241Tests
         }
     }
 
+    [Fact]
+    public void AFailedAdoptionNamesNobodyInMemoryEvenWhenAnOldAccountWasStored()
+    {
+        // Ahmed (osra-security#241, 26 Dec): an old account is stored, the new pairing's save fails, and this run
+        // of the service names nobody. Mutant: leaving the old _childSid in memory on a failed write/delete.
+        var dir = Path.Combine(Path.GetTempPath(), "osra-child-failed-adopt-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "child-account.json");
+        var source = new FileChildAccountSource(path, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+        try
+        {
+            Assert.True(source.Remember(ChildSid));
+            Assert.Equal(ChildSid, source.ChildSid);
+
+            // Break the store so the next save cannot succeed (the directory path becomes a file).
+            Directory.Delete(dir, recursive: true);
+            File.WriteAllText(dir, "blocker");
+            source.Stage(8, ParentSid);
+            Assert.False(source.AdoptForPairing(8));
+            Assert.Null(source.ChildSid);
+        }
+        finally
+        {
+            try { if (File.Exists(dir)) File.Delete(dir); else Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
     private sealed class TestAccountIdentity(bool administrator) : IAccountIdentity
     {
         public string UserSidOverride { get; init; } = "test-user";
