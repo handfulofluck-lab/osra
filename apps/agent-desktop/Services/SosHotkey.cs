@@ -190,6 +190,8 @@ public sealed class SosHotkey : BackgroundService
                             _log.LogError(ex, "SOS hotkey callback failed");
                         }
                     }
+                    // Everything else belongs to a window of this thread: the answer to the SOS, and the call that opens it.
+                    else DispatchMessage(ref msg);
                 }
             }
             catch (Exception ex)
@@ -238,6 +240,9 @@ public sealed class SosHotkey : BackgroundService
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetMessage(out NativeMessage lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+
+        [DllImport("user32.dll", EntryPoint = "DispatchMessageW")]
+        private static extern IntPtr DispatchMessage(ref NativeMessage lpMsg);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct NativeMessage
