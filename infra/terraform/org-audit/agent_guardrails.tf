@@ -26,6 +26,7 @@ locals {
   not_karim_or_backup = { ArnNotLike = { "aws:PrincipalArn" = [local.karim_sso_roles, local.production_backup] } }
 }
 
+# With the Mac agent off (the default) the policy has its eight statements and nothing about the Mac, as it is live today.
 # The added Mac deadline is a partial guard on requests carrying its SourceIdentity in this existing
 # production scope. It does not establish role attribution or cover separately delegated service work.
 resource "aws_organizations_policy" "agent_cannot_erase_evidence" {
@@ -34,7 +35,7 @@ resource "aws_organizations_policy" "agent_cannot_erase_evidence" {
   type        = "SERVICE_CONTROL_POLICY"
   content = jsonencode({
     Version = "2012-10-17"
-    Statement = concat([local.mac_member_deadline_statement], [
+    Statement = concat(var.mac_agent_enabled ? [local.mac_member_deadline_statement] : [], [
       {
         Sid    = "AuditServices"
         Effect = "Deny"

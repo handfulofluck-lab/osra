@@ -44,6 +44,7 @@ def evaluate(deadline=DEADLINE):
         user = 'jsonencode({Version="2012-10-17",Statement=[]})'
     fixture = 'variable "production_account_id" { default = "fixture-production-account" }\n'
     fixture += 'variable "mac_access_expires_at" { default = ' + json.dumps(deadline) + ' }\n'
+    fixture += 'variable "mac_agent_enabled" { default = true }\n'
     module = fixture + existing_locals + deadline_locals + '\nlocals {\nuser=' + user + '\nscp=' + scp + '\n}\n'
     with tempfile.TemporaryDirectory(prefix=".osra-deadline-test-", dir=ROOT) as directory:
         Path(directory, "main.tf").write_text(module)
@@ -155,7 +156,7 @@ class AuthorizationDeadlineTests(unittest.TestCase):
 
     def test_only_existing_mac_user_and_production_attachment_are_bound(self):
         source = (ROOT / "mac_authorization_deadline.tf").read_text()
-        self.assertRegex(source, r'user\s*= aws_iam_user.codex_mac.name')
+        self.assertRegex(source, r'user\s*= aws_iam_user\.codex_mac\[0\]\.name')
         guardrails = (ROOT / "agent_guardrails.tf").read_text()
         attachment = re.search(r'resource "aws_organizations_policy_attachment" "agent_cannot_erase_evidence_production" \{(.*?)\n\}', guardrails, re.S).group(1)
         self.assertRegex(attachment, r'policy_id\s*= aws_organizations_policy.agent_cannot_erase_evidence.id')

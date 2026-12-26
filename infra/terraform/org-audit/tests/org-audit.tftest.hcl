@@ -152,6 +152,7 @@ variables {
     osra-staging-deployer = [format("%d.%d.%d.", 192, 0, 2)]
     osra-codex-mac        = [format("%d.%d.%d.", 198, 51, 100)]
   }
+  mac_agent_enabled           = true # the rows below test the Mac agent switched on; off is its own run
   mac_phase1_regions          = ["eu-central-1"]
   mac_phase1_entry_role_names = { review-entry = "fixture-phase1-reader" }
   mac_access_expires_at       = "2000-01-15T00:00:00Z"
@@ -301,7 +302,7 @@ run "both_agents_have_isolated_watchers_and_protected_policy_surfaces" {
       aws_iam_user_policy_attachment.agent_keep_watchers[user].user == user &&
       aws_iam_user_policy_attachment.agent_keep_backups[user].user == user &&
       aws_iam_user_policy_attachment.agent_no_escalation[user].user == user
-      ]) && aws_iam_user.codex_mac.permissions_boundary == aws_iam_policy.role_boundary.arn
+      ]) && aws_iam_user.codex_mac[0].permissions_boundary == aws_iam_policy.role_boundary.arn
     )
     error_message = "both agents need the three direct denies; Mac also needs the reviewed permissions boundary"
   }
@@ -381,7 +382,7 @@ run "agent_entry_trust_requires_immutable_source_identity" {
     error_message = "Mac-only trust additions need the explicit user ARN, matching SourceIdentity, SetSourceIdentity, and a deny that cannot be bypassed by old root trust"
   }
   assert {
-    condition = (aws_iam_user.codex_mac.tags["osra:access-expires-at"] == var.mac_access_expires_at &&
+    condition = (aws_iam_user.codex_mac[0].tags["osra:access-expires-at"] == var.mac_access_expires_at &&
       one([for statement in jsondecode(aws_iam_policy.agent_no_escalation.policy).Statement : statement if statement.Sid == "AccessDeadlineStays"]).Condition["ForAnyValue:StringEqualsIgnoreCase"]["aws:TagKeys"] == ["osra:access-expires-at"]
     )
     error_message = "the fixed owner-set deadline must be tagged and protected from either agent; rotation is not renewal"
@@ -394,8 +395,8 @@ run "mac_authorization_expiry_is_narrow_and_protected" {
   assert {
     condition = (toset(local.mac_expiry_execution_statements[0].Action) == toset(["iam:ListUserTags", "iam:ListAccessKeys", "iam:UpdateAccessKey"]) &&
       local.mac_expiry_execution_statements[0].Resource == local.agent_user_arns["osra-codex-mac"] &&
-      aws_iam_role.mac_expiry.permissions_boundary == aws_iam_policy.mac_expiry_boundary.arn &&
-      aws_iam_role_policy.mac_expiry.policy == aws_iam_policy.mac_expiry_boundary.policy
+      aws_iam_role.mac_expiry[0].permissions_boundary == aws_iam_policy.mac_expiry_boundary[0].arn &&
+      aws_iam_role_policy.mac_expiry[0].policy == aws_iam_policy.mac_expiry_boundary[0].policy
     )
     error_message = "the expiry role and its separate narrow boundary permit only Mac metadata/status and its own logs"
   }
@@ -403,15 +404,15 @@ run "mac_authorization_expiry_is_narrow_and_protected" {
     condition = (alltrue([for policy in [aws_iam_policy.agent_keep_backups.policy, aws_iam_policy.role_boundary.policy] :
       toset(one([for statement in jsondecode(policy).Statement : statement if statement.Sid == "ExpiryStays"]).Resource) == toset(local.mac_expiry_resource_arns) &&
       one([for statement in jsondecode(policy).Statement : statement if statement.Sid == "ExpiryStays"]).Effect == "Deny"
-      ]) && aws_cloudwatch_event_rule.mac_expiry.schedule_expression == "rate(1 minute)" &&
-      aws_cloudwatch_event_rule.mac_expiry.state == "ENABLED"
+      ]) && aws_cloudwatch_event_rule.mac_expiry[0].schedule_expression == "rate(1 minute)" &&
+      aws_cloudwatch_event_rule.mac_expiry[0].state == "ENABLED"
     )
     error_message = "both agent users and roles under the original boundary must be unable to alter the expiry guard"
   }
   assert {
-    condition = (aws_lambda_permission.mac_expiry.source_arn == aws_cloudwatch_event_rule.mac_expiry.arn &&
-      aws_lambda_permission.mac_expiry.source_account == local.account_id &&
-      aws_lambda_permission.mac_expiry.principal == "events.amazonaws.com" &&
+    condition = (aws_lambda_permission.mac_expiry[0].source_arn == aws_cloudwatch_event_rule.mac_expiry[0].arn &&
+      aws_lambda_permission.mac_expiry[0].source_account == local.account_id &&
+      aws_lambda_permission.mac_expiry[0].principal == "events.amazonaws.com" &&
       aws_cloudwatch_metric_alarm.mac_expiry_health["missing"].treat_missing_data == "breaching"
     )
     error_message = "invoke only from the exact same-account rule, and alarm if scheduled invocation disappears"
@@ -422,10 +423,10 @@ run "mac_literal_deadline_guards_are_partial_and_deny_only" {
   command = plan
 
   assert {
-    condition = (aws_iam_user_policy.mac_authorization_deadline.user == aws_iam_user.codex_mac.name &&
-      one(jsondecode(aws_iam_user_policy.mac_authorization_deadline.policy).Statement).Condition.DateGreaterThanEquals["aws:CurrentTime"] == var.mac_access_expires_at &&
-      one(jsondecode(aws_iam_user_policy.mac_authorization_deadline.policy).Statement).Effect == "Deny" &&
-      length(aws_iam_user_policy.mac_authorization_deadline.policy) < 2048
+    condition = (aws_iam_user_policy.mac_authorization_deadline[0].user == aws_iam_user.codex_mac[0].name &&
+      one(jsondecode(aws_iam_user_policy.mac_authorization_deadline[0].policy).Statement).Condition.DateGreaterThanEquals["aws:CurrentTime"] == var.mac_access_expires_at &&
+      one(jsondecode(aws_iam_user_policy.mac_authorization_deadline[0].policy).Statement).Effect == "Deny" &&
+      length(aws_iam_user_policy.mac_authorization_deadline[0].policy) < 2048
     )
     error_message = "the existing Mac user needs a deny-only literal deadline within the inline-policy limit"
   }
@@ -446,27 +447,89 @@ run "mac_phase1_is_explicit_metadata_with_independent_ceilings" {
   assert {
     condition = (length(local.mac_phase1_metadata_actions) == 49 &&
       alltrue([for action in local.mac_phase1_metadata_actions : !strcontains(action, "*")]) &&
-      aws_iam_user_policy_attachment.mac_phase1_readonly.policy_arn == aws_iam_policy.mac_phase1_readonly.arn &&
-      aws_iam_user_policy_attachment.mac_phase1_ceiling.policy_arn == aws_iam_policy.mac_phase1_ceiling.arn &&
-      length(aws_iam_policy.mac_phase1_readonly.policy) < 4500 &&
-      length(aws_iam_policy.mac_phase1_ceiling.policy) < 4500 &&
-      length(aws_organizations_policy.mac_phase1_ceiling.content) < 5120
+      aws_iam_user_policy_attachment.mac_phase1_readonly[0].policy_arn == aws_iam_policy.mac_phase1_readonly[0].arn &&
+      aws_iam_user_policy_attachment.mac_phase1_ceiling[0].policy_arn == aws_iam_policy.mac_phase1_ceiling[0].arn &&
+      length(aws_iam_policy.mac_phase1_readonly[0].policy) < 4500 &&
+      length(aws_iam_policy.mac_phase1_ceiling[0].policy) < 4500 &&
+      length(aws_organizations_policy.mac_phase1_ceiling[0].content) < 5120
     )
     error_message = "Mac phase1 must have explicit metadata actions and both independently budgeted ceilings"
   }
   assert {
     condition = (alltrue([for action in ["iam:*", "organizations:*", "secretsmanager:GetSecretValue", "ssm:*", "kms:Decrypt", "rds-data:*", "rds-db:connect", "s3:GetObject*", "logs:GetLogEvents", "logs:FilterLogEvents", "logs:StartQuery", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan", "ecs:ExecuteCommand", "cloudtrail:LookupEvents"] : contains(local.mac_phase1_data_denies, action)]) &&
-      aws_organizations_policy_attachment.mac_phase1_ceiling_production.target_id == var.production_account_id &&
-      length(jsondecode(aws_organizations_policy.mac_phase1_ceiling.content).Statement) == 5 &&
-      alltrue([for statement in jsondecode(aws_organizations_policy.mac_phase1_ceiling.content).Statement : statement.Condition.StringEquals["aws:SourceIdentity"] == "osra-codex-mac"])
+      aws_organizations_policy_attachment.mac_phase1_ceiling_production[0].target_id == var.production_account_id &&
+      length(jsondecode(aws_organizations_policy.mac_phase1_ceiling[0].content).Statement) == 5 &&
+      alltrue([for statement in jsondecode(aws_organizations_policy.mac_phase1_ceiling[0].content).Statement : statement.Condition.StringEquals["aws:SourceIdentity"] == "osra-codex-mac"])
     )
     error_message = "the explicit content deny must also constrain Mac-attributed sessions on the existing production target"
   }
   assert {
-    condition = (one([for statement in jsondecode(aws_iam_policy.mac_phase1_ceiling.policy).Statement : statement if statement.Sid == "RequireMacSourceIdentity"]).Condition.StringNotEquals["sts:SourceIdentity"] == "osra-codex-mac" &&
-      toset(one([for statement in jsondecode(aws_iam_policy.mac_phase1_ceiling.policy).Statement : statement if statement.Sid == "OnlyMappedRoleTargets"]).NotResource) == toset(values(local.mac_phase1_role_arns)) &&
+    condition = (one([for statement in jsondecode(aws_iam_policy.mac_phase1_ceiling[0].policy).Statement : statement if statement.Sid == "RequireMacSourceIdentity"]).Condition.StringNotEquals["sts:SourceIdentity"] == "osra-codex-mac" &&
+      toset(one([for statement in jsondecode(aws_iam_policy.mac_phase1_ceiling[0].policy).Statement : statement if statement.Sid == "OnlyMappedRoleTargets"]).NotResource) == toset(values(local.mac_phase1_role_arns)) &&
       alltrue([for statement in local.production_entry_agent_trust_statements : toset(statement.Principal.AWS) == toset([local.agent_user_arns["osra-codex-mac"]])])
     )
     error_message = "entry must use reviewed role aliases and the exact Mac identity without changing the PC trust path"
   }
+}
+
+run "mac_agent_is_off_by_default_and_nothing_of_it_is_created" {
+  command = plan
+
+  variables {
+    mac_agent_enabled           = null # null = the default
+    agent_trusted_ip_prefixes   = { osra-staging-deployer = [format("%d.%d.%d.", 192, 0, 2)] }
+    mac_phase1_regions          = null
+    mac_phase1_entry_role_names = null
+    mac_access_expires_at       = null
+  }
+
+  # Mutants: default = true, one resource without its count, or an attachment that still names the Mac user.
+  assert {
+    condition = (var.mac_agent_enabled == false && sum([
+      length(aws_iam_user.codex_mac), length(aws_iam_user_policy.mac_authorization_deadline),
+      length(aws_iam_policy.mac_expiry_boundary), length(aws_iam_role.mac_expiry), length(aws_iam_role_policy.mac_expiry),
+      length(aws_cloudwatch_log_group.mac_expiry), length(aws_lambda_function.mac_expiry), length(aws_cloudwatch_event_rule.mac_expiry),
+      length(aws_lambda_permission.mac_expiry), length(aws_cloudwatch_event_target.mac_expiry),
+      length(aws_cloudwatch_log_metric_filter.mac_expiry_failure), length(aws_cloudwatch_metric_alarm.mac_expiry_failure),
+      length(aws_cloudwatch_metric_alarm.mac_expiry_health),
+      length(aws_iam_policy.mac_phase1_readonly), length(aws_iam_policy.mac_phase1_ceiling), length(aws_organizations_policy.mac_phase1_ceiling),
+      length(aws_organizations_policy_attachment.mac_phase1_ceiling_production),
+      length(aws_iam_user_policy_attachment.mac_phase1_ceiling), length(aws_iam_user_policy_attachment.mac_phase1_readonly),
+    ]) == 0)
+    error_message = "with the default settings no user, role, function, alarm or policy of the Mac agent may be planned"
+  }
+  assert {
+    condition = alltrue([for made in [
+      keys(aws_iam_user_policy_attachment.agent_keep_watchers), keys(aws_iam_user_policy_attachment.agent_keep_backups),
+      keys(aws_iam_user_policy_attachment.agent_no_escalation), keys(aws_cloudwatch_log_metric_filter.agent_key_unexpected_source_by_user),
+      keys(aws_cloudwatch_metric_alarm.agent_key_unexpected_source_by_user), keys(aws_cloudwatch_log_metric_filter.agent_key_changed),
+      keys(aws_cloudwatch_metric_alarm.agent_key_changed), keys(aws_cloudwatch_log_metric_filter.agent_new_principals),
+      keys(aws_cloudwatch_metric_alarm.agent_new_principals),
+    ] : jsonencode(made) == jsonencode(["osra-staging-deployer"])])
+    error_message = "the PC user keeps its filters, alarms and denies, and nothing is attached to a user that does not exist"
+  }
+  assert {
+    condition = jsonencode([for st in jsondecode(aws_organizations_policy.agent_cannot_erase_evidence.content).Statement : st.Sid]) == jsonencode([
+      "AuditServices", "AuditLogs", "AccessLogBucket", "AlarmsAndTopic", "Keys", "Backups", "DatabaseInstances", "ReservedAndBackupRolesStay",
+    ])
+    error_message = "with the Mac agent off the live policy keeps exactly its eight statements"
+  }
+  assert {
+    condition = (toset(one([for st in jsondecode(aws_iam_policy.agent_no_escalation.policy).Statement : st if st.Sid == "OwnPolicies"]).Resource) == toset(values(local.agent_user_arns)) &&
+      contains(values(local.agent_user_arns), "arn:aws:iam::000000000000:user/osra-codex-mac")
+    )
+    error_message = "the denies keep covering the Mac agent's name while that user does not exist"
+  }
+}
+
+run "mac_agent_on_needs_its_reviewed_inputs" {
+  command = plan
+
+  variables {
+    mac_phase1_regions          = null
+    mac_phase1_entry_role_names = null
+    mac_access_expires_at       = null
+  }
+
+  expect_failures = [var.mac_phase1_regions, var.mac_phase1_entry_role_names, var.mac_access_expires_at]
 }
