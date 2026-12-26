@@ -628,6 +628,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
   if (qaProof) log?.info({ ...qaProof, socialEventId: event?.id, alertId, throttled, bypassed: alertOutcome.bypassed, flaggedCount: alertOutcome.flaggedCount }, "staging QA scan resolved");
   const boundDeviceId = device?.id;
   const contextReceipt = contextEnabled &&
+      !isPlayPreview &&
       isSocialMonitoringAppEnabled(child.ruleSet?.socialMonitoring, appName) &&
       event?.id &&
       boundDeviceId
@@ -701,7 +702,12 @@ export async function socialRoutes(app: FastifyInstance) {
     const state = passedDisclosureId === undefined || notificationAccess === undefined
       ? await loadPreviewPermission(childId)
       : await recordPreviewReport(childId, deviceId, { passedDisclosureId, notificationAccess });
-    return { tokens: previewTokens(state, deviceId), disclosureId: previewDisclosureId(state, deviceId) };
+    return {
+      tokens: previewTokens(state, deviceId),
+      disclosureId: previewDisclosureId(state, deviceId),
+      // A phone that isn't sure whether it checked a message before a restart may send it again: `replayKey` stops a second alert.
+      repeatsKnown: true,
+    };
   });
 
   /** HMAC-signed social message scan from child agents (Accessibility/social capture). */
@@ -775,7 +781,7 @@ export async function socialRoutes(app: FastifyInstance) {
     }
     const parsed = SocialContextUploadSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const { deviceId, receipt, before, after, previewToken, consentPeriod } = parsed.data;
+    const { deviceId, receipt, before, after, consentPeriod } = parsed.data;
 
     if (deviceId !== auth.device.id) {
       return reply.code(400).send({ error: "device_mismatch" });
@@ -853,13 +859,8 @@ export async function socialRoutes(app: FastifyInstance) {
         return { status: 403, error: "social_monitoring_disabled" };
       }
 
-      // ADR-0076 (#1981): lines around a Play preview are previews too, so they need the same current permission.
-      if (event.origin === PLAY_PREVIEW_ORIGIN) {
-        const refused = previewUploadRefusal(await loadPreviewPermission(childId, tx), {
-          deviceId: auth.device!.id, app: event.app, token: previewToken,
-        });
-        if (refused) return { status: 403, error: refused };
-      }
+      // ADR-0076 (#1981): the family is told that no preview is kept except a flagged one, so its neighbours never are.
+      if (event.origin === PLAY_PREVIEW_ORIGIN) return { status: 403, error: "preview_context_not_kept" };
 
       if (!isWithinPostContextWindow(event.createdAt)) {
         return { status: 409, error: "context_window_closed" };
