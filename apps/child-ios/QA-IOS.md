@@ -366,3 +366,21 @@ Use a signed OSRA Kids build on iOS 17.4 or later and a synthetic family with Sc
 4. On a staging API with time-request resolution, approve a synthetic request and repeat the same checks. Remove the temporary limit and any separate restrictions at the end of the row.
 
 On older iOS versions the cumulative Screen Time registration API is unavailable. Keep the parent bonus action gated there. Usage counts toward the limit across the device. The daily shield honours OSRA and allowed-app exceptions that Screen Time can resolve to local tokens.
+
+## Adult websites (#2288)
+
+When the parent's adult category is on, the web filter uses Apple's own adult filter (`WebFilterPlan.swift`). iOS lets
+an app block no other category by name. Helplines come first among the exceptions, then the parent's allowed sites.
+Apple allows 50 blocked sites and 50 exceptions; OSRA Kids applies the first ones and reports how many fit.
+
+Rows for the test iPhone, each run after Karim's own yes, on a signed build and a server with the `webFilter` field.
+Close the browser fully before each check: an open page may stay (Apple forum thread 805209).
+
+| # | Do | Expect |
+|---|---|---|
+| AF1 | Adult category on, one site typed in. Open a harmless adult-filter test site, in Safari and in Chrome | Blocked |
+| AF2 | The same rules: a helpline (`childline.org.uk`), a normal site, the typed site | Open, open, blocked |
+| AF3 | Allow the test site from AF1 | Open |
+| AF4 | Adult category off | The typed site is blocked, the test site is open. A developer reports that iOS 26.6 blocks adult sites here too (Apple forum thread 828215): note the iOS version |
+| AF5 | 50 typed sites, then 51 | With 50, the first and the last are blocked. With 51, the first 50 still are |
+| AF6 | Pause Internet on and off, adult category on | Adult sites blocked again afterwards |
