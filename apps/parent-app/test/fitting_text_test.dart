@@ -105,6 +105,16 @@ void main() {
       expect(tester.getSize(find.byType(AppBar)).height, greaterThan(kToolbarHeight));
       expect(cut(tester), isEmpty);
     });
+
+    testWidgets('a subtitle keeps the usual bar at normal text and stands whole at large text', (tester) async {
+      Widget page(BuildContext c) => Scaffold(appBar: fittingAppBar(c, title: short, subtitle: 'Maya'));
+      await show(tester, page);
+      expect(tester.getSize(find.byType(AppBar)).height, kToolbarHeight);
+      await show(tester, page, width: 320, scale: 2);
+      // Breaks when the height of the subtitle is not counted.
+      expect(cut(tester), isEmpty);
+      expect(tester.getSize(find.byType(AppBar)).height, greaterThan(kToolbarHeight));
+    });
   });
 
   group('FittingLabel', () {
@@ -229,6 +239,99 @@ void main() {
         // Breaks with `isDense: true` or a fixed `itemHeight`.
         expect(cut(tester), isEmpty);
       });
+    }
+  });
+
+  group('LargeTextTheme', () {
+    Future<(double, double)> dialogWidths(WidgetTester tester, double scale) async {
+      late double field;
+      await show(
+        tester,
+        (c) => LargeTextTheme(
+          child: Builder(builder: (c) {
+            field = FittingLabel.dialogFieldWidth(c);
+            return const Scaffold(body: AlertDialog(content: SizedBox(width: 5000, child: TextField())));
+          }),
+        ),
+        width: 320,
+        scale: scale,
+      );
+      return (tester.getSize(find.byType(TextField)).width, field);
+    }
+
+    testWidgets('large text gives a dialog more width, and a field there knows it', (tester) async {
+      final (width, field) = await dialogWidths(tester, 2);
+      // Breaks when the dialog keeps its usual margins.
+      expect(width, 320 - 2 * 12 - 2 * 8);
+      // Breaks when `dialogFieldWidth` counts Flutter's margins instead of the theme's, or the padding of normal text.
+      expect(field, width);
+    });
+
+    testWidgets('normal text keeps the usual margins', (tester) async {
+      // Breaks when every text size gets the wide dialog.
+      expect(await dialogWidths(tester, 1), (192.0, 192.0));
+    });
+
+    for (final (scale, room) in [(1.0, 0.0), (2.0, 8.0)]) {
+      testWidgets('a button with several lines has $room above and below them at $scale× text', (tester) async {
+        await show(
+          tester,
+          (c) => LargeTextTheme(
+            child: Scaffold(
+              body: Column(children: [
+                FilledButton(onPressed: () {}, child: const Text('A long name for a button that needs several lines')),
+                OutlinedButton(onPressed: () {}, child: const Text('A long name for a button that needs several lines')),
+                ElevatedButton(onPressed: () {}, child: const Text('A long name for a button that needs several lines')),
+              ]),
+            ),
+          ),
+          width: 180,
+          scale: scale,
+        );
+        for (final type in [FilledButton, OutlinedButton, ElevatedButton]) {
+          final shape = find.descendant(of: find.byType(type), matching: find.byType(Material));
+          final text = find.descendant(of: find.byType(type), matching: find.byType(Text));
+          // Breaks when one of the three kinds is left out of the theme, or when normal text gets the room too.
+          expect(tester.getSize(shape).height, tester.getSize(text).height + 2 * room, reason: '$type');
+        }
+      });
+    }
+
+    testWidgets("a message's button stands below its words at large text", (tester) async {
+      await show(
+        tester,
+        (c) => LargeTextTheme(
+          child: Scaffold(
+            body: Builder(
+              builder: (c) => TextButton(
+                onPressed: () => ScaffoldMessenger.of(c).showSnackBar(
+                  SnackBar(content: const Text('Disemak'), action: SnackBarAction(label: 'Buat', onPressed: () {})),
+                ),
+                child: const Text('Show'),
+              ),
+            ),
+          ),
+        ),
+        width: 320,
+        scale: 2,
+      );
+      await tester.tap(find.text('Show'));
+      await tester.pumpAndSettle();
+      // Breaks when the theme leaves Flutter's own limit, which measures the button without the large text.
+      expect(tester.getTopLeft(find.text('Buat')).dy, greaterThan(tester.getBottomLeft(find.text('Disemak')).dy));
+    });
+  });
+
+  testWidgets('a FittingChip holds its whole name at every width, at 200 %', (tester) async {
+    for (var width = 100.0; width <= 160; width += 4) {
+      await show(
+        tester,
+        (c) => Scaffold(body: Align(child: SizedBox(width: width, child: const Wrap(children: [FittingChip('Two words')])))),
+        width: 320,
+        scale: 2,
+      );
+      // Breaks when the margins go back to the chip: where only they no longer fit, the second line is cut off.
+      expect(cut(tester), isEmpty, reason: 'width $width');
     }
   });
 }

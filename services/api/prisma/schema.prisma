@@ -510,7 +510,9 @@ model Device {
   commands   DeviceCommand[]
   apps       DeviceApp[]
   activityReceipts   ActivityEventReceipt[]
+  uploadReceipts     UploadReceipt[]
   activityGapCounter ActivityGapCounter?
+  pinOpening PinOpening?
 
   @@index([childId, deviceFingerprint])
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
@@ -540,6 +542,29 @@ model DeviceApp {
 
   @@unique([deviceId, packageId])
   @@index([deviceId])
+}
+
+/// #2248: the newest time this phone was opened with the parent PIN. The row goes when protection ends and with the
+/// device. Once the opening is over it stays, closed, so that a late report of an older one can't take its place.
+model PinOpening {
+  deviceId String @id
+  /// The phone's own id of this opening; its `pin-relock` carries the same one.
+  reportId String
+  openedAt DateTime @db.Timestamptz(3)
+  /// The end of the chosen time by the server's clock. Null: until a parent locks it again.
+  openUntil DateTime? @db.Timestamptz(3)
+  /// What the PIN ended on the server: `lock`, `pause`, `pause_internet`. Empty for a bedtime alone.
+  ended String[]
+  /// When the push at the end of the time was sent (`jobs/pinReturnWake.ts`).
+  wokenAt DateTime? @db.Timestamptz(3)
+  /// When the phone locked again by itself, as it reported.
+  lockedAgainAt DateTime? @db.Timestamptz(3)
+  /// When it stopped counting: a parent's later Lock, Unlock, Pause or Resume was confirmed, or nothing was left to
+  /// lock again. The Parent app shows nothing for it.
+  closedAt DateTime? @db.Timestamptz(3)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([openUntil])
 }
 
 /// Durable device command queue (Phase 2b, ADR-0012). Source of truth for "did the lock reach the
@@ -698,6 +723,30 @@ model ActivityEventReceipt {
   @@index([createdAt])
 }
 
+/// ADR-0089 (#1603): what the server answered for a message or search a phone sent with its own ID. No text in it.
+/// Deleted after 8 days and with the device.
+model UploadReceipt {
+  deviceId      String
+  /// `scan` | `search`.
+  route         String
+  /// Lowercase canonical UUID minted by the phone.
+  eventId       String
+  /// Keyed digest of the content, so an ID used for other content never gets this answer.
+  fingerprint   String
+  /// The request that may store the answer. A repeat takes over with a new token when `claimedAt` is a minute old.
+  claimToken    String
+  claimedAt     DateTime @db.Timestamptz(3)
+  /// Null while the item is being checked.
+  flagged       Boolean?
+  /// The stored event. No foreign key: when the event is deleted, the answer stays and nothing is stored again.
+  socialEventId String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  device        Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, route, eventId])
+  @@index([createdAt])
+}
+
 /// ADR-0068 §7 (#1912): how many events a phone had to drop or let expire before it could send them. One row
 /// per device; `last*` are the numbers applied at `lastSeq`, so a repeated batch is counted once.
 model ActivityGapCounter {
@@ -764,7 +813,8 @@ model SocialEvent {
   /// #1981: keyed digest of this message with its own time (`replayKey` in `messageReplay.ts`), so a phone that
   /// reads it again after a restart doesn't store or report it twice. Null when the phone sent no message time.
   replayKey     String?  @unique
-  /// When the alert for this message was dealt with. Set only next to `replayKey`; while null, a repeat still alerts.
+  /// When the alert for this message was dealt with. Set only when a repeat can be recognised, by `replayKey` or by an
+  /// `UploadReceipt`; while null, a repeat still alerts.
   alertSettledAt DateTime?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())

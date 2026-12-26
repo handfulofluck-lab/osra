@@ -3708,6 +3708,14 @@ class AppLocalizationsTr extends AppLocalizations {
   String get grantNotificationListener => 'Bildirim erişimi';
 
   @override
+  String get grantNotifications => 'OSRA Kids bildirimleri';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return '$time itibarıyla kapalı';
+  }
+
+  @override
   String get grantFullScreenIntent => 'Tam ekran uyarıları';
 
   @override
@@ -6195,6 +6203,13 @@ class AppLocalizationsTr extends AppLocalizations {
   String get aboutDeviceAppKids => 'OSRA Kids';
 
   @override
+  String get alertTitleNotificationsOff => 'OSRA Kids bildirimleri kapalı';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'OSRA Kids, bildirimleri kapalı olduğu için çocuğunuzun telefonunda bildirimini gösteremiyor. O telefonda OSRA Kids’i açın ve bildirimleri açın.';
+
+  @override
   String get alertTitleBatteryExemptionLost => 'Pil ayarı dikkat gerektiriyor';
 
   @override
@@ -6899,4 +6914,26 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get quotedMaskEmail => '[e-posta adresi]';
+
+  @override
+  String pinOpenUntil(String time) {
+    return '$time saatine kadar açık';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks =>
+      'Bir ebeveyn yeniden kilitleyene kadar açık';
+
+  @override
+  String get pinOpenedWithPin => 'Ebeveyn PIN\'i ile açıldı';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return '$time saatinde yeniden kilitlendi';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return '$time saatinden beri yeniden kilitli olmalı. Henüz onaylanmadı.';
+  }
 }

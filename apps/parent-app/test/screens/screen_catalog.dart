@@ -329,7 +329,7 @@ final _child = [
             title: 'Unknown number',
             snippet: 'nobody likes you, do not come to school tomorrow',
             severity: 'critical',
-            concernTypes: const ['bullying', 'grooming'],
+            concernTypes: const ['cyberbullying', 'grooming'],
             sourceLabel: 'WhatsApp',
             timestamp: DateTime.now().subtract(const Duration(minutes: 20)),
             flaggedDirection: 'inbound',

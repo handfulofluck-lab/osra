@@ -6120,6 +6120,18 @@ abstract class AppLocalizations {
   /// **'Notification access'**
   String get grantNotificationListener;
 
+  /// The child phone can show OSRA Kids' own notices. Not grantNotificationListener, which reads other apps' notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids notifications'**
+  String get grantNotifications;
+
+  /// No description provided for @phoneSetupOffSince.
+  ///
+  /// In en, this message translates to:
+  /// **'Off since {time}'**
+  String phoneSetupOffSince(String time);
+
   /// No description provided for @grantFullScreenIntent.
   ///
   /// In en, this message translates to:
@@ -9806,6 +9818,18 @@ abstract class AppLocalizations {
   /// **'OSRA Kids'**
   String get aboutDeviceAppKids;
 
+  /// No description provided for @alertTitleNotificationsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids notifications are off'**
+  String get alertTitleNotificationsOff;
+
+  /// No description provided for @alertBodyNotificationsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.'**
+  String get alertBodyNotificationsOff;
+
   /// No description provided for @alertTitleBatteryExemptionLost.
   ///
   /// In en, this message translates to:
@@ -10933,6 +10957,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'[email address]'**
   String get quotedMaskEmail;
+
+  /// Child's phone was opened with the parent PIN for a chosen time (#2248). {time} is a clock time.
+  ///
+  /// In en, this message translates to:
+  /// **'Open until {time}'**
+  String pinOpenUntil(String time);
+
+  /// Opened with the parent PIN without an end time (#2248).
+  ///
+  /// In en, this message translates to:
+  /// **'Open until a parent locks it again'**
+  String get pinOpenUntilParentLocks;
+
+  /// Small line below 'Open until …' (#2248).
+  ///
+  /// In en, this message translates to:
+  /// **'Opened with the parent PIN'**
+  String get pinOpenedWithPin;
+
+  /// The phone locked again by itself when the chosen time was over (#2248).
+  ///
+  /// In en, this message translates to:
+  /// **'Locked again at {time}'**
+  String pinLockedAgainAt(String time);
+
+  /// The chosen time is over and the phone hasn't reported that it is locked (#2248).
+  ///
+  /// In en, this message translates to:
+  /// **'Should be locked again since {time}. Not confirmed yet.'**
+  String pinLockNotConfirmed(String time);
 }
 
 class _AppLocalizationsDelegate

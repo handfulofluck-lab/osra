@@ -3718,6 +3718,14 @@ class AppLocalizationsId extends AppLocalizations {
   String get grantNotificationListener => 'Akses notifikasi';
 
   @override
+  String get grantNotifications => 'Notifikasi OSRA Kids';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return 'Nonaktif sejak $time';
+  }
+
+  @override
   String get grantFullScreenIntent => 'Peringatan layar penuh';
 
   @override
@@ -6211,6 +6219,13 @@ class AppLocalizationsId extends AppLocalizations {
   String get aboutDeviceAppKids => 'OSRA Kids';
 
   @override
+  String get alertTitleNotificationsOff => 'Notifikasi OSRA Kids nonaktif';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'OSRA Kids tidak dapat menampilkan pemberitahuannya di ponsel anak Anda karena notifikasinya nonaktif. Di ponsel tersebut, buka OSRA Kids lalu aktifkan.';
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'Pengaturan baterai perlu perhatian';
 
@@ -6916,4 +6931,26 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get quotedMaskEmail => '[alamat email]';
+
+  @override
+  String pinOpenUntil(String time) {
+    return 'Terbuka sampai $time';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks =>
+      'Terbuka sampai orang tua menguncinya lagi';
+
+  @override
+  String get pinOpenedWithPin => 'Dibuka dengan PIN orang tua';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return 'Terkunci lagi pukul $time';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return 'Seharusnya sudah terkunci lagi sejak $time. Belum dikonfirmasi.';
+  }
 }

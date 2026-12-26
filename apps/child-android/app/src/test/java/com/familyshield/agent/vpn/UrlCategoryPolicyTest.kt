@@ -43,6 +43,24 @@ class UrlCategoryPolicyTest {
     }
 
     @Test
+    fun `an adult community on an allowed site is blocked, its neighbours are not`() {
+        val adult = mapOf("reddit.com/r/nsfw" to "pornography", "boards.4chan.org/s" to "pornography")
+        // The last row is the address for the Play video: a listed path with a page that doesn't exist.
+        for (address in listOf(
+            "www.reddit.com/r/NSFW/",
+            "boards.4chan.org/s/catalog",
+            "https://boards.4chan.org/s/",
+            "reddit.com/r/nsfw/osra-test-page",
+        )) {
+            assertEquals(address, "pornography", UrlCategoryPolicy.match(address, adult)?.category)
+        }
+        // Mutant: a plain startsWith blocks the sport board /sp/ under the rule for /s/.
+        for (address in listOf("boards.4chan.org/sp/", "reddit.com/r/nsfwarning", "reddit.com/r/science", "4chan.org/")) {
+            assertNull(address, UrlCategoryPolicy.match(address, adult))
+        }
+    }
+
+    @Test
     fun `a search draft, an empty bar and an empty rule set do nothing`() {
         assertNull(UrlCategoryPolicy.match("lgbt reddit", rules))
         assertNull(UrlCategoryPolicy.match("", rules))
