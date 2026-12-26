@@ -182,6 +182,7 @@ try {
     $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     if (-not (Test-Path HKLM:\SOFTWARE\OSRA)) { New-Item HKLM:\SOFTWARE\OSRA | Out-Null }
     $names = @{ osk = 'On-Screen Keyboard'; Narrator = 'Narrator'; Magnify = 'Magnifier' }
+    function Get-Asked { return [int]((Get-Content "C:\Windows\Temp\osra-heard-$(@(Get-Pages)[0].ProcessId).txt") -split ' ')[2] }
     function Show-Aid([string]$Row, [string]$Program, [string]$Desktop) {
         $came = Wait-Until 20 { @(Get-Process $Program -ErrorAction SilentlyContinue).Count -ge 1 }
         Start-Sleep 8
@@ -191,11 +192,16 @@ try {
         $windows = @($look.windows | Where-Object program -eq $Program)
         $heard = @(Get-Pages | ForEach-Object { Get-Content "C:\Windows\Temp\osra-heard-$($_.ProcessId).txt" -ErrorAction SilentlyContinue }) -join ';'
         $marks = @($about.groups | Where-Object { $_ -match '^S-1-5-21-(\d+-){3}\d+$' })
-        $asked = if ($Row -like '*first*') { $me } else { $marks | Select-Object -First 1 }
+        $asked = if ($Row -like '*note*') { $me } else { $marks | Select-Object -First 1 }
         $with = if ($asked) { Ask "with $($all[0].Id) $asked $Desktop" } else { 'no mark' }
-        Write-Host "MEASURED $Row ${Program}: programs $($all.Count), user $($about.user), administrator $($about.administrator), assistive $($about.assistive), label $($about.mark), its windows there $($windows.Count), page in front $(Test-Page), page is listened to / screen reader flag: $heard"
+        Write-Host "MEASURED $Row ${Program}: programs $($all.Count), user $($about.user), administrator $($about.administrator), assistive $($about.assistive), label $($about.mark), its windows there $($windows.Count), page in front $(Test-Page), page is listened to / screen reader flag / names asked for: $heard"
         Write-Host "  windows there: $(@($look.windows | ForEach-Object { "$($_.program) $($_.width)x$($_.height)$(if ($_.front) { ' front' })" }) -join '; ')"
         Write-Host "  with its rights: $($with | ConvertTo-Json -Compress)"
+        if ($Program -eq 'Narrator') {
+            $null = Ask 'type 1200 1B'; $first = Get-Asked
+            $null = Ask 'type 1200 09 09 09 09 09 09'; Start-Sleep 1
+            Write-Host "  six tab keys: Narrator asked the page's buttons $((Get-Asked) - $first) times for their names"
+        }
         if ($Program -eq 'osk' -and $windows) {
             $w = $windows | Sort-Object { $_.width * $_.height } -Descending | Select-Object -First 1; $most = 0
             foreach ($y in 0.2, 0.26, 0.32) { foreach ($x in 0.12, 0.18, 0.24, 0.3) {
@@ -206,7 +212,7 @@ try {
             $null = Ask "type 40 $(('08 ' * 20).Trim())"
         }
     }
-    foreach ($case in @(@('own', $false), @('service', $false), @('first', $false), @('service', $true), @('first', $true))) {
+    foreach ($case in @(@('own', $false), @('note', $false), @('note', $true), @('service', $true))) {
         $way, $refused = $case; $row = "way=$way second sign-in refused=$refused"
         Write-Host "=== $row"
         try {
@@ -217,6 +223,10 @@ try {
             $lock = Send-Command 'lock'; $ok = Wait-Receipt $lock 'ok'; $page = Wait-Until 20 { Test-Page }
             Write-Host "MEASURED ${row}: confirmed $ok, the page is in front on its own desktop $page, recorded as $((Get-Record).page)"
             $desktop = (Ask 'input').input
+            $stormed = "$LogDir\storm-$way-$refused.txt"; $end = "$LogDir\end-$way-$refused"
+            $null = Start-Other @('storm', $desktop, "`"$stormed`"", "`"$end`"")
+            $quiet = Get-Asked; $null = Ask 'type 1200 09 09 09 09 09 09'; Start-Sleep 1
+            Write-Host "  six tab keys without Narrator: the buttons were asked $((Get-Asked) - $quiet) times for their names"
             Show-Aid $row 'osk' $desktop
             foreach ($aid in 'Narrator', 'Magnify') {
                 foreach ($again in 1..2) { if ($names[$aid] -notin (Get-Front).buttons) { $null = Ask 'press Accessibility'; Start-Sleep 1 } }
@@ -225,6 +235,8 @@ try {
                 $null = Ask "press $($names[$aid])"
                 Write-Host "  ended by a second press: $(Wait-Until 10 { @(Get-Process $aid -ErrorAction SilentlyContinue).Count -eq 0 })"
             }
+            Set-Content $end 'x'; $null = Wait-Until 10 { Test-Path $stormed }
+            Write-Host "MEASURED ${row}: another program of the same person tried to open the desktop all the time: $(Get-Content $stormed)"
             Unlock $row
             $back = Wait-Until 15 { @((Ask 'on Default').windows | Where-Object program -eq 'osk').Count -ge 1 }
             $now = @(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id)

@@ -48,7 +48,7 @@ internal static class LockPageProgram
         // TRIAL: does anything read this page aloud?
         using var heard = new System.Threading.Timer(_ =>
         {
-            try { System.IO.File.WriteAllText(@"C:\Windows\Temp\osra-heard-" + Environment.ProcessId + ".txt", UiaClientsAreListening() + " " + (SystemParametersInfo(0x46, 0, out var on, 0) && on)); }
+            try { System.IO.File.WriteAllText(@"C:\Windows\Temp\osra-heard-" + Environment.ProcessId + ".txt", UiaClientsAreListening() + " " + (SystemParametersInfo(0x46, 0, out var on, 0) && on) + " " + CountedButton.Asked); }
             catch (Exception) { }
         }, null, 500, 500);
         try

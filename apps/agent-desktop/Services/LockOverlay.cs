@@ -415,7 +415,7 @@ internal static class LockOverlay
                     Width = 180,
                     AccessibleName = AgentStrings.PairingPinLabel().TrimEnd(':', ' ', '\u00A0'),
                 };
-                var unlockButton = new Button { Text = AgentStrings.OverlayUnlockButton(), AutoSize = true, BackColor = SystemColors.Control };
+                var unlockButton = new CountedButton { Text = AgentStrings.OverlayUnlockButton(), AutoSize = true, BackColor = SystemColors.Control };
                 var note = new Label
                 {
                     Dock = DockStyle.Bottom,
@@ -492,7 +492,7 @@ internal static class LockOverlay
         /// </summary>
         private void AddAids(Control panel, OwnScreen own)
         {
-            var open = new Button { Text = AgentStrings.Accessibility(), AutoSize = true, BackColor = SystemColors.Control, Visible = false };
+            var open = new CountedButton { Text = AgentStrings.Accessibility(), AutoSize = true, BackColor = SystemColors.Control, Visible = false };
             panel.Controls.Add(open);
             _aidsButton = open;
             foreach (var (aid, name) in new[]
@@ -649,5 +649,17 @@ internal static class LockOverlay
             if (m.Msg == WM_HOTKEY && m.WParam == SosKeys && Own is { } own) AskForHelp(own);
             base.WndProc(ref m);
         }
+    }
+}
+
+/// <summary>TRIAL: counts how often something asks for the name of a button, which is what Narrator reads.</summary>
+internal sealed class CountedButton : Button
+{
+    public static int Asked;
+    protected override AccessibleObject CreateAccessibilityInstance() => new Told(this);
+
+    private sealed class Told(Button owner) : ButtonBaseAccessibleObject(owner)
+    {
+        public override string? Name { get { Interlocked.Increment(ref Asked); return base.Name; } set => base.Name = value; }
     }
 }

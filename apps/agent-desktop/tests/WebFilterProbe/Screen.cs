@@ -23,6 +23,7 @@ internal static class Screen
         ["closed", var seconds] => ClosedDesktop(int.Parse(seconds)),
         ["switch", var every, var seconds] => SwitchAway(int.Parse(every), int.Parse(seconds)),
         ["hear", var file, var seconds] => Hear(file, int.Parse(seconds)),
+        ["storm", var desktop, var file, var end] => Storm(desktop, file, end),
         ["try", var desktop, var page] => Try(desktop, int.Parse(page)),
         _ => 64,
     };
@@ -505,6 +506,18 @@ internal static class Screen
     }
 
     /// <summary>What Windows allows another program of the same person. Each line has to be a no.</summary>
+    /// <summary>TRIAL: tries to open the desktop without a pause until the second file is there, and writes down how often it did.</summary>
+    private static int Storm(string desktop, string file, string end)
+    {
+        long tries = 0, open = 0;
+        while (!File.Exists(end) && tries < 2_000_000_000)
+        {
+            for (var i = 0; i < 1000; i++, tries++) if (OpenDesktop(desktop, 0, false, 0x0001) != IntPtr.Zero) open++;
+        }
+        File.WriteAllText(file, $"{tries} tries, it opened {open} times");
+        return 0;
+    }
+
     private static int Try(string desktop, int page)
     {
         // PowerShell runs with an administrator's right to debug every program. Other programs don't.

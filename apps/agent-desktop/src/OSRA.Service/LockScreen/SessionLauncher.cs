@@ -77,13 +77,14 @@ internal static class SessionLauncher
     }
 
     /// <summary>One of Windows' own programs for this page. It can start no others, and ends with <paramref name="job"/>.</summary>
-    public static Started StartAid(Token marked, int sessionId, string program, string desktop, IntPtr job)
+    public static Started StartAid(Token marked, int sessionId, string program, string desktop, IntPtr job, long note)
     {
         using var limited = marked.Restricted();
         using var token = limited.Copy();
         token.SetSession(sessionId);
         token.SetAssistive();
         token.SetHighMark();
+        if (note != 0) token.SetNote(note);
         return Create(token, $"\"{program}\"", @"winsta0\" + desktop, Guard(marked.UserSid), inherit: false, forWindowsOwn: true, job, StartsNoOther);
     }
 
@@ -311,6 +312,32 @@ internal static class SessionLauncher
             var place = memory.Take(4);
             Marshal.WriteInt32(place, value);
             Require(ScreenNative.SetTokenInformation(Handle, kind, place, 4), what);
+        }
+
+        /// <summary>TRIAL: a private note on this one token. Only the system can write it, and a list can ask for it.</summary>
+        public void SetNote(long value)
+        {
+            using var memory = new Memory();
+            const string name = "OSRA://LOCKPAGE";
+            var number = memory.Take(8);
+            Marshal.WriteInt64(number, value);
+            var note = memory.Take(40);
+            Marshal.WriteInt16(note, 0, (short)(name.Length * 2));
+            Marshal.WriteInt16(note, 2, (short)(name.Length * 2));
+            Marshal.WriteIntPtr(note, 8, memory.Unicode(name));
+            Marshal.WriteInt16(note, 16, 1); // a whole number
+            Marshal.WriteInt32(note, 24, 1);
+            Marshal.WriteIntPtr(note, 32, number);
+            var all = memory.Take(16);
+            Marshal.WriteInt16(all, 0, 1);
+            Marshal.WriteInt32(all, 4, 1);
+            Marshal.WriteIntPtr(all, 8, note);
+            var add = memory.Take(4);
+            Marshal.WriteInt32(add, 2);
+            var question = memory.Take(16);
+            Marshal.WriteIntPtr(question, 0, all);
+            Marshal.WriteIntPtr(question, 8, add);
+            Require(ScreenNative.SetTokenInformation(Handle, 39, question, 16), "the note");
         }
 
         public void SetHighMark()

@@ -49,6 +49,7 @@ internal sealed class LockScreenHelper : IDisposable
     private volatile Page? _page;
     private bool _aidsStarted;
     private string? _listed;
+    private long _note;
     private int _openings;
     private readonly HashSet<Aid> _ranBefore = [];
     private readonly HashSet<Aid> _ours = [];
@@ -168,9 +169,10 @@ internal sealed class LockScreenHelper : IDisposable
             // TRIAL: three ways to the rights of Windows' three programs.
             var way = Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\OSRA", "TrialWay", null) as string;
             if (way == "service") return SessionLauncher.SmallAccount(_sessionId, _mark);
-            if (way == "first")
+            if (way == "note")
             {
                 var first = SessionLauncher.First(_sessionId);
+                _note = BitConverter.ToInt64(RandomNumberGenerator.GetBytes(8)) & long.MaxValue | 1;
                 _listed = first.UserSid;
                 return first;
             }
@@ -483,7 +485,7 @@ internal sealed class LockScreenHelper : IDisposable
                     var processId = 0;
                     try
                     {
-                        _aids[aid] = SessionLauncher.StartAid(_marked, _sessionId, ProgramOf(aid), _name, _job);
+                        _aids[aid] = SessionLauncher.StartAid(_marked, _sessionId, ProgramOf(aid), _name, _job, _note);
                         processId = _aids[aid].ProcessId;
                     }
                     finally
@@ -545,7 +547,7 @@ internal sealed class LockScreenHelper : IDisposable
         SessionLauncher.Require(ScreenNative.SetUserObjectSecurity(_desktop, ref list, Marshal.ReadIntPtr(memory.Security(List(alsoTheMark)), 8)), "SetUserObjectSecurity");
     }
 
-    private string List(bool alsoTheMark) => "D:P(A;;GA;;;SY)" + (alsoTheMark ? $"(A;;GA;;;{_listed ?? _mark})" : "");
+    private string List(bool alsoTheMark) => "D:P(A;;GA;;;SY)" + (alsoTheMark ? _note != 0 ? $"(XA;;GA;;;{_listed};(OSRA://LOCKPAGE == {_note}))" : $"(A;;GA;;;{_mark})" : "");
 
     private void ForgetEndedAids()
     {
