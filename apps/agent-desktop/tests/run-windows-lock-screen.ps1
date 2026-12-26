@@ -1,11 +1,16 @@
 # #624: the lock page on a desktop of its own, on a real Windows. The service locks, and a helper that runs as SYSTEM in the
 # session looks at that desktop, types and presses there as a person would. The programs that try to get in the way run as the
 # person at the computer, who is an administrator here: a child's standard account can do less.
-param([string]$MsiPath, [string]$ProbeExe, [string]$LogDir)
+# -RestartWait runs only the restart-wait continuity row (osra#2369; Codex 8098028160, 8099364394): an old -> new update
+# whose msiexec can really answer 3010 while the computer is locked with the page in front, the web filter blocks a test name
+# and SOS goes out; before any restart the same three are checked again. The full lock-page run goes through the else branch.
+param([string]$MsiPath, [string]$ProbeExe, [string]$LogDir, [string]$OldMsiPath = '', [switch]$RestartWait)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:OSRA_WINDOWS_WEB_FILTER_TEST -ne '1') { throw 'It locks the computer and changes accounts. Only on a disposable GitHub runner.' }
 $msi = (Resolve-Path $MsiPath).Path; $probe = (Resolve-Path $ProbeExe).Path
+$oldMsi = if ([string]::IsNullOrWhiteSpace($OldMsiPath)) { '' } else { (Resolve-Path $OldMsiPath).Path }
+if ($RestartWait -and [string]::IsNullOrWhiteSpace($oldMsi)) { throw 'The restart-wait row needs -OldMsiPath (the older MSI it updates from).' }
 New-Item -ItemType Directory -Force $LogDir | Out-Null; $LogDir = (Resolve-Path $LogDir).Path
 $installDir = "$env:ProgramFiles\OSRA"; $tray = "$installDir\OSRA.exe"; $service = 'OSRA Service'
 $database = "$env:SystemRoot\System32\config\systemprofile\AppData\Local\OSRA\agent.db"
@@ -146,6 +151,38 @@ function Unlock([string]$When) {
     Assert-Ok "${When}: the right PIN leads to the ordinary desktop ($took ms)" ($took -ge 0)
     Assert-Ok "${When}: the page and its helper have ended" (Wait-Until 10 { @(Get-Pages).Count -eq 0 -and @(Get-Helpers).Count -eq 0 })
 }
+# #626 / osra#2369: the builds the installed programs carry — the assembly revision of OSRA.Agent.dll and the FileVersion
+# revision of OSRA.exe and OSRA.Service.exe. 0 = missing or unreadable.
+function Get-ProgramBuilds {
+    param([string]$Directory)
+    $agent = 0; $trayBuild = 0; $serviceBuild = 0
+    $dll = Join-Path $Directory 'OSRA.Agent.dll'
+    if (Test-Path -Path $dll) { try { $agent = [System.Reflection.AssemblyName]::GetAssemblyName($dll).Version.Revision } catch { $agent = 0 } }
+    $trayExe = Join-Path $Directory 'OSRA.exe'
+    if (Test-Path -Path $trayExe) { try { $trayBuild = ([version]([System.Diagnostics.FileVersionInfo]::GetVersionInfo($trayExe).FileVersion)).Revision } catch { $trayBuild = 0 } }
+    $serviceExe = Join-Path $Directory 'OSRA.Service.exe'
+    if (Test-Path -Path $serviceExe) { try { $serviceBuild = ([version]([System.Diagnostics.FileVersionInfo]::GetVersionInfo($serviceExe).FileVersion)).Revision } catch { $serviceBuild = 0 } }
+    return [pscustomobject]@{ Agent = $agent; TrayExe = $trayBuild; ServiceExe = $serviceBuild }
+}
+# The version in an MSI's name (OSRA-Kids-<version>-<rid>-unsigned.msi), as Build-Msi.ps1 names it.
+function Get-MsiVersionFromName {
+    param([string]$Path)
+    $name = Split-Path -Leaf $Path
+    if ($name -match '^OSRA-Kids-([0-9]+\.[0-9]+\.[0-9]+)-') { return $Matches[1] }
+    return ''
+}
+# --- What Windows answers, through its own DNS client as every program uses it (same as run-windows-web-filter.ps1) ---
+function Resolve-Site([string]$Name) {
+    Clear-DnsClientCache
+    try { return @([Net.Dns]::GetHostAddresses($Name) | ForEach-Object { [string]$_ }) } catch { return @() }
+}
+function Test-Open([string]$Name) { $found = @(Resolve-Site $Name); return $found.Count -gt 0 -and $found -notcontains '0.0.0.0' -and $found -notcontains '::' }
+# The filter answers 0.0.0.0, which Windows passes on to a program as "no address". So the DNS answer itself is read too.
+function Test-Blocked([string]$Name) {
+    if (Test-Open $Name) { return $false }
+    $answer = @(try { Resolve-DnsName $Name -Type A -DnsOnly -ErrorAction Stop | ForEach-Object { $_.PSObject.Properties['IPAddress'] } | Where-Object { $_ } | ForEach-Object Value } catch { })
+    return ($answer -join ',') -eq '0.0.0.0'
+}
 
 try {
     do { $digits = '{0:D6}' -f (Get-Random -Maximum 1000000) } while ($digits -in '123456', '654321' -or @($digits.ToCharArray() | Select-Object -Unique).Count -lt 3)
@@ -154,6 +191,85 @@ try {
     Register-ScheduledTask 'osra-test-screen' -Action $task -User 'S-1-5-18' -RunLevel Highest | Out-Null
     Start-ScheduledTask 'osra-test-screen'
     Assert-Ok 'the check itself: the ordinary desktop is in front' ((Ask 'input').input -eq 'Default')
+
+    if ($RestartWait) {
+        # --- R. An update that asks for a restart: Lock, the web filter and SOS keep working (osra#2369; Codex 8098028160, 8099364394) ---
+        # A direct old -> new MSI update while the lock page is in front, a blocked test name is blocked and SOS goes out.
+        # The real msiexec exit code is recorded first (OSRA.exe is started during the update, as a person opening it would,
+        # so a file in use can make msiexec answer 3010). Only on 3010 are Lock, filter and SOS asserted again before any
+        # restart; exit 0 prints the 3010 row as outstanding for the laptop; any other exit is an error. Restoration is
+        # reported on its own line. The updater-state part (persisted waiting build + waiting_for_restart in the fake API)
+        # is not shown by this direct-MSI run and stays open for the laptop.
+        $blocked = 'example.org'; $open = 'example.com'
+        Set-Content $commands '[]' -Encoding ascii
+        # This runner answers for OSRA's server, with a certificate that only this runner trusts.
+        $certificate = New-SelfSignedCertificate -DnsName 'api.osratech.com' -CertStoreLocation 'Cert:\LocalMachine\My' -NotAfter (Get-Date).AddDays(1)
+        $trusted = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine'); $trusted.Open('ReadWrite')
+        $trusted.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($certificate.RawData)); $trusted.Close()
+        Add-Content $hosts "`r`n127.0.0.1 api.osratech.com`r`n::1 api.osratech.com"; Clear-DnsClientCache
+        $api = Start-Process $probe @('api', $certificate.Thumbprint, "`"$commands`"") -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\api.out.txt" -RedirectStandardError "$LogDir\api.err.txt"
+        New-Item -ItemType Directory -Force (Split-Path $database), (Split-Path "$env:LOCALAPPDATA\OSRA\agent.db") | Out-Null
+        & $probe $database 'ci-screen' $blocked $open; if ($LASTEXITCODE) { throw 'The rules were not written' }
+        & $probe "$env:LOCALAPPDATA\OSRA\agent.db" 'ci-screen' $blocked $open; if ($LASTEXITCODE) { throw "The tray's rules were not written" }
+
+        $oldInstall = Start-Process msiexec.exe -ArgumentList '/i', "`"$oldMsi`"", '/qn', '/norestart', '/l*v', "`"$LogDir\restart-wait-old.log`"" -PassThru -Wait
+        if ($oldInstall.ExitCode -ne 0) { throw "The older MSI installation ended with $($oldInstall.ExitCode)" }
+        Stop-Service $service
+        $salt = [byte[]]::new(16); [Security.Cryptography.RandomNumberGenerator]::Fill($salt)
+        $hash = [Security.Cryptography.Rfc2898DeriveBytes]::Pbkdf2($digits, $salt, 120000, [Security.Cryptography.HashAlgorithmName]::SHA256, 32)
+        @{ deviceJwt = 'ci-made-up'; deviceId = 'ci-device'; childId = 'ci-child'; hmacSecret = 'ci-made-up'; localEnrollmentId = 'ci-screen'
+            parentPin = "pbkdf2`$120000`$$([Convert]::ToBase64String($salt))`$$([Convert]::ToBase64String($hash))" } | ConvertTo-Json | Set-Content $pairing -Encoding utf8
+        Start-Service $service
+        $oldBuilds = Get-ProgramBuilds -Directory $installDir
+        $targetVersion = Get-MsiVersionFromName $msi
+        Write-Output "RESTART WAIT ROW: old builds agent $($oldBuilds.Agent) / OSRA.exe $($oldBuilds.TrayExe) / OSRA.Service.exe $($oldBuilds.ServiceExe) (MSI version $(Get-MsiVersionFromName $oldMsi)), target MSI version $targetVersion"
+        Assert-Ok 'restart-wait: the service starts the tray with the older version' (Wait-Until 60 { @(Get-Programs 'OSRA.exe' '').Count -ge 1 })
+        Assert-Ok 'restart-wait: the web filter blocks the test name before the update' (Wait-Until 90 { Test-Blocked $blocked })
+        Assert-Ok 'restart-wait: the allowed test name resolves before the update' (Test-Open $open)
+        $lock = Send-Command 'lock'
+        Assert-Ok 'restart-wait: the phone locks, and gets its confirmation before the update' (Wait-Receipt $lock 'ok')
+        Assert-Page 'restart-wait: before the update' 10
+        $alerts = Get-Alerts '"sos"'; $null = Ask 'type 100 10+7A'; $sosAt = [Diagnostics.Stopwatch]::StartNew()
+        Assert-Ok 'restart-wait: an SOS goes out before the update' (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
+        Start-Sleep 3; Assert-Ok 'restart-wait: and it is one' ((Get-Alerts '"sos"') -eq $alerts + 1)
+
+        $updateProc = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$LogDir\restart-wait-update.log`"") -PassThru -WindowStyle Hidden
+        $attempts = 0; $deadline = (Get-Date).AddSeconds(180)
+        while (-not $updateProc.HasExited -and (Get-Date) -lt $deadline -and $attempts -lt 12) {
+            if (Test-Path -Path $tray) { try { $attempts++; $started.Add((Start-Process -FilePath $tray -PassThru)) } catch { } }
+            Start-Sleep -Milliseconds 250
+        }
+        if (-not $updateProc.HasExited) { $null = $updateProc.WaitForExit(180000) }
+        $updateCode = $updateProc.ExitCode
+        $afterBuilds = Get-ProgramBuilds -Directory $installDir
+        $svcNow = Get-Service $service -ErrorAction SilentlyContinue
+        $svcStatus = if ($svcNow) { [string]$svcNow.Status } else { 'absent' }
+        Write-Output "RESTART WAIT ROW: msiexec update exit $updateCode; OSRA.exe starts during it $attempts; installed builds after it agent $($afterBuilds.Agent) / OSRA.exe $($afterBuilds.TrayExe) / OSRA.Service.exe $($afterBuilds.ServiceExe); service $svcStatus"
+        if ($updateCode -eq 3010) {
+            Assert-Page 'restart-wait: while the restart waits' 10
+            Assert-Ok 'restart-wait: the blocked test name is still blocked while the restart waits' (Wait-Until 90 { Test-Blocked $blocked })
+            Assert-Ok 'restart-wait: the allowed test name still resolves while the restart waits' (Test-Open $open)
+            while ($sosAt.Elapsed.TotalSeconds -lt 65) { Start-Sleep 1 } # within a minute the service takes two for one
+            $alerts = Get-Alerts '"sos"'; $null = Ask 'type 100 10+7A'
+            Assert-Ok 'restart-wait: meanwhile an SOS still goes out' (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
+            Start-Sleep 3; Assert-Ok 'restart-wait: and it is one' ((Get-Alerts '"sos"') -eq $alerts + 1)
+            Write-Output "RESTART WAIT ROW: the real 3010 proof ran (exit 3010; old builds $($oldBuilds.Agent)/$($oldBuilds.TrayExe)/$($oldBuilds.ServiceExe), target MSI version $targetVersion, installed after it $($afterBuilds.Agent)/$($afterBuilds.TrayExe)/$($afterBuilds.ServiceExe))"
+        }
+        elseif ($updateCode -eq 0) {
+            Write-Output 'RESTART WAIT ROW: msiexec returned 0, no restart was asked — the 3010 row is OUTSTANDING FOR THE LAPTOP (not a pass)'
+        }
+        else {
+            throw "restart-wait: msiexec update exited $updateCode (neither 0 nor 3010); log: $LogDir\restart-wait-update.log"
+        }
+        # Restoration, reported on its own line.
+        $unlock = Send-Command 'unlock'
+        $unlocked = Wait-Receipt $unlock 'ok'
+        $gone = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
+        Write-Output "RESTART WAIT ROW restoration: unlock confirmed $unlocked, page gone $gone"
+        Write-Output 'RESTART WAIT ROW: updater state (persisted waiting build and waiting_for_restart in the fake API before a reboot) is not shown by this direct-MSI row — open for the laptop'
+        $remove = Start-Process msiexec.exe -ArgumentList '/x', "`"$msi`"", '/qn', '/norestart' -PassThru -Wait
+        Write-Output "RESTART WAIT ROW restoration: removal exit $($remove.ExitCode)"
+    } else {
 
     # This runner answers for OSRA's server, with a certificate that only this runner trusts.
     Set-Content $commands '[]' -Encoding ascii
@@ -615,6 +731,7 @@ try {
     $took = (Ask 'until Default 5').took
     Assert-Ok "a removal during a lock ends on the ordinary desktop ($took ms, exit $($p.ExitCode))" ($p.ExitCode -eq 0 -and $took -ge 0)
     Assert-Ok 'and nothing of OSRA runs any more' (@(Get-CimInstance Win32_Process -Filter "Name LIKE 'OSRA%'").Count -eq 0)
+    }
 }
 finally {
     [IO.File]::WriteAllBytes($hosts, $hostsBefore)
@@ -625,4 +742,4 @@ finally {
     if ($failures.Count) { Get-Content "$LogDir\screen-events.txt" -Tail 120 }
 }
 if ($failures.Count) { throw "$($failures.Count) rows failed:`n$($failures -join "`n")" }
-Write-Host 'Lock screen test finished.'
+if ($RestartWait) { Write-Host 'Restart-wait row finished.' } else { Write-Host 'Lock screen test finished.' }

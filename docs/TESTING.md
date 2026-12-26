@@ -1052,6 +1052,8 @@ account without a password; and a removal during a lock. The service writes down
 in front (`%ProgramData%\OSRA\lock-page.json`, for administrators only), and the rows compare it with what is on the screen.
 What GitHub's machines can't show is part of the check by hand: a second screen, sign-out, sleep and real speech.
 
+With `-OldMsiPath` and `-RestartWait`, `tests/run-windows-lock-screen.ps1` runs only the restart-wait continuity row (osra#2369), its own `restart-wait` matrix part of the `web-filter` job: with the older version installed, the lock page in front, a blocked test name blocked and an SOS sent, it runs the old → new MSI update while `OSRA.exe` is started (so a file in use can make `msiexec` answer 3010), records the real exit code, and on 3010 checks again before any restart: the lock page in front within 10 s, the blocked name blocked and the allowed name open, and exactly one more SOS (65 s after the first); restoration is printed separately. Exit 0 prints the 3010 row as outstanding for the laptop, any other exit is an error. The updater-state row (persisted waiting build and `waiting_for_restart` in the fake API before a reboot) is not shown by this direct-MSI row and stays open for the laptop.
+
 `tests/run-windows-tray.ps1` also checks who owns the pairing file (#1133, ADR-0093). It types into the real windows: the window that connects the
 computer gets an answer from the service with the server out of reach, and says so when the service is stopped; the lock page
 stays for a wrong PIN and without the service, and opens for the PIN from before the update.

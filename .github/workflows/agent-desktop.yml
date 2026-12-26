@@ -123,7 +123,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [web-filter, tray, lock-screen]
+        part: [web-filter, tray, lock-screen, restart-wait]
     defaults:
       run:
         working-directory: apps/agent-desktop
@@ -169,6 +169,17 @@ jobs:
         run: |
           $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
           ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      # osra#2369 (Codex 8098028160, 8099364394): the update row whose msiexec can really answer 3010, with Lock, the web
+      # filter and SOS checked before and, while the restart waits, after. Its own matrix part so the lock-page job keeps its time.
+      - name: An update that asks for a restart leaves Lock, the web filter and SOS working
+        if: matrix.part == 'restart-wait'
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
+          $oldMsi = (Get-ChildItem 'artifacts/msi-old/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
+          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs -RestartWait
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - uses: actions/upload-artifact@v4
