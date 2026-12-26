@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { storeAlertOnce } from "./alerts.js";
-import { deviceLifecycleLockKey, ENDS, SUPERSEDED, TAKEN_BACK, ttlFor } from "./deviceCommands.js";
+import { deviceLifecycleLockKey, ENDS, isTakenBack, SUPERSEDED, TAKEN_BACK, ttlFor } from "./deviceCommands.js";
 import { deviceDisplayName } from "./deviceDisplayName.js";
 
 /** Alert `metadata.type`: a phone was opened with the parent PIN. Only this module writes it. */
@@ -125,6 +125,8 @@ export async function recordPinUnlock(
       select: { id: true, result: true },
     });
     for (const { id, result } of skipped) {
+      // A computer ran this one after the opening, and has it already.
+      if (isTakenBack(result)) continue;
       // Every report that renewed this command, not only the last: a late copy of an earlier one can still arrive.
       const renewedBy = (result as { pinReports?: string[] } | null)?.pinReports ?? [];
       if (renewedBy.includes(report.id)) continue;

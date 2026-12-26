@@ -170,17 +170,33 @@ describeDatabase("a computer takes back a confirmation, on real PostgreSQL", () 
     expect(newest.id).toBe(unlock);
   });
 
-  /** Mutants: refuse the late ok after 24 hours; let the clearing of old commands touch it. */
-  it("a Lock of 25 hours ago reads as unconfirmed, and as confirmed after the ok", async () => {
+  /** Mutants: let it run out -> Home offers "Lock" for a locked computer; let every delivered one stand for ever. */
+  it("a Lock of 25 hours ago that was taken back still stands, and one that was never confirmed has run out", async () => {
     const d = await device();
     const id = await confirmed(d, "lock");
     await makeOlder(id, 25);
     expect((await shown(d, id)).status).toBe("acked");
     expect(await say(d, id, "lost")).toBe(200);
     expect(await claimPendingCommands(d.id, { ackCapable: true })).toEqual([]);
-    expect((await shown(d, id)).status).toBe("unconfirmed");
+    expect((await shown(d, id)).status).toBe("delivered");
     expect(await say(d, id, "ok")).toBe(200);
     expect((await shown(d, id)).status).toBe("acked");
+
+    const other = await device();
+    const { id: ordinary } = await enqueueDeviceCommand(other.id, "lock");
+    await claimPendingCommands(other.id);
+    await makeOlder(ordinary, 25);
+    expect((await shown(other, ordinary)).status).toBe("unconfirmed");
+  });
+
+  /** Mutant: take it for a Lock that the PIN screen kept from running -> the computer gets the same Lock a second time. */
+  it("a late report of the PIN from before the Lock doesn't offer it again", async () => {
+    const d = await device();
+    const id = await confirmed(d, "lock");
+    await say(d, id, "lost");
+    await recordPinUnlock(d, { id: randomUUID(), waitedMs: HOUR }, new Date());
+    expect(await shown(d, id)).toMatchObject({ status: "delivered", result: { reason: "taken_back" } });
+    expect(await claimPendingCommands(d.id, { ackCapable: true })).toEqual([]);
   });
 
   /** Mutants: take back what the PIN ended; forget that a taken back Lock of yesterday was confirmed once. */
