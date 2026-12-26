@@ -7122,6 +7122,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu telefonda oturumunuz açık kalır. OSRA tekrar bağlanmaya çalışıyor.';
 
   @override
+  String get signOutFailed =>
+      'Çıkış yapılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
+
+  @override
   String get insightsTimeByAppTitle => 'Uygulama ve kategoriye göre süre';
 
   @override

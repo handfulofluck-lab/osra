@@ -7440,6 +7440,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'لن يُسجَّل خروجك من هذا الهاتف. يواصل تطبيق أسرة محاولة الاتصال.';
 
   @override
+  String get signOutFailed =>
+      'تعذّر تسجيل الخروج. تحقّق من اتصالك وحاول مرة أخرى.';
+
+  @override
   String get insightsTimeByAppTitle => 'الوقت حسب التطبيق والفئة';
 
   @override
