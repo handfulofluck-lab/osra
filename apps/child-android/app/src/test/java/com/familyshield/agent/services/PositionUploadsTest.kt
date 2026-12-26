@@ -8,7 +8,10 @@ import com.familyshield.agent.network.dto.LocationPingDto
 import com.familyshield.agent.services.PositionUploads.Outcome
 import java.io.IOException
 import java.time.Instant
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -45,6 +48,11 @@ class PositionUploadsTest {
     private val sent = mutableListOf<List<LocationPingDto>>()
     private var onPost: (Int) -> Unit = {}
 
+    /** The phone went back to sleep: no answer comes. */
+    private var asleep = false
+    private var holds = 0
+    private var released = 0
+
     private fun wall() = BOOT_WALL_MS + now + wallShift
 
     /** A new one is what a restart of the app gives. */
@@ -55,10 +63,16 @@ class PositionUploadsTest {
         resumedAtMs = { resumedAt },
         dao = rows,
         storedOwner = owner,
-        post = { batch: LocationPingBatchDto -> onPost(sent.size + 1); sent += batch.pings },
+        post = { batch: LocationPingBatchDto ->
+            onPost(sent.size + 1)
+            if (asleep) awaitCancellation()
+            sent += batch.pings
+        },
         nowMs = { now },
         nowWallMs = ::wall,
         log = {},
+        keepAwake = { holds++; { released++ } },
+        awakeUploadMs = 100L,
     )
 
     private var uploads = newUploads()
@@ -395,7 +409,7 @@ class PositionUploadsTest {
 
     /**
      * #2335. The second cause comes while the first upload is under way, the third right after it. Mutants: wait for the
-     * running upload instead of leaving (this test then ends in its timeout); forget when the last try was, and a failed
+     * running upload without an end (this test then ends in its timeout) or send after it; forget when the last try was, and a failed
      * upload is tried again at once.
      */
     @Test(timeout = 10_000L)
@@ -416,6 +430,83 @@ class PositionUploadsTest {
         onPost = {}
         now += 60_000L
         assertEquals("the failed one goes with the next chance", Outcome.UPLOADED, flushIfDue())
+    }
+
+    /**
+     * #2335, Ahmed's row. Mutants: give the upload no end, and it keeps every later one out (this test then ends in its
+     * timeout); let the end pass for a success, or lose what waited.
+     */
+    @Test(timeout = 10_000L)
+    fun `the phone goes back to sleep during the upload, and the positions go up next time, once`() {
+        store(2)
+        now += 60_000L
+        add()
+        asleep = true
+        assertEquals(Outcome.FAILED, flushIfDue())
+        assertEquals(0, sent.size)
+        assertFalse(uploads.isOnServer(now))
+        assertEquals(3, rows.rows.size)
+        asleep = false
+        now += 60_000L
+        assertEquals(Outcome.UPLOADED, flushIfDue())
+        now += 600_000L
+        assertNull(flushIfDue())
+        assertEquals(listOf(3), sent.map { it.size })
+    }
+
+    /** #2335. Mutant: give up all parts together, and what arrived is sent twice. */
+    @Test(timeout = 10_000L)
+    fun `sleep in the second part keeps only what had not arrived`() {
+        store(700)
+        now += 60_000L
+        onPost = { if (it == 2) asleep = true }
+        assertEquals(Outcome.FAILED, flushIfDue())
+        assertEquals(200, rows.rows.size)
+        asleep = false
+        onPost = {}
+        now += 60_000L
+        assertEquals(Outcome.UPLOADED, flushIfDue())
+        assertEquals(listOf(500, 200), sent.map { it.size })
+    }
+
+    /**
+     * #2335, "released in every case": sent, not due, failed, stood still, a disk error, cancelled, another one running.
+     * Mutant: let go only after a good upload.
+     */
+    @Test(timeout = 10_000L)
+    fun `the phone is let go however the upload ends`() {
+        fun check(step: Int) { assertEquals(step, holds); assertEquals(step, released) }
+        add()
+        flushIfDue(); check(1)
+        flushIfDue(); check(2)
+        now += 600_000L; add(); onPost = { throw IOException("offline") }
+        flushIfDue(); check(3)
+        now += 600_000L; onPost = {}; asleep = true
+        flushIfDue(); check(4)
+        now += 600_000L; owner.name = "someone else"; rows.failClear = true
+        assertThrows(IOException::class.java) { flushIfDue() }; check(5)
+        rows.failClear = false; now += 600_000L; add()
+        runBlocking {
+            val running = launch { uploads.flushIfDue() }
+            yield()
+            assertEquals("awake while it runs", 5, released)
+            running.cancel()
+        }
+        check(6)
+        now += 600_000L
+        onPost = { flushIfDue(); assertEquals(7, released) }
+        flushIfDue(); check(8)
+    }
+
+    /** #2335. Mutant: let an error of the wake lock out. */
+    @Test
+    fun `a phone that can't be kept awake still sends`() {
+        val plain = PositionUploads(
+            { CollectionPeriod(pairing, epoch) }, { "$pairing/$epoch" }, { false }, { 0L }, rows, owner,
+            { sent += it.pings }, { now }, ::wall, {}, keepAwake = { throw SecurityException("no") },
+        )
+        plain.add(plain.periodForRequest(), FixPoint(now, 1.0, 2.0, 10f), LocationPingDto(1.0, 2.0, 10f, Instant.ofEpochMilli(wall()).toString()))
+        assertEquals(Outcome.UPLOADED, runBlocking { plain.flushIfDue() })
     }
 
     /** #2335. Mutant: leave out the gap, and a walk sends every 30 seconds instead of once a minute. */

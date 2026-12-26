@@ -1589,6 +1589,9 @@ request (count, age of the newest and the oldest position, result). Neither has 
 4. **A night (#2335):** unplugged, screen off, untouched for at least 8 hours. Uploads are also decided when a position
    arrives and when a contact with the server ends. No pause between two `result=ok` lines is longer than 30 minutes.
    Write down the battery level at both ends, the longest pause between two positions and between two uploads.
+   `upload: stopped after 9 s` means that the phone had no answer in the 10 seconds it stays awake for one upload: count
+   those lines. Afterwards turn the screen on and switch OSRA's accessibility off: the parent's alert comes within about
+   a minute.
 
 ## 5f. The ten-bypass probe (plan 1.9 — the Phase 1 gate)
 

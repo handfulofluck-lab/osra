@@ -1,6 +1,7 @@
 package com.familyshield.agent.services
 
 import android.content.Context
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import com.familyshield.agent.data.AgentSettings
@@ -19,8 +20,11 @@ import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Whose positions these are: one pairing, between two consent pauses. A position never leaves the phone in another
@@ -55,6 +59,9 @@ class PositionUploads internal constructor(
     private val nowMs: () -> Long,
     private val nowWallMs: () -> Long,
     private val log: (String) -> Unit,
+    /** Keeps the phone awake until the answer is called, or for [AWAKE_LIMIT_MS]. */
+    private val keepAwake: () -> (() -> Unit) = { {} },
+    private val awakeUploadMs: Long = AWAKE_UPLOAD_MS,
 ) {
     @Inject constructor(
         @ApplicationContext context: Context,
@@ -73,6 +80,7 @@ class PositionUploads internal constructor(
         nowMs = SystemClock::elapsedRealtime,
         nowWallMs = System::currentTimeMillis,
         log = { Log.i(TAG, it) },
+        keepAwake = { wakeLock(context) },
     )
 
     enum class Outcome {
@@ -168,10 +176,17 @@ class PositionUploads internal constructor(
      * #2335: for the moments when something else has the phone awake. Uploads when [IdleCadence.shouldFlushWhileAwake]
      * says so and no upload is running, else returns null. The decision is made under [flushMutex], so two causes at
      * once send once, also when the upload fails.
+     *
+     * The phone stays awake for it, because what woke it lets go within moments. The upload gets [awakeUploadMs], so it
+     * ends while the phone is still awake: one that stood still in the middle would keep every later one out. What did
+     * not arrive is kept. When another upload is running, it gets that time to finish.
      */
-    suspend fun flushIfDue(): Outcome? {
-        if (!flushMutex.tryLock()) return null
-        return try {
+    suspend fun flushIfDue(): Outcome? = awake {
+        if (!flushMutex.tryLock()) {
+            withTimeoutOrNull(awakeUploadMs) { flushMutex.withLock { } }
+            return@awake null
+        }
+        try {
             val stored = hasStored()
             val due = withMemory {
                 IdleCadence.shouldFlushWhileAwake(
@@ -184,13 +199,28 @@ class PositionUploads internal constructor(
                     nowMs = nowMs(),
                 )
             }
-            if (due) flushLocked() else null
+            if (due) flushLocked(awakeUploadMs) else null
         } finally {
             flushMutex.unlock()
         }
     }
 
-    private suspend fun flushLocked(): Outcome {
+    /** Runs [block] with the phone awake and lets go in every case. For callers that start a coroutine: [stayAwake]. */
+    private inline fun <T> awake(block: () -> T): T {
+        val letGo = stayAwake()
+        try {
+            return block()
+        } finally {
+            letGo()
+        }
+    }
+
+    /** To be called before the callback that woke the phone returns; the answer lets go. An upload never fails over it. */
+    fun stayAwake(): () -> Unit = runCatching { keepAwake() }.getOrDefault {}
+
+    private class TookTooLong : Exception()
+
+    private suspend fun flushLocked(limitMs: Long = Long.MAX_VALUE): Outcome {
         val started = period()
         if (paused()) return discard()
         val owner = ownerName() ?: return Outcome.FAILED // not paired, or the keys can't be read right now
@@ -200,19 +230,27 @@ class PositionUploads internal constructor(
         if (all.isEmpty()) return Outcome.NOTHING
         withMemory { it.lastTryMs = nowMs() }
         return try {
-            PingUpload.send(
-                items = all,
-                mayGoOn = { isStill(started) },
-                post = post,
-                onSent = { part ->
-                    val fromMemory = part.filter { it.storedId == null }.map { it.ping }
-                    unsent.removeAll(fromMemory)
-                    noteSent(started, part.map { it.ping }, fromMemory)
-                    dao.deleteByIds(part.mapNotNull { it.storedId })
-                },
-                nowWallMs = nowWallMs,
-                log = log,
-            )
+            withTimeoutOrNull(limitMs) {
+                PingUpload.send(
+                    items = all,
+                    mayGoOn = { isStill(started) },
+                    post = post,
+                    onSent = { part ->
+                        // Whole or not at all: what has arrived must not be sent again because the time ran out here.
+                        withContext(NonCancellable) {
+                            val fromMemory = part.filter { it.storedId == null }.map { it.ping }
+                            unsent.removeAll(fromMemory)
+                            noteSent(started, part.map { it.ping }, fromMemory)
+                            dao.deleteByIds(part.mapNotNull { it.storedId })
+                        }
+                    },
+                    nowWallMs = nowWallMs,
+                    log = log,
+                )
+            } ?: run {
+                log("upload: stopped after ${limitMs / 1000L} s, the rest is kept")
+                throw TookTooLong()
+            }
             if (isStill(started)) Outcome.UPLOADED else discard()
         } catch (e: CancellationException) {
             throw e // NOTE: never swallow coroutine cancellation
@@ -278,6 +316,20 @@ class PositionUploads internal constructor(
     }
 
     companion object {
+        /** #2335: the longest time one upload may keep the phone awake (Ahmed's limit). Android ends it by itself. */
+        const val AWAKE_LIMIT_MS: Long = 10_000L
+
+        /** One second less, so that what did not arrive is saved before the phone sleeps. */
+        const val AWAKE_UPLOAD_MS: Long = 9_000L
+
+        private fun wakeLock(context: Context): () -> Unit {
+            val lock = context.getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "osra:position-upload")
+            lock.setReferenceCounted(false) // letting go after Android already did is no error
+            lock.acquire(AWAKE_LIMIT_MS)
+            return { lock.release() }
+        }
+
         /**
          * #2335: the end of a contact with the server outside the service, for a push and for the worker behind it.
          * Never throws: a failed upload must not make a good contact look failed.

@@ -79,13 +79,13 @@ object IdleCadence {
     const val STATIONARY_FLUSH_AGE_MS: Long = 10L * 60L * 1000L
 
     /**
-     * #2335: an arriving position or a contact with the server starts at most one upload in this time, as the
-     * 60 s tick does. Without it a phone on the move would send every position on its own.
+     * #2335: at most one upload starts in this time, whatever asks for it. Without it a phone on the move would send
+     * every position on its own. A little under the 60 s tick, so that a tick is never skipped for being early.
      */
-    const val MIN_UPLOAD_GAP_MS: Long = 60L * 1000L
+    const val MIN_UPLOAD_GAP_MS: Long = 55L * 1000L
 
     /**
-     * #2335: how much earlier than [STATIONARY_FLUSH_AGE_MS] an arriving position or a contact may send. On a
+     * #2335: how much earlier than [STATIONARY_FLUSH_AGE_MS] a phone at rest may send. On a
      * sleeping phone the next chance is minutes away, so a position that comes 9 min 58 s after the last upload
      * must not wait for the one after it.
      */
@@ -164,7 +164,7 @@ object IdleCadence {
         interactive || wasInteractive
 
     /**
-     * True when the periodic tick should call `flushPings`.
+     * When what waits is due, by its age alone; [shouldFlushWhileAwake] is what decides on an upload.
      *
      * @param bufferedSinceMs when the oldest ping still in memory was buffered, on the same monotonic
      *   clock as [nowMs] (`SystemClock.elapsedRealtime()`), or null when the memory buffer is empty.
@@ -189,9 +189,9 @@ object IdleCadence {
     }
 
     /**
-     * #2335: the same rule for the moments when something else has the phone awake: a position arrives, or a contact
-     * with the server ends. The 60 s tick stands still while the processor sleeps, so these are the only chances of a
-     * phone that rests.
+     * #2335: when to decide on an upload is the 60 s tick, and also every moment when something else has the phone
+     * awake: a position arrives, or a contact with the server ends. The tick stands still while the processor sleeps, so
+     * those are the only chances of a phone that rests. This is the rule for all of them.
      *
      * @param lastTryMs when the last upload started, whether it worked or not, or null when none has.
      */
