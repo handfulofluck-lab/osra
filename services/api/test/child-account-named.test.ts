@@ -14,6 +14,12 @@ vi.mock("ioredis", async () => {
   return { Redis: MockRedis };
 });
 
+const previewStatuses = vi.hoisted(() => vi.fn(async () => new Map<string, string>()));
+vi.mock("../src/lib/incomingPreviews.js", async (original) => ({
+  ...(await original<typeof import("../src/lib/incomingPreviews.js")>()),
+  messagePreviewStatuses: previewStatuses,
+}));
+
 /**
  * The account report follows the child's account: a Windows computer says whether a parent has chosen the child's
  * account there (`childAccountNamed`), and the server keeps since when that state holds.
@@ -133,6 +139,12 @@ describe("what the parent's setup list is told", () => {
 
   it("the stored time itself stays on the server", () => {
     expect(sanitizeDevice({ id: "dev-1", childAccountSince: SINCE })).toEqual({ id: "dev-1" });
+    // Together with what other changes take out or reshape in the same place.
+    const opened = { openedAt: SINCE, openUntil: null, lockedAgainAt: null };
+    expect(sanitizeDevice({
+      id: "dev-1", childAccountSince: SINCE, pinOpening: { ...opened, deviceId: "dev-1", closedAt: null },
+      previewDisclosureId: "d-1", previewAccess: true, previewRevision: 3, previewReportedAt: SINCE,
+    })).toEqual({ id: "dev-1", pinOpening: opened });
   });
 });
 
@@ -184,6 +196,20 @@ describe("at the routes", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().devices[0].setup.childAccount).toBe("not_named");
     expect(res.json().devices[0]).not.toHaveProperty("childAccountSince");
+  });
+
+  it("the list says both what is open and the message previews, each only where it applies", async () => {
+    prismaMock.device.findMany.mockResolvedValue([
+      row(report(false, "unavailable"), SINCE),
+      { ...row(null, null), id: "dev-2", platform: "android" },
+    ]);
+    previewStatuses.mockResolvedValueOnce(new Map([["dev-2", "running"]]));
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    const [computer, phone] = (await app.inject({ method: "GET", url: "/v1/devices", headers: authHeader(app) })).json().devices;
+    expect(computer.setup.childAccount).toBe("not_named");
+    expect(computer).not.toHaveProperty("messagePreviews");
+    expect(phone.messagePreviews).toBe("running");
+    expect(phone.setup).not.toHaveProperty("childAccount");
   });
 
   it("the family answer, which the Parent app draws its setup list from, says the same", async () => {

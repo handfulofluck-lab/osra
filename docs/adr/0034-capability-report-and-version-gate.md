@@ -423,4 +423,6 @@ refuses the unknown field, so the order is: the server, then the Parent app, the
   server.
 - **`setup.childAccount`** tells the parent what is open: `not_named` at once; `no_answer` when the latest report came
   more than 24 hours after the change and is not stale. The day runs to the latest report and not to now, so a
-  computer that was switched off does not count as one that could not answer. Without the field there is no `childAccount`.
+  computer that is switched off does not count as one that could not answer. Its first report after a weekend off can
+  show the step at once, because the change is then more than a day old. Starting the day again after each break would be
+  worse: a computer used once a week would never tell the parent. Without the field there is no `childAccount`.
