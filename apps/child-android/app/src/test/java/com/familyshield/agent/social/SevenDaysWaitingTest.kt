@@ -46,6 +46,7 @@ class SevenDaysWaitingTest {
     private var paused = false
     private var duringRequest: () -> Unit = {}
     private var rulesArrive: () -> Unit = {}
+    private var pairingChanges: (String?, String?) -> Unit = { _, _ -> }
     private var ruleSet: RuleSetDto? = null
 
     /** A phone whose real time, running clock, date and start counter move the way the test says. */
@@ -54,9 +55,19 @@ class SevenDaysWaitingTest {
         var date = 1_798_000_000_000L
         var boot: Int? = 7
         var clock = clock()
+        var marks = marks()
         var queue = queue(this)
 
         fun clock() = WaitingClock(app.getSharedPreferences("test_clock", Context.MODE_PRIVATE), { elapsed }, { boot }, { date })
+
+        fun marks() = SwitchOffMarks(app.getSharedPreferences("test_marks", Context.MODE_PRIVATE)) { clock.now() }
+
+        /** What [RuleRepository] does with new rules: the marks first, then the rules are used, then everybody is told. */
+        fun rulesCome(rules: RuleSetDto, tell: Boolean = true) {
+            if (!paused) marks.rulesArrived(rules.socialMonitoring)
+            ruleSet = rules
+            if (tell) rulesArrive()
+        }
 
         fun passes(ms: Long) {
             elapsed += ms
@@ -67,28 +78,38 @@ class SevenDaysWaitingTest {
         /** What [com.familyshield.agent.data.WaitingClockReceiver] does with it. */
         fun moveDate(byMs: Long) {
             date += byMs
-            clock.now()
+            clock.onDateChanged()
         }
 
         fun restart(offMs: Long, dateMovedBy: Long = 0) {
             date += offMs + dateMovedBy
             elapsed = 0
             boot = boot?.plus(1)
-            db.close()
+            closeDatabase()
             db = open()
             clock = clock()
             clock.now() // the app does this in its first moment, see FamilyShieldApp
+            marks = marks()
             queue = queue(this)
         }
     }
 
     private fun open() = Room.databaseBuilder(app, FamilyShieldDatabase::class.java, "seven.db").allowMainThreadQueries().build()
 
+    private val queues = mutableListOf<SocialScanQueue>()
+
+    /** The app ends first: a timer of a queue that is still alive would use the closed database, and both wait for ever. */
+    private fun closeDatabase() {
+        runBlocking { queues.forEach { it.shutDown() } }
+        queues.clear()
+        db.close()
+    }
+
     @After
     fun close() {
-        db.close()
+        closeDatabase()
         app.deleteDatabase("seven.db")
-        app.getSharedPreferences("test_clock", Context.MODE_PRIVATE).edit().clear().commit()
+        for (name in listOf("test_clock", "test_marks")) app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     private val ways: Map<String, Phone.(Long) -> Unit> = mapOf(
@@ -285,8 +306,7 @@ class SevenDaysWaitingTest {
         val phone = Phone()
         phone.queue.message("Peer", "stays")
         assertTrue(phone.queue.enqueueDurable("telegram", "Peer", "goes", occurrenceId = "goes"))
-        ruleSet = rulesWithout("telegram")
-        rulesArrive()
+        phone.rulesCome(rulesWithout("telegram"))
         withTimeout(5_000) { while (db.pendingScanDao().count() != 1) delay(5) }
         phone.passes(ScanRetryState.MAX_WAIT_MS)
         online = true
@@ -299,7 +319,7 @@ class SevenDaysWaitingTest {
         val phone = Phone()
         assertTrue(phone.queue.enqueueDurable("telegram", "Peer", "goes", occurrenceId = "goes"))
         phone.queue.message("Peer", "stays")
-        ruleSet = rulesWithout("telegram")
+        phone.rulesCome(rulesWithout("telegram"), tell = false)
         online = true
         phone.restart(offMs = 0)
         phone.queue.flush()
@@ -317,16 +337,15 @@ class SevenDaysWaitingTest {
         online = true
         phone.queue.flush()
         paused = true
-        rulesArrive()
+        phone.rulesCome(ruleSet!!)
         phone.passes(DAY)
         phone.restart(offMs = HOUR)
         phone.queue.flush()
         assertTrue(delivered.isEmpty())
         assertEquals(2, db.pendingScanDao().count())
         // Protection is back, and with it the parent's own switches: only what they switched off goes.
-        ruleSet = rulesWithout("telegram")
         paused = false
-        rulesArrive()
+        phone.rulesCome(rulesWithout("telegram"))
         withTimeout(5_000) { while (db.pendingScanDao().count() != 0) delay(5) }
         assertEquals(listOf("one"), delivered.toList())
     }
@@ -339,9 +358,8 @@ class SevenDaysWaitingTest {
         db.openHelper.writableDatabase.execSQL(
             "CREATE TRIGGER stuck BEFORE DELETE ON pending_scans BEGIN SELECT RAISE(ABORT, 'synthetic'); END",
         )
-        ruleSet = rulesWithout("telegram")
         online = true
-        rulesArrive()
+        phone.rulesCome(rulesWithout("telegram"))
         phone.queue.flush()
         assertTrue(delivered.isEmpty())
         db.openHelper.writableDatabase.execSQL("DROP TRIGGER stuck")
@@ -360,7 +378,194 @@ class SevenDaysWaitingTest {
         assertEquals(0, db.pendingScanDao().count())
     }
 
-    private fun rulesWithout(vararg apps: String) = RuleSetDto(childId = "child", socialMonitoring = apps.associateWith { false })
+    private val allOn = RuleSetDto(childId = "child", socialMonitoring = mapOf("sms" to true))
+
+    private suspend fun Phone.telegram(text: String, readAt: Long? = null) =
+        assertTrue(queue.enqueueDurable("telegram", "Peer", text, occurrenceId = text, readAtMs = readAt))
+
+    /** The time stands still: the order alone has to tell what was read before and what after. */
+    @Test
+    fun `off and on again before the clean-up still deletes the old lines, and only them`() = runBlocking {
+        // Mutant: keeping only the newest rules forgets the "off" (Codex on osra#2348).
+        val phone = Phone()
+        phone.telegram("old")
+        phone.queue.message("Peer", "other app")
+        phone.rulesCome(rulesWithout("telegram"), tell = false)
+        phone.rulesCome(allOn, tell = false)
+        phone.telegram("new")
+        online = true
+        phone.queue.flush()
+        assertEquals(setOf("other app", "new"), delivered.toSet())
+        assertEquals(0, db.pendingScanDao().count())
+        assertTrue(phone.marks.toDelete().isEmpty())
+    }
+
+    @Test
+    fun `off and on, then a restart before the clean-up, also with another date`() = runBlocking {
+        for (moved in listOf(0L, 30 * DAY, -30 * DAY)) {
+            close()
+            db = open()
+            delivered.clear()
+            online = false
+            val phone = Phone()
+            phone.telegram("old")
+            phone.queue.message("Peer", "other app")
+            phone.rulesCome(rulesWithout("telegram"), tell = false)
+            phone.rulesCome(allOn, tell = false)
+            phone.telegram("new")
+            phone.moveDate(moved)
+            phone.restart(offMs = 0)
+            phone.telegram("newer")
+            online = true
+            phone.queue.flush()
+            assertEquals("$moved", setOf("other app", "new", "newer"), delivered.toSet())
+        }
+    }
+
+    @Test
+    fun `off and on while the deletion fails, the old lines go as soon as it works`() = runBlocking {
+        val phone = Phone()
+        phone.telegram("old")
+        phone.queue.message("Peer", "other app")
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER stuck BEFORE DELETE ON pending_scans BEGIN SELECT RAISE(ABORT, 'synthetic'); END",
+        )
+        online = true
+        phone.rulesCome(rulesWithout("telegram"), tell = false)
+        phone.queue.flush()
+        phone.rulesCome(allOn, tell = false)
+        phone.telegram("new")
+        phone.queue.flush()
+        assertTrue(delivered.isEmpty())
+        phone.restart(offMs = 0)
+        phone.queue.flush()
+        assertTrue("also after a restart", delivered.isEmpty())
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER stuck")
+        phone.queue.flush()
+        assertEquals(setOf("other app", "new"), delivered.toSet())
+    }
+
+    @Test
+    fun `a line read before the switch and stored after it is not kept`() = runBlocking {
+        val phone = Phone()
+        val readAt = phone.queue.readMoment("telegram")
+        phone.rulesCome(rulesWithout("telegram"), tell = false)
+        phone.queue.flush() // the mark is worked off, there was nothing to delete yet
+        phone.rulesCome(allOn, tell = false)
+        phone.telegram("old", readAt)
+        phone.telegram("new")
+        online = true
+        phone.queue.flush()
+        assertEquals(listOf("new"), delivered.toList())
+    }
+
+    @Test
+    fun `an off during a request stops the lines of the app that are still behind it`() = runBlocking {
+        val phone = Phone()
+        (1..14).forEach { phone.telegram("t $it") }
+        online = true
+        duringRequest = {
+            duringRequest = {}
+            phone.rulesCome(rulesWithout("telegram"), tell = false)
+            phone.rulesCome(allOn, tell = false)
+        }
+        phone.queue.flush()
+        phone.queue.flush()
+        assertEquals("only the request that was under way", 6, delivered.size)
+        assertEquals(0, db.pendingScanDao().count())
+    }
+
+    @Test
+    fun `several switches in a row, the last off counts`() = runBlocking {
+        val phone = Phone()
+        phone.telegram("first")
+        repeat(3) {
+            phone.rulesCome(rulesWithout("telegram"), tell = false)
+            phone.rulesCome(allOn, tell = false)
+            phone.telegram("round $it")
+        }
+        online = true
+        phone.queue.flush()
+        assertEquals(listOf("round 2"), delivered.toList())
+    }
+
+    @Test
+    fun `an off after a restart that lost the date still counts for the lines from before it`() = runBlocking {
+        // The clock can be some minutes behind a waiting line then.
+        val phone = Phone()
+        phone.elapsed += 5 * 60_000
+        phone.date += 5 * 60_000
+        phone.telegram("old")
+        phone.restart(offMs = 0, dateMovedBy = -300 * DAY)
+        withTimeout(5_000) { while (!phone.marks.knows("telegram")) delay(5) }
+        phone.rulesCome(rulesWithout("telegram"), tell = false)
+        phone.rulesCome(allOn, tell = false)
+        phone.telegram("new")
+        online = true
+        phone.queue.flush()
+        assertEquals(listOf("new"), delivered.toList())
+    }
+
+    @Test
+    fun `a new pairing takes the marks of the old family with it`() = runBlocking {
+        val phone = Phone()
+        phone.telegram("old family")
+        phone.rulesCome(rulesWithout("telegram"), tell = false)
+        pairingChanges("child", "device")
+        phone.queue.flush()
+        assertTrue(phone.marks.toDelete().isEmpty())
+        assertTrue("also on the phone", app.getSharedPreferences("test_marks", Context.MODE_PRIVATE).all.isEmpty())
+        ruleSet = allOn
+        phone.telegram("new family")
+        online = true
+        phone.queue.flush()
+        assertEquals(listOf("new family"), delivered.toList())
+    }
+
+    @Test
+    fun `a mark that can't be stored still holds until the deletion is done`() = runBlocking {
+        val marks = SwitchOffMarks(null) { 1_000L }
+        val old = marks.readMoment("telegram", 1_000L)
+        marks.rulesArrived(mapOf("telegram" to false, "sms" to true))
+        marks.rulesArrived(mapOf("sms" to true))
+        assertTrue(marks.isBeforeOff("telegram", old))
+        assertFalse(marks.isBeforeOff("telegram", marks.readMoment("telegram", 1_000L)))
+        assertFalse(marks.isBeforeOff("whatsapp", old))
+        assertEquals(setOf("telegram"), marks.toDelete().keys)
+    }
+
+    @Test
+    fun `the same off heard again does no work, an off during the clean-up is not lost`() = runBlocking {
+        var now = 1_000L
+        val marks = SwitchOffMarks(null) { now }
+        val off = mapOf("telegram" to false, "sms" to true)
+        marks.rulesArrived(off)
+        val due = marks.toDelete()
+        marks.deleted(due)
+        now += HOUR
+        marks.rulesArrived(off)
+        assertTrue(marks.toDelete().isEmpty())
+        // A line that slipped in between two readings of the rules is caught by the next one.
+        marks.readMoment("telegram", now)
+        marks.rulesArrived(off)
+        val second = marks.toDelete()
+        marks.rulesArrived(mapOf("sms" to true))
+        now += HOUR
+        marks.rulesArrived(off)
+        marks.deleted(second)
+        assertEquals(mapOf("telegram" to now), marks.toDelete())
+    }
+
+    @Test
+    fun `lines read at the same moment, the first request has the newest six, then the oldest`() = runBlocking {
+        val phone = Phone()
+        (1..51).forEach { phone.queue.message("Peer", "$it") }
+        online = true
+        phone.queue.flush()
+        assertEquals(((46..51) + (1..44)).map { "$it" }, delivered.toList())
+    }
+
+    private fun rulesWithout(vararg apps: String) = RuleSetDto(childId = "child", socialMonitoring = mapOf("sms" to true) + apps.associateWith { false })
 
     private suspend fun SocialScanQueue.message(contact: String?, text: String) =
         assertTrue(enqueueDurable("whatsapp", contact, text, occurrenceId = text))
@@ -386,6 +591,7 @@ class SevenDaysWaitingTest {
                 when (inv.method.name) {
                     "childId" -> "child"
                     "deviceId" -> "device"
+                    "addPairingListener" -> { pairingChanges = inv.getArgument(0); null }
                     "classifyPairingState" -> PairingDecision(
                         state = PairingLifecycleState.PAIRED,
                         canSignAndUpload = true,
@@ -404,7 +610,8 @@ class SevenDaysWaitingTest {
         Mockito.doAnswer { rulesArrive = it.getArgument(0); null }.`when`(rules).addRulesAppliedListener(any())
         val consent = Mockito.mock(ConsentState::class.java)
         Mockito.`when`(consent.isPaused()).thenAnswer { paused }
-        return SocialScanQueue(api, settings, rules, db.pendingScanDao(), app, consent).also {
+        return SocialScanQueue(api, settings, rules, db.pendingScanDao(), app, consent, phone.marks).also {
+            queues += it
             it.retryScheduler = {}
             it.reconnectWatcher = {}
             it.elapsedClock = { phone.elapsed }

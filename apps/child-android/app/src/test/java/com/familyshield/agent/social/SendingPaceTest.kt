@@ -54,9 +54,18 @@ class SendingPaceTest {
     private fun open() = Room.databaseBuilder(RuntimeEnvironment.getApplication(), FamilyShieldDatabase::class.java, "pace.db")
         .allowMainThreadQueries().build()
 
+    private val queues = CopyOnWriteArrayList<SocialScanQueue>()
+
+    /** The app ends first: a timer of a queue that is still alive would use the closed database, and both wait for ever. */
+    private fun closeDatabase() {
+        runBlocking { queues.forEach { it.shutDown() } }
+        queues.clear()
+        db.close()
+    }
+
     @After
     fun close() {
-        db.close()
+        closeDatabase()
         RuntimeEnvironment.getApplication().deleteDatabase("pace.db")
     }
 
@@ -255,7 +264,7 @@ class SendingPaceTest {
     }
 
     private fun reopen() {
-        db.close()
+        closeDatabase()
         db = open()
     }
 
@@ -299,6 +308,7 @@ class SendingPaceTest {
         Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
         val context = RuntimeEnvironment.getApplication()
         return SocialScanQueue(api, settings, rules, db.pendingScanDao(), context, Mockito.mock(ConsentState::class.java)).also {
+            queues += it
             it.retryScheduler = {}
             it.reconnectWatcher = { callback -> reconnected = callback }
             it.elapsedClock = { clock() }

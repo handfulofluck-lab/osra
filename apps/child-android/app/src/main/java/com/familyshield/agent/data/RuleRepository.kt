@@ -6,6 +6,7 @@ import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.PackageFacts
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.RuleSetDto
+import com.familyshield.agent.social.SwitchOffMarks
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.google.firebase.messaging.FirebaseMessaging
@@ -43,6 +44,7 @@ class RuleRepository @Inject constructor(
     private val consent: ConsentState,
     /** The OS view of a package (issue #165): the essential gate consults the HOME role, not just names. */
     private val packageFacts: PackageFacts,
+    private val switchOffMarks: SwitchOffMarks? = null,
 ) {
     /** Outcome of evaluating a package against the active rule set. */
     enum class Decision { ALLOW, BLOCK, TIME_LIMIT_REACHED }
@@ -328,6 +330,8 @@ class RuleRepository @Inject constructor(
                 return@withLock cached
             }
             consent.onRulesRead()
+            // ADR-0094 §5: before anything uses or stores these rules, so a switch that goes off and on again still counts.
+            if (!consent.isPaused()) runCatching { switchOffMarks?.rulesArrived(updated.socialMonitoring) }
             // Issue #475 & #1151 review: persist before advancing the in-memory cache or applied version.
             // An unpersisted fetch is not a successful refresh and must not replace the last durable cache;
             // the paired-empty case returns null so RulesSyncWorker retries.
