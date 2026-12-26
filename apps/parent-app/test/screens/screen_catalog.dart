@@ -349,6 +349,25 @@ final _child = [
           },
     };
   }),
+  // OSRA Kids from Google Play reads no calls or texts, so nothing on the page speaks of them.
+  ScreenCase('child-reports.store-edition',
+      route: '/child/child-2/reports',
+      routes: (f) {
+        final all = f.insights('child-2');
+        final none = {...f.summary, 'calls': 0, 'sms': 0};
+        return {
+          ...f.routes(),
+          'GET /v1/reports/insights': (_) => {
+                ...all,
+                'timeline': [
+                  for (final item in all['timeline'] as List)
+                    if (item['kind'] != 'call' && item['kind'] != 'sms') item,
+                ],
+                'summary': none,
+              },
+        };
+      },
+      open: (d) => d.tap('insightsSection-social')),
   const ScreenCase('child-reports.iphone', route: '/child/child-2/reports', routes: _iphoneOnly),
   const ScreenCase('child-history', route: '/child/child-1/history'),
   const ScreenCase('child-social', route: '/child/child-1/social'),

@@ -30,6 +30,15 @@ bool noDeviceSendsMinutes(Iterable<Device> devices) {
   return reporting.isNotEmpty && reporting.every((d) => d.appInfoOff);
 }
 
+/// #442: whether none of this child's devices can report phone calls or texts, because the Android phones all
+/// have OSRA Kids from Google Play, which has no permission for either. An Android phone with OSRA Kids Full, or
+/// one that never named its edition, may report them. Without a store phone this is `false`: an iPhone has its
+/// own words for it.
+bool noDeviceReportsCalls(Iterable<Device> devices) {
+  final android = devices.where((d) => d.platform == 'android');
+  return android.isNotEmpty && android.every((d) => d.hasStoreEdition);
+}
+
 /// #1787: whether the parent can answer a daily-limit time request from [device] with extra minutes.
 ///
 /// Android has always taken the grant. An iPhone takes it too (#1720: `DailyScreenTimeMonitor.grant` on the
