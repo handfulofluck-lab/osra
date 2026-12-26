@@ -201,7 +201,8 @@ try {
     function Say-Words([string]$When) { $words = Get-Words; Say "${When}: front $((Ask 'look').front); reads: $(@($words | ForEach-Object { "$($_.text) [$($_.x),$($_.y)]" }) -join ' | ')"; return $words }
     function Push-Word([string[]]$Names) {
         foreach ($word in Get-Words) {
-            if ($word.text -notin $Names) { continue }
+            $text = $word.text -replace '^Lea.{1,2} more$', 'Learn more' # the reader takes 'rn' for 'm'
+            if ($text -notin $Names) { continue }
             $null = [Trial.Mouse]::SetCursorPos($word.x, $word.y); Start-Sleep -Milliseconds 200
             [Trial.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [Trial.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
             return $word.text
@@ -235,17 +236,25 @@ try {
     $pressed = Push-Word @('Back', 'Close', 'OK', 'Done'); Say "pressed: $pressed"; if (-not $pressed) { $null = Ask 'type 700 1B' }; Start-Sleep 2; $null = Say-Words 'and back'
     $watch = [Diagnostics.Stopwatch]::StartNew(); $ours = $false
     while ($watch.Elapsed.TotalSeconds -lt 150 -and -not $ours) {
-        if ((Ask 'look').front -ne 'WWAHost') { $ours = Wait-Until 12 { Test-TrayPage }; Say "ours after the page: $ours; front $((Ask 'look').front)"; if (-not $ours) { $null = Say-Words 'not ours'; $null = Ask 'type 700 1B' } ; if ($ours) { break } }
+        if ((Ask 'look').front -ne 'WWAHost') { $ours = Wait-Until 3 { Test-TrayPage }; Say "ours after the page: $ours; front $((Ask 'look').front)"; if (-not $ours) { $null = Say-Words 'not ours'; $null = Ask 'type 700 1B' } ; if ($ours) { break } }
         $null = Say-Words 'answering'; $name = Push-Word @('Next', 'Accept'); Say "pressed: $name"
         if (-not $name) { $null = Ask 'type 500 22 22' }
         Start-Sleep 2
     }
     $null = Say-Words 'at the end of it'; Say "record: $(Get-Record | ConvertTo-Json -Compress)"
     $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'; Start-Sleep 3
-    Start-Process 'ms-settings:display'; $null = Wait-Until 20 { (Ask 'look').front -eq 'ApplicationFrameHost' }
-    $null = Ask 'type 1500 5B+10+0D'; $null = Say-Words 'settings over the whole screen'; Say "look: $(Ask 'look' | ConvertTo-Json -Depth 5 -Compress)"
+    # Two ordinary programs over the whole screen, one after the other.
+    foreach ($app in 'settings', 'edge') {
+    if ($app -eq 'settings') { Start-Process 'ms-settings:display' } else { Start-Process msedge '--app=about:blank', '--start-fullscreen', '--no-first-run' }
+    $name = @{ settings = 'ApplicationFrameHost'; edge = 'msedge' }[$app]
+    Say "$app came: $(Wait-Until 30 { (Ask 'look').front -eq $name })"; Start-Sleep 3
+    $null = Ask $(if ($app -eq 'settings') { 'type 1500 5B+26' } else { 'type 1500 7A' }); $null = Say-Words "$app, large"
+    if ($app -eq 'edge' -and -not @((Ask 'look').windows | Where-Object { $_.front -and $_.height -ge 768 })) { $null = Ask 'type 1500 7A' }
+    Say "$app look: $((Ask 'look').windows | Where-Object { $_.front -or $_.program -eq $name } | ConvertTo-Json -Depth 5 -Compress)"
     $lock = Send-Command 'lock'; $null = Wait-Until 90 { (Get-Record).page -ne '(none)' }
-    Say "in front of the app: $(Wait-Until 10 { Test-TrayPage }); record $(Get-Record | ConvertTo-Json -Compress)"; $null = Say-Words 'locked over settings'
+    Say "in front of the app: $(Wait-Until 10 { Test-TrayPage }); record $(Get-Record | ConvertTo-Json -Compress)"; $null = Say-Words "locked over $app"
+    $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'; Start-Sleep 2; Say "record later: $(Get-Record | ConvertTo-Json -Compress)"
+    }
 }
 finally {
     [IO.File]::WriteAllBytes($hosts, $hostsBefore)
