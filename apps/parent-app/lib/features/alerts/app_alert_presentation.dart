@@ -78,10 +78,10 @@ String formatTimeRequestTimestamp(
 }) {
   final local = at.toLocal();
   final material = MaterialLocalizations.of(context);
-  final time = material.formatTimeOfDay(
+  final time = phoneMeridiem(material.formatTimeOfDay(
     TimeOfDay.fromDateTime(local),
     alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-  ).replaceAll(' ', '\u00A0'); // AM/PM stays beside its time.
+  )).replaceAll(' ', '\u00A0'); // AM/PM stays beside its time.
   final sameDay =
       !forceDate && DateUtils.isSameDay(local, (now ?? DateTime.now()).toLocal());
   final label = sameDay ? time : '${material.formatMediumDate(local)} · $time';
