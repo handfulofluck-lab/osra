@@ -7137,6 +7137,10 @@ class AppLocalizationsUr extends AppLocalizations {
       'یہ فون سائن ان رہے گا۔ OSRA رابطہ کرنے کی کوشش جاری رکھے ہوئے ہے۔';
 
   @override
+  String get signOutFailed =>
+      'سائن آؤٹ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
   String get insightsTimeByAppTitle => 'ایپ اور زمرے کے لحاظ سے وقت';
 
   @override

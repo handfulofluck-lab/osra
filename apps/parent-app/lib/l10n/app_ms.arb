@@ -1916,6 +1916,7 @@
   "alertReviewFailed": "Tidak dapat menanda sebagai disemak. Cuba lagi.",
   "alertReviewFailedAnswerSaved": "Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi.",
   "noConnectionStaysSignedIn": "Telefon ini kekal log masuk. OSRA terus cuba menyambung.",
+  "signOutFailed": "Tidak dapat log keluar. Semak sambungan anda dan cuba lagi.",
   "insightsTimeByAppTitle": "Masa mengikut apl dan kategori",
   "insightsLatest": "Terkini: {item}",
   "insightsItemWithKind": "{item} ({kind})",

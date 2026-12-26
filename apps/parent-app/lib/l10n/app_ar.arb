@@ -2519,6 +2519,7 @@
   "alertReviewFailed": "تعذّر تأكيد المراجعة. حاول مرة أخرى.",
   "alertReviewFailedAnswerSaved": "حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.",
   "noConnectionStaysSignedIn": "لن يُسجَّل خروجك من هذا الهاتف. يواصل تطبيق أسرة محاولة الاتصال.",
+  "signOutFailed": "تعذّر تسجيل الخروج. تحقّق من اتصالك وحاول مرة أخرى.",
   "insightsTimeByAppTitle": "الوقت حسب التطبيق والفئة",
   "insightsLatest": "الأحدث: {item}",
   "insightsItemWithKind": "{item} ({kind})",

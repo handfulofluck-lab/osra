@@ -7133,6 +7133,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Telefon ini kekal log masuk. OSRA terus cuba menyambung.';
 
   @override
+  String get signOutFailed =>
+      'Tidak dapat log keluar. Semak sambungan anda dan cuba lagi.';
+
+  @override
   String get insightsTimeByAppTitle => 'Masa mengikut apl dan kategori';
 
   @override
