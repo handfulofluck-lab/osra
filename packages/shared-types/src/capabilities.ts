@@ -146,6 +146,22 @@ export interface AppGroupReport {
   sites: number;
 }
 
+/** Apple's limit for each of the two site lists of the iPhone's web filter. */
+export const IPHONE_WEB_FILTER_MAX_SITES = 50;
+
+/**
+ * #2288: what this iPhone's web filter can do. It is there only when OSRA Kids uses Apple's own adult filter for the
+ * `pornography` category and Screen Time is allowed; no other category is blocked on an iPhone. The parent app reads
+ * this and never guesses from the platform. It says what the build can do, not that a site was seen blocked.
+ */
+export interface IphoneWebFilterReport {
+  adultFilter: true;
+  /** How many of the parent's blocked sites the phone applies, from the start of the list. */
+  maxBlockedSites: number;
+  /** The same for the allowed sites. Smaller, because the helplines that stay open share Apple's limit with them. */
+  maxAllowedSites: number;
+}
+
 /** #1627: how many single apps a parent can keep open on an iPhone during a Lock, bedtime, the daily limit, school hours and routines. */
 export const ALWAYS_OPEN_APPS_MAX = 20;
 
@@ -169,6 +185,8 @@ export interface DeviceCapabilitiesV1 {
   profiles?: DeviceProfiles;
   /** ADR-0037, `child-ios` only and optional: a report without it keeps the stored groups. */
   groups?: AppGroupReport[];
+  /** #2288, `child-ios` only. Not carried over: a report without it says that this phone can't do it (any more). */
+  webFilter?: IphoneWebFilterReport;
   /** #1627, `child-ios` only and optional: a report without it keeps the stored one. */
   alwaysOpen?: AlwaysOpenReport;
   /** Windows: the interactive tray supplied this report; it is not a service attestation. */
@@ -278,6 +296,8 @@ export interface DeviceSetup {
   profiles: DeviceProfiles | null;
   /** ADR-0037: the iPhone's app groups as last reported, or null when no report has carried them. */
   groups: AppGroupReport[] | null;
+  /** #2288: absent unless the last report of an iPhone carried it. */
+  webFilter?: IphoneWebFilterReport;
   /** #1627: absent until the iPhone has reported a choice. [changedAt] is the server's time, never the phone's. */
   alwaysOpen?: { apps: number; changedAt: string | null };
   updateStatus?: DeviceCapabilitiesV1["updateStatus"];
