@@ -1028,6 +1028,15 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
   second and never gets an address, the filter is back afterwards and those rules are gone. That a new version which can't
   run its filter opens the computer, and that an update which never comes ends after ten minutes, are unit tests;
 - the same rules with no service at all: no name is answered, and the removal takes them away;
+- a removal when OSRA itself is broken. The steps for it lie in the installer file (`installer/WayOut`), so they need neither the
+  service nor its folder. With the rules for an update in place, the service's program is missing, damaged, stopped by hand or
+  switched off by hand; another program answers in its place; the service's entry in Windows names another program, which must not
+  be started; and a later step of the removal fails, so that Windows puts OSRA back. Each time names are answered again, and the
+  installer's log says whether the service can run. An update must not use these steps. **Not tested here:** a removal in Windows'
+  safe mode, where services don't start. Only a unit test covers it, and it is on the list for the check by hand;
+- on Windows 11 only: ten rounds of "VPN on, VPN off, stop the service", and a removal right after a VPN. Five seconds later no
+  connection may have a DNS list that starts with this computer, for IPv4 and for IPv6. In one run Windows had brought such a list
+  back; since then the service looks for a second whether it stays away, and the log of the run says how often it did not;
 - removal right after a crash: every DNS list and browser policy is as it was before OSRA.
 
 ##### A Windows that is too old (#2287)

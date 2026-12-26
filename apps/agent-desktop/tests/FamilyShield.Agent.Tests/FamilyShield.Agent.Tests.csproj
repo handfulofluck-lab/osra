@@ -20,4 +20,11 @@
     <ProjectReference Include="..\..\src\OSRA\OSRA.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The same files that go into the installer, without what only Windows Installer has. -->
+    <Compile Include="..\..\installer\WayOut\ServiceCheck.cs" Link="WayOut\ServiceCheck.cs" />
+    <Compile Include="..\..\installer\WayOut\OurFirewallRules.cs" Link="WayOut\OurFirewallRules.cs" />
+    <Compile Include="..\..\installer\WayOut\WindowsServiceEntry.cs" Link="WayOut\WindowsServiceEntry.cs" />
+  </ItemGroup>
+
 </Project>

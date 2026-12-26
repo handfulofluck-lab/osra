@@ -801,6 +801,100 @@ try {
         if ($after -ne $own) { Write-Host "Settings before:`n$own`nSettings after:`n$after" }
         & netsh.exe interface ipv6 set dnsservers name=$connection source=dhcp | Out-Null
     }
+    # --- 10. The way out when OSRA itself is broken: the installer's own steps (installer/WayOut) ---------------------
+    # Mutants: leave the removal to the service's file alone; take the word of any program; let a stopped service count as broken.
+    $away = Join-Path $env:TEMP 'osra-away'; New-Item -ItemType Directory -Force -Path $away | Out-Null
+    $serviceFile = "$installDir\OSRA.Service.exe"
+    $normal = Get-Settings; $turn = 0
+    New-NetFirewallRule -DisplayName 'Somebody else' -Name 'osra-test-foreign' -Direction Outbound -Action Block -RemoteAddress 203.0.113.7 | Out-Null
+    function Install-Again([string]$File) {
+        $script:turn++; $script:enrollment = "ci-way-out-$turn"
+        Write-Rules $blocked
+        Write-Pairing
+        Invoke-Msi @('/i', $File, '/qn', '/norestart', '/l*v', "$LogDir\way-$turn-in.log")
+        if ((Wait-Until 90 { Test-Blocked $blocked }) -le 0) { throw "The filter did not come on for try $turn" }
+    }
+    # Removes OSRA and says what the installer's own steps wrote down.
+    function Get-Said([string]$Log) { return (@(Get-Content $Log | Where-Object { $_ -match '^OSRA: ' }) -join "`n") }
+    function Remove-Again([string]$What, [string]$CanRun, [string]$Reason) {
+        $log = "$LogDir\way-$turn-out.log"
+        Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', $log)
+        $said = Get-Said $log; Write-Host "What the removal wrote ($What):`n$said"
+        Assert-Ok "${What}: the removal says whether the service can run, and why" ($said -match "Can the service run: $CanRun(\r|\n|$)" -and $said -match $Reason)
+        Assert-Ok "${What}: removed, no rule of ours is left and both sites resolve" ($null -eq (Get-Service4) -and (Get-HoldRules) -eq 0 -and (Get-PortRules) -eq 0 -and (Test-Unfiltered))
+    }
+    function Assert-NoAnswers([string]$What) {
+        Clear-DnsClientCache
+        Assert-Ok "the check itself, ${What}: with the rules for an update and no service, no name is answered" ((Get-HoldRules) -eq 8 -and -not (Test-Open $open))
+    }
+    Assert-Ok 'an update does not use the steps of a removal' ((Get-Said "$LogDir\web-update.log") -eq '')
+
+    Install-Again $msi
+    Stop-Service $serviceName; Start-Hold
+    Move-Item $serviceFile "$away\missing.exe" -Force
+    Assert-NoAnswers 'program missing'
+    Remove-Again 'program missing' 'No' 'is missing'
+    Assert-Ok 'program missing: the removal says that some settings stay' ((Get-Said "$LogDir\way-$turn-out.log") -match 'Some settings stay')
+
+    Install-Again $msi
+    Stop-Service $serviceName; Start-Hold
+    [IO.File]::WriteAllText($serviceFile, 'This is not a program.')
+    Assert-NoAnswers 'program damaged'
+    Remove-Again 'program damaged' 'No' "can't start the program"
+
+    # A later step fails and Windows puts everything back. The internet has to be there all the same.
+    $failing = "$away\failing.msi"; Copy-Item $msi $failing -Force
+    $windowsInstaller = New-Object -ComObject WindowsInstaller.Installer
+    $call = [Reflection.BindingFlags]'InvokeMethod'
+    $tables = [__ComObject].InvokeMember('OpenDatabase', $call, $null, $windowsInstaller, @($failing, 1))
+    foreach ($line in "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Source``, ``Target``) VALUES ('TestStepFails', 3106, 'TARGETDIR', '[%SystemRoot]\System32\cmd.exe /c exit 1')",
+        "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('TestStepFails', 'OSRATESTFAILS=1', 6599)") {
+        $view = [__ComObject].InvokeMember('OpenView', $call, $null, $tables, @($line))
+        [void][__ComObject].InvokeMember('Execute', $call, $null, $view, $null)
+        [void][__ComObject].InvokeMember('Close', $call, $null, $view, $null)
+        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($view)
+    }
+    [void][__ComObject].InvokeMember('Commit', $call, $null, $tables, $null)
+    foreach ($thing in $tables, $windowsInstaller) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($thing) }
+    [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+    Install-Again $failing
+    Stop-Service $serviceName; Start-Hold
+    [IO.File]::WriteAllText($serviceFile, 'This is not a program.')
+    Assert-NoAnswers 'a later step fails'
+    $process = Start-Process msiexec.exe -ArgumentList @('/x', $failing, 'OSRATESTFAILS=1', '/qn', '/norestart', '/l*v', "$LogDir\way-fails.log") -Wait -PassThru -NoNewWindow
+    Assert-Ok "the check itself: that removal failed and OSRA is still there (exit $($process.ExitCode))" ($process.ExitCode -eq 1603 -and $null -ne (Get-Service4))
+    Assert-Ok 'a later step fails: no rule for an update is left and both sites resolve' ((Get-HoldRules) -eq 0 -and (Test-Unfiltered))
+    Remove-Again 'after a removal that failed' 'No' "can't start the program"
+
+    Install-Again $msi
+    Stop-Service $serviceName; Start-Hold
+    Assert-NoAnswers 'stopped by hand'
+    Remove-Again 'stopped by hand' 'Yes' 'runs and answers'
+    Assert-Ok 'after a whole removal, also the settings that a broken one had left are as before' ((Get-Settings) -eq $normal)
+
+    Install-Again $msi
+    Stop-Service $serviceName; Set-Service $serviceName -StartupType Disabled; Start-Hold
+    Assert-NoAnswers 'switched off by hand'
+    Remove-Again 'switched off by hand' 'Yes' 'was switched off(.|\n)*runs and answers'
+
+    # Only an administrator can change this name. Mutant: read what the program says before looking who it is.
+    Install-Again $msi
+    $started.Add((Start-Process $probe @('pretend', 'osra-pretend') -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\pretend.out.txt"))
+    Set-ItemProperty HKLM:\SOFTWARE\OSRA RemovalPipe 'osra-pretend'
+    Remove-Again 'another program answers' 'No' 'Another program answers'
+    Assert-Ok 'another program answers: it was asked and got nothing' (@(Get-Content "$LogDir\pretend.out.txt").Count -gt 0 -and @(Get-Content "$LogDir\pretend.out.txt" | Where-Object { $_ -ne 'asked, and got 0 bytes' }).Count -eq 0)
+
+    Install-Again $msi
+    Stop-Service $serviceName; Start-Hold
+    $mark = "$share\stranger-ran.txt"
+    & sc.exe config $serviceName binPath= "$env:SystemRoot\System32\cmd.exe /c echo ran > $mark" start= disabled | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'The entry of the service was not changed' }
+    Assert-NoAnswers 'another program in the entry'
+    Remove-Again 'another program in the entry' 'No' 'names another program'
+    Assert-Ok 'another program in the entry: it was not started' (-not (Test-Path $mark))
+
+    Assert-Ok "somebody else's rule in Windows' firewall is still there" (@(Get-NetFirewallRule -Name 'osra-test-foreign' -ErrorAction SilentlyContinue).Count -eq 1)
+    Assert-Ok 'after all removals every DNS and browser setting is as before, and nothing of ours is in the registry' ((Get-Settings) -eq $normal -and -not (Test-Path 'HKLM:\SOFTWARE\OSRA\WebFilter'))
 }
 finally {
     if ($failures.Count -gt 0 -or $Error.Count -gt 0) {
