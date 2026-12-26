@@ -741,6 +741,15 @@ The locked gate step that ADR-0077 D2 asks for does not exist yet, so do not cha
 
 The endpoints for ECR and logs use private DNS, so the API's own image pulls and logs go through them as well.
 
+### Computers that wait for a command (`env/command_wait.tf`, #2354)
+
+Off unless `api_command_wait_max_open` is set (places per API task; a limit, so Karim agrees the number first).
+Set, it adds one target group and one rule per load balancer for `GET /v1/devices/*/commands?wait=1`, so that a
+wait of 50 s neither rings the answer-time alarm nor counts as ordinary work. A deployment then takes about 30 s
+longer. To stop the waiting at once, without a deployment, run the API image as a one-off task with
+`node dist/scripts/command-wait-switch.js off`; to stop it for good, set the number to 0. The production check
+(`scripts/check-production-taskdef.mjs`) refuses `COMMAND_WAIT_MAX_OPEN` until its range is written there.
+
 ### Load balancer to task: plain HTTP inside the VPC (#766 item 4, proposed acceptance)
 
 TLS ends at the ALB (`ELBSecurityPolicy-TLS13-1-2-2021-06`). From the ALB to a task, traffic is HTTP on

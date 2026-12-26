@@ -2797,6 +2797,118 @@ run "device_hostname_serves_only_device_routes_without_waf" {
   }
 }
 
+# #2354: a computer's waiting question. Off, nothing of it exists.
+run "command_wait_off_by_default" {
+  command = apply
+
+  variables {
+    api_image      = "example/api:test"
+    allowed_cidrs  = ["203.0.113.7/32"]
+    alarms_enabled = true
+  }
+
+  assert {
+    condition     = length(aws_lb_target_group.command_wait) == 0 && length(aws_lb_listener_rule.command_wait) == 0 && length(aws_appautoscaling_policy.requests_command_wait) == 0 && length(aws_ecs_service.api[0].load_balancer) == 1
+    error_message = "nothing for waiting questions may exist unless api_command_wait_max_open is set"
+  }
+  assert {
+    condition     = !strcontains(aws_ecs_task_definition.api.container_definitions, "COMMAND_WAIT_MAX_OPEN") && !contains(keys(aws_cloudwatch_metric_alarm.alb_latency_p95[0].dimensions), "TargetGroup")
+    error_message = "without waiting the task and the answer-time alarm stay as they were"
+  }
+}
+
+run "command_wait_is_kept_apart_from_ordinary_work" {
+  command = apply
+
+  # Different ARNs, or the service's load_balancer blocks would collapse into one.
+  override_resource {
+    target = aws_lb_target_group.devices
+    values = {
+      arn        = "arn:aws:elasticloadbalancing:eu-central-1:000000000000:targetgroup/test-dev/2"
+      arn_suffix = "targetgroup/test-dev/2"
+    }
+  }
+  override_resource {
+    target = aws_lb_target_group.command_wait["main"]
+    values = {
+      arn        = "arn:aws:elasticloadbalancing:eu-central-1:000000000000:targetgroup/test-wait/3"
+      arn_suffix = "targetgroup/test-wait/3"
+    }
+  }
+  override_resource {
+    target = aws_lb_target_group.command_wait["devices"]
+    values = {
+      arn        = "arn:aws:elasticloadbalancing:eu-central-1:000000000000:targetgroup/test-dev-wait/4"
+      arn_suffix = "targetgroup/test-dev-wait/4"
+    }
+  }
+  override_resource {
+    target = aws_lb_listener.devices_https
+    values = {
+      arn = "arn:aws:elasticloadbalancing:eu-central-1:000000000000:listener/app/devices/2/2"
+    }
+  }
+
+  variables {
+    api_image                 = "example/api:test"
+    allowed_cidrs             = ["203.0.113.7/32"]
+    alarms_enabled            = true
+    device_hostname_enabled   = true
+    api_command_wait_max_open = 500
+  }
+
+  assert {
+    condition     = length(aws_ecs_service.api[0].load_balancer) == 4
+    error_message = "the API tasks must serve the ordinary and the waiting group of both load balancers"
+  }
+  assert {
+    condition     = alltrue([for g in aws_lb_target_group.command_wait : tonumber(g.deregistration_delay) > 50 && g.health_check[0].path == "/health/ready" && length(g.name) <= 32])
+    error_message = "a leaving task must get longer than the longest wait (50 s)"
+  }
+  assert {
+    condition     = aws_lb.devices[0].idle_timeout > 50
+    error_message = "the device load balancer must not close a waiting question"
+  }
+  assert {
+    condition = alltrue([for r in aws_lb_listener_rule.command_wait : r.priority < 10
+      && one(flatten([for c in r.condition : [for p in c.path_pattern : p.values]])) == "/v1/devices/*/commands"
+      && one(flatten([for c in r.condition : [for m in c.http_request_method : m.values]])) == "GET"
+    && one(flatten([for c in r.condition : [for q in c.query_string : "${q.key}=${q.value}"]])) == "wait=1"])
+    error_message = "only GET /v1/devices/*/commands?wait=1 may leave the ordinary group, before every other rule"
+  }
+  assert {
+    condition = (aws_lb_listener_rule.command_wait["main"].listener_arn == aws_lb_listener.https[0].arn
+      && aws_lb_listener_rule.command_wait["devices"].listener_arn == aws_lb_listener.devices_https[0].arn
+      && aws_lb_listener_rule.command_wait["main"].action[0].target_group_arn == aws_lb_target_group.command_wait["main"].arn
+    && aws_lb_listener_rule.command_wait["devices"].action[0].target_group_arn == aws_lb_target_group.command_wait["devices"].arn)
+    error_message = "each load balancer forwards to its own waiting group"
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.alb_latency_p95[0].dimensions["TargetGroup"] == aws_lb_target_group.api.arn_suffix && aws_cloudwatch_metric_alarm.alb_latency_p95[0].threshold == 2
+    error_message = "the answer-time alarm watches ordinary work only, at the same threshold"
+  }
+  assert {
+    condition     = endswith(aws_appautoscaling_policy.requests.0.target_tracking_scaling_policy_configuration[0].predefined_metric_specification[0].resource_label, aws_lb_target_group.api.arn_suffix) && length(aws_appautoscaling_policy.requests_command_wait) == 2
+    error_message = "the number of waiting questions has scaling policies of its own"
+  }
+  assert {
+    condition     = contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : "${x.name}=${x.value}"], "COMMAND_WAIT_MAX_OPEN=500")
+    error_message = "the API must get the number"
+  }
+}
+
+run "command_wait_refuses_more_than_was_measured" {
+  command = plan
+
+  variables {
+    api_image                 = "example/api:test"
+    allowed_cidrs             = ["203.0.113.7/32"]
+    api_command_wait_max_open = 2001
+  }
+
+  expect_failures = [var.api_command_wait_max_open]
+}
+
 # A deployment may start fewer extra tasks, so that the database's connections suffice (production.tfvars.example).
 run "api_deployment_ceiling" {
   command = apply
