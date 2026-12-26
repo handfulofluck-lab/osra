@@ -12,6 +12,7 @@ import type { PushProvider } from "../src/lib/push/types.js";
  * The order of events is set with a third transaction that holds one row both sides need, never with a hook in
  * the product. Mutants: take the Device before the Child in `lockDeviceWithOwner`, or drop the call from
  * `notifyDeviceWake` or `runDeviceSilenceCheck`, and the matching rows below fail with Postgres 40P01.
+ * Take the child out of `resolveTimeRequest` and the two grant rows do the same.
  */
 const execFileAsync = promisify(execFile);
 const databaseUrl = process.env.OSRA_TEST_DATABASE_URL;
@@ -46,6 +47,7 @@ const { evaluateDeviceSetupIncomplete, raisePhoneSetupNotice, withSetupLock } = 
 const { lockDeviceWithOwner } = await import("../src/lib/deviceOwnerLock.js");
 const { notifyDeviceWake, setPushProviders } = await import("../src/lib/push/notify.js");
 const { runDeviceSilenceCheck } = await import("../src/jobs/deviceSilence.js");
+const { resolveTimeRequest } = await import("../src/lib/timeRequests.js");
 const { eraseChildData } = await import("../src/lib/usageModel.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
@@ -75,6 +77,7 @@ async function pairedPhone(over: { setupCompletedAt?: Date | null; lastSeen?: Da
       capabilities: { client: { app: "child-android", version: "0.2.0", build: 42, flavour: "full" }, grants: GRANTS, features: {} },
     },
   });
+  const ping = await prisma.locationPing.create({ data: { childId: child.id, deviceId: device.id, lat: 0, lng: 0, accuracyM: 10 } });
   const event = await prisma.activityEvent.create({
     data: { childId: child.id, deviceId: device.id, ts: new Date(), type: "app_usage", payload: {} },
   });
@@ -84,9 +87,26 @@ async function pairedPhone(over: { setupCompletedAt?: Date | null; lastSeen?: Da
     metadata: { type: "setup_incomplete_permissions", missingGrants: "notification_listener" },
     dedupeKey: incompleteDedupeKey(device.id), childName: child.displayName,
   };
-  return { family, child, device, event, notice, pairedAt };
+  return { family, child, device, ping, event, notice, pairedAt };
 }
 type Phone = Awaited<ReturnType<typeof pairedPhone>>;
+
+/** A parent whose consent is active, so protection counts as running and the parent may decide. */
+async function withParent(phone: Phone) {
+  const parent = await prisma.parent.create({
+    data: { familyId: phone.family.id, email: `${phone.family.id}@example.test`, displayName: "Test Parent", passwordHash: "x" },
+  });
+  await prisma.consentRecord.create({
+    data: { childId: phone.child.id, parentId: parent.id, method: "account_owner_attestation", jurisdiction: "EU", grantedAt: phone.pairedAt },
+  });
+  return parent;
+}
+
+const silentPhone = async () => {
+  const phone = await pairedPhone({ setupCompletedAt: new Date(Date.now() - 55 * MINUTE), lastSeen: new Date(Date.now() - 45 * MINUTE) });
+  await withParent(phone);
+  return phone;
+};
 
 /** Connections of this schema that wait for a lock right now. Other test files share the database, not the schema. */
 async function waitingCount(): Promise<number> {
@@ -101,7 +121,7 @@ const untilWaiting = (n: number) =>
   vi.waitFor(async () => expect(await waitingCount()).toBe(n), { timeout: 5_000, interval: 20 });
 
 /** Hold a row until `release`. */
-async function hold(table: "Device" | "ActivityEvent", id: string) {
+async function hold(table: "Device" | "ActivityEvent" | "LocationPing" | "Alert", id: string) {
   let release!: () => void;
   const released = new Promise<void>((resolve) => { release = resolve; });
   let held!: () => void;
@@ -171,13 +191,7 @@ const WRITERS: Writer[] = [
   {
     name: "the uninstall alert after admin removal and silence",
     setup: async () => {
-      const phone = await pairedPhone({ setupCompletedAt: new Date(Date.now() - 55 * MINUTE), lastSeen: new Date(Date.now() - 45 * MINUTE) });
-      const parent = await prisma.parent.create({
-        data: { familyId: phone.family.id, email: `${phone.family.id}@example.test`, displayName: "Test Parent", passwordHash: "x" },
-      });
-      await prisma.consentRecord.create({
-        data: { childId: phone.child.id, parentId: parent.id, method: "account_owner_attestation", jurisdiction: "EU", grantedAt: phone.pairedAt },
-      });
+      const phone = await silentPhone();
       await prisma.alert.create({
         data: {
           childId: phone.child.id, familyId: phone.family.id, deviceId: phone.device.id, severity: "critical", category: "tamper",
@@ -186,6 +200,13 @@ const WRITERS: Writer[] = [
       });
       return phone;
     },
+    run: (p) => runDeviceSilenceCheck().then((r) => r.alerted.includes(p.device.id)),
+    wrote: () => true,
+    skipped: false,
+  },
+  {
+    name: "the alert after silence alone",
+    setup: silentPhone,
     run: (p) => runDeviceSilenceCheck().then((r) => r.alerted.includes(p.device.id)),
     wrote: () => true,
     skipped: false,
@@ -254,6 +275,78 @@ describeDatabase("a device writer and the deletion of its child take turns", () 
       expect(errors).not.toHaveBeenCalled();
     });
   }
+
+  /** A request for more time from a child that has no rules row yet, so a grant has to create one. */
+  async function timeRequest() {
+    const phone = await pairedPhone();
+    const parent = await withParent(phone);
+    const alert = await prisma.alert.create({
+      data: {
+        childId: phone.child.id, familyId: phone.family.id, deviceId: phone.device.id, severity: "info", category: "app_blocked",
+        title: "T", body: "B", metadata: { requestType: "time", reason: "daily_limit", minutes: "15" },
+      },
+    });
+    return { phone, alert, grant: () => resolveTimeRequest(alert.id, parent.id, phone.family.id, { action: "grant", minutes: 15 }) };
+  }
+
+  it("a grant of more time: the deletion came first, so nothing is granted", async () => {
+    const { phone, grant } = await timeRequest();
+    // The deletion has the child and stops before it reaches the child's alerts.
+    const release = await hold("LocationPing", phone.ping.id);
+    const deletion = erase(phone);
+    await untilWaiting(1);
+    const granted = grant();
+    await untilWaiting(2);
+    await release();
+    const [erased, answer] = await Promise.all([deletion, granted]);
+    expect(erased.erased).toBe(true);
+    expect(answer).toEqual({ status: "not_found" });
+    await expectErased(phone);
+  });
+
+  it("a grant of more time: the grant came first, then the deletion removes it too", async () => {
+    const { phone, alert, grant } = await timeRequest();
+    const release = await hold("Alert", alert.id);
+    const granted = grant();
+    await untilWaiting(1);
+    const deletion = erase(phone);
+    await untilWaiting(2);
+    await release();
+    const [answer, erased] = await Promise.all([granted, deletion]);
+    expect(answer).toMatchObject({ status: "resolved", resolution: { action: "grant", minutes: 15 } });
+    expect(erased.rows).toMatchObject({ alert: 1, ruleSet: 1 });
+    await expectErased(phone);
+  });
+
+  it("a child deleted during the silence check does not end the round for the devices after it", async () => {
+    const [first, middle, last] = [await silentPhone(), await silentPhone(), await silentPhone()];
+    const release = await hold("ActivityEvent", middle.event.id);
+    const deletion = erase(middle);
+    await untilWaiting(1);
+    const round = runDeviceSilenceCheck();
+    await untilWaiting(2);
+    await release();
+    const [, { alerted }] = await Promise.all([deletion, round]);
+    expect([...alerted].sort()).toEqual([first.device.id, last.device.id].sort());
+    await expectErased(middle);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("a silence alert that cannot be stored leaves the device as it was, the others get theirs, and the next round tries again", async () => {
+    const [failing, other] = [await silentPhone(), await silentPhone()];
+    errors.mockImplementation(() => undefined);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "Alert" ADD CONSTRAINT refuse_one CHECK ("deviceId" <> '${failing.device.id}')`);
+    try {
+      expect((await runDeviceSilenceCheck()).alerted).toEqual([other.device.id]);
+      expect(errors).toHaveBeenCalledTimes(1);
+      expect((await prisma.device.findUniqueOrThrow({ where: { id: failing.device.id } })).status).toBe("online");
+    } finally {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "Alert" DROP CONSTRAINT refuse_one`);
+    }
+    expect((await runDeviceSilenceCheck()).alerted).toEqual([failing.device.id]);
+    expect(await prisma.alert.count({ where: { deviceId: failing.device.id } })).toBe(1);
+    expect((await prisma.device.findUniqueOrThrow({ where: { id: failing.device.id } })).status).toBe("offline");
+  });
 
   it("control: the same two orders with the device taken before the child end in a Postgres deadlock", async () => {
     const phone = await pairedPhone();

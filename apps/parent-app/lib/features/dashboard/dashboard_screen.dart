@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../children/awaiting_restart_notice.dart';
+import '../children/pin_opening_notice.dart';
 import '../../core/ltr_isolate.dart';
 import '../../api/permission_errors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -410,6 +411,12 @@ class ChildCard extends ConsumerWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: AppSpace.sm),
                       child: AwaitingRestartNotice(device: d, deviceName: d.effectiveName),
+                    ),
+                  for (final d in devices)
+                    PinOpeningNotice(
+                      device: d,
+                      deviceName: d.effectiveName,
+                      padding: const EdgeInsets.only(top: AppSpace.sm),
                     ),
                   const SizedBox(height: AppSpace.sm),
                   Wrap(

@@ -2,7 +2,7 @@
 //
 //   k6 run -e BASE_URL=http://<loadtest ALB> -e JWT_SECRET=... -e FAMILIES=10000 -e SCENARIO=steady k6/family-mix.js
 //
-// SCENARIO: smoke | steady | push_outage | storm | parent_rush | signup | sockets
+// SCENARIO: smoke | steady | push_outage | storm | parent_rush | signup | sockets | same_phone
 // FAMILIES: how many seeded families to spread the load over (the seed must have written at least this many).
 // HEADROOM: multiplier on the expected peak (default 1.5 = the plan's test target of 0.15 req/s per family).
 // DURATION: steady phase length (default 20m); RAMP: ramp-up length (default 5m).
@@ -10,6 +10,7 @@ import http from "k6/http";
 import ws from "k6/ws";
 import { check, sleep } from "k6";
 import { Counter, Trend } from "k6/metrics";
+import exec from "k6/execution";
 import { ltDevices, ltParent } from "./lib/ids.js";
 import { deviceCalls, parentReads, parentActions, MIX_PER_FAMILY } from "./lib/calls.js";
 import { deviceToken, parentToken, deviceSignature } from "./lib/auth.js";
@@ -29,6 +30,7 @@ const CLIENT = "loadtest/1.0.0 (1; android; loadtest)";
 
 const actionLatency = new Trend("parent_action_to_ws_frame_ms", true);
 const wsFrames = new Counter("ws_frames");
+const sameUploadAnswers = new Counter("same_upload_answers");
 
 // --- request plumbing ----------------------------------------------------------------------------------------
 function send(call, who) {
@@ -87,14 +89,34 @@ const scenarios = {
   signup: Object.assign(steadyScenarios(), {
     signup: { executor: "constant-arrival-rate", exec: "signup", rate: Math.max(1, Math.round(Number(__ENV.SIGNUPS_PER_HOUR || 500) * SHARE)), timeUnit: "1h", duration: DURATION, startTime: RAMP, preAllocatedVUs: 5, maxVUs: 50 },
   }),
+  // One phone sends the same upload 30 times at once, about every 10 seconds, while the other families use the app
+  // (osra#2321: the copies wait for each other in the database). Nobody else may get an error.
+  same_phone: Object.assign(steadyScenarios(), {
+    same_upload: { executor: "constant-arrival-rate", exec: "sameUpload", rate: Math.max(1, Math.round(6 * SHARE)), timeUnit: "1m", duration: DURATION, startTime: RAMP, preAllocatedVUs: 2, maxVUs: 10 },
+  }),
   // 10% of parents with the app open: one WebSocket each for SOCKET_SECONDS.
   sockets: { sockets: { executor: "constant-vus", exec: "socket", vus: Math.ceil(FAMILIES * 1.5 * 0.1 * SHARE), duration: DURATION } },
+};
+
+// In same_phone only errors count, so that "no threshold crossed" is the answer: none for anybody else, and the phone
+// itself is told either "stored" or "try again" (503).
+const samePhoneThresholds = {
+  "http_req_failed{who:device}": ["rate==0"],
+  "http_req_failed{who:parent}": ["rate==0"],
+  checks: ["rate==1"], // http_req_failed takes 3xx as fine; the checks ask for 2xx (a copy's 503 is not checked)
+  // Both kinds of upload were stored and nothing was left unsent. Crossed alone: incomplete (loadtest/README.md).
+  "same_upload_answers{kind:stored,upload:position}": ["count>0"],
+  "same_upload_answers{kind:stored,upload:minutes}": ["count>0"],
+  dropped_iterations: ["count==0"],
+  "same_upload_answers{kind:try_again}": ["count>=0"], // always true: puts the number into the summary
+  "same_upload_answers{kind:other}": ["count==0"],
 };
 
 export const options = {
   scenarios: scenarios[SCENARIO],
   discardResponseBodies: true,
-  thresholds: {
+  batch: 30, batchPerHost: 30, // the 30 equal uploads really go out together
+  thresholds: SCENARIO === "same_phone" ? samePhoneThresholds : {
     http_req_failed: ["rate<0.001"],
     "http_req_duration{who:device}": ["p(95)<300", "p(99)<1000"],
     "http_req_duration{who:parent}": ["p(95)<500"],
@@ -114,6 +136,20 @@ export const ruleSync = dev(deviceCalls.ruleSync);
 export const socialScan = dev(deviceCalls.socialScan);
 export const searchEvent = dev(deviceCalls.searchEvent);
 export const blocklists = dev(deviceCalls.blocklists);
+
+/** 30 copies of one upload of one phone at the same moment: positions and used minutes in turn. */
+export function sameUpload() {
+  const d = randomDevice();
+  const at = new Date().toISOString();
+  const upload = exec.scenario.iterationInTest % 2 === 0 ? "position" : "minutes"; // __ITER counts per virtual user
+  const call = upload === "position" ? deviceCalls.locationPing(d) : deviceCalls.usedMinutes(d, at);
+  const params = { headers: { "x-osra-client": CLIENT, "content-type": "application/json", authorization: `Bearer ${deviceToken(d)}` }, tags: { name: "same_upload", who: "same_phone" } };
+  const copy = [call.method, `${BASE}${call.path}`, JSON.stringify(call.body), params];
+  for (const res of http.batch(Array.from({ length: 30 }, () => copy))) {
+    sameUploadAnswers.add(1, { upload, kind: res.status >= 200 && res.status < 300 ? "stored" : res.status === 503 ? "try_again" : "other" });
+    if (res.status !== 503) check(res, { "same_upload 2xx or 503": (r) => r.status >= 200 && r.status < 300 });
+  }
+}
 
 const READS = Object.values(parentReads);
 export function parentRead() { const p = randomParent(); send(READS[Math.floor(Math.random() * READS.length)](p), p); }

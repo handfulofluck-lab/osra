@@ -6,7 +6,7 @@ import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
 import { ackRingCommandOnReport } from "../lib/deviceCommands.js";
-import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled, SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
+import { GENERIC_WEB_THREAT_BODY, GENERIC_WEB_THREAT_TITLE, redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled, SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
 import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
@@ -41,6 +41,7 @@ import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
 import { resolveHelplineAlert } from "../lib/helplines.js";
 import { alertsFetchedByParent } from "../lib/push/unread-critical.js";
+import { recordSeenLines, SeenLinesSchema, withoutSkippedSummaries } from "../lib/seenLines.js";
 import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
 
@@ -179,7 +180,8 @@ export async function alertsRoutes(app: FastifyInstance) {
       : undefined;
     const now = hasTimeRequests ? new Date() : undefined;
     // osra-security#123: a search alert's full URL (which can hold the query) never leaves on the list.
-    const items = located.map((item) =>
+    const announced = await withoutSkippedSummaries(user.sub, located);
+    const items = announced.map((item) =>
       withTimeRequestDayState(withoutSearchUrl(item), familyTimeZone, now),
     );
     // #2031: a phone that was woken reads this list. The word spares it a second request on every wake when there
@@ -289,6 +291,23 @@ export async function alertsRoutes(app: FastifyInstance) {
     if (outcome === "allow_conflict") return reply.code(409).send({ error: "site_allow_rule_conflict" });
     if (outcome === "limit") return reply.code(409).send({ error: "blocked_domains_limit" });
     return { blocked: true };
+  });
+
+  /**
+   * ADR-0088 (#1139): the flagged lines of a chat alert that were on this parent's screen, in its details. The
+   * ten-minute summary skips them for this parent only. It is not a review: the alert stays as it is for everybody.
+   */
+  app.post("/:id/seen-lines", {
+    preHandler: [requireParent, requireGuardianRead("alerts"), requireGuardianRead("social"), requireFamily({ model: "alert" })],
+  }, async (req, reply) => {
+    const parsed = SeenLinesSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
+    const alert = (req as unknown as { alert?: Alert }).alert;
+    if (!alert || alert.heldDuringSetup || (alert.category !== "social_concern" && alert.category !== "gaming_chat")) {
+      return reply.code(404).send({ error: "not_found" });
+    }
+    await recordSeenLines((req.user as AuthedUser).sub, alert, parsed.data.eventIds);
+    return reply.code(204).send();
   });
 
   /** Acknowledge an alert. */
@@ -486,6 +505,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       pushDeliveryId: _pushDeliveryId,
       pushDeliverySeq: _pushDeliverySeq,
       pushDeliveries: _pushDeliveries,
+      eventNotices: _eventNotices,
       summaryGroupedInto: _summaryGroupedInto,
       ...rawClientMetadata
     } = parsed.data.metadata ?? {};
@@ -725,8 +745,8 @@ export async function alertsRoutes(app: FastifyInstance) {
         timeZone: (child as { family?: { timezone?: string | null } | null }).family?.timezone ?? null,
         category,
         severity,
-        title: redactSite ? "Blocked site opened" : title,
-        body: redactSite ? "Your child tried to open a blocked site." : body,
+        title: redactSite ? GENERIC_WEB_THREAT_TITLE : title,
+        body: redactSite ? GENERIC_WEB_THREAT_BODY : body,
         metadata: sanitizeAlertMetadata(safeMetadata) ?? {},
         siteNames: !redactSite,
         producerKey: dedupeKey ?? null,
@@ -750,14 +770,14 @@ export async function alertsRoutes(app: FastifyInstance) {
         : isUpdateDeclined
           ? "OSRA update not installed"
           : redactSite
-            ? "Blocked site opened"
+            ? GENERIC_WEB_THREAT_TITLE
             : effectiveTitle,
       body: isUpdateBlocked
         ? updateBlockedAlertBody(updateBlockedReason)
         : isUpdateDeclined
           ? `${child.displayName} didn't install the OSRA update. Their phone stays on the old version until it's installed.`
           : redactSite
-            ? "Your child tried to open a blocked site."
+            ? GENERIC_WEB_THREAT_BODY
             : effectiveBody,
       ...(resolvedHelpline
         ? { bodyKey: resolvedHelpline.bodyKey, params: resolvedHelpline.params }
