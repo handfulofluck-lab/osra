@@ -237,7 +237,6 @@ public sealed class WindowsUpdater
         await InstallAsync(wanted, path, cancellationToken);
     }
 
-    /// <param name="keepReport">#626 follow-up 3: an ask while the update waits for a restart leaves the report as `waiting_for_restart`; it still records what the server says (the freeze memory, the log).</param>
     /// <summary>#626 follow-up 3 (lead 8096863856 point 3): the id of this start of Windows, or null when it cannot be read.</summary>
     private string? WindowsStartId()
     {
@@ -251,6 +250,8 @@ public sealed class WindowsUpdater
         }
     }
 
+    /// <summary>Asks the server for the manifest and records what it says.</summary>
+    /// <param name="keepReport">#626 follow-up 3: an ask while the update waits for a restart leaves the report as `waiting_for_restart`; it still records what the server says (the freeze memory, the log).</param>
     private async Task AskAsync(CancellationToken cancellationToken, bool keepReport = false)
     {
         var answer = await _env.Fetch(cancellationToken);
