@@ -168,6 +168,11 @@ public sealed class LockScreenTests : IDisposable
         var page = Assert.Single(home.Opened);
         Assert.Equal(PageReason.Locked, page.Words!.Reason);
         Assert.Equal(ScreenState.Starting, home.Host.StateOf(7));
+        await home.Worker.SendAsync(new TrayMessage(TrayMessageKind.pause)); // other words on the same page
+        home.Host.Look();
+        home.Host.Look();
+        Assert.Equal([PageReason.Paused], page.Told.Select(message => message.Reason!.Value));
+        Assert.Single(home.Opened);
         await home.Worker.SendAsync(new TrayMessage(TrayMessageKind.unlock));
         home.Host.Look();
         Assert.True(page.Closed);

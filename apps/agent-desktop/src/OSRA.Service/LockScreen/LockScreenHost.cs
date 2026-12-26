@@ -47,6 +47,7 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
     private sealed class Place
     {
         public ILockScreen? Screen;
+        public PageReason? Reason;
         public bool Wanted;
         public bool GivenUp;
         public bool NeverHere;
@@ -145,6 +146,11 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
                 place.GivenUp |= code == LockScreenHelper.PageFailed;
                 _log.LogWarning("The lock page's helper in session {SessionId} has ended ({Code})", sessionId, code);
             }
+            if (place.Screen is { } screen && place.Reason != reason)
+            {
+                screen.Tell(Words(reason.Value));
+                place.Reason = reason;
+            }
             if (place.Screen is not null || place.NeverHere || place.GivenUp) return;
             var now = Uptime();
             place.Starts.RemoveAll(at => now - at > StartsForgotten);
@@ -158,6 +164,7 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
                 return;
             }
             place.Starts.Add(now);
+            place.Reason = reason;
             Start(sessionId, place, Words(reason.Value));
         }
     }
