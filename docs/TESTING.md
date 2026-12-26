@@ -1024,6 +1024,10 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 - on Windows 11 only: the three browsers with open windows, and an SSTP VPN that the child makes in Windows' own settings
   with a DNS server of its own that would open the blocked site. The other end is `WebFilterProbe`. Only the VPN's own network
   goes through the tunnel, not all traffic;
+- an update as the service does it, with its rules for that time in place: a program asks for the blocked site ten times a
+  second and never gets an address, the filter is back afterwards and those rules are gone. That a new version which can't
+  run its filter opens the computer, and that an update which never comes ends after ten minutes, are unit tests;
+- the same rules with no service at all: no name is answered, and the removal takes them away;
 - removal right after a crash: every DNS list and browser policy is as it was before OSRA.
 
 ##### A Windows that is too old (#2287)

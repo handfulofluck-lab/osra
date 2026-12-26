@@ -87,6 +87,23 @@ public sealed class WebFilterServiceTests : IDisposable
         Assert.False(_filter.Firewall.Held);
     }
 
+    // Mutant: wait for the updater's word for ever, and an update that never came leaves its rules in Windows.
+    [Fact]
+    public void AnUpdateThatNeverComesEndsAfterTenMinutes()
+    {
+        var time = TimeSpan.FromHours(3);
+        _service.Uptime = () => time;
+        _service.Tick(Now);
+        _service.HoldForUpdate();
+        time += WebFilterService.LongestUpdate - TimeSpan.FromSeconds(1);
+        _service.Tick(Now.AddMinutes(1));
+        Assert.True(_filter.Firewall.Held);
+        time += TimeSpan.FromSeconds(1);
+        _service.Tick(Now.AddMinutes(2));
+        Assert.False(_filter.Firewall.Held);
+        Assert.True(_filter.On);
+    }
+
     // Mutants: update without a hold; hold a computer that has no filter; keep the hold when the update hasn't come.
     [Fact]
     public void WithoutAHoldThereIsNoUpdateAndWithoutAnUpdateNoHold()

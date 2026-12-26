@@ -15,6 +15,12 @@ internal sealed class WebFilterService : BackgroundService
     private static readonly TimeSpan AlertInterval = TimeSpan.FromHours(1);
     private static readonly TimeSpan BlockedSiteQuiet = TimeSpan.FromMinutes(10);
     private const int MissedProbesBeforeOpening = 3;
+    /// <summary>An update that hasn't stopped this service by then doesn't come any more.</summary>
+    internal static readonly TimeSpan LongestUpdate = TimeSpan.FromMinutes(10);
+    // The running clock, so that a changed date neither ends nor keeps it.
+    internal Func<TimeSpan> Uptime = () => TimeSpan.FromMilliseconds(Environment.TickCount64);
+    private readonly object _updateGate = new();
+    private TimeSpan? _updateSince;
 
     private readonly ILogger<WebFilterService> _log;
     private readonly LocalRuleStore _store;
@@ -91,6 +97,8 @@ internal sealed class WebFilterService : BackgroundService
     /// <summary>One check. Internal so that the whole decision can be tested without a computer's real settings.</summary>
     internal void Tick(DateTime now)
     {
+        lock (_updateGate)
+            if (_updateSince is { } since && Uptime() - since >= LongestUpdate) ForgetUpdate();
         // #2024 and the end of protection: nothing of the filter stays on the computer.
         if (!_config.EnforceWebFilter || _store.ServicePaused)
         {
@@ -127,13 +135,26 @@ internal sealed class WebFilterService : BackgroundService
     }
 
     /// <summary>For the updater, directly before it hands over to Windows Installer. When it throws, there may be no update.</summary>
-    internal void HoldForUpdate() => _controller.HoldForUpdate();
+    internal void HoldForUpdate()
+    {
+        lock (_updateGate)
+        {
+            _controller.HoldForUpdate();
+            _updateSince = Uptime();
+        }
+    }
 
     /// <summary>For the updater, when this service still runs after its try.</summary>
     internal void UpdateIsOver()
     {
-        _controller.UpdateIsOver();
+        lock (_updateGate) ForgetUpdate();
         Wake();
+    }
+
+    private void ForgetUpdate()
+    {
+        _updateSince = null;
+        _controller.UpdateIsOver();
     }
 
     /// <summary>The computer keeps its internet without a filter, the parent is told, and it tries again later.</summary>

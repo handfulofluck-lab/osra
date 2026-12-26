@@ -1,0 +1,2 @@
+### Changed
+- Windows: while an update replaces OSRA on a Windows computer, blocked websites stay blocked. If the new version can’t run its filter, the computer has its internet back after the second try and the parent is told.
