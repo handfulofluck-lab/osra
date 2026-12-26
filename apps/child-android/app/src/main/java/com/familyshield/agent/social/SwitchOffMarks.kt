@@ -16,6 +16,9 @@ import javax.inject.Singleton
  * The order is what counts, not the time: [readMoment] gives a line read after the mark a later value than the mark, also
  * within the same millisecond, and [rulesArrived] puts the mark behind every value given before. Values are on the
  * [WaitingClock].
+ *
+ * What is still [toDelete] is also in the same write as the new rules, and the next start of the app takes it back from
+ * there ([takeBack]). So the mark is on the phone even when its own storage failed. Rules that can't be stored are not used.
  */
 @Singleton
 class SwitchOffMarks internal constructor(
@@ -93,8 +96,16 @@ class SwitchOffMarks internal constructor(
         save(done)
     }
 
-    // NOTE: commit, not apply: the rules that follow must not be on the phone before the mark is. If the storage fails, the
-    // mark holds in this process and the deletion that comes next does without it.
+    /** The marks that were stored with the rules. One that is done with already only deletes nothing again. */
+    @Synchronized
+    fun takeBack(kept: Map<String, Long>) {
+        for ((app, upTo) in kept) {
+            marks[app] = maxOf(upTo, marks[app] ?: upTo)
+            waiting[app] = maxOf(upTo, waiting[app] ?: upTo)
+        }
+    }
+
+    // NOTE: commit, not apply: the rules that follow must not be on the phone before the mark is.
     @Suppress("ApplySharedPref")
     private fun save(apps: Collection<String>) {
         val edit = store?.edit() ?: return

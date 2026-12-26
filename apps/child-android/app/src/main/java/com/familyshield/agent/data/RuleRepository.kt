@@ -131,6 +131,8 @@ class RuleRepository @Inject constructor(
                 val read = runCatching { runBlocking { loadFromDisk() } }
                 if (read.isSuccess) {
                     if (cached == null) {
+                        // Before anybody can use these rules, and before newer ones can replace them.
+                        read.getOrNull()?.switchOffMarks?.let { kept -> switchOffMarks?.takeBack(kept) }
                         cached = read.getOrNull()
                     }
                     diskLoadAttempted = true
@@ -317,7 +319,8 @@ class RuleRepository @Inject constructor(
     suspend fun refresh(): RuleSetDto? {
         val childId = settings.childId() ?: return cached
         return refreshMutex.withLock {
-            val updated = try {
+            ensureDiskLoadedSync()
+            val fetched = try {
                 OptionalWebCategories.forBuild(api.getRules(childId), fullBuild = BuildConfig.CAPTURE_CALL_SMS)
             } catch (e: CancellationException) {
                 throw e // NOTE: never swallow coroutine cancellation
@@ -331,7 +334,9 @@ class RuleRepository @Inject constructor(
             }
             consent.onRulesRead()
             // ADR-0094 §5: before anything uses or stores these rules, so a switch that goes off and on again still counts.
-            if (!consent.isPaused()) runCatching { switchOffMarks?.rulesArrived(updated.socialMonitoring) }
+            if (!consent.isPaused()) runCatching { switchOffMarks?.rulesArrived(fetched.socialMonitoring) }
+            val marks = switchOffMarks?.toDelete()?.ifEmpty { null }
+            val updated = if (fetched.switchOffMarks == marks) fetched else fetched.copy(switchOffMarks = marks)
             // Issue #475 & #1151 review: persist before advancing the in-memory cache or applied version.
             // An unpersisted fetch is not a successful refresh and must not replace the last durable cache;
             // the paired-empty case returns null so RulesSyncWorker retries.
