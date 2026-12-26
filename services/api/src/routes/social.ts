@@ -102,10 +102,10 @@ const ScanSchema = z.object({
   messageAt: z.number().int().positive().max(MAX_DATE_MS).nullish().catch(null),
   messageIndex: z.number().int().min(0).max(999).nullish().transform((v): number | null => v ?? 0).catch(null),
   /**
-   * ADR-0096: the line stood in the chat when it was opened, so the phone may have read it before. An unusable value
-   * counts as absent, so the message notifies.
+   * ADR-0096: the phone may have read this line of an open chat before, but the line can't be older than this moment
+   * (epoch milliseconds; 0 when the phone knows no such moment). An unusable value counts as absent, so it notifies.
    */
-  maybeReadBefore: z.boolean().nullish().catch(null),
+  maybeReadSince: z.number().int().min(0).max(MAX_DATE_MS).nullish().catch(null),
   /** #1603: the phone's own ID for this item, the same in every attempt. An unusable one counts as absent. */
   eventId: z.string().uuid().transform((id): string | null => id.toLowerCase()).nullish().catch(null),
 });
@@ -357,7 +357,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
 async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder, log: FastifyRequest["log"] | undefined, batchDeadline: number, requestFlavour?: string): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod, messageAt, messageIndex, maybeReadBefore } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod, messageAt, messageIndex, maybeReadSince } = parsed.data;
   holder.eventId = parsed.data.eventId ?? undefined;
   const isSmsApp = appName.trim().toLowerCase() === "sms";
   const isSmsSource = source === "sms";
@@ -611,7 +611,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
   const category = GAMING_APPS.has(appName.toLowerCase()) ? "gaming_chat" : "social_concern";
   const attribution = ai.providers && flaggedProviders(ai.providers);
   // Only for a line from an open chat: that is where the phone reads a message again.
-  if (maybeReadBefore && source === "screen" && event?.id) {
+  if (typeof maybeReadSince === "number" && source === "screen" && event?.id) {
     let shownOnly = false;
     try {
       shownOnly = await showLateRead({
@@ -623,6 +623,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
         contact,
         secondCopy,
         templateHash: templateHash(childId, text),
+        maybeReadSince,
         flaggedDirection: direction,
         severity: verdict.severity,
         concernTypes: verdict.concernTypes,

@@ -1031,6 +1031,9 @@ function maybeRepeatEventIds(metadata: Record<string, unknown>, added: Array<str
 /** ADR-0096: how long a message that is read again counts as "may be the same one". Karim's choice of 26 December 2026. */
 export const LATE_READ_MS = 48 * 60 * 60_000;
 
+/** Room for the way of the first message to the server and for a phone clock that is a little ahead. */
+const LATE_READ_SLACK_MS = 60_000;
+
 export interface LateReadInput {
   childId: string;
   familyId: string;
@@ -1041,6 +1044,8 @@ export interface LateReadInput {
   secondCopy?: boolean;
   /** `templateHash` of the words. */
   templateHash: string;
+  /** The line can't be older than this, by the phone's clock. 0: the phone knows no such moment. */
+  maybeReadSince: number;
   flaggedDirection?: SocialDirection | null;
   severity: SocialSeverity;
   concernTypes: string[];
@@ -1049,8 +1054,7 @@ export interface LateReadInput {
 }
 
 /**
- * ADR-0096 (#1430): the line stood in the chat when it was opened, so the phone may have read it before. It goes into the
- * alert that has the first one, unread and without a notification. The phone's word is not enough: the server looks for
+ * ADR-0096 (#1430): the phone may have read this line of an open chat before. It goes into the alert that has the first one, unread and without a notification. The phone's word is not enough: the server looks for
  * the first message and its alert itself. Returns false when it doesn't find them, when this read is more
  * serious, or when it is critical and a parent has reviewed that alert. Then the message notifies like any other.
  */
@@ -1058,13 +1062,14 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
   const now = input.now ?? new Date();
   const name = cleanName(input.contact);
   if (!name || !input.templateHash) return false;
+  const oldest = Math.max(now.getTime() - LATE_READ_MS, input.maybeReadSince - LATE_READ_SLACK_MS);
   const events = await prisma.socialEvent.findMany({
     where: {
       childId: input.childId,
       app: input.appName,
       templateHash: input.templateHash,
       id: { not: input.sourceEventId },
-      createdAt: { gte: new Date(now.getTime() - LATE_READ_MS) },
+      createdAt: { gte: new Date(oldest) },
     },
     select: { id: true, contact: true, severity: true, createdAt: true },
     orderBy: { createdAt: "desc" },
@@ -1075,7 +1080,7 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
     if (SOCIAL_SEVERITY_RANK[input.severity] > SOCIAL_SEVERITY_RANK[normalizeSocialSeverity(event.severity)]) continue;
     const [alert] = await prisma.$queryRaw<Alert[]>`
       SELECT * FROM "Alert"
-      WHERE "childId" = ${input.childId} AND "lastActivityAt" >= ${new Date(event.createdAt.getTime() - 60_000)}
+      WHERE "childId" = ${input.childId} AND "lastActivityAt" >= ${new Date(event.createdAt.getTime() - LATE_READ_SLACK_MS)}
         AND "category" IN ('social_concern', 'gaming_chat') AND NOT "heldDuringSetup"
         AND "metadata"->'sourceEventIds' @> ${JSON.stringify([event.id])}::jsonb
       ORDER BY "createdAt" DESC LIMIT 1`;

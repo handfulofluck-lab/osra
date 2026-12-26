@@ -16,11 +16,13 @@ can be one message or two. The phone can't tell, so it can't decide alone that a
 
 ## Decision
 
-1. **The phone says when it isn't sure.** It marks a line that stood in the chat when the chat was opened and that its
-   30-minute memory doesn't know (`maybeReadBefore`). A line that arrived while the chat was open is new and has no mark.
-   The phone leaves nothing out.
+1. **The phone says when it isn't sure.** `maybeReadSince` on a line of an open chat means: I may have read this before,
+   but it can't be older than this moment, the last time the chat was read without the line. 0 means the phone knows no
+   such moment. The phone sends it only where it can count the lines of a chat, which today is WhatsApp. In other apps
+   it can't tell whether a line just arrived, so the line has no mark and notifies. The phone leaves nothing out.
 2. **The server decides, from what it stored itself.** The line is only shown when the server finds the first message (same
-   child, app, copy of the app and name, same `templateHash`), not older than 48 hours, with an alert that still exists.
+   child, app, copy of the app and name, same `templateHash`), not older than 48 hours, with an alert that still
+   exists, and the first message isn't older than the moment the phone named.
 3. **Only shown** means: the line goes into that alert with its own time and words, and the alert is unread again and moves
    to the top. No notification goes out and no summary is started. It takes none of the person's three places and moves
    no ten minutes. `maybeRepeatEventIds` in the alert names such lines, so that the Parent app can say
@@ -42,6 +44,7 @@ can be one message or two. The phone can't tell, so it can't decide alone that a
 
 - A new message with the same words from the same person within 48 hours, read in an open chat, may only be shown. If its
   notification was read, it notifies as always, because this rule is only for lines from an open chat.
+- A chat in another app than WhatsApp that is opened after more than 30 minutes notifies again, as before.
 - An older server ignores the field and notifies. An older phone never sends it. An older Parent app shows the line in
   the alert like any other.
 - Nothing new is stored except the ids of these lines in the alert, the last 25.

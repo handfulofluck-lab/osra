@@ -5,8 +5,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { buildApp } from "./helpers.js";
 
 /**
- * ADR-0096 (#1430): a chat that is opened late. The line stood in the chat when it was opened, so the phone may have
- * read it before. The line goes into the first alert without a notification, but only when the server
+ * ADR-0096 (#1430): a chat that is opened late. The phone may have read this line of an open
+ * chat before. The line goes into the first alert without a notification, but only when the server
  * finds that alert itself. Through the real route, on real PostgreSQL. Made-up words only.
  */
 const databaseUrl = process.env.OSRA_TEST_DATABASE_URL;
@@ -163,7 +163,7 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     await told();
     const [first] = await alerts();
     await prisma.alert.update({ where: { id: first!.id }, data: { acknowledged: true, metadata: { ...meta(first!), reviewedFlaggedCount: 1 } } });
-    const late = await send({ maybeReadBefore: true });
+    const late = await send({ maybeReadSince: 0 });
     expect(late).toEqual({ answer: { ok: true, flagged: true, severity: "warning", concernTypes: ["cyberbullying"], shownOnly: true }, notified: 0 });
     const [alert, ...others] = await alerts();
     expect(others).toEqual([]);
@@ -183,7 +183,7 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
   it("leaves a new message of that person to notify as always, right after the line", async () => {
     // Mutant: the old alert takes over the person's ten minutes.
     await told();
-    await send({ maybeReadBefore: true });
+    await send({ maybeReadSince: 0 });
     expect((await send({ text: "nobody likes you" })).notified).toBe(1);
     expect(await alerts()).toHaveLength(2);
   });
@@ -192,7 +192,7 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     // Mutant: reading the person's places for the old alert moves its end and points the ten minutes at it.
     await told();
     expect((await send({ text: "nobody likes you" })).notified).toBe(1);
-    expect((await send({ maybeReadBefore: true })).notified).toBe(0);
+    expect((await send({ maybeReadSince: 0 })).notified).toBe(0);
     expect((await send({ text: "you are worthless" })).notified).toBe(1);
     const [old, current] = await alerts();
     expect(meta(old!).flaggedCount).toBe(2);
@@ -201,7 +201,7 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
 
   it.each([
     ["an older phone, or a phone that knows it is new", {}, 5],
-    ["a mark that isn't yes or no", { maybeReadBefore: "yes" }, 5],
+    ["a mark that isn't a time", { maybeReadSince: "yes" }, 5],
     ["other words", { text: "everyone hates you" }, 5],
     ["another person", { contact: "Omar" }, 5],
     ["no name", { contact: "" }, 5],
@@ -209,47 +209,54 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     ["the second copy of the app", { secondCopy: true }, 5],
     ["a line from a notification", { source: "notification", contactUncertain: true }, 5],
     ["more than 48 hours", {}, 49],
+    ["it arrived after the first message, because the chat was read without it since", { maybeReadSince: Date.now() - 4 * HOUR }, 5],
   ])("notifies: %s", async (label, over, hours) => {
     await told(hours);
-    const marked = label.startsWith("an older phone") ? over : { maybeReadBefore: true, ...over };
+    const marked = label.startsWith("an older phone") ? over : { maybeReadSince: 0, ...over };
     const late = await send(marked);
     expect(late.notified).toBe(1);
     expect(late.answer.shownOnly).toBeUndefined();
+  });
+
+  it("is only shown when the phone last read the chat before the first message", async () => {
+    // Mutant: any time the phone sends counts as a new message.
+    await told();
+    expect((await send({ maybeReadSince: Date.now() - 6 * HOUR })).notified).toBe(0);
   });
 
   it("notifies when the first alert is gone, and when the first message never had one", async () => {
     // Mutant: the phone's word, or the stored message alone, is enough.
     await told();
     await prisma.alert.deleteMany();
-    expect((await send({ maybeReadBefore: true })).notified).toBe(1);
+    expect((await send({ maybeReadSince: 0 })).notified).toBe(1);
   });
 
   it("notifies when it is more serious than the first time", async () => {
     await told();
     await prisma.socialEvent.updateMany({ data: { severity: "info" } });
-    expect((await send({ maybeReadBefore: true })).notified).toBe(1);
+    expect((await send({ maybeReadSince: 0 })).notified).toBe(1);
   });
 
   it("danger to life stays silent only while the first alert is unread", async () => {
     await told(5, { text: DANGER });
-    expect((await send({ text: DANGER, maybeReadBefore: true })).notified).toBe(0);
+    expect((await send({ text: DANGER, maybeReadSince: 0 })).notified).toBe(0);
     await prisma.alert.updateMany({ data: { acknowledged: true } });
-    expect((await send({ text: DANGER, maybeReadBefore: true })).notified).toBe(1);
+    expect((await send({ text: DANGER, maybeReadSince: 0 })).notified).toBe(1);
   });
 
   it("a line that was only shown counts for nothing by itself", async () => {
     // Mutant: a shown line starts another 48 hours.
     await told(40);
-    expect((await send({ maybeReadBefore: true })).notified).toBe(0);
+    expect((await send({ maybeReadSince: 0 })).notified).toBe(0);
     await agePast(20);
-    expect((await send({ maybeReadBefore: true })).notified).toBe(1);
+    expect((await send({ maybeReadSince: 0 })).notified).toBe(1);
   });
 
   it("the same upload again adds nothing", async () => {
     await told();
     const eventId = crypto.randomUUID();
-    await send({ maybeReadBefore: true, eventId });
-    expect((await send({ maybeReadBefore: true, eventId })).notified).toBe(0);
+    await send({ maybeReadSince: 0, eventId });
+    expect((await send({ maybeReadSince: 0, eventId })).notified).toBe(0);
     expect(meta((await alerts())[0]!).flaggedCount).toBe(2);
   });
 });
