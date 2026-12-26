@@ -18,8 +18,8 @@ import {
 import { writeSocialEventFeedback } from "../lib/socialFeedback.js";
 import { deleteTrainingFeedbackForVote, lockTrainingParent, syncTrainingFeedbackSample } from "../lib/trainingFeedback.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
-import { checkActiveConsent } from "../lib/consent.js";
-import { isPaused } from "../lib/servicePause.js";
+import { assertProcessingAllowed, checkActiveConsent } from "../lib/consent.js";
+import { pausedUpload } from "../lib/pausedDevices.js";
 import { chatCheckAvailability } from "../lib/marketGate.js";
 import { parseClientHeader } from "../lib/clientHeader.js";
 import {
@@ -345,7 +345,7 @@ function previewRefused(reason: string, childId: string): ScanItemResult {
  * Scans one capture: ownership, consent, the verdict, the vault write and the throttled alert. Shared
  * by the single-item body and each item of a batch (#490), so the checks are identical for both.
  */
-async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity, requestFlavour?: string): Promise<ScanItemResult> {
+async function scanOne(input: unknown, device: ScanDevice, duringPause: ReturnType<typeof pausedUpload>, log?: FastifyRequest["log"], batchDeadline = Infinity, requestFlavour?: string): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
   const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken } = parsed.data;
@@ -384,8 +384,8 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   if (!chatCheckAvailability(child.family).available) {
     return { ok: false, reason: "social_monitoring_disabled", status: 403 };
   }
-  // #2024: during a pause nothing is analysed or kept, and the success keeps the app from sending it again.
-  if (await isPaused({ familyId: child.familyId })) return { ok: true, flagged: false, severity: "info", concernTypes: [] };
+  // #2024: during a pause nothing is analysed or kept but what is older than the pause on the phone (ADR-0099), and the success keeps the app from sending it again.
+  if ((await duringPause({ familyId: child.familyId })) === "dropped") return { ok: true, flagged: false, severity: "info", concernTypes: [] };
   // osra-security#113 (#1435): enforce the effective SMS monitoring switch at the scan boundary
   // (single and batch) before any analyzer, localKeywordCheck, usage counter, vault write, or alert.
   if (isSmsApp && !isSocialMonitoringAppEnabled(child.ruleSet?.socialMonitoring, "sms")) {
@@ -652,6 +652,7 @@ export async function socialRoutes(app: FastifyInstance) {
       return reply.code(401).send({ error: "invalid_signature", reason: auth.reason });
     }
     const requestFlavour = parseClientHeader(req.headers["x-osra-client"])?.flavour;
+    const duringPause = pausedUpload(req, reply);
     // #490: `{ items: [...] }` is a batch, answered item by item so one bad item doesn't drop the
     // rest. Anything else is the single-item body older agents send, answered exactly as before.
     const raw = req.body as { items?: unknown } | null;
@@ -664,12 +665,12 @@ export async function socialRoutes(app: FastifyInstance) {
       // throttle is an atomic SET NX, so same-app items still raise at most one alert.
       // Leave five seconds for persistence and the response before Android's 30-second read timeout.
       const batchDeadline = Date.now() + 25000;
-      const scanned = await Promise.all(batch.data.items.map((item) => scanOne(item, auth.device, req.log, batchDeadline, requestFlavour)));
+      const scanned = await Promise.all(batch.data.items.map((item) => scanOne(item, auth.device, duringPause, req.log, batchDeadline, requestFlavour)));
       // A failed item carries its reason only; status codes belong to the single-item body.
       const results = scanned.map((r) => (r.ok ? r : { ok: false, reason: r.reason }));
       return { results };
     }
-    const single = await scanOne(req.body, auth.device, req.log, Infinity, requestFlavour);
+    const single = await scanOne(req.body, auth.device, duringPause, req.log, Infinity, requestFlavour);
     if (!single.ok) {
       return reply.code(single.status).send(single.body ?? { error: single.reason });
     }
@@ -720,7 +721,8 @@ export async function socialRoutes(app: FastifyInstance) {
       return reply.code(403).send({ error: "context_receipt_device_mismatch" });
     }
 
-    if (await isPaused({ childId })) return { ok: true, alertUpdated: false, beforeCount: 0, afterCount: 0 };
+    if (!(await assertProcessingAllowed(childId, reply))) return;
+    if ((await pausedUpload(req, reply)({ childId })) === "dropped") return { ok: true, alertUpdated: false, beforeCount: 0, afterCount: 0 };
 
     type LockedChildRow = {
       id: string;

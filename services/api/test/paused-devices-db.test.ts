@@ -33,18 +33,22 @@ vi.mock("../src/db.js", async () => {
       fault.asked++;
       throw new Error("down");
     }
-    return next(params);
+    const answer = await next(params);
+    // From the second question on, the pause is as old as `fault.since` says.
+    return params.model === "ServicePause" && answer && fault.since && fault.asked++ > 0 ? { ...answer, since: fault.since } : answer;
   });
   return { prisma };
 });
-const fault = vi.hoisted(() => ({ on: false, asked: 0 }));
+const fault = vi.hoisted(() => ({ on: false, asked: 0, since: null as Date | null }));
 const pushed = vi.hoisted(() => vi.fn(async () => ({ recipients: 1, delivered: 1, pruned: 0, skipped: null })));
+const visited = vi.hoisted(() => vi.fn(async () => "accepted"));
 const redis = vi.hoisted(() => ({ kept: [] as unknown[] }));
 vi.mock("../src/lib/push/notify.js", async (original) => ({ ...(await original<object>()), notifyParentsOfAlert: pushed, wakeDeviceDetached: () => {} }));
+vi.mock("../src/lib/suggestiveSite.js", async (original) => ({ ...(await original<object>()), recordSuggestiveSiteVisit: visited }));
 vi.mock("../src/lib/sosDelivery.js", async (original) => ({ ...(await original<object>()), dispatchSosOutOfBandChannels: async () => {} }));
 vi.mock("../src/realtime/gateway.js", async (original) => ({ ...(await original<object>()), publishFamilyEvent: async () => {} }));
-vi.mock("../src/redis.js", () => ({
-  getRedis: () => ({ set: async () => "OK", get: async () => null, del: async () => 1, incrby: async () => 1, expire: async () => 1, publish: async () => 1 }),
+vi.mock("../src/redis.js", async () => ({
+  getRedis: ((store) => () => store)(new (await import("./helpers.js")).MockRedis()),
   publishJson: async () => {}, getJson: async () => null, setJsonNx: async () => true,
   setJson: async (_key: string, value: unknown) => { redis.kept.push(value); },
 }));
@@ -63,6 +67,7 @@ const { raiseAlertOnce } = await import("../src/lib/alerts.js");
 const { raiseAppUninstalledAlert } = await import("../src/lib/uninstallAlert.js");
 const { alertMissingPermissionsFromReport } = await import("../src/lib/deviceSetupTransitions.js");
 
+
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
@@ -80,12 +85,12 @@ const pause = (extra: object = {}) => prisma.servicePause.upsert({
   create: { familyId: family, state: "paused", version: 5, since: ago(MIN), lastPausedAt: ago(MIN), ...extra },
   update: { state: "paused", version: 5, since: ago(MIN), lastPausedAt: ago(MIN), ...extra },
 });
-const call = async (method: "GET" | "POST" | "PUT", url: string, payload?: object, who: "device" | "parent" = "device") => {
+const call = async (method: "GET" | "POST" | "PUT", url: string, payload?: object, who: "device" | "parent" = "device", heard?: string) => {
   const claims = who === "device"
     ? { sub: device, deviceId: device, childId: child, familyId: family, role: "device" }
     : { sub: parent, familyId: family, role: "parent" };
-  const res = await app.inject({ method, url, payload, headers: { authorization: `Bearer ${app.jwt.sign(claims)}`, "x-test-device": device } });
-  return { status: res.statusCode, body: res.body ? res.json() : null };
+  const res = await app.inject({ method, url, payload, headers: { authorization: `Bearer ${app.jwt.sign(claims)}`, "x-test-device": device, ...(heard === undefined ? {} : { "x-osra-service-version": heard }) } });
+  return { status: res.statusCode, body: res.body ? res.json() : null, told: [res.headers["x-osra-service"], res.headers["x-osra-service-version"]] };
 };
 const agree = (childId: string, parentId: string) => prisma.consentRecord.create({ data: { childId, parentId, method: "sms_plus", jurisdiction: "EU" } });
 const rules = async () => (await call("GET", `/v1/rules/${child}`)).body;
@@ -135,8 +140,9 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
       },
     });
     pushed.mockClear();
+    visited.mockClear();
     redis.kept = [];
-    Object.assign(fault, { on: false, asked: 0 });
+    Object.assign(fault, { on: false, asked: 0, since: null });
   });
 
   afterAll(async () => {
@@ -305,30 +311,35 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
     expect(await poll()).toEqual(["sos_clear"]);
   });
 
-  describe("what an app without the pause still sends", () => {
-    const at = () => new Date().toISOString();
-    const uploads = (): [string, string, object, number][] => [
-      ["a message", "/v1/social/scan", { childId: child, deviceId: device, app: "whatsapp", contact: "x", text: "I will kill myself" }, 200],
-      ["a search", "/v1/content/search-event", { childId: child, deviceId: device, engine: "google", query: "how to kill myself" }, 200],
-      ["a video", "/v1/content/youtube-watch", { childId: child, deviceId: device, videoId: "v", title: "how to kill myself" }, 200],
-      ["a place", "/v1/location/ping", { childId: child, deviceId: device, lat: 25.2, lng: 55.3, accuracyM: 5 }, 201],
-      ["activity", `/v1/devices/${device}/activity`, { events: [{ ts: at(), type: "call", payload: { number: "1" } }] }, 202],
-      ["its apps", `/v1/devices/${device}/apps`, { version: 1, apps: [{ packageId: "a.b", label: "A", isSystem: false }] }, 202],
-      ["a blocked site", "/v1/alerts/internal", { childId: child, deviceId: device, severity: "warning", category: "web_threat", title: "T", body: "B" }, 200],
-      ["a missing permission", "/v1/alerts/internal", { childId: child, deviceId: device, severity: "critical", category: "tamper", title: "T", body: "B" }, 200],
-    ];
-    const stored = async () => ({
-      messages: await prisma.socialEvent.count({ where: { childId: child } }), places: await prisma.locationPing.count({ where: { childId: child } }),
-      activity: await prisma.activityEvent.count({ where: { childId: child } }), apps: await prisma.deviceApp.count({ where: { deviceId: device } }),
-      alerts: await prisma.alert.count({ where: { familyId: family } }), scans: await prisma.aiScanUsage.count({ where: { familyId: family } }),
-    });
+  const at = () => new Date().toISOString();
+  const uploads = (): [string, string, object, number][] => [
+    ["a message", "/v1/social/scan", { childId: child, deviceId: device, app: "whatsapp", contact: "x", text: "I want to die" }, 200],
+    ["a search", "/v1/content/search-event", { childId: child, deviceId: device, engine: "google", query: "I want to die" }, 200],
+    ["a video", "/v1/content/youtube-watch", { childId: child, deviceId: device, videoId: "v", title: "how to kill myself" }, 200],
+    ["a place", "/v1/location/ping", { childId: child, deviceId: device, lat: 25.2, lng: 55.3, accuracyM: 5 }, 201],
+    ["activity", `/v1/devices/${device}/activity`, { events: [{ ts: at(), type: "call", payload: { number: "1" } }] }, 202],
+    ["its apps", `/v1/devices/${device}/apps`, { version: 1, apps: [{ packageId: "a.b", label: "A", isSystem: false }] }, 202],
+    ["a blocked site", "/v1/alerts/internal", { childId: child, deviceId: device, severity: "warning", category: "web_threat", title: "T", body: "B" }, 200],
+    ["a missing permission", "/v1/alerts/internal", { childId: child, deviceId: device, severity: "critical", category: "tamper", title: "T", body: "B" }, 200],
+  ];
+  const stored = async () => ({
+    messages: await prisma.socialEvent.count({ where: { childId: child, app: "whatsapp" } }),
+    searches: await prisma.socialEvent.count({ where: { childId: child, contact: "google" } }),
+    videos: await prisma.socialEvent.count({ where: { childId: child, app: "youtube" } }),
+    places: await prisma.locationPing.count({ where: { childId: child } }),
+    activity: await prisma.activityEvent.count({ where: { childId: child } }), apps: await prisma.deviceApp.count({ where: { deviceId: device } }),
+    alerts: await prisma.alert.count({ where: { familyId: family } }), scans: await prisma.aiScanUsage.count({ where: { familyId: family } }),
+  });
 
+  const nothing = { messages: 0, searches: 0, videos: 0, places: 0, activity: 0, apps: 0, alerts: 0, scans: 0 };
+
+  describe("what an app without the pause still sends", () => {
     it("is answered with success and not kept", async () => {
       await pause();
       for (const [name, url, payload, status] of uploads()) {
         expect([name, (await call("POST", url, payload)).status]).toEqual([name, status]);
       }
-      expect(await stored()).toEqual({ messages: 0, places: 0, activity: 0, apps: 0, alerts: 0, scans: 0 });
+      expect(await stored()).toEqual(nothing);
       expect(pushed).not.toHaveBeenCalled();
     });
 
@@ -347,6 +358,119 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
       expect(await prisma.appUsageDaily.count({ where: { childId: child } })).toBe(0);
       expect(JSON.stringify(redis.kept)).toContain("42");
       expect(JSON.stringify(redis.kept)).not.toMatch(/a\.b|secret|totalMinutes/);
+    });
+  });
+
+  // ADR-0099: Karim's rule of 26 December. A phone that was offline has not heard of the pause, so what it collected counts.
+  describe("what a phone collected before it heard of the pause", () => {
+    const send = async (heard?: string) => {
+      const answers = [];
+      for (const [name, url, payload] of uploads()) answers.push({ name, ...(await call("POST", url, payload, "device", heard)) });
+      return answers;
+    };
+    const missing = async () => Object.entries(await stored()).filter(([, count]) => count === 0);
+
+    it("is taken like on any other day, and every answer tells the phone about the pause", async () => {
+      await pause();
+      for (const { name, status, told } of await send("4")) expect([name, status < 300, told]).toEqual([name, true, ["paused", "5"]]);
+      expect(await missing()).toEqual([]);
+      expect(pushed).toHaveBeenCalled();
+      // The alert about a missing permission too: a pause holds only what is found out during it.
+      expect(await prisma.alert.count({ where: { familyId: family, heldDuringSetup: true } })).toBe(0);
+      expect(await prisma.alert.count({ where: { familyId: family, category: "tamper" } })).toBe(1);
+    });
+
+    it("is taken after the phone has heard, because each request says what counted when it was collected", async () => {
+      await pause();
+      expect(await rules()).toMatchObject({ service: "paused", serviceVersion: 5 });
+      await send("4");
+      expect(await missing()).toEqual([]);
+    });
+
+    it("includes its usage", async () => {
+      await pause();
+      await call("POST", `/v1/devices/${device}/telemetry`, { batteryPct: 42, totalMinutes: 30, perAppMinutes: { "a.b": 30 } }, "device", "4");
+      expect(JSON.stringify(redis.kept)).toMatch(/a\.b/);
+    });
+
+    // A number the server never gave, or none, says nothing. An app without the header stays as it was.
+    it.each([["the pause itself", "5"], ["higher", "6"], ["no number", "running"], ["negative", "-1"], ["a fraction", "4.5"], ["empty", ""], ["a list", "4, 4"], ["far too long", "0".repeat(400)], ["missing", undefined]])(
+      "is not believed when the number is %s", async (_name, heard) => {
+        await pause();
+        for (const { name, status, told } of await send(heard)) expect([name, status < 300, told]).toEqual([name, true, ["paused", "5"]]);
+        expect(await stored()).toEqual(nothing);
+      });
+
+    it("counts seven days from the start of the pause that runs now", async () => {
+      await pause({ version: 7, since: ago(7 * DAY - MIN), lastPausedAt: ago(7 * DAY - MIN) });
+      await send("4");
+      expect(await missing()).toEqual([]);
+    });
+
+    it("ends when the pause is seven days old", async () => {
+      await pause({ since: ago(7 * DAY) });
+      await send("4");
+      expect(await stored()).toEqual(nothing);
+    });
+
+    it("is taken or dropped as one part when the seven days end in the middle of it", async () => {
+      const items = Array.from({ length: 6 }, (_, i) => ({ childId: child, deviceId: device, app: "whatsapp", contact: `c${i}`, text: "I want to die" }));
+      await pause();
+      fault.since = ago(7 * DAY);
+      expect((await call("POST", "/v1/social/scan", { items }, "device", "4")).status).toBe(200);
+      expect((await stored()).messages).toBe(items.length);
+    });
+
+    it("needs no number once protection runs again", async () => {
+      await pause({ state: "running", version: 6 });
+      for (const { name, told } of await send()) expect([name, told]).toEqual([name, [undefined, undefined]]);
+      expect(await missing()).toEqual([]);
+    });
+
+    // Mutant: ask about the pause before asking whether protection has ended.
+    it.each([["with", "4"], ["without", undefined]])("is refused once the permission has ended, %s the number", async (_name, heard) => {
+      await pause();
+      await prisma.consentRecord.updateMany({ where: { childId: child }, data: { revokedAt: new Date() } });
+      for (const { name, status, told } of await send(heard)) expect([name, status, told]).toEqual([name, 428, [undefined, undefined]]);
+      expect(await stored()).toEqual(nothing);
+    });
+
+    // Two uploads that only some servers and phones use. Their pairing and permission are checked before the pause too.
+    it("covers a visited site and the lines around a message", async () => {
+      const before = { ...process.env };
+      Object.assign(process.env, { SITE_NAMES_ENABLED: "true", SUGGESTIVE_SITE_ALERTS_ENABLED: "true", OSRA_DEPLOYMENT_SCOPE: "staging", SOCIAL_MESSAGE_CONTEXT_ENABLED: "true" });
+      try {
+        const scan = await call("POST", "/v1/social/scan", uploads()[0]![2]);
+        expect(scan.body.contextReceipt).toEqual(expect.any(String));
+        const visit = (heard?: string) => call("POST", `/v1/devices/${device}/suggestive-site-visit`, { domain: "site.example.org" }, "device", heard);
+        const lines = (heard?: string) =>
+          call("POST", "/v1/social/context", { deviceId: device, receipt: scan.body.contextReceipt, before: [{ direction: "inbound", text: "hello" }] }, "device", heard);
+        const kept = async () => [
+          visited.mock.calls.length,
+          await prisma.socialEvent.count({ where: { childId: child, contextCipher: { not: null } } }),
+        ];
+        await pause();
+        for (const answer of [await visit(), await lines()]) expect([answer.status < 300, answer.told]).toEqual([true, ["paused", "5"]]);
+        expect(await kept()).toEqual([0, 0]);
+        for (const answer of [await visit("4"), await lines("4")]) expect([answer.status < 300, answer.told]).toEqual([true, ["paused", "5"]]);
+        expect(await kept()).toEqual([1, 1]);
+        await prisma.consentRecord.updateMany({ where: { childId: child }, data: { revokedAt: new Date() } });
+        for (const answer of [await visit(), await lines(), await visit("4"), await lines("4")]) expect([answer.status, answer.told]).toEqual([428, [undefined, undefined]]);
+      } finally {
+        process.env = before;
+      }
+    });
+
+    it("never touches SOS and removal with the parent PIN", async () => {
+      await pause({ since: ago(30 * DAY) });
+      fault.on = true;
+      for (const extra of [{ category: "sos" }, { category: "tamper", metadata: { type: "unpaired_by_parent_pin" } }]) {
+        for (const heard of [undefined, "4", "99", "x"]) {
+          const { status, told } = await call("POST", "/v1/alerts/internal", { childId: child, deviceId: device, severity: "critical", title: "T", body: "B", ...extra }, "device", heard);
+          expect([extra.category, status, told]).toEqual([extra.category, 201, [undefined, undefined]]);
+        }
+      }
+      expect(fault.asked).toBe(0);
     });
   });
 

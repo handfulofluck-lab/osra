@@ -29,7 +29,7 @@ import {
   touchLastSeen,
   type PolledDevice,
 } from "../lib/pollCadence.js";
-import { HELD_COMMANDS, settleDevice } from "../lib/pausedDevices.js";
+import { HELD_COMMANDS, pausedUpload, settleDevice } from "../lib/pausedDevices.js";
 import { isPaused } from "../lib/servicePause.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { familyAppliedVersion, rulesAppliedReached } from "../lib/rulesApplied.js";
@@ -910,7 +910,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     const device = (req as unknown as { device: { id: string; childId: string; protectionRemovedAt?: Date | null } }).device;
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
 
-    if (await isPaused({ childId: device.childId })) {
+    if ((await pausedUpload(req, reply)({ childId: device.childId })) === "dropped") {
       await touchLastSeen(device);
       return reply.code(202).send({ accepted: true, count: parsed.data.apps.length, version: parsed.data.version });
     }
@@ -1238,7 +1238,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
 
-    if (device?.childId && (await isPaused({ childId: device.childId }))) for (const field of USAGE_FIELDS) delete parsed.data[field];
+    if (device?.childId && (await pausedUpload(req, reply)({ childId: device.childId })) === "dropped") for (const field of USAGE_FIELDS) delete parsed.data[field];
 
     // Issue #867: one comparison decides whether this tick is a restart, and `now` is shared with the
     // lastSeen write below so the stored instant and the "as it was before this upload" row it was
@@ -1606,7 +1606,9 @@ export async function deviceRoutes(app: FastifyInstance) {
           signature.device?.id !== device.id || signature.device.childId !== device.childId) {
         return reply.code(401).send({ error: "invalid_signature" });
       }
-      if (await isPaused({ childId: device.childId })) return reply.code(202).send({ accepted: true });
+      // Without a pause the visit's own step asks for the consent.
+      if ((await isPaused({ childId: device.childId })) && !(await assertProcessingAllowed(device.childId, reply))) return;
+      if ((await pausedUpload(req, reply)({ childId: device.childId })) === "dropped") return reply.code(202).send({ accepted: true });
       const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain);
       if (outcome === "missing") return reply.code(404).send({ error: "not_found" });
       if (outcome === "consent_required") return reply.code(428).send({ error: "parental_consent_required" });
@@ -1623,7 +1625,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     const device = (req as unknown as { device: PolledDevice & { id: string; childId: string } }).device;
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
-    if (device?.childId && (await isPaused({ childId: device.childId }))) {
+    if (device?.childId && (await pausedUpload(req, reply)({ childId: device.childId })) === "dropped") {
       await touchLastSeen(device);
       return reply.code(202).send({ accepted: parsed.data.events.length });
     }

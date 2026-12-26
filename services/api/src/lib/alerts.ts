@@ -47,6 +47,8 @@ export interface RaiseAlertInput {
   attemptCount?: number | null;
   /** ADR-0047: server-derived only. Persist for security audit without realtime, push or parent reads. */
   heldDuringSetup?: boolean;
+  /** ADR-0099: the device collected it before it heard of the pause, so the pause does not hold it. */
+  beforePause?: boolean;
   /**
    * #1139: write and publish the row but do not push. The social window uses it once the (child, app)
    * first-N budget is spent; its summary sweep pushes later.
@@ -240,7 +242,7 @@ const HELD_WHILE_PAUSED = new Set(["tamper", "device_restarted", "update_decline
 
 /** #2024: such an alert is kept, not shown, during a pause. Its own key leaves room for a real one afterwards. */
 async function heldWhilePaused<T extends RaiseAlertInput>(input: T): Promise<T> {
-  if (input.heldDuringSetup || !HELD_WHILE_PAUSED.has(input.category) || input.metadata?.type === "unpaired_by_parent_pin") return input;
+  if (input.heldDuringSetup || input.beforePause || !HELD_WHILE_PAUSED.has(input.category) || input.metadata?.type === "unpaired_by_parent_pin") return input;
   const service = await serviceOf({ familyId: input.familyId });
   if (service?.state !== "paused") return input;
   return { ...input, heldDuringSetup: true, ...(input.dedupeKey ? { dedupeKey: `paused|${service.version}|${input.dedupeKey}` } : {}) };
