@@ -50,7 +50,7 @@ public sealed class TrayPairing : BackgroundService
         if (end == PairingEnd.PairedHere)
         {
             // osra-security#241: the parent who has just paired the computer names the child's Windows account.
-            if (await Task.Run(AskForChildAccount, stoppingToken) is { } sid && !_link.NameChildAccount(sid))
+            if (!_link.NameChildAccount(await Task.Run(AskForChildAccount, stoppingToken)))
                 _log.LogWarning("The service is away; the child's account is not named");
             return;
         }

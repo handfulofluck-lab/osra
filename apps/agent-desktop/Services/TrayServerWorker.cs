@@ -90,7 +90,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     private DateTime? _lastSosUtc;
     private readonly SemaphoreSlim _oneSos = new(1, 1); // the page and the tray may both hear the keys, at the same moment
     private bool _openedWithPin;
-    private (int SessionId, CancellationToken Connection)? _mayName;
+    // osra-security#241: a parent may be called away from the page, and the window may stay open for days.
+    internal static readonly TimeSpan TimeToName = TimeSpan.FromMinutes(30);
+    private (int SessionId, CancellationToken Connection, TimeSpan Since)? _mayName;
     private static readonly TimeSpan FirstRestartPause = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan LastRestartPause = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan RestartsForgotten = TimeSpan.FromMinutes(30);
@@ -509,10 +511,11 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 break;
             case TrayMessageKind.child_account:
                 // osra-security#241: a paired computer ignores it, with one exception: the window that has just paired it, on
-                // the same connection, may name the account once.
+                // the same connection, may name the account once within 30 minutes.
                 lock (_gate)
                 {
-                    if (_mayName != (sessionId, cancellationToken))
+                    if (_mayName is not { } may || may.SessionId != sessionId || may.Connection != cancellationToken ||
+                        Uptime() - may.Since >= TimeToName)
                     {
                         _log.LogWarning("child_account ignored: this window has not just paired the computer");
                         break;
@@ -520,6 +523,11 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     _mayName = null;
                 }
                 await _events.ChildAccount(sessionId, message.Payload!.Value.GetProperty("sid").GetString()!, cancellationToken);
+                break;
+            case TrayMessageKind.child_account_skipped:
+                // Another window's word ends nothing here.
+                lock (_gate)
+                    if (_mayName is { } open && open.SessionId == sessionId && open.Connection == cancellationToken) _mayName = null;
                 break;
         }
         return null;
@@ -560,7 +568,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         void Stored()
         {
             _events.NewPairing(sessionId);
-            lock (_gate) _mayName = (sessionId, cancellationToken);
+            lock (_gate) _mayName = (sessionId, cancellationToken, Uptime());
             TellEverybody();
         }
 

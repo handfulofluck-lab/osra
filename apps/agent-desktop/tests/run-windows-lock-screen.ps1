@@ -178,6 +178,7 @@ try {
     Start-Service $service
     Assert-Ok 'without a lock there is only the tray' ((Wait-Until 60 { @(Get-Programs 'OSRA.exe' '').Count -eq 1 }) -and @(Get-Pages).Count -eq 0)
 
+    $null = Ask 'count'
     # --- 1. The page, and what it runs with ---------------------------------------------------------------------------
     # Windows' keyboard runs already, as for a person who needs it.
     Start-Process "$env:SystemRoot\System32\osk.exe"; $null = Wait-Until 15 { @(Get-Process osk -ErrorAction SilentlyContinue).Count -eq 1 }
@@ -570,6 +571,9 @@ try {
     $null = $closed.WaitForExit(60000); Assert-Ok 'the check itself: that desktop was in front' ($closed.ExitCode -eq 0)
     Assert-Ok "the check itself: the program with that name ran all the time" (-not $twin.HasExited)
     $twin.Kill()
+    # Every start of the whole run. Mutant: start one of the three without the rule, or go on when Windows hasn't taken it.
+    $all = Ask 'counted'
+    Assert-Ok "Windows' three programs, started for the lock page: $($all.starts) starts, and for $($all.alone) of them Windows says that they may start no other program" ($all.starts -gt 0 -and $all.starts -eq $all.alone)
     # The tray hangs during a second lock. It is still connected, so only its silence tells. Mutant: look at the connection only.
     $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
     $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'
