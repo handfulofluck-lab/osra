@@ -15,6 +15,7 @@ import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
 import 'onboarding_messages.dart';
 import 'setup_routine_screen.dart';
+import 'setup_way_home.dart';
 import '../children/birth_date_field.dart';
 import '../../core/date_formatting.dart';
 
@@ -250,6 +251,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
           icon: const Icon(Icons.arrow_forward),
           label: Text(l10n.continueLabel),
         ),
+        const SetupWayHome(),
       ],
     );
   }

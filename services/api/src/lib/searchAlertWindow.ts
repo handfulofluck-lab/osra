@@ -4,6 +4,7 @@ import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { storeAlertOnce } from "./alerts.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
+import { addEventNotices } from "./socialAlertWindow.js";
 
 /** #1517: 5-minute alert throttle & aggregation window per (child, engine). */
 export const SEARCH_ALERT_THROTTLE_SECONDS = 300;
@@ -174,6 +175,7 @@ export async function recordFlaggedSearchAlert(
         // osra-security#123: the full search URL can hold the query, so it is never stored on the alert.
         ...(input.sourceEventId ? { primarySocialEventId: input.sourceEventId, latestSourceEventId: input.sourceEventId } : {}),
         ...(sourceEventIds.length > 0 ? { sourceEventIds } : {}),
+        ...addEventNotices(null, [input.sourceEventId]),
         flaggedCount: 1,
       },
       childName: input.childName,
@@ -270,6 +272,11 @@ export async function recordFlaggedSearchAlert(
     ...(primarySocialEventId ? { primarySocialEventId } : {}),
     ...(latestSourceEventId ? { latestSourceEventId } : {}),
     ...(nextSourceEventIds.length > 0 ? { sourceEventIds: nextSourceEventIds } : {}),
+    // Which searches are counted here, by the name the chat alerts use (#1603). `sourceEventIds` keeps only 25.
+    ...(input.sourceEventId
+      ? { appliedDeferredIds: [...(Array.isArray(existingMeta.appliedDeferredIds) ? existingMeta.appliedDeferredIds : []), input.sourceEventId].slice(-100) }
+      : {}),
+    ...(escalated ? addEventNotices(existingMeta, [input.sourceEventId]) : {}),
     flaggedCount: nextFlaggedCount,
   };
 

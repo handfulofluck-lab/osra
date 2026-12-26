@@ -36,4 +36,9 @@ object UnlinkedNotice {
             .build()
         runCatching { manager.notify(NOTIFICATION_ID, notification) }
     }
+
+    /** After a new pairing the notice would be wrong. */
+    fun cancel(context: Context) {
+        runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
+    }
 }

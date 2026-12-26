@@ -30,6 +30,7 @@ import 'features/pairing/pair_qr_screen.dart';
 import 'features/reports/reports_screen.dart';
 import 'features/reports/usage_history_screen.dart';
 import 'features/rules/rules_editor_screen.dart';
+import 'features/rules/rules_overview_list.dart' show RulesSection;
 import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
 import 'features/settings/about_screen.dart';
 import 'features/rules/screen_time_screen.dart';
@@ -58,6 +59,7 @@ import 'push/foreground_push.dart';
 import 'push/notification_permission_service.dart';
 import 'push/notification_tap.dart';
 import 'theme/app_theme.dart';
+import 'widgets/fitting_text.dart';
 
 const _setupRoutes = {'/no-connection', '/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/routine', '/setup/pair', '/setup/monitoring', '/setup/done'};
 
@@ -89,12 +91,7 @@ final List<RouteBase> appRoutes = [
     routes: [
       GoRoute(
         path: 'alerts',
-        builder: (_, s) => AlertsRouteEntry(
-          initialChildId: s.uri.queryParameters['childId'],
-          initialSegment: s.uri.queryParameters['segment'] == 'requests'
-              ? P14Segment.requests
-              : P14Segment.alerts,
-        ),
+        builder: (_, s) => AlertsRouteEntry(initialChildId: s.uri.queryParameters['childId']),
         routes: [
           GoRoute(
             path: ':id',
@@ -145,10 +142,7 @@ final List<RouteBase> appRoutes = [
     path: '/child/:id/rules',
     builder: (_, s) => RulesEditorScreen(
       childId: s.pathParameters['id']!,
-      initialTab: switch (s.uri.queryParameters['tab']) {
-        'apps' => 2,
-        _ => 0,
-      },
+      initialSection: s.uri.queryParameters['tab'] == 'apps' ? RulesSection.apps : null,
     ),
   ),
   GoRoute(
@@ -195,7 +189,26 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/family', builder: (_, __) => const FamilyScreen()),
 ];
 
+/// osra#2355: a family that already has a connected device is not led through the first setup, on a new phone, for a
+/// second parent or after a bad start. Decided once per start or sign-in, from the server's answer, before the
+/// router steers.
+void _finishSetupOfConnectedFamily(Ref ref) {
+  var due = false;
+  void settle() {
+    if (!due || !ref.read(onboardingProvider).loaded) return;
+    due = false;
+    unawaited(ref.read(onboardingProvider.notifier).familyAlreadyConnected());
+  }
+
+  ref.listen(authProvider.select((auth) => auth.familyHadDevice), (_, hadDevice) {
+    due = hadDevice;
+    settle();
+  });
+  ref.listen(onboardingProvider.select((onboarding) => onboarding.loaded), (_, __) => settle());
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
+  _finishSetupOfConnectedFamily(ref);
   final router = GoRouter(
   initialLocation: '/starting',
   // #1714: an Undo snackbar leaves the screen with the page it belongs to.
@@ -462,7 +475,7 @@ class FamilyShieldApp extends ConsumerWidget {
       // locale's copy where it can read it. Set from exactly one place, so it always matches the screen.
       builder: (context, child) {
         AppCopy.set(AppLocalizations.of(context));
-        return child ?? const SizedBox.shrink();
+        return LargeTextTheme(child: child ?? const SizedBox.shrink());
       },
       ),
     );

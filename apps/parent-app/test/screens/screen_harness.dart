@@ -15,6 +15,7 @@ import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/push/push_registration.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
+import 'package:familyshield_parent/widgets/fitting_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -266,6 +267,8 @@ Future<CaseResult> runScreenCase(
     if (text.contains('overflowed by')) return;
     result.broken.add('error: ${text.split('\n').first}');
   };
+  // English, Arabic and Urdu show a phone with a 12-hour clock, the others one with 24 hours.
+  tester.platformDispatcher.alwaysUse24HourFormatTestValue = !const {'en', 'ar', 'ur'}.contains(language);
   try {
     driver.resize(screenCase.open == null ? size.height : _tallPage);
     final container = ProviderContainer(
@@ -301,7 +304,7 @@ Future<CaseResult> runScreenCase(
             routerConfig: router,
             builder: (context, child) {
               AppCopy.set(AppLocalizations.of(context));
-              return child!;
+              return LargeTextTheme(child: child!);
             },
           ),
         ),

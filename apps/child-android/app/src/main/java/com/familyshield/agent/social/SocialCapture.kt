@@ -70,7 +70,7 @@ class SocialCapture @Inject constructor(
     }
 
     private fun installConversationTracker(
-        store: ConversationCaptureStateStore? = if (settings.isPairedSync()) ConversationCaptureFileStore(context) else null,
+        store: ConversationCaptureStateStore? = if (settings.isManagedWhenAlreadyActiveSync()) ConversationCaptureFileStore(context) else null,
         signature: (String) -> String = AndroidCaptureHmac()::sign,
     ) {
         conversationSeen = ConversationCapturePolicy.SeenTracker(store = store, signature = signature)
@@ -85,7 +85,10 @@ class SocialCapture @Inject constructor(
                 buildDebug = com.familyshield.agent.BuildConfig.DEBUG,
                 builtInBaseUrl = com.familyshield.agent.BuildConfig.API_BASE,
                 activeBaseUrl = settings.baseUrlSync(),
-                paired = settings.isPairedSync(),
+                paired = settings.mayCollectSync(
+                    consentCurrent = !consent.isPaused(),
+                    scopeStillCurrent = !settings.unlinkPendingSync(),
+                ),
                 consentPaused = consent.isPaused(),
             )
         },
