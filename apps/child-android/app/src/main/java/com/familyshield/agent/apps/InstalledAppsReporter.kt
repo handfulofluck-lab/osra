@@ -43,6 +43,7 @@ class InstalledAppsReporter @Inject constructor(
 ) {
     /** Uploads when the list changed, or when the last successful upload is older than 24 h. */
     suspend fun reportIfChanged(now: Long = System.currentTimeMillis()) {
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId() ?: return
         if (consent.isPaused()) return // ADR-0008 §3: no collection while consent is withdrawn
         if (!settings.appInfoShared()) return // #442: the list leaves the phone only after Agree

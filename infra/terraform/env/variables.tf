@@ -603,3 +603,14 @@ variable "test_plan_time" {
   type        = string
   default     = ""
 }
+
+variable "permissions_boundary_arn" {
+  description = "Upper limit (IAM permissions boundary) of every role this stack makes. Null = none. Once the roles carry one, keep it set: a plan with null would take it off again."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.permissions_boundary_arn == null || can(regex("^arn:aws:iam::[0-9]{12}:policy/([A-Za-z0-9+=,.@_-]+/)*[A-Za-z0-9+=,.@_-]+$", var.permissions_boundary_arn))
+    error_message = "Give the full ARN of a policy in the account that this stack is applied to, or leave it out."
+  }
+}

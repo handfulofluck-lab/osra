@@ -146,7 +146,7 @@ class BlockRaiseCheckPolicyTest {
             "val snapshot = windowSnapshot()",
             "val verdict = rules.verdict(pkg)",
             "consentPaused = consentState.isPaused()",
-            "paired = settings.isPairedSync()",
+            "paired = settings.isManagedWhenAlreadyActiveSync()",
             "setupComplete = !requiredGrantsIncompleteForPairedDevice()",
             "childLeftAtMs = BlockScreenExit.leftAtMs",
             "?.isInteractive == true",

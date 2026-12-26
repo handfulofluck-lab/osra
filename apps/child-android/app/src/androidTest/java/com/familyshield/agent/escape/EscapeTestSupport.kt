@@ -441,7 +441,7 @@ internal class LocalRulesServer : Closeable {
                     val body = when {
                         refused != null -> refused.second
                         claim -> """{"claimId":"$PAIRING_CLAIM_ID","pollSecret":"test-poll-secret"}"""
-                        poll -> """{"token":"test-jwt-paired","device":{"id":"$PAIRED_DEVICE_ID"},"childId":"test-child-paired"}"""
+                        poll -> """{"token":"test-jwt-paired","device":{"id":"$PAIRED_DEVICE_ID"},"childId":"test-child-paired","hmacSecret":"test-hmac"}"""
                         requestLine.contains("/v1/rules/") -> rulesJsonBody
                         isRead -> "[]"
                         else -> """{"ok":true}"""

@@ -68,6 +68,8 @@ export const MOCKED_MODELS = [
   "activityEventReceipt",
   "activityGapCounter",
   "pinOpening",
+  "computerZone",
+  "computerZoneAnswer",
   "socialLineSeen",
   "alertSummarySkip",
   "accountDeletionToken",
@@ -341,6 +343,9 @@ export function resetPrismaMock(): void {
   prismaMock.device.findMany.mockResolvedValue([]);
   prismaMock.childInternetOperation.findUnique.mockResolvedValue(null);
   // An upload writes its positions in one statement and gets the rows back.
+  // Nothing of this upload is stored yet, so no item counts as sent again.
+  prismaMock.locationPing.findMany.mockResolvedValue([]);
+  prismaMock.activityEvent.findMany.mockResolvedValue([]);
   prismaMock.locationPing.createManyAndReturn.mockImplementation(async ({ data }: { data: unknown[] }) =>
     data.map((row, index) => ({ id: `ping-${index + 1}`, ...(row as object) })));
   prismaMock.deviceCommand.createManyAndReturn.mockResolvedValue([]);

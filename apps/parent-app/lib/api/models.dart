@@ -319,6 +319,9 @@ class Device {
   /// #2248: this phone was opened with the parent PIN and no parent's Lock or Unlock came after it. Null otherwise.
   final PinOpening? pinOpening;
 
+  /// #1133: what the parents are asked about this computer's time zone. Null: nothing to ask.
+  final ComputerTimeZoneQuestion? timeZoneQuestion;
+
   const Device({
     required this.id,
     required this.childId,
@@ -343,6 +346,7 @@ class Device {
     this.appInfoShared,
     this.awaitingRestart = false,
     this.pinOpening,
+    this.timeZoneQuestion,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -371,6 +375,7 @@ class Device {
         appInfoShared: json['appInfoShared'] is bool ? json['appInfoShared'] as bool : null,
         awaitingRestart: json['awaitingRestart'] == true,
         pinOpening: PinOpening.fromJson(json['pinOpening']),
+        timeZoneQuestion: ComputerTimeZoneQuestion.fromJson(json['timeZoneQuestion']),
         setup: json['setup'] is Map
             ? DeviceSetup.fromJson(
                 Map<String, dynamic>.from(json['setup'] as Map))
@@ -454,6 +459,7 @@ class Device {
         clientChangedAt: clientChangedAt,
         appInfoShared: appInfoShared,
         pinOpening: pinOpening,
+        timeZoneQuestion: timeZoneQuestion,
       );
 
   /// Only an explicit "no" from the phone counts as off.
@@ -482,6 +488,9 @@ class DeviceSetup {
   final bool updateStale;
   final PendingUpdate? pendingUpdate;
 
+  /// When OSRA Kids' own notifications went off; null while they are on or when the phone did not say.
+  final DateTime? notificationsOffSince;
+
   const DeviceSetup({
     this.reportedAt,
     this.stale = false,
@@ -492,9 +501,12 @@ class DeviceSetup {
     this.groups,
     this.updateStale = false,
     this.pendingUpdate,
+    this.notificationsOffSince,
   });
 
   factory DeviceSetup.fromJson(Map<String, dynamic> json) => DeviceSetup(
+        notificationsOffSince:
+            DateTime.tryParse(_str(json['notificationsOffSince'])),
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',
@@ -605,6 +617,41 @@ class PinOpening {
           openUntil: DateTime.tryParse(_str(json['openUntil'])),
           lockedAgainAt: DateTime.tryParse(_str(json['lockedAgainAt'])),
         );
+}
+
+/// #1133: the time zone on a computer was changed: which one do its bedtime and time limits follow?
+@immutable
+class ComputerTimeZoneQuestion {
+  /// What the computer reported; the answer names it.
+  final String asked;
+
+  /// The two zones to show.
+  final String now;
+  final String follows;
+
+  /// Their offsets from UTC when the server answered, in minutes. Null from an older server.
+  final int? nowOffset;
+  final int? followsOffset;
+
+  /// A parent has said "keep". Nothing is asked, but the two clocks still differ.
+  final bool kept;
+
+  const ComputerTimeZoneQuestion(
+      {required this.asked, required this.now, required this.follows, this.nowOffset, this.followsOffset, this.kept = false});
+
+  static ComputerTimeZoneQuestion? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final asked = _str(json['asked']), now = _str(json['now']), follows = _str(json['follows']);
+    return asked.isEmpty || now.isEmpty || follows.isEmpty
+        ? null
+        : ComputerTimeZoneQuestion(
+            asked: asked,
+            now: now,
+            follows: follows,
+            nowOffset: _intOrNull(json['nowOffset']),
+            followsOffset: _intOrNull(json['followsOffset']),
+            kept: json['kept'] == true);
+  }
 }
 
 /// One durable device command from `GET /v1/devices/:id/commands/history`.
@@ -729,6 +776,30 @@ class ScreenTimeRule {
     );
   }
 
+  /// A copy with only the fields given changed.
+  ScreenTimeRule copyWith({
+    int? dailyLimitMinutes,
+    int? weekendLimitMinutes,
+    String? bedtimeStart,
+    String? bedtimeEnd,
+    bool? bedtimeEnabled,
+    bool? schoolHoursEnabled,
+    String? schoolStart,
+    String? schoolEnd,
+    List<int>? schoolDays,
+  }) =>
+      ScreenTimeRule(
+        dailyLimitMinutes: dailyLimitMinutes ?? this.dailyLimitMinutes,
+        weekendLimitMinutes: weekendLimitMinutes ?? this.weekendLimitMinutes,
+        bedtimeStart: bedtimeStart ?? this.bedtimeStart,
+        bedtimeEnd: bedtimeEnd ?? this.bedtimeEnd,
+        bedtimeEnabled: bedtimeEnabled ?? this.bedtimeEnabled,
+        schoolHoursEnabled: schoolHoursEnabled ?? this.schoolHoursEnabled,
+        schoolStart: schoolStart ?? this.schoolStart,
+        schoolEnd: schoolEnd ?? this.schoolEnd,
+        schoolDays: schoolDays ?? this.schoolDays,
+      );
+
   Map<String, dynamic> toJson() => {
         'dailyLimitMinutes': dailyLimitMinutes,
         'weekendLimitMinutes': weekendLimitMinutes,
@@ -766,6 +837,8 @@ const kRecommendedCategories = [
 
 /// Flip4, 11 Dec (Karim): categories a parent can turn on that are **not** part of recommended protection or
 /// any default. Mirror of `OPTIONAL_BLOCK_CATEGORIES` in packages/shared-types/src/world-class.ts.
+///
+/// Karim, 25 Dec: not part of a store build. Screens ask `offeredOptionalCategories` (features/rules/).
 const kOptionalWebCategories = ['lgbt'];
 
 /// Web-filtering policy. Categories are free-form strings

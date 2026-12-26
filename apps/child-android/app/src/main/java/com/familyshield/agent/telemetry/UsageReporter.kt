@@ -221,6 +221,7 @@ class UsageReporter @Inject constructor(
 
     /** Aggregates the usage since the last successful run and uploads the delta; no-op without a device id. */
     suspend fun aggregateAndUpload(): Unit = uploadMutex.withLock {
+        if (!settings.isSignAndUploadAllowed()) return@withLock
         val deviceId = settings.deviceId() ?: return@withLock
         val dao = db.usageEventDao()
         val stateDao = db.agentStateDao()
@@ -492,7 +493,7 @@ class UsageReporter @Inject constructor(
     fun recordOwnHome(ts: Long) {
         if (!ScreenOnUsagePolicy.shouldCountOwnWindow(
                 className = ScreenOnUsagePolicy.CHILD_HOME_CLASS,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
                 screenInteractive = isScreenInteractive(),
                 keyguardLocked = isKeyguardLocked(),
             )
@@ -520,7 +521,7 @@ class UsageReporter @Inject constructor(
      */
     fun recordOwnScreen(ts: Long) {
         val count = ScreenOnUsagePolicy.shouldCountOwnScreen(
-            paired = settings.isPairedSync(),
+            paired = settings.isManagedWhenAlreadyActiveSync(),
             screenInteractive = isScreenInteractive(),
             keyguardLocked = isKeyguardLocked(),
             freeScreenVisible = EnforcementScreenTracker.isFreeScreenVisible(),
@@ -589,6 +590,7 @@ class UsageReporter @Inject constructor(
      * for the same reason the location grant is: a failed request must be retried, not remembered as covered.
      */
     suspend fun reportCapabilitiesIfChanged() {
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId() ?: return
         if (consent.isPaused()) return // ADR-0008 §3: no telemetry while consent is withdrawn
         val report = capabilities.report() ?: return
@@ -626,6 +628,7 @@ class UsageReporter @Inject constructor(
      * periodic upload, which carries the version too.
      */
     suspend fun reportAppliedRulesIfChanged() {
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId() ?: return
         if (consent.isPaused()) return // ADR-0008 §3: no telemetry while consent is withdrawn
         val applied = settings.appliedRulesVersion()
@@ -666,6 +669,7 @@ class UsageReporter @Inject constructor(
      * resume and from the location-permission callbacks.
      */
     suspend fun reportLocationGrantIfChanged() {
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId() ?: return
         if (consent.isPaused()) return // ADR-0008 §3: no telemetry while consent is withdrawn
         val reporter = LocationGrantReporter(

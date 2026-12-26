@@ -525,4 +525,7 @@
     <string name="disclosure_location_intro">OSRA Kids collecte la position de ce téléphone pour que votre parent puisse voir où il se trouve et recevoir des alertes lorsqu’il arrive dans des lieux enregistrés ou les quitte, même lorsque l’application est fermée ou non utilisée. La position est envoyée aux serveurs d’OSRA. OSRA ne l’utilise pas pour la publicité et ne la vend pas.</string>
     <string name="disclosure_web_filter_title">Comment OSRA Kids utilise le filtre web</string>
     <string name="disclosure_web_filter_intro">OSRA Kids configure un VPN sur ce téléphone pour vérifier les noms des sites web et bloquer les sites dangereux. La vérification a lieu sur ce téléphone. Votre trafic web ne passe pas par les serveurs d’OSRA. OSRA peut prévenir votre parent lorsque ce téléphone tente d’accéder à un site bloqué ou à un service d’aide ou de soutien d’urgence. Pour un service d’aide ou de soutien d’urgence, l’alerte inclut son nom.</string>
+    <string name="pin_gate_unverifiable_title">OSRA Kids ne peut pas vérifier le code parental pour le moment</string>
+    <string name="pin_gate_unverifiable_message">Vous ne pouvez pas continuer pour le moment. Réessayez ou appelez un parent.</string>
+    <string name="setup_retry_temporarily_unavailable">OSRA Kids ne peut pas continuer sur ce téléphone pour le moment. Réessayez dans un instant. Si le problème persiste, écrivez à support@osratech.com.</string>
 </resources>

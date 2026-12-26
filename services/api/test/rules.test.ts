@@ -295,7 +295,7 @@ describe("rules routes", () => {
       bedtimeEnd: "06:30",
       // #1172: a row from before the columns reads Bedtime and School hours on.
       bedtimeEnabled: true,
-      schoolHoursEnabled: true,
+      schoolHoursEnabled: true, schoolHoursOnIphone: false,
       schoolHours: { start: "08:30", end: "14:30", days: [1, 3, 5] },
     });
     expect(body.webFilter).toEqual({

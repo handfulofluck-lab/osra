@@ -200,6 +200,31 @@ export function nextPushDelivery(metadata: Record<string, unknown> | null | unde
   };
 }
 
+/** An event the parent was to be told about at once, and the delivery that told it. A search alert has no delivery. */
+export interface EventNotice {
+  eventId: string;
+  pushDeliveryId?: string;
+  pushDeliverySeq?: number;
+}
+
+/**
+ * ADR-0089 (#1603): the alert notes which event was announced with which delivery. If the server stops before the push,
+ * the next attempt sends exactly that one, whatever the alert did since. The last 20; IDs only.
+ */
+export function addEventNotices(
+  metadata: Record<string, unknown> | null | undefined,
+  eventIds: ReadonlyArray<string | undefined>,
+  delivery?: { pushDeliveryId: string; pushDeliverySeq: number },
+): { eventNotices?: EventNotice[] } {
+  const added = eventIds.filter((id): id is string => Boolean(id)).map((eventId): EventNotice => ({
+    eventId,
+    ...(delivery ? { pushDeliveryId: delivery.pushDeliveryId, pushDeliverySeq: delivery.pushDeliverySeq } : {}),
+  }));
+  if (added.length === 0) return {};
+  const previous = Array.isArray(metadata?.eventNotices) ? (metadata.eventNotices as EventNotice[]) : [];
+  return { eventNotices: [...previous, ...added].slice(-20) };
+}
+
 export type SocialSeverity = "info" | "warning" | "critical";
 export const SOCIAL_SEVERITY_RANK: Record<SocialSeverity, number> = { info: 0, warning: 1, critical: 2 };
 
@@ -746,6 +771,7 @@ async function applyObservationsToAlert(
     pushNow = false;
     restarted = false;
     nextPushedSeverity = prevPushedSeverity;
+    const announced: Array<string | undefined> = [];
     for (const obs of unapplied) {
       const louder = obs.repeat === "louder" ||
         (obs.repeat === undefined && SOCIAL_SEVERITY_RANK[obs.severity] > SOCIAL_SEVERITY_RANK[nextPushedSeverity]);
@@ -763,6 +789,7 @@ async function applyObservationsToAlert(
         restarted ||= noticesLeft === NOTICES_PER_PERSON;
         noticesLeft = Math.max(0, noticesLeft - 1);
         pushNow = true;
+        announced.push(obs.sourceEventId);
         bypass ||= louder;
         if (SOCIAL_SEVERITY_RANK[obs.severity] > SOCIAL_SEVERITY_RANK[nextPushedSeverity]) nextPushedSeverity = obs.severity;
       }
@@ -797,6 +824,8 @@ async function applyObservationsToAlert(
       videoId: existingMetaObj.videoId,
     });
 
+    // #1139: a new delivery identity only when this update is pushed.
+    const delivery = pushNow ? nextPushDelivery(existingMetaObj, ctx.nowIso) : undefined;
     const nextMetadata: Record<string, unknown> = {
       ...existingMetaObj,
       app: ctx.appName,
@@ -827,8 +856,7 @@ async function applyObservationsToAlert(
       ...(ctx.secondCopy ? { secondCopy: true } : {}),
       ...(nextAppliedIds.length > 0 ? { appliedDeferredIds: nextAppliedIds } : {}),
       ...(mergedAttribution ? { providerOutcomes: mergedAttribution } : {}),
-      // #1139: a new delivery identity only when this update is pushed.
-      ...(pushNow ? nextPushDelivery(existingMetaObj, ctx.nowIso) : {}),
+      ...(delivery ? { ...delivery, ...addEventNotices(existingMetaObj, announced, delivery) } : {}),
     };
 
     const displayApp = socialAlertDisplayApp(ctx.appName, ctx.secondCopy === true);
@@ -1026,7 +1054,8 @@ export async function recordFlaggedSocialAlert(
     const windowEndsAtIso = new Date(nowMs + socialAlertWindowMs()).toISOString();
     const redis = getRedis();
     const observation: DeferredSocialObservation = {
-      id: randomUUID(),
+      // The event's own ID, so a repeat after a crash finds that this alert counts it already (#1603).
+      id: sourceEventId ?? randomUUID(),
       severity,
       concernTypes,
       observedAt: nowIso,
@@ -1080,6 +1109,7 @@ export async function recordFlaggedSocialAlert(
         const endsAtIso = new Date(endsAtMs).toISOString();
         const windowSeconds = Math.max(1, Math.ceil((endsAtMs - nowMs) / 1000));
         const ownDeferredKey = socialAlertDeferredKey(throttleKey, claimId);
+        const delivery = budgetAllowed ? nextPushDelivery(null, nowIso) : undefined;
         let alert: Alert | undefined;
         try {
           // Alerts never carry the message snippet; metadata holds app/contact/concernTypes and
@@ -1128,7 +1158,7 @@ export async function recordFlaggedSocialAlert(
               waitingSourceEventIds: waits ? (sourceEventId ? [sourceEventId] : null) : [],
               summaryPending: waits,
               summaryPushed: false,
-              ...(budgetAllowed ? nextPushDelivery(null, nowIso) : { pushDeliverySeq: 0 }),
+              ...(delivery ? { ...delivery, ...addEventNotices(null, [sourceEventId], delivery) } : { pushDeliverySeq: 0 }),
               ...(attribution && Object.keys(attribution).length > 0 && { providerOutcomes: attribution }),
             },
             childName: childName ?? undefined,
@@ -1356,7 +1386,8 @@ export async function recordFlaggedSocialAlert(
     const cardPerson = { childId, appName: meta.app, secondCopy: meta.secondCopy === true, contact: meta.contact };
     const cardKey = `social:alert:${childId}:${meta.app.trim().toLowerCase()}:${meta.contactKey}`;
     const applied = await withThrottleKeyLock(personNoticesKey(cardPerson, getContactKeySalt()) ?? cardKey, () => applyObservationsToAlert(alert, null, [{
-      id: randomUUID(),
+      // Like every observation: a repeat after a crash finds it here (#1603).
+      id: sourceEventId ?? randomUUID(),
       severity,
       concernTypes,
       observedAt: now.toISOString(),
