@@ -112,7 +112,7 @@ public sealed class LockPageTests
         {
             LockOverlay.Areas = () => now;
             LockOverlay.Show(LockReason.Parent, "parent", "m", Check);
-            Assert.Equal([left], Covered());
+            Assert.Equal(new[] { left }, Covered());
             LockOverlay.OnPages(pages => pages[0].Typed = "48");
 
             foreach (var next in new Rectangle[][] { [left, right], [left, turned], [right, left], [left] })
@@ -125,7 +125,7 @@ public sealed class LockPageTests
             }
             now = []; // for a moment Windows may know no screen at all
             Thread.Sleep(600);
-            Assert.Equal([left], Covered());
+            Assert.Equal(new[] { left }, Covered());
         }
         finally
         {
