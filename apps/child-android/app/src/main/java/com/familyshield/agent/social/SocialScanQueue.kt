@@ -64,6 +64,7 @@ class SocialScanQueue @Inject constructor(
 
     /** The pairing and the count of pauses that [dedupe] belongs to (ADR-0073). */
     private var dedupeOwner: Pair<String, Long>? = null
+
     /** When new lines were sent, on the running clock: setting the phone's time must not stop the sending. */
     private val sendTimestamps = ArrayDeque<Long>()
 
@@ -345,7 +346,11 @@ class SocialScanQueue @Inject constructor(
         val readAt = readAtMs ?: waitingClock()
         return mutex.withLock {
             if (!isValid()) return@withLock false
-            if (!deleteWaitingLocked() || consent.isPaused()) return@withLock false
+            if (!deleteWaitingLocked()) return@withLock false
+            if (consent.isPaused()) {
+                dedupe.clear() // the waiting lines stay, what the phone has checked is forgotten (ADR-0073)
+                return@withLock false
+            }
             val decision = resolveDecisionLocked(app)
             if (decision.scanScopeDecision == com.familyshield.agent.setup.ScanScopeDecision.Unpaired) {
                 clearPendingLocked(purgeAll = true)

@@ -272,7 +272,7 @@ class ScanQueueHoldTest {
         /** One more copy of the same message. True when it is checked. Two sources in turn, so a kept memory would match. */
         suspend fun checked(source: String): Boolean {
             now += 1_000L
-            queue.enqueueDurable("whatsapp", "Alex", "ok", now, source, "$source-$now")
+            queue.enqueueDurable("whatsapp", "Alex", "ok", now, source, "$source-$now", readAtMs = now)
             return dao.rows.toList().any { it.createdAt == now }
         }
 
