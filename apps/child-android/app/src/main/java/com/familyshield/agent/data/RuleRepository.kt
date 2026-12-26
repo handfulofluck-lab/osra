@@ -146,7 +146,7 @@ class RuleRepository @Inject constructor(
      */
     fun verdict(packageId: String): Verdict {
         val ruleSet = ensureDiskLoadedSync()
-        val paired = settings.isPairedSync()
+        val paired = settings.isManagedWhenAlreadyActiveSync()
         return decideWithReason(
             packageId = packageId,
             ruleSet = ruleSet,
@@ -223,7 +223,7 @@ class RuleRepository @Inject constructor(
 
     /** Public read-only VPN-app classification matching [verdict] for C-02 block explanation. */
     fun declaresVpnServiceSnapshot(packageId: String): Boolean =
-        settings.isPairedSync() && packageFacts.declaresVpnService(packageId)
+        settings.isManagedWhenAlreadyActiveSync() && packageFacts.declaresVpnService(packageId)
 
     private fun resetBonusIfNewDayLocked(today: LocalDate) {
         if (bonusDay != today) {

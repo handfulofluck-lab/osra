@@ -516,6 +516,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       pushDeliveryId: _pushDeliveryId,
       pushDeliverySeq: _pushDeliverySeq,
       pushDeliveries: _pushDeliveries,
+      eventNotices: _eventNotices,
       summaryGroupedInto: _summaryGroupedInto,
       ...rawClientMetadata
     } = parsed.data.metadata ?? {};

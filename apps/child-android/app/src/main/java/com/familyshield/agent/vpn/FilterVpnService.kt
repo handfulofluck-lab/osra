@@ -204,7 +204,7 @@ class FilterVpnService : VpnService() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
                 consentPaused = consent.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
             )
@@ -219,7 +219,7 @@ class FilterVpnService : VpnService() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync() && VpnState.isEnabled(this),
+                paired = settings.isManagedWhenAlreadyActiveSync() && VpnState.isEnabled(this),
                 consentPaused = consent.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
@@ -261,7 +261,7 @@ class FilterVpnService : VpnService() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync() && VpnState.isEnabled(this),
+                paired = settings.isManagedWhenAlreadyActiveSync() && VpnState.isEnabled(this),
                 consentPaused = consent.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,

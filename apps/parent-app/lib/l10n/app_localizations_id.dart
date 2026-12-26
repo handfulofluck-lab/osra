@@ -3718,6 +3718,14 @@ class AppLocalizationsId extends AppLocalizations {
   String get grantNotificationListener => 'Akses notifikasi';
 
   @override
+  String get grantNotifications => 'Notifikasi OSRA Kids';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return 'Nonaktif sejak $time';
+  }
+
+  @override
   String get grantFullScreenIntent => 'Peringatan layar penuh';
 
   @override
@@ -4530,6 +4538,10 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String get alertExcerptLimit =>
+      'Anda melihat cuplikan singkat, bukan seluruh percakapan.';
+
+  @override
   String get p15CanBeWrong =>
       'Kemungkinan risiko — pemeriksaan otomatis bisa saja keliru.';
 
@@ -4565,9 +4577,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get p15IphoneNotYet => 'Belum tersedia di iPhone';
 
   @override
-  String get p14SegmentRequests => 'Permintaan';
-
-  @override
   String get p14LevelUrgent => 'Mendesak';
 
   @override
@@ -4578,9 +4587,6 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'Semua';
-
-  @override
-  String get p14NoRequestsYet => 'Belum ada permintaan';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -5023,12 +5029,6 @@ class AppLocalizationsId extends AppLocalizations {
   String hoursMinutesShort(int hours, int minutes) {
     return '$hours jam $minutes mnt';
   }
-
-  @override
-  String get insightsLimitRingsTitle => 'Batas hari ini';
-
-  @override
-  String get insightsDailyBudgetLabel => 'Kuota harian';
 
   @override
   String get insightsNoDailyLimit => 'Tanpa batas harian';
@@ -6207,6 +6207,13 @@ class AppLocalizationsId extends AppLocalizations {
   String get aboutDeviceAppKids => 'OSRA Kids';
 
   @override
+  String get alertTitleNotificationsOff => 'Notifikasi OSRA Kids nonaktif';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'OSRA Kids tidak dapat menampilkan pemberitahuannya di ponsel anak Anda karena notifikasinya nonaktif. Di ponsel tersebut, buka OSRA Kids lalu aktifkan.';
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'Pengaturan baterai perlu perhatian';
 
@@ -6868,6 +6875,104 @@ class AppLocalizationsId extends AppLocalizations {
       'OSRA tidak lagi tersedia untuk anak ini.';
 
   @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return '$start sampai $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name, $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'Belum ada hari sekolah dipilih';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kategori diblokir',
+      zero: 'Tidak ada kategori diblokir',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'SafeSearch aktif';
+
+  @override
+  String get rulesSafeSearchOff => 'SafeSearch nonaktif';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count aplikasi diblokir',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count aplikasi dengan batas waktu',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count aplikasi selalu diizinkan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'Tidak ada aplikasi yang diblokir atau dibatasi';
+
+  @override
+  String get rulesRoutinesNone => 'Belum ada rutinitas';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count lainnya',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'Perlu perhatian Anda';
+
+  @override
+  String get alertsNothingNeedsYou =>
+      'Saat ini tidak ada yang perlu perhatian Anda';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day, $time';
+  }
+
+  @override
   String get alertReviewPending => 'Menandai sudah ditinjau…';
 
   @override
@@ -6902,6 +7007,49 @@ class AppLocalizationsId extends AppLocalizations {
       'Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.';
 
   @override
+  String get insightsTimeByAppTitle => 'Waktu menurut aplikasi dan kategori';
+
+  @override
+  String insightsLatest(String item) {
+    return 'Terbaru: $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'Paling lama digunakan: $app, $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls, $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote =>
+      'Hari demi hari, beserta situs yang dikunjungi';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'Hapus $name';
+  }
+
+  @override
+  String insightsLastDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hari terakhir',
+      one: 'Sehari terakhir',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get quotedMaskDate => '[tanggal]';
 
   @override
@@ -6912,4 +7060,26 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get quotedMaskEmail => '[alamat email]';
+
+  @override
+  String pinOpenUntil(String time) {
+    return 'Terbuka sampai $time';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks =>
+      'Terbuka sampai orang tua menguncinya lagi';
+
+  @override
+  String get pinOpenedWithPin => 'Dibuka dengan PIN orang tua';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return 'Terkunci lagi pukul $time';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return 'Seharusnya sudah terkunci lagi sejak $time. Belum dikonfirmasi.';
+  }
 }

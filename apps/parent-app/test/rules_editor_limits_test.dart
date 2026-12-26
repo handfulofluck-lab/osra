@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -13,6 +14,7 @@ import 'package:familyshield_parent/providers/clock_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 
 /// Issue #505 (Flip4): a child with 1440 minutes stored crashed the Edit rules screen, because `Slider`
 /// throws for a value outside `[15, 600]`. The thumb is clamped; the stored value is shown and kept.
@@ -60,6 +62,7 @@ void main() {
       child: localizedTestApp(const RulesEditorScreen(childId: 'child-1')),
     ));
     await tester.pumpAndSettle();
+    await openRule(tester, RulesSection.limits);
     return api;
   }
 
@@ -102,6 +105,7 @@ void main() {
 
   testWidgets('app edit saves without resubmitting a saved overlapping schedule', (tester) async {
     final api = await pumpWith(tester, daily: 120, weekend: 180, legacyOverlap: true);
+    await backToRules(tester);
     await tester.tap(find.text('Apps'));
     await tester.pumpAndSettle();
 
@@ -179,6 +183,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    await openRule(tester, RulesSection.limits);
     return api;
   }
 
@@ -300,6 +305,7 @@ void main() {
     ));
     await tester.tap(find.text('open editor'));
     await tester.pumpAndSettle();
+    await openRule(tester, RulesSection.limits);
 
     tester.widget<Slider>(find.byType(Slider).at(1)).onChanged!(300);
     await tester.pumpAndSettle();
@@ -309,6 +315,7 @@ void main() {
 
     // Leave the editor with the snackbar still visible: the previous failure path. The limit edit is
     // unsaved, so leaving asks first (#1221).
+    await backToRules(tester);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('rules-discard-leave')));
