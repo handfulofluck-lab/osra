@@ -216,16 +216,31 @@ interface PendingScanDao {
     @Query("DELETE FROM pending_scans")
     suspend fun deleteAll(): Int
 
-    /** Deletes the oldest row of the chat with the most rows; between equally full chats, of the one that waits longest. */
+    /** Deletes the oldest row of the chat with the most rows; between equals the one read first, then the lower id. */
     @Query(
         "DELETE FROM pending_scans WHERE id = (SELECT p.id FROM pending_scans p JOIN " +
-            "(SELECT app, contact, secondCopy FROM pending_scans GROUP BY app, contact, secondCopy " +
-            "ORDER BY COUNT(*) DESC, MIN(createdAt) ASC LIMIT 1) f " +
+            "(SELECT app, contact, secondCopy, COUNT(*) AS n FROM pending_scans GROUP BY app, contact, secondCopy) f " +
             "ON p.app = f.app AND p.contact IS f.contact AND p.secondCopy = f.secondCopy " +
-            "ORDER BY p.createdAt ASC, p.id ASC LIMIT 1)",
+            "ORDER BY f.n DESC, p.createdAt ASC, p.id ASC LIMIT 1)",
     )
     suspend fun deleteOldestOfFullestChat(): Int
 
-    @Query("DELETE FROM pending_scans WHERE createdAt < :olderThanMs OR attempts >= :maxAttempts")
+    /**
+     * Stores [scan] and, in the same transaction, makes room when more than [max] rows wait. With an [occurrenceId] it is
+     * stored once, see [insertOnce]. The answer is the new row's ID, or null when it was stored before, and how many
+     * rows had to go.
+     */
+    @Transaction
+    suspend fun insertAndMakeRoom(scan: PendingScanEntity, occurrenceId: String?, committedAtMs: Long, max: Int): Pair<Long?, Int> {
+        val id = (if (occurrenceId == null) insert(scan) else insertOnce(occurrenceId, scan, committedAtMs)) ?: return null to 0
+        var dropped = 0
+        while (count() > max && deleteOldestOfFullestChat() > 0) dropped++
+        return id to dropped
+    }
+
+    @Query("SELECT DISTINCT app FROM pending_scans")
+    suspend fun apps(): List<String>
+
+    @Query("DELETE FROM pending_scans WHERE createdAt <= :olderThanMs OR attempts >= :maxAttempts")
     suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int
 }

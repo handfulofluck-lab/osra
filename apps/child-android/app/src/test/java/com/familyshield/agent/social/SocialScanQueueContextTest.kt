@@ -68,6 +68,7 @@ class SocialScanQueueContextTest {
             }
             override suspend fun bumpAttempts(id: Long) {}
             override suspend fun deleteOldestOfFullestChat(): Int = 0
+            override suspend fun apps(): List<String> = emptyList()
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
@@ -111,6 +112,7 @@ class SocialScanQueueContextTest {
             Mockito.mock(com.familyshield.agent.data.ConsentState::class.java),
         )
         queue.elapsedClock = { 5_500L }
+        queue.waitingClock = { 5_500L } // the lines below were read at 3 and 4 seconds on this clock
 
         // 1. Default OFF: zero uploads even when staged lines arrive.
         assertEquals(false, queue.contextEnabled)
@@ -187,6 +189,7 @@ class SocialScanQueueContextTest {
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
             override suspend fun deleteOldestOfFullestChat(): Int = 0
+            override suspend fun apps(): List<String> = emptyList()
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
@@ -486,6 +489,7 @@ class SocialScanQueueContextTest {
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
             override suspend fun deleteOldestOfFullestChat(): Int = 0
+            override suspend fun apps(): List<String> = emptyList()
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }

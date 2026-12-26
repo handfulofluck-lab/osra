@@ -9,7 +9,10 @@ import com.familyshield.agent.telemetry.BootClock
 
 /** ADR-0094: the limits for everything that waits on this phone until the server has it. Karim's decision, 26 Dec 2026. */
 object WaitingData {
-    /** Counted from the moment the phone read the item, on the [WaitingClock]; also offline and during a pause. */
+    /**
+     * Counted from the moment the phone read the item, on the [WaitingClock]; also offline and during a pause. An item
+     * goes out while it is younger, and is deleted when it is exactly this old.
+     */
     const val MAX_AGE_MS: Long = 7L * 24 * 60 * 60 * 1000
 
     /** When more messages wait, the oldest one of the chat with the most waiting messages goes. */

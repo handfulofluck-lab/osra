@@ -515,11 +515,12 @@ class SocialScanQueueFlushTest {
         }
 
         override suspend fun deleteOldestOfFullestChat(): Int = 0
+        override suspend fun apps(): List<String> = emptyList()
         override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int {
             yield()
             return synchronized(data) {
                 val before = data.size
-                data.removeAll { it.createdAt < olderThanMs || it.attempts >= maxAttempts }
+                data.removeAll { it.createdAt <= olderThanMs || it.attempts >= maxAttempts }
                 before - data.size
             }
         }

@@ -149,9 +149,10 @@ class ScanQueueHoldTest {
             before
         }
         override suspend fun deleteOldestOfFullestChat(): Int = 0
+        override suspend fun apps(): List<String> = emptyList()
         override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = synchronized(rows) {
             val before = rows.size
-            rows.removeIf { it.createdAt < olderThanMs || it.attempts >= maxAttempts }
+            rows.removeIf { it.createdAt <= olderThanMs || it.attempts >= maxAttempts }
             before - rows.size
         }
     }

@@ -79,6 +79,13 @@ class SocialScanQueue @Inject constructor(
     @Volatile
     private var deleteWaiting = false
 
+    /** Set when new rules arrive: a flush under way stops, and the lines of a switched-off app go before anything is sent. */
+    @Volatile
+    private var switchesChanged = false
+
+    /** False until the switches were looked at once in this process: the app may have stopped between hearing and deleting. */
+    private var switchesRead = false
+
     /** Test seams: the WorkManager retry and the "online again" watch need a real Android context. */
     internal var retryScheduler: () -> Unit = { ScanFlushWorker.scheduleRetry(context) }
     internal var reconnectWatcher: (onReconnect: () -> Unit) -> Unit = reconnect::watch
@@ -150,6 +157,8 @@ class SocialScanQueue @Inject constructor(
         // Learned before a restart, and perhaps not finished then.
         if (consent.removalReleased()) deleteWaitingRows()
         rules.addRulesAppliedListener {
+            switchesChanged = true
+            scope.launch { flush() }
             synchronized(contextLock) {
                 contextBuffer.retainOnlyPackages { pkg ->
                     val appKey = MonitoredApps.appKeyFor(pkg) ?: return@retainOnlyPackages false
@@ -346,19 +355,19 @@ class SocialScanQueue @Inject constructor(
                 scanScope = activeCollectScope,
             )
             val insertionResult = runCatching {
-                if (ScanQueuePolicy.hasDurableOccurrenceIdentity(source, occurrenceId)) {
-                    val rowId = dao.insertOnce(occurrenceId = requireNotNull(occurrenceId), scan = entity, committedAtMs = markerTimestampMs)
-                    if (rowId == null) false to null else true to rowId
-                } else {
-                    true to dao.insert(entity)
-                }
+                val onceId = occurrenceId.takeIf { ScanQueuePolicy.hasDurableOccurrenceIdentity(source, it) }
+                dao.insertAndMakeRoom(entity, onceId, markerTimestampMs, WaitingData.MAX_MESSAGES)
             }
             if (insertionResult.isFailure) {
                 if (insertionResult.exceptionOrNull() is CancellationException) throw insertionResult.exceptionOrNull()!!
                 return@withLock false
             }
-            val (newlyInserted, insertedRowId) = insertionResult.getOrDefault(false to null)
-            if (newlyInserted) makeRoomLocked()
+            val (insertedRowId, dropped) = insertionResult.getOrDefault(null to 0)
+            val newlyInserted = insertedRowId != null
+            if (dropped > 0) {
+                droppedForRoom += dropped
+                Log.w(TAG, "waiting messages full: $droppedForRoom dropped since the app started")
+            }
             dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId)
             if (newlyInserted && decision.canSignAndUpload) {
                 if (contextEnabled && insertedRowId != null && !occurrenceId.isNullOrBlank()) {
@@ -378,18 +387,6 @@ class SocialScanQueue @Inject constructor(
             }
             true
         }
-    }
-
-    /** ADR-0094 §4: one busy chat must not push out the others, so the chat with the most waiting lines gives way. */
-    private suspend fun makeRoomLocked() {
-        val dropped = runCatching {
-            var count = 0
-            while (dao.count() > WaitingData.MAX_MESSAGES && dao.deleteOldestOfFullestChat() > 0) count++
-            count
-        }.onFailure { if (it is CancellationException) throw it }.getOrDefault(0)
-        if (dropped == 0) return
-        droppedForRoom += dropped
-        Log.w(TAG, "waiting messages full: $droppedForRoom dropped since the app started")
     }
 
     private fun armFlushLocked(delayMs: Long) {
@@ -420,6 +417,8 @@ class SocialScanQueue @Inject constructor(
             val now = waitingClock()
             runCatching { dao.purge(now - WaitingData.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
                 .onFailure { if (it is CancellationException) throw it }
+            deleteSwitchedOffLocked()
+            if (switchesChanged) return@withLock
             if (consent.isPaused()) return@withLock // the lines wait, but they keep getting older
 
             val decision = resolveDecisionLocked(app = null)
@@ -487,7 +486,8 @@ class SocialScanQueue @Inject constructor(
                 isImmediateDropReason = { reason -> reason in IMMEDIATE_DROP_REASONS },
                 isPauseReason = { reason -> reason in ScanQueuePolicy.PAUSE_REASONS },
                 isServerFault = { e -> e is retrofit2.HttpException && e.code() >= 500 },
-                mayContinue = { !deleteWaiting && !consent.isPaused() },
+                mayContinue = { !deleteWaiting && !switchesChanged && !consent.isPaused() },
+                mayGo = { row -> waitingClock() - row.createdAt < WaitingData.MAX_AGE_MS },
             ).send(batch, alone = { row -> retry.isAside(row.id) })
             val nowElapsed = elapsedClock()
             for ((row, result) in outcome.sentResults) {
@@ -605,6 +605,17 @@ class SocialScanQueue @Inject constructor(
                 resetTransientQueueStateLocked()
                 runCatching { dao.count() }.getOrDefault(0)
             }
+        }
+    }
+
+    /** ADR-0094 §5. Only after rules have arrived: before that a switch isn't off, it is unknown. */
+    private suspend fun deleteSwitchedOffLocked() {
+        if (!switchesChanged && (switchesRead || rules.cachedRules() == null)) return
+        switchesChanged = false
+        switchesRead = true
+        runCatching { dao.apps().filterNot(rules::socialMonitoringEnabled).forEach { dao.deleteForApp(it) } }.onFailure {
+            switchesChanged = true
+            if (it is CancellationException) throw it
         }
     }
 

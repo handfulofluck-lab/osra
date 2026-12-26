@@ -26,7 +26,7 @@ object ScanQueuePolicy {
 
     /** Whether a row with [attempts] refusals created at [createdAtMs] should still be sent at [nowMs], both on the waiting clock. */
     fun shouldKeep(attempts: Int, createdAtMs: Long, nowMs: Long): Boolean =
-        attempts < MAX_ATTEMPTS && nowMs - createdAtMs <= WaitingData.MAX_AGE_MS
+        attempts < MAX_ATTEMPTS && nowMs - createdAtMs < WaitingData.MAX_AGE_MS
 
     /** Flush is retried later when any row failed for a reason that can heal (network); 4xx counts against the row. */
     fun retryLater(anyNetworkFailure: Boolean, remaining: Int): Boolean = anyNetworkFailure && remaining > 0
