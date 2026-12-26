@@ -1,4 +1,5 @@
 using FamilyShield.Agent.Services;
+using OSRA.Service.LockScreen;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -40,7 +41,7 @@ public sealed class SessionProcess : ITrayLauncher, ITrayProcessDiscovery
             {
                 if (process.SessionId != session.SessionId || process.HasExited ||
                     !string.Equals(Path.GetFullPath(process.MainModule?.FileName ?? string.Empty),
-                        applicationPath, StringComparison.OrdinalIgnoreCase))
+                        applicationPath, StringComparison.OrdinalIgnoreCase) || IsLockPage(process.Id))
                 {
                     process.Dispose();
                     continue;
@@ -55,9 +56,41 @@ public sealed class SessionProcess : ITrayLauncher, ITrayProcessDiscovery
         return null;
     }
 
+    /// <summary>The lock page on its own desktop is the same program, but no tray. Not readable: a tray, as before.</summary>
+    private static bool IsLockPage(int processId) => CommandLine.Of(processId)?.Contains(LockPageProgram.Argument, StringComparison.Ordinal) == true;
+
+    /// <summary>
+    /// First the helpers of the lock pages, should one still run: then each page goes back to the ordinary desktop and ends.
+    /// </summary>
+    private static void CloseLockScreens()
+    {
+        var any = false;
+        foreach (var process in Process.GetProcessesByName("OSRA.Service"))
+        {
+            using (process)
+            {
+                try
+                {
+                    if (process.Id == Environment.ProcessId ||
+                        !string.Equals(process.MainModule?.FileName, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) ||
+                        CommandLine.Of(process.Id)?.Contains(LockScreenHelper.Argument, StringComparison.Ordinal) != true) continue;
+                    process.Kill();
+                    process.WaitForExit(5000);
+                    any = true;
+                }
+                catch (SystemException)
+                {
+                    // It ended by itself.
+                }
+            }
+        }
+        if (any) Thread.Sleep(1000);
+    }
+
     /// <summary>Ends the installed tray for every signed-in person. Another program with the same name is left alone.</summary>
     public void CloseInstalledTrays()
     {
+        CloseLockScreens();
         var applicationPath = InstalledTrayPath();
         foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(applicationPath)))
         {

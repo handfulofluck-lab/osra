@@ -84,6 +84,21 @@
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids isn't answering. Wait a minute, then try again. If that doesn't help, restart the computer.</value>
   </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>Another program got in the way. Wait a moment, then type the PIN again.</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>Accessibility</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>Narrator</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>Magnifier</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>On-Screen Keyboard</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Unlock</value>
   </data>

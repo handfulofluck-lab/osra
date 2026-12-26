@@ -30,6 +30,7 @@ export const GENERIC_TITLE = new Map([
   ["device_replaced", "a newly paired phone replaced the previous one; no title written yet"],
   ["unlocked_by_parent_pin", "title comes with #2085"],
   ["tray_pipe_create_failed", "Windows: the lock screen helper could not start; no title written yet"],
+  ["lock_page_disturbed", "Windows: another program keeps getting in the way of the lock screen; no title written yet"],
   ["tray_offline_fallback", "Windows: the lock screen helper stopped; no title written yet"],
   ["restriction_store_write_failed", "Windows: a lock or limit could not be saved; no title written yet"],
 ]);

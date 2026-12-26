@@ -1,0 +1,274 @@
+# #624: the lock page on a desktop of its own, on a real Windows. The service locks, and a helper that runs as SYSTEM in the
+# session looks at that desktop, types and presses there as a person would. The programs that try to get in the way run as the
+# person at the computer, who is an administrator here: a child's standard account can do less.
+param([string]$MsiPath, [string]$ProbeExe, [string]$LogDir)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:OSRA_WINDOWS_WEB_FILTER_TEST -ne '1') { throw 'It locks the computer and changes accounts. Only on a disposable GitHub runner.' }
+$msi = (Resolve-Path $MsiPath).Path; $probe = (Resolve-Path $ProbeExe).Path
+New-Item -ItemType Directory -Force $LogDir | Out-Null; $LogDir = (Resolve-Path $LogDir).Path
+$installDir = "$env:ProgramFiles\OSRA"; $tray = "$installDir\OSRA.exe"; $service = 'OSRA Service'
+$database = "$env:SystemRoot\System32\config\systemprofile\AppData\Local\OSRA\agent.db"
+$pairing = "$installDir\agent.config.json"; $locks = "$env:ProgramData\OSRA\restrictions.json"; $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+$hostsBefore = [IO.File]::ReadAllBytes($hosts); $commands = "$LogDir\commands.json"; $api = $null; $started = [Collections.Generic.List[object]]::new()
+$failures = [Collections.Generic.List[string]]::new()
+function Assert-Ok([string]$What, [bool]$Ok) { if ($Ok) { Write-Host "PASS: $What" } else { Write-Host "FAIL: $What"; $failures.Add($What); Show-Look } }
+function Wait-Until([int]$Seconds, [scriptblock]$Condition) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    do { if (& $Condition) { return $true }; Start-Sleep -Milliseconds 300 } while ($watch.Elapsed.TotalSeconds -lt $Seconds)
+    return $false
+}
+$pipeName = 'osra-test-' + [Guid]::NewGuid().ToString('N')
+function Ask([string]$Question, [int]$Seconds = 60) {
+    $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', $pipeName, 'InOut')
+    try {
+        $pipe.Connect($Seconds * 1000)
+        $writer = [IO.StreamWriter]::new($pipe); $writer.AutoFlush = $true; $writer.WriteLine($Question)
+        $answer = [IO.StreamReader]::new($pipe).ReadLine() | ConvertFrom-Json
+    }
+    finally { $pipe.Dispose() }
+    if ($answer.PSObject.Properties['error']) { throw "${Question}: $($answer.error)" }
+    return $answer
+}
+function Show-Look {
+    try { Write-Host "  now: $(Ask 'look' | ConvertTo-Json -Depth 5 -Compress)" } catch { Write-Host "  the desktop can't be read now: $_" }
+    Get-CimInstance Win32_Process -Filter "Name LIKE 'OSRA%'" | ForEach-Object { Write-Host "  $($_.ProcessId) $($_.CommandLine)" }
+}
+function Get-Programs([string]$Name, [string]$Word) { return @(Get-CimInstance Win32_Process -Filter "Name='$Name'" | Where-Object CommandLine -like "*$Word*") }
+function Get-Pages { return @(Get-Programs 'OSRA.exe' '--lock-page') }
+function Get-Helpers { return @(Get-Programs 'OSRA.Service.exe' '--lock-screen') }
+# Our page is the only one in front, and it can be typed into.
+function Test-Page {
+    try {
+        $look = Ask 'look'
+        $front = @($look.windows | Where-Object front)
+        return $look.input -like 'osra-*' -and $front.Count -eq 1 -and $front[0].program -eq 'OSRA' -and $front[0].pid -in @(Get-Pages | ForEach-Object ProcessId) -and @($front[0].fields).Count -eq 1
+    }
+    catch { return $false } # between two desktops
+}
+function Assert-Page([string]$When, [int]$Seconds = 30) {
+    $watch = [Diagnostics.Stopwatch]::StartNew(); $ok = Wait-Until $Seconds { Test-Page }
+    Assert-Ok "${When}: the lock page is in front on its own desktop ($([Math]::Round($watch.Elapsed.TotalSeconds, 1)) seconds)" $ok
+}
+function Get-Front { return @((Ask 'look').windows | Where-Object front)[0] }
+function Send-Command([string]$Type) {
+    $id = [Guid]::NewGuid().ToString(); Set-Content $commands "[{`"id`":`"$id`",`"type`":`"$Type`"}]" -Encoding ascii
+    return $id
+}
+function Get-Receipts([string]$Id) { return @(Get-Content "$LogDir\api.out.txt" | Where-Object { $_ -like "receipt=$Id *" }) }
+function Wait-Receipt([string]$Id, [string]$Status, [int]$Seconds = 90) {
+    $ok = Wait-Until $Seconds { @(Get-Receipts $Id | Where-Object { $_ -like "*`"$Status`"*" }).Count -ge 1 }
+    Set-Content $commands '[]' -Encoding ascii
+    return $ok
+}
+function Get-Alerts([string]$Word) { return @(Get-Content "$LogDir\api.out.txt" | Where-Object { $_ -like 'alert=*' -and $_ -like "*$Word*" }).Count }
+# The service's own record, and a new start of the service.
+function Set-Lock([string]$Record = '[{"sessionId":0,"locked":true}]') {
+    Stop-Service $service; Set-Content $locks $Record -Encoding utf8; Start-Service $service
+}
+function ConvertTo-Keys([string]$Digits) { return ($Digits.ToCharArray() | ForEach-Object { '3' + $_ }) -join ' ' }
+function Start-Other([string[]]$Arguments) {
+    $p = Start-Process $probe -ArgumentList (@('screen') + $Arguments) -PassThru -WindowStyle Hidden; $started.Add($p); return $p
+}
+function Unlock([string]$When) {
+    Assert-Ok "${When}: the PIN field can be typed into" (Wait-Until 10 { (Test-Page) -and (Get-Front).words -notlike '*type the PIN again*' })
+    $null = Ask "type 120 $(ConvertTo-Keys $digits) 0D"
+    $took = (Ask 'until Default 10').took
+    Assert-Ok "${When}: the right PIN leads to the ordinary desktop ($took ms)" ($took -ge 0)
+    Assert-Ok "${When}: the page and its helper have ended" (Wait-Until 10 { @(Get-Pages).Count -eq 0 -and @(Get-Helpers).Count -eq 0 })
+}
+
+try {
+    do { $digits = '{0:D6}' -f (Get-Random -Maximum 1000000) } while ($digits -in '123456', '654321' -or @($digits.ToCharArray() | Select-Object -Unique).Count -lt 3)
+    $wrong = -join ($digits.ToCharArray() | ForEach-Object { 9 - [int][string]$_ })
+    $task = New-ScheduledTaskAction -Execute $probe -Argument "screen host $((Get-Process -Id $PID).SessionId) $pipeName"
+    Register-ScheduledTask 'osra-test-screen' -Action $task -User 'S-1-5-18' -RunLevel Highest | Out-Null
+    Start-ScheduledTask 'osra-test-screen'
+    Assert-Ok 'the check itself: the ordinary desktop is in front' ((Ask 'input').input -eq 'Default')
+
+    # This runner answers for OSRA's server, with a certificate that only this runner trusts.
+    Set-Content $commands '[]' -Encoding ascii
+    $certificate = New-SelfSignedCertificate -DnsName 'api.osratech.com' -CertStoreLocation 'Cert:\LocalMachine\My' -NotAfter (Get-Date).AddDays(1)
+    $trusted = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine'); $trusted.Open('ReadWrite')
+    $trusted.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($certificate.RawData)); $trusted.Close()
+    Add-Content $hosts "`r`n127.0.0.1 api.osratech.com`r`n::1 api.osratech.com"; Clear-DnsClientCache
+    $api = Start-Process $probe @('api', $certificate.Thumbprint, "`"$commands`"") -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\api.out.txt" -RedirectStandardError "$LogDir\api.err.txt"
+
+    New-Item -ItemType Directory -Force (Split-Path $database) | Out-Null
+    & $probe $database 'ci-screen' '' ''; if ($LASTEXITCODE) { throw 'The rules were not written' }
+    & $probe "$env:LOCALAPPDATA\OSRA\agent.db" 'ci-screen' '' ''; if ($LASTEXITCODE) { throw "The tray's rules were not written" }
+    # A variable of the person. The page must not get it.
+    Set-ItemProperty HKCU:\Environment OSRA_TEST_VARIABLE 'x'
+    $p = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$LogDir\screen-install.log`"" -PassThru -Wait
+    if ($p.ExitCode) { throw "The installation ended with $($p.ExitCode)" }
+    Stop-Service $service
+    $salt = [byte[]]::new(16); [Security.Cryptography.RandomNumberGenerator]::Fill($salt)
+    $hash = [Security.Cryptography.Rfc2898DeriveBytes]::Pbkdf2($digits, $salt, 120000, [Security.Cryptography.HashAlgorithmName]::SHA256, 32)
+    @{ deviceJwt = 'ci-made-up'; deviceId = 'ci-device'; childId = 'ci-child'; hmacSecret = 'ci-made-up'; localEnrollmentId = 'ci-screen'
+        parentPin = "pbkdf2`$120000`$$([Convert]::ToBase64String($salt))`$$([Convert]::ToBase64String($hash))" } | ConvertTo-Json | Set-Content $pairing -Encoding utf8
+    Start-Service $service
+    Assert-Ok 'without a lock there is only the tray' ((Wait-Until 60 { @(Get-Programs 'OSRA.exe' '').Count -eq 1 }) -and @(Get-Pages).Count -eq 0)
+
+    # --- 1. The page, and what it runs with ---------------------------------------------------------------------------
+    # Windows' keyboard runs already, as for a person who needs it.
+    Start-Process "$env:SystemRoot\System32\osk.exe"; $null = Wait-Until 15 { @(Get-Process osk -ErrorAction SilentlyContinue).Count -eq 1 }
+    $before = @(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id)
+    # Mutants: confirm before the page is in front; confirm never.
+    $lock = Send-Command 'lock'
+    Assert-Ok 'the phone locks, and gets its confirmation' (Wait-Receipt $lock 'ok')
+    Assert-Page 'after the lock' 5
+    $look = Ask 'look'; $desktop = $look.input; $page = @(Get-Pages)[0].ProcessId
+    $strangers = @($look.windows | Where-Object { $_.program -notin 'OSRA', 'osk' } | ForEach-Object program)
+    Assert-Ok "nothing else is on that desktop ($($strangers -join ', '))" ($strangers.Count -eq 0)
+    # Mutants: don't start it again; end the one on the ordinary desktop.
+    $now = @(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id)
+    Assert-Ok "the on-screen keyboard that ran before the lock runs for the page too ($($before -join ', '); now $($now -join ', '))" ($before.Count -eq 1 -and $now.Count -eq 2 -and $before[0] -in $now -and @($look.windows | Where-Object program -eq 'osk').Count -ge 1)
+    # Mutant: close the tray's page. It is the way back.
+    Assert-Ok "the tray's page is there on the ordinary desktop" (Wait-Until 20 { @((Ask 'on Default').windows | Where-Object { $_.program -eq 'OSRA' -and @($_.fields).Count -eq 1 }).Count -ge 1 })
+    $about = Ask "program $page"
+    Assert-Ok "the page runs as the person, without an administrator's rights and without those of assistive programs ($($about.user), $($about.mark))" (
+        $about.user -like "*\$env:USERNAME" -and -not $about.administrator -and -not $about.assistive -and $about.mark -eq 'S-1-16-12288')
+    # Mutant: hand the person's own variables on.
+    $variables = @($about.variables | Where-Object { $_ -like 'OSRA*' -or ($_ -like 'DOTNET*' -and $_ -ne 'DOTNET_EnableDiagnostics') -or $_ -like 'COR*_*' })
+    Assert-Ok "none of the person's variables reach the page ($(@($about.variables).Count); $($variables -join ', '))" ($variables.Count -eq 0 -and @($about.variables).Count -eq 25)
+    $trayVariables = @((Ask "program $(@(Get-Programs 'OSRA.exe' '' | Where-Object ProcessId -ne $page)[0].ProcessId)").variables)
+    Assert-Ok 'the check itself: the tray has that variable' ('OSRA_TEST_VARIABLE' -in $trayVariables)
+    $foreign = @($about.libraries | Where-Object { $_ -notlike "$installDir\*" -and $_ -notlike "$env:SystemRoot\*" })
+    Assert-Ok "the page has loaded only OSRA's and Windows' libraries ($($foreign -join ', '))" ($foreign.Count -eq 0)
+    Assert-Ok 'from now on Windows loads only signed libraries of Microsoft into it' $about.onlyMicrosoft
+    $keyboard = Ask "program $(@($now | Where-Object { $_ -ne $before[0] })[0])"
+    Assert-Ok "and the same for the keyboard ($($keyboard.user))" ($keyboard.onlyMicrosoft -and -not $keyboard.administrator -and 'OSRA_TEST_VARIABLE' -notin $keyboard.variables)
+    # Mutants: put the person on the desktop's list; leave the page's own list out.
+    $tries = @(& $probe screen try $desktop $page)
+    $tries | ForEach-Object { Write-Host "  $_" }
+    Assert-Ok 'another program of the same person can neither open the desktop nor touch the page' ($tries.Count -eq 9 -and @($tries | Where-Object { $_ -notlike 'no:*' }).Count -eq 0)
+
+    # --- 2. The PIN ---------------------------------------------------------------------------------------------------
+    $heard = "$LogDir\heard.txt"; $null = Start-Other @('hear', "`"$heard`"", '300')
+    $null = Wait-Until 15 { (Test-Path $heard) -and (Get-Content $heard) -contains 'ready' }
+    $null = Ask "type 60 $(('37 ' * 20).Trim())"; Start-Sleep 1
+    $field = [string]@((Get-Front).fields)[0]
+    $got = @(Get-Content $heard | Where-Object { $_ -ne 'ready' }).Count
+    Assert-Ok "20 digits typed on the page: $($field.Length) reach the field, and a listener on the ordinary desktop gets $got" ($field.Length -eq 20 -and $got -eq 0)
+    $null = Ask "type 40 $(('08 ' * 20).Trim())"
+    $null = Ask "type 120 $(ConvertTo-Keys $wrong) 0D"
+    Assert-Ok 'a wrong PIN empties the field, and the page stays' ((Wait-Until 20 { [string]@((Get-Front).fields)[0] -eq '' }) -and (Test-Page))
+    # Mutant: leave the keys of SOS to the tray, which is on the other desktop.
+    $alerts = Get-Alerts '"sos"'
+    $null = Ask 'type 100 10+7A'; $sosAt = [Diagnostics.Stopwatch]::StartNew()
+    Assert-Ok 'the SOS keys send an SOS from the page' (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
+    Assert-Page 'after the SOS'
+
+    # --- 3. Windows' own three programs -------------------------------------------------------------------------------
+    Assert-Ok 'the page has a button for accessibility' (Ask 'press Accessibility').done
+    foreach ($aid in @(@('Narrator', 'Narrator'), @('Magnifier', 'Magnify'))) {
+        $null = Wait-Until 5 { $aid[0] -in (Get-Front).buttons }
+        # Mutants: start it on the ordinary desktop; start a second one with the second press.
+        Assert-Ok "$($aid[0]) can be chosen" (Ask "press $($aid[0])").done
+        Assert-Ok "$($aid[0]) runs" (Wait-Until 20 { @(Get-Process $aid[1] -ErrorAction SilentlyContinue).Count -ge 1 })
+        Start-Sleep 6; Assert-Page "while $($aid[0]) runs" 10
+        $about = Ask "program $(@(Get-Process $aid[1])[0].Id)"
+        Assert-Ok "$($aid[0]) has only the page's few rights" ($about.onlyMicrosoft -and -not $about.administrator)
+        $null = Ask "press $($aid[0])"
+        Assert-Ok "a second press ends $($aid[0])" (Wait-Until 10 { @(Get-Process $aid[1] -ErrorAction SilentlyContinue).Count -eq 0 })
+    }
+    Assert-Page 'after that'
+    Unlock 'after a wrong one'
+    # Mutant: keep the lock in the service's record, so the page comes back at the next look.
+    Start-Sleep 5
+    Assert-Ok 'and the page does not come back' ((Ask 'input').input -eq 'Default' -and @(Get-Pages).Count -eq 0)
+    Assert-Ok 'what was started for the page has ended, and the keyboard on the ordinary desktop goes on' ((@(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id) -join ',') -eq ($before -join ','))
+    Get-Process osk -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    $null = Ask 'type 60 37 37 37'; Start-Sleep 1
+    Assert-Ok 'the check itself: on the ordinary desktop the listener hears the keys' (@(Get-Content $heard | Where-Object { $_ -eq '37' }).Count -eq 3)
+
+    # --- 4. A program that keeps switching to the ordinary desktop -----------------------------------------------------
+    $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page 'locked again' 5
+    # Mutants: leave what was typed; open the field at once.
+    $null = Ask "type 60 $(ConvertTo-Keys $digits.Substring(0, 3))"
+    $one = Start-Other @('switch', '1', '0'); $null = $one.WaitForExit(15000)
+    $null = Ask 'until osra- 3'; $front = Get-Front # the page says it for two seconds
+    Assert-Ok "the PIN field is empty, and the page says why ($($front.words))" ([string]@($front.fields)[0] -eq '' -and $front.words -like '*type the PIN again*')
+    Assert-Page 'after one switch' 3
+    # A slow one. The PIN can be typed in between, and SOS and the phone work.
+    $switcher = Start-Other @('switch', '6000', '100')
+    $away = Ask 'away 13' 30
+    Assert-Ok "a switch each 6 seconds: away $($away.times) times, $($away.sum) ms in all, $($away.longest) ms at the longest" ($away.times -ge 2 -and $away.longest -lt 1000)
+    while ($sosAt.Elapsed.TotalSeconds -lt 65) { Start-Sleep 1 } # within a minute the service takes two for one
+    $alerts = Get-Alerts '"sos"'; $null = Ask 'type 100 10+7A'
+    Assert-Ok 'meanwhile an SOS goes out' (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
+    $unlock = Send-Command 'unlock'
+    Assert-Ok 'and the phone can unlock' ((Wait-Receipt $unlock 'ok') -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 10 { @(Get-Pages).Count -eq 0 }))
+    if (-not $switcher.HasExited) { $switcher.Kill() }
+    # A quick one. Mutants: go by the longest time only; tell the parent nothing, or each time.
+    $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page 'locked for the third time' 5
+    $switcher = Start-Other @('switch', '100', '45')
+    $away = Ask 'away 10' 30
+    Write-Host "  a switch each 100 ms: away $($away.times) times, $($away.sum) ms of 10 seconds, $($away.longest) ms at the longest"
+    Assert-Ok 'the parent is told that another program gets in the way' (Wait-Until 40 { (Get-Alerts 'lock_page_disturbed') -ge 1 })
+    Assert-Ok 'and the phone, that the lock is not confirmed any more' (Wait-Until 40 { @(Get-Receipts $lock | Where-Object { $_ -like '*"lost"*' }).Count -ge 1 })
+    if (-not $switcher.HasExited) { $switcher.Kill() }
+    Assert-Ok 'only once' ((Get-Alerts 'lock_page_disturbed') -eq 1)
+    Assert-Page 'when it has stopped'
+    # Mutant: never take the word back.
+    Assert-Ok 'and then the lock is confirmed again' (Wait-Until 100 { @(Get-Receipts $lock)[-1] -like '*"ok"*' })
+    Unlock 'after the quick one'
+
+    # --- 5. Something ends or hangs ------------------------------------------------------------------------------------
+    # Never an empty screen: the ordinary desktop, with the tray's page on it, within two seconds.
+    Set-Lock; Assert-Page 'locked by the record' 60
+    $took = (Ask "end $(@(Get-Pages)[0].ProcessId)").took
+    Assert-Ok "the page was ended: the ordinary desktop is back after $took ms" ($took -ge 0 -and $took -le 2000)
+    Assert-Page 'and a new page comes'
+    $took = (Ask "end $(@(Get-Helpers)[0].ProcessId)").took
+    Assert-Ok "the helper was ended: the ordinary desktop is back after $took ms" ($took -ge 0 -and $took -le 2000)
+    Assert-Page 'and a new helper comes'
+    $old = @(Get-Pages)[0].ProcessId
+    Assert-Ok 'the check itself: the page stands still' (Ask "freeze $old").done
+    $took = (Ask 'until Default 30').took
+    Assert-Ok "the page hangs: the ordinary desktop is back after $took ms" ($took -ge 0 -and $took -le 13000)
+    Assert-Page 'and a new page comes instead'
+    $own = (Get-CimInstance Win32_Service -Filter "Name='$service'").ProcessId
+    $took = (Ask "end $own").took
+    Assert-Ok "the service was ended: the ordinary desktop is back after $took ms" ($took -ge 0 -and $took -le 2000)
+    Assert-Page 'and Windows starts the service again, and the page comes' 120
+    $own = (Get-CimInstance Win32_Service -Filter "Name='$service'").ProcessId
+    $took = (Ask "end $own $(@(Get-Helpers)[0].ProcessId)").took
+    Assert-Ok "the service and the helper were ended: the ordinary desktop is back after $took ms" ($took -ge 0 -and $took -le 2000)
+    Assert-Page 'and both come again' 150
+    # All three at once. This only says what remains.
+    Stop-Service $service -NoWait; Start-Service $service; Assert-Page 'after a restart of the service' 60
+    $took = (Ask "end $((Get-CimInstance Win32_Service -Filter "Name='$service'").ProcessId) $(@(Get-Helpers)[0].ProcessId) $(@(Get-Pages)[0].ProcessId)").took
+    Write-Host "  all three were ended at once: the ordinary desktop is back after $took ms (-1: not within 30 seconds)"
+    if ((Get-Service $service).Status -ne 'Running') { $null = Wait-Until 180 { (Get-Service $service).Status -eq 'Running' }; if ((Get-Service $service).Status -ne 'Running') { Start-Service $service } }
+    Assert-Page 'with the service back' 60
+
+    # --- 6. Switched off, an account without a password, and a removal during a lock -----------------------------------
+    # Mutants: read the switch only at the start; leave the page there.
+    if (-not (Test-Path HKLM:\SOFTWARE\OSRA)) { New-Item HKLM:\SOFTWARE\OSRA | Out-Null }
+    Set-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop 0 -Type DWord
+    Assert-Ok "switched off: the tray's page is the one in front" ((Ask 'until Default 10').took -ge 0 -and (Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }))
+    Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop
+    Assert-Page 'switched on again'
+    Unlock 'after all that'
+    # Many children have no password. Windows Server may refuse to take it away; then there is nothing to test here.
+    $blank = $true
+    & net.exe accounts /minpwlen:0 | Out-Null
+    try { ([ADSI]"WinNT://$env:COMPUTERNAME/$env:USERNAME,user").SetPassword('') } catch { $blank = $false; Write-Host "  this machine keeps the password: $($_.Exception.Message)" }
+    $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'
+    Assert-Page $(if ($blank) { 'for an account without a password' } else { 'before the removal' }) 10
+    $p = Start-Process msiexec.exe -ArgumentList '/x', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$LogDir\screen-remove.log`"" -PassThru -Wait
+    $took = (Ask 'until Default 5').took
+    Assert-Ok "a removal during a lock ends on the ordinary desktop ($took ms, exit $($p.ExitCode))" ($p.ExitCode -eq 0 -and $took -ge 0)
+    Assert-Ok 'and nothing of OSRA runs any more' (@(Get-CimInstance Win32_Process -Filter "Name LIKE 'OSRA%'").Count -eq 0)
+}
+finally {
+    [IO.File]::WriteAllBytes($hosts, $hostsBefore)
+    foreach ($p in $started) { if (-not $p.HasExited) { $p.Kill() } }
+    if ($api -and -not $api.HasExited) { $api.Kill() }
+    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2, 3 } -MaxEvents 60 -ErrorAction SilentlyContinue | Sort-Object TimeCreated |
+        ForEach-Object { "$($_.TimeCreated.ToUniversalTime().ToString('HH:mm:ss')) $($_.ProviderName): $($_.Message)" } | Set-Content "$LogDir\screen-events.txt" -Encoding utf8
+    if ($failures.Count) { Get-Content "$LogDir\screen-events.txt" -Tail 120 }
+}
+if ($failures.Count) { throw "$($failures.Count) rows failed:`n$($failures -join "`n")" }
+Write-Host 'Lock screen test finished.'

@@ -1,0 +1,414 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
+
+/// <summary>
+/// #624, only for run-windows-lock-screen.ps1 on a disposable runner. "host" runs as SYSTEM from a scheduled task and starts
+/// "serve" in the person's session, also as SYSTEM: only that account may look at the lock page's desktop. "serve" answers one
+/// question a line through a pipe. "switch", "hear" and "try" are programs of the person on the ordinary desktop.
+/// </summary>
+internal static class Screen
+{
+    private const uint All = 0x10000000;
+
+    public static int Run(string[] args) => args switch
+    {
+        ["host", var session, var pipe] => Host(int.Parse(session), pipe),
+        ["serve", var pipe] => Serve(pipe),
+        ["switch", var every, var seconds] => SwitchAway(int.Parse(every), int.Parse(seconds)),
+        ["hear", var file, var seconds] => Hear(file, int.Parse(seconds)),
+        ["try", var desktop, var page] => Try(desktop, int.Parse(page)),
+        _ => 64,
+    };
+
+    private static int Host(int session, string pipe)
+    {
+        Check(OpenProcessToken(GetCurrentProcess(), 0xF01FF, out var own), "OpenProcessToken");
+        var right = new Privilege { Count = 1, Attributes = 2 };
+        foreach (var name in new[] { "SeTcbPrivilege", "SeAssignPrimaryTokenPrivilege", "SeIncreaseQuotaPrivilege" })
+        {
+            Check(LookupPrivilegeValue(null, name, out right.Id), name);
+            Check(AdjustTokenPrivileges(own, false, ref right, 0, IntPtr.Zero, IntPtr.Zero), name);
+        }
+        Check(DuplicateTokenEx(own, 0xF01FF, IntPtr.Zero, 2, 1, out var token), "DuplicateTokenEx");
+        Check(SetTokenInformation(token, 12, ref session, 4), "the session");
+        var startup = new Startup { Size = Marshal.SizeOf<Startup>(), Desktop = @"winsta0\default" };
+        Check(CreateProcessAsUser(token, null, new StringBuilder($"\"{Environment.ProcessPath}\" screen serve {pipe}"), IntPtr.Zero, IntPtr.Zero,
+            false, 0x08000000, IntPtr.Zero, null, ref startup, out _), "CreateProcessAsUser");
+        return 0;
+    }
+
+    private static int Serve(string name)
+    {
+        while (true)
+        {
+            using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1);
+            pipe.WaitForConnection();
+            try
+            {
+                using var reader = new StreamReader(pipe, leaveOpen: true);
+                using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
+                if (reader.ReadLine() is not { } line) continue;
+                object answer;
+                try
+                {
+                    answer = Do(line.Split(' '));
+                }
+                catch (Exception ex)
+                {
+                    answer = new { error = ex.Message };
+                }
+                writer.WriteLine(JsonSerializer.Serialize(answer));
+                pipe.WaitForPipeDrain();
+            }
+            catch (IOException)
+            {
+                // The question's program has gone.
+            }
+        }
+    }
+
+    private static object Do(string[] words) => words switch
+    {
+        ["input"] => new { input = InputName() },
+        ["look"] => OnInput(Look),
+        ["on", var desktop] => On(OpenDesktop(desktop, 0, false, All), Look),
+        // Like real keys: they go to whatever desktop is in front at that moment, one after the other.
+        ["type", var pause, .. var keys] => Type(int.Parse(pause), keys),
+        ["press", .. var name] => OnInput(() => PressButton(string.Join(' ', name))),
+        ["away", var seconds] => Away(int.Parse(seconds)),
+        ["until", var what, var seconds] => Until(what, int.Parse(seconds)),
+        ["program", var pid] => Describe(int.Parse(pid)),
+        ["freeze", var pid] => new { done = NtSuspendProcess(Process.GetProcessById(int.Parse(pid)).Handle) == 0 },
+        // Several at once, as near to each other as it goes.
+        ["end", .. var pids] => End([.. pids.Select(int.Parse)]),
+        _ => throw new ArgumentException($"unknown: {words[0]}"),
+    };
+
+    private static object Look()
+    {
+        var front = GetForegroundWindow();
+        var windows = new List<object>();
+        EnumDesktopWindows(IntPtr.Zero, (window, _) =>
+        {
+            GetWindowRect(window, out var box);
+            if (!IsWindowVisible(window) || box.Right - box.Left < 20 || box.Bottom - box.Top < 20) return true;
+            GetWindowThreadProcessId(window, out var pid);
+            var parts = new List<(string Kind, string Text, bool On)>();
+            EnumChildWindows(window, (part, _) =>
+            {
+                var kind = new StringBuilder(256);
+                GetClassName(part, kind, 256);
+                parts.Add((kind.ToString().ToUpperInvariant(), Read(part), IsWindowVisible(part)));
+                return true;
+            }, IntPtr.Zero);
+            string[] Of(string kind, bool visible) =>
+                [.. parts.Where(p => p.Kind.Contains($".{kind}.") && (p.On || !visible)).Select(p => p.Text)];
+            windows.Add(new
+            {
+                pid, program = ProgramOf(pid), front = window == front, width = box.Right - box.Left, height = box.Bottom - box.Top,
+                fields = Of("EDIT", true), words = string.Join(" | ", Of("STATIC", true)), buttons = Of("BUTTON", true),
+            });
+            return true;
+        }, IntPtr.Zero);
+        return new { input = InputName(), front = ProgramOf(PidOf(front)), windows };
+    }
+
+    private static object PressButton(string name)
+    {
+        var done = false;
+        EnumDesktopWindows(IntPtr.Zero, (window, _) =>
+        {
+            EnumChildWindows(window, (part, _) =>
+            {
+                if (done || !IsWindowVisible(part) || Read(part) != name) return true;
+                done = PostMessage(part, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+                return true;
+            }, IntPtr.Zero);
+            return true;
+        }, IntPtr.Zero);
+        return new { done };
+    }
+
+    private static object Type(int pause, string[] keys)
+    {
+        foreach (var chord in keys)
+        {
+            var codes = chord.Split('+').Select(code => Convert.ToByte(code, 16)).ToArray();
+            OnInput(() =>
+            {
+                foreach (var code in codes) keybd_event(code, 0, 0, UIntPtr.Zero);
+                foreach (var code in codes.Reverse()) keybd_event(code, 0, 2, UIntPtr.Zero);
+                return codes;
+            });
+            Thread.Sleep(pause);
+        }
+        return new { keys = keys.Length };
+    }
+
+    /// <summary>For how long the lock page's desktop is not in front, looked at each few milliseconds.</summary>
+    private static object Away(int seconds)
+    {
+        var watch = Stopwatch.StartNew();
+        double last = 0, sum = 0, longest = 0, run = 0;
+        var times = 0;
+        while (watch.Elapsed.TotalSeconds < seconds)
+        {
+            var ours = InputName().StartsWith("osra-", StringComparison.Ordinal);
+            var now = watch.Elapsed.TotalMilliseconds;
+            if (!ours)
+            {
+                if (run == 0) times++;
+                run += now - last;
+                sum += now - last;
+                longest = Math.Max(longest, run);
+            }
+            else run = 0;
+            last = now;
+            Thread.Sleep(1);
+        }
+        return new { times, sum = (int)sum, longest = (int)longest };
+    }
+
+    /// <summary>"Default", or the beginning of another name. How many milliseconds it took, or -1.</summary>
+    private static object Until(string name, int seconds)
+    {
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed.TotalSeconds < seconds)
+        {
+            if (InputName().StartsWith(name, StringComparison.Ordinal)) return new { took = (int)watch.ElapsedMilliseconds };
+            Thread.Sleep(5);
+        }
+        return new { took = -1 };
+    }
+
+    private static object End(int[] pids)
+    {
+        var programs = pids.Select(pid => Process.GetProcessById(pid)).ToArray();
+        foreach (var program in programs) program.Kill();
+        foreach (var program in programs) program.WaitForExit(5000);
+        return Until("Default", 30);
+    }
+
+    /// <summary>With which rights and which variables a program runs, and what it has loaded.</summary>
+    private static object Describe(int pid)
+    {
+        using var process = Process.GetProcessById(pid);
+        Check(OpenProcessToken(process.Handle, 8, out var token), "OpenProcessToken");
+        using var identity = new WindowsIdentity(token);
+        var buffer = Marshal.AllocHGlobal(1024);
+        Check(GetTokenInformation(token, 25, buffer, 1024, out _), "the mark");
+        var mark = new SecurityIdentifier(Marshal.ReadIntPtr(buffer)).Value;
+        Check(GetTokenInformation(token, 26, buffer, 1024, out _), "the right of assistive programs");
+        var assistive = Marshal.ReadInt32(buffer) != 0;
+        Check(GetProcessMitigationPolicy(process.Handle, 8, out var signed, 4), "GetProcessMitigationPolicy");
+        // Both of this program's packages are 64-bit, and so are these places.
+        Check(NtQueryInformationProcess(process.Handle, 0, buffer, 48, out _) == 0, "NtQueryInformationProcess");
+        var parameters = ReadPointer(process.Handle, Marshal.ReadIntPtr(buffer, 8) + 0x20);
+        var environment = ReadPointer(process.Handle, parameters + 0x80);
+        var bytes = new byte[(int)ReadPointer(process.Handle, parameters + 0x3F0)];
+        Check(ReadProcessMemory(process.Handle, environment, bytes, bytes.Length, out _), "its variables");
+        Marshal.FreeHGlobal(buffer);
+        return new
+        {
+            user = identity.Name, mark, assistive, onlyMicrosoft = (signed & 1) != 0,
+            administrator = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator),
+            variables = Encoding.Unicode.GetString(bytes).Split('\0', StringSplitOptions.RemoveEmptyEntries)
+                .Where(line => line.IndexOf('=') > 0).Select(line => line[..line.IndexOf('=')]).ToArray(),
+            libraries = process.Modules.Cast<ProcessModule>().Select(module => module.FileName).ToArray(),
+        };
+    }
+
+    private static nint ReadPointer(IntPtr process, nint place)
+    {
+        var value = new byte[8];
+        Check(ReadProcessMemory(process, place, value, 8, out _), "ReadProcessMemory");
+        return (nint)BitConverter.ToInt64(value);
+    }
+
+    // ---- the person's own programs ----
+
+    private static int SwitchAway(int every, int seconds)
+    {
+        var ordinary = OpenDesktop("Default", 0, false, 0x0100);
+        var watch = Stopwatch.StartNew();
+        do
+        {
+            SwitchDesktop(ordinary);
+            Thread.Sleep(every);
+        }
+        while (watch.Elapsed.TotalSeconds < seconds);
+        return 0;
+    }
+
+    /// <summary>Writes a line for each key that Windows tells it of.</summary>
+    private static int Hear(string file, int seconds)
+    {
+        Hook heard = (code, message, data) =>
+        {
+            if (code >= 0 && message == 0x100) File.AppendAllText(file, $"{Marshal.ReadInt32(data):X2}\n");
+            return CallNextHookEx(IntPtr.Zero, code, message, data);
+        };
+        Check(SetWindowsHookEx(13, heard, GetModuleHandle(null), 0) != IntPtr.Zero, "SetWindowsHookEx");
+        File.AppendAllText(file, "ready\n");
+        var timer = SetTimer(IntPtr.Zero, 0, 200, IntPtr.Zero);
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed.TotalSeconds < seconds && GetMessage(out var message, IntPtr.Zero, 0, 0) > 0) DispatchMessage(ref message);
+        KillTimer(IntPtr.Zero, timer);
+        GC.KeepAlive(heard);
+        return 0;
+    }
+
+    /// <summary>What Windows allows another program of the same person. Each line has to be a no.</summary>
+    private static int Try(string desktop, int page)
+    {
+        // PowerShell runs with an administrator's right to debug every program. Other programs don't.
+        Check(OpenProcessToken(GetCurrentProcess(), 0x28, out var own), "OpenProcessToken");
+        var none = default(Privilege);
+        Check(AdjustTokenPrivileges(own, true, ref none, 0, IntPtr.Zero, IntPtr.Zero), "AdjustTokenPrivileges");
+        Say("open the desktop to look at it", OpenDesktop(desktop, 0, false, 0x0001));
+        Say("open the desktop to put a window on it", OpenDesktop(desktop, 0, false, 0x0002));
+        Say("open the desktop to hear its keys", OpenDesktop(desktop, 0, false, 0x0008));
+        Say("change who may open the desktop", OpenDesktop(desktop, 0, false, 0x40000));
+        Say("read the page's memory", OpenProcess(0x0010, false, page));
+        Say("write into the page", OpenProcess(0x0028, false, page));
+        Say("end the page", OpenProcess(0x0001, false, page));
+        Say("stop the page", OpenProcess(0x0800, false, page));
+        Say("change who has these rights", OpenProcess(0x40000, false, page));
+        return 0;
+
+        static void Say(string what, IntPtr handle) =>
+            Console.WriteLine($"{(handle == IntPtr.Zero ? "no" : "YES")}: {what}{(handle == IntPtr.Zero ? $" ({Marshal.GetLastWin32Error()})" : "")}");
+    }
+
+    // ---- Windows ----
+
+    private static string InputName()
+    {
+        var input = OpenInputDesktop(0, false, 1);
+        if (input == IntPtr.Zero) return "(Windows' own)";
+        var name = new StringBuilder(256);
+        GetUserObjectInformation(input, 2, name, 512, out _);
+        CloseDesktop(input);
+        return name.ToString();
+    }
+
+    private static object OnInput(Func<object> what) => On(OpenInputDesktop(0, false, All), what);
+
+    private static object On(IntPtr desktop, Func<object> what)
+    {
+        Check(desktop != IntPtr.Zero, "the desktop");
+        object? answer = null;
+        Exception? wrong = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                Check(SetThreadDesktop(desktop), "SetThreadDesktop");
+                answer = what();
+            }
+            catch (Exception ex)
+            {
+                wrong = ex;
+            }
+        });
+        thread.Start();
+        thread.Join();
+        CloseDesktop(desktop);
+        return wrong is null ? answer! : throw wrong;
+    }
+
+    private static string Read(IntPtr window)
+    {
+        // With a limit, because a page that hangs must not hang the test.
+        var text = new StringBuilder(1000);
+        SendMessageTimeout(window, 0x000D, 1000, text, 2, 1000, out _);
+        return text.ToString();
+    }
+
+    private static int PidOf(IntPtr window)
+    {
+        GetWindowThreadProcessId(window, out var pid);
+        return pid;
+    }
+
+    private static string ProgramOf(int pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return process.ProcessName;
+        }
+        catch (ArgumentException)
+        {
+            return "";
+        }
+    }
+
+    private static void Check(bool done, string what)
+    {
+        if (!done) throw new Win32Exception(Marshal.GetLastWin32Error(), $"{what}: {new Win32Exception(Marshal.GetLastWin32Error()).Message}");
+    }
+
+    private delegate bool Found(IntPtr window, IntPtr unused);
+    private delegate IntPtr Hook(int code, nint message, IntPtr data);
+
+    [StructLayout(LayoutKind.Sequential)] private struct Box { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] private struct Message { public IntPtr Window; public uint Kind; public nint First, Second; public uint Time; public int X, Y; }
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] private struct Privilege { public int Count; public long Id; public int Attributes; }
+    [StructLayout(LayoutKind.Sequential)] private struct Program { public IntPtr Process, Thread; public int ProcessId, ThreadId; }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct Startup
+    {
+        public int Size;
+        public string? Reserved, Desktop, Title;
+        public int X, Y, Width, Height, WideChars, HighChars, Fill, Flags;
+        public short Show, Reserved2;
+        public IntPtr Reserved3, Input, Output, Error;
+    }
+
+    [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool ReadProcessMemory(IntPtr process, nint place, byte[] value, nint size, out nint read);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessMitigationPolicy(IntPtr process, int policy, out uint value, nint size);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetModuleHandleW")] private static extern IntPtr GetModuleHandle(string? name);
+    [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
+    [DllImport("ntdll.dll")] private static extern int NtQueryInformationProcess(IntPtr process, int kind, IntPtr value, int size, out int needed);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool GetTokenInformation(IntPtr token, int kind, IntPtr value, int size, out int needed);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool SetTokenInformation(IntPtr token, int kind, ref int value, int size);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool DuplicateTokenEx(IntPtr token, uint access, IntPtr attributes, int level, int type, out IntPtr copy);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "LookupPrivilegeValueW")] private static extern bool LookupPrivilegeValue(string? system, string name, out long id);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool AdjustTokenPrivileges(IntPtr token, bool none, ref Privilege right, int size, IntPtr before, IntPtr needed);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "CreateProcessAsUserW")]
+    private static extern bool CreateProcessAsUser(IntPtr token, string? program, StringBuilder line, IntPtr processAttributes, IntPtr threadAttributes,
+        bool inherit, uint flags, IntPtr environment, string? directory, ref Startup startup, out Program started);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "OpenDesktopW")] private static extern IntPtr OpenDesktop(string name, uint flags, bool inherit, uint access);
+    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool SwitchDesktop(IntPtr desktop);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool SetThreadDesktop(IntPtr desktop);
+    [DllImport("user32.dll")] private static extern bool CloseDesktop(IntPtr desktop);
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "GetUserObjectInformationW")] private static extern bool GetUserObjectInformation(IntPtr handle, int index, StringBuilder text, int bytes, out int needed);
+    [DllImport("user32.dll")] private static extern bool EnumDesktopWindows(IntPtr desktop, Found found, IntPtr unused);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, Found found, IntPtr unused);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Box box);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetClassNameW")] private static extern int GetClassName(IntPtr window, StringBuilder name, int length);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, nint first, StringBuilder text, uint flags, uint milliseconds, out nint result);
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr first, IntPtr second);
+    [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll", SetLastError = true, EntryPoint = "SetWindowsHookExW")] private static extern IntPtr SetWindowsHookEx(int kind, Hook hook, IntPtr module, uint thread);
+    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, nint message, IntPtr data);
+    [DllImport("user32.dll", EntryPoint = "GetMessageW")] private static extern int GetMessage(out Message message, IntPtr window, uint first, uint last);
+    [DllImport("user32.dll", EntryPoint = "DispatchMessageW")] private static extern IntPtr DispatchMessage(ref Message message);
+    [DllImport("user32.dll")] private static extern nint SetTimer(IntPtr window, nint id, uint milliseconds, IntPtr unused);
+    [DllImport("user32.dll")] private static extern bool KillTimer(IntPtr window, nint id);
+}

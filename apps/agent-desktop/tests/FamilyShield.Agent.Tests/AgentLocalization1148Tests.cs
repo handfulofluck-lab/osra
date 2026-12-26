@@ -50,7 +50,7 @@ public sealed class AgentLocalization1148Tests
     {
         var resDir = Path.Combine(LocateDesktopRoot(), "Resources");
         var en = ReadResx(Path.Combine(resDir, "AgentStrings.resx"));
-        Assert.Equal(38, en.Count);
+        Assert.Equal(43, en.Count);
 
         foreach (var (key, value) in en)
         {

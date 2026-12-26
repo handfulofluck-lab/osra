@@ -139,13 +139,60 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         return Task.CompletedTask;
     }
 
+    /// <summary>The pages on a desktop of their own. Where there is one, only it counts.</summary>
+    internal ILockScreens? Screens { get; set; }
+
+    /// <summary>What a person's lock page has to say now; null when nothing is locked, or when no PIN could open it.</summary>
+    internal PageReason? PageFor(int sessionId) =>
+        _restrictions.PageFor(sessionId, _clock()) is { } reason && _events.Pairing?.PinIsSet() == true ? reason : null;
+
+    /// <summary>A PIN or an SOS from a page on a desktop of its own. It goes the same way as one from the tray.</summary>
+    internal async Task<TrayMessage?> FromScreen(int sessionId, TrayMessage message, CancellationToken cancellationToken)
+    {
+        var answer = await HandleMessage(sessionId, message, cancellationToken);
+        // The tray's own page lies on the ordinary desktop meanwhile, and the PIN opens both.
+        if (answer?.Kind == TrayMessageKind.pin_result &&
+            TrayMessages.Read<TrayMessages.PinResultPayload>(answer).Answer == PinAnswer.Right)
+            lock (_gate) if (_slots.TryGetValue(sessionId, out var slot)) slot.Enqueue(new TrayMessage(TrayMessageKind.unlock));
+        return answer;
+    }
+
+    /// <summary>Known words, and at most once an hour: another program keeps taking the lock page away.</summary>
+    internal void ReportDisturbance()
+    {
+        lock (_gate)
+        {
+            var now = Uptime();
+            if (_disturbanceSaid is { } last && now - last < BetweenDisturbances) return;
+            _disturbanceSaid = now;
+        }
+        _ = PostTamperAlert("lock_page_disturbed",
+            "Another program on the computer keeps getting in the way of the lock screen. OSRA keeps bringing the lock screen back.");
+    }
+
+    private static readonly TimeSpan BetweenDisturbances = TimeSpan.FromHours(1);
+    private TimeSpan? _disturbanceSaid;
+
+    private int[] ActiveSessions() =>
+        [.. ListSessions().Where(s => s.SessionId > 0 && s.IsActive).Select(s => s.SessionId).Distinct()];
+
+    /// <summary>True, false, or null for a page of Windows itself.</summary>
+    private bool? InFrontFor(int sessionId) => (Screens?.StateOf(sessionId) ?? ScreenState.None) switch
+    {
+        ScreenState.InFront => true,
+        ScreenState.Starting or ScreenState.NotInFront => false,
+        ScreenState.WindowsOwn => null,
+        _ => !_slots.TryGetValue(sessionId, out var slot) ? false : slot.WindowsOwnPage ? (bool?)null : slot.PageInFront,
+    };
+
+    public bool LockPageDisturbed => Screens is { } screens && ActiveSessions().Any(screens.IsDisturbed);
+
     public bool LockPageInFront
     {
         get
         {
-            var active = ListSessions().Where(s => s.SessionId > 0 && s.IsActive).Select(s => s.SessionId).ToArray();
-            lock (_gate)
-                return active.Length > 0 && active.All(id => _slots.TryGetValue(id, out var slot) && slot.PageInFront);
+            var active = ActiveSessions();
+            lock (_gate) return active.Length > 0 && active.All(id => InFrontFor(id) == true && Screens?.IsDisturbed(id) != true);
         }
     }
 
@@ -153,12 +200,12 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     {
         get
         {
-            var active = ListSessions().Where(s => s.SessionId > 0 && s.IsActive).Select(s => s.SessionId).ToArray();
+            var active = ActiveSessions();
             lock (_gate)
             {
                 if (_openedWithPin) return null;
-                var seen = active.Select(id => _slots.TryGetValue(id, out var slot) ? slot : null).Where(slot => slot?.WindowsOwnPage != true).ToArray();
-                return seen.Length == 0 ? null : seen.All(slot => slot?.PageInFront == true);
+                var seen = active.Select(InFrontFor).Where(inFront => inFront is not null).ToArray();
+                return seen.Length == 0 ? null : seen.All(inFront => inFront == true);
             }
         }
     }
@@ -399,17 +446,23 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 if (_lastSosUtc is { } lastSos && now - lastSos < TimeSpan.FromSeconds(60))
                 {
                     _log.LogInformation("SOS ignored inside the per-device 60-second window");
+                    Screens?.SosResult(sessionId, true);
                     return new TrayMessage(TrayMessageKind.sos_result,
                         JsonSerializer.SerializeToElement(new { accepted = true }));
                 }
                 var accepted = await _api.PostAlert(SosHotkey.BuildAlert(_config), cancellationToken);
                 if (accepted) _lastSosUtc = now;
+                Screens?.SosResult(sessionId, accepted);
                 return new TrayMessage(TrayMessageKind.sos_result,
                     JsonSerializer.SerializeToElement(new { accepted }));
             case TrayMessageKind.pin_check:
                 var check = TrayMessages.Read<TrayMessages.PinCheckPayload>(message);
                 var reply = _events.Pairing?.CheckPin(check.Entered!) ?? PinAnswer.Wrong;
-                if (reply.Answer == PinAnswer.Right) lock (_gate) _openedWithPin = true;
+                if (reply.Answer == PinAnswer.Right)
+                {
+                    _restrictions.OpenedWithPin(sessionId);
+                    lock (_gate) _openedWithPin = true;
+                }
                 return TrayMessages.PinResult(check.Id!, reply);
             case TrayMessageKind.pair:
                 // The parent may take minutes to decide, and the pipe goes on meanwhile.

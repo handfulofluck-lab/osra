@@ -11,6 +11,9 @@ public interface ITrayCommandSink
 
     /// <summary>The same, and null while it says nothing about a lock: nobody is signed in, Windows shows its own page, or the PIN has opened ours.</summary>
     bool? LockPageHolds => LockPageInFront;
+
+    /// <summary>Somebody's page is in front, but another program keeps taking it away.</summary>
+    bool LockPageDisturbed => false;
 }
 
 public static class TrayCommandRouter

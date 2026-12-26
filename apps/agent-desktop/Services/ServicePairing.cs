@@ -52,6 +52,9 @@ public sealed class ServicePairing
         }
     }
 
+    /// <summary>True when the service knows for certain that a parent PIN is set. A lock that no PIN opens must not arm.</summary>
+    internal bool PinIsSet() => (_pairedState ?? State()) is { } state && TrayMessages.Read<TrayMessages.StatePayload>(state).PinSet;
+
     private TrayMessage Say(AgentConfig? config)
     {
         var state = TrayMessages.State(paired: config is not null, pinSet: ParentPinPolicy.IsStoredHash(config?.ParentPin));

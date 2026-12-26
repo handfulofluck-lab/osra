@@ -1,0 +1,433 @@
+using System.IO.Pipes;
+using System.Net;
+using System.Text.Json;
+using FamilyShield.Agent.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using OSRA.Service.LockScreen;
+using Xunit;
+
+namespace FamilyShield.Agent.Tests;
+
+/// <summary>
+/// #624: the lock page on a desktop of its own, as far as it can be tested without one. The desktop itself is tested by
+/// tests/run-windows-lock-screen.ps1 on a real Windows.
+/// </summary>
+public sealed class LockScreenTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "osra-lock-screen-" + Guid.NewGuid().ToString("N"));
+    private static TimeSpan Ms(int milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
+
+    // Mutants: look only at the longest time away; add up for ever; count one second as too much.
+    [Fact]
+    public void ManyShortTimesAwayAddUp()
+    {
+        var away = new AwayTime();
+        var now = 0;
+        void Piece(int length)
+        {
+            Assert.True(away.Look(true, Ms(now)));
+            Assert.False(away.Look(true, Ms(now += length)));
+            Assert.False(away.Look(false, Ms(now)));
+            now += 400;
+        }
+        for (var i = 0; i < 10; i++) Piece(100);
+        Assert.False(away.TooMuch(Ms(now)));
+        Piece(30);
+        Assert.True(away.TooMuch(Ms(now)));
+        Assert.False(away.TooMuch(Ms(now + 10_000)));
+    }
+
+    // Mutant: count a time away only when it is over.
+    [Fact]
+    public void ATimeAwayCountsWhileItLasts()
+    {
+        var away = new AwayTime();
+        away.Look(true, Ms(0));
+        Assert.False(away.TooMuch(Ms(1000)));
+        Assert.True(away.TooMuch(Ms(1001)));
+    }
+
+    // Mutants: count every switch as a closing; forget them never; four times.
+    [Fact]
+    public void ThreeClosingsOfThePinFieldInAMinuteAreTooMany()
+    {
+        var away = new AwayTime();
+        void Blink(int at)
+        {
+            away.Look(true, Ms(at));
+            away.Look(false, Ms(at + 5));
+        }
+        for (var at = 0; at < 5000; at += 500) Blink(at); // the field stays shut all the time: once
+        Assert.False(away.TooMuch(Ms(5000)));
+        Blink(20_000);
+        Assert.False(away.TooMuch(Ms(20_100)));
+        Blink(40_000);
+        Assert.True(away.TooMuch(Ms(40_100)));
+        away.Look(false, Ms(61_000));
+        Assert.False(away.TooMuch(Ms(61_000)));
+    }
+
+    // Mutant: go only by the time away. Fifty blinks of 5 ms are a quarter of a second, and nobody can type a PIN.
+    [Fact]
+    public void AFieldThatNeverOpensIsTooMuch()
+    {
+        var away = new AwayTime();
+        for (var at = 0; at <= 10_200; at += 200)
+        {
+            Assert.False(away.TooMuch(Ms(at)));
+            away.Look(true, Ms(at));
+            away.Look(false, Ms(at + 5));
+        }
+        Assert.True(away.TooMuch(Ms(10_205)));
+        Assert.False(away.TooMuch(Ms(12_300)));
+    }
+
+    // Mutants: leave a field out; let an unknown one in; take a number for a kind.
+    [Fact]
+    public void EveryMessageArrivesAsItWasSent()
+    {
+        var id = Guid.NewGuid().ToString("N");
+        ScreenMessage[] all =
+        [
+            new(ScreenMessageKind.show) { Reason = PageReason.Paused },
+            new(ScreenMessageKind.show) { Reason = PageReason.Locked },
+            new(ScreenMessageKind.report) { InFront = true, WindowsOwn = true, Disturbed = true },
+            new(ScreenMessageKind.pin) { Id = id, Text = "4821" },
+            ScreenMessage.Result(id, new PinReply(PinAnswer.Wait, 3)),
+            ScreenMessage.Result(id, PinAnswer.NoAnswer),
+            new(ScreenMessageKind.sos), new(ScreenMessageKind.sos_result) { Accepted = true }, new(ScreenMessageKind.away),
+            new(ScreenMessageKind.aid) { Aid = Aid.narrator }, new(ScreenMessageKind.trouble) { Text = "x" },
+        ];
+        using var pipe = new MemoryStream();
+        foreach (var message in all) ScreenChannel.Write(pipe, message);
+        pipe.Position = 0;
+        foreach (var message in all) Assert.Equal(message, ScreenChannel.Read(pipe));
+        Assert.Null(ScreenChannel.Read(pipe)); // the other end is gone
+    }
+
+    // Mutant: believe what the page says without a look.
+    [Theory]
+    [InlineData("""{"kind":"pin","id":"1","text":"4821"}""")]
+    [InlineData("""{"kind":"pin","id":"0123456789abcdef0123456789abcdef","text":"a word"}""")]
+    [InlineData("""{"kind":"aid"}""")]
+    [InlineData("""{"kind":"aid","aid":7}""")]
+    [InlineData("""{"kind":"show"}""")]
+    [InlineData("""{"kind":"open the door"}""")]
+    [InlineData("""{"kind":"sos","path":"C:\\x.exe"}""")]
+    [InlineData("nothing")]
+    public void AMessageThatNobodySendsIsRefused(string text)
+    {
+        var body = System.Text.Encoding.UTF8.GetBytes(text);
+        using var pipe = new MemoryStream([.. BitConverter.GetBytes(body.Length), .. body]);
+        Assert.Throws<InvalidDataException>(() => ScreenChannel.Read(pipe));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(1_000_000)]
+    public void AMessageOfAWrongLengthIsRefused(int length)
+    {
+        using var pipe = new MemoryStream(BitConverter.GetBytes(length));
+        Assert.Throws<InvalidDataException>(() => ScreenChannel.Read(pipe));
+    }
+
+    // Mutant: give the page the person's own variables.
+    [Fact]
+    public void TheVariablesOfThePageAreAFixedList()
+    {
+        const string name = "OSRA_TEST_VARIABLE";
+        Environment.SetEnvironmentVariable(name, "x");
+        try
+        {
+            var list = ScreenEnvironment.List(@"C:\Users\Child", @"HOME\Child");
+            Assert.Equal("0", list["DOTNET_EnableDiagnostics"]);
+            Assert.Equal(@"\Users\Child", list["HOMEPATH"]);
+            Assert.Equal("Child", list["USERNAME"]);
+            Assert.False(list.ContainsKey(name));
+            Assert.Equal(25, list.Count);
+            Assert.All(list.Keys, key => Assert.True(key == "DOTNET_EnableDiagnostics" ||
+                !key.StartsWith("DOTNET", StringComparison.OrdinalIgnoreCase) && !key.StartsWith("COR", StringComparison.OrdinalIgnoreCase)));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, null);
+        }
+    }
+
+    // Mutants: open it without a PIN; leave it after an Unlock; open it when it is switched off.
+    [Fact]
+    public async Task ThePageComesAndGoesWithTheServicesOwnRecord()
+    {
+        using var home = new Home(_dir);
+        home.Host.Look();
+        Assert.Empty(home.Opened);
+        await home.Lock();
+        home.Host.Look();
+        home.Host.Look();
+        var page = Assert.Single(home.Opened);
+        Assert.Equal(PageReason.Locked, page.Words!.Reason);
+        Assert.Equal(ScreenState.Starting, home.Host.StateOf(7));
+        await home.Worker.SendAsync(new TrayMessage(TrayMessageKind.unlock));
+        home.Host.Look();
+        Assert.True(page.Closed);
+
+        home.SwitchedOn = false;
+        await home.Lock();
+        home.Host.Look();
+        Assert.Single(home.Opened);
+        Assert.Equal(ScreenState.None, home.Host.StateOf(7));
+
+        using var withoutPin = new Home(_dir + "-without", pin: false);
+        await withoutPin.Lock();
+        withoutPin.Host.Look();
+        Assert.Empty(withoutPin.Opened);
+    }
+
+    // Mutants: confirm while the page is on its way; go by the tray's word; confirm while another program takes it away.
+    [Fact]
+    public async Task OnlyThePageInFrontConfirmsALock()
+    {
+        using var home = new Home(_dir);
+        await home.Lock();
+        home.Host.Look();
+        Assert.False(home.Worker.LockPageInFront);
+        var page = home.Opened[0];
+        home.Says(page, inFront: true);
+        Assert.True(home.Worker.LockPageInFront);
+        Assert.True(home.Worker.LockPageHolds);
+        home.Says(page, inFront: true, disturbed: true);
+        Assert.False(home.Worker.LockPageInFront);
+        Assert.True(home.Worker.LockPageDisturbed);
+        home.Says(page, windowsOwn: true);
+        Assert.Null(home.Worker.LockPageHolds);
+        home.Says(page, inFront: true);
+        home.Now += TimeSpan.FromSeconds(4); // an old report says nothing
+        Assert.False(home.Worker.LockPageHolds);
+    }
+
+    // Mutants: open the page for a wrong PIN; let the page decide; let it come back after the right one.
+    [Fact]
+    public async Task TheServiceChecksThePinAndEndsThePage()
+    {
+        using var home = new Home(_dir);
+        await home.Lock();
+        home.Host.Look();
+        var page = home.Opened[0];
+        async Task<PinAnswer?> Try(string entered)
+        {
+            await home.Host.CheckPin(7, new ScreenMessage(ScreenMessageKind.pin) { Id = Guid.NewGuid().ToString("N"), Text = entered });
+            home.Host.Look();
+            return page.Told[^1].Answer;
+        }
+        Assert.Equal(PinAnswer.Wrong, await Try("4822"));
+        Assert.False(page.Closed);
+        Assert.Equal(PinAnswer.Right, await Try("4821"));
+        Assert.True(page.Closed);
+        home.Host.Look();
+        Assert.Single(home.Opened);
+        await home.Lock();
+        home.Host.Look();
+        Assert.Equal(2, home.Opened.Count);
+    }
+
+    // Mutants: never give up; give up for ever; stay with "on its way", so nothing is ever confirmed.
+    [Fact]
+    public async Task AHelperThatEndsAgainAndAgainLeavesTheTraysPage()
+    {
+        using var home = new Home(_dir);
+        await home.Lock();
+        for (var i = 0; i < 10; i++)
+        {
+            home.Host.Look();
+            home.Opened[^1].Ended ??= -1;
+        }
+        // Three times, and once more only to go to the ordinary desktop.
+        Assert.Equal(4, home.Opened.Count);
+        Assert.Null(home.Opened[3].Words);
+        Assert.True(home.Opened[3].Closed);
+        Assert.Equal(ScreenState.None, home.Host.StateOf(7));
+        await home.Worker.SendAsync(new TrayMessage(TrayMessageKind.unlock));
+        home.Host.Look();
+        await home.Lock();
+        home.Host.Look();
+        Assert.Equal(5, home.Opened.Count);
+    }
+
+    // Mutant: try again five times a second where Windows doesn't allow it.
+    [Fact]
+    public async Task WhereItIsNotPossibleTheTraysPageStays()
+    {
+        using var home = new Home(_dir);
+        await home.Lock();
+        home.Host.Look();
+        home.Opened[0].Ended = LockScreenHelper.NotPossible;
+        for (var i = 0; i < 3; i++) home.Host.Look();
+        Assert.Single(home.Opened);
+        Assert.Equal(ScreenState.None, home.Host.StateOf(7));
+    }
+
+    // Mutants: tell the parent every time; never again.
+    [Fact]
+    public async Task ADisturbedPageIsReportedOnceAnHour()
+    {
+        using var home = new Home(_dir);
+        await home.Lock();
+        home.Host.Look();
+        var uptime = TimeSpan.FromHours(5);
+        home.Worker.Uptime = () => uptime;
+        void Look()
+        {
+            home.Says(home.Opened[0], inFront: true, disturbed: true);
+            home.Host.Look();
+        }
+        for (var i = 0; i < 5; i++) Look();
+        Assert.True(SpinWait.SpinUntil(() => home.Alerts == 1, 5000));
+        uptime += TimeSpan.FromMinutes(61);
+        Look();
+        Assert.True(SpinWait.SpinUntil(() => home.Alerts == 2, 5000));
+        await Task.Delay(200);
+        Assert.Equal(2, home.Alerts);
+    }
+
+    // Mutant: send an SOS from the page only once, also when it didn't go out.
+    [Fact]
+    public async Task AnSosFromThePageIsSentUntilItGoesOut()
+    {
+        using var home = new Home(_dir) { RefuseAlerts = 1 };
+        await home.Lock();
+        home.Host.Look();
+        await home.Host.SendSos(7).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal([false, true], home.Opened[0].Told.Where(m => m.Kind == ScreenMessageKind.sos_result).Select(m => m.Accepted));
+    }
+
+    // Mutants: leave the old lock in the record after the PIN, so a new time ends at once; forget the new one.
+    [Fact]
+    public void AfterThePinOnlySomethingNewLocks()
+    {
+        var now = new DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
+        var state = new DesktopRestrictionState();
+        void Send(TrayMessage message)
+        {
+            state.ObserveDevice(message, now);
+            state.Observe(7, message, now);
+        }
+        Send(new TrayMessage(TrayMessageKind.@lock));
+        state.MarkConnected(7, now);
+        Assert.Equal(PageReason.Locked, state.PageFor(7, now));
+        state.OpenedWithPin(7);
+        Assert.Null(state.PageFor(7, now));
+        Assert.Empty(state.MessagesFor(7, now));
+        state.MarkDisconnected(7, now);
+        Assert.False(state.NeedsFallback(7, now.AddMinutes(5)));
+        Send(new TrayMessage(TrayMessageKind.wind_down, JsonSerializer.SerializeToElement(new { minutes = 10 })));
+        Assert.Null(state.PageFor(7, now));
+        Assert.Equal(PageReason.WoundDown, state.PageFor(7, now.AddMinutes(10)));
+        Send(new TrayMessage(TrayMessageKind.pause));
+        Assert.Equal(PageReason.Paused, state.PageFor(7, now));
+    }
+
+    // Mutant: open every session when one person's page was opened.
+    [Fact]
+    public void ThePinOpensOnlyTheSessionWhereItWasTyped()
+    {
+        var now = DateTime.UtcNow;
+        var state = new DesktopRestrictionState();
+        state.ObserveDevice(new TrayMessage(TrayMessageKind.@lock), now);
+        foreach (var session in new[] { 7, 8 }) state.MarkConnected(session, now);
+        state.OpenedWithPin(7);
+        Assert.Null(state.PageFor(7, now));
+        Assert.Equal(PageReason.Locked, state.PageFor(8, now));
+    }
+
+    public void Dispose()
+    {
+        foreach (var folder in new[] { _dir, _dir + "-without" })
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+    }
+
+    private sealed class Screen(ScreenMessage? words) : ILockScreen
+    {
+        public ScreenMessage? Words { get; } = words;
+        public List<ScreenMessage> Told { get; } = [];
+        public bool Closed { get; private set; }
+        public ScreenMessage? Report { get; set; }
+        public TimeSpan ReportedAt { get; set; }
+        public int? Ended { get; set; }
+        public void Tell(ScreenMessage message) => Told.Add(message);
+        public void Dispose() => Closed = true;
+    }
+
+    /// <summary>A computer with one person signed in, and a service without Windows' part.</summary>
+    private sealed class Home : HttpMessageHandler, IInteractiveSessionSource, IDisposable
+    {
+        private readonly LocalRuleStore _store;
+        private int _alerts;
+        public List<Screen> Opened { get; } = [];
+        public TimeSpan Now { get; set; } = TimeSpan.FromHours(1);
+        public bool SwitchedOn { get; set; } = true;
+        public int RefuseAlerts { get; set; }
+        public int Alerts => Volatile.Read(ref _alerts);
+        public TrayServerWorker Worker { get; }
+        public LockScreenHost Host { get; }
+
+        public Home(string dir, bool pin = true)
+        {
+            Directory.CreateDirectory(dir);
+            var config = new AgentConfig
+            {
+                DeviceJwt = "made-up", DeviceId = "device-1", ChildId = "child-1", HmacSecret = "made-up",
+                LocalEnrollmentId = "enrollment-1", ParentPin = pin ? ParentPinPolicy.Hash("4821") : null,
+            };
+            config.Save(dir);
+            var tries = new PinTries(new ProtectedDataFile(Path.Combine(dir, "tries", "pin-tries.json"), directoryIsTrusted: _ => true),
+                () => Environment.TickCount64, () => "this start", new PinCountMark(() => false, () => { }), NullLogger.Instance);
+            var pairing = new ServicePairing(dir, allowEnvironmentOverrides: false, (_, _) => Task.CompletedTask, tries,
+                NullLogger.Instance, (_, _, _, _, _) => throw new InvalidOperationException());
+            _store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, Path.Combine(dir, "agent.db"), Path.Combine(dir, "status.json"));
+            Worker = new TrayServerWorker(this, new NoPipes(), NullLogger<TrayServerWorker>.Instance,
+                new ForegroundActivityAccumulator(_store),
+                new ApiClient(new HttpClient(this) { BaseAddress = new Uri("https://unit.test") }, config),
+                config, new TrayServerEvents { Pairing = pairing });
+            Host = new LockScreenHost(Worker, this, NullLogger<LockScreenHost>.Instance)
+            {
+                SwitchedOn = () => SwitchedOn,
+                Uptime = () => Now,
+                Open = (_, words, _) =>
+                {
+                    Opened.Add(new Screen(words));
+                    return Opened[^1];
+                },
+            };
+        }
+
+        public IReadOnlyList<InteractiveSession> List() => [new InteractiveSession(7, "S-1-5-21-1", true)];
+        public Task Lock() => Worker.SendAsync(new TrayMessage(TrayMessageKind.@lock));
+
+        public void Says(Screen page, bool inFront = false, bool windowsOwn = false, bool disturbed = false)
+        {
+            page.Report = new ScreenMessage(ScreenMessageKind.report) { InFront = inFront, WindowsOwn = windowsOwn, Disturbed = disturbed };
+            page.ReportedAt = Now;
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (RefuseAlerts-- > 0) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            Interlocked.Increment(ref _alerts);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created) { Content = new StringContent("{}") });
+        }
+
+        void IDisposable.Dispose()
+        {
+            Host.Dispose();
+            Worker.Dispose();
+            _store.Dispose();
+            base.Dispose();
+        }
+    }
+
+    private sealed class NoPipes : ITrayServerFactory
+    {
+        public ITrayServer Create(int sessionId, string userSid, int expectedPid) => throw new NotSupportedException();
+    }
+}

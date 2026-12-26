@@ -251,6 +251,11 @@ try {
     Assert-Ok "without the service, the window says so ($(Get-Words $window))" (Wait-Until 20 { (Get-Words $window) -like "*$silence*" })
     Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 
+    # The rows from here on are about the tray's own page, which is the way back when there is no desktop for the lock page.
+    # That one has its own test, run-windows-lock-screen.ps1.
+    if (-not (Test-Path HKLM:\SOFTWARE\OSRA)) { New-Item HKLM:\SOFTWARE\OSRA | Out-Null }
+    Set-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop 0 -Type DWord
+
     # A computer that an earlier version has paired, with the file as that version left it.
     $salt = [byte[]]::new(16); [Security.Cryptography.RandomNumberGenerator]::Fill($salt)
     $hash = [Security.Cryptography.Rfc2898DeriveBytes]::Pbkdf2($digits, $salt, 120000, [Security.Cryptography.HashAlgorithmName]::SHA256, 32)

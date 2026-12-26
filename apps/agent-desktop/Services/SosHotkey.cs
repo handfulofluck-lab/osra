@@ -108,6 +108,11 @@ public sealed class SosHotkey : BackgroundService
         }
     }
 
+    /// <summary>The answer to an SOS, on the thread of the lock page's own program.</summary>
+    internal static void ShowAnswer(bool? accepted) => SosToast.Show(accepted);
+
+    internal static bool TakeKeys(IntPtr window, int id) => HotkeyLoop.Take(window, id);
+
     private void ShowFeedback(bool? accepted) =>
         _loop?.Post(() => SosToast.Show(accepted));
 
@@ -159,6 +164,8 @@ public sealed class SosHotkey : BackgroundService
                 // the thread is background and dies with the process
             }
         }
+
+        public static bool Take(IntPtr window, int id) => RegisterHotKey(window, id, ModShift, VkF11);
 
         public void Post(Action action) => _context?.Post(_ => action(), null);
 

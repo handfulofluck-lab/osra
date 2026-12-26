@@ -8,6 +8,9 @@ const bool allowEnvironmentOverrides = true;
 const bool allowEnvironmentOverrides = false;
 #endif
 
+// #624: the lock page on its own desktop. The service's helper starts it, and it does nothing else.
+if (args is [LockPageProgram.Argument, var desktop, var input, var output]) return LockPageProgram.Run(desktop, input, output);
+
 try
 {
     DesktopRuntime.MigrateDataFolder();

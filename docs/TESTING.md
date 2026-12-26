@@ -1032,7 +1032,16 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 OSRA is updated and then removed, each with Windows Installer's own small window. It fails when Windows stops to ask
 which applications to close, when a tray program or a file is left, or when the tray does not come back after the update.
 The two accounts share one desktop there; two people signed in at once are part of the check by hand.
-A row checks that the page is in front, and the log says after how many seconds.
+A row checks that the page is in front, and the log says after how many seconds. This script switches the lock page's own
+desktop off (`LockPageOnItsOwnDesktop` = 0 in `HKLM\SOFTWARE\OSRA`), so its rows are about the page of the tray.
+
+`tests/run-windows-lock-screen.ps1` is about the page on its own desktop (#624), on a machine of its own. **It locks the
+computer: never run it on a PC that somebody uses.** This runner answers for OSRA's server, so the script locks and unlocks
+as the phone does and reads the receipts and alerts. A helper that runs as SYSTEM looks at the page, types and presses.
+Its rows: with which rights, variables and libraries the page runs; the PIN, SOS and Windows' three programs for
+accessibility on it; a program that keeps switching desktops; the end of the page, its helper and the service, one by one
+and together, each with a time until the ordinary desktop is back; an account without a password; and a removal during a lock.
+What GitHub's machines can't show is part of the check by hand: a second screen, sign-out, Ctrl+Alt+Del, sleep and real speech.
 
 The same script checks who owns the pairing file (#1133, ADR-0093). It types into the real windows: the window that connects the
 computer gets an answer from the service with the server out of reach, and says so when the service is stopped; the lock page

@@ -63,9 +63,10 @@ internal sealed class ConfirmedLock(Func<string?>? load = null, Action<string>? 
     /// <summary>
     /// One look. <paramref name="inFront"/> is null while there is nothing to say: nobody is signed in, Windows shows its own
     /// page, or a parent has opened ours with the PIN. That time doesn't count, and it doesn't set the clock back either.
+    /// <paramref name="disturbed"/>: it is in front, but another program keeps taking it away; then it is taken back at once.
     /// <paramref name="send"/> gets the command and whether it holds, and says whether the server answered.
     /// </summary>
-    public async Task Look(bool? inFront, TimeSpan now, Func<string, bool, Task<bool>> send)
+    public async Task Look(bool? inFront, TimeSpan now, Func<string, bool, Task<bool>> send, bool disturbed = false)
     {
         string[] commands;
         bool takeBack;
@@ -85,7 +86,7 @@ internal sealed class ConfirmedLock(Func<string?>? load = null, Action<string>? 
             }
             if (inFront.Value) _awaySince = null;
             else _awaySince ??= now;
-            takeBack = _awaySince is { } since && (State.TakenBack || now - since > Away);
+            takeBack = disturbed || _awaySince is { } since && (State.TakenBack || now - since > Away);
             if (takeBack == State.TakenBack || now < _notBefore) return;
             commands = [.. State.Commands.Values];
         }

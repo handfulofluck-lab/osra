@@ -38,6 +38,7 @@
     <!-- Command dispatch mapping (Feature #11) is tested from the xunit project. -->
     <InternalsVisibleTo Include="FamilyShield.Agent.Tests" />
     <InternalsVisibleTo Include="OSRA" />
+    <InternalsVisibleTo Include="OSRA.Service" />
     <InternalsVisibleTo Include="WebFilterProbe" />
   </ItemGroup>
 </Project>

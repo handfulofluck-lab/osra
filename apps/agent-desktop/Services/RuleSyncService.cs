@@ -94,9 +94,9 @@ public sealed class RuleSyncService : BackgroundService
     internal Task LookAtThePage(TimeSpan now, CancellationToken ct) =>
         _confirmed.Look(_tray?.LockPageHolds, now, (commandId, holds) =>
         {
-            _log.LogInformation(holds ? "The lock page is in front again" : "The lock page has not been in front for ten seconds");
+            _log.LogInformation(holds ? "The lock page is in front again" : "The lock page is not in front, or not all the time");
             return _api.PostHolds(_config.DeviceId!, commandId, holds, ct);
-        });
+        }, _tray?.LockPageDisturbed == true);
 
     internal async Task Tick(CancellationToken ct)
     {

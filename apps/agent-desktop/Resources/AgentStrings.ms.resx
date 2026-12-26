@@ -84,6 +84,21 @@
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids tidak bertindak balas. Tunggu seminit, kemudian cuba lagi. Jika masih tidak berjaya, mulakan semula komputer.</value>
   </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>Program lain telah mengganggu. Tunggu sebentar, kemudian taip PIN semula.</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>Kebolehcapaian</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>Narator</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>Pembesar</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>Papan Kekunci Atas Skrin</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Buka kunci</value>
   </data>

@@ -45,6 +45,18 @@ internal static class LockOverlay
     /// <summary>A small window of this program that lies over the page: the answer to an SOS.</summary>
     internal static IntPtr Above;
 
+    /// <summary>Set when this program is only the lock page, on a desktop of its own. It never closes by itself then: its helper ends it.</summary>
+    internal static OwnScreen? Own;
+
+    /// <summary>On the page's own thread, without waiting for it.</summary>
+    internal static void Post(Action action) => Instance.Post(action);
+
+    /// <summary>Another desktop was in front for a moment. What was typed may be incomplete, so the PIN starts anew.</summary>
+    internal static void TypeAgain() => Instance.Main?.TypeAgain();
+
+    /// <summary>Which of Windows' own programs run for this page.</summary>
+    internal static void ShowAids(IReadOnlyCollection<Aid> running) => Instance.ShowAids(running);
+
     /// <summary>The screens to cover, the main one first. Tests connect and turn them here.</summary>
     internal static Func<IReadOnlyList<Rectangle>> Areas = ScreenFront.Areas;
 
@@ -70,23 +82,45 @@ internal static class LockOverlay
 
         public bool IsOpen => _open;
         private SynchronizationContext? _context;
-        private Thread? _thread;
+        private bool _started;
+        private IReadOnlyCollection<Aid> _aids = [];
+
+        public OverlayForm? Main => _forms.FirstOrDefault(f => !f.IsDisposed);
 
         public void EnsureStarted()
         {
             // NOTE: Show can race from several worker threads; only one STA message loop may start.
             lock (_startGate)
             {
-                if (_thread is not null) return;
-                _thread = new Thread(RunMessageLoop)
+                if (_started) return;
+                _started = true;
+                if (Own is { } own)
+                {
+                    own.StartLoop(RunMessageLoop);
+                    _ready.Wait();
+                    return;
+                }
+                var thread = new Thread(RunMessageLoop)
                 {
                     IsBackground = true,
                     Name = "FamilyShieldOverlay",
                 };
-                _thread.SetApartmentState(ApartmentState.STA);
-                _thread.Start();
+                thread.SetApartmentState(ApartmentState.STA);
+                thread.Start();
                 _ready.Wait();
             }
+        }
+
+        public void Post(Action action)
+        {
+            EnsureStarted();
+            _context!.Post(_ => action(), null);
+        }
+
+        public void ShowAids(IReadOnlyCollection<Aid> running)
+        {
+            _aids = running;
+            Main?.ShowAids(running);
         }
 
         public void Show(LockReason reason, Page page)
@@ -169,6 +203,7 @@ internal static class LockOverlay
             {
                 foreach (var area in areas) Add(page, area);
                 _forms[0].Typed = typed;
+                _forms[0].ShowAids(_aids);
                 _lost = 0;
                 Watch();
             }
@@ -180,7 +215,7 @@ internal static class LockOverlay
 
         private void Add(Page page, Rectangle area)
         {
-            var form = new OverlayForm(CloseAll, page.Check, page.Title, page.Message, area, showPinInput: _forms.Count == 0);
+            var form = new OverlayForm(Own is null ? CloseAll : () => { }, page.Check, page.Title, page.Message, area, showPinInput: _forms.Count == 0);
             form.Deactivate += (_, _) =>
             {
                 if (form.IsHandleCreated && !form.IsDisposed) form.BeginInvoke(Watch);
@@ -209,7 +244,7 @@ internal static class LockOverlay
         private void KeepInFront()
         {
             if (_reasons.Count == 0) return;
-            if (!ScreenFront.IsOurDesktop())
+            if (Own is null && !ScreenFront.IsOurDesktop())
             {
                 _inFront = false;
                 return;
@@ -295,8 +330,16 @@ internal static class LockOverlay
         private const int SC_CLOSE = 0xF060;
 
         private bool _allowClose;
+        private const int WM_HOTKEY = 0x0312;
+        private const int SosKeys = 0x4653;
+        private static readonly TimeSpan Quiet = AwayTime.Quiet;
+
+        private readonly Dictionary<Aid, CheckBox> _aids = [];
         private TextBox? _pinBox;
         private Button? _unlock;
+        private Label? _note;
+        private System.Windows.Forms.Timer? _quiet;
+        private bool _sosKeysTaken;
 
         public OverlayForm(Action closeAll, Func<string, Task<PinReply>> check, string title, string message, Rectangle area, bool showPinInput)
         {
@@ -321,7 +364,12 @@ internal static class LockOverlay
 
             if (showPinInput)
             {
-                var pinBox = new TextBox { PasswordChar = '*', Width = 180 };
+                var pinBox = new TextBox
+                {
+                    PasswordChar = '*',
+                    Width = 180,
+                    AccessibleName = AgentStrings.PairingPinLabel().TrimEnd(':', ' ', '\u00A0'),
+                };
                 var unlockButton = new Button { Text = AgentStrings.OverlayUnlockButton(), AutoSize = true };
                 var note = new Label
                 {
@@ -334,6 +382,7 @@ internal static class LockOverlay
                 Controls.Add(note);
                 unlockButton.Click += async (_, __) =>
                 {
+                    if (pinBox.ReadOnly) return; // see TypeAgain
                     unlockButton.Enabled = false; // one question at a time
                     note.Text = "";
                     PinReply reply;
@@ -383,11 +432,106 @@ internal static class LockOverlay
                 };
                 inputPanel.Controls.Add(pinBox);
                 inputPanel.Controls.Add(unlockButton);
+                if (Own is { } own) AddAids(inputPanel, own);
                 Controls.Add(inputPanel);
                 _pinBox = pinBox;
                 _unlock = unlockButton;
+                _note = note;
                 ActiveControl = pinBox;
             }
+        }
+
+        /// <summary>
+        /// The last stops of the Tab key: one button that shows three more. Each starts a program of Windows for this page, and
+        /// a second press ends it.
+        /// </summary>
+        private void AddAids(Control panel, OwnScreen own)
+        {
+            var open = new Button { Text = AgentStrings.Accessibility(), AutoSize = true, BackColor = SystemColors.Control };
+            panel.Controls.Add(open);
+            foreach (var (aid, name) in new[]
+                     {
+                         (Aid.narrator, AgentStrings.AidNarrator()), (Aid.magnifier, AgentStrings.AidMagnifier()),
+                         (Aid.keyboard, AgentStrings.AidKeyboard()),
+                     })
+            {
+                var choice = new CheckBox
+                {
+                    Text = name, Appearance = Appearance.Button, AutoCheck = false, AutoSize = true, Visible = false,
+                    BackColor = SystemColors.Control,
+                };
+                choice.Click += (_, _) => own.Toggle(aid);
+                _aids[aid] = choice;
+                panel.Controls.Add(choice);
+            }
+            open.Click += (_, _) =>
+            {
+                var show = !_aids[Aid.narrator].Visible;
+                foreach (var choice in _aids.Values) choice.Visible = show;
+            };
+        }
+
+        public void ShowAids(IReadOnlyCollection<Aid> running)
+        {
+            foreach (var (aid, choice) in _aids)
+            {
+                choice.Checked = running.Contains(aid);
+                choice.BackColor = choice.Checked ? Color.LightSkyBlue : SystemColors.Control;
+                if (choice.Checked) choice.Visible = true; // one that ran before the lock can be ended here too
+            }
+            // Windows' keyboard comes up in the lower half of the screen, so the PIN field goes to the upper one.
+            if (_aids.Count == 0 || _pinBox?.Parent is not { } panel || _note is null) return;
+            var side = running.Contains(Aid.keyboard) ? DockStyle.Top : DockStyle.Bottom;
+            if (panel.Dock == side) return;
+            panel.Dock = side;
+            _note.Dock = side;
+        }
+
+        /// <summary>Empties the PIN field and keeps it shut until no other desktop has come for two seconds.</summary>
+        public void TypeAgain()
+        {
+            if (_pinBox is null || _note is null) return;
+            _pinBox.Clear();
+            _pinBox.ReadOnly = true;
+            _note.Text = AgentStrings.PinTypeAgain();
+            if (_quiet is null)
+            {
+                var (quiet, field, note) = (new System.Windows.Forms.Timer { Interval = (int)Quiet.TotalMilliseconds }, _pinBox, _note);
+                quiet.Tick += (_, _) =>
+                {
+                    quiet.Stop();
+                    field.ReadOnly = false;
+                    if (note.Text == AgentStrings.PinTypeAgain()) note.Text = "";
+                };
+                Disposed += (_, _) => quiet.Dispose();
+                _quiet = quiet;
+            }
+            _quiet.Stop();
+            _quiet.Start();
+        }
+
+        // The keys for SOS. The tray has them on the ordinary desktop, and Windows may then refuse them to a second program:
+        // the page has the front, so it sees them as ordinary keys as well.
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (Own is not null && _pinBox is not null) _sosKeysTaken = SosHotkey.TakeKeys(Handle, SosKeys);
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (Own is { } own && !_sosKeysTaken && keyData == (Keys.Shift | Keys.F11))
+            {
+                AskForHelp(own);
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        private static void AskForHelp(OwnScreen own)
+        {
+            SosHotkey.ShowAnswer(null);
+            own.Sos();
         }
 
         /// <summary>What is in the PIN field, for a new window of the same page.</summary>
@@ -454,6 +598,7 @@ internal static class LockOverlay
             {
                 return;
             }
+            if (m.Msg == WM_HOTKEY && m.WParam == SosKeys && Own is { } own) AskForHelp(own);
             base.WndProc(ref m);
         }
     }
