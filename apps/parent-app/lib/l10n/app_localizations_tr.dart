@@ -3929,6 +3929,16 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertMessageWritten(String when) {
+    return 'Yazıldı: $when';
+  }
+
+  @override
+  String alertMessageRead(String when) {
+    return 'OSRA okudu: $when';
+  }
+
+  @override
   String alertDetailRecorded(String when) {
     return 'OSRA kaydetti: $when';
   }

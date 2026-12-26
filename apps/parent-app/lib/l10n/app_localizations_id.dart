@@ -3940,6 +3940,16 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertMessageWritten(String when) {
+    return 'Ditulis $when';
+  }
+
+  @override
+  String alertMessageRead(String when) {
+    return 'Dibaca oleh OSRA $when';
+  }
+
+  @override
   String alertDetailRecorded(String when) {
     return 'Dicatat oleh OSRA $when';
   }

@@ -6432,6 +6432,18 @@ abstract class AppLocalizations {
   /// **'Sent {when}'**
   String alertDetailSent(String when);
 
+  /// When a flagged message was written, by the messaging app's own time.
+  ///
+  /// In en, this message translates to:
+  /// **'Written {when}'**
+  String alertMessageWritten(String when);
+
+  /// When OSRA read a flagged message on the child's phone. Used when the time of writing is not known.
+  ///
+  /// In en, this message translates to:
+  /// **'Read by OSRA {when}'**
+  String alertMessageRead(String when);
+
   /// Timestamp label for OSRA-recorded alerts, flagged messages, and searches where the timestamp is server recording time rather than original send time (#1575).
   ///
   /// In en, this message translates to:
