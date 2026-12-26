@@ -7077,4 +7077,12 @@ class AppLocalizationsTr extends AppLocalizations {
   String pinLockNotConfirmed(String time) {
     return '$time saatinden beri yeniden kilitli olmalı. Henüz onaylanmadı.';
   }
+
+  @override
+  String get alertTitlePinPaused =>
+      'Bu bilgisayarda ebeveyn PIN’i duraklatıldı';
+
+  @override
+  String get alertBodyPinPaused =>
+      'OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz.';
 }

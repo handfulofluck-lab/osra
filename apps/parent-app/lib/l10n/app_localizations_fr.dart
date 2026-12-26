@@ -7164,4 +7164,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String pinLockNotConfirmed(String time) {
     return 'Devrait être verrouillé de nouveau depuis $time. Pas encore confirmé.';
   }
+
+  @override
+  String get alertTitlePinPaused =>
+      'Le code parental est en pause sur cet ordinateur';
+
+  @override
+  String get alertBodyPinPaused =>
+      'OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment.';
 }

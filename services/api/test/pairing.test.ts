@@ -398,6 +398,27 @@ describe("device pairing (spec §14.1)", () => {
     await app.close();
   });
 
+  // Mutant: leave the time out at pairing -> a computer that never gets an answer starts its day a report late.
+  it("a Windows claim that says whether an account is chosen starts that state's time at the claim, and keeps it on the server", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    store.set("pair:123456", JSON.stringify({ childId: "child-1", familyId: "fam-1" }));
+    prismaMock.device.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "dev-9", ...data }));
+    const report = {
+      client: { app: "agent-desktop", version: "0.1.0", build: 1, flavour: "dev" },
+      grants: {},
+      features: { child_account_admin: "unavailable" },
+      source: "tray",
+      childAccountNamed: false,
+    };
+    const { poll } = await pairThrough(app, { code: "123456", platform: "windows", model: "PC", osVersion: "11", capabilities: report });
+    expect(poll.statusCode).toBe(201);
+    const data = prismaMock.device.create.mock.calls.at(-1)?.[0]?.data ?? {};
+    expect(data.childAccountSince).toBeInstanceOf(Date);
+    expect(data.childAccountSince).toEqual(data.capabilitiesReportedAt);
+    expect(poll.json().device).not.toHaveProperty("childAccountSince");
+    await app.close();
+  });
+
   // ADR-0060 decision 2 (#1683): a freshly paired device is never "unknown". Mutant: drop the nested history
   // create or the four client fields at pairing -> this row fails; a claim with no report must still pair.
   it("ADR-0060: the claim's reported build becomes the device's build and its first history row", async () => {

@@ -1950,5 +1950,7 @@
   "pinOpenUntilParentLocks": "Bir ebeveyn yeniden kilitleyene kadar açık",
   "pinOpenedWithPin": "Ebeveyn PIN'i ile açıldı",
   "pinLockedAgainAt": "{time} saatinde yeniden kilitlendi",
-  "pinLockNotConfirmed": "{time} saatinden beri yeniden kilitli olmalı. Henüz onaylanmadı."
+  "pinLockNotConfirmed": "{time} saatinden beri yeniden kilitli olmalı. Henüz onaylanmadı.",
+  "alertTitlePinPaused": "Bu bilgisayarda ebeveyn PIN’i duraklatıldı",
+  "alertBodyPinPaused": "OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz."
 }

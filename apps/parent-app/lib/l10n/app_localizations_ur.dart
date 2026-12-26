@@ -7097,4 +7097,11 @@ class AppLocalizationsUr extends AppLocalizations {
   String pinLockNotConfirmed(String time) {
     return '$time سے دوبارہ لاک ہونا چاہیے۔ ابھی تصدیق نہیں ہوئی۔';
   }
+
+  @override
+  String get alertTitlePinPaused => 'اس کمپیوٹر پر والدین کا PIN موقوف ہے';
+
+  @override
+  String get alertBodyPinPaused =>
+      'OSRA Kids اپنے PIN کی کوششوں کی گنتی نہیں پڑھ سکی۔ حفاظت کے لیے، والدین کا PIN 1 گھنٹے میں دوبارہ کام کرے گا۔ آپ کسی بھی وقت اپنے فون سے کمپیوٹر کو ان لاک کر سکتے ہیں۔';
 }

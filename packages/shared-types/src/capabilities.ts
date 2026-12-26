@@ -146,6 +146,16 @@ export interface AppGroupReport {
   sites: number;
 }
 
+/** #1627: how many single apps a parent can keep open on an iPhone during a Lock, bedtime, the daily limit, school hours and routines. */
+export const ALWAYS_OPEN_APPS_MAX = 20;
+
+/** #1627: that choice as the iPhone reports it. The apps are opaque tokens that never leave the phone, so it is a count. */
+export interface AlwaysOpenReport {
+  apps: number;
+  /** A random UUID the phone makes with every saved choice, so the server sees a change that keeps the count. */
+  revision: string;
+}
+
 /** ADR-0034 decision 1: the whole report. */
 export interface DeviceCapabilitiesV1 {
   client: CapabilityClient;
@@ -159,8 +169,15 @@ export interface DeviceCapabilitiesV1 {
   profiles?: DeviceProfiles;
   /** ADR-0037, `child-ios` only and optional: a report without it keeps the stored groups. */
   groups?: AppGroupReport[];
+  /** #1627, `child-ios` only and optional: a report without it keeps the stored one. */
+  alwaysOpen?: AlwaysOpenReport;
   /** Windows: the interactive tray supplied this report; it is not a service attestation. */
   source?: "tray";
+  /**
+   * Windows only: whether a parent has chosen the child's Windows account on this computer. Yes or no, never the
+   * account's name or its Windows ID. An older build omits it, and the parent then sees nothing new.
+   */
+  childAccountNamed?: boolean;
   /** ADR-0039: a verified manifest expired or was superseded. Full Android only. */
   updateStatus?: "update_stale";
   /** #1646: verified Child Full update waiting for install on the child's phone. Full Android only. */
@@ -237,6 +254,13 @@ export interface PendingUpdateReport {
 export const CAPABILITIES_MAX_BYTES = 4096;
 
 /**
+ * What is still open about the child's account on a computer: `not_named` while no account is chosen, `no_answer` when
+ * one is chosen and the computer has gone on reporting for more than a day without being able to check it.
+ */
+export const CHILD_ACCOUNT_STEPS = ["not_named", "no_answer"] as const;
+export type ChildAccountStep = (typeof CHILD_ACCOUNT_STEPS)[number];
+
+/**
  * What `GET /v1/devices` and `GET /v1/devices/:id` add for the parent's "Phone setup" screen (decision 3).
  *
  * [stale] is the server's judgement, not the device's: a report older than one telemetry period plus its
@@ -254,8 +278,12 @@ export interface DeviceSetup {
   profiles: DeviceProfiles | null;
   /** ADR-0037: the iPhone's app groups as last reported, or null when no report has carried them. */
   groups: AppGroupReport[] | null;
+  /** #1627: absent until the iPhone has reported a choice. [changedAt] is the server's time, never the phone's. */
+  alwaysOpen?: { apps: number; changedAt: string | null };
   updateStatus?: DeviceCapabilitiesV1["updateStatus"];
   pendingUpdate?: PendingUpdateReport;
   /** When OSRA's own notifications went off, by the phone's clock. Present only while `notifications` is missing. */
   notificationsOffSince?: string;
+  /** Windows only, and present only while something is open. The day is counted on the server's clock. */
+  childAccount?: ChildAccountStep;
 }

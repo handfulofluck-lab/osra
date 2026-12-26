@@ -11137,6 +11137,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Should be locked again since {time}. Not confirmed yet.'**
   String pinLockNotConfirmed(String time);
+
+  /// Tamper alert metadata.type 'parent_pin_count_reset' (Windows): the parent PIN is paused for an hour.
+  ///
+  /// In en, this message translates to:
+  /// **'The parent PIN is paused on this computer'**
+  String get alertTitlePinPaused;
+
+  /// The sentence below alertTitlePinPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids couldn\'t read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.'**
+  String get alertBodyPinPaused;
 }
 
 class _AppLocalizationsDelegate

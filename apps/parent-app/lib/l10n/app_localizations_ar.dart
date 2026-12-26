@@ -7400,4 +7400,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String pinLockNotConfirmed(String time) {
     return 'يُفترض أنه مقفل من جديد منذ $time. لم يتأكد ذلك بعد.';
   }
+
+  @override
+  String get alertTitlePinPaused =>
+      'رمز PIN للوالدين متوقف مؤقتًا على هذا الكمبيوتر';
+
+  @override
+  String get alertBodyPinPaused =>
+      'تعذّر على تطبيق أسرة للأطفال قراءة عدد محاولات إدخال رمز PIN للوالدين. ومن باب الاحتياط، لن يعمل الرمز إلا بعد ساعة. يمكنك فتح قفل الكمبيوتر من هاتفك في أي وقت.';
 }
