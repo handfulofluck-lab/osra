@@ -373,7 +373,7 @@ internal static class LockOverlay
                     Width = 180,
                     AccessibleName = AgentStrings.PairingPinLabel().TrimEnd(':', ' ', '\u00A0'),
                 };
-                var unlockButton = new Button { Text = AgentStrings.OverlayUnlockButton(), AutoSize = true };
+                var unlockButton = new Button { Text = AgentStrings.OverlayUnlockButton(), AutoSize = true, BackColor = SystemColors.Control };
                 var note = new Label
                 {
                     Dock = DockStyle.Bottom,
@@ -470,7 +470,8 @@ internal static class LockOverlay
             }
             open.Click += (_, _) =>
             {
-                var show = !_aids[Aid.narrator].Visible;
+                // Somebody who presses it while one runs wants to end that one, so then the buttons stay.
+                var show = _aids.Values.Any(choice => choice.Checked || !choice.Visible);
                 foreach (var choice in _aids.Values) choice.Visible = show;
             };
         }

@@ -85,7 +85,7 @@
     <value>OSRA Kids ne répond pas. Attendez une minute, puis réessayez. Si cela ne suffit pas, redémarrez l’ordinateur.</value>
   </data>
   <data name="PinTypeAgain" xml:space="preserve">
-    <value>Un autre programme a pris la place. Attendez un instant, puis saisissez à nouveau le code PIN.</value>
+    <value>Un autre programme s’est affiché par-dessus. Attendez un instant, puis saisissez à nouveau le code PIN.</value>
   </data>
   <data name="Accessibility" xml:space="preserve">
     <value>Accessibilité</value>

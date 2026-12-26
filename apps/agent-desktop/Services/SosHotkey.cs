@@ -339,7 +339,7 @@ public sealed class SosHotkey : BackgroundService
                 Font = new Font(FontFamily.GenericSansSerif, 14f, FontStyle.Bold),
                 Text = FeedbackText(accepted),
             };
-            var okButton = new Button { Text = AgentStrings.SosToastOk(), Dock = DockStyle.Bottom, Height = 34 };
+            var okButton = new Button { Text = AgentStrings.SosToastOk(), Dock = DockStyle.Bottom, Height = 34, BackColor = SystemColors.Control };
             okButton.Click += (_, __) => Close();
 
             Controls.Add(messageLabel);

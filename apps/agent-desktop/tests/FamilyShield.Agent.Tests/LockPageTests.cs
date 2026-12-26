@@ -43,6 +43,53 @@ public sealed class LockPageTests
         }
     });
 
+    // Somebody who hears Narrator presses "Accessibility" to end it. Mutants: hide the buttons then; never hide them.
+    [Fact]
+    public void TheButtonsForAccessibilityStayWhileOneOfTheProgramsRuns() => OnItsOwnThread(() =>
+    {
+        LockOverlay.OverlayForm page;
+        try
+        {
+            LockOverlay.Own = new OwnScreen { StartLoop = _ => { }, Toggle = _ => { }, Sos = () => { } };
+            page = new LockOverlay.OverlayForm(() => { }, _ => Task.FromResult<PinReply>(PinAnswer.Wrong),
+                "t", "m", Screen.PrimaryScreen!.Bounds, showPinInput: true);
+        }
+        finally
+        {
+            LockOverlay.Own = null;
+        }
+        using (page)
+        {
+            page.Show();
+            try
+            {
+                page.ShowAids([]);
+                var open = Assert.Single(All(page).OfType<Button>(), button => button.Text == AgentStrings.Accessibility());
+                Assert.Equal(0, Shown());
+                open.PerformClick();
+                Assert.Equal(3, Shown());
+                open.PerformClick();
+                Assert.Equal(0, Shown());
+
+                page.ShowAids([Aid.narrator]);
+                open.PerformClick();
+                Assert.Equal(3, Shown());
+                page.ShowAids([Aid.narrator, Aid.magnifier, Aid.keyboard]);
+                open.PerformClick();
+                Assert.Equal(3, Shown());
+                page.ShowAids([]);
+                open.PerformClick();
+                Assert.Equal(0, Shown());
+            }
+            finally
+            {
+                page.AllowCloseAndClose();
+            }
+        }
+
+        int Shown() => All(page).OfType<CheckBox>().Count(choice => choice.Visible);
+    });
+
     private static void OnItsOwnThread(Action test)
     {
         Exception? failed = null;
@@ -189,6 +236,8 @@ public sealed class LockPageTests
         {
             var box = Assert.Single(All(page).OfType<TextBox>());
             var button = Assert.Single(All(page).OfType<Button>());
+            // Mutant: leave the button in the page's dark blue, with black words on it.
+            Assert.True(button.BackColor.GetBrightness() - button.ForeColor.GetBrightness() > 0.5);
             box.Text = "4821";
             button.PerformClick();
 

@@ -85,16 +85,16 @@
     <value>تطبيق أسرة للأطفال لا يستجيب. انتظر دقيقة، ثم حاول مرة أخرى. إذا لم ينفع ذلك، فأعد تشغيل الكمبيوتر.</value>
   </data>
   <data name="PinTypeAgain" xml:space="preserve">
-    <value>قاطعك برنامج آخر. انتظر لحظة، ثم اكتب رمز PIN مرة أخرى.</value>
+    <value>قاطع برنامج آخر الكتابة. انتظر لحظة، ثم أدخل رمز PIN مرة أخرى.</value>
   </data>
   <data name="Accessibility" xml:space="preserve">
-    <value>إمكانية الوصول</value>
+    <value>إمكانية وصول ذوي الاحتياجات الخاصة</value>
   </data>
   <data name="AidNarrator" xml:space="preserve">
     <value>الراوي</value>
   </data>
   <data name="AidMagnifier" xml:space="preserve">
-    <value>المكبر</value>
+    <value>المكبّر</value>
   </data>
   <data name="AidKeyboard" xml:space="preserve">
     <value>لوحة المفاتيح على الشاشة</value>

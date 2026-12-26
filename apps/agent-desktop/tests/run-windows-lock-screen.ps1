@@ -210,6 +210,9 @@ try {
         Assert-Ok "$($aid[0]) can be chosen" (Ask "press $($aid[0])").done
         Assert-Ok "$($aid[0]) runs" (Wait-Until 20 { @(Get-Process $aid[1] -ErrorAction SilentlyContinue).Count -ge 1 })
         Start-Sleep 6; Assert-Page "while $($aid[0]) runs" 10
+        # Mutant: hide the buttons, so nobody can end it.
+        $null = Ask 'press Accessibility'; Start-Sleep 1; $buttons = (Get-Front).buttons
+        Assert-Ok "a press on Accessibility while $($aid[0]) runs leaves its three buttons there" (@('Narrator', 'Magnifier', 'On-Screen Keyboard' | Where-Object { $_ -notin $buttons }).Count -eq 0)
         # What they offer to open: their help, their settings.
         $null = Ask $(if ($aid[0] -eq 'Narrator') { 'type 1500 14+70 14+71 14+11+4E 14+12+46 70 5B+11+4E' } else { 'type 1500 70 5B+11+4D' }); Start-Sleep 2
         Assert-Page "after the keys for the help of $($aid[0])" 10
@@ -355,7 +358,7 @@ try {
         Assert-Ok "and its sentence after a switch" $said
         $null = Ask 'type 100 10+7A'
         Assert-Ok 'the answer to the SOS too' (Wait-Until 20 { (Get-Front).words -like "*$(Get-Word $language 'SosFeedbackSent')*" })
-        $null = Ask "picture $LogDir\pictures\$language-sos.png"
+        Start-Sleep 1; $null = Ask "picture $LogDir\pictures\$language-sos.png"
         $null = Ask "press $(Get-Word $language 'SosToastOk')"
         Assert-Ok 'and when it is closed, the page can be typed into again' (Wait-Until 5 { Test-Page })
         # In the last one also the wait after too many wrong PINs.
