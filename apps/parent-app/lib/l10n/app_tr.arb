@@ -1171,6 +1171,7 @@
   "timeRequestDecidedAt": "Karar zamanı: {time}",
   "homeTimeRequestGrantedSnack": "{child} için {minutes} dakika ek süre verildi",
   "homeTimeRequestDeclinedSnack": "{child} için ek süre isteği reddedildi",
+  "alertExcerptLimit": "Konuşmanın tamamını değil, kısa bir alıntıyı görüyorsunuz.",
   "p15CanBeWrong": "Olası endişe — otomatik kontroller yanılabilir.",
   "p15PreviewLoadFailed": "Önizleme yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "p15ActionsHeader": "Yapabilecekleriniz",

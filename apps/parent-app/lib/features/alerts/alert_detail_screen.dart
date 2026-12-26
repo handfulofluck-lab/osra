@@ -31,6 +31,7 @@ import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
+import 'alert_safety_notes.dart';
 import 'alert_acknowledge_button.dart';
 import 'alert_review.dart';
 import 'alert_detail_p15.dart';
@@ -1144,6 +1145,11 @@ class _SocialAlertDetailBodyState
           ),
         ],
         const SizedBox(height: AppSpace.md),
+        if (isUrgentAlert(alert.severity, alert.category,
+            [...concernTypes, ...latestMessageConcerns(alert, eventsAsync.valueOrNull)])) ...[
+          const UrgentHelpNote(),
+          const SizedBox(height: AppSpace.md),
+        ],
         // 2. Short localized framing (never message content).
         if (appLabel != null) ...[
           Text(
@@ -1151,8 +1157,13 @@ class _SocialAlertDetailBodyState
             key: const ValueKey('alertDetailFraming'),
             style: theme.textTheme.bodyLarge,
           ),
-          const SizedBox(height: AppSpace.lg),
+          const SizedBox(height: AppSpace.sm),
         ],
+        // This screen links to the excerpt instead of showing it.
+        AlertLimitsNote(
+          hasExcerpt: availability == SocialPreviewAvailability.available && concernId != null,
+        ),
+        const SizedBox(height: AppSpace.lg),
         // 3. Primary Social activity action OR preview-availability / retry callout (inside scroll for 200%).
         if (availability == SocialPreviewAvailability.available) ...[
           if (concernId == null) ...[

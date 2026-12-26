@@ -4539,6 +4539,10 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String get alertExcerptLimit =>
+      'Anda melihat petikan ringkas, bukan keseluruhan perbualan.';
+
+  @override
   String get p15CanBeWrong =>
       'Kemungkinan kebimbangan — semakan automatik mungkin tersilap.';
 

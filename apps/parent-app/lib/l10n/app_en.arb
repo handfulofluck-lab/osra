@@ -2937,6 +2937,7 @@
       }
     }
   },
+  "alertExcerptLimit": "You see a short excerpt, not the whole conversation.",
   "p15CanBeWrong": "Possible concern — automatic checks can be wrong.",
   "p15PreviewLoadFailed": "Couldn't load the preview. Check your connection and try again.",
   "p15ActionsHeader": "What you can do",

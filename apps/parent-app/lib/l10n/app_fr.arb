@@ -2729,6 +2729,7 @@
       }
     }
   },
+  "alertExcerptLimit": "Vous voyez un court extrait, pas toute la conversation.",
   "p15CanBeWrong": "Problème possible : les contrôles automatiques peuvent être erronés.",
   "p15PreviewLoadFailed": "Impossible de charger l’aperçu. Vérifiez votre connexion et réessayez.",
   "p15ActionsHeader": "Ce que vous pouvez faire",
