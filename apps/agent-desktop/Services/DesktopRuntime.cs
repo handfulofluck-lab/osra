@@ -25,9 +25,13 @@ public static class DesktopRuntime
     }
 
     public static IServiceCollection AddService(IServiceCollection services, AgentConfig config,
-        ITrayCommandSink? transport = null, LocalRuleStore? store = null, DesktopCapabilitiesStore? capabilityStore = null)
+        ITrayCommandSink? transport = null, LocalRuleStore? store = null, DesktopCapabilitiesStore? capabilityStore = null,
+        ClosedComputer? closed = null)
     {
         AddRestrictionState(services);
+        // #241: the one question the updater asks ("is the computer closed right now?") is answered by the service's own
+        // state, held in the service host; the paired host gets the same object.
+        if (closed is not null) services.AddSingleton(closed);
         services.AddSingleton(config);
         services.AddHttpClient<ApiClient>(client => client.BaseAddress = new Uri(config.ApiBase ?? AgentConfig.ProductionApiBase));
         if (store is null) services.AddSingleton<LocalRuleStore>();

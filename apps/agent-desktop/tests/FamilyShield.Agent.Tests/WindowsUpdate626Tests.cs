@@ -734,6 +734,114 @@ public sealed class WindowsUpdate626Tests
     }
 
     [Fact]
+    public async Task AComputerClosedByItsParentWithAnUpdateReadyInstallsNothingUntilItIsOpenAgain()
+    {
+        // #241 (lead 8089801590, 8090257598; Ahmed 8089783684): Lock on, update ready -> nothing installed, no try, the
+        // report stays `downloaded`, the tray is not closed to (Installs 0, the page stays); Unlock -> the next look installs.
+        // Mutants: installing while closed; using a try; hashing the held package every minute while closed; a log line a minute.
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.ClosedAnswers.Enqueue(true);   // Lock on
+        world.ClosedAnswers.Enqueue(true);   // still locked at the next look
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+
+        Assert.Equal(0, world.Installs);
+        Assert.Empty(world.Installed);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Equal("downloaded", updater.Report()!.Result);
+        Assert.Equal(1, world.Inspects);
+        Assert.Null(world.Store.Memory.InstallingNow);
+        Assert.DoesNotContain(world.Log, entry => entry.StartsWith("event=update_installing", StringComparison.Ordinal));
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_waiting reason=computer_closed"));
+
+        world.Now += TimeSpan.FromMinutes(1); // next look, still closed
+        await updater.LookAsync();
+        Assert.Equal(0, world.Installs);
+        Assert.Equal(1, world.Inspects);  // the held package is not read again every minute while closed
+        Assert.Equal(1, world.Downloads);
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_waiting reason=computer_closed")); // one line, not one a minute
+
+        world.Now += TimeSpan.FromMinutes(1); // Unlock: the next look installs the package already downloaded and checked
+        await updater.LookAsync();
+        Assert.Equal(1, world.Installs);
+        Assert.Single(world.Installed);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Contains("event=update_installing build=5", world.Log);
+    }
+
+    [Fact]
+    public async Task ALockArrivingBetweenTheTwoQuestionsInstallsNothingAndUsesNoTry()
+    {
+        // #241 (lead 8090257598): the question is asked before the tray is closed and once more right before msiexec.
+        // Mutants: no second question; a try used; InstallingNow left behind (the next start would call it a failed try).
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.ClosedAnswers.Enqueue(false); // open when asked before the tray is closed
+        world.ClosedAnswers.Enqueue(true);  // a Lock arrived before the installer starts
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+
+        Assert.Equal(1, world.Installs); // the installer was entered ...
+        Assert.Empty(world.Installed);   // ... asked once more, and started nothing
+        Assert.Equal(2, world.ClosedQuestions);
+        Assert.Null(world.Store.Memory.InstallingNow);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Equal("downloaded", updater.Report()!.Result);
+        Assert.Contains("event=update_waiting reason=computer_closed", world.Log);
+
+        world.Now += TimeSpan.FromMinutes(1); // the Lock is lifted: the next look installs
+        await updater.LookAsync();
+        Assert.Equal(2, world.Installs);
+        Assert.Single(world.Installed);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Equal(4, world.ClosedQuestions); // one before the tray closes and one before msiexec, on each attempt
+    }
+
+    [Fact]
+    public async Task AQuestionThatCannotBeAnsweredCountsAsClosedAndInstallsNothing()
+    {
+        // #241 (lead 8090257598): "If the answer can't be read, it counts as closed."
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.ClosedThrows = () => throw new InvalidOperationException("the service did not answer");
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+        Assert.Equal(0, world.Installs);
+        Assert.Empty(world.Installed);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Equal("downloaded", updater.Report()!.Result);
+        Assert.Contains("event=update_waiting reason=computer_closed", world.Log);
+    }
+
+    [Fact]
+    public async Task TheInstallerAsksOnceMoreAfterClosingTheTrayAndBeforeMsiexecRuns()
+    {
+        // #241 (lead 8090257598): the second question is asked after the tray was closed and right before the installer
+        // starts; closed means msiexec is never started (InstallOutcome.Closed).
+        // Mutants: asking before the tray is closed, asking after msiexec, not asking at all, or starting the MSI anyway.
+        var calls = new List<string>();
+        var answer = true;
+        var outcome = await UpdateInstaller.InstallAsync(@"C:\ProgramData\OSRA\updates\pkg.msi",
+            @"C:\Program Files\OSRA Kids\OSRA.Service.exe",
+            exe => { calls.Add("close"); return Task.CompletedTask; },
+            path => { calls.Add("msi"); return Task.FromResult(InstallOutcome.Installed); },
+            () => { calls.Add("ask"); return answer; });
+        Assert.Equal(InstallOutcome.Closed, outcome);
+        Assert.Equal(new[] { "close", "ask" }, calls);
+
+        calls.Clear();
+        answer = false;
+        outcome = await UpdateInstaller.InstallAsync(@"C:\ProgramData\OSRA\updates\pkg.msi",
+            @"C:\Program Files\OSRA Kids\OSRA.Service.exe",
+            exe => { calls.Add("close"); return Task.CompletedTask; },
+            path => { calls.Add("msi"); return Task.FromResult(InstallOutcome.Installed); },
+            () => { calls.Add("ask"); return answer; });
+        Assert.Equal(InstallOutcome.Installed, outcome);
+        Assert.Equal(new[] { "close", "ask", "msi" }, calls);
+    }
+
+    [Fact]
     public async Task AfterTheRestartWithBothProgramsNewTheUpdateIsInstalled()
     {
         // #626 (lead 8086921417): after the restart the service compares its own build with the installed OSRA.exe;
@@ -959,6 +1067,18 @@ public sealed class WindowsUpdate626Tests
         public int ServiceExeBuild { get; set; }
         public Queue<InstallOutcome> InstallAnswers { get; } = new();
 
+        /// <summary>#241: the answers to "is the computer closed now?", in order; an empty queue answers open.</summary>
+        public Queue<bool> ClosedAnswers { get; } = new();
+        public int ClosedQuestions { get; private set; }
+        public Func<bool>? ClosedThrows { get; set; }
+
+        private bool NextClosed()
+        {
+            ClosedQuestions++;
+            if (ClosedThrows is not null) return ClosedThrows();
+            return ClosedAnswers.Count > 0 && ClosedAnswers.Dequeue();
+        }
+
         public WindowsUpdater Build(int? runningBuild = null) => new(new UpdateEnvironment(
             Channel,
             runningBuild ?? RunningBuild,
@@ -982,9 +1102,11 @@ public sealed class WindowsUpdate626Tests
                 if (InspectAnswers.Count > 0) return Task.FromResult(InspectAnswers.Dequeue());
                 return Task.FromResult(InspectProblem);
             },
-            (manifest, path, _) =>
+            (manifest, path, isClosed, _) =>
             {
                 Installs++;
+                // #241: the installer asks once more right before msiexec, after the tray was closed.
+                if (isClosed()) return Task.FromResult(InstallOutcome.Closed);
                 var outcome = InstallAnswers.Count > 0
                     ? InstallAnswers.Dequeue()
                     : InstallResult ? InstallOutcome.Installed : InstallOutcome.Failed;
@@ -995,6 +1117,7 @@ public sealed class WindowsUpdate626Tests
         {
             WindowsTooOld = () => TooOld,
             InstalledProgramBuilds = () => (TrayExeBuild, ServiceExeBuild),
+            IsComputerClosed = NextClosed,
         });
     }
 

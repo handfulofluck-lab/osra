@@ -24,7 +24,7 @@ public static class UpdateInstaller
             ct => FetchAsync(http, channel, ct),
             (manifest, path, ct) => DownloadAsync(http, manifest, path, ct),
             (manifest, path, _) => Task.FromResult(Inspect(channel, manifest, path)),
-            (_, path, _) => InstallAsync(path),
+            (_, path, closed, _) => InstallAsync(path, closed),
             log)
         {
             WindowsTooOld = WindowsSupport.ThisComputerIsTooOld,
@@ -157,19 +157,36 @@ public static class UpdateInstaller
         }
     }
 
-    public static Task<InstallOutcome> InstallAsync(string path) =>
-        InstallAsync(path, serviceExe: Environment.ProcessPath, closeTray: CloseTrayAsync, runMsi: RunMsiAsync);
+    public static Task<InstallOutcome> InstallAsync(string path, Func<bool>? closed = null) =>
+        InstallAsync(path, serviceExe: Environment.ProcessPath, closeTray: CloseTrayAsync, runMsi: RunMsiAsync, closed);
 
     /// <summary>
     /// One update (#626, #624): asks the installed service program to close the tray for everybody signed in — the same
     /// way the installer and a removal do (<c>OSRA.Service.exe --close-tray</c>, #2304), no closing step of its own —
-    /// then runs the MSI quietly.
+    /// then runs the MSI quietly. #241: once more right before the installer starts (after the tray is closed, before
+    /// msiexec): a Lock can have arrived between the two questions, so the service is asked again; closed means nothing
+    /// is started (<see cref="InstallOutcome.Closed"/>) and no try is used. The first question was asked before this call.
     /// </summary>
     internal static async Task<InstallOutcome> InstallAsync(string path, string? serviceExe, Func<string, Task> closeTray,
-        Func<string, Task<InstallOutcome>> runMsi)
+        Func<string, Task<InstallOutcome>> runMsi, Func<bool>? closed = null)
     {
         if (!string.IsNullOrEmpty(serviceExe)) await closeTray(serviceExe);
+        if (IsClosed(closed)) return InstallOutcome.Closed;
         return await runMsi(path);
+    }
+
+    /// <summary>#241: an answer that cannot be read counts as closed.</summary>
+    internal static bool IsClosed(Func<bool>? closed)
+    {
+        if (closed is null) return false;
+        try
+        {
+            return closed();
+        }
+        catch (Exception)
+        {
+            return true;
+        }
     }
 
     /// <summary>
@@ -427,17 +444,20 @@ public sealed class WindowsUpdateRunner : BackgroundService, IUpdateReporter
     private readonly UpdateChannel _channel;
     private readonly ILogger<WindowsUpdateRunner> _log;
 
-    public WindowsUpdateRunner(ILogger<WindowsUpdateRunner> log)
+    public WindowsUpdateRunner(ILogger<WindowsUpdateRunner> log, ClosedComputer? closed = null)
         : this(new UpdateEnvironment(UpdateChannel.BuiltIn, DesktopClientIdentity.Build, new FileUpdateStore(),
             () => DateTimeOffset.UtcNow,
             ct => UpdateInstaller.FetchAsync(SharedHttp.Value, UpdateChannel.BuiltIn, ct),
             (manifest, path, ct) => UpdateInstaller.DownloadAsync(SharedHttp.Value, manifest, path, ct),
             (manifest, path, _) => Task.FromResult(UpdateInstaller.Inspect(UpdateChannel.BuiltIn, manifest, path)),
-            (_, path, _) => UpdateInstaller.InstallAsync(path),
+            (_, path, closedNow, _) => UpdateInstaller.InstallAsync(path, closedNow),
             message => log.LogInformation("Update: {Message}", message))
         {
             WindowsTooOld = WindowsSupport.ThisComputerIsTooOld,
             InstalledProgramBuilds = () => UpdateInstaller.InstalledProgramBuildsIn(AppContext.BaseDirectory),
+            // #241: the service's own answer, shared with the service host. Without it (never in the service host) the
+            // update does not install: an answer that cannot be read counts as closed.
+            IsComputerClosed = closed is null ? static () => true : closed.IsClosedNow,
         }, log)
     {
     }

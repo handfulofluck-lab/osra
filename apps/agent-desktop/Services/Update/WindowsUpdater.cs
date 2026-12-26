@@ -23,7 +23,7 @@ public sealed record UpdateEnvironment(
     Func<CancellationToken, Task<(byte[] Json, byte[] Signature)?>> Fetch,
     Func<UpdateManifest, string, CancellationToken, Task<UpdateProblem?>> Download,
     Func<UpdateManifest, string, CancellationToken, Task<UpdateProblem?>> Inspect,
-    Func<UpdateManifest, string, CancellationToken, Task<InstallOutcome>> Install,
+    Func<UpdateManifest, string, Func<bool>, CancellationToken, Task<InstallOutcome>> Install,
     Action<string> Log)
 {
     /// <summary>
@@ -31,6 +31,13 @@ public sealed record UpdateEnvironment(
     /// try, and is asked again at every check so it goes on by itself once Windows is updated.
     /// </summary>
     public Func<bool> WindowsTooOld { get; init; } = static () => false;
+
+    /// <summary>
+    /// #241 (lead 8089801590, 8090257598; Ahmed 8089783684): one question to the service — is the computer closed right
+    /// now? Asked before the tray is closed, and handed on to <see cref="Install"/> so the installer asks once more right
+    /// before msiexec starts. A throw counts as closed.
+    /// </summary>
+    public Func<bool> IsComputerClosed { get; init; } = static () => false;
 
     /// <summary>
     /// The builds (fourth version number) of the installed files OSRA.exe and OSRA.Service.exe beside the service
@@ -55,6 +62,7 @@ public sealed class WindowsUpdater
     private DateTimeOffset _nextDownload = DateTimeOffset.MinValue;
     private string? _heldSha;
     private bool _announcedOff;
+    private bool _waitingClosed;
 
     public WindowsUpdater(UpdateEnvironment environment)
     {
@@ -177,6 +185,16 @@ public sealed class WindowsUpdater
             _env.Log($"event=update_downloaded build={wanted.Build}");
         }
 
+        // #241: nothing starts while the computer is closed. Asked here, before the tray is closed (and before the
+        // file is read again, so a computer kept closed overnight does not hash the package every minute); the
+        // installer asks once more right before msiexec runs. Waiting uses no try; the report stays `downloaded`.
+        if (ComputerClosedNow())
+        {
+            WaitWhileClosed();
+            return;
+        }
+        _waitingClosed = false;
+
         // The checks take a while; the file is read again right before msiexec runs.
         if (await _env.Inspect(wanted, path, cancellationToken) is { } checkProblem)
         {
@@ -231,8 +249,17 @@ public sealed class WindowsUpdater
             return;
         }
         _env.Log($"event=update_installing build={manifest.Build}");
-        var outcome = await _env.Install(manifest, path, cancellationToken);
+        var outcome = await _env.Install(manifest, path, ComputerClosedNow, cancellationToken);
         if (outcome == InstallOutcome.Installed) return;
+        if (outcome == InstallOutcome.Closed)
+        {
+            // #241: the service said closed between the two questions (a Lock can arrive meanwhile): nothing was started,
+            // no try used, the report stays as it was, and it is asked again at the next look.
+            _memory.InstallingNow = null;
+            Save();
+            WaitWhileClosed();
+            return;
+        }
         if (outcome == InstallOutcome.RebootRequired)
         {
             // 3010: the update waits for the restart. No "installed" to the parent, no try used, one log line.
@@ -248,6 +275,27 @@ public sealed class WindowsUpdater
         _env.Store.DeletePackage(manifest.Sha256);
         _heldSha = null;
         Fail(UpdateProblem.InstallerFailed, _env.Now());
+    }
+
+    /// <summary>#241: the one answer; an answer that cannot be read counts as closed.</summary>
+    private bool ComputerClosedNow()
+    {
+        try
+        {
+            return _env.IsComputerClosed();
+        }
+        catch (Exception)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>One log line when the update starts waiting on a closed computer, not one every minute.</summary>
+    private void WaitWhileClosed()
+    {
+        if (_waitingClosed) return;
+        _waitingClosed = true;
+        _env.Log("event=update_waiting reason=computer_closed");
     }
 
     private void DownloadFailed(UpdateProblem problem, DateTimeOffset now)

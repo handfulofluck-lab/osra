@@ -105,6 +105,18 @@ public sealed class DesktopRestrictionState
         }
     }
 
+    /// <summary>
+    /// #241: true when any session or the computer itself carries a restriction now: locked, paused, a wind-down that
+    /// has not run out yet (it becomes a lock when it does), or a saved state that could not be read (counts as closed).
+    /// </summary>
+    public bool AnyRestriction()
+    {
+        lock (_gate)
+        {
+            return _entries.Values.Any(entry => entry.Locked || entry.Paused || entry.WindDownAt is not null || entry.Unreadable);
+        }
+    }
+
     public void MarkConnected(int sessionId, DateTime utcNow)
     {
         lock (_gate)
