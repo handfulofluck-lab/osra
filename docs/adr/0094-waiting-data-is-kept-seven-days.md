@@ -41,8 +41,10 @@ others had no limit in time, and most were deleted at every pause.
    for good (`endKind: "final"`), when the phone is unpaired, and when it is paired again.
 6. **A pause deletes nothing.** Every other stop is a pause: `endKind: "pause"`, a 428 without the mark, and any word the
    phone doesn't know. If the word `final` comes later, decision 5 applies then.
-7. **During a pause nothing new of these kinds is read or stored,** and nothing of them is sent. SOS, protection alerts and
-   the phone's technical check-in are not covered by this record and stay as they are.
+7. **During a pause nothing new of these kinds is read or stored,** and nothing of them is sent. This holds from the moment
+   the phone hears of the pause. A phone that is offline can't know it yet and goes on as before. A lock period that runs
+   when the pause begins ends at that moment for the report, and no new one is opened. SOS, protection alerts and the
+   phone's technical check-in are not covered by this record and stay as they are.
 8. **After a pause nothing goes out before the server has said that protection is on again.** Each item names the settings
    period it was read in. The server refuses an item of an ended period, and the phone then deletes it.
 
@@ -98,4 +100,5 @@ Nothing is built yet. The change that builds it has to show, for each kind:
 | 8 | new pairing | deleted, never sent |
 | 9 | 1,990 messages in one chat and 10 in others, then 100 more in the first | the 10 are all still there, 100 counted as dropped |
 | 10 | a new message, place or search during a pause | not stored |
-| 11 | permission withdrawn and given again without the phone knowing | the server refuses the item, the phone deletes it |
+| 11 | a pause begins while the phone is locked | the period ends with the pause, none is opened during it |
+| 12 | permission withdrawn and given again without the phone knowing | the server refuses the item, the phone deletes it |
