@@ -219,8 +219,9 @@ function Close-Browser($Browser) {
 }
 # The page's address and title. A browser's error page has another title.
 function Get-Page($Browser, [string]$Site) {
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
     try {
-        Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "http://$Site/" } | Out-Null
+        $navigation = Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "http://$Site/" }
         $page = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
                 script = 'return location.hostname + "|" + document.title;'; args = @() })
         if ($page -notlike 'chromewebdata|*') { return $page }
@@ -232,10 +233,34 @@ function Get-Page($Browser, [string]$Site) {
         }
         $code = [regex]::Match($script:text, '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b').Value
         if ($code) { return "error page: $code" }
+        # #626 (Codex 8090974675, lead 8091105770): the reason is empty, so the row stays red and the log says why it
+        # could be: the driver's own answer for the navigation, the page's error code and text, the time it took, the
+        # browser's and the driver's versions, and what Windows itself answers for the name at that same moment.
+        Write-EmptyBrowserReason $Browser $Site $clock $navigation $script:text
         return "error page without a code: $($script:text.Substring(0, [math]::Min(300, $script:text.Length)))"
     } catch {
         return 'error: ' + (Get-Reason $_ 300)
     }
+}
+function Write-EmptyBrowserReason($Browser, [string]$Site, $Clock, $Navigation, $Text) {
+    $driverAnswer = if ($null -eq $Navigation) { 'none (the driver answered null for the navigation)' } else { ($Navigation | ConvertTo-Json -Depth 6 -Compress) }
+    $errorCode = ''
+    try {
+        $errorCode = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
+                script = 'const e = document.querySelector(".error-code"); return (e && e.textContent.trim()) || "";'; args = @() })
+    } catch { $errorCode = 'ask failed: ' + (Get-Reason $_ 200) }
+    $driverVersion = 'unknown'
+    try { $driverVersion = [string](Invoke-Driver $Browser 'Get' '/status').build.version } catch { $driverVersion = 'ask failed: ' + (Get-Reason $_ 200) }
+    $browserVersion = 'unknown'
+    try { $browserVersion = [string](Invoke-Driver $Browser 'Get' "/session/$($Browser.Session)").capabilities.browserVersion } catch { $browserVersion = 'ask failed: ' + (Get-Reason $_ 200) }
+    $windows = 'no answer'
+    try {
+        Clear-DnsClientCache
+        $found = @([Net.Dns]::GetHostAddresses($Site) | ForEach-Object { [string]$_ })
+        $windows = if ($found.Count -eq 0) { 'no address' } else { ($found -join ', ') }
+    } catch { $windows = 'no address (' + (Get-Reason $_ 160) + ')' }
+    Write-Host ("BROWSER ERROR PAGE WITHOUT CODE: {0} on {1} after {2} s; driver answer for the navigation: {3}; page error code: '{4}'; page text '{5}'; browser version {6}; driver version {7}; Windows for {1} at the same moment: {8}" -f `
+        $Browser.Name, $Site, [math]::Round($Clock.Elapsed.TotalSeconds, 1), $driverAnswer, $errorCode, $Text, $browserVersion, $driverVersion, $windows)
 }
 function Get-Reason($Failure, [int]$Length) {
     $message = if ($Failure.ErrorDetails) { $Failure.ErrorDetails.Message } else { $Failure.Exception.Message }

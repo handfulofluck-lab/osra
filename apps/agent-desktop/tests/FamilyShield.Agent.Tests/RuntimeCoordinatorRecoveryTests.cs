@@ -41,11 +41,12 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         var retryDelays = new DeterministicDelayController();
         var aStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var bRecovered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loadEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var bHostAttempts = 0;
         var log = new RecordingLogger();
 
         using var coordinator = CreateCoordinator(
-            () => stored,
+            () => { loadEntered.TrySetResult(); return stored; },
             hosts,
             activity,
             (config, carry) =>
@@ -76,11 +77,11 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
             });
 
         await coordinator.StartAsync(CancellationToken.None);
-        // #626 (Codex 8090253666, run 51930398172): on .NET 10 BackgroundService.StartAsync returns at once and
-        // ExecuteAsync is queued as a task (breaking change, .NET 10), so host A's start now waits for the thread
-        // pool. Under the full Release suite it took longer than TestWatchdog (2 s). This one wait has its own
-        // deadline; a timeout reports whether the coordinator faulted or went to backoff, or was not scheduled yet.
-        await WaitForFirstHostAsync(aStarted.Task, coordinator, hosts, log);
+        // #626 (run 51930398172; Codex 8090253666/8090684702; lead 8090800210): a first-start timeout, cause not
+        // confirmed. The boundary: up to 30 s until the background attempt enters the injected load callback, then the
+        // original TestWatchdog (2 s) from that entry to host A's start signal, so a slow load or commit still turns
+        // this row red. A timeout reports what became of the coordinator (its log, hosts, loop iterations).
+        await WaitForFirstHostAsync(loadEntered.Task, aStarted.Task, coordinator, hosts, log);
 
         stored = Config("enroll-b", "device-b");
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -1229,28 +1230,46 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
     }
 
     /// <summary>
-    /// #626 (Codex 8090253666): the first host start is queued by .NET 10's BackgroundService.StartAsync, so it gets a
-    /// deadline that tolerates the thread pool under suite load. On timeout the failure says what became of the
-    /// coordinator: a fault or a backoff is in its log; nothing in the log and no host made means it was not scheduled.
+    /// #626 (run 51930398172; Codex 8090253666/8090684702; lead 8090800210): a first-start timeout, cause not confirmed.
+    /// Up to <see cref="FirstAttemptWatchdog"/> until the background attempt enters the injected load callback, then the
+    /// original <see cref="TestWatchdog"/> from that entry to host A's start signal, so a slow load or commit still
+    /// turns the row red. A timeout says what became of the coordinator: its log holds a fault or a backoff, and the
+    /// host start counts say whether a host was made at all.
     /// </summary>
-    private static readonly TimeSpan FirstHostWatchdog = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan FirstAttemptWatchdog = TimeSpan.FromSeconds(30);
 
-    private static async Task WaitForFirstHostAsync(Task started, RuntimeCoordinator coordinator, List<FakeHost> hosts,
-        RecordingLogger log)
+    private static async Task WaitForFirstHostAsync(Task loadEntered, Task started, RuntimeCoordinator coordinator,
+        List<FakeHost> hosts, RecordingLogger log)
     {
         try
         {
-            await started.WaitAsync(FirstHostWatchdog);
+            await loadEntered.WaitAsync(FirstAttemptWatchdog);
         }
         catch (TimeoutException)
         {
-            var told = string.Join(" | ", log.Entries.Select(e =>
-                $"{e.Level}: {e.Message}{(e.Exception is null ? "" : $" :: {e.Exception.GetType().Name}: {e.Exception.Message}")}"));
-            var calls = string.Join(",", hosts.Select(h => $"{h.Config.LocalEnrollmentId}:start{h.StartCalls}"));
             throw new TimeoutException(
-                $"host A did not start within {FirstHostWatchdog.TotalSeconds:0} s: RuntimeStarted={coordinator.RuntimeStarted}, " +
-                $"loop iterations={coordinator.ExecuteLoopIterationsForTests}, hosts=[{calls}], log=[{told}]");
+                $"the background attempt did not enter its first load within {FirstAttemptWatchdog.TotalSeconds:0} s " +
+                $"(a first-start timeout, cause not confirmed): {CoordinatorState(coordinator, hosts, log)}");
         }
+        try
+        {
+            await started.WaitAsync(TestWatchdog);
+        }
+        catch (TimeoutException)
+        {
+            throw new TimeoutException(
+                $"host A did not start within {TestWatchdog.TotalSeconds:0} s of the load entry " +
+                $"(a first-start timeout, cause not confirmed): {CoordinatorState(coordinator, hosts, log)}");
+        }
+    }
+
+    private static string CoordinatorState(RuntimeCoordinator coordinator, List<FakeHost> hosts, RecordingLogger log)
+    {
+        var told = string.Join(" | ", log.Entries.Select(e =>
+            $"{e.Level}: {e.Message}{(e.Exception is null ? "" : $" :: {e.Exception.GetType().Name}: {e.Exception.Message}")}"));
+        var calls = string.Join(",", hosts.Select(h => $"{h.Config.LocalEnrollmentId}:start{h.StartCalls}"));
+        return $"RuntimeStarted={coordinator.RuntimeStarted}, loop iterations={coordinator.ExecuteLoopIterationsForTests}, " +
+               $"hosts=[{calls}], log=[{told}]";
     }
 
     private RuntimeCoordinator CreateCoordinator(
