@@ -84,7 +84,7 @@ function routeOf(req: FastifyRequest): string | undefined {
   return (req as unknown as { routeOptions?: { url?: string } }).routeOptions?.url;
 }
 
-/** Use with `Fastify({ disableRequestLogging: true, ... })`. */
+/** Use with `Fastify({ logController: new LogController({ disableRequestLogging: true }), ... })`. */
 export function registerRequestLog(app: FastifyInstance, sampleRate: number = sampleRateFromEnv()): void {
   app.addHook("onResponse", async (req: FastifyRequest, reply: FastifyReply) => {
     try {

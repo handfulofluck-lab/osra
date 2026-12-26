@@ -11,7 +11,7 @@ import { linkPageRoutes } from "../src/routes/linkPages.js";
 import { DANGER, PRIMARY } from "../src/lib/htmlPage.js";
 import { setEmailSender, type EmailMessage } from "../src/lib/email/index.js";
 import { verifyTotpFresh } from "../src/lib/mfaVerify.js";
-import { AUTH_RATE_LIMIT, registerRateLimits } from "../src/lib/rateLimits.js";
+import { AUTH_RATE_LIMIT, registerRateLimits, trustProxyFromEnv } from "../src/lib/rateLimits.js";
 import { getRedis } from "../src/redis.js";
 import { FakeRateLimitRedis, MockRedis, authHeader, buildApp, evalSessionVersionScript, prismaMock, resetPrismaMock } from "./helpers.js";
 
@@ -400,7 +400,7 @@ describe("MFA reset pages (ADR-0031)", () => {
  */
 describe("how the pages read the JSON routes' answers", () => {
   type Answer = { status: number; body: Record<string, unknown> };
-  async function stubApp(answer: Answer, seen: { ip?: string; payload?: unknown } = {}, trustProxy: number | false = false) {
+  async function stubApp(answer: Answer, seen: { ip?: string; payload?: unknown } = {}, trustProxy: ReturnType<typeof trustProxyFromEnv> = false) {
     const app = Fastify({ logger: false, trustProxy });
     await app.register(fastifyJwt, { secret: "test-secret" });
     for (const url of ["/v1/auth/reset/confirm", "/v1/auth/mfa/reset/confirm", "/v1/auth/mfa/reset/cancel"]) {
@@ -451,7 +451,7 @@ describe("how the pages read the JSON routes' answers", () => {
     expect(direct.ip).toBe("203.0.113.7");
 
     const proxied: { ip?: string } = {};
-    const b = await stubApp({ status: 200, body: { ok: true, witness: "parent" } }, proxied, 1);
+    const b = await stubApp({ status: 200, body: { ok: true, witness: "parent" } }, proxied, trustProxyFromEnv("1"));
     await b.inject({
       method: "POST",
       url: "/mfa/reset/confirm",

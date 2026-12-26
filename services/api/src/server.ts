@@ -1,4 +1,4 @@
-import Fastify from "fastify";
+import Fastify, { LogController } from "fastify";
 import cors from "@fastify/cors";
 import jwt from "@fastify/jwt";
 import websocket from "@fastify/websocket";
@@ -49,6 +49,7 @@ import { sessionGuardHook } from "./middleware/sessionGuard.js";
 import { emailVerificationReadGuard } from "./middleware/requireVerifiedEmail.js";
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
+import { registerEmptyDelete } from "./middleware/emptyDelete.js";
 import { registerLoadShedding } from "./middleware/loadShedding.js";
 import { registerBodyShapeCheck } from "./middleware/bodyShape.js";
 import { consentCopyRoutes } from "./routes/consentCopy.js";
@@ -109,7 +110,7 @@ const app = Fastify({
     serializers: LOGGER_SERIALIZERS,
     redact: { paths: REDACT_PATHS, censor: "[redacted]" },
   },
-  disableRequestLogging: true,
+  logController: new LogController({ disableRequestLogging: true }),
   trustProxy: trustProxyFromEnv(),
 });
 registerRequestLog(app);
@@ -123,11 +124,14 @@ assertCorsConfigured(process.env);
 await app.register(cors, {
   origin: corsOrigins && corsOrigins.length > 0 ? corsOrigins : true,
   credentials: true,
+  // The plugin's own default shrank to GET, HEAD and POST. A browser client also changes and removes things.
+  methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"],
 });
 await app.register(jwt, { secret: JWT_SECRET ?? "dev-insecure-jwt-secret" });
 // Load test 1 Dec 2026: past ~200 requests in flight per task, answer 503 + Retry-After at once instead of
 // queueing to the ALB's 60 s timeout (`middleware/loadShedding.ts`). First onRequest hook, so a shed request costs nothing.
 registerLoadShedding(app);
+registerEmptyDelete(app);
 // A small body can still hold far more entries than a schema should read (`middleware/bodyShape.ts`).
 registerBodyShapeCheck(app);
 await registerRateLimits(app, getRedis());
