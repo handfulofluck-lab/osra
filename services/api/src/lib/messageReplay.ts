@@ -14,8 +14,6 @@ export interface ReplayKeyInput {
   messageIndex?: number | null;
 }
 
-/** A message's own time can be this much later than its reading, because two clocks are never quite the same. */
-const WRITTEN_AHEAD_MS = 60_000;
 /** An app that gives an older time for a message that was just read is not believed. */
 const WRITTEN_BACK_MS = 7 * 24 * 60 * 60_000;
 
@@ -26,7 +24,7 @@ const WRITTEN_BACK_MS = 7 * 24 * 60 * 60_000;
 export function messageTimes(messageAt?: number | null, capturedAgoMs?: number | null, now = Date.now()): { capturedAt?: Date; writtenAt?: Date } {
   const known = typeof capturedAgoMs === "number";
   const readAt = now - (known ? capturedAgoMs : 0);
-  const believable = typeof messageAt === "number" && messageAt <= readAt + WRITTEN_AHEAD_MS && messageAt >= readAt - WRITTEN_BACK_MS;
+  const believable = typeof messageAt === "number" && messageAt <= readAt && messageAt >= readAt - WRITTEN_BACK_MS;
   return { ...(known ? { capturedAt: new Date(readAt) } : {}), ...(believable ? { writtenAt: new Date(messageAt) } : {}) };
 }
 
