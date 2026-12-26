@@ -82,6 +82,7 @@
   "accountDeletionCta": "Hapus akun saya",
   "accountDeletedSubject": "Akun OSRA Anda telah dihapus",
   "accountDeletedTitle": "Akun Anda telah dihapus",
+  "accountDeletedFamilyTitle": "Keluarga Anda dan datanya telah dihapus",
   "accountDeletedFamilyBody": "Keluarga dan semua datanya telah dihapus pada {when} dari halaman web. Setiap ponsel yang dipasangkan telah diputus, dan semua orang tua serta wali telah dikeluarkan.",
   "accountDeletedSelfBody": "Akun Anda telah dihapus pada {when} dari halaman web. Keluarga dan anak-anaknya tetap ada.",
   "accountDeletedNotYou": "Jika ini bukan Anda, segera tulis ke {support}.",

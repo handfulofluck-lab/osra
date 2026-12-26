@@ -82,6 +82,7 @@
   "accountDeletionCta": "Padam akaun saya",
   "accountDeletedSubject": "Akaun OSRA anda telah dipadam",
   "accountDeletedTitle": "Akaun anda telah dipadam",
+  "accountDeletedFamilyTitle": "Keluarga anda dan datanya telah dipadam",
   "accountDeletedFamilyBody": "Keluarga dan semua datanya telah dipadam pada {when} dari halaman web. Setiap telefon yang digandingkan telah dinyahpaut, dan semua ibu bapa serta penjaga telah dilog keluar.",
   "accountDeletedSelfBody": "Akaun anda telah dipadam pada {when} dari halaman web. Keluarga dan anak-anaknya kekal.",
   "accountDeletedNotYou": "Jika ini bukan anda, segera tulis kepada {support}.",

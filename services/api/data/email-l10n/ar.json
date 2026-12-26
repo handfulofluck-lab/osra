@@ -82,6 +82,7 @@
   "accountDeletionCta": "حذف حسابي",
   "accountDeletedSubject": "حُذف حسابك في تطبيق أسرة",
   "accountDeletedTitle": "حُذف حسابك",
+  "accountDeletedFamilyTitle": "حُذفت عائلتك وبياناتها",
   "accountDeletedFamilyBody": "حُذفت العائلة وكل بياناتها في {when} من صفحة الويب. أُلغي إقران كل هاتف مقترن، وسُجّل خروج كل والد ووليّ أمر.",
   "accountDeletedSelfBody": "حُذف حسابك في {when} من صفحة الويب. وتبقى العائلة وأطفالها.",
   "accountDeletedNotYou": "إن لم تكن أنت من طلب ذلك، فراسلنا فورًا على {support}.",

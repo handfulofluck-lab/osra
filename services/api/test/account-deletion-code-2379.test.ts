@@ -269,6 +269,13 @@ describe("#2379 Ahmed's conditions", () => {
     const res = await password(a, token);
     expect(res.statusCode).toBe(409);
     expect(res.body).toContain("less than 24 hours ago");
+    // The time it works from, in the family's zone, on a full minute that is not before the end of the wait.
+    const shown = /try again after <bdi>(.+?) \(Asia\/Dubai\)<\/bdi>\./.exec(res.body)![1]!;
+    const shownAt = Date.parse(`${shown.replace(",", "")} GMT+0400`);
+    const until = parent.phoneVerifiedAt!.getTime() + 24 * HOUR;
+    expect(shownAt).toBeGreaterThanOrEqual(until);
+    expect(shownAt - until).toBeLessThan(60_000);
+    expect(res.body).not.toContain("{time}");
     expect(res.body).toContain('name="recoveryCode"');
     expect(codes).toHaveLength(0);
     parent.phoneVerifiedAt = new Date(Date.now() - 24 * HOUR - 60_000);
@@ -366,6 +373,8 @@ describe("#2379 Ahmed's conditions", () => {
     await code(a, token, codes[0]!.code);
     expect(mails).toHaveLength(1);
     expect(mails[0]!.to).toBe(OWNER.email);
+    expect(mails[0]!.subject).toContain("Your family and its data were deleted");
+    expect(mails[0]!.text).toContain("Your family and its data were deleted");
     expect(mails[0]!.text).toContain("The family and all its data were deleted on");
     expect(mails[0]!.text).toContain("Asia/Dubai");
     expect(mails[0]!.text).toContain("support@osratech.com");
@@ -395,5 +404,7 @@ describe("#2379 Ahmed's conditions", () => {
     expectKept();
     expect(prismaMock.parent.deleteMany).toHaveBeenCalledWith({ where: { id: OWNER.id } });
     expect(mails[0]!.text).toContain("Your account was deleted on");
+    expect(mails[0]!.subject).toContain("Your OSRA account was deleted");
+    expect(mails[0]!.subject).not.toContain("family");
   });
 });

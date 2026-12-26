@@ -82,6 +82,7 @@
   "accountDeletionCta": "Hesabımı sil",
   "accountDeletedSubject": "OSRA hesabınız silindi",
   "accountDeletedTitle": "Hesabınız silindi",
+  "accountDeletedFamilyTitle": "Aileniz ve verileri silindi",
   "accountDeletedFamilyBody": "Aile ve tüm verileri {when} tarihinde web sayfasından silindi. Eşleştirilmiş her telefonun bağlantısı kaldırıldı, tüm ebeveynlerin ve velilerin oturumu kapatıldı.",
   "accountDeletedSelfBody": "Hesabınız {when} tarihinde web sayfasından silindi. Aile ve çocuklar kalır.",
   "accountDeletedNotYou": "Bunu siz yapmadıysanız hemen {support} adresine yazın.",

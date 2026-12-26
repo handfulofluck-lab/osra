@@ -51,7 +51,9 @@ export const needsDeletionCode = (parent: DeletionCodeParent): boolean => parent
 export const passwordMatches = (parent: DeletionCodeParent, password: string): Promise<boolean> =>
   argon2.verify(parent.passwordHash, password).catch(() => false);
 
-type PhoneState = { ok: true; phone: string } | { ok: false; reason: "no_phone" | "new_phone" };
+/** `from`: when a number that is too new may get a code. */
+type NoPhone = { ok: false; reason: "no_phone" } | { ok: false; reason: "new_phone"; from: Date };
+type PhoneState = { ok: true; phone: string } | NoPhone;
 
 /** The number a code may go to: the one this parent signs in with, verified more than 24 hours ago. */
 function deletionPhone(parent: DeletionCodeParent, now: Date): PhoneState {
@@ -59,13 +61,15 @@ function deletionPhone(parent: DeletionCodeParent, now: Date): PhoneState {
     ? normalizeE164Phone(parent.phoneNumber)
     : null;
   if (!phone || !isAllowedSmsCountry(phone)) return { ok: false, reason: "no_phone" };
-  if (recentSecurityChange(new Date(parent.phoneVerifiedAt!), now.getTime())) return { ok: false, reason: "new_phone" };
+  const from = recentSecurityChange(new Date(parent.phoneVerifiedAt!), now.getTime());
+  if (from) return { ok: false, reason: "new_phone", from };
   return { ok: true, phone };
 }
 
 export type SendDeletionCodeResult =
   | { ok: true; phone: string }
-  | { ok: false; reason: "no_phone" | "new_phone" | "wait_a_minute" | "too_many_attempts" | "not_sent" };
+  | NoPhone
+  | { ok: false; reason: "wait_a_minute" | "too_many_attempts" | "not_sent" };
 
 /** Send a code for this link. Call it only after the link and the password are right. */
 export async function sendDeletionCode(

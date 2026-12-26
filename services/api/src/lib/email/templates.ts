@@ -113,6 +113,7 @@ interface EmailCatalog {
   accountDeletionCta: string;
   accountDeletedSubject: string;
   accountDeletedTitle: string;
+  accountDeletedFamilyTitle: string;
   accountDeletedFamilyBody: string;
   accountDeletedSelfBody: string;
   accountDeletedNotYou: string;
@@ -615,19 +616,25 @@ export function accountDeletedEmail(
   opts: { family: boolean; deletedAt: Date; timeZone?: string | null; supportEmail: string },
   locale: Locale = "both",
 ): EmailMessage {
-  const timeZone = resolveValidTimeZone(opts.timeZone);
   const { html, text } = shell((lang) => {
     const c = catalogFor(lang);
-    const when = `${formatSosTimestamp(lang, opts.deletedAt, timeZone)} (${timeZone})`;
+    const when = timeWithZone(lang, opts.deletedAt, opts.timeZone);
     return {
-      title: c.accountDeletedTitle,
+      title: opts.family ? c.accountDeletedFamilyTitle : c.accountDeletedTitle,
       body: [
         interpolatePart(opts.family ? c.accountDeletedFamilyBody : c.accountDeletedSelfBody, { when }),
         interpolatePart(c.accountDeletedNotYou, { support: ltrIsolatedPart(opts.supportEmail) }),
       ],
     };
   }, locale);
-  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).accountDeletedSubject), html, text };
+  return { to, subject: combineSubjects(locale, (lang) =>
+    opts.family ? catalogFor(lang).accountDeletedFamilyTitle : catalogFor(lang).accountDeletedSubject), html, text };
+}
+
+/** A moment in the family's time zone, with the zone's name: the page and the mail of a web deletion say it alike. */
+export function timeWithZone(lang: EmailLanguage, at: Date, timeZone: string | null | undefined): string {
+  const zone = resolveValidTimeZone(timeZone);
+  return `${formatSosTimestamp(lang, at, zone)} (${zone})`;
 }
 
 function resolveValidTimeZone(tz: string | null | undefined): string {

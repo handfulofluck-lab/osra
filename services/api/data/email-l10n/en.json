@@ -82,6 +82,7 @@
   "accountDeletionCta": "Delete my account",
   "accountDeletedSubject": "Your OSRA account was deleted",
   "accountDeletedTitle": "Your account was deleted",
+  "accountDeletedFamilyTitle": "Your family and its data were deleted",
   "accountDeletedFamilyBody": "The family and all its data were deleted on {when} from the web page. Every linked phone was unlinked, and every parent and guardian was signed out.",
   "accountDeletedSelfBody": "Your account was deleted on {when} from the web page. The family and its children stay.",
   "accountDeletedNotYou": "If this wasn't you, write to {support} straight away.",

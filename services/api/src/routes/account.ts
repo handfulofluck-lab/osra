@@ -26,7 +26,7 @@ import {
 } from "../lib/accountDeletionCode.js";
 import { appPublicUrl, getEmailSender } from "../lib/email/index.js";
 import { CODE_PATTERN, digitsSchema } from "../lib/digits.js";
-import { accountDeletedEmail, accountDeletionEmail } from "../lib/email/templates.js";
+import { accountDeletedEmail, accountDeletionEmail, timeWithZone } from "../lib/email/templates.js";
 import { BUTTON, DANGER, INPUT, PRIMARY, err, esc, h, p, page, sendPage } from "../lib/htmlPage.js";
 import { safeMaskedPhone } from "../lib/phoneMfa.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
@@ -191,8 +191,8 @@ const CONFIRM_ERRORS = {
     ar: "تعذّر إرسال رمز إلى هاتفك الآن. حاول لاحقًا، أو استخدم رمز استرداد. لم يُحذف شيء.",
   },
   new_phone: {
-    en: "Your phone number was added less than 24 hours ago, so we can't send a code to it yet. Use a recovery code, or try again after 24 hours. Nothing was deleted.",
-    ar: "أُضيف رقم هاتفك قبل أقل من 24 ساعة، لذلك لا يمكننا إرسال رمز إليه بعد. استخدم رمز استرداد، أو حاول مرة أخرى بعد مرور 24 ساعة. لم يُحذف شيء.",
+    en: "Your phone number was added or changed less than 24 hours ago, so we can't send a code to it yet. Use a recovery code, or try again after {time}. Nothing was deleted.",
+    ar: "أُضيف رقم هاتفك أو تغيّر قبل أقل من 24 ساعة، لذلك لا يمكننا إرسال رمز إليه بعد. استخدم رمز استرداد، أو حاول مرة أخرى بعد {time}. لم يُحذف شيء.",
   },
   no_phone: {
     en: "This account has no phone number we can send a code to. Use a recovery code. Nothing was deleted.",
@@ -248,6 +248,10 @@ function stepForm(token: string, step: "password" | "code" | "recovery", fields:
     </form>`;
 }
 
+/** A second way out of a step: on its own line and tall enough for a thumb. */
+const linkLine = (href: string, label: string) =>
+  `<p style="margin:0"><a href="${href}" style="display:inline-block;padding:10px 0;min-height:24px;line-height:1.5">${label}</a></p>`;
+
 const passwordField = (lang: Lang) =>
   `<label style="display:block">${lang === "en" ? "Password" : "كلمة المرور"}<input type="password" name="password" required maxlength="256" autocomplete="current-password" style="${INPUT}"></label>`;
 
@@ -258,17 +262,19 @@ function codeStartPage(token: string, who: Who, error?: ConfirmError): string {
     title(who, "en"),
     err(copy?.en),
     whatGoes(who, "en"),
-    p("This cannot be undone. Enter your password first. Then we send a code to the phone you sign in with. Nothing is deleted before you enter that code."),
+    p("This cannot be undone. Enter your password first. Then we send a code to the phone number that gets your sign-in codes. Nothing is deleted before you enter that code."),
     stepForm(token, "password", passwordField("en"), "Continue", PRIMARY),
-    p(`No access to that phone? <a href="${confirmUrl(token, true)}">Use a recovery code</a>.`),
+    p("No access to that phone?"),
+    linkLine(confirmUrl(token, true), "Use a recovery code"),
   ].join("");
   const ar = [
     title(who, "ar"),
     err(copy?.ar),
     whatGoes(who, "ar"),
-    p("لا يمكن التراجع عن ذلك. أدخل كلمة المرور أولًا، ثم نرسل رمزًا إلى الهاتف الذي تسجّل الدخول به. لن يُحذف شيء قبل إدخال الرمز."),
+    p("لا يمكن التراجع عن ذلك. أدخل كلمة المرور أولًا، ثم نرسل رمزًا إلى رقم الهاتف الذي تصلك عليه رموز تسجيل الدخول. لن يُحذف شيء قبل إدخال الرمز."),
     stepForm(token, "password", passwordField("ar"), "متابعة", PRIMARY),
-    p(`لا يمكنك الوصول إلى هذا الهاتف؟ <a href="${confirmUrl(token, true)}">استخدم رمز استرداد</a>.`),
+    p("لا يمكنك الوصول إلى هذا الهاتف؟"),
+    linkLine(confirmUrl(token, true), "استخدم رمز استرداد"),
   ].join("");
   return page(en, ar);
 }
@@ -284,27 +290,34 @@ function codePage(token: string, who: Who, phone: string | null, error?: Confirm
     title(who, "en"),
     err(copy?.en),
     whatGoes(who, "en"),
-    p(`We sent a code to your phone${number}. It works for 10 minutes at most. Entering it deletes at once and cannot be undone.`),
+    p(`We sent a code to your phone${number}. It works for up to 10 minutes. When you enter it and press the button, we delete at once. This cannot be undone.`),
     stepForm(token, "code", field("en"), deleteLabel(who, "en"), DANGER),
-    p(`No code? <a href="${confirmUrl(token)}">Send a new one</a> or <a href="${confirmUrl(token, true)}">use a recovery code</a>.`),
+    p("No code?"),
+    linkLine(confirmUrl(token), "Send a new one"),
+    linkLine(confirmUrl(token, true), "Use a recovery code"),
   ].join("");
   const ar = [
     title(who, "ar"),
     err(copy?.ar),
     whatGoes(who, "ar"),
-    p(`أرسلنا رمزًا إلى هاتفك${number}. الرمز صالح لمدة 10 دقائق على الأكثر. عند إدخاله يبدأ الحذف فورًا، ولا يمكن التراجع عنه.`),
+    p(`أرسلنا رمزًا إلى هاتفك${number}. الرمز صالح لمدة 10 دقائق على الأكثر. عندما تدخله وتضغط على الزر، نحذف فورًا. لا يمكن التراجع عن ذلك.`),
     stepForm(token, "code", field("ar"), deleteLabel(who, "ar"), DANGER),
-    p(`لم يصلك الرمز؟ <a href="${confirmUrl(token)}">أرسل رمزًا جديدًا</a> أو <a href="${confirmUrl(token, true)}">استخدم رمز استرداد</a>.`),
+    p("لم يصلك الرمز؟"),
+    linkLine(confirmUrl(token), "أرسل رمزًا جديدًا"),
+    linkLine(confirmUrl(token, true), "استخدم رمز استرداد"),
   ].join("");
   return page(en, ar);
 }
 
 /** #2379: the password and one recovery code, for a parent whose phone can't get the code. */
-function recoveryPage(token: string, who: Who, error?: ConfirmError): string {
-  const copy = error ? CONFIRM_ERRORS[error] : undefined;
+function recoveryPage(token: string, who: Who, error?: ConfirmError, newPhoneFrom?: Copy): string {
+  const said = error ? CONFIRM_ERRORS[error] : undefined;
+  const copy = said && newPhoneFrom
+    ? { en: said.en.replace("{time}", newPhoneFrom.en), ar: said.ar.replace("{time}", newPhoneFrom.ar) }
+    : said;
   // No way back to the phone for an account we just said has no phone we can use.
   const phoneLink = (text: string) =>
-    error === "no_phone" || error === "new_phone" ? "" : `<a href="${confirmUrl(token)}">${text}</a>. `;
+    error === "no_phone" || error === "new_phone" ? "" : linkLine(confirmUrl(token), text);
   const field = (lang: Lang) =>
     `<label style="display:block">${lang === "en" ? "Recovery code" : "رمز الاسترداد"}<input name="recoveryCode" required maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr" style="${INPUT}"></label>`;
   const en = [
@@ -313,7 +326,9 @@ function recoveryPage(token: string, who: Who, error?: ConfirmError): string {
     whatGoes(who, "en"),
     p("This cannot be undone. Enter your password and one of the recovery codes you saved when you turned on two-step verification."),
     stepForm(token, "recovery", passwordField("en") + field("en"), deleteLabel(who, "en"), DANGER),
-    p(`${phoneLink("Get a code on your phone instead")}No recovery code? Write to <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.`),
+    phoneLink("Get a code on your phone instead"),
+    p("No recovery code? Write to:"),
+    linkLine(`mailto:${SUPPORT_EMAIL}`, SUPPORT_EMAIL),
   ].join("");
   const ar = [
     title(who, "ar"),
@@ -321,7 +336,9 @@ function recoveryPage(token: string, who: Who, error?: ConfirmError): string {
     whatGoes(who, "ar"),
     p("لا يمكن التراجع عن ذلك. أدخل كلمة المرور وأحد رموز الاسترداد التي حفظتها عند تفعيل التحقق بخطوتين."),
     stepForm(token, "recovery", passwordField("ar") + field("ar"), deleteLabel(who, "ar"), DANGER),
-    p(`${phoneLink("احصل على رمز على هاتفك بدلًا من ذلك")}ليس لديك رمز استرداد؟ راسلنا على <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.`),
+    phoneLink("احصل على رمز على هاتفك بدلًا من ذلك"),
+    p("ليس لديك رمز استرداد؟ راسلنا على:"),
+    linkLine(`mailto:${SUPPORT_EMAIL}`, SUPPORT_EMAIL),
   ].join("");
   return page(en, ar);
 }
@@ -470,6 +487,13 @@ async function deleteWithCode(
     return sendPage(reply, 429, phone ? codePage(token, who, phone, sent.reason) : codeStartPage(token, who, sent.reason));
   }
   if (sent.reason === "too_many_attempts") return show(429, sent.reason);
+  if (sent.reason === "new_phone") {
+    const family = await prisma.family.findUnique({ where: { id: parent.familyId }, select: { timezone: true } }).catch(() => null);
+    // The next full minute, so the wait is over at the time shown.
+    const from = new Date(Math.ceil(sent.from.getTime() / 60_000) * 60_000);
+    const at = (lang: Lang) => `<bdi>${esc(timeWithZone(lang, from, family?.timezone))}</bdi>`;
+    return sendPage(reply, 409, recoveryPage(token, who, sent.reason, { en: at("en"), ar: at("ar") }));
+  }
   return sendPage(reply, sent.reason === "not_sent" ? 503 : 409, recoveryPage(token, who, sent.reason));
 }
 
