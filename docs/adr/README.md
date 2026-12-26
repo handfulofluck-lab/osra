@@ -91,6 +91,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0090](0090-message-previews-without-their-own-switch.md) | Message previews on Google Play phones follow "Social monitoring" and have no switch of their own; accepted only with the server setting, a known country outside the US, consent, the notice passed on this phone in this pairing, and notification access (#1981); replaces item 4 of ADR-0076 | accepted; off on every server |
 | [0091](0091-three-notifications-per-person.md) | Up to three different flagged messages of one person notify at once in ten minutes, the rest come in one summary that is only about them; the same words notify once, told apart by the name of the chat; a more serious message always notifies (#1430) | proposed |
 | [0095](0095-a-computer-takes-a-confirmation-back.md) | A Windows computer can take back that it confirmed a Lock or Pause: `lost` makes it read as not confirmed until the next `ok`; it is never handed out again and never runs out, a newer command of the pair wins, nobody is notified; supersedes ADR-0012 decision 1 in part (#624) | proposed |
+| [0096](0096-a-chat-opened-late-is-only-shown.md) | A flagged line from a chat opened 30 minutes to 48 hours after its message was read goes into the first alert, unread and without a notification; the server decides from its own stored message and alert, and in doubt it notifies; danger to life is only shown while the first alert is unread (#1430) | proposed |
 
 ## Writing a new ADR
 

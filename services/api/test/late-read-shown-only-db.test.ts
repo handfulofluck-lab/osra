@@ -1,0 +1,255 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildApp } from "./helpers.js";
+
+/**
+ * ADR-0096 (#1430): a chat that is opened late. The line stood in the chat when it was opened, so the phone may have
+ * read it before. The line goes into the first alert without a notification, but only when the server
+ * finds that alert itself. Through the real route, on real PostgreSQL. Made-up words only.
+ */
+const databaseUrl = process.env.OSRA_TEST_DATABASE_URL;
+const SCHEMA = "late_read_1430";
+if (process.env.OSRA_REQUIRE_DATABASE_TESTS === "1" && !databaseUrl) {
+  throw new Error("OSRA_TEST_DATABASE_URL is required when OSRA_REQUIRE_DATABASE_TESTS=1");
+}
+const target = databaseUrl ? new URL(databaseUrl) : undefined;
+if (target && (!["127.0.0.1", "localhost", "::1"].includes(target.hostname) ||
+    !/^\/osra_test_[a-z0-9_]+$/.test(target.pathname) || target.password)) {
+  throw new Error("The late read tests require a dedicated, trust-only osra_test_* database on loopback");
+}
+if (target) target.searchParams.set("schema", SCHEMA);
+const schemaUrl = target?.toString() ?? "";
+
+vi.mock("../src/db.js", async () => {
+  const { PrismaClient } = await import("@prisma/client");
+  return { prisma: new PrismaClient({ datasources: { db: { url: schemaUrl || "postgresql://postgres@127.0.0.1:5432/osra_test_unused" } } }) };
+});
+const store = vi.hoisted(() => new Map<string, { value: string; until: number }>());
+vi.mock("../src/redis.js", () => {
+  const read = (key: string) => {
+    const entry = store.get(key);
+    return entry && entry.until > Date.now() ? entry.value : null;
+  };
+  const write = (key: string, value: string, seconds: number) => {
+    store.set(key, { value, until: Date.now() + seconds * 1000 });
+  };
+  return {
+    getRedis: () => ({
+      get: async (key: string) => read(key),
+      set: async (key: string, value: string, _ex: string, seconds: number, mode?: string) => {
+        if ((mode === "NX" && read(key) !== null) || (mode === "XX" && read(key) === null)) return null;
+        write(key, value, seconds);
+        return "OK";
+      },
+      del: async (key: string) => (store.delete(key) ? 1 : 0),
+      eval: async (script: string, _keys: number, key: string, ...args: string[]) => {
+        if (script.includes("LRANGE")) { write(key, args[1]!, Number(args[2])); return []; }
+        if (script.includes("'DEL'")) return read(key) === args[0] && store.delete(key) ? 1 : 0;
+        return 1;
+      },
+      lrange: async () => [],
+      publish: async () => 1,
+    }),
+    publishJson: vi.fn(async () => undefined), getJson: vi.fn(async () => null),
+    setJson: vi.fn(async () => undefined), setJsonNx: vi.fn(async () => undefined),
+  };
+});
+
+const { prisma } = await import("../src/db.js");
+const { signV2 } = await import("../src/lib/internalAuth.js");
+const { socialRoutes } = await import("../src/routes/social.js");
+const { runSocialAlertSummarySweep } = await import("../src/jobs/socialAlertSummary.js");
+const { setPushProviders } = await import("../src/lib/push/notify.js");
+const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
+
+const HOUR = 60 * 60_000;
+const INSULT = "you are a loser";
+const DANGER = "seriously you should kill yourself";
+
+describeDatabase("a chat that is opened late is shown, and doesn't notify again (ADR-0096)", () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let childId: string;
+  let device: { id: string; secret: string };
+  let pushes = 0;
+
+  const send = async (over: Record<string, unknown> = {}) => {
+    const item = {
+      childId, deviceId: device.id, app: "whatsapp", contact: "Lina", contactUncertain: false, text: INSULT, source: "screen", ...over,
+    };
+    const raw = JSON.stringify({ items: [item] });
+    const before = pushes;
+    const res = await app.inject({
+      method: "POST", url: "/v1/social/scan", payload: raw,
+      headers: {
+        "content-type": "application/json", "x-device-id": device.id,
+        "x-osra-client": "child-android/1.2.0+2510 (full)", ...signV2(device.secret, raw),
+      },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    return { answer: res.json().results[0], notified: pushes - before };
+  };
+  /** The first copy, read from the notification, told [hoursAgo]. The ten minutes and what Redis knew are long over. */
+  const told = async (hoursAgo = 5, over: Record<string, unknown> = {}) => {
+    const first = await send({ source: "notification", contactUncertain: true, ...over });
+    expect(first.notified).toBe(1);
+    await agePast(hoursAgo);
+  };
+  const agePast = async (hours: number) => {
+    const back = `${hours * 3600} seconds`;
+    await prisma.$executeRawUnsafe(`UPDATE "SocialEvent" SET "createdAt" = "createdAt" - interval '${back}'`);
+    for (const alert of await prisma.alert.findMany()) {
+      const m = alert.metadata as Record<string, unknown>;
+      const shift = (value: unknown) => new Date(Date.parse(String(value)) - hours * HOUR).toISOString();
+      await prisma.alert.update({
+        where: { id: alert.id },
+        data: {
+          createdAt: new Date(alert.createdAt.getTime() - hours * HOUR),
+          lastActivityAt: new Date(alert.lastActivityAt.getTime() - hours * HOUR),
+          metadata: { ...m, latestAt: shift(m.latestAt), windowStartedAt: shift(m.windowStartedAt), windowEndsAt: shift(m.windowEndsAt) },
+        },
+      });
+    }
+    store.clear();
+  };
+  const alerts = () => prisma.alert.findMany({ where: { childId }, orderBy: { createdAt: "asc" } });
+  const meta = (alert: { metadata: unknown }) => alert.metadata as Record<string, unknown>;
+
+  beforeAll(async () => {
+    vi.stubEnv("VAULT_KEY", Buffer.alloc(32, 7).toString("base64"));
+    vi.stubEnv("INTERNAL_HMAC_SECRET", "late-read-test");
+    vi.stubEnv("AI_ENGINE_URL", "");
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+    const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+    await promisify(execFile)(pnpm, ["exec", "prisma", "migrate", "deploy"], {
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      env: { ...process.env, DATABASE_URL: schemaUrl },
+      shell: process.platform === "win32",
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    app = await buildApp(socialRoutes, "/v1/social");
+  }, 120_000);
+
+  afterAll(async () => {
+    setPushProviders(null);
+    await app?.close();
+    vi.unstubAllEnvs();
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`).catch(() => undefined);
+    await prisma.$disconnect();
+  });
+
+  beforeEach(async () => {
+    await prisma.alert.deleteMany();
+    await prisma.socialEvent.deleteMany();
+    store.clear();
+    const family = await prisma.family.create({ data: { name: "Late read test", region: "OTHER", timezone: "Asia/Dubai", timezoneSource: "device" } });
+    const owner = await prisma.parent.create({
+      data: { familyId: family.id, email: `${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Owner", role: "owner" },
+    });
+    await prisma.parentPushToken.create({ data: { parentId: owner.id, token: crypto.randomUUID(), platform: "android" } });
+    const child = await prisma.child.create({ data: { familyId: family.id, displayName: "Synthetic", birthYear: 2015 } });
+    childId = child.id;
+    await prisma.consentRecord.create({ data: { childId, parentId: owner.id, method: "sms_plus", jurisdiction: "OTHER" } });
+    await prisma.ruleSet.create({ data: { childId, blockedCategories: [], allowedDomains: [], blockedDomains: [] } });
+    const secret = `device-key-${crypto.randomUUID()}`;
+    const row = await prisma.device.create({ data: { childId, platform: "android", model: "Synthetic", osVersion: "13", internalSecret: secret, clientFlavour: "full" } });
+    device = { id: row.id, secret };
+    pushes = 0;
+    setPushProviders([{ platform: "android", send: async () => { pushes += 1; return { ok: true }; } }]);
+  });
+
+  it("puts the line into the first alert, unread and without a notification or a summary", async () => {
+    await told();
+    const [first] = await alerts();
+    await prisma.alert.update({ where: { id: first!.id }, data: { acknowledged: true, metadata: { ...meta(first!), reviewedFlaggedCount: 1 } } });
+    const late = await send({ maybeReadBefore: true });
+    expect(late).toEqual({ answer: { ok: true, flagged: true, severity: "warning", concernTypes: ["cyberbullying"], shownOnly: true }, notified: 0 });
+    const [alert, ...others] = await alerts();
+    expect(others).toEqual([]);
+    const lines = await prisma.socialEvent.findMany({ where: { childId }, orderBy: { createdAt: "asc" } });
+    expect(lines).toHaveLength(2);
+    expect(alert).toMatchObject({ id: first!.id, acknowledged: false, attemptCount: 2 });
+    expect(meta(alert!)).toMatchObject({
+      flaggedCount: 2, pushedCount: 2, summaryPending: false,
+      sourceEventIds: lines.map((l) => l.id), maybeRepeatEventIds: [lines[1]!.id],
+      windowEndsAt: meta(first!).windowEndsAt, pushDeliverySeq: 1,
+    });
+    expect(alert!.lastActivityAt.getTime()).toBeGreaterThan(Date.now() - 60_000);
+    await runSocialAlertSummarySweep(new Date(Date.now() + HOUR));
+    expect(pushes).toBe(1);
+  });
+
+  it("leaves a new message of that person to notify as always, right after the line", async () => {
+    // Mutant: the old alert takes over the person's ten minutes.
+    await told();
+    await send({ maybeReadBefore: true });
+    expect((await send({ text: "nobody likes you" })).notified).toBe(1);
+    expect(await alerts()).toHaveLength(2);
+  });
+
+  it("keeps the ten minutes that run now, when the line belongs to an older alert", async () => {
+    // Mutant: reading the person's places for the old alert moves its end and points the ten minutes at it.
+    await told();
+    expect((await send({ text: "nobody likes you" })).notified).toBe(1);
+    expect((await send({ maybeReadBefore: true })).notified).toBe(0);
+    expect((await send({ text: "you are worthless" })).notified).toBe(1);
+    const [old, current] = await alerts();
+    expect(meta(old!).flaggedCount).toBe(2);
+    expect(meta(current!).flaggedCount).toBe(2);
+  });
+
+  it.each([
+    ["an older phone, or a phone that knows it is new", {}, 5],
+    ["a mark that isn't yes or no", { maybeReadBefore: "yes" }, 5],
+    ["other words", { text: "everyone hates you" }, 5],
+    ["another person", { contact: "Omar" }, 5],
+    ["no name", { contact: "" }, 5],
+    ["another app", { app: "telegram" }, 5],
+    ["the second copy of the app", { secondCopy: true }, 5],
+    ["a line from a notification", { source: "notification", contactUncertain: true }, 5],
+    ["more than 48 hours", {}, 49],
+  ])("notifies: %s", async (label, over, hours) => {
+    await told(hours);
+    const marked = label.startsWith("an older phone") ? over : { maybeReadBefore: true, ...over };
+    const late = await send(marked);
+    expect(late.notified).toBe(1);
+    expect(late.answer.shownOnly).toBeUndefined();
+  });
+
+  it("notifies when the first alert is gone, and when the first message never had one", async () => {
+    // Mutant: the phone's word, or the stored message alone, is enough.
+    await told();
+    await prisma.alert.deleteMany();
+    expect((await send({ maybeReadBefore: true })).notified).toBe(1);
+  });
+
+  it("notifies when it is more serious than the first time", async () => {
+    await told();
+    await prisma.socialEvent.updateMany({ data: { severity: "info" } });
+    expect((await send({ maybeReadBefore: true })).notified).toBe(1);
+  });
+
+  it("danger to life stays silent only while the first alert is unread", async () => {
+    await told(5, { text: DANGER });
+    expect((await send({ text: DANGER, maybeReadBefore: true })).notified).toBe(0);
+    await prisma.alert.updateMany({ data: { acknowledged: true } });
+    expect((await send({ text: DANGER, maybeReadBefore: true })).notified).toBe(1);
+  });
+
+  it("a line that was only shown counts for nothing by itself", async () => {
+    // Mutant: a shown line starts another 48 hours.
+    await told(40);
+    expect((await send({ maybeReadBefore: true })).notified).toBe(0);
+    await agePast(20);
+    expect((await send({ maybeReadBefore: true })).notified).toBe(1);
+  });
+
+  it("the same upload again adds nothing", async () => {
+    await told();
+    const eventId = crypto.randomUUID();
+    await send({ maybeReadBefore: true, eventId });
+    expect((await send({ maybeReadBefore: true, eventId })).notified).toBe(0);
+    expect(meta((await alerts())[0]!).flaggedCount).toBe(2);
+  });
+});

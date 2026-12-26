@@ -1,0 +1,47 @@
+# ADR-0096 — A chat that is opened late is shown and doesn't notify again
+
+- **Status:** proposed.
+- **Date:** 2026-12-26
+- **Deciders:** Karim (26 December 2026: "No, only show it"). Claude built it; the conditions were agreed with Ahmed.
+- **Related:** #1430, #1981, ADR-0091 (up to three notifications per person), ADR-0073 (one record for each message).
+
+## Context
+
+OSRA Kids reads a message from its notification, and again when the child opens the chat. The phone remembers a message
+for 30 minutes and leaves out the second read. A child who opens the chat hours later causes a second alert for a message
+the parent was told about long ago.
+
+In an open chat a line has words and a name, but often no reliable time. "ok" from Lina at noon and "ok" from Lina at six
+can be one message or two. The phone can't tell, so it can't decide alone that a message needs no notification.
+
+## Decision
+
+1. **The phone says when it isn't sure.** It marks a line that stood in the chat when the chat was opened and that its
+   30-minute memory doesn't know (`maybeReadBefore`). A line that arrived while the chat was open is new and has no mark.
+   The phone leaves nothing out.
+2. **The server decides, from what it stored itself.** The line is only shown when the server finds the first message (same
+   child, app, copy of the app and name, same `templateHash`), not older than 48 hours, with an alert that still exists.
+3. **Only shown** means: the line goes into that alert with its own time and words, and the alert is unread again and moves
+   to the top. No notification goes out and no summary is started. It takes none of the person's three places and moves
+   no ten minutes. `maybeRepeatEventIds` in the alert names such lines, so that the Parent app can say
+   "OSRA may have already told you about this message."
+4. **It still notifies** when the first message or its alert isn't found, when this read is more serious than the first,
+   and when anything goes wrong while looking.
+5. **Danger to life** is only shown while the first alert is unread. Once a parent has reviewed that alert, it notifies.
+6. A line that was itself only shown is not a first message. The 48 hours never start again.
+7. A muted sender and a second upload of the same item are handled before this rule, as before.
+
+## Alternatives
+
+- *Leave the line out on the phone for 48 hours.* A new message with the same words would be lost.
+- *Notify again.* Karim decided against it.
+- *The phone remembers for 48 hours what it read, and sends that time.* Android ends the app often, and then the
+  chat notifies again. It would also keep a longer record on the phone.
+
+## Consequences
+
+- A new message with the same words from the same person within 48 hours, read in an open chat, may only be shown. If its
+  notification was read, it notifies as always, because this rule is only for lines from an open chat.
+- An older server ignores the field and notifies. An older phone never sends it. An older Parent app shows the line in
+  the alert like any other.
+- Nothing new is stored except the ids of these lines in the alert, the last 25.

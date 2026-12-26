@@ -45,7 +45,7 @@ const MESSAGE_COUNT =
   /\((?=[^()]*\p{Nd})[^()]*(?:messages?|mesaj|pesan|mesej|رسالة|رسائل|پیغام|پیغامات|میسج)[^()]*\)|\(رسالتان[^()]*\)/giu;
 
 /** The chat name for comparison only: without invisible marks, extra spaces and a count of messages. */
-const cleanName = (contact: string) =>
+export const cleanName = (contact: string) =>
   contact.normalize("NFC").replace(/\p{Cf}/gu, "").replace(MESSAGE_COUNT, " ").replace(/\s+/g, " ").trim().toLowerCase();
 
 const words = (text: string) => text.normalize("NFC").trim().replace(/\s+/g, " ");

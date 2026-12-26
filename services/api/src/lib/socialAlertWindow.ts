@@ -7,6 +7,7 @@ import { raiseAlert } from "./alerts.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
 import { keepMostSerious } from "./concernTypes.js";
 import {
+  cleanName,
   findRepeated,
   personNoticesKey,
   readPersonNotices,
@@ -661,6 +662,11 @@ interface ApplyContext {
   redis: ReturnType<typeof getRedis>;
   /** #1061: push after every applied observation instead of waiting for the window summary. */
   pushEveryMessage?: boolean;
+  /**
+   * ADR-0096: the line is only shown. The alert may be days old, so its ten minutes and the person's places stay as they
+   * are. [onlyUnread]: not when a parent reviewed the alert in the meantime.
+   */
+  shownOnly?: { onlyUnread: boolean };
 }
 
 async function applyObservationsToAlert(
@@ -685,13 +691,14 @@ async function applyObservationsToAlert(
   const personKey = personNoticesKey({
     childId: existing.childId ?? "", appName: ctx.appName, secondCopy: ctx.secondCopy === true, contact: ctx.contact,
   }, getContactKeySalt());
-  const person = await readPersonNotices(ctx.redis, personKey, ctx.nowMs);
+  const person = ctx.shownOnly ? null : await readPersonNotices(ctx.redis, personKey, ctx.nowMs);
   let personChanged = false;
   let windowMoved = false;
   let noticesLeft = 0;
   const placeForNewPerson = () => (place ??= takeSocialPushBudget(ctx.redis, existing.childId ?? "", ctx.appName));
 
   for (let casAttempt = 0; casAttempt < 6; casAttempt += 1) {
+    if (ctx.shownOnly?.onlyUnread && current.acknowledged) break;
     const existingMetaObj = (current.metadata && typeof current.metadata === "object" && !Array.isArray(current.metadata)
       ? current.metadata
       : {}) as Record<string, unknown>;
@@ -856,6 +863,7 @@ async function applyObservationsToAlert(
       ...(ctx.secondCopy ? { secondCopy: true } : {}),
       ...(nextAppliedIds.length > 0 ? { appliedDeferredIds: nextAppliedIds } : {}),
       ...(mergedAttribution ? { providerOutcomes: mergedAttribution } : {}),
+      ...(ctx.shownOnly ? { maybeRepeatEventIds: maybeRepeatEventIds(existingMetaObj, unapplied.map((o) => o.sourceEventId)) } : {}),
       ...(delivery ? { ...delivery, ...addEventNotices(existingMetaObj, announced, delivery) } : {}),
     };
 
@@ -1010,6 +1018,103 @@ export async function replayDeferredSocialObservations(
     await ackDeferredEntries(redis, deferredKey, rawCount);
   }
   return result.updatedAlert ?? alert;
+}
+
+/** The lines of an alert that may be a message it already has (ADR-0096). IDs only, the last 25. */
+function maybeRepeatEventIds(metadata: Record<string, unknown>, added: Array<string | undefined> = []): string[] {
+  const before = Array.isArray(metadata.maybeRepeatEventIds) ? metadata.maybeRepeatEventIds : [];
+  return [...new Set([...before, ...added])]
+    .filter((id): id is string => typeof id === "string" && id.length > 0)
+    .slice(-MAX_GROUPED_SOURCE_EVENT_IDS);
+}
+
+/** ADR-0096: how long a message that is read again counts as "may be the same one". Karim's choice of 26 December 2026. */
+export const LATE_READ_MS = 48 * 60 * 60_000;
+
+export interface LateReadInput {
+  childId: string;
+  familyId: string;
+  sourceEventId: string;
+  childName?: string | null;
+  appName: string;
+  contact: string;
+  secondCopy?: boolean;
+  /** `templateHash` of the words. */
+  templateHash: string;
+  flaggedDirection?: SocialDirection | null;
+  severity: SocialSeverity;
+  concernTypes: string[];
+  attribution?: Record<string, unknown>;
+  now?: Date;
+}
+
+/**
+ * ADR-0096 (#1430): the line stood in the chat when it was opened, so the phone may have read it before. It goes into the
+ * alert that has the first one, unread and without a notification. The phone's word is not enough: the server looks for
+ * the first message and its alert itself. Returns false when it doesn't find them, when this read is more
+ * serious, or when it is critical and a parent has reviewed that alert. Then the message notifies like any other.
+ */
+export async function showLateRead(input: LateReadInput): Promise<boolean> {
+  const now = input.now ?? new Date();
+  const name = cleanName(input.contact);
+  if (!name || !input.templateHash) return false;
+  const events = await prisma.socialEvent.findMany({
+    where: {
+      childId: input.childId,
+      app: input.appName,
+      templateHash: input.templateHash,
+      id: { not: input.sourceEventId },
+      createdAt: { gte: new Date(now.getTime() - LATE_READ_MS) },
+    },
+    select: { id: true, contact: true, severity: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+    take: 25,
+  });
+  for (const event of events) {
+    if (cleanName(event.contact) !== name) continue;
+    if (SOCIAL_SEVERITY_RANK[input.severity] > SOCIAL_SEVERITY_RANK[normalizeSocialSeverity(event.severity)]) continue;
+    const [alert] = await prisma.$queryRaw<Alert[]>`
+      SELECT * FROM "Alert"
+      WHERE "childId" = ${input.childId} AND "lastActivityAt" >= ${new Date(event.createdAt.getTime() - 60_000)}
+        AND "category" IN ('social_concern', 'gaming_chat') AND NOT "heldDuringSetup"
+        AND "metadata"->'sourceEventIds' @> ${JSON.stringify([event.id])}::jsonb
+      ORDER BY "createdAt" DESC LIMIT 1`;
+    const metadata = (alert?.metadata ?? {}) as Record<string, unknown>;
+    const window = parseSocialWindowMetadata(metadata);
+    if (!alert || !window || (window.secondCopy === true) !== (input.secondCopy === true)) continue;
+    // A line that was itself only shown told nobody.
+    if (maybeRepeatEventIds(metadata).includes(event.id)) continue;
+    const onlyUnread = input.severity === "critical";
+    if (onlyUnread && alert.acknowledged) return false;
+    const throttleKey = `social:alert:${input.childId}:${window.app.trim().toLowerCase()}:${window.contactKey}`;
+    const result = await withThrottleKeyLock(throttleKey, () => applyObservationsToAlert(alert, null, [{
+      id: input.sourceEventId,
+      sourceEventId: input.sourceEventId,
+      severity: input.severity,
+      concernTypes: input.concernTypes,
+      observedAt: now.toISOString(),
+      flaggedDirection: normalizeSocialDirection(input.flaggedDirection),
+      ...(input.attribution && Object.keys(input.attribution).length > 0 ? { attribution: input.attribution } : {}),
+      repeat: "same",
+    }], {
+      familyId: input.familyId,
+      childName: input.childName,
+      appName: window.app,
+      contact: window.contact,
+      contactKey: window.contactKey,
+      secondCopy: window.secondCopy === true,
+      ...(window.source ? { source: window.source } : {}),
+      ...(window.contentKind ? { contentKind: window.contentKind } : {}),
+      throttleKey,
+      nowMs: now.getTime(),
+      nowIso: now.toISOString(),
+      windowEndsAtIso: window.windowEndsAt,
+      redis: getRedis(),
+      shownOnly: { onlyUnread },
+    }));
+    return result.committed;
+  }
+  return false;
 }
 
 /**
