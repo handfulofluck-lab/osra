@@ -23,6 +23,8 @@ internal static class Screen
         ["closed", var seconds] => ClosedDesktop(int.Parse(seconds)),
         ["switch", var every, var seconds] => SwitchAway(int.Parse(every), int.Parse(seconds)),
         ["hear", var file, var seconds] => Hear(file, int.Parse(seconds)),
+        ["reach-low", .. var rest] => Reach.Start("low", string.Join(' ', rest.Select(part => $"\"{part}\""))),
+        ["reach", var level, var desktop, var file, var end, var tray] => Reach.Run(level, desktop, file, end, int.Parse(tray)),
         ["storm", var desktop, var file, var end] => Storm(desktop, file, end),
         ["try", var desktop, var page] => Try(desktop, int.Parse(page)),
         _ => 64,
@@ -95,6 +97,7 @@ internal static class Screen
         ["count"] => CountStarts(),
         ["counted"] => Counted(),
         ["click", var x, var y] => OnInput(() => Click(int.Parse(x), int.Parse(y))),
+        ["focus"] => OnInput(Focus),
         ["small"] => OnInput(MakeSmall),
         // Several at once, as near to each other as it goes.
         ["end", .. var pids] => End([.. pids.Select(int.Parse)]),
@@ -143,6 +146,20 @@ internal static class Screen
         var kind = new StringBuilder(256);
         GetClassName(front, kind, 256);
         return new { asked = kind.ToString() == "ApplicationFrameWindow" && ShowWindowAsync(front, 6) };
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct ThreadState { public int Size, Flags; public IntPtr Active, Focus, Capture, Menu, Move, Caret; public Box Place; }
+    [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint thread, ref ThreadState state);
+
+    /// <summary>TRIAL: which part of the window in front gets the keys.</summary>
+    private static object Focus()
+    {
+        var state = new ThreadState { Size = Marshal.SizeOf<ThreadState>() };
+        var known = GetGUIThreadInfo(GetWindowThreadProcessId(GetForegroundWindow(), out _), ref state);
+        var kind = new StringBuilder(256);
+        GetClassName(state.Focus, kind, 256);
+        var field = kind.ToString().Contains("EDIT", StringComparison.OrdinalIgnoreCase);
+        return new { known, field, text = field ? "(the PIN field)" : Read(state.Focus) };
     }
 
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);

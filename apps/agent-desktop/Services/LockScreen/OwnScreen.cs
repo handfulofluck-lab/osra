@@ -45,6 +45,31 @@ internal static class LockPageProgram
             Sos = () => link.Say(new ScreenMessage(ScreenMessageKind.sos)),
         };
         using var report = new System.Threading.Timer(_ => link.Report(), null, Timeout.Infinite, Timeout.Infinite);
+        // TRIAL: can this page make speech by itself, with only Microsoft's libraries?
+        var speaker = new Thread(() =>
+        {
+            var said = "";
+            try
+            {
+                dynamic voice = Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpVoice", true)!)!;
+                var voices = voice.GetVoices();
+                said = $"{(int)voices.Count} voices:";
+                for (var i = 0; i < (int)voices.Count; i++) said += $" {(string)voices.Item(i).GetDescription()};";
+                dynamic memory = Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpMemoryStream", true)!)!;
+                voice.AudioOutputStream = memory;
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                voice.Speak(AgentStrings.OverlayLockedMessage(), 0);
+                said += $" made {((byte[])memory.GetData()).Length} bytes of sound in {watch.ElapsedMilliseconds} ms";
+            }
+            catch (Exception ex)
+            {
+                said += $" stopped: {ex.GetType().Name} 0x{ex.HResult:X8} {ex.Message}";
+            }
+            try { System.IO.File.WriteAllText(@"C:\Windows\Temp\osra-said-" + Environment.ProcessId + ".txt", said); }
+            catch (Exception) { }
+        }) { IsBackground = true };
+        speaker.SetApartmentState(ApartmentState.STA);
+        speaker.Start();
         // TRIAL: does anything read this page aloud?
         using var heard = new System.Threading.Timer(_ =>
         {

@@ -183,6 +183,16 @@ try {
     if (-not (Test-Path HKLM:\SOFTWARE\OSRA)) { New-Item HKLM:\SOFTWARE\OSRA | Out-Null }
     $names = @{ osk = 'On-Screen Keyboard'; Narrator = 'Narrator'; Magnify = 'Magnifier' }
     function Get-Asked { return [int]((Get-Content "C:\Windows\Temp\osra-heard-$(@(Get-Pages)[0].ProcessId).txt") -split ' ')[2] }
+    function Step-Tabs([string]$When) {
+        $way = @()
+        foreach ($i in 1..12) {
+            $asked = Get-Asked; $null = Ask 'type 1000 09'; Start-Sleep -Milliseconds 700; $focus = Ask 'focus'
+            $way += "$($focus.text) (asked $((Get-Asked) - $asked))"
+            if ($i -ge 4 -and $focus.field) { break }
+        }
+        Write-Host "  tab keys ${When}: $($way -join ' > ')"
+        if (-not $focus.field) { Write-Host '  the PIN field has not got the keys back' }
+    }
     function Show-Aid([string]$Row, [string]$Program, [string]$Desktop) {
         $came = Wait-Until 20 { @(Get-Process $Program -ErrorAction SilentlyContinue).Count -ge 1 }
         Start-Sleep 8
@@ -198,9 +208,7 @@ try {
         Write-Host "  windows there: $(@($look.windows | ForEach-Object { "$($_.program) $($_.width)x$($_.height)$(if ($_.front) { ' front' })" }) -join '; ')"
         Write-Host "  with its rights: $($with | ConvertTo-Json -Compress)"
         if ($Program -eq 'Narrator') {
-            $null = Ask 'type 1200 1B'; $first = Get-Asked
-            $null = Ask 'type 1200 09 09 09 09 09 09'; Start-Sleep 1
-            Write-Host "  six tab keys: Narrator asked the page's buttons $((Get-Asked) - $first) times for their names"
+            Step-Tabs 'with Narrator'
         }
         if ($Program -eq 'osk' -and $windows) {
             $w = $windows | Sort-Object { $_.width * $_.height } -Descending | Select-Object -First 1; $most = 0
@@ -212,7 +220,7 @@ try {
             $null = Ask "type 40 $(('08 ' * 20).Trim())"
         }
     }
-    foreach ($case in @(@('own', $false), @('note', $false), @('note', $true), @('service', $true))) {
+    foreach ($case in @(@('own', $false), @('note', $false), @('note', $true))) {
         $way, $refused = $case; $row = "way=$way second sign-in refused=$refused"
         Write-Host "=== $row"
         try {
@@ -220,13 +228,16 @@ try {
             Set-ItemProperty HKLM:\SOFTWARE\OSRA TrialWay $way -Type String
             Start-Process "$env:SystemRoot\System32\osk.exe"; $null = Wait-Until 15 { @(Get-Process osk -ErrorAction SilentlyContinue).Count -eq 1 }
             $before = @(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id)
-            $lock = Send-Command 'lock'; $ok = Wait-Receipt $lock 'ok'; $page = Wait-Until 20 { Test-Page }
+            $trayId = @(Get-Programs 'OSRA.exe' '')[0].ProcessId; $reached = "$LogDir\reach-$way-$refused"; $endReach = "$LogDir\endreach-$way-$refused"
+            $lock = Send-Command 'lock'; $null = Wait-Until 90 { @(Get-Pages).Count -ge 1 }; $its = (Ask 'until osra- 20').took; $itsName = (Ask 'input').input
+            foreach ($level in 'low', 'high') { $null = Start-Other $(if ($level -eq 'low') { @('reach-low', $itsName, "`"$reached-low.txt`"", "`"$endReach`"", "$trayId") } else { @('reach', 'high', $itsName, "`"$reached-high.txt`"", "`"$endReach`"", "$trayId") }) }
+            $ok = Wait-Receipt $lock 'ok'; $page = Wait-Until 20 { Test-Page }
             Write-Host "MEASURED ${row}: confirmed $ok, the page is in front on its own desktop $page, recorded as $((Get-Record).page)"
             $desktop = (Ask 'input').input
             $stormed = "$LogDir\storm-$way-$refused.txt"; $end = "$LogDir\end-$way-$refused"
             $null = Start-Other @('storm', $desktop, "`"$stormed`"", "`"$end`"")
-            $quiet = Get-Asked; $null = Ask 'type 1200 09 09 09 09 09 09'; Start-Sleep 1
-            Write-Host "  six tab keys without Narrator: the buttons were asked $((Get-Asked) - $quiet) times for their names"
+            Write-Host "  the page's own speech: $(@(Get-Pages | ForEach-Object { Get-Content "C:\Windows\Temp\osra-said-$($_.ProcessId).txt" -ErrorAction SilentlyContinue }) -join ' ')"
+            Step-Tabs 'without Narrator'
             Show-Aid $row 'osk' $desktop
             foreach ($aid in 'Narrator', 'Magnify') {
                 foreach ($again in 1..2) { if ($names[$aid] -notin (Get-Front).buttons) { $null = Ask 'press Accessibility'; Start-Sleep 1 } }
@@ -234,6 +245,11 @@ try {
                 Show-Aid $row $aid $desktop
                 $null = Ask "press $($names[$aid])"
                 Write-Host "  ended by a second press: $(Wait-Until 10 { @(Get-Process $aid -ErrorAction SilentlyContinue).Count -eq 0 })"
+            }
+            Set-Content $endReach 'x'
+            foreach ($level in 'low', 'high') {
+                $null = Wait-Until 20 { Test-Path "$reached-$level.txt" }; Start-Sleep 1
+                Write-Host "MEASURED ${row}: another program of the same person tries to get into the three and into the page: $((Get-Content "$reached-$level.txt" -ErrorAction SilentlyContinue) -join "`n")"
             }
             Set-Content $end 'x'; $null = Wait-Until 10 { Test-Path $stormed }
             Write-Host "MEASURED ${row}: another program of the same person tried to open the desktop all the time: $(Get-Content $stormed)"
