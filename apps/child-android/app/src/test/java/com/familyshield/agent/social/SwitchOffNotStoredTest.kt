@@ -241,6 +241,24 @@ class SwitchOffNotStoredTest {
     }
 
     @Test
+    fun `another app that is switched off while the stored rules can't be read, both marks hold`() = runBlocking {
+        marksFail = true
+        offAndOnAgain() // the old mark is telegram's
+        readsFail = true
+        restart()
+        deletions(work = true)
+        online = true
+        rulesCome("whatsapp")
+        queue.flush()
+        assertTrue("nothing of either app in between", delivered.isEmpty())
+        readsFail = false
+        rulesCome()
+        queue.flush()
+        assertEquals("read after both", listOf("later"), delivered.toList())
+        assertEquals(0, file.db.pendingScanDao().count())
+    }
+
+    @Test
     fun `a phone without stored rules starts as always`() = runBlocking {
         read("telegram", "first")
         online = true
