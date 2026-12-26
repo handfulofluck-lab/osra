@@ -59,6 +59,9 @@ class SocialScanQueue @Inject constructor(
     private val mutex = Mutex()
     private val dedupe = ScanDedupeTracker()
 
+    /** The pairing and the count of pauses that [dedupe] belongs to (ADR-0073). */
+    private var dedupeOwner: Pair<String, Long>? = null
+
     /** When new lines were sent, on the running clock: setting the phone's time must not stop the sending. */
     private val sendTimestamps = ArrayDeque<Long>()
 
@@ -257,6 +260,8 @@ class SocialScanQueue @Inject constructor(
      * pace only when it is sent. [source] is where the text came from (screen / notification);
      * [occurrenceId] distinguishes a genuinely new line from a redraw with the same text; null keeps
      * the legacy text-only same-source cooldown for callers without stable occurrence ids.
+     * [admittedAtMs] is when the phone handled the copy, [nowMs] the time the row carries. They differ for a
+     * notification, which carries the time it was posted. [arrivedAfterMs]: see [ScanDedupeTracker.canEnqueue].
      */
     fun enqueue(
         app: String,
@@ -268,6 +273,7 @@ class SocialScanQueue @Inject constructor(
         contactUncertain: Boolean = false,
         userId: Int = 0,
         direction: Direction? = null,
+        admittedAtMs: Long = nowMs,
     ) {
         if (text.isBlank()) return
         scope.launch(storeInOrder) {
@@ -281,6 +287,7 @@ class SocialScanQueue @Inject constructor(
                 contactUncertain,
                 userId = userId,
                 direction = direction,
+                admittedAtMs = admittedAtMs,
             )
         }
     }
@@ -302,12 +309,18 @@ class SocialScanQueue @Inject constructor(
         markerTimestampMs: Long = nowMs,
         userId: Int = 0,
         direction: Direction? = null,
+        admittedAtMs: Long = nowMs,
+        arrivedAfterMs: Long? = null,
         isValid: () -> Boolean = { true },
     ): Boolean {
         if (text.isBlank()) return true
         return mutex.withLock {
             if (!isValid()) return@withLock false
-            if (!deleteWaitingLocked() || consent.isPaused()) return@withLock false
+            if (!deleteWaitingLocked()) return@withLock false
+            if (consent.isPaused()) {
+                dedupe.clear() // the waiting lines stay, what the phone has checked is forgotten (ADR-0073)
+                return@withLock false
+            }
             val decision = resolveDecisionLocked(app)
             if (decision.scanScopeDecision == com.familyshield.agent.setup.ScanScopeDecision.Unpaired) {
                 clearPendingLocked(purgeAll = true)
@@ -317,8 +330,12 @@ class SocialScanQueue @Inject constructor(
                 resetTransientQueueStateLocked()
                 return@withLock false
             }
-            if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId)) return@withLock true
-            dedupe.prune(nowMs)
+            // The queue may not have run during a pause or between two pairings, so nothing emptied the memory then.
+            val owner = activeCollectScope to consent.pauseEpoch()
+            if (dedupeOwner != owner) dedupe.clear()
+            dedupeOwner = owner
+            if (!dedupe.canEnqueue(app, contact, text, admittedAtMs, source, occurrenceId, userId, arrivedAfterMs)) return@withLock true
+            dedupe.prune(admittedAtMs)
             val entity = com.familyshield.agent.data.db.PendingScanEntity(
                 app = app,
                 contact = contact,
@@ -343,7 +360,7 @@ class SocialScanQueue @Inject constructor(
                 return@withLock false
             }
             val (newlyInserted, insertedRowId) = insertionResult.getOrDefault(false to null)
-            dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId)
+            dedupe.record(app, contact, text, admittedAtMs, source, occurrenceId, userId = userId)
             if (newlyInserted && decision.canSignAndUpload) {
                 if (contextEnabled && insertedRowId != null && !occurrenceId.isNullOrBlank()) {
                     synchronized(contextLock) {
