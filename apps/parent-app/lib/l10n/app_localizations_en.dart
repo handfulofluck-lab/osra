@@ -4544,9 +4544,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get p15IphoneNotYet => 'Not yet available on iPhone';
 
   @override
-  String get p14SegmentRequests => 'Requests';
-
-  @override
   String get p14LevelUrgent => 'Urgent';
 
   @override
@@ -4557,9 +4554,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'All';
-
-  @override
-  String get p14NoRequestsYet => 'No requests yet';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -5001,12 +4995,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String hoursMinutesShort(int hours, int minutes) {
     return '$hours h $minutes min';
   }
-
-  @override
-  String get insightsLimitRingsTitle => 'Today\'s limits';
-
-  @override
-  String get insightsDailyBudgetLabel => 'Daily budget';
 
   @override
   String get insightsNoDailyLimit => 'No daily limit';
@@ -6825,6 +6813,108 @@ class AppLocalizationsEn extends AppLocalizations {
       'OSRA is no longer available for this child.';
 
   @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return '$start to $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name, $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'No school days chosen';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count categories blocked',
+      one: '1 category blocked',
+      zero: 'No categories blocked',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'SafeSearch on';
+
+  @override
+  String get rulesSafeSearchOff => 'SafeSearch off';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps blocked',
+      one: '1 app blocked',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps with a time limit',
+      one: '1 app with a time limit',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps always allowed',
+      one: '1 app always allowed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'No apps blocked or limited';
+
+  @override
+  String get rulesRoutinesNone => 'No routines yet';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more',
+      one: '1 more',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'Needs you';
+
+  @override
+  String get alertsNothingNeedsYou => 'Nothing needs you right now';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day, $time';
+  }
+
+  @override
   String get alertReviewPending => 'Marking as reviewed…';
 
   @override
@@ -6856,6 +6946,48 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.';
+
+  @override
+  String get insightsTimeByAppTitle => 'Time by app and category';
+
+  @override
+  String insightsLatest(String item) {
+    return 'Latest: $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'Most used: $app, $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls, $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote => 'Day by day, with the sites visited';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String insightsLastDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Last $count days',
+      one: 'Last day',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get quotedMaskDate => '[date]';

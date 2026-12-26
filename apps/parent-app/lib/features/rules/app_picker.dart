@@ -329,22 +329,27 @@ class _AppPickerState extends ConsumerState<AppPicker> {
     final reason = widget.disabled[app.packageId];
     final locked = essential || reason != null;
     final checked = _chosen.contains(app.packageId);
-    return ListTile(
-      key: ValueKey('appPickerRow-${app.packageId}'),
-      enabled: !locked,
-      leading: AppIconBadge(app: app, size: 40),
-      title: Text(app.label, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: essential
-          ? Text(l10n.essentialAppRow)
-          : reason != null
-              ? Text(reason)
-              : null,
-      trailing: Checkbox(
-        key: ValueKey('appPickerCheck-${app.packageId}'),
-        value: checked,
-        onChanged: locked ? null : (_) => _toggle(app),
+    // One stop for a screen reader: the app's name together with its check box.
+    return MergeSemantics(
+      child: ListTile(
+        key: ValueKey('appPickerRow-${app.packageId}'),
+        enabled: !locked,
+        // It is a check box, not also a button.
+        internalAddSemanticForOnTap: false,
+        leading: AppIconBadge(app: app, size: 40),
+        title: Text(app.label, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: essential
+            ? Text(l10n.essentialAppRow)
+            : reason != null
+                ? Text(reason)
+                : null,
+        trailing: Checkbox(
+          key: ValueKey('appPickerCheck-${app.packageId}'),
+          value: checked,
+          onChanged: locked ? null : (_) => _toggle(app),
+        ),
+        onTap: locked ? null : () => _toggle(app),
       ),
-      onTap: locked ? null : () => _toggle(app),
     );
   }
 }
@@ -425,12 +430,17 @@ class AppIconBadge extends StatelessWidget {
         color: scheme.primaryContainer,
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
-      child: Text(
-        letter,
-        style: TextStyle(
-          color: scheme.onPrimaryContainer,
-          fontWeight: FontWeight.w600,
-          fontSize: size * 0.45,
+      // A picture of the name that stands beside it, so a screen reader skips the letter.
+      child: ExcludeSemantics(
+        child: Text(
+          letter,
+          // The badge keeps its size at large text, so the letter does too; larger, it was cut.
+          textScaler: TextScaler.noScaling,
+          style: TextStyle(
+            color: scheme.onPrimaryContainer,
+            fontWeight: FontWeight.w600,
+            fontSize: size * 0.45,
+          ),
         ),
       ),
     );
