@@ -1,0 +1,45 @@
+name: app-try
+on:
+  push:
+    branches: [claude/1133-app-try]
+permissions:
+  contents: read
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File apps/agent-desktop/tests/full-screen-app.ps1 "$env:RUNNER_TEMP\full-app"
+          Write-Host "exit $LASTEXITCODE"
+          Add-Type @'
+          using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
+          public static class W {
+            delegate bool F(IntPtr w, IntPtr l);
+            [DllImport("user32.dll")] static extern bool EnumWindows(F f, IntPtr l);
+            [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w);
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out R r);
+            [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out uint p);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr w, StringBuilder s, int n);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
+            [DllImport("user32.dll")] public static extern int GetSystemMetrics(int n);
+            struct R { public int a, b, c, d; }
+            public static string Say(IntPtr w) { R r; GetWindowRect(w, out r); uint p; GetWindowThreadProcessId(w, out p); var c = new StringBuilder(200); GetClassName(w, c, 200); var t = new StringBuilder(200); GetWindowText(w, t, 200);
+              string n = "?"; try { n = System.Diagnostics.Process.GetProcessById((int)p).ProcessName; } catch {} return n + " | " + c + " | " + t + " | " + r.a + "," + r.b + "," + r.c + "," + r.d; }
+            public static string[] All() { var l = new List<string>(); EnumWindows((w, x) => { if (IsWindowVisible(w)) l.Add(Say(w)); return true; }, IntPtr.Zero); return l.ToArray(); }
+          }
+          '@
+          foreach ($i in 1..4) {
+            Start-Sleep 6
+            Write-Host "--- look $i, screen $([W]::GetSystemMetrics(0)) x $([W]::GetSystemMetrics(1)); front: $([W]::Say([W]::GetForegroundWindow()))"
+            [W]::All() | ForEach-Object { Write-Host "  $_" }
+            Get-CimInstance Win32_Process -Filter "Name='WWAHost.exe'" | ForEach-Object { Write-Host "  $($_.ProcessId) $($_.CommandLine)" }
+          }
+          Get-WinEvent -LogName Microsoft-Windows-TWinUI/Operational -MaxEvents 6 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "$($_.Id) $($_.Message)" }
