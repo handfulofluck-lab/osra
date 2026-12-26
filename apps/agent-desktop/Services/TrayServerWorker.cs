@@ -16,6 +16,7 @@ public sealed class TrayServerEvents
 {
     public Func<int, CancellationToken, Task> PairingComplete { get; init; } = (_, _) => Task.CompletedTask;
     public Func<string, JsonElement, CancellationToken, Task> Capabilities { get; init; } = (_, _, _) => Task.CompletedTask;
+    public Func<string, CancellationToken, Task> ChildAccount { get; init; } = (_, _) => Task.CompletedTask;
 }
 
 public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
@@ -231,6 +232,16 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 break;
             case TrayMessageKind.capabilities:
                 await _events.Capabilities(userSid, message.Payload!.Value, cancellationToken);
+                break;
+            case TrayMessageKind.child_account:
+                // osra-security#241: the child's account can only be named before the service is paired;
+                // a paired service ignores the message.
+                if (!string.IsNullOrEmpty(_config.DeviceJwt))
+                {
+                    _log.LogWarning("child_account ignored: the service is already paired");
+                    break;
+                }
+                await _events.ChildAccount(message.Payload!.Value.GetProperty("sid").GetString()!, cancellationToken);
                 break;
         }
         return null;

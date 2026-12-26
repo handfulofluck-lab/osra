@@ -41,6 +41,11 @@ public static class DesktopRuntime
             services.AddSingleton<ForegroundActivityAccumulator>();
             services.AddSingleton(serviceProvider => new TrayServerEvents
             {
+                ChildAccount = (sid, ct) =>
+                {
+                    serviceProvider.GetRequiredService<IChildAccountSource>().Remember(sid);
+                    return Task.CompletedTask;
+                },
                 Capabilities = (userSid, report, ct) =>
                 {
                     // osra-security#241: the service decides from its own read of the local Administrators group.

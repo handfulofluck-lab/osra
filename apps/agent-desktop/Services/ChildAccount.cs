@@ -8,6 +8,9 @@ public interface IChildAccountSource
 {
     /// <summary>The child's account SID, or nil while no account has been named.</summary>
     string? ChildSid { get; }
+
+    /// <summary>Records the child's account SID (nil clears it). False when the SID is malformed or cannot be saved.</summary>
+    bool Remember(string? sid);
 }
 
 /// <summary>

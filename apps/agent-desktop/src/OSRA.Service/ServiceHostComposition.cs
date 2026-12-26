@@ -40,6 +40,11 @@ internal static class ServiceHostComposition
         services.AddSingleton(serviceProvider => new TrayServerEvents
         {
             PairingComplete = (sessionId, ct) => serviceProvider.GetRequiredService<RuntimeCoordinator>().StartPairedRuntime(sessionId, ct),
+            ChildAccount = (sid, ct) =>
+            {
+                serviceProvider.GetRequiredService<IChildAccountSource>().Remember(sid);
+                return Task.CompletedTask;
+            },
             Capabilities = (userSid, report, ct) =>
             {
                 // osra-security#241: the service decides from its own read of the local Administrators group.

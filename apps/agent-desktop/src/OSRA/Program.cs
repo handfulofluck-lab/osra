@@ -20,6 +20,7 @@ catch (Exception ex)
 
 var config = AgentConfig.Load(AppContext.BaseDirectory, allowEnvironmentOverrides);
 var wasPaired = config is not null;
+string? childAccountSid = null;
 if (config is null)
 {
     config = PairingDialog.Show();
@@ -28,6 +29,8 @@ if (config is null)
         Console.Error.WriteLine("Pairing cancelled; the tray will not start unpaired.");
         return 2;
     }
+    // osra-security#241: after pairing, the parent names the child's Windows account on its own page.
+    childAccountSid = ChildAccountDialog.Show(LocalAccounts.Candidates() ?? []);
 }
 
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
@@ -38,6 +41,12 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 DesktopRuntime.AddTray(builder.Services, config);
 var host = builder.Build();
 if (!wasPaired)
-    await host.Services.GetRequiredService<ITrayCommandSink>().SendAsync(new TrayMessage(TrayMessageKind.pairing_complete));
+{
+    var sink = host.Services.GetRequiredService<ITrayCommandSink>();
+    if (childAccountSid is not null)
+        await sink.SendAsync(new TrayMessage(TrayMessageKind.child_account,
+            System.Text.Json.JsonSerializer.SerializeToElement(new { sid = childAccountSid })));
+    await sink.SendAsync(new TrayMessage(TrayMessageKind.pairing_complete));
+}
 await host.RunAsync();
 return 0;

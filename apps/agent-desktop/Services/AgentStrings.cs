@@ -64,7 +64,19 @@ internal static class AgentStrings
         return $"<!doctype html><html lang=\"{lang}\" dir=\"{dir}\"><head><meta charset=\"utf-8\"><title>{heading}</title></head><body><h1>{heading}</h1></body></html>";
     }
 
-    // Strongly-named accessors for the 32 user-visible desktop UI strings.
+    // osra-security#241: the child-account page's lines are English in every locale until the Bureaus supply
+    // the other six; each listed language resolves them from the English catalog (never a machine guess).
+    internal static readonly string[] ChildAccountPendingLanguages = ["ar", "fr", "id", "ms", "tr", "ur"];
+
+    private static string ChildAccountGet(string key, CultureInfo? culture = null)
+    {
+        var effective = EffectiveCulture(culture);
+        return ChildAccountPendingLanguages.Contains(effective.TwoLetterISOLanguageName, StringComparer.OrdinalIgnoreCase)
+            ? Get(key, CultureInfo.InvariantCulture)
+            : Get(key, effective);
+    }
+
+    // Strongly-named accessors for the 37 user-visible desktop UI strings.
     internal static string AppName(CultureInfo? c = null) => Get("AppName", c);
     internal static string PairingTitle(CultureInfo? c = null) => Get("PairingTitle", c);
     internal static string PairingCodeLabel(CultureInfo? c = null) => Get("PairingCodeLabel", c);
@@ -102,4 +114,9 @@ internal static class AgentStrings
     internal static string SosFeedbackFailed(CultureInfo? c = null) => Get("SosFeedbackFailed", c);
     internal static string SosFeedbackSending(CultureInfo? c = null) => Get("SosFeedbackSending", c);
     internal static string WebFilterBlockedHeading(CultureInfo? c = null) => Get("WebFilterBlockedHeading", c);
+    internal static string ChildAccountTitle(CultureInfo? c = null) => ChildAccountGet("ChildAccountTitle", c);
+    internal static string ChildAccountIntro(CultureInfo? c = null) => ChildAccountGet("ChildAccountIntro", c);
+    internal static string ChildAccountAdminNote(CultureInfo? c = null) => ChildAccountGet("ChildAccountAdminNote", c);
+    internal static string ChildAccountNoAccountHint(CultureInfo? c = null) => ChildAccountGet("ChildAccountNoAccountHint", c);
+    internal static string ChildAccountContinue(CultureInfo? c = null) => ChildAccountGet("ChildAccountContinue", c);
 }
