@@ -1146,7 +1146,7 @@ export async function deviceRoutes(app: FastifyInstance) {
       reply.header(COMMAND_WAIT_HEADER, await wait.over);
       noteWaited(req, performance.now() - since);
     } else if (asksToWait) {
-      reply.header(COMMAND_WAIT_HEADER, wait ? "again" : "off");
+      reply.header(COMMAND_WAIT_HEADER, wait?.answerNow() ?? "off");
     }
     return commands;
   });

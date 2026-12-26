@@ -28,6 +28,8 @@ const WAIT_SPREAD_MS = 5_000;
 
 const END_GROUP = 20;
 const END_PAUSE_MS = 20;
+/** Time for the last answers to leave when the task stops. */
+const STOP_PAUSE_MS = 1_000;
 
 /** Karim's yes (#2354) is for computers. Phones are woken by push. */
 const WAITING_PLATFORMS: ReadonlySet<string> = new Set(["windows", "macos"]);
@@ -61,6 +63,8 @@ export function mayWait(device: { platform?: string | null; pairedAt?: Date | nu
 export interface CommandWait {
   /** Resolves when the wait is over. It never rejects. */
   readonly over: Promise<WaitAnswer>;
+  /** What to say when the computer gets commands and doesn't wait: `off` if the wait already ended that way. */
+  answerNow(): WaitAnswer;
   /** Give the place back: the question is answered, or nobody is there any more. */
   close(): void;
 }
@@ -109,6 +113,12 @@ export class CommandWaits {
     subscriber.on("error", (err) => log?.warn({ err }, "command waits: Redis error (ioredis reconnects)"));
     subscriber.on("message", () => this.endAll());
     subscriber.on("pmessage", (_pattern: string, channel: string, message: string) => this.heard(channel, message));
+    // This task stops: its computers hear `off` instead of a cut line, and nobody new waits. The signal then takes its
+    // ordinary way.
+    process.once("SIGTERM", () => {
+      void this.stop();
+      setTimeout(() => process.kill(process.pid, "SIGTERM"), STOP_PAUSE_MS);
+    });
     setInterval(() => {
       if (this.waits.size === 0 && Object.keys(this.counts).length === 0) return;
       log?.info({ open: this.waits.size, peak: this.peak, max: this.max, ended: this.counts }, "command waits");
@@ -151,6 +161,7 @@ export class CommandWaits {
 
   private create(deviceId: string): OpenWait {
     let resolve!: (answer: WaitAnswer) => void;
+    let answer: WaitAnswer = "again";
     const over = new Promise<WaitAnswer>((r) => { resolve = r; });
     const leave = () => {
       if (this.waits.get(deviceId) !== wait) return false;
@@ -162,10 +173,12 @@ export class CommandWaits {
       id: randomUUID(),
       since: Date.now(),
       over,
+      answerNow: () => answer,
       end: (reason) => {
         if (!leave()) return;
         this.count(reason);
-        resolve(ANSWER[reason]);
+        answer = ANSWER[reason];
+        resolve(answer);
       },
       close: () => {
         if (leave()) resolve("again");

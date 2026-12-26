@@ -1,4 +1,5 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -54,6 +55,7 @@ const { familyRoutes } = await import("../src/routes/family.js");
 afterAll(() => { if (redisUrl) getRedis().disconnect(); });
 
 const describeDatabase = databaseUrl && redisUrl ? describe.sequential : describe.skip;
+const JWT_SECRET = "made-up-secret-for-the-command-wait-tests-only";
 const PASSWORD = "made-up-Password-1";
 const MAX_IN_FLIGHT = 2;
 
@@ -78,7 +80,7 @@ describeDatabase("a computer's question waits for a command", () => {
     app = Fastify({ logger: { level: "info", stream }, disableRequestLogging: true });
     registerRequestLog(app, 1);
     shed = registerLoadShedding(app, MAX_IN_FLIGHT);
-    await app.register(fastifyJwt, { secret: "test-secret" });
+    await app.register(fastifyJwt, { secret: JWT_SECRET });
     app.addHook("preHandler", sessionGuardHook);
     await app.register(deviceRoutes, { prefix: "/v1/devices" });
     await app.register(familyRoutes, { prefix: "/v1/family" });
@@ -230,11 +232,38 @@ describeDatabase("a computer's question waits for a command", () => {
     expect((await run("off")).stdout).toContain("switched off since");
     expect(await answer).toMatchObject({ status: 200, answer: "off", after: "60" });
     expect(await ask(c)).toMatchObject({ status: 200, answer: "off" });
+    // A Lock still comes, and with it the word that nobody waits now (Codex's review of #2384).
+    await enqueueDeviceCommand(c.id, "lock");
+    const withLock = await ask(c);
+    expect(withLock).toMatchObject({ status: 200, answer: "off" });
+    expect(withLock.body.map((x) => x.type)).toEqual(["lock"]);
     expect((await run("on")).stdout).toContain("allowed");
     const again = (await waiting(c)).answer;
     await enqueueDeviceCommand(c.id, "ring");
     expect(await again).toMatchObject({ answer: "again" });
   });
+
+  it("a task that stops with waits open answers them first, then stops", async () => {
+    const port = 20_000 + Math.floor(Math.random() * 20_000);
+    const task = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
+      cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "ignore",
+      env: { ...process.env, NODE_ENV: "test", DATABASE_URL: schemaUrl, PORT: String(port), JWT_SECRET, JOBS_ENABLED: "0", SKIP_PRISMA_SYNC_CHECK: "1" },
+    });
+    const stopped = once(task, "exit");
+    try {
+      const c = await computer();
+      const url = `http://127.0.0.1:${port}/v1/devices/${c.id}/commands?ack=bonus_time&release=1`;
+      await vi.waitFor(async () => expect((await fetch(url, { headers: c.key })).status).toBe(200), { timeout: 30_000, interval: 200 });
+      const answer = fetch(`${url}&wait=1`, { headers: c.key });
+      expect(await Promise.race([answer, sleep(1_500)])).toBeUndefined(); // it waits
+      task.kill("SIGTERM");
+      const res = await answer;
+      expect([res.status, res.headers.get("x-command-wait"), await res.json()]).toEqual([200, "off", []]);
+      expect(await stopped).toEqual([null, "SIGTERM"]);
+    } finally {
+      task.kill("SIGKILL");
+    }
+  }, 60_000);
 
   it("a computer that hangs up gives its place back", async () => {
     const c = await computer();
