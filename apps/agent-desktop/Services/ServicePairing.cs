@@ -17,6 +17,9 @@ public sealed class ServicePairing
     private readonly object _file = new();
     private volatile TrayMessage? _pairedState;
 
+    /// <summary>Where the code is claimed. A Release build knows only one address, whatever the environment says.</summary>
+    internal string ApiBase { get; }
+
     /// <summary>Starts the paired part of the service.</summary>
     public Func<int, CancellationToken, Task> Paired { get; }
 
@@ -31,7 +34,8 @@ public sealed class ServicePairing
         Paired = paired;
         _log = log;
         _tries = tries;
-        _claim = claim ?? ((code, pin, account, onWaiting, ct) => PairingService.ClaimAsync(AgentConfig.ProductionApiBase, code,
+        ApiBase = AgentConfig.CreateUnpairedTransport(allowEnvironmentOverrides).ApiBase!;
+        _claim = claim ?? ((code, pin, account, onWaiting, ct) => PairingService.ClaimAsync(ApiBase, code,
             parentPin: pin, onWaiting: onWaiting, ct: ct, account: account));
     }
 
@@ -82,10 +86,11 @@ public sealed class ServicePairing
 
     /// <summary>
     /// Pairs a computer that has no pairing. One that has is never paired again from here: that would take it away from its
-    /// parent, and whoever sits at the keyboard may ask.
+    /// parent, and whoever sits at the keyboard may ask. <paramref name="onStored"/> runs when the file is written and before
+    /// the paired part starts, because a Lock can come as soon as that runs, and a tray that knows no PIN doesn't show it.
     /// </summary>
     public async Task<PairingAnswer> PairAsync(int sessionId, string code, string pin, bool administrator, Action onWaiting,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Action? onStored = null)
     {
         if (!await _onePairing.WaitAsync(0, cancellationToken)) return new PairingAnswer(PairingStatus.code_in_use);
         try
@@ -123,6 +128,14 @@ public sealed class ServicePairing
         catch (Exception ex)
         {
             _log.LogError(ex, "The count of PIN tries from before this pairing could not be cleared");
+        }
+        try
+        {
+            onStored?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "The trays could not be told that the computer is paired");
         }
         try
         {

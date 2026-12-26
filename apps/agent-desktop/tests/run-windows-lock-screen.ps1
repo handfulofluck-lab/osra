@@ -470,7 +470,10 @@ try {
         $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
         # An ordinary program over the whole screen, and an app of Windows. Mutant: leave our page behind it.
         foreach ($app in 'msedge', 'ApplicationFrameHost') {
-            if ($app -eq 'msedge') { Start-Process msedge '--app=about:blank', '--start-fullscreen', '--no-first-run' } else { Start-Process 'ms-settings:display' }
+            if ($app -eq 'msedge') { Start-Process msedge '--app=about:blank', '--start-fullscreen', '--no-first-run' } else {
+                # As a person does it, with the Windows key and M, then I. Windows leaves a program that a script starts behind the consoles.
+                $null = Ask 'type 1500 5B+4D'; $null = Ask 'type 3000 5B+49'
+            }
             $there = Wait-Until 30 { (Get-Front).program -eq $app }
             if ($app -ne 'msedge') { $null = Ask 'type 1500 5B+26' }
             $front = Get-Front; $size = "$(if ($front.program -eq $app) { "$($front.width) x $($front.height)" })"
@@ -480,7 +483,6 @@ try {
             Assert-Ok "our page on the ordinary desktop comes in front of $app" (Wait-Until 10 { Test-TrayPage })
             Assert-Ok 'the service says so, and the phone calls the lock done with it there' ((Wait-Until 5 { (Get-Record).inFront -eq $true }) -and (Wait-Receipt $lock 'ok' 40))
             $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
-            # Otherwise the first one stays over the whole screen, and the next one opens behind it.
             Get-Process msedge, SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             $null = Wait-Until 10 { (Get-Front).program -ne $app }
         }

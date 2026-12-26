@@ -4,4 +4,5 @@
 - The Parent app shows a Lock, Pause, Unlock or Resume as confirmed when the computer has confirmed it. A row checks that the page is in front.
 - The window that connects the computer always gets an answer, also when something fails that nobody expected.
 - The lock page comes back to the front by itself.
+- A Lock that comes right after the computer was connected is shown. When a Pause becomes a Lock, or the daily limit becomes bedtime, the page changes its words, and a PIN that somebody is typing stays.
 - The lock page has an Accessibility button that starts Windows’ Narrator, Magnifier or On-Screen Keyboard for it. After the right PIN the computer stays open until the next Lock, Pause or end of the screen time.

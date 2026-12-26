@@ -144,6 +144,38 @@ public sealed class LockPageTests
         }
     }
 
+    // Pause and then Lock; the daily limit and then bedtime. Mutants: look only at the reason; only at the title, which is the
+    // same for both of the screen time; empty the field.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OtherWordsForTheSameReasonAreShown(bool screenTime)
+    {
+        static Task<PinReply> Check(string _) => Task.FromResult<PinReply>(PinAnswer.Wrong);
+        var reason = screenTime ? LockReason.ScreenTime : LockReason.Parent;
+        var (first, second) = screenTime
+            ? ((AgentStrings.AppName(), AgentStrings.OverlayScreenTimeMessage()), (AgentStrings.AppName(), AgentStrings.OverlayBedtimeMessage()))
+            : ((AgentStrings.OverlayPausedTitle(), AgentStrings.OverlayPausedMessage()), (AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage()));
+        try
+        {
+            foreach (var (title, message) in new[] { first, second, first })
+            {
+                LockOverlay.Show(reason, title, message, Check);
+                Assert.Equal(Screen.AllScreens.Length, LockOverlay.OpenTitles().Length);
+                Assert.All(LockOverlay.OpenTitles(), open => Assert.Equal(title, open));
+                var other = message == first.Item2 ? second.Item2 : first.Item2;
+                Assert.True(LockOverlay.OnPages(pages => pages.All(page =>
+                    All(page).Any(part => part.Text == message) && All(page).All(part => part.Text != other))));
+                if (LockOverlay.OnPages(pages => pages[0].Typed) == "") LockOverlay.OnPages(pages => pages[0].Typed = "48");
+                Assert.Equal("48", LockOverlay.OnPages(pages => pages[0].Typed));
+            }
+        }
+        finally
+        {
+            LockOverlay.HideAll();
+        }
+    }
+
     // Mutant: leave the error to Windows Forms, and its own dialog stands over the page.
     [Fact]
     public void AnErrorOnThePageOpensNoOtherWindow()

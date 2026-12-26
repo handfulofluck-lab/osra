@@ -13,7 +13,6 @@ internal static class ServiceHostComposition
 
     public static void ConfigureServices(
         IServiceCollection services,
-        AgentConfig? config,
         RuntimeCoordinator? coordinator = null,
         bool allowEnvironmentOverrides = DefaultAllowEnvironmentOverrides)
     {

@@ -73,7 +73,7 @@ public sealed class RuntimeCoordinatorTests
         {
             var services = new ServiceCollection();
             services.AddLogging();
-            ServiceHostComposition.ConfigureServices(services, null);
+            ServiceHostComposition.ConfigureServices(services);
             services.Remove(services.Single(service => service.ServiceType == typeof(LocalRuleStore)));
             services.AddSingleton(store);
             using var provider = services.BuildServiceProvider();
@@ -103,7 +103,7 @@ public sealed class RuntimeCoordinatorTests
 
             var services = new ServiceCollection();
             services.AddLogging();
-            ServiceHostComposition.ConfigureServices(services, null);
+            ServiceHostComposition.ConfigureServices(services);
             services.Remove(services.Single(service => service.ServiceType == typeof(LocalRuleStore)));
             services.AddSingleton(store);
             using var provider = services.BuildServiceProvider();
@@ -175,7 +175,7 @@ public sealed class RuntimeCoordinatorTests
 
             var services = new ServiceCollection();
             services.AddLogging();
-            ServiceHostComposition.ConfigureServices(services, null, allowEnvironmentOverrides: allowEnvironmentOverrides);
+            ServiceHostComposition.ConfigureServices(services, allowEnvironmentOverrides: allowEnvironmentOverrides);
             services.Remove(services.Single(service => service.ServiceType == typeof(LocalRuleStore)));
             services.AddSingleton(store);
             using var provider = services.BuildServiceProvider();
@@ -206,6 +206,9 @@ public sealed class RuntimeCoordinatorTests
             Assert.True(coordinator.RuntimeStarted);
             Assert.Equal(allowEnvironmentOverrides, transport.AllowEnvironmentOverrides);
             Assert.Equal(expectedApiBase, transport.ApiBase);
+            // Mutant: one fixed address for the pairing window in every build, or the environment's in Release.
+            Assert.Equal(expectedApiBase, new ServicePairing(dir, allowEnvironmentOverrides, (_, _) => Task.CompletedTask,
+                null!, NullLogger.Instance, null).ApiBase);
             Assert.Equal(expectedEnforceWebFilter, transport.EnforceWebFilter);
             Assert.Equal(expectedApiBase, host.Config!.ApiBase);
             Assert.Equal(expectedEnforceWebFilter, host.Config.EnforceWebFilter);

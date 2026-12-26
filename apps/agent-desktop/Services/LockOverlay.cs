@@ -107,7 +107,7 @@ internal static class LockOverlay
         private readonly object _startGate = new();
         private readonly List<OverlayForm> _forms = new();
         private readonly SortedDictionary<LockReason, Page> _reasons = new();
-        private LockReason _shown;
+        private (LockReason Reason, string Title, string Message) _shown;
         private System.Windows.Forms.Timer? _watch;
         private bool _inFront;
         private int _lost;
@@ -217,14 +217,17 @@ internal static class LockOverlay
             _open = true;
             _watch!.Start();
             var (reason, page) = _reasons.First();
-            if (_shown == reason && _forms.Count > 0 && _forms.All(f => !f.IsDisposed))
+            var words = (reason, page.Title, page.Message);
+            if (_shown == words && _forms.Count > 0 && _forms.All(f => !f.IsDisposed))
             {
                 Watch();
                 return;
             }
 
-            _shown = reason;
-            Open(page, Areas(), "");
+            // The same reason with other words, such as a Lock after a Pause: the PIN that somebody types stays in its field.
+            var typed = _shown.Reason == reason && Main is { } main ? main.Typed : "";
+            _shown = words;
+            Open(page, Areas(), typed);
         }
 
         /// <summary>New windows for the page, one for each screen. The first one has the PIN field.</summary>

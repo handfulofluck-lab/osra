@@ -394,6 +394,50 @@ public sealed class ServicePairingTests : IDisposable
         }
     }
 
+    // The parent locks while the paired part is still starting. Mutant: tell the trays only when it has started.
+    [Fact]
+    public async Task ALockDuringTheStartAfterThePairingIsShown()
+    {
+        using var gate = TrayPipeTestGate.Acquire();
+        var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, Path.Combine(_dir, "rules.db"), Path.Combine(_dir, "status.json"));
+        using var process = Process.GetCurrentProcess();
+        var link = new ServiceLink(pairingFileExists: false);
+        var shown = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var actions = new TrayUserActions(link, store, NullLogger<TrayUserActions>.Instance) { ShowOverlay = (title, _) => shown.TrySetResult(title) };
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var limit = TimeSpan.FromSeconds(15);
+        TrayServerWorker? server = null;
+        var pairing = new ServicePairing(_dir, false, async (_, _) =>
+        {
+            await server!.SendAsync(new TrayMessage(TrayMessageKind.@lock));
+            await started.Task;
+        }, Tries(), NullLogger.Instance, (_, _, _, _, _) => Task.FromResult<AgentConfig?>(Config()));
+        try
+        {
+            using var client = new TrayPipeClientWorker(new TrayPipeClient(new AcceptingVerifier()), actions,
+                NullLogger<TrayPipeClientWorker>.Instance, link: link);
+            using (server = Server(new DesktopRestrictionState(), pairing, store, process))
+            {
+                await client.StartAsync(CancellationToken.None);
+                await server.StartAsync(CancellationToken.None);
+                await link.Known.WaitAsync(limit);
+                Assert.False(link.PinSet);
+                var answer = link.PairAsync("123456", Pin, administrator: false, () => { });
+                Assert.Equal(AgentStrings.OverlayLockedTitle(), await shown.Task.WaitAsync(limit));
+                Assert.False(answer.IsCompleted);
+                started.SetResult();
+                Assert.Equal(PairingStatus.paired, (await answer.WaitAsync(limit)).Status);
+                await client.StopAsync(CancellationToken.None);
+                await server.StopAsync(CancellationToken.None);
+            }
+        }
+        finally
+        {
+            started.TrySetResult();
+            store.Dispose();
+        }
+    }
+
     // An error that nobody expects, after "waiting", over the real pipe. Mutants: only write it down; write it down first;
     // answer without the number of the question.
     [Fact]

@@ -154,7 +154,7 @@ internal static class PairingDialog
             }
             finally
             {
-                _pairButton.Enabled = true;
+                if (!IsDisposed) _pairButton.Enabled = true;
             }
         }
     }

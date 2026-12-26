@@ -127,7 +127,7 @@ public sealed class TraySupervisorTests
     public void ServiceRegistrationHasNoInteractiveWorkers()
     {
         var services = new ServiceCollection();
-        ServiceHostComposition.ConfigureServices(services, new AgentConfig());
+        ServiceHostComposition.ConfigureServices(services);
 
         var hosted = services.Select(s => s.ImplementationType).Where(t => t is not null && typeof(IHostedService).IsAssignableFrom(t)).ToArray();
         Assert.Contains(typeof(TraySupervisor), hosted);
