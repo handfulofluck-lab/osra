@@ -2472,6 +2472,8 @@
   "resetPinWaiting": "أُرسل. بانتظار هاتف طفلك",
   "resetPinWaitingDetail": "يجب أن يكون الهاتف قيد التشغيل ومتصلًا بالإنترنت. ينتهي الطلب بعد 15 دقيقة.",
   "resetPinChanged": "تم تغيير رمز PIN",
+  "resetPinStillOpen": "فُتح هاتف {name} بالرمز القديم، وربما لا يزال مفتوحًا. يمكنك قفله الآن.",
+  "resetPinLockNow": "قفل الآن",
   "resetPinNotDelivered": "لم يصل إلى الهاتف",
   "resetPinNotDeliveredDetail": "لم يستلم هاتف طفلك الرمز الجديد في الوقت المحدد. ما زال الرمز القديم يعمل.",
   "resetPinUnconfirmed": "تعذّر تأكيد ما إذا كان رمز PIN قد تغيّر",

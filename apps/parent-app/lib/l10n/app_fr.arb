@@ -3979,6 +3979,8 @@
   "resetPinWaiting": "Envoyé. En attente du téléphone de votre enfant",
   "resetPinWaitingDetail": "Le téléphone doit être allumé et connecté à Internet. La demande expire après 15 minutes.",
   "resetPinChanged": "Code parental modifié",
+  "resetPinStillOpen": "Le téléphone de {name} a été ouvert avec l’ancien code et l’est peut-être encore. Vous pouvez le verrouiller maintenant.",
+  "resetPinLockNow": "Verrouiller maintenant",
   "resetPinNotDelivered": "Non transmis",
   "resetPinNotDeliveredDetail": "Le téléphone de votre enfant n’a pas reçu le nouveau code à temps. L’ancien code fonctionne toujours.",
   "resetPinUnconfirmed": "Impossible de confirmer si le code parental a changé",

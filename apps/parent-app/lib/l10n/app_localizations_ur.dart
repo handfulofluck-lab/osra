@@ -6921,6 +6921,14 @@ class AppLocalizationsUr extends AppLocalizations {
   String get resetPinChanged => 'PIN تبدیل ہو گیا';
 
   @override
+  String resetPinStillOpen(String name) {
+    return '$name کا فون پرانے PIN سے کھولا گیا تھا اور ہو سکتا ہے اب بھی کھلا ہو۔ آپ اسے ابھی لاک کر سکتے ہیں۔';
+  }
+
+  @override
+  String get resetPinLockNow => 'ابھی لاک کریں';
+
+  @override
   String get resetPinNotDelivered => 'فون تک نہیں پہنچا';
 
   @override

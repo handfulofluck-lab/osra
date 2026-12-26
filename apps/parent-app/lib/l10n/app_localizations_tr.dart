@@ -6904,6 +6904,14 @@ class AppLocalizationsTr extends AppLocalizations {
   String get resetPinChanged => 'PIN değiştirildi';
 
   @override
+  String resetPinStillOpen(String name) {
+    return '$name adlı çocuğunuzun telefonu eski PIN ile açıldı ve hâlâ açık olabilir. Şimdi kilitleyebilirsiniz.';
+  }
+
+  @override
+  String get resetPinLockNow => 'Şimdi kilitle';
+
+  @override
   String get resetPinNotDelivered => 'Teslim edilmedi';
 
   @override

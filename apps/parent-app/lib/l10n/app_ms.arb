@@ -1869,6 +1869,8 @@
   "resetPinWaiting": "Dihantar. Menunggu telefon anak anda",
   "resetPinWaitingDetail": "Telefon perlu dihidupkan dan ada sambungan internet. Permintaan tamat selepas 15 minit.",
   "resetPinChanged": "PIN telah ditukar",
+  "resetPinStillOpen": "Telefon {name} dibuka dengan PIN lama dan mungkin masih terbuka. Anda boleh menguncinya sekarang.",
+  "resetPinLockNow": "Kunci sekarang",
   "resetPinNotDelivered": "Tidak sampai ke telefon",
   "resetPinNotDeliveredDetail": "Telefon anak anda tidak menerima PIN baharu tepat pada masanya. PIN lama masih berfungsi.",
   "resetPinUnconfirmed": "Tidak dapat mengesahkan sama ada PIN telah ditukar",
