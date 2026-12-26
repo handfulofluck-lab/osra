@@ -122,7 +122,7 @@ export async function familyRoutes(app: FastifyInstance) {
             // made one accepted request) is not in the parent's envelope. The app draws these rows as the
             // family's phones, and the flat `devices` list below is built from them, so excluding it here
             // covers the child cards and the flat list the same way `GET /v1/devices` does.
-            devices: { where: { pairedAt: { not: null } } },
+            devices: { where: { pairedAt: { not: null } }, include: { pinOpening: true } },
             ruleSet: true,
             consents: true,
             geofences: true,

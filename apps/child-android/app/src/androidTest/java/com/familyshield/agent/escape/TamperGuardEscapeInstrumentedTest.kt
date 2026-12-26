@@ -64,6 +64,7 @@ class TamperGuardEscapeInstrumentedTest {
                 deviceJwt = "test-jwt-741-as01",
                 deviceId = TEST_DEVICE_ID,
                 childId = TEST_CHILD_ID,
+                hmacSecret = "test-hmac",
             )
             assertTrue("Synthetic test pairing must persist in AgentSettings", saved)
         }

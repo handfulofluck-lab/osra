@@ -997,6 +997,8 @@
   "phoneSetupUpdateStale": "Bu telefon en son OSRA Kids güncellemesini denetleyemedi.",
   "phoneSetupRulesNotActive": "Son kurallarınız bu iPhone'da henüz etkin değil. İnternete bağlıyken bu iPhone'da OSRA Kids'i açın; uygulama yeniden deneyecektir.",
   "grantNotificationListener": "Bildirim erişimi",
+  "grantNotifications": "OSRA Kids bildirimleri",
+  "phoneSetupOffSince": "{time} itibarıyla kapalı",
   "grantFullScreenIntent": "Tam ekran uyarıları",
   "grantMiuiPopup": "Arka planda açılır pencereler",
   "grantFamilyControls": "Ekran Süresi (Family Controls)",
@@ -1169,6 +1171,7 @@
   "timeRequestDecidedAt": "Karar zamanı: {time}",
   "homeTimeRequestGrantedSnack": "{child} için {minutes} dakika ek süre verildi",
   "homeTimeRequestDeclinedSnack": "{child} için ek süre isteği reddedildi",
+  "alertExcerptLimit": "Konuşmanın tamamını değil, kısa bir alıntıyı görüyorsunuz.",
   "p15CanBeWrong": "Olası endişe — otomatik kontroller yanılabilir.",
   "p15PreviewLoadFailed": "Önizleme yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "p15ActionsHeader": "Yapabilecekleriniz",
@@ -1686,6 +1689,8 @@
   "aboutDeviceAppUpdated": "Uygulama güncellendi: {date}",
   "aboutDeviceNotReported": "Henüz bildirilmedi. Bu cihaz yeniden bağlandığında burada gösterilir.",
   "aboutDeviceAppKids": "OSRA Kids",
+  "alertTitleNotificationsOff": "OSRA Kids bildirimleri kapalı",
+  "alertBodyNotificationsOff": "OSRA Kids, bildirimleri kapalı olduğu için çocuğunuzun telefonunda bildirimini gösteremiyor. O telefonda OSRA Kids’i açın ve bildirimleri açın.",
   "screenTimeOpenDesc": "Sınırlar, ek süre ve bugünkü kullanım",
   "stAddTimeHeader": "Süre ekle · yalnızca bugün",
   "stEveryWeekHeader": "Her hafta",
@@ -1936,5 +1941,10 @@
   "quotedMaskDate": "[tarih]",
   "quotedMaskNumber": "[numara]",
   "quotedMaskPhone": "[telefon numarası]",
-  "quotedMaskEmail": "[e-posta adresi]"
+  "quotedMaskEmail": "[e-posta adresi]",
+  "pinOpenUntil": "{time} saatine kadar açık",
+  "pinOpenUntilParentLocks": "Bir ebeveyn yeniden kilitleyene kadar açık",
+  "pinOpenedWithPin": "Ebeveyn PIN'i ile açıldı",
+  "pinLockedAgainAt": "{time} saatinde yeniden kilitlendi",
+  "pinLockNotConfirmed": "{time} saatinden beri yeniden kilitli olmalı. Henüz onaylanmadı."
 }

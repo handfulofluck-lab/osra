@@ -23,6 +23,7 @@ import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../../widgets/time_entry.dart' show phoneClockLabel;
 import 'alert_acknowledge_button.dart';
+import 'alert_safety_notes.dart';
 import 'alert_review.dart';
 import 'seen_lines.dart';
 import 'alert_detail_screen.dart'
@@ -350,6 +351,11 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
           ),
         ],
         const SizedBox(height: AppSpace.md),
+        if (isUrgentAlert(alert.severity, alert.category,
+            [...concernTypes, ...latestMessageConcerns(alert, eventsAsync.valueOrNull)])) ...[
+          const UrgentHelpNote(),
+          const SizedBox(height: AppSpace.md),
+        ],
 
         // 2. Flagged part + "Possible concern — automatic checks can be wrong."
         Card(
@@ -371,11 +377,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                   ),
                   const SizedBox(height: AppSpace.xs),
                 ],
-                Text(
-                  l10n.p15CanBeWrong,
-                  key: const ValueKey('p15CanBeWrong'),
-                  style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
-                ),
+                AlertLimitsNote(hasExcerpt: !isIphoneOnly && exactEvent != null),
                 if (!isIphoneOnly) ...[
                   const SizedBox(height: AppSpace.md),
                   Semantics(

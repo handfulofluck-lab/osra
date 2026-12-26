@@ -1991,6 +1991,8 @@
   "phoneSetupUpdateStale": "Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.",
   "phoneSetupRulesNotActive": "Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.",
   "grantNotificationListener": "Accès aux notifications",
+  "grantNotifications": "Notifications OSRA Kids",
+  "phoneSetupOffSince": "Désactivées depuis {time}",
   "grantFullScreenIntent": "Alertes plein écran",
   "grantMiuiPopup": "Fenêtres pop-up en arrière-plan",
   "grantFamilyControls": "Temps d’écran (contrôle parental)",
@@ -2727,6 +2729,7 @@
       }
     }
   },
+  "alertExcerptLimit": "Vous voyez un court extrait, pas toute la conversation.",
   "p15CanBeWrong": "Problème possible : les contrôles automatiques peuvent être erronés.",
   "p15PreviewLoadFailed": "Impossible de charger l’aperçu. Vérifiez votre connexion et réessayez.",
   "p15ActionsHeader": "Ce que vous pouvez faire",
@@ -3775,6 +3778,8 @@
   "stView": "Afficher",
   "stWeekend": "Week-end",
   "stWhereTimeWent": "Répartition du temps aujourd’hui",
+  "alertTitleNotificationsOff": "Les notifications d’OSRA Kids sont désactivées",
+  "alertBodyNotificationsOff": "OSRA Kids ne peut pas afficher sa notification sur le téléphone de votre enfant, car ses notifications sont désactivées. Sur ce téléphone, ouvrez OSRA Kids et réactivez-les.",
   "alertTitleBatteryExemptionLost": "Paramètre de batterie à vérifier",
   "alertBodyBatteryExemptionLost": "Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».",
   "alertTitlePermissionMissing": "Une autorisation est manquante",
@@ -3997,5 +4002,10 @@
   "quotedMaskDate": "[date]",
   "quotedMaskNumber": "[numéro]",
   "quotedMaskPhone": "[numéro de téléphone]",
-  "quotedMaskEmail": "[adresse e-mail]"
+  "quotedMaskEmail": "[adresse e-mail]",
+  "pinOpenUntil": "Ouvert jusqu’à {time}",
+  "pinOpenUntilParentLocks": "Ouvert jusqu’à ce qu’un parent le reverrouille",
+  "pinOpenedWithPin": "Ouvert avec le code PIN parental",
+  "pinLockedAgainAt": "Verrouillé de nouveau à {time}",
+  "pinLockNotConfirmed": "Devrait être verrouillé de nouveau depuis {time}. Pas encore confirmé."
 }

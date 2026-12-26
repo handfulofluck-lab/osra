@@ -316,6 +316,9 @@ class Device {
   /// #1372: protection started again, but this device has not come back since. OSRA may have been removed from it.
   final bool awaitingRestart;
 
+  /// #2248: this phone was opened with the parent PIN and no parent's Lock or Unlock came after it. Null otherwise.
+  final PinOpening? pinOpening;
+
   const Device({
     required this.id,
     required this.childId,
@@ -339,6 +342,7 @@ class Device {
     this.clientChangedAt,
     this.appInfoShared,
     this.awaitingRestart = false,
+    this.pinOpening,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -366,6 +370,7 @@ class Device {
         clientChangedAt: DateTime.tryParse(_str(json['clientChangedAt'])),
         appInfoShared: json['appInfoShared'] is bool ? json['appInfoShared'] as bool : null,
         awaitingRestart: json['awaitingRestart'] == true,
+        pinOpening: PinOpening.fromJson(json['pinOpening']),
         setup: json['setup'] is Map
             ? DeviceSetup.fromJson(
                 Map<String, dynamic>.from(json['setup'] as Map))
@@ -448,6 +453,7 @@ class Device {
         clientFlavour: clientFlavour,
         clientChangedAt: clientChangedAt,
         appInfoShared: appInfoShared,
+        pinOpening: pinOpening,
       );
 
   /// Only an explicit "no" from the phone counts as off.
@@ -476,6 +482,9 @@ class DeviceSetup {
   final bool updateStale;
   final PendingUpdate? pendingUpdate;
 
+  /// When OSRA Kids' own notifications went off; null while they are on or when the phone did not say.
+  final DateTime? notificationsOffSince;
+
   const DeviceSetup({
     this.reportedAt,
     this.stale = false,
@@ -486,9 +495,12 @@ class DeviceSetup {
     this.groups,
     this.updateStale = false,
     this.pendingUpdate,
+    this.notificationsOffSince,
   });
 
   factory DeviceSetup.fromJson(Map<String, dynamic> json) => DeviceSetup(
+        notificationsOffSince:
+            DateTime.tryParse(_str(json['notificationsOffSince'])),
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',
@@ -580,6 +592,25 @@ class DeviceProfiles {
               ]
             : const [],
       );
+}
+
+/// #2248: how long a phone that was opened with the parent PIN stays open. All times are the server's.
+@immutable
+class PinOpening {
+  /// Null: until a parent locks it again.
+  final DateTime? openUntil;
+
+  /// When the phone locked again by itself, as it reported.
+  final DateTime? lockedAgainAt;
+
+  const PinOpening({this.openUntil, this.lockedAgainAt});
+
+  static PinOpening? fromJson(Object? json) => json is! Map
+      ? null
+      : PinOpening(
+          openUntil: DateTime.tryParse(_str(json['openUntil'])),
+          lockedAgainAt: DateTime.tryParse(_str(json['lockedAgainAt'])),
+        );
 }
 
 /// One durable device command from `GET /v1/devices/:id/commands/history`.
