@@ -377,6 +377,25 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                 AlertLimitsNote(hasExcerpt: !isIphoneOnly && exactEvent != null),
                 if (!isIphoneOnly) ...[
                   const SizedBox(height: AppSpace.md),
+                  // The header has the time of the alert. A message that waited on the phone was read earlier.
+                  if (exactEvent?.createdAt != null &&
+                      latestAt != null &&
+                      latestAt.difference(exactEvent!.createdAt!) > const Duration(minutes: 1))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(
+                        formatAlertLocalTime(
+                          exactEvent.createdAt!,
+                          l10n: l10n,
+                          localeName: context.localeName,
+                          now: widget.nowProvider?.call(),
+                        ),
+                        key: const ValueKey('p15NewestReadAt'),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: tokens.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   Semantics(
                     key: _newestMessageKey,
                     container: true,

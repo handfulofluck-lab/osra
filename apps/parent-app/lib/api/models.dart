@@ -1285,6 +1285,7 @@ class SocialConcernEvent {
   final List<SocialContextLine> contextBefore;
   final List<SocialContextLine> contextAfter;
   final List<String> concernTypes;
+  /// When the phone read the message, or when the server got it if the phone didn't say (ADR-0096).
   final DateTime? createdAt;
   final String? latestFeedbackVerdict;
   final String? latestFeedbackParentDisplayName;
@@ -1342,7 +1343,8 @@ class SocialConcernEvent {
       contextBefore: SocialContextLine.listFromJson(json['contextBefore']),
       contextAfter: SocialContextLine.listFromJson(json['contextAfter']),
       concernTypes: _strList(json['concernTypes']),
-      createdAt: DateTime.tryParse(_str(json['createdAt'])),
+      createdAt: DateTime.tryParse(_str(json['capturedAt'])) ??
+          DateTime.tryParse(_str(json['createdAt'])),
       latestFeedbackVerdict: verdict.isEmpty ? null : verdict,
       latestFeedbackParentDisplayName:
           parentDisplayName.isEmpty ? null : parentDisplayName,

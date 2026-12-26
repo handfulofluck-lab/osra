@@ -901,6 +901,58 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // ADR-0096: a message that waited on the phone. Mutants: the time it reached the server; no time for the newest one.
+  for (final (readAt, shown) in [('2026-11-26T09:15:00Z', true), ('2026-11-26T11:41:30Z', false)]) {
+    testWidgets('a message shows when it was read, not when it arrived: $readAt', (tester) async {
+      final alert = Alert(
+        id: 'alert-late-2',
+        childId: 'child-1',
+        deviceId: 'dev-1',
+        severity: 'warning',
+        category: 'social_concern',
+        title: 'Social concern in WhatsApp',
+        body: '1 concerning message on WhatsApp',
+        createdAt: DateTime.utc(2026, 11, 26, 11, 42),
+        metadata: const {
+          'app': 'whatsapp',
+          'contact': 'Jay',
+          'concernTypes': ['cyberbullying'],
+          'latestAt': '2026-11-26T11:42:00Z',
+          'primarySocialEventId': 'ev-1',
+          'latestSourceEventId': 'ev-1',
+          'sourceEventIds': ['ev-1'],
+        },
+      );
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/social/events': (_) => {
+              'items': [
+                {
+                  'id': 'ev-1',
+                  'childId': 'child-1',
+                  'app': 'whatsapp',
+                  'contact': 'Jay',
+                  'preview': 'Excerpt ev-1',
+                  'createdAt': '2026-11-26T11:42:00Z',
+                  'capturedAt': readAt,
+                },
+              ],
+            },
+      });
+      await tester.pumpWidget(_harness(api: api, alert: alert, p15Enabled: true));
+      await tester.pumpAndSettle();
+      final time = find.byKey(const ValueKey('p15NewestReadAt'));
+      expect(time, shown ? findsOneWidget : findsNothing);
+      if (shown) {
+        final en = lookupAppLocalizations(const Locale('en'));
+        expect(
+          tester.widget<Text>(time).data,
+          formatAlertLocalTime(DateTime.parse(readAt), l10n: en, localeName: 'en', now: DateTime.utc(2026, 11, 26, 12, 0)),
+        );
+      }
+    });
+  }
+
   // ADR-0096: the line stands under exactly the messages the server names, on top and in the list below.
   // Mutants: the note under every message; only under the newest; only in the list.
   for (final repeats in [
