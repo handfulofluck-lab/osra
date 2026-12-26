@@ -8684,6 +8684,12 @@ abstract class AppLocalizations {
   /// **'{who} removed {child} from your family on OSRA. {child}\'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones.'**
   String alertBodyChildDeleted(String who, String child);
 
+  /// No description provided for @alertBodyChildDeletedNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} removed a child from your family on OSRA. The child\'s data was deleted, and their devices are no longer protected. Your family list shows who is still there. If this was a mistake, {who} can add the child again and pair their devices.'**
+  String alertBodyChildDeletedNoName(String who);
+
   /// No description provided for @alertTitleLocationDisabled.
   ///
   /// In en, this message translates to:
