@@ -7006,6 +7006,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi.';
 
   @override
+  String get noConnectionStaysSignedIn =>
+      'Telefon ini kekal log masuk. OSRA terus cuba menyambung.';
+
+  @override
   String get insightsTimeByAppTitle => 'Masa mengikut apl dan kategori';
 
   @override
@@ -7080,6 +7084,30 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String pinLockNotConfirmed(String time) {
     return 'Sepatutnya sudah dikunci semula sejak $time. Belum disahkan.';
+  }
+
+  @override
+  String get alertTitleComputerZone =>
+      'Zon masa pada komputer ini telah diubah';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'Komputer ini kini menunjukkan $newZone. Waktu tidur dan had masa masih mengikut $oldZone. Jika anda telah berpindah atau sedang dalam perjalanan, tukar kepada zon masa baharu. Jika tidak, kekalkan yang lama.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return 'Guna $zone';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return 'Kekalkan $zone';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'Jam komputer ini menunjukkan $newZone. Waktu tidur dan had masa mengikut $oldZone.';
   }
 
   @override

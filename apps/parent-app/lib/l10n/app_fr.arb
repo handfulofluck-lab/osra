@@ -3991,6 +3991,7 @@
   "alertReviewRateLimited": "Trop de demandes pour le moment. Attendez un instant et réessayez.",
   "alertReviewFailed": "Impossible de marquer l’alerte comme examinée. Réessayez.",
   "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.",
+  "noConnectionStaysSignedIn": "Votre session reste ouverte sur ce téléphone. OSRA essaie toujours de se connecter.",
   "insightsTimeByAppTitle": "Temps par appli et catégorie",
   "insightsLatest": "Dernière activité : {item}",
   "insightsItemWithKind": "{item} ({kind})",
@@ -4008,6 +4009,11 @@
   "pinOpenedWithPin": "Ouvert avec le code PIN parental",
   "pinLockedAgainAt": "Verrouillé de nouveau à {time}",
   "pinLockNotConfirmed": "Devrait être verrouillé de nouveau depuis {time}. Pas encore confirmé.",
+  "alertTitleComputerZone": "Le fuseau horaire de cet ordinateur a été modifié",
+  "alertBodyComputerZone": "L’ordinateur indique maintenant {newZone}. L’heure du coucher et les limites de temps suivent toujours {oldZone}. Si vous avez déménagé ou si vous êtes en voyage, utilisez le nouveau fuseau horaire. Sinon, gardez l’ancien.",
+  "computerZoneUse": "Utiliser {zone}",
+  "computerZoneKeep": "Garder {zone}",
+  "computerZoneKept": "L’horloge de cet ordinateur indique {newZone}. L’heure du coucher et les limites de temps suivent {oldZone}.",
   "alertTitlePinPaused": "Le code parental est en pause sur cet ordinateur",
   "alertBodyPinPaused": "OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment."
 }

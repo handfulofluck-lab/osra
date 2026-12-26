@@ -110,6 +110,7 @@ export const ALERT_BODY_KEYS = [
   "alertBodyComputerPartNotStarted",
   "alertBodyComputerLocked",
   "alertBodyRestrictionNotSaved",
+  "alertBodyComputerZone",
   "alertBodyPinPaused",
   "alertBodyUnknownContact",
   "alertBodyRingGeneric",

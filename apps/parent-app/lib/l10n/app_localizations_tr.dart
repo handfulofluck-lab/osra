@@ -6989,6 +6989,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
 
   @override
+  String get noConnectionStaysSignedIn =>
+      'Bu telefonda oturumunuz açık kalır. OSRA tekrar bağlanmaya çalışıyor.';
+
+  @override
   String get insightsTimeByAppTitle => 'Uygulama ve kategoriye göre süre';
 
   @override
@@ -7062,6 +7066,30 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String pinLockNotConfirmed(String time) {
     return '$time saatinden beri yeniden kilitli olmalı. Henüz onaylanmadı.';
+  }
+
+  @override
+  String get alertTitleComputerZone =>
+      'Bu bilgisayarın saat dilimi değiştirildi';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'Bilgisayar artık $newZone saat dilimini gösteriyor. Uyku vakti ve süre sınırları hâlâ $oldZone saat dilimine göre. Taşındıysanız veya seyahatteyseniz yeni saat dilimini kullanın. Değilse eskisi kalsın.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return '$zone kullanın';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return '$zone kalsın';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'Bu bilgisayarın saati $newZone saat dilimini gösteriyor. Uyku vakti ve süre sınırları $oldZone saat dilimine göre.';
   }
 
   @override

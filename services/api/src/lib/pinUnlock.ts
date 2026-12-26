@@ -74,6 +74,8 @@ export async function recordPinUnlock(
           deviceId: device.id,
           type: { in: [type, ending] },
           createdAt: { lt: opened },
+          // With a chosen time, an Unlock the phone never fetched ends below. The Lock before it is what the PIN opened.
+          ...(openUntil ? { NOT: { type: ending, status: "pending" } } : {}),
           // One that a computer took back was confirmed too.
           OR: [{ status: "acked" }, { expiresAt: { gt: opened } }, { status: "delivered", result: { path: ["reason"], equals: TAKEN_BACK } }],
         },
