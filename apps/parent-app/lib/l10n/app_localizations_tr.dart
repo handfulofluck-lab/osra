@@ -5455,7 +5455,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertBodyChildDeletedNoName(String who) {
-    return '$who removed a child from your family on OSRA. The child\'s data was deleted, and their devices are no longer protected. Your family list shows who is still there. If this was a mistake, $who can add the child again and pair their devices.';
+    return '$who, OSRA\'daki ailenizden bir çocuğu kaldırdı. Çocuğun verileri silindi ve cihazları artık korunmuyor. Aile listenizde kimlerin hâlâ yer aldığı görünür. Bu bir hataysa $who, çocuğu yeniden ekleyip cihazlarını eşleştirebilir.';
   }
 
   @override
