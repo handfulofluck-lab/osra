@@ -290,6 +290,52 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     });
   });
 
+  describe("the alert knows when its newest message was written", () => {
+    const newest = async () => {
+      const [alert, ...more] = await prisma.alert.findMany();
+      expect(more).toHaveLength(0);
+      const m = (alert!.metadata as Record<string, any>).newestMessage;
+      return m ? [m.kind, Math.round((Date.now() - Date.parse(m.at)) / 60_000)] : m;
+    };
+    const two = `${INSULT}, everyone says so`;
+    const note = { source: "notification", contactUncertain: true };
+
+    it("written, when the app gave the time, and read otherwise", async () => {
+      await send({ ...note, capturedAgoMs: 0.5 * HOUR });
+      expect(await newest()).toEqual(["read", 30]);
+      await send({ ...note, text: two, capturedAgoMs: 0, messageAt: Date.now() - 0.1 * HOUR });
+      expect(await newest()).toEqual(["written", 6]);
+    });
+
+    it("an old message that arrives late doesn't take its place", async () => {
+      // Mutant: the last to arrive wins.
+      await send({ ...note, capturedAgoMs: 0 });
+      await send({ ...note, text: two, capturedAgoMs: 3 * HOUR });
+      expect(await newest()).toEqual(["read", 0]);
+    });
+
+    it("nothing is said when one message has no time", async () => {
+      // Mutants: the known one stays; a time appears for an alert that began without one.
+      await send({ ...note, capturedAgoMs: 0.5 * HOUR });
+      await send({ ...note, text: two });
+      expect(await newest()).toBeNull();
+      await prisma.alert.deleteMany();
+      store.clear();
+      await send(note);
+      await send({ ...note, text: two, capturedAgoMs: 0 });
+      expect(await newest()).toBeUndefined();
+    });
+
+    it("a line that was perhaps read before doesn't make the alert newer", async () => {
+      await told(3, { capturedAgoMs: 0 });
+      const before = (await prisma.alert.findFirstOrThrow()).metadata as Record<string, any>;
+      expect((await send({ capturedAgoMs: 0, maybeReadWithinMs: 48 * HOUR })).notified).toBe(0);
+      const after = (await prisma.alert.findFirstOrThrow()).metadata as Record<string, any>;
+      expect(after.maybeRepeatEventIds).toHaveLength(1);
+      expect(after.newestMessage).toEqual(before.newestMessage);
+    });
+  });
+
   // Codex's pair (osra-security#201 8088066776). The phone sends the same for both, so the rule can't tell them apart:
   // Karim chose "only show it". What the parent then sees is written down here.
   it.each([

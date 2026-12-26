@@ -493,6 +493,38 @@ end
 return 0
 `;
 
+/** When a message was written by its app's own time, or, when only that is known, when the phone read it. */
+export interface MessageTime {
+  at: string;
+  kind: "written" | "read";
+}
+
+/** The time of a stored message for its parent, or undefined when the phone gave none. */
+export function messageTimeOf(event: { writtenAt?: Date | null; capturedAt?: Date | null } | null | undefined): MessageTime | undefined {
+  if (event?.writtenAt) return { at: event.writtenAt.toISOString(), kind: "written" };
+  if (event?.capturedAt) return { at: event.capturedAt.toISOString(), kind: "read" };
+  return undefined;
+}
+
+export function parseMessageTime(raw: unknown): MessageTime | undefined {
+  const m = raw as Partial<MessageTime> | null | undefined;
+  if (typeof m?.at !== "string" || !Number.isFinite(Date.parse(m.at)) || (m.kind !== "written" && m.kind !== "read")) return undefined;
+  return { at: new Date(m.at).toISOString(), kind: m.kind };
+}
+
+/**
+ * The time of the newest message of an alert, by the messages' own times and not by the order they arrived in: a phone
+ * that was offline sends old ones late. Undefined as soon as one message has no time, because then nobody knows.
+ */
+export function newestMessageTime(times: Array<MessageTime | undefined>): MessageTime | undefined {
+  let newest = times[0];
+  for (const time of times) {
+    if (!time || !newest) return undefined;
+    if (time.at > newest.at) newest = time;
+  }
+  return newest;
+}
+
 export interface DeferredSocialObservation {
   /** Opaque per-observation id for idempotent replay across post-commit crashes (zero PII). */
   id?: string;
@@ -504,6 +536,8 @@ export interface DeferredSocialObservation {
   sourceEventId?: string;
   flaggedDirection?: SocialDirection | null;
   attribution?: Record<string, unknown>;
+  /** When the message was written, or when the phone read it. Absent when neither is known. */
+  message?: MessageTime;
   /** ADR-0091: these words were told in the last ten minutes. "louder" when this read is more serious than that. */
   repeat?: "same" | "louder";
 }
@@ -526,6 +560,7 @@ function parseDeferredObservation(raw: unknown): DeferredSocialObservation | nul
       ...(parsed.attribution && typeof parsed.attribution === "object" && !Array.isArray(parsed.attribution)
         ? { attribution: parsed.attribution as Record<string, unknown> }
         : {}),
+      ...(parseMessageTime(parsed.message) ? { message: parseMessageTime(parsed.message) } : {}),
       ...(parsed.repeat === "same" || parsed.repeat === "louder" ? { repeat: parsed.repeat } : {}),
     };
   } catch {
@@ -629,6 +664,8 @@ export interface RecordFlaggedSocialAlertInput {
   /** #1798: explicit override for content vs chat message wording. */
   contentKind?: SocialAlertContentKind;
   attribution?: Record<string, unknown>;
+  /** When the message was written or read, for the parent. */
+  message?: MessageTime;
   now?: Date;
   /** Optional override for how long a concurrent replica polls `__pending__` before deferring via Redis. */
   pendingWaitMs?: number;
@@ -844,6 +881,10 @@ async function applyObservationsToAlert(
       flaggedCount: nextCount,
       flaggedDirection,
       latestAt: effectiveLatestAt,
+      // A line that was perhaps read before is no newer message (ADR-0096).
+      ...(ctx.shownOnly || !existingMetaObj.newestMessage ? {} : {
+        newestMessage: newestMessageTime([parseMessageTime(existingMetaObj.newestMessage), ...unapplied.map((o) => o.message)]) ?? null,
+      }),
       ...(latestSourceEventId ? { latestSourceEventId } : {}),
       ...(nextSourceEventIds.length > 0 ? { sourceEventIds: nextSourceEventIds } : {}),
       windowStartedAt: effectiveWindowStart,
@@ -1179,6 +1220,7 @@ export async function recordFlaggedSocialAlert(
       observedAt: nowIso,
       flaggedDirection,
       ...(sourceEventId ? { sourceEventId } : {}),
+      ...(input.message ? { message: input.message } : {}),
       ...(attribution && Object.keys(attribution).length > 0 ? { attribution } : {}),
       ...(repeat ? { repeat } : {}),
     };
@@ -1257,6 +1299,7 @@ export async function recordFlaggedSocialAlert(
               flaggedCount: 1,
               flaggedDirection,
               latestAt: nowIso,
+              ...(input.message ? { newestMessage: input.message } : {}),
               // The alert link stays on its original event while feedback follows the latest event;
               // #1349 also keeps the authoritative list of grouped event IDs for compact detail display.
               ...(sourceEventId
@@ -1512,6 +1555,7 @@ export async function recordFlaggedSocialAlert(
       flaggedDirection,
       repeat,
       ...(sourceEventId ? { sourceEventId } : {}),
+      ...(input.message ? { message: input.message } : {}),
       ...(attribution && Object.keys(attribution).length > 0 ? { attribution } : {}),
     }], {
       familyId,

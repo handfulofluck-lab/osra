@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { normalizeSocialDirection, recordFlaggedSocialAlert, showLateRead, socialContactKey } from "../lib/socialAlertWindow.js";
+import { messageTimeOf, normalizeSocialDirection, recordFlaggedSocialAlert, showLateRead, socialContactKey } from "../lib/socialAlertWindow.js";
 import { applyVoteMute, findActiveMute, mayMute, muteKindForVote, templateHash, undoVoteMutes } from "../lib/senderMute.js";
 import {
   decryptSocialContext,
@@ -661,6 +661,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     category,
     severity: verdict.severity,
     concernTypes: verdict.concernTypes,
+    message: messageTimeOf(event),
     attribution: attribution && Object.keys(attribution).length > 0 ? attribution : undefined,
   });
   const alertId = alertOutcome.alertId;
