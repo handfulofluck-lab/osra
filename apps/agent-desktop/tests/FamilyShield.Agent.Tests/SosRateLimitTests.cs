@@ -29,11 +29,11 @@ public sealed class SosRateLimitTests
                 new FakeSessionFallback(), () => now);
             var handle = typeof(TrayServerWorker).GetMethod("HandleMessage", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-            await (Task<TrayMessage?>)handle.Invoke(worker, [7, new TrayMessage(TrayMessageKind.sos), CancellationToken.None])!;
+            await (Task<TrayMessage?>)handle.Invoke(worker, [7, "user", new TrayMessage(TrayMessageKind.sos), CancellationToken.None])!;
             now = now.AddSeconds(59);
-            await (Task<TrayMessage?>)handle.Invoke(worker, [7, new TrayMessage(TrayMessageKind.sos), CancellationToken.None])!;
+            await (Task<TrayMessage?>)handle.Invoke(worker, [7, "user", new TrayMessage(TrayMessageKind.sos), CancellationToken.None])!;
             now = now.AddSeconds(1);
-            await (Task<TrayMessage?>)handle.Invoke(worker, [7, new TrayMessage(TrayMessageKind.sos), CancellationToken.None])!;
+            await (Task<TrayMessage?>)handle.Invoke(worker, [7, "user", new TrayMessage(TrayMessageKind.sos), CancellationToken.None])!;
 
             Assert.Equal(2, alerts.Count);
         }
@@ -63,8 +63,8 @@ public sealed class SosRateLimitTests
                 new FakeSessionFallback(), () => new DateTime(2026, 11, 14, 12, 0, 0, DateTimeKind.Utc));
             var handle = typeof(TrayServerWorker).GetMethod("HandleMessage", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-            var first = await (Task<TrayMessage?>)handle.Invoke(worker, [7, new TrayMessage(TrayMessageKind.sos), CancellationToken.None])!;
-            var second = await (Task<TrayMessage?>)handle.Invoke(worker, [7, new TrayMessage(TrayMessageKind.sos), CancellationToken.None])!;
+            var first = await (Task<TrayMessage?>)handle.Invoke(worker, [7, "user", new TrayMessage(TrayMessageKind.sos), CancellationToken.None])!;
+            var second = await (Task<TrayMessage?>)handle.Invoke(worker, [7, "user", new TrayMessage(TrayMessageKind.sos), CancellationToken.None])!;
 
             Assert.Equal(2, alerts.Count);
             Assert.Equal(TrayMessageKind.sos_result, first!.Kind);

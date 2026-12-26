@@ -12,6 +12,7 @@ import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
 import 'fake_api_client.dart';
+import 'insights_rows.dart';
 
 /// #1058 Parent implementation regressions: recorded screen time vs time
 /// attributed to apps, denominators, selected category, empty breakdown,
@@ -207,7 +208,12 @@ void main() {
     return api;
   }
 
+  /// Opens the "Time by app and category" row when the target is inside it, then scrolls to it.
   Future<void> reveal(WidgetTester tester, Finder target) async {
+    if (target.evaluate().isEmpty &&
+        find.byKey(const ValueKey('insightsBreakdownTitle')).evaluate().isEmpty) {
+      await tapInsightsRow(tester, insightsAppsRow);
+    }
     await tester.scrollUntilVisible(
       target,
       200,
@@ -352,10 +358,12 @@ void main() {
           barValue(tester, 'insightsTimeRow-com.roblox.client'),
           closeTo(30 / 70, 0.001),
         );
-        await reveal(
-          tester,
+        await tester.scrollUntilVisible(
           find.byKey(const ValueKey('insightsTrendLineChart')),
+          -200,
+          scrollable: find.byType(Scrollable).first,
         );
+        await tester.pumpAndSettle();
         expect(find.textContaining('Highest 1 h 10 min'), findsOneWidget);
         expect(find.textContaining('Average 10 min a day'), findsOneWidget);
       },
@@ -423,8 +431,9 @@ void main() {
 
         expect(find.text('40 min'), findsWidgets);
         expect(find.text('Video & audio'), findsWidgets);
-        expect(find.bySemanticsLabel(RegExp(r'Video & audio, 40 min')),
-            findsOneWidget);
+        // Once in the header of the breakdown and once in the donut's centre.
+        expect(find.bySemanticsLabel(RegExp(r'^Video & audio, 40 min$')),
+            findsNWidgets(2));
         await reveal(
           tester,
           find.byKey(const ValueKey('insightsTimeRow-com.example.a')),
@@ -936,6 +945,7 @@ void main() {
         //    directly after the breakdown header and before the donut centre.
         await pumpInsights(tester, caseC(), width: 412, height: 2400);
 
+        await tapInsightsRow(tester, insightsAppsRow);
         final discrepancyLines = readingLines(
           allSemanticNodes(
             tester,
