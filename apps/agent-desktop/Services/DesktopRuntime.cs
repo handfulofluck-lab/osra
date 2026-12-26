@@ -41,6 +41,14 @@ public static class DesktopRuntime
             services.AddSingleton<ForegroundActivityAccumulator>();
             services.AddSingleton(serviceProvider => new TrayServerEvents
             {
+                PairingComplete = (sessionId, ct) =>
+                {
+                    var child = serviceProvider.GetRequiredService<IChildAccountSource>();
+                    if (!child.AdoptForPairing(sessionId))
+                        serviceProvider.GetService<ILogger<TrayServerWorker>>()?.LogWarning(
+                            "Could not save the child's account choice for this pairing; the report stays not known");
+                    return Task.CompletedTask;
+                },
                 ChildAccount = (sessionId, sid, ct) =>
                 {
                     serviceProvider.GetRequiredService<IChildAccountSource>().Stage(sessionId, sid);

@@ -118,6 +118,8 @@ public sealed class FileChildAccountSource : IChildAccountSource
         }
         catch (Exception ex) when (ex is IOException or SystemException or UnauthorizedAccessException)
         {
+            // A save that fails never leaves an old account named in this run of the service (osra-security#241).
+            _childSid = null;
             return false;
         }
     }

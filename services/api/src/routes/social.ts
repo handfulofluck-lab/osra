@@ -47,6 +47,7 @@ import {
   previewTokens,
   previewUploadRefusal,
   provesLegacyFull,
+  recordPreviewReport,
 } from "../lib/incomingPreviews.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { cutPreview } from "../lib/previewCut.js";
@@ -104,8 +105,16 @@ const ScanSchema = z.object({
   eventId: z.string().uuid().transform((id): string | null => id.toLowerCase()).nullish().catch(null),
 });
 
-/** ADR-0076 (#1981): the permission check names the phone and nothing else, not even the app a message came from. */
-const PreviewPermissionSchema = z.object({ deviceId: z.string().min(1) }).strict();
+/**
+ * ADR-0090 (#1981): the permission check names the phone and what it says about itself: the notice that was passed on
+ * it, and Android's notification access. Nothing about a message, not even the app it came from. A phone that leaves
+ * either one out has said nothing, and nothing is stored.
+ */
+const PreviewPermissionSchema = z.object({
+  deviceId: z.string().min(1),
+  passedDisclosureId: z.string().max(128).nullable().optional(),
+  notificationAccess: z.boolean().optional(),
+}).strict();
 
 /**
  * #490: an agent sends a flush as one request of up to [SCAN_BATCH_MAX] items instead of one request per
@@ -388,11 +397,11 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     return { ok: false, reason: "social_monitoring_disabled", status: 403 };
   }
 
-  // ADR-0076 (#1981): a message preview from the Play edition needs consent, both preview switches on, and the
+  // ADR-0090 (#1981): a message preview from the Play edition needs every condition in lib/incomingPreviews.ts and the
   // current permission token. All of it is read from the server's own records. Checked before any analyzer, usage counter, vault write or alert, for a single item and for each item of a batch.
   const isPlayPreview = previewSwitchesApply({ source, storedFlavour: device?.clientFlavour, requestFlavour });
   const previewRefusal = async () => isPlayPreview
-    ? previewUploadRefusal(await loadPreviewPermission(childId), { deviceId: device?.id, childId, app: appName, token: previewToken })
+    ? previewUploadRefusal(await loadPreviewPermission(childId), { deviceId: device?.id, app: appName, token: previewToken })
     : null;
   if (device && !isPlayPreview) {
     if (editionUnconfirmed(source, device)) return { ok: false, reason: EDITION_UNCONFIRMED, status: 403 };
@@ -619,6 +628,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
   if (qaProof) log?.info({ ...qaProof, socialEventId: event?.id, alertId, throttled, bypassed: alertOutcome.bypassed, flaggedCount: alertOutcome.flaggedCount }, "staging QA scan resolved");
   const boundDeviceId = device?.id;
   const contextReceipt = contextEnabled &&
+      !isPlayPreview &&
       isSocialMonitoringAppEnabled(child.ruleSet?.socialMonitoring, appName) &&
       event?.id &&
       boundDeviceId
@@ -664,9 +674,10 @@ export async function socialRoutes(app: FastifyInstance) {
   registerRawBodyParser(app);
 
   /**
-   * ADR-0076 (#1981): what a Play phone may read right now. One token per allowed app and the disclosure id; an app
-   * that is off is absent. The phone asks at start and again after a message arrives, before it reads the message,
-   * so the answer must never be cached. Signed like a scan, and it carries no message content.
+   * ADR-0090 (#1981): what a Play phone may read right now. One token per allowed app and the disclosure id; an app
+   * that is off is absent, and the id is null while previews are not offered to this phone. The phone asks at start,
+   * after "Agree and continue", when notification access changes, with its regular report, and after a message arrives,
+   * before it reads the message. So the answer must never be cached. Signed like a scan, without message content.
    */
   app.post("/preview-permission", async (req, reply) => {
     const auth = await authenticateInternalRequest(
@@ -687,11 +698,11 @@ export async function socialRoutes(app: FastifyInstance) {
       storedFlavour: clientFlavour,
       requestFlavour: parseClientHeader(req.headers["x-osra-client"])?.flavour,
     })) return { tokens: {}, disclosureId: null };
-    const state = await loadPreviewPermission(childId);
-    return {
-      tokens: previewTokens(state, deviceId, childId),
-      disclosureId: previewDisclosureId(state, deviceId, childId),
-    };
+    const { passedDisclosureId, notificationAccess } = parsed.data;
+    const state = passedDisclosureId === undefined || notificationAccess === undefined
+      ? await loadPreviewPermission(childId)
+      : await recordPreviewReport(childId, deviceId, { passedDisclosureId, notificationAccess });
+    return { tokens: previewTokens(state, deviceId), disclosureId: previewDisclosureId(state, deviceId) };
   });
 
   /** HMAC-signed social message scan from child agents (Accessibility/social capture). */
@@ -765,7 +776,7 @@ export async function socialRoutes(app: FastifyInstance) {
     }
     const parsed = SocialContextUploadSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const { deviceId, receipt, before, after, previewToken, consentPeriod } = parsed.data;
+    const { deviceId, receipt, before, after, consentPeriod } = parsed.data;
 
     if (deviceId !== auth.device.id) {
       return reply.code(400).send({ error: "device_mismatch" });
@@ -843,13 +854,8 @@ export async function socialRoutes(app: FastifyInstance) {
         return { status: 403, error: "social_monitoring_disabled" };
       }
 
-      // ADR-0076 (#1981): lines around a Play preview are previews too, so they need the same current permission.
-      if (event.origin === PLAY_PREVIEW_ORIGIN) {
-        const refused = previewUploadRefusal(await loadPreviewPermission(childId, tx), {
-          deviceId: auth.device!.id, childId, app: event.app, token: previewToken,
-        });
-        if (refused) return { status: 403, error: refused };
-      }
+      // ADR-0076 (#1981): the family is told that no preview is kept except a flagged one, so its neighbours never are.
+      if (event.origin === PLAY_PREVIEW_ORIGIN) return { status: 403, error: "preview_context_not_kept" };
 
       if (!isWithinPostContextWindow(event.createdAt)) {
         return { status: 409, error: "context_window_closed" };

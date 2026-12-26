@@ -108,20 +108,19 @@
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>Disekat oleh OSRA Kids</value>
   </data>
-  <!-- osra-security#241: English is shown until the Bureaus supply this language's child-account lines. -->
   <data name="ChildAccountTitle" xml:space="preserve">
-    <value>Your child's account</value>
+    <value>Akaun anak anda</value>
   </data>
   <data name="ChildAccountIntro" xml:space="preserve">
-    <value>Choose the Windows account your child uses on this computer.</value>
+    <value>Pilih akaun Windows yang digunakan oleh anak anda pada komputer ini.</value>
   </data>
   <data name="ChildAccountAdminNote" xml:space="preserve">
-    <value>Administrator. Your child needs a standard account.</value>
+    <value>Pentadbir. Anak anda memerlukan akaun standard.</value>
   </data>
   <data name="ChildAccountNoAccountHint" xml:space="preserve">
-    <value>No account for your child yet? Add a standard account in Windows Settings, then come back.</value>
+    <value>Belum ada akaun untuk anak anda? Tambah akaun standard dalam Tetapan Windows, kemudian kembali semula.</value>
   </data>
   <data name="ChildAccountContinue" xml:space="preserve">
-    <value>Continue</value>
+    <value>Teruskan</value>
   </data>
 </root>

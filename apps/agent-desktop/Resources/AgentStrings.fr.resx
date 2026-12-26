@@ -108,20 +108,19 @@
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>Bloqué par OSRA Kids</value>
   </data>
-  <!-- osra-security#241: English is shown until the Bureaus supply this language's child-account lines. -->
   <data name="ChildAccountTitle" xml:space="preserve">
-    <value>Your child's account</value>
+    <value>Le compte de votre enfant</value>
   </data>
   <data name="ChildAccountIntro" xml:space="preserve">
-    <value>Choose the Windows account your child uses on this computer.</value>
+    <value>Choisissez le compte Windows que votre enfant utilise sur cet ordinateur.</value>
   </data>
   <data name="ChildAccountAdminNote" xml:space="preserve">
-    <value>Administrator. Your child needs a standard account.</value>
+    <value>Administrateur. Votre enfant a besoin d’un compte standard.</value>
   </data>
   <data name="ChildAccountNoAccountHint" xml:space="preserve">
-    <value>No account for your child yet? Add a standard account in Windows Settings, then come back.</value>
+    <value>Pas encore de compte pour votre enfant ? Ajoutez un compte standard dans les Paramètres Windows, puis revenez ici.</value>
   </data>
   <data name="ChildAccountContinue" xml:space="preserve">
-    <value>Continue</value>
+    <value>Continuer</value>
   </data>
 </root>
