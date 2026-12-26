@@ -190,7 +190,7 @@ class BatteryDropNotice1636Test {
     @Test
     fun healthSampleRunsTheSameWatchdogForPairedPhonesOnly() {
         val worker = readSource("src/main/java/com/familyshield/agent/telemetry/TelemetryWorker.kt")
-        val paired = worker.indexOf("if (settings.isPaired())")
+        val paired = worker.indexOf("if (settings.isSignAndUploadAllowed())")
         val check = worker.indexOf("BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE")
         assertTrue("the health sample checks the exemption only when paired", paired in 0 until check)
         assertEquals("health_sample", BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE)
