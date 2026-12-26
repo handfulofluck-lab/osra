@@ -1,0 +1,276 @@
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * ADR-0097 (#2378) on a real Postgres: after 90 days the sender's name leaves a message alert, with the message text,
+ * and the alert stays. New alerts are written by the server's own code, so a new place for the name shows up here. Runs
+ * on the loopback, trust-only osra_test_* database CI provides, in its own schema. Synthetic rows only. The session's
+ * time zone is not UTC on purpose: the cutoff must not move with it.
+ */
+const databaseUrl = process.env.OSRA_TEST_DATABASE_URL;
+const SCHEMA = "alert_names_2378";
+if (process.env.OSRA_REQUIRE_DATABASE_TESTS === "1" && !databaseUrl) {
+  throw new Error("OSRA_TEST_DATABASE_URL is required when OSRA_REQUIRE_DATABASE_TESTS=1");
+}
+const target = databaseUrl ? new URL(databaseUrl) : undefined;
+if (target && (!["127.0.0.1", "localhost", "::1"].includes(target.hostname) ||
+    !/^\/osra_test_[a-z0-9_]+$/.test(target.pathname) || target.password)) {
+  throw new Error("The sender name tests require a dedicated, trust-only osra_test_* database on loopback");
+}
+target?.searchParams.set("schema", SCHEMA);
+
+vi.mock("../src/db.js", async () => {
+  const { PrismaClient } = await import("@prisma/client");
+  const url = new URL(process.env.OSRA_TEST_DATABASE_URL ?? "postgresql://postgres@127.0.0.1:5432/osra_test_unused");
+  url.searchParams.set("schema", "alert_names_2378");
+  url.searchParams.set("options", "-c TimeZone=Asia/Dubai");
+  return { prisma: new PrismaClient({ datasources: { db: { url: url.toString() } } }) };
+});
+const store = vi.hoisted(() => new Map<string, string>());
+vi.mock("../src/redis.js", () => ({
+  getRedis: () => ({
+    get: async (key: string) => store.get(key) ?? null,
+    set: async (key: string, value: string, ...args: unknown[]) => {
+      if (args.includes("NX") && store.has(key)) return null;
+      store.set(key, value);
+      return "OK";
+    },
+    del: async (key: string) => (store.delete(key) ? 1 : 0),
+    // Publishing a new window: nothing was waiting.
+    eval: async (_script: string, _keys: number, key: string, _queue: string, payload: string) => {
+      store.set(key, payload);
+      return [];
+    },
+    lrange: async () => [],
+  }),
+  publishJson: vi.fn(async () => undefined), getJson: vi.fn(async () => null),
+  setJson: vi.fn(async () => undefined), setJsonNx: vi.fn(async () => undefined),
+}));
+vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
+vi.mock("../src/lib/push/notify.js", () => ({ notifyParentsOfAlert: vi.fn(async () => undefined) }));
+
+const { prisma } = await import("../src/db.js");
+const { recordFlaggedSocialAlert } = await import("../src/lib/socialAlertWindow.js");
+const { applyRetention, RetentionError, RETENTION_PAGE_SIZE } = await import("../src/lib/usageModel.js");
+
+type Tx = import("@prisma/client").Prisma.TransactionClient;
+const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
+const NOW = new Date("2026-12-26T02:00:00.000Z");
+const DAY_MS = 86_400_000;
+const daysAgo = (days: number) => new Date(NOW.getTime() - days * DAY_MS);
+const run = (env = {}) => applyRetention(NOW, env as NodeJS.ProcessEnv);
+
+describeDatabase("the sender's name leaves an alert after 90 days (ADR-0097)", () => {
+  beforeAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+    const windows = process.platform === "win32";
+    const args = ["exec", "prisma", "migrate", "deploy"];
+    await promisify(execFile)(
+      windows ? process.env.ComSpec ?? "cmd.exe" : "pnpm",
+      windows ? ["/d", "/s", "/c", "pnpm.cmd", ...args] : args,
+      { cwd: fileURLToPath(new URL("..", import.meta.url)), env: { ...process.env, DATABASE_URL: target!.toString() }, maxBuffer: 4 * 1024 * 1024 },
+    );
+  }, 120_000);
+  afterAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+    await prisma.$disconnect();
+  });
+  beforeEach(async () => {
+    store.clear();
+    await prisma.alert.deleteMany();
+    await prisma.child.deleteMany();
+    await prisma.family.deleteMany();
+    await prisma.family.create({ data: { id: "fam", name: "Test", region: "EU" } });
+    await prisma.child.create({ data: { id: "kid", familyId: "fam", displayName: "Kid", birthYear: 2015 } });
+  });
+
+  const rowOf = (id: string) => prisma.alert.findUniqueOrThrow({ where: { id } });
+
+  /** One alert as the server writes it, for so many messages of one sender, with its last message so many days ago. */
+  async function written(contact: string, days: number, over: { app?: string; secondCopy?: boolean; source?: string; messages?: number } = {}) {
+    let id = "";
+    for (let i = 0; i < (over.messages ?? 1); i += 1) {
+      const result = await recordFlaggedSocialAlert({
+        childId: "kid", familyId: "fam", childName: "Kid", sourceEventId: `event-${i}`,
+        appName: over.app ?? "WhatsApp", contact, category: "social_concern", severity: "warning",
+        concernTypes: ["cyberbullying"], secondCopy: over.secondCopy, source: over.source, now: daysAgo(days),
+      });
+      id = result.alertId!;
+    }
+    await prisma.alert.update({ where: { id }, data: { createdAt: daysAgo(days), lastActivityAt: daysAgo(days) } });
+    return id;
+  }
+
+  // Mutants: leave out one of the three keys; keep the body; delete the alert; touch the other columns.
+  it.each([
+    ["one person", "Mia Canary", {}, "A contact sent a flagged message on WhatsApp"],
+    ["a number", "+971500000001", {}, "A contact sent a flagged message on WhatsApp"],
+    ["a group chat", "Class 7b Canary: Mia", {}, "A contact sent a flagged message on WhatsApp"],
+    ["a name that repeats the sentence", "x sent a flagged message on y", {}, "A contact sent a flagged message on WhatsApp"],
+    ["a second copy of the app", "Mia Canary", { secondCopy: true }, "A contact sent a flagged message on WhatsApp (second copy)"],
+    ["several messages", "Mia Canary", { messages: 3 }, "3 concerning messages on WhatsApp"],
+    ["a video", "Canary Channel", { app: "youtube", source: "video" }, "Concerning content on YouTube"],
+  ])("%s: the name goes, the rest stays", async (_case, contact, over, body) => {
+    const id = await written(contact, 91, over);
+    const before = await rowOf(id);
+    expect(JSON.stringify(before)).toContain(contact);
+
+    expect((await run()).alertSenderNames).toBe(1);
+
+    const after = await rowOf(id);
+    const { contact: _name, contactKey, bodyParams, ...rest } = before.metadata as Record<string, unknown>;
+    const { contact: _again, ...params } = bodyParams as Record<string, unknown>;
+    expect(contactKey).toMatch(/^[0-9a-f]{32}$/);
+    expect(after).toEqual({ ...before, body, metadata: { ...rest, bodyParams: params } });
+    expect(JSON.stringify(after)).not.toContain(contact);
+    expect(JSON.stringify(after)).not.toContain(contactKey);
+
+    // A second run finds nothing and changes nothing.
+    expect((await run()).alertSenderNames).toBe(0);
+    expect(await rowOf(id)).toEqual(after);
+  });
+
+  // Mutants: count from `createdAt`; `<=`; compare with the session's time zone; follow a raised RETENTION_DAYS.
+  it("counts 90 days from the last message, to the millisecond, also when RETENTION_DAYS is raised", async () => {
+    const rows = {
+      day89: { createdAt: daysAgo(89), lastActivityAt: daysAgo(89) },
+      day91: { createdAt: daysAgo(91), lastActivityAt: daysAgo(91) },
+      exactly90: { createdAt: daysAgo(90), lastActivityAt: daysAgo(90) },
+      just: { createdAt: daysAgo(90), lastActivityAt: new Date(daysAgo(90).getTime() - 1) },
+      wroteAgain: { createdAt: daysAgo(200), lastActivityAt: daysAgo(7) },
+    };
+    await prisma.alert.createMany({ data: Object.entries(rows).map(([id, times]) => old(id, times)) });
+    expect((await run({ RETENTION_DAYS: "365" })).alertSenderNames).toBe(2);
+    const named = (await prisma.alert.findMany({ orderBy: { id: "asc" } }))
+      .filter((row) => JSON.stringify(row).includes("Canary")).map((row) => row.id);
+    expect(named).toEqual(["day89", "exactly90", "wroteAgain"]);
+    // A shorter period of the message text takes the name along.
+    expect((await run({ RETENTION_DAYS: "30" })).alertSenderNames).toBe(2);
+  });
+
+  /** An alert as the first versions of the server wrote it: no digest, no body key. */
+  const old = (id: string, over: object = {}) => ({
+    id, childId: "kid", familyId: "fam", severity: "warning", category: "social_concern",
+    title: "Social concern in WhatsApp", body: "Mia Canary sent a flagged message on WhatsApp",
+    createdAt: daysAgo(91), lastActivityAt: daysAgo(91),
+    metadata: { app: "WhatsApp", contact: "Mia Canary", concernTypes: ["grooming"] }, ...over,
+  });
+
+  // Mutants: one of the three categories missing; ask for `contactKey` only; no check that metadata is an object.
+  it("cleans old alerts and the phone's own alert about a number, and leaves every other alert alone", async () => {
+    const number = "971500000001";
+    const others = {
+      place: { category: "geofence", body: "Arrived", metadata: { label: "contact" } },
+      sos: { category: "sos", body: "SOS", metadata: { contact: "kept" } },
+      list: { metadata: ["contact"] },
+      text: { metadata: "contact" },
+    };
+    await prisma.alert.createMany({
+      data: [
+        old("first"),
+        old("game", { category: "gaming_chat" }),
+        old("onlyParams", { metadata: { app: "WhatsApp", bodyParams: { app: "WhatsApp", contact: "Mia Canary" } } }),
+        old("number", {
+          category: "unknown_contact", title: "Unknown contact", body: `Child contacted/received from ${number} via sms`,
+          metadata: { contact: number, bodyKey: "alertBodyUnknownContact", bodyParams: {} },
+        }),
+        ...Object.entries(others).map(([id, over]) => old(id, over)),
+      ],
+    });
+    const before = await prisma.alert.findMany({ where: { id: { in: Object.keys(others) } }, orderBy: { id: "asc" } });
+    expect((await run()).alertSenderNames).toBe(4);
+    expect(await prisma.alert.findMany({ where: { id: { in: Object.keys(others) } }, orderBy: { id: "asc" } })).toEqual(before);
+    for (const id of ["first", "game"]) {
+      expect(await rowOf(id)).toMatchObject({
+        body: "A contact sent a flagged message on WhatsApp", metadata: { app: "WhatsApp", concernTypes: ["grooming"] },
+      });
+    }
+    expect((await rowOf("onlyParams")).metadata).toEqual({ app: "WhatsApp", bodyParams: { app: "WhatsApp" } });
+    const row = await rowOf("number");
+    expect(row.body).toBe("Your child was contacted by an unknown person.");
+    expect(row.metadata).toEqual({ bodyKey: "alertBodyUnknownContact", bodyParams: {} });
+    expect(JSON.stringify(await prisma.alert.findMany({ where: { id: { in: ["first", "game", "onlyParams", "number"] } } })))
+      .not.toMatch(/Canary|971500000001/);
+  });
+
+  // Mutants: stop after the first page; let the first failure end the loop, or swallow it.
+  it("works through more than one page and passes over a row that fails", async () => {
+    await prisma.alert.createMany({ data: Array.from({ length: RETENTION_PAGE_SIZE + 3 }, (_, i) => old(`p${i}`)) });
+    await prisma.$executeRawUnsafe(`CREATE FUNCTION "${SCHEMA}".refuse_p1() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN IF NEW.id = 'p1' THEN RAISE EXCEPTION 'canary %', OLD.body; END IF; RETURN NEW; END $$`);
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER refuse_p1 BEFORE UPDATE ON "${SCHEMA}"."Alert"
+      FOR EACH ROW EXECUTE FUNCTION "${SCHEMA}".refuse_p1()`);
+    try {
+      const error = await run().catch((err: unknown) => err);
+      expect(error).toBeInstanceOf(RetentionError);
+      expect((error as InstanceType<typeof RetentionError>).failed).toEqual(["alert_sender_names"]);
+      expect(`${JSON.stringify(error)} ${String(error)}`).not.toMatch(/canary/i);
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP FUNCTION "${SCHEMA}".refuse_p1() CASCADE`);
+    }
+    expect(await prisma.alert.count({ where: { body: { contains: "Canary" } } })).toBe(1);
+    expect((await run()).alertSenderNames).toBe(1);
+  });
+
+  /** Runs the job while another transaction holds the alert, and ends that transaction once the job waits for it. */
+  async function runAgainst(change: (tx: Tx) => Promise<unknown>) {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let locked!: () => void;
+    const ready = new Promise<void>((resolve) => { locked = resolve; });
+    const other = prisma.$transaction(async (tx) => {
+      await change(tx);
+      locked();
+      await held;
+    }, { timeout: 20_000 });
+    await ready;
+    const job = run();
+    await vi.waitFor(async () => {
+      const [{ n }] = await prisma.$queryRaw<{ n: bigint }[]>`
+        SELECT count(*) AS n FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%UPDATE "Alert" SET body%'`;
+      expect(Number(n)).toBe(1);
+    }, { timeout: 10_000 });
+    release();
+    await other;
+    return job;
+  }
+
+  // Mutants: leave the date, or the check for a name, out of the UPDATE; write back the metadata read before.
+  it("an alert changed at the same moment keeps the change, and one with a new message keeps its name", async () => {
+    await prisma.alert.create({ data: old("a") });
+    const again = await runAgainst((tx) => tx.alert.update({
+      where: { id: "a" }, data: { lastActivityAt: NOW, attemptCount: 2, body: "2 concerning messages on WhatsApp" },
+    }));
+    expect(again.alertSenderNames).toBe(0);
+    expect(await rowOf("a")).toMatchObject({ body: "2 concerning messages on WhatsApp", metadata: { contact: "Mia Canary" } });
+
+    await prisma.alert.create({ data: old("b") });
+    const read = await runAgainst((tx) => tx.alert.update({
+      where: { id: "b" }, data: { acknowledged: true, metadata: { app: "WhatsApp", contact: "Mia Canary", reviewedFlaggedCount: 1 } },
+    }));
+    expect(read.alertSenderNames).toBe(1);
+    expect(await rowOf("b")).toMatchObject({ acknowledged: true });
+    expect((await rowOf("b")).metadata).toEqual({ app: "WhatsApp", reviewedFlaggedCount: 1 });
+
+    await prisma.alert.create({ data: old("c") });
+    const gone = await runAgainst((tx) => tx.alert.update({ where: { id: "c" }, data: { metadata: { app: "WhatsApp" } } }));
+    expect(gone.alertSenderNames).toBe(0);
+  });
+
+  // Mutants: keep SocialEvent, or a text message in the activity log, on the raw period; take all activity along.
+  it("the message goes after 90 days too when RETENTION_DAYS is raised, and other activity keeps its period", async () => {
+    const event = (id: string, days: number) => ({ id, childId: "kid", app: "WhatsApp", contact: "Mia Canary", createdAt: daysAgo(days) });
+    await prisma.socialEvent.createMany({ data: [event("e89", 89), event("e91", 91)] });
+    const activity = (type: string, days: number) => ({ id: `${type}${days}`, childId: "kid", type, ts: daysAgo(days), payload: {} });
+    await prisma.activityEvent.createMany({
+      data: ["sms", "call", "app_usage"].flatMap((type) => [activity(type, 89), activity(type, 91)]),
+    });
+    await run({ RETENTION_DAYS: "365" });
+    expect((await prisma.socialEvent.findMany()).map((row) => row.id)).toEqual(["e89"]);
+    expect((await prisma.activityEvent.findMany()).map((row) => row.id).sort())
+      .toEqual(["app_usage89", "app_usage91", "call89", "sms89"]);
+  });
+});
