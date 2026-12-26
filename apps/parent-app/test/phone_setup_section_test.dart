@@ -80,10 +80,12 @@ void main() {
         device(
             missing: ['notifications'],
             notificationsOffSince: '2026-11-10T08:00:00.000Z'));
+    // In the phone's own clock, which is 12 hours here.
+    final line = tester.widget<Text>(find.textContaining('OSRA Kids notifications')).data!;
     expect(
-        find.textContaining(RegExp(
-            r'^• OSRA Kids notifications\nOff since Nov \d+, 2026 \d\d:00$')),
-        findsOneWidget);
+        line.replaceAll(RegExp('[\u2066-\u2069]'), ''),
+        matches(RegExp(
+            r'^• OSRA Kids notifications\nOff since Nov \d+, 2026 \d+:00\u00A0[AP]M$')));
 
     // A phone that did not say when still shows the problem, without a made-up time.
     await pump(tester, device(missing: ['notifications']));
