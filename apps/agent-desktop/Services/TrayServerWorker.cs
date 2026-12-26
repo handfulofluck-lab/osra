@@ -506,25 +506,35 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
     private async Task Pair(int sessionId, TrayMessages.PairPayload request, CancellationToken cancellationToken)
     {
+        PairingAnswer answer;
+        Exception? trouble = null;
         try
         {
-            var answer = _events.Pairing is { } pairing
+            answer = _events.Pairing is { } pairing
                 ? await pairing.PairAsync(sessionId, request.Code!, request.Entered!, request.Administrator,
                     () => Reply(new PairingAnswer(PairingStatus.waiting)), cancellationToken)
                 : new PairingAnswer(PairingStatus.failed);
-            // Everybody's tray learns it, so a second pairing window closes too. First the state: the PIN is set by then.
-            if (answer.Status == PairingStatus.paired && _events.Pairing is { } paired)
-            {
-                if (paired.State() is { } state)
-                    lock (_gate) foreach (var slot in _slots.Values) slot.Enqueue(state);
-            }
-            Reply(answer);
         }
-        catch (OperationCanceledException) { } // the tray has gone, and with it the window that waited
         catch (Exception ex)
         {
-            _log.LogError(ex, "Could not answer a pairing request");
+            // Whatever went wrong, the window that waits gets its one answer.
+            trouble = ex;
+            answer = new PairingAnswer(PairingStatus.failed);
         }
+        if (cancellationToken.IsCancellationRequested) return; // the tray has gone, and with it the window that waited
+        try
+        {
+            // Everybody's tray learns it, so a second pairing window closes too. First the state: the PIN is set by then.
+            if (answer.Status == PairingStatus.paired && _events.Pairing?.State() is { } state)
+                lock (_gate) foreach (var slot in _slots.Values) slot.Enqueue(state);
+        }
+        catch (Exception ex)
+        {
+            trouble = ex;
+        }
+        Reply(answer);
+        // Last, so that nothing about the log stands between the window and its answer.
+        if (trouble is not null) _log.LogError(trouble, "A pairing request ended with an error");
 
         void Reply(PairingAnswer answer)
         {
