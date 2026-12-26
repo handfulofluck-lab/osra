@@ -54,6 +54,18 @@ internal static class ScreenFront
         }
     }
 
+    /// <summary>
+    /// True when this program may not even look at the desktop in front. Windows' own pages are such; another program's
+    /// desktop can be one too, so only the service can say which it is.
+    /// </summary>
+    public static bool IsClosedToUs()
+    {
+        var input = OpenInputDesktop(0, false, 0x0001);
+        if (input == IntPtr.Zero) return true;
+        CloseDesktop(input);
+        return false;
+    }
+
     /// <summary>Puts the windows above all others, in this order and without touching where the keys go.</summary>
     public static void Raise(IEnumerable<IntPtr> windows)
     {

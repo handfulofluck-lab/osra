@@ -115,6 +115,34 @@ internal static class ProcessIdentityQuery
     }
 
     /// <summary>
+    /// True while Windows' own program for the sign-in, for Ctrl+Alt+Del or for the question about administrator rights runs
+    /// in this session. Another program with its name doesn't count, and neither does one that a person has started.
+    /// </summary>
+    public static bool WindowsShowsItsOwnPage(int sessionId)
+    {
+        foreach (var name in new[] { "LogonUI", "consent" })
+        {
+            foreach (var process in Process.GetProcessesByName(name))
+            {
+                using (process)
+                {
+                    try
+                    {
+                        if (process.SessionId == sessionId && TryReadProcessUserSid(process.Id) == "S-1-5-18" &&
+                            string.Equals(TryReadImagePath(process.Id), Path.Combine(Environment.SystemDirectory, name + ".exe"), StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // It has just ended.
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Reads the kernel owner SID of a connected named-pipe handle via <c>GetSecurityInfo</c>.
     /// Requires only <c>READ_CONTROL</c> on the pipe handle and is kernel-enforced (a non-admin
     /// process cannot forge <c>S-1-5-18</c> as pipe owner).

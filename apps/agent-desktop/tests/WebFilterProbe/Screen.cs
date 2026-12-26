@@ -277,7 +277,8 @@ internal static class Screen
             }
             else run = 0;
             last = now;
-            Thread.Sleep(1);
+            // Not longer: the page is back within some milliseconds.
+            Thread.Sleep(0);
         }
         return new { times, sum = (int)sum, longest = (int)longest };
     }
@@ -384,6 +385,8 @@ internal static class Screen
         }
         Console.WriteLine($"switched {done}");
         Thread.Sleep(TimeSpan.FromSeconds(seconds) - watch.Elapsed is var rest && rest > TimeSpan.Zero ? rest : TimeSpan.Zero);
+        // Where nobody has taken the front back meanwhile, the ordinary desktop comes again.
+        if (InputName() == "somebody-elses") SwitchDesktop(ordinary);
         return done ? 0 : 1;
     }
 

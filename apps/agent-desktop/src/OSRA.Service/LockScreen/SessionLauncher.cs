@@ -84,7 +84,7 @@ internal static class SessionLauncher
         token.SetSession(sessionId);
         token.SetAssistive();
         token.SetHighMark();
-        return Create(token, $"\"{program}\"", @"winsta0\" + desktop, Guard(marked.UserSid), inherit: false, forWindowsOwn: true, job);
+        return Create(token, $"\"{program}\"", @"winsta0\" + desktop, Guard(marked.UserSid), inherit: false, forWindowsOwn: true, job, StartsNoOther);
     }
 
     /// <summary>One of Windows' own programs on the ordinary desktop, with the person's own sign-in, as Windows starts it.</summary>
@@ -146,14 +146,21 @@ internal static class SessionLauncher
         }
     }
 
-    private static Started Create(Token token, string commandLine, string desktop, string? guard, bool inherit, bool forWindowsOwn, IntPtr job)
+    /// <summary>Whether Windows has taken the rule that this program starts no other one. Not readable: no.</summary>
+    internal static bool StartsNoOther(IntPtr process) =>
+        ScreenNative.GetProcessMitigationPolicy(process, 13, out var rule, sizeof(uint)) && (rule & 1) != 0;
+
+    /// <summary>With <paramref name="onlyIf"/> the program takes its first step only when that says yes; otherwise it is ended.</summary>
+    internal static Started Create(Token token, string commandLine, string desktop, string? guard, bool inherit, bool forWindowsOwn, IntPtr job,
+        Func<IntPtr, bool>? onlyIf = null)
     {
+        var waits = job != IntPtr.Zero || onlyIf is not null;
         using var memory = new Memory();
         var environment = memory.Unicode(ScreenEnvironment.Block(token));
         var startup = new ScreenNative.StartupInfoEx();
         startup.Info.cb = Marshal.SizeOf<ScreenNative.StartupInfoEx>();
         startup.Info.lpDesktop = desktop;
-        var flags = NoWindow | UnicodeEnvironment | MoreStartup | (job != IntPtr.Zero ? Suspended : 0);
+        var flags = NoWindow | UnicodeEnvironment | MoreStartup | (waits ? Suspended : 0);
         var room = IntPtr.Zero;
         ScreenNative.InitializeProcThreadAttributeList(IntPtr.Zero, 2, 0, ref room);
         startup.Attributes = memory.Take((int)room);
@@ -177,11 +184,9 @@ internal static class SessionLauncher
             var started = new Started(process.ProcessHandle, process.ProcessId);
             try
             {
-                if (job != IntPtr.Zero)
-                {
-                    Require(ScreenNative.AssignProcessToJobObject(job, process.ProcessHandle), "AssignProcessToJobObject");
-                    ScreenNative.ResumeThread(process.ThreadHandle);
-                }
+                if (job != IntPtr.Zero) Require(ScreenNative.AssignProcessToJobObject(job, process.ProcessHandle), "AssignProcessToJobObject");
+                if (onlyIf?.Invoke(process.ProcessHandle) == false) throw new InvalidOperationException("Windows did not take a rule for this program.");
+                if (waits) ScreenNative.ResumeThread(process.ThreadHandle);
                 return started;
             }
             catch

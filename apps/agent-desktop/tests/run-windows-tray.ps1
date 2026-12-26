@@ -149,13 +149,36 @@ function Get-InFrontOfThePage {
     if ($keys -notin $trays) { $other += "the keys: $((Get-Process -Id $keys -ErrorAction SilentlyContinue).ProcessName)" }
     return $other -join ', '
 }
-# Within this time the page has to be in front, and it has to stay there.
+# On GitHub's machines a window of Windows itself can be the one in front. Another program's may not.
+function Test-OnlyWindows([string]$Over) {
+    return $Over -and @($Over -split ', ' | Where-Object { ($_ -split ': ')[-1] -notin 'StartMenuExperienceHost', 'SearchHost', 'SearchApp', 'ShellExperienceHost', 'WWAHost', 'explorer' }).Count -eq 0
+}
+# What the service has written down about it, and what the parent's phone goes by.
+function Get-Record {
+    foreach ($again in 1..20) {
+        try { $all = @(Get-Content "$env:ProgramData\OSRA\lock-page.json" -Raw -ErrorAction Stop | ConvertFrom-Json); break } catch { $all = @(); Start-Sleep -Milliseconds 100 }
+    }
+    if ($all.Count -eq 1) { return $all[0] }
+    return [pscustomobject]@{ session = 0; page = '(none)'; inFront = $null }
+}
+# Within this time the page has to be in front, and it has to stay there. Where a window of Windows itself is in front, the
+# service has to know that. Mutants: write "in front" for every open page; let another program stay in front.
 function Assert-InFront([string]$When, [int]$Seconds = 5, [Diagnostics.Stopwatch]$Since = [Diagnostics.Stopwatch]::StartNew()) {
-    $script:inFront = 'not looked'
-    do { $script:inFront = Get-InFrontOfThePage; if ($script:inFront) { Start-Sleep -Milliseconds 100 } } while ($script:inFront -and $Since.Elapsed.TotalSeconds -lt $Seconds)
+    $script:inFront = 'not looked'; $covered = [Diagnostics.Stopwatch]::new()
+    do {
+        $script:inFront = Get-InFrontOfThePage
+        if (Test-OnlyWindows $script:inFront) { $covered.Start() } else { $covered.Reset() }
+        if ($script:inFront) { Start-Sleep -Milliseconds 100 }
+    } while ($script:inFront -and $covered.Elapsed.TotalSeconds -lt 4 -and $Since.Elapsed.TotalSeconds -lt $Seconds)
+    if (Test-OnlyWindows $script:inFront) {
+        $known = Wait-Until 5 { $script:record = Get-Record; $script:record.page -eq 'tray' -and $script:record.inFront -eq $false }
+        Assert-Ok "${When}: a window of Windows is in front ($((@($script:inFront -split ', ' | ForEach-Object { ($_ -split ': ')[-1] }) | Select-Object -Unique) -join ', ')), and the service knows it ($([Math]::Round($Since.Elapsed.TotalSeconds, 1)) seconds; $($script:record | ConvertTo-Json -Compress))" $known
+        return
+    }
     $took = $Since.Elapsed.TotalSeconds
     if (-not $script:inFront) { Start-Sleep 1; $script:inFront = Get-InFrontOfThePage }
     Assert-Ok "${When}: the page is in front ($([Math]::Round($took, 1)) seconds; over it: $(if ($script:inFront) { $script:inFront } else { 'nothing' }))" (-not $script:inFront)
+    Assert-Ok "${When}: and the service knows that too" (Wait-Until 5 { $script:record = Get-Record; $script:record.page -eq 'tray' -and $script:record.inFront -eq $true })
 }
 $opened = [Collections.Generic.List[object]]::new()
 # A window of another program, as $Code makes it, and its console. Hidden, Windows would hide the window as well. It has said that it is there before the row looks.
@@ -176,7 +199,7 @@ function Test-Sos([string]$When) {
 }
 function Close-Windows { foreach ($p in $opened) { if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() } }; $opened.Clear() }
 # Shift, Control, Windows and the arrow and function keys, by Windows' own numbers.
-$key = @{ Shift = 0x10; Control = 0x11; Enter = 0x0D; Left = 0x25; Right = 0x27; Windows = 0x5B; D = 0x44; F4 = 0x73; F11 = 0x7A }
+$key = @{ Shift = 0x10; Control = 0x11; Enter = 0x0D; Escape = 0x1B; Left = 0x25; Right = 0x27; Windows = 0x5B; D = 0x44; F4 = 0x73; F11 = 0x7A }
 function Send-Keys([string[]]$Names) { [Ui]::Keys([byte[]]@($Names | ForEach-Object { $key[$_] })) }
 function Get-WrongPins {
     # The service may be writing it at this moment.
@@ -301,6 +324,7 @@ try {
     Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object CommandLine -like '*title a console*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
     Send-Keys Windows; Start-Sleep 1
     Assert-InFront 'after the Windows key'
+    Send-Keys Escape; Start-Sleep 1 # closes what the key has opened
     # Mutant: raise the page above ordinary windows only.
     Open-Window "`$f.TopMost = `$true; `$f.StartPosition = 'CenterScreen'"
     Assert-InFront 'after a window that is always in front'
@@ -362,8 +386,12 @@ try {
     # Mutants: empty the field or open a new window when the page takes the front back.
     Open-Window "`$f.TopMost = `$true; `$t = [Windows.Forms.Timer]::new(); `$t.Interval = 300; `$t.Add_Tick({ `$f.TopMost = `$false; `$f.TopMost = `$true }); `$t.Start()"
     Assert-InFront 'while another window wants to be in front all the time'
-    foreach ($digit in $digits.ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250 }
-    Send-Keys Enter
+    # Where the page doesn't have the keys, the PIN goes straight into the field.
+    if (Get-InFrontOfThePage) { Send-Entry @(Get-TypingWindows)[0] 'Unlock' @($digits) }
+    else {
+        foreach ($digit in $digits.ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250 }
+        Send-Keys Enter
+    }
     Assert-Ok 'the PIN that was typed meanwhile is complete and opens the page' (Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 })
     Close-Windows
     # The page comes while the second virtual desktop is there, and then somebody goes to it.

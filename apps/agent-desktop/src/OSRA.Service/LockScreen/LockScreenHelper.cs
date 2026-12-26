@@ -103,12 +103,15 @@ internal sealed class LockScreenHelper : IDisposable
     {
         _words = ScreenChannel.Read(_fromService);
         if (_words is null) return 0;
+        // An earlier helper has crashed. What ran before the lock is still for us to start again.
+        if (_words.Running is { } ran) _ranBefore.UnionWith(ran);
+        if (_words.Kind != ScreenMessageKind.show) return 0;
         new Thread(FromService) { IsBackground = true }.Start();
         try
         {
             _marked = SignInAgain();
             // A person who needs one of the three keeps today's page, where it runs.
-            if (_marked is null && Enum.GetValues<Aid>().Any(Runs)) return NotPossible;
+            if (_marked is null && Enum.GetValues<Aid>().Any(IsNeeded)) return NotPossible;
             _desktop = MakeDesktop();
             _job = MakeJob();
         }
@@ -271,7 +274,8 @@ internal sealed class LockScreenHelper : IDisposable
             if (page.Program.HasExited || page.Silent > PageIsSilent) return false;
 
             var input = InputDesktop();
-            var windowsOwn = input is null or WindowsOwn;
+            // When it isn't clear whose desktop it is, it isn't Windows' own.
+            var windowsOwn = input == WindowsOwn;
             var ours = input == _name;
             shown |= ours;
             // Windows' own page (sign-in, Ctrl+Alt+Del) is left alone. Everything else goes back at once.
@@ -361,9 +365,11 @@ internal sealed class LockScreenHelper : IDisposable
         _aidsStarted = true;
         foreach (var aid in Enum.GetValues<Aid>())
         {
-            if (Runs(aid)) Toggle(aid);
+            if (IsNeeded(aid)) Toggle(aid);
         }
     }
+
+    private bool IsNeeded(Aid aid) => _ranBefore.Contains(aid) || Runs(aid);
 
     private bool Runs(Aid aid)
     {
@@ -395,10 +401,11 @@ internal sealed class LockScreenHelper : IDisposable
         {
             using (process)
             {
+                // The service keeps it too, for the case that this helper crashes.
+                if (_ranBefore.Add(aid)) Tell(_toService, new ScreenMessage(ScreenMessageKind.aids) { Running = [.. _ranBefore] });
                 process.Kill();
                 process.WaitForExit(3000);
             }
-            _ranBefore.Add(aid);
         }
     }
 
@@ -408,6 +415,7 @@ internal sealed class LockScreenHelper : IDisposable
         {
             try
             {
+                if (Runs(aid)) continue;
                 SessionLauncher.StartAidOfPerson(_sessionId, ProgramOf(aid)).Dispose();
             }
             catch (Exception ex)

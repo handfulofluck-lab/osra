@@ -37,12 +37,20 @@ function Show-Look {
 function Get-Programs([string]$Name, [string]$Word) { return @(Get-CimInstance Win32_Process -Filter "Name='$Name'" | Where-Object CommandLine -like "*$Word*") }
 function Get-Pages { return @(Get-Programs 'OSRA.exe' '--lock-page') }
 function Get-Helpers { return @(Get-Programs 'OSRA.Service.exe' '--lock-screen') }
-# Our page is the only one in front, and it can be typed into.
+# Which page the service has written down, and what the parent's phone goes by.
+function Get-Record {
+    foreach ($again in 1..20) {
+        try { $all = @(Get-Content "$env:ProgramData\OSRA\lock-page.json" -Raw -ErrorAction Stop | ConvertFrom-Json); break } catch { $all = @(); Start-Sleep -Milliseconds 100 }
+    }
+    if ($all.Count -eq 1) { return $all[0] }
+    return [pscustomobject]@{ session = 0; page = '(none)'; inFront = $null }
+}
+# Our page is the only one in front, and it can be typed into. Mutant: let the tray's page pass for it.
 function Test-Page {
     try {
         $look = Ask 'look'
         $front = @($look.windows | Where-Object front)
-        return $look.input -like 'osra-*' -and $front.Count -eq 1 -and $front[0].program -eq 'OSRA' -and $front[0].pid -in @(Get-Pages | ForEach-Object ProcessId) -and @($front[0].fields).Count -eq 1
+        return $look.input -like 'osra-*' -and $front.Count -eq 1 -and $front[0].program -eq 'OSRA' -and $front[0].pid -in @(Get-Pages | ForEach-Object ProcessId) -and @($front[0].fields).Count -eq 1 -and (Get-Record).page -eq 'own'
     }
     catch { return $false } # between two desktops
 }
@@ -262,6 +270,8 @@ try {
     Assert-Ok 'meanwhile an SOS goes out' (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
     # Mutant: let the page and the tray each send their own.
     Start-Sleep 3; Assert-Ok 'and it is one' ((Get-Alerts '"sos"') -eq $alerts + 1)
+    # Mutant: go by the time away only. Each switch is short, and the PIN field closes each time.
+    Assert-Ok 'three short switches within a minute are enough for the parent to be told' (Wait-Until 30 { (Get-Alerts 'lock_page_disturbed') -ge 1 })
     $unlock = Send-Command 'unlock'
     Assert-Ok 'and the phone can unlock' ((Wait-Receipt $unlock 'ok') -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 10 { @(Get-Pages).Count -eq 0 }))
     if (-not $switcher.HasExited) { $switcher.Kill() }
@@ -310,7 +320,19 @@ try {
 
     # --- 6. Every language, with the real program ----------------------------------------------------------------------
     # The rule "only libraries signed by Microsoft" is on, so a library of ours that loads late would end the page.
-    Unlock 'before the languages'
+    # A person who needs the keyboard, and a crash of the page, then of the helper. Mutant: forget it with the crash.
+    Unlock 'before the crashes with the keyboard'
+    Start-Process "$env:SystemRoot\System32\osk.exe"; $null = Wait-Until 15 { @(Get-Process osk -ErrorAction SilentlyContinue).Count -eq 1 }
+    $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page 'with the keyboard' 10
+    foreach ($what in 'page', 'helper') {
+        $one = if ($what -eq 'page') { @(Get-Pages)[0].ProcessId } else { @(Get-Helpers)[0].ProcessId }
+        $null = Ask "end $one"
+        Assert-Ok "the $what was ended: another one comes" (Wait-Until 30 { (Test-Page) -and $one -notin @(@(Get-Pages) + @(Get-Helpers) | ForEach-Object ProcessId) })
+        Assert-Ok "and the keyboard is on it" (Wait-Until 25 { @((Ask 'look').windows | Where-Object program -eq 'osk').Count -ge 1 -and (Ask 'input').input -like 'osra-*' })
+    }
+    Unlock 'after the crashes'
+    Assert-Ok 'and the keyboard is back on the ordinary desktop' ((Wait-Until 15 { @((Ask 'on Default').windows | Where-Object program -eq 'osk').Count -ge 1 }) -and @(Get-Process osk).Count -eq 1)
+    Get-Process osk -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force "$LogDir\pictures" | Out-Null
     $languages = [ordered]@{ en = 'en-US'; ar = 'ar-SA'; tr = 'tr-TR'; ur = 'ur-PK'; id = 'id-ID'; ms = 'ms-MY'; fr = 'fr-FR' }
     foreach ($language in $languages.Keys) {
@@ -352,7 +374,7 @@ try {
     Start-Process "$env:SystemRoot\System32\osk.exe"; $null = Wait-Until 15 { @(Get-Process osk -ErrorAction SilentlyContinue).Count -eq 1 }
     # Mutant: shut the person who needs it out.
     $lock = Send-Command 'lock'
-    Assert-Ok "with the keyboard running, the tray's page is the one in front, and the keyboard stays" ((Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 }) -and (Ask 'input').input -eq 'Default' -and @(Get-Pages).Count -eq 0 -and @(Get-Process osk).Count -eq 1)
+    Assert-Ok "with the keyboard running, the tray's page is the one in front, and the keyboard stays" ((Wait-Until 20 { (Get-Record).page -eq 'tray' }) -and (Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 }) -and (Ask 'input').input -eq 'Default' -and @(Get-Pages).Count -eq 0 -and @(Get-Process osk).Count -eq 1)
     Set-Refused ''
     Get-Process osk -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
@@ -362,7 +384,16 @@ try {
     # Mutants: read the switch only at the start; leave the page there.
     if (-not (Test-Path HKLM:\SOFTWARE\OSRA)) { New-Item HKLM:\SOFTWARE\OSRA | Out-Null }
     Set-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop 0 -Type DWord
-    Assert-Ok "switched off: the tray's page is the one in front" ((Ask 'until Default 10').took -ge 0 -and (Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }))
+    Assert-Ok "switched off: the tray's page is the one in front, and it is written down so" ((Wait-Until 20 { (Get-Record).page -eq 'tray' }) -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }))
+    # Something covers it for longer than ten seconds. Mutants: say nothing; take another program's desktop for Windows' own.
+    Restart-Service $service; $null = Wait-Until 60 { (Get-Record).page -eq 'tray' }
+    $lock = Send-Command 'lock'; $confirmed = Wait-Receipt $lock 'ok' 40; $alerts = Get-Alerts 'lock_page_disturbed'
+    Write-Host "  confirmed before that: $confirmed"
+    $closed = Start-Other @('closed', '45')
+    Assert-Ok 'covered by another program: the service knows that its page is not in front' (Wait-Until 15 { $record = Get-Record; $record.page -eq 'tray' -and $record.inFront -eq $false })
+    Assert-Ok 'the parent is told of it' (Wait-Until 40 { (Get-Alerts 'lock_page_disturbed') -gt $alerts })
+    Assert-Ok 'and the phone does not call the lock confirmed any more' (Wait-Until 30 { $all = @(Get-Receipts $lock); $all.Count -eq 0 -or $all[-1] -notlike '*"ok"*' })
+    $null = $closed.WaitForExit(60000); Assert-Ok 'the check itself: that desktop was in front' ($closed.ExitCode -eq 0)
     Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop
     Assert-Page 'switched on again'
     while ($waits.Elapsed.TotalSeconds -lt 75) { Start-Sleep 1 } # the wait after the wrong PINs

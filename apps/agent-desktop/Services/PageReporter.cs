@@ -13,7 +13,7 @@ public sealed class PageReporter : BackgroundService
     private readonly ILogger<PageReporter> _log;
 
     internal Func<(bool Open, bool InFront)> Look = LockOverlay.Look;
-    internal Func<bool> WindowsOwn = () => !ScreenFront.IsOurDesktop();
+    internal Func<bool> WindowsOwn = ScreenFront.IsClosedToUs;
 
     public PageReporter(ITrayCommandSink sink, ILogger<PageReporter> log)
     {

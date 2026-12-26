@@ -158,6 +158,21 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         return answer;
     }
 
+    /// <summary>What the parent's phone goes by: true, false, or null for a page of Windows itself.</summary>
+    internal bool? PageInFrontIn(int sessionId)
+    {
+        lock (_gate) return InFrontFor(sessionId);
+    }
+
+    /// <summary>Whether something lies over the tray's own page; null when there is nothing to say.</summary>
+    internal bool? TrayPageCovered(int sessionId)
+    {
+        lock (_gate) return _slots.TryGetValue(sessionId, out var slot) ? slot.PageCovered : null;
+    }
+
+    /// <summary>The tray can't tell whose desktop is in front, so its word for a page of Windows counts only together with this.</summary>
+    internal Func<int, bool> WindowsShowsItsOwnPage = ProcessIdentityQuery.WindowsShowsItsOwnPage;
+
     /// <summary>Known words, and at most once an hour: another program keeps taking the lock page away.</summary>
     internal void ReportDisturbance()
     {
@@ -303,7 +318,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                         _slots.Remove(session.SessionId);
                     }
                     var slot = new SessionSlot(session, server, HandleMessage, _log, _restrictions, _clock,
-                        _events.Pairing is { } pairing ? pairing.State : null);
+                        _events.Pairing is { } pairing ? pairing.State : null, () => WindowsShowsItsOwnPage(session.SessionId));
                     if (pending is not null)
                     {
                         foreach (var message in pending) slot.Enqueue(message);
@@ -570,6 +585,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         private int _silentLooks;
         private bool _inFront;
         private bool _windowsOwn;
+        private bool _covered;
+        private readonly Func<bool> _windowsShowsItsOwnPage;
         private bool _skipReport;
         private long _reportedAt;
 
@@ -578,8 +595,10 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
         public SessionSlot(InteractiveSession session, ITrayServer server,
             Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
-            DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null, Func<TrayMessage?>? greeting = null)
+            DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null, Func<TrayMessage?>? greeting = null,
+            Func<bool>? windowsShowsItsOwnPage = null)
         {
+            _windowsShowsItsOwnPage = windowsShowsItsOwnPage ?? (() => false);
             _greeting = greeting;
             _session = session;
             _server = server;
@@ -604,6 +623,19 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             get
             {
                 lock (_gate) return _connected && !_completed && _windowsOwn && Environment.TickCount64 - _reportedAt < 3000;
+            }
+        }
+
+        /// <summary>True when the page is open and something lies over it. Null: no page, no news, or a page of Windows itself.</summary>
+        public bool? PageCovered
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    if (!_connected || _completed || _windowsOwn || Environment.TickCount64 - _reportedAt >= 3000) return null;
+                    return _inFront ? false : _covered ? true : null;
+                }
             }
         }
 
@@ -632,12 +664,14 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
         private void NotePage(JsonElement report)
         {
+            var windowsOwn = report.TryGetProperty("windowsOwn", out var own) && own.GetBoolean() && _windowsShowsItsOwnPage();
             lock (_gate)
             {
                 _heard = true;
                 _reportedAt = Environment.TickCount64;
                 _inFront = !_skipReport && report.GetProperty("open").GetBoolean() && report.GetProperty("inFront").GetBoolean();
-                _windowsOwn = report.TryGetProperty("windowsOwn", out var own) && own.GetBoolean();
+                _windowsOwn = windowsOwn;
+                _covered = !_skipReport && !_inFront && report.GetProperty("open").GetBoolean();
                 _skipReport = false;
             }
         }

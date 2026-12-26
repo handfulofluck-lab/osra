@@ -32,6 +32,8 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
     private static readonly TimeSpan Fresh = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan StartsForgotten = TimeSpan.FromMinutes(10);
     private const int MostStarts = 3;
+    private static readonly TimeSpan CoveredTooLong = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan BetweenRecords = TimeSpan.FromSeconds(1);
 
     private readonly TrayServerWorker _worker;
     private readonly IInteractiveSessionSource _sessions;
@@ -41,6 +43,14 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
 
     internal Func<int, ScreenMessage?, Action<int, ScreenMessage>, ILockScreen> Open;
     internal Func<bool> SwitchedOn = ReadSwitch;
+
+    /// <summary>
+    /// Which page each person sees, and whether it is in front: what the parent's phone goes by. For support, and for the
+    /// tests, which must notice when the tray's page came instead of this one.
+    /// </summary>
+    internal Action<string> Record = new ProtectedDataFile(ProtectedDataFile.InDataFolder("lock-page.json")).Write;
+    private string? _recorded;
+    private TimeSpan _recordedAt;
     internal Func<TimeSpan> Uptime = () => TimeSpan.FromMilliseconds(Environment.TickCount64);
 
     /// <summary>One session, for as long as somebody is signed in there.</summary>
@@ -53,6 +63,13 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
         public bool NeverHere;
         public bool SendingSos;
         public List<TimeSpan> Starts { get; } = [];
+
+        /// <summary>Windows' programs that ran before the lock, as long as their helper hasn't started them again.</summary>
+        public Aid[] RanBefore = [];
+
+        /// <summary>How long something has been lying over the tray's page, without the time of Windows' own pages.</summary>
+        public TimeSpan Covered;
+        public TimeSpan LastLook;
     }
 
     public LockScreenHost(TrayServerWorker worker, IInteractiveSessionSource sessions, ILogger<LockScreenHost> log)
@@ -105,7 +122,14 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
     internal void Look()
     {
         var active = _sessions.List().Where(s => s.SessionId > 0 && s.IsActive).Select(s => s.SessionId).Distinct().ToArray();
-        foreach (var sessionId in active) LookAt(sessionId);
+        var pages = new List<object>();
+        foreach (var sessionId in active)
+        {
+            LookAt(sessionId);
+            if (LookAtTheTray(sessionId) is not { } tray) continue;
+            pages.Add(new { session = sessionId, page = tray ? "tray" : "own", inFront = _worker.PageInFrontIn(sessionId) });
+        }
+        Write(JsonSerializer.Serialize(pages));
         lock (_gate)
         {
             // Somebody else is at the computer now. This person's page comes again with them.
@@ -114,6 +138,47 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
                 _places[gone].Screen?.Dispose();
                 _places.Remove(gone);
             }
+        }
+    }
+
+    /// <summary>
+    /// Null without a lock, otherwise whether the tray's page is the one that counts. That one can be covered for longer, so
+    /// after ten seconds the parent is told in the same way as for the other page.
+    /// </summary>
+    private bool? LookAtTheTray(int sessionId)
+    {
+        var locked = _worker.PageFor(sessionId) is not null;
+        var tray = StateOf(sessionId) == ScreenState.None;
+        var covered = locked && tray ? _worker.TrayPageCovered(sessionId) : false;
+        bool tooLong;
+        lock (_gate)
+        {
+            if (!_places.TryGetValue(sessionId, out var place)) return locked ? tray : null;
+            var now = Uptime();
+            var passed = now - place.LastLook;
+            place.LastLook = now;
+            // After a sleep of the computer the first look counts for one second at most.
+            if (covered == true) place.Covered += passed < BetweenRecords ? passed : BetweenRecords;
+            if (covered == false) place.Covered = TimeSpan.Zero;
+            tooLong = place.Covered > CoveredTooLong;
+        }
+        if (tooLong) _worker.ReportDisturbance();
+        return locked ? tray : null;
+    }
+
+    private void Write(string pages)
+    {
+        var now = Uptime();
+        if (pages == _recorded || _recorded is not null && now - _recordedAt < BetweenRecords) return;
+        _recordedAt = now;
+        try
+        {
+            Record(pages);
+            _recorded = pages;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.LogDebug(ex, "Could not write down which lock page is in front");
         }
     }
 
@@ -127,20 +192,21 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
             if (!_places.TryGetValue(sessionId, out var place)) _places[sessionId] = place = new Place();
             if (reason is null)
             {
-                Close(place);
+                Finish(sessionId, place);
                 (place.Wanted, place.GivenUp, place.NeverHere) = (false, false, false);
                 place.Starts.Clear();
                 return;
             }
             if (!SwitchedOn())
             {
-                Close(place);
+                Finish(sessionId, place);
                 place.Wanted = false;
                 return;
             }
             place.Wanted = true;
             if (place.Screen is { Ended: { } code })
             {
+                if (EndedInOrder(code)) place.RanBefore = [];
                 Close(place);
                 place.NeverHere |= code == LockScreenHelper.NotPossible;
                 place.GivenUp |= code == LockScreenHelper.PageFailed;
@@ -148,7 +214,7 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
             }
             if (place.Screen is { } screen && place.Reason != reason)
             {
-                screen.Tell(Words(reason.Value));
+                screen.Tell(Words(reason.Value, []));
                 place.Reason = reason;
             }
             if (place.Screen is not null || place.NeverHere || place.GivenUp) return;
@@ -158,14 +224,15 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
             {
                 _log.LogError("The lock page's helper in session {SessionId} ends again and again; the page on the ordinary desktop stays", sessionId);
                 place.GivenUp = true;
-                // Its first step is to go to the ordinary desktop, and without words it does nothing else.
-                Start(sessionId, place, null);
+                // Its first step is to go to the ordinary desktop, and without words for a page it opens none.
+                Start(sessionId, place, StartAgain(place));
+                place.RanBefore = [];
                 Close(place);
                 return;
             }
             place.Starts.Add(now);
             place.Reason = reason;
-            Start(sessionId, place, Words(reason.Value));
+            Start(sessionId, place, Words(reason.Value, place.RanBefore));
         }
     }
 
@@ -181,6 +248,25 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
         }
     }
 
+    private static bool EndedInOrder(int code) => code is 0 or LockScreenHelper.NotPossible or LockScreenHelper.PageFailed;
+
+    private static ScreenMessage? StartAgain(Place place) =>
+        place.RanBefore.Length == 0 ? null : new ScreenMessage(ScreenMessageKind.aids) { Running = place.RanBefore };
+
+    /// <summary>
+    /// The page isn't wanted any more. Its helper starts what ran before the lock again; where it has crashed, a new one does
+    /// only that.
+    /// </summary>
+    private void Finish(int sessionId, Place place)
+    {
+        if (place.Screen is { } screen && (screen.Ended is not { } code || EndedInOrder(code))) place.RanBefore = [];
+        Close(place);
+        if (StartAgain(place) is not { } words) return;
+        Start(sessionId, place, words);
+        place.RanBefore = [];
+        Close(place);
+    }
+
     private static void Close(Place place)
     {
         place.Screen?.Dispose();
@@ -188,7 +274,8 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
     }
 
     /// <summary>Only the reason: the page chooses the words in the person's language.</summary>
-    internal static ScreenMessage Words(PageReason reason) => new(ScreenMessageKind.show) { Reason = reason };
+    internal static ScreenMessage Words(PageReason reason, Aid[] ranBefore) =>
+        new(ScreenMessageKind.show) { Reason = reason, Running = ranBefore.Length == 0 ? null : ranBefore };
 
     private ScreenState StateOf(Place place)
     {
@@ -218,10 +305,13 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
     }
 
     /// <summary>A question from the page. Its answer takes a moment, and the reports go on meanwhile.</summary>
-    private void Heard(int sessionId, ScreenMessage message)
+    internal void Heard(int sessionId, ScreenMessage message)
     {
         switch (message.Kind)
         {
+            case ScreenMessageKind.aids:
+                lock (_gate) if (_places.TryGetValue(sessionId, out var place)) place.RanBefore = message.Running ?? [];
+                break;
             case ScreenMessageKind.pin:
                 _ = Task.Run(() => CheckPin(sessionId, message));
                 break;

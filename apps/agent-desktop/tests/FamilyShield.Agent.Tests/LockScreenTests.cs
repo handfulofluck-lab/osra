@@ -331,6 +331,84 @@ public sealed class LockScreenTests : IDisposable
         Assert.Equal(2, home.Alerts);
     }
 
+    // Mutants: call the tray's page the other one; say "in front" for a page that is on its way; write without a change.
+    [Fact]
+    public async Task ItIsWrittenDownWhichPageThereIs()
+    {
+        using var home = new Home(_dir);
+        void Look()
+        {
+            home.Now += TimeSpan.FromSeconds(2);
+            if (home.Opened.Count > 0 && home.Opened[^1].Report is not null) home.Says(home.Opened[^1], inFront: true);
+            home.Host.Look();
+            home.Host.Look();
+        }
+        Look();
+        await home.Lock();
+        Look();
+        home.Says(home.Opened[0], inFront: true);
+        Look();
+        Look();
+        home.SwitchedOn = false;
+        Look();
+        await home.Worker.SendAsync(new TrayMessage(TrayMessageKind.unlock));
+        Look();
+        Assert.Equal(["[]", """[{"session":7,"page":"own","inFront":false}]""", """[{"session":7,"page":"own","inFront":true}]""",
+            """[{"session":7,"page":"tray","inFront":false}]""", "[]"], home.Records);
+    }
+
+    // Mutants: forget them when the helper crashes; start them again a second time after a helper that ended in order.
+    [Fact]
+    public async Task WhatRanBeforeTheLockComesBackAfterACrashOfTheHelper()
+    {
+        using var home = new Home(_dir);
+        await home.Lock();
+        home.Host.Look();
+        Assert.Null(home.Opened[0].Words!.Running);
+        home.Host.Heard(7, new ScreenMessage(ScreenMessageKind.aids) { Running = [Aid.keyboard] });
+        home.Opened[0].Ended = -1;
+        home.Host.Look();
+        Assert.Equal([Aid.keyboard], home.Opened[1].Words!.Running!);
+        Assert.Equal(ScreenMessageKind.show, home.Opened[1].Words!.Kind);
+        // The lock ends in the same moment as the second helper: a third one does only that.
+        home.Opened[1].Ended = -1;
+        await home.Worker.SendAsync(new TrayMessage(TrayMessageKind.unlock));
+        home.Host.Look();
+        home.Host.Look();
+        Assert.Equal(3, home.Opened.Count);
+        Assert.Equal(ScreenMessageKind.aids, home.Opened[2].Words!.Kind);
+        Assert.Equal([Aid.keyboard], home.Opened[2].Words!.Running!);
+        Assert.True(home.Opened[2].Closed);
+
+        await home.Lock();
+        home.Host.Look();
+        Assert.Null(home.Opened[3].Words!.Running);
+        home.Host.Heard(7, new ScreenMessage(ScreenMessageKind.aids) { Running = [Aid.keyboard] });
+        await home.Worker.SendAsync(new TrayMessage(TrayMessageKind.unlock));
+        home.Host.Look();
+        home.Host.Look();
+        Assert.Equal(4, home.Opened.Count);
+    }
+
+    // Mutant: let the program take its first step before the question, or in spite of the answer.
+    [Fact]
+    public void AProgramWithoutTheRuleNeverTakesItsFirstStep()
+    {
+        Directory.CreateDirectory(_dir);
+        Started Start(string file, bool withTheRules)
+        {
+            using var own = SessionLauncher.Token.OfThisProgram();
+            return SessionLauncher.Create(own, $"\"{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "regedit.exe")}\" /e \"{file}\" HKEY_CURRENT_USER\\Console",
+                @"winsta0\default", null, inherit: false, forWindowsOwn: withTheRules, IntPtr.Zero, SessionLauncher.StartsNoOther);
+        }
+        string with = Path.Combine(_dir, "with.reg"), without = Path.Combine(_dir, "without.reg");
+        using (var started = Start(with, withTheRules: true)) Assert.True(started.Wait(20_000));
+        Assert.True(File.Exists(with));
+        Assert.Throws<InvalidOperationException>(() => Start(without, withTheRules: false));
+        Thread.Sleep(2000);
+        Assert.False(File.Exists(without));
+    }
+
     // Mutant: send an SOS from the page only once, also when it didn't go out.
     [Fact]
     public async Task AnSosFromThePageIsSentUntilItGoesOut()
@@ -422,6 +500,7 @@ public sealed class LockScreenTests : IDisposable
         public List<Screen> Opened { get; } = [];
         public TimeSpan Now { get; set; } = TimeSpan.FromHours(1);
         public bool SwitchedOn { get; set; } = true;
+        public List<string> Records { get; } = [];
         public int RefuseAlerts { get; set; }
         public TimeSpan AlertTakes { get; set; }
         public int Alerts => Volatile.Read(ref _alerts);
@@ -450,6 +529,7 @@ public sealed class LockScreenTests : IDisposable
             {
                 SwitchedOn = () => SwitchedOn,
                 Uptime = () => Now,
+                Record = Records.Add,
                 Open = (_, words, _) =>
                 {
                     Opened.Add(new Screen(words));
