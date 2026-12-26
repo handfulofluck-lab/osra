@@ -12,7 +12,7 @@ import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } 
 import { storeOneUploadAtATime, withoutStoredEvents } from "../lib/repeatedUpload.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
-import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands } from "../lib/deviceCommands.js";
+import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands, takeBackConfirmation } from "../lib/deviceCommands.js";
 import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingAdult.js";
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
@@ -110,7 +110,8 @@ const CommandSchema = z.object({
 });
 
 const AckSchema = z.object({
-  status: z.enum(["ok", "failed"]),
+  // `lost`: a Windows computer takes back the `ok` it gave to a Lock or Pause.
+  status: z.enum(["ok", "failed", "lost"]),
   detail: z.record(z.unknown()).optional(),
 });
 
@@ -1116,7 +1117,9 @@ export async function deviceRoutes(app: FastifyInstance) {
     if (user.role !== "device" || (user.deviceId ?? user.sub) !== id) return reply.code(403).send({ error: "forbidden" });
     const parsed = AckSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const row = await ackDeviceCommand(id, commandId, parsed.data.status, parsed.data.detail);
+    const row = parsed.data.status === "lost"
+      ? await takeBackConfirmation(id, commandId)
+      : await ackDeviceCommand(id, commandId, parsed.data.status, parsed.data.detail);
     if (!row) {
       console.info(`[commands] ack device=${id} commandId=${commandId} outcome=not_delivered status=${parsed.data.status}`);
       return reply.code(404).send({ error: "no_delivered_command" });
