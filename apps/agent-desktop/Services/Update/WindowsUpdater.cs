@@ -12,6 +12,13 @@ public interface IUpdateStore
     string PackagePath(string sha256);
     bool PackageExists(string sha256, long size);
     void DeletePackage(string sha256);
+
+    /// <summary>
+    /// #626 follow-up 4 (Ahmed 8089783458): true when the store cannot be used right now — its folder is untrusted,
+    /// unreadable or unwritable, so the last Load or Save failed. The updater then reports a failed check with reason
+    /// `storage`, uses no try, and tries to use the store again at the next look.
+    /// </summary>
+    bool Unusable { get; }
 }
 
 /// <summary>Everything outside the updater's own decisions, so tests run it with their own clock, server and disk.</summary>
@@ -55,6 +62,7 @@ public sealed class WindowsUpdater
     private DateTimeOffset _nextDownload = DateTimeOffset.MinValue;
     private string? _heldSha;
     private bool _announcedOff;
+    private bool _storageLogged;
 
     public WindowsUpdater(UpdateEnvironment environment)
     {
@@ -117,6 +125,22 @@ public sealed class WindowsUpdater
         if (_memory.RebootPending is not null) return;
 
         var now = _env.Now();
+        // #626 follow-up 4 (Ahmed 8089783458 point 4): a store that cannot be used (untrusted or unwritable folder) is
+        // reported as a failed check with reason `storage`; no try is used, nothing is fetched, downloaded or installed,
+        // and the next look asks again. A save that works again (the folder was put right) clears the error.
+        if (_env.Store.Unusable && !Save())
+        {
+            var failedBuild = _memory.NewestBuild > 0 ? _memory.NewestBuild : (int?)null;
+            _memory.Last = UpdateReport.Failed(now, UpdateProblem.Storage, failedBuild);
+            if (!_storageLogged)
+            {
+                _storageLogged = true;
+                _env.Log($"event=update_failed reason={UpdateProblem.Storage.Code()}");
+            }
+            return;
+        }
+        _storageLogged = false;
+
         var before = _memory.Clone();
         _memory.Correct(now);
         if (!Same(before, _memory)) Save();
@@ -323,21 +347,39 @@ public sealed class FileUpdateStore : IUpdateStore
 
     public string Directory => _directory;
 
-    /// <summary>The last exception Save or Load met, for tests and logs (never a secret).</summary>
+    /// <summary>The last exception Save or Load met, for tests and logs (never a secret). Cleared by a Load or Save that works.</summary>
     public Exception? LastError { get; private set; }
+
+    /// <summary>#626 follow-up 4: true while the last Load or Save could not use the store (folder untrusted, unreadable or unwritable).</summary>
+    public bool Unusable => LastError is not null;
 
     public UpdateMemory Load()
     {
+        string text;
         try
         {
             SecureDirectory();
             var path = StatePath;
-            if (!File.Exists(path)) return new UpdateMemory();
-            return JsonSerializer.Deserialize<UpdateMemory>(File.ReadAllText(path), JsonOptions) ?? new UpdateMemory();
+            if (!File.Exists(path))
+            {
+                LastError = null;
+                return new UpdateMemory();
+            }
+            text = File.ReadAllText(path);
+            LastError = null;
         }
-        catch (Exception ex) when (ex is IOException or SystemException or JsonException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or SystemException or UnauthorizedAccessException)
         {
             LastError = ex;
+            return new UpdateMemory();
+        }
+        try
+        {
+            return JsonSerializer.Deserialize<UpdateMemory>(text, JsonOptions) ?? new UpdateMemory();
+        }
+        catch (JsonException)
+        {
+            // A damaged state file is not the folder's fault: a fresh memory, as before, and the next Save replaces it.
             return new UpdateMemory();
         }
     }
@@ -366,6 +408,7 @@ public sealed class FileUpdateStore : IUpdateStore
                 else File.Replace(temporary, StatePath, destinationBackupFileName: null);
             }
             else File.Move(temporary, StatePath);
+            LastError = null;
             return true;
         }
         catch (Exception ex) when (ex is IOException or SystemException or UnauthorizedAccessException)
