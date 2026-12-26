@@ -113,6 +113,8 @@ class ScanQueueHoldTest {
         override suspend fun oldest(limit: Int): List<PendingScanEntity> = synchronized(rows) {
             rows.sortedBy { it.createdAt }.take(limit)
         }
+        override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
+            rows.filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()
         override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> = synchronized(rows) {
             rows.filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
         }
