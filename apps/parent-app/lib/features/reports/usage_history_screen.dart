@@ -8,6 +8,7 @@ import '../../core/ltr_isolate.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../../api/permission_errors.dart';
 import '../children/child_platform.dart';
 import '../children/iphone_app_details_card.dart';
@@ -39,33 +40,36 @@ class _UsageHistoryScreenState extends ConsumerState<UsageHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    // NOTE: three full English labels ("7 days"/"14 days"/"30 days")
+    // overflow a 320px-wide AppBar, so the labels come from the short
+    // day forms in the ARB (English "{days}d"; Arabic full-word plurals).
+    final daysChoice = SegmentedButton<int>(
+      key: const ValueKey('usageWindowSelector'),
+      showSelectedIcon: false,
+      segments: [
+        ButtonSegment(value: 7, label: Text(l10n.daysShort(7), textAlign: TextAlign.center)),
+        ButtonSegment(value: 14, label: Text(l10n.daysShort(14), textAlign: TextAlign.center)),
+        ButtonSegment(value: 30, label: Text(l10n.daysShort(30), textAlign: TextAlign.center)),
+      ],
+      selected: {_days},
+      onSelectionChanged: (s) => setState(() => _days = s.first),
+    );
+    // The bar has a fixed height. At large text the choice stands on the page instead, as tall as its words.
+    final large = isLargeText(context);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.screenTimeWebTitle),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(48),
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: AppSpace.sm),
-            // NOTE: three full English labels ("7 days"/"14 days"/"30 days")
-            // overflow a 320px-wide AppBar, so the labels come from the short
-            // day forms in the ARB (English "{days}d"; Arabic full-word plurals).
-            child: SegmentedButton<int>(
-              key: const ValueKey('usageWindowSelector'),
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(value: 7, label: Text(l10n.daysShort(7))),
-                ButtonSegment(value: 14, label: Text(l10n.daysShort(14))),
-                ButtonSegment(value: 30, label: Text(l10n.daysShort(30))),
-              ],
-              selected: {_days},
-              onSelectionChanged: (s) => setState(() => _days = s.first),
+      appBar: large
+          ? fittingAppBar(context, title: l10n.screenTimeWebTitle)
+          : AppBar(
+              title: Text(l10n.screenTimeWebTitle),
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(48),
+                child: Padding(padding: const EdgeInsets.only(bottom: AppSpace.sm), child: daysChoice),
+              ),
             ),
-          ),
-        ),
-      ),
       body: ListView(
         padding: const EdgeInsets.all(AppSpace.lg),
         children: [
+          if (large) ...[Center(child: daysChoice), const SizedBox(height: AppSpace.lg)],
           _UsageSection(childId: widget.childId, days: _days),
           const SizedBox(height: AppSpace.lg),
           _BrowsingSection(
@@ -424,12 +428,27 @@ class _BrowsingSection extends ConsumerWidget {
           runSpacing: AppSpace.xs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            FilterChip(
-              key: const ValueKey('blockedOnlyFilter'),
-              label: Text(l10n.blockedOnly),
-              selected: blockedOnly,
-              onSelected: onBlockedChanged,
-            ),
+            LayoutBuilder(builder: (context, constraints) {
+              // What a chip needs beside its words: its own padding and its check mark.
+              final room = constraints.maxWidth - 2 * AppSpace.lg - AppSpace.xl;
+              // A chip keeps its words on one line and cuts the rest, so a longer name gets a row with a switch,
+              // as in the list of apps.
+              if (!fitsOnOneLine(context, l10n.blockedOnly, Theme.of(context).textTheme.labelLarge, room)) {
+                return SwitchListTile(
+                  key: const ValueKey('blockedOnlyFilter'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.blockedOnly),
+                  value: blockedOnly,
+                  onChanged: onBlockedChanged,
+                );
+              }
+              return FilterChip(
+                key: const ValueKey('blockedOnlyFilter'),
+                label: Text(l10n.blockedOnly),
+                selected: blockedOnly,
+                onSelected: onBlockedChanged,
+              );
+            }),
             Text(l10n.showLabel),
             SegmentedButton<int>(
               key: const ValueKey('webLimitSelector'),

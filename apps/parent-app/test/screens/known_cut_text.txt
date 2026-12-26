@@ -6,7 +6,6 @@ ar | 320-200 | child.location-tab | shortened | العنوان غير متوفر
 ar | 320-200 | map | shortened | العنوان غير متوفر
 ar | 320-200 | settings-delete-account | shortened | اكتب بريدك الإلكتروني للتأكيد: parent@example.com
 ar | 320-200 | setup-monitoring | shortened | Facebook Lite
-ar | 320-200 | setup-monitoring | shortened | Messenger
 ar | 320-200 | setup-monitoring | wordBroken | البحث في التطبيقات الأخرى
 ar | 320-200 | sign-in | boxTooSmall | سجّل الدخول أو أنشئ حسابًا
 ar | 390-100 | settings-delete-account | shortened | اكتب بريدك الإلكتروني للتأكيد: parent@example.com
@@ -17,15 +16,11 @@ en | 320-200 | child-pair.denied | shortened | Connect Maya's phone
 en | 320-200 | child-pair.expired | shortened | Connect Maya's phone
 en | 320-200 | child-pair.paired | shortened | Connect Maya's phone
 en | 320-200 | child-pair.pending | shortened | Connect Maya's phone
-en | 320-200 | child-web-filter.turn-off-dialog | wordBroken | Recommended protection
 en | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 en | 320-200 | child.location-tab | shortened | Address not available
 en | 320-200 | map | shortened | Address not available
 en | 320-200 | settings-delete-account | shortened | Type your email to confirm: parent@example.com
-en | 320-200 | settings-digests | wordBroken | Push notifications
-en | 320-200 | setup-done.how-dialog | boxTooSmall | Open OSRA Kids on Maya's device and allow each item there. This screen updates by itself as each one is confirmed.
 en | 320-200 | setup-monitoring | shortened | Facebook Lite
-en | 320-200 | setup-monitoring | shortened | Messenger
 en | 320-200 | setup-pair | shortened | Connect Maya's phone
 en | 320-200 | setup-pair.no-longer-available | shortened | Connect Maya's phone
 en | 320-200 | setup-pair.not-yet-available | shortened | Connect Maya's phone
@@ -38,7 +33,6 @@ fr | 320-200 | child-consent | shortened | Consentement parental
 fr | 320-200 | child-consent-revoke | shortened | Retirer le consentement ?
 fr | 320-200 | child-consent-revoke | shortened | Tapez Maya pour confirmer
 fr | 320-200 | child-consent.expired | shortened | Consentement parental
-fr | 320-200 | child-consent.give-dialog | wordBroken | Donner à nouveau votre consentement
 fr | 320-200 | child-consent.revoked | shortened | Consentement parental
 fr | 320-200 | child-pair | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.approved | shortened | Connectez le téléphone de Maya
@@ -46,7 +40,6 @@ fr | 320-200 | child-pair.denied | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.expired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.pending | shortened | Connectez le téléphone de Maya
-fr | 320-200 | child-web-filter.turn-off-dialog | wordBroken | Protection recommandée
 fr | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 fr | 320-200 | child.apps-tab | boxTooSmall | Limites d’utilisation (#)
 fr | 320-200 | child.apps-tab-iphone | boxTooSmall | Limites d’utilisation (#)
@@ -56,29 +49,12 @@ fr | 320-200 | child.needs-attention | wordBroken | Games
 fr | 320-200 | create-account | shortened | Adresse électronique
 fr | 320-200 | create-account | shortened | Nom de la famille
 fr | 320-200 | map | shortened | Adresse non disponible
-fr | 320-200 | map.add-place-dialog | wordBroken | Ajouter une zone géographique
-fr | 320-200 | map.new-place-dialog | wordBroken | Ajouter une zone géographique
-fr | 320-200 | mfa-reset-waiting.finish-dialog | wordBroken | Terminer la réinitialisation
 fr | 320-200 | settings-delete-account | shortened | Saisissez votre adresse e-mail pour confirmer : parent@example.com
-fr | 320-200 | settings-digests | shortened | Préférences du résumé
-fr | 320-200 | settings-digests | wordBroken | Notifications push
-fr | 320-200 | settings-digests | wordBroken | Résumé hebdomadaire par e-mail
-fr | 320-200 | settings-notifications | wordBroken | Automutilation
-fr | 320-200 | settings-notifications | wordBroken | Contenu préoccupant
-fr | 320-200 | settings-notifications | wordBroken | Demande d’installation d’application
-fr | 320-200 | settings-notifications | wordBroken | Harcèlement
-fr | 320-200 | settings-notifications | wordBroken | Redémarrage de l’appareil
-fr | 320-200 | settings-notifications | wordBroken | Silencieux
-fr | 320-200 | settings-notifications | wordBroken | Sollicitation à des fins sexuelles
-fr | 320-200 | settings-notifications.turn-off-dialog | boxTooSmall | Vous ne recevrez pas de notification pour ces alertes. Elles apparaîtront toujours dans Alertes.
-fr | 320-200 | settings-notifications.turn-off-dialog | wordBroken | Désactiver les notifications pour Automutilation ?
-fr | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | Vous devrez vous connecter à nouveau sur chaque appareil qui utilise votre compte, y compris celui-ci.
 fr | 320-200 | setup-done | wordBroken | Terminer la configuration de l’appareil de Maya
 fr | 320-200 | setup-done.how-dialog | boxTooSmall | Ouvrez OSRA Kids sur l’appareil de Maya et autorisez chaque élément. Cet écran se met à jour automatiquement à mesure que chacun est confirmé.
 fr | 320-200 | setup-done.steps-left | wordBroken | Terminer la configuration de l’appareil de Omar
 fr | 320-200 | setup-monitoring | shortened | Applications sociales
 fr | 320-200 | setup-monitoring | shortened | Facebook Lite
-fr | 320-200 | setup-monitoring | shortened | Messenger
 fr | 320-200 | setup-monitoring | wordBroken | Commentaires et chats
 fr | 320-200 | setup-monitoring | wordBroken | Recherches dans d’autres applications
 fr | 320-200 | setup-pair | shortened | Connectez le téléphone de Maya
@@ -109,15 +85,7 @@ id | 320-200 | child.location-tab | shortened | Alamat tidak tersedia
 id | 320-200 | create-account | boxTooSmall | Amerika Serikat
 id | 320-200 | map | shortened | Alamat tidak tersedia
 id | 320-200 | settings-delete-account | shortened | Ketik email Anda untuk konfirmasi: parent@example.com
-id | 320-200 | settings-notifications | wordBroken | Bersuara
-id | 320-200 | settings-notifications | wordBroken | Konten mengkhawatirkan
-id | 320-200 | settings-notifications | wordBroken | Permintaan pasang aplikasi
-id | 320-200 | settings-notifications | wordBroken | Perundungan
-id | 320-200 | settings-notifications.turn-off-dialog | boxTooSmall | Anda tidak akan menerima notifikasi untuk peringatan ini. Peringatan tetap akan muncul di Peringatan.
-id | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | Anda harus masuk kembali di setiap perangkat yang menggunakan akun Anda, termasuk perangkat ini.
-id | 320-200 | setup-done.how-dialog | boxTooSmall | Buka OSRA Kids di perangkat Maya dan izinkan setiap item di sana. Layar ini diperbarui otomatis saat setiap item dikonfirmasi.
 id | 320-200 | setup-monitoring | shortened | Facebook Lite
-id | 320-200 | setup-monitoring | shortened | Messenger
 id | 320-200 | setup-pair | shortened | Hubungkan ponsel Maya
 id | 320-200 | setup-pair.no-longer-available | shortened | Hubungkan ponsel Maya
 id | 320-200 | setup-pair.not-yet-available | shortened | Hubungkan ponsel Maya
@@ -146,26 +114,10 @@ ms | 320-200 | child-web-filter.iphone | wordBroken | Kuatkuasakan SafeSearch
 ms | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 ms | 320-200 | child.location-tab | shortened | Alamat tidak tersedia
 ms | 320-200 | create-account | boxTooSmall | Amerika Syarikat
-ms | 320-200 | home.settings-tab | wordBroken | Pemberitahuan amaran
 ms | 320-200 | map | shortened | Alamat tidak tersedia
-ms | 320-200 | settings | wordBroken | Pemberitahuan amaran
 ms | 320-200 | settings-delete-account | shortened | Taip e-mel anda untuk mengesahkan: parent@example.com
-ms | 320-200 | settings-digests | wordBroken | Jam penghantaran
-ms | 320-200 | settings-digests | wordBroken | Pemberitahuan tolak
-ms | 320-200 | settings-notifications | wordBroken | Kandungan membimbangkan
-ms | 320-200 | settings-notifications | wordBroken | Keselamatan sosial
-ms | 320-200 | settings-notifications | wordBroken | Mencederakan diri
-ms | 320-200 | settings-notifications | wordBroken | Pengantunan
-ms | 320-200 | settings-notifications | wordBroken | Perkhidmatan bantuan dan krisis
-ms | 320-200 | settings-notifications | wordBroken | Permintaan pemasangan apl
-ms | 320-200 | settings-notifications | wordBroken | Tiada pemberitahuan. Ditunjukkan dalam Amaran sahaja
-ms | 320-200 | settings-notifications.turn-off-dialog | boxTooSmall | Anda tidak akan mendapat pemberitahuan untuk amaran ini. Ia masih akan dipaparkan dalam Amaran.
-ms | 320-200 | settings-notifications.turn-off-dialog | wordBroken | Matikan pemberitahuan untuk Mencederakan diri?
-ms | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | Anda perlu log masuk semula pada setiap peranti yang menggunakan akaun anda, termasuk peranti ini.
-ms | 320-200 | setup-done.how-dialog | boxTooSmall | Buka OSRA Kids pada peranti Maya dan benarkan setiap item di sana. Skrin ini dikemas kini secara automatik apabila setiap item disahkan.
 ms | 320-200 | setup-done.not-paired | wordBroken | Anak anda telah ditambah, tetapi telefon mereka belum digandingkan lagi. Anda boleh menggandingkannya pada bila-bila masa daripada papan pemuka.
 ms | 320-200 | setup-monitoring | shortened | Facebook Lite
-ms | 320-200 | setup-monitoring | shortened | Messenger
 ms | 320-200 | setup-pair | shortened | Sambungkan telefon Maya
 ms | 320-200 | setup-pair.no-longer-available | shortened | Sambungkan telefon Maya
 ms | 320-200 | setup-pair.not-yet-available | shortened | Sambungkan telefon Maya
@@ -178,7 +130,6 @@ tr | 320-200 | alert-search | boxTooSmall | Kendine zarar verme
 tr | 320-200 | alert-social | wordBroken | WhatsApp uygulamasında # endişe verici mesaj
 tr | 320-200 | alert-update | wordBroken | OSRA Kids güncellemesi yüklenmedi
 tr | 320-200 | child-consent-revoke | shortened | Onaylamak için Maya yazın
-tr | 320-200 | child-history | boxTooSmall | Yalnızca engellenenler
 tr | 320-200 | child-pair | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.approved | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.denied | shortened | Maya için telefonu bağlayın
@@ -191,16 +142,9 @@ tr | 320-200 | child.location-tab | shortened | Adres kullanılamıyor
 tr | 320-200 | child.needs-attention | wordBroken | Games
 tr | 320-200 | create-account | boxTooSmall | Amerika Birleşik Devletleri
 tr | 320-200 | map | shortened | Adres kullanılamıyor
-tr | 320-200 | mfa-recovery-codes.leave-dialog | wordBroken | Kaydetmeden çıkılsın mı?
 tr | 320-200 | settings-delete-account | shortened | Onaylamak için e-postanızı yazın: parent@example.com
-tr | 320-200 | settings-notifications | wordBroken | OSRA Kids güncellemesi
-tr | 320-200 | settings-notifications | wordBroken | Sessiz; bildirimlerinizde görünür
-tr | 320-200 | settings-notifications.turn-off-dialog | boxTooSmall | Bu uyarılar için bildirim almazsınız. Uyarılar bölümünde görünmeye devam ederler.
-tr | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | Bu cihaz dahil olmak üzere hesabınızı kullanan her cihazda yeniden giriş yapmanız gerekir.
 tr | 320-200 | setup-done.how-dialog | boxTooSmall | Maya adlı çocuğunuzun cihazında OSRA Kids'i açın ve her öğeye izin verin. Her biri onaylandıkça bu ekran kendiliğinden güncellenir.
-tr | 320-200 | setup-done.how-dialog | wordBroken | Bu adımları Maya adlı çocuğunuzun cihazında tamamlayın
 tr | 320-200 | setup-monitoring | shortened | Facebook Lite
-tr | 320-200 | setup-monitoring | shortened | Messenger
 tr | 320-200 | setup-monitoring | shortened | Sosyal uygulamalar
 tr | 320-200 | setup-monitoring | wordBroken | Diğer uygulamalardaki aramalar
 tr | 320-200 | setup-pair | shortened | Maya için telefonu bağlayın
@@ -216,11 +160,7 @@ ur | 320-200 | child.location-tab | shortened | پتا دستیاب نہیں
 ur | 320-200 | child.needs-attention | wordBroken | Games
 ur | 320-200 | create-account | boxTooSmall | ریاستہائے متحدہ امریکہ
 ur | 320-200 | settings-delete-account | shortened | تصدیق کے لیے اپنا ای میل لکھیں: parent@example.com
-ur | 320-200 | settings-notifications.turn-off-dialog | boxTooSmall | آپ کو ان الرٹس کی کوئی اطلاع نہیں ملے گی۔ یہ پھر بھی الرٹس میں نظر آتے رہیں گے۔
-ur | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | آپ کو اس ڈیوائس سمیت ہر اس ڈیوائس پر دوبارہ سائن ان کرنا ہوگا جہاں آپ کا اکاؤنٹ استعمال ہو رہا ہے۔
-ur | 320-200 | setup-done.how-dialog | boxTooSmall | Maya کی ڈیوائس پر OSRA Kids کھولیں اور وہاں ہر آئٹم کی اجازت دیں۔ جیسے جیسے ہر آئٹم کی تصدیق ہوگی یہ اسکرین خودکار طور پر اپ ڈیٹ ہو جائے گی۔
 ur | 320-200 | setup-monitoring | shortened | Facebook Lite
-ur | 320-200 | setup-monitoring | shortened | Messenger
 ur | 320-200 | sign-in | boxTooSmall | سائن ان کریں یا اکاؤنٹ بنائیں
 ur | 320-200 | verify-email | shortened | اپنے ای میل کی تصدیق کریں
 ur | 390-100 | create-account | boxTooSmall | ریاستہائے متحدہ امریکہ
