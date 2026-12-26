@@ -167,6 +167,10 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                         ),
                     )
                 }
+                // #1636: also when this key was already posted, so a mark lost to a kill is repaired here.
+                if (type == TYPE_BATTERY_EXEMPTION_LOST) {
+                    settings.markBatteryAlertDelivered(inputData.getLong(KEY_EVENT_AT_MS, 0L))
+                }
                 if (postedNow) {
                     Log.i(TAG, TamperAlertDedupe.formatWorkerSentLog(type, dedupeKey, deviceId, guardWindow))
                     if (type == TYPE_ACCESSIBILITY_OFF) {
@@ -628,6 +632,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             recoveryRoute: String = "",
             initialDelaySeconds: Long = 0L,
             recheckBeforeSend: Boolean = false,
+            existingWorkPolicy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
         ) {
             val builder = OneTimeWorkRequestBuilder<TamperAlertWorker>()
                 // #1658: no network constraint. With OSRA's VPN up, Android can leave a CONNECTED job waiting for
@@ -667,7 +672,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 // U1 (Antigravity) for the unbind and #792 B1 for the lockout: without this both types passed 0L and
                 // every event of the type collapsed onto one static work name, cancelling the previous one's retry.
                 uniqueWorkName(type, workNameInstant(type, eventAtMs, windowStartMs), app),
-                ExistingWorkPolicy.REPLACE,
+                existingWorkPolicy,
                 request,
             )
         }
@@ -891,6 +896,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             layout: String = "",
             accessibilityState: String = "",
             recoveryRoute: String = "",
+            existingWorkPolicy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
         ) {
             val appContext = context.applicationContext
             runCatching {
@@ -904,6 +910,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     layout = layout,
                     accessibilityState = accessibilityState,
                     recoveryRoute = recoveryRoute,
+                    existingWorkPolicy = existingWorkPolicy,
                 )
             }.onFailure { Log.w(TAG, "could not enqueue expedited tamper alert '$type'", it) }
 
@@ -976,6 +983,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                                     ),
                                 )
                             }
+                            if (type == TYPE_BATTERY_EXEMPTION_LOST) settings.markBatteryAlertDelivered(eventAtMs)
                             if (postedNow) {
                                 if (type == TYPE_ACCESSIBILITY_OFF && eventAtMs > 0L) {
                                     AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored(

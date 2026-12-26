@@ -22,6 +22,7 @@ import com.familyshield.agent.security.SecureStore
 import com.familyshield.agent.security.SecureStoreOpener
 import com.familyshield.agent.security.SharedPrefsParentPinMarkerStore
 import com.familyshield.agent.setup.AppInfoSharing
+import com.familyshield.agent.setup.pairedOrUnknown
 import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.SocialScanQueue
 import kotlinx.coroutines.CompletableDeferred
@@ -246,6 +247,23 @@ class RemovedAndPairedAgainTest {
         assertFalse(next.settings.removedFromFamily())
         assertTrue(next.pin.verify("4829"))
         assertEquals(0, notices)
+    }
+
+    @Test
+    fun `an open battery warning goes with the removal and with the next pairing`() = runBlocking {
+        val none = com.familyshield.agent.setup.BatteryEpisode()
+        val phone = Phone().start()
+        assertTrue(phone.pair("dev-A"))
+        assertEquals(true, phone.settings.classifyPairingState().pairedOrUnknown())
+        phone.settings.saveBatteryEpisode(startedAtMs = 900L, alertDelivered = true)
+        phone.settings.clearPairing()
+        assertEquals("the removal clears it", none, phone.settings.batteryEpisode())
+
+        phone.settings.saveBatteryEpisode(startedAtMs = 950L, alertDelivered = true)
+        assertTrue(phone.pair("dev-B"))
+        assertEquals("the next pairing clears what was left", none, phone.settings.batteryEpisode())
+        phone.settings.markBatteryAlertDelivered(900L)
+        assertEquals("a late delivery of the old pairing changes nothing", none, phone.settings.batteryEpisode())
     }
 
     @Test

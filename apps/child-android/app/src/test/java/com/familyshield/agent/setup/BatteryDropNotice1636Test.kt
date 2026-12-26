@@ -121,25 +121,17 @@ class BatteryDropNotice1636Test {
         assertEquals(BatteryNoticeAction.NONE, action(observed = false, exemptNow = false, shown = false, attested = null))
     }
 
-    @Test
-    fun watchdogPersistsBeforeShowingAndClearsOnWithdraw() {
-        val watchdog = readSource("src/main/java/com/familyshield/agent/setup/BatteryExemptionWatchdog.kt")
-        val persist = watchdog.indexOf("settings.setBatteryDropNoticeShown()")
-        val shown = watchdog.indexOf("BatteryDropNotice.show(context)")
-        val clear = watchdog.indexOf("settings.clearBatteryDropNoticeShown()")
-        val cancelled = watchdog.indexOf("BatteryDropNotice.cancel(context)")
-        assertTrue("the shown flag is written before the notice is posted", persist in 0 until shown)
-        assertTrue("a withdrawal clears the flag and cancels the notice", clear in 0 until cancelled)
-    }
+    // The order "save, notice, alert" and the clear on recovery are run for real in
+    // BatteryParentAlertDelivery1636Test; what stays here is the wiring only the source can show.
 
     @Test
-    fun theParentIsToldInTheSameStepAsTheChildPhone() {
-        // #1707: one gate (the shown flag) for both, so there is one parent alert per episode.
+    fun theWatchdogRunsTheTestedFlowAgainstTheRealPhone() {
         val watchdog = readSource("src/main/java/com/familyshield/agent/setup/BatteryExemptionWatchdog.kt")
-        val persist = watchdog.indexOf("settings.setBatteryDropNoticeShown()")
-        val shown = watchdog.indexOf("BatteryDropNotice.show(context)")
-        val parent = watchdog.indexOf("TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST")
-        assertTrue("the parent alert follows the persisted flag and the child notice", persist in 0 until shown && shown < parent)
+        assertTrue(watchdog.contains("BatteryEpisodeRunner(AndroidBatteryEpisodeIo(context, settings)"))
+        assertTrue(watchdog.contains("fun showNotice() = BatteryDropNotice.show(context)"))
+        assertTrue(watchdog.contains("fun cancelNotice() = BatteryDropNotice.cancel(context)"))
+        assertTrue(watchdog.contains("fun clearEpisode() = settings.clearBatteryEpisode()"))
+        assertTrue(watchdog.contains("fun paired(): Boolean? = settings.classifyPairingState().pairedOrUnknown()"))
         assertEquals(
             "the alert is queued in one place only",
             1,
@@ -150,8 +142,8 @@ class BatteryDropNotice1636Test {
             watchdog.indexOf("seedUpgradeLatchIfNeeded") in 0 until watchdog.indexOf("isCompletedForDevice"),
         )
         assertTrue(
-            "the attestation is the validated PowerKeeper confirmation, read as unknown when it throws",
-            watchdog.contains("runCatching { MiuiAutostartPolicy.isBatterySaverConfirmed(context) }.getOrNull()"),
+            "the attestation is the validated PowerKeeper confirmation",
+            watchdog.contains("MiuiAutostartPolicy.isBatterySaverConfirmed(context)"),
         )
     }
 
@@ -183,8 +175,12 @@ class BatteryDropNotice1636Test {
     @Test
     fun aNewPairingStartsWithNoNoticeShown() {
         val settings = readSource("src/main/java/com/familyshield/agent/data/AgentSettings.kt")
-        val removals = Regex("it\\.remove\\(KEY_BATTERY_DROP_NOTICE_SHOWN\\)").findAll(settings).count()
-        assertEquals("cleared on both pairing edits", 2, removals)
+        val pairingEdits = Regex("\\n +removeBatteryEpisode\\(it\\)").findAll(settings).count()
+        assertEquals("cleared on both pairing edits", 2, pairingEdits)
+        val helper = settings.substringAfter("private fun removeBatteryEpisode(").substringBefore("\n    }")
+        for (key in listOf("KEY_BATTERY_DROP_NOTICE_SHOWN", "KEY_BATTERY_EPISODE_STARTED_AT", "KEY_BATTERY_ALERT_DELIVERED")) {
+            assertTrue("the episode's $key goes with the pairing", helper.contains("prefs.remove($key)"))
+        }
     }
 
     @Test
