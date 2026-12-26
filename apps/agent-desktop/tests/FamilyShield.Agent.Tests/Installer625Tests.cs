@@ -120,6 +120,9 @@ public sealed class Installer625Tests
     {
         var wxs = ReadWxs();
         const string removed = "Condition=\"REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE\" />";
+        // Mutant: without this file Windows looks for .NET Framework 2.0, and then none of the steps runs.
+        Assert.Contains("<supportedRuntime version=\"v4.0\"", File.ReadAllText(Path.Combine(LocateDesktopRoot(), "installer", "WayOut", "CustomAction.config")));
+        Assert.Contains("<Content Include=\"CustomAction.config\" />", File.ReadAllText(Path.Combine(LocateDesktopRoot(), "installer", "WayOut", "OSRA.WayOut.csproj")));
         Assert.Contains("<Custom Action=\"CheckService\" After=\"InstallInitialize\" " + removed, wxs);
         Assert.Contains("<Custom Action=\"GiveInternetBack\" After=\"CheckService\" " + removed, wxs);
         Assert.Contains("<Custom Action=\"SayWhatStays\" After=\"WebFilterCleanup\" " + removed, wxs);
@@ -191,6 +194,10 @@ public sealed class Installer625Tests
         var projects = Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories)
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}artifacts{Path.DirectorySeparatorChar}"))
             .Select(File.ReadAllText).ToList();
+        // The removal's own steps (#624) must run without any .NET of ours, so they use the one that belongs to Windows.
+        var wayOut = Assert.Single(projects, project => project.Contains("<AssemblyName>OSRA.WayOut</AssemblyName>"));
+        Assert.Contains("<TargetFramework>net48</TargetFramework>", wayOut);
+        projects.Remove(wayOut);
         Assert.Equal(6, projects.Count);
         Assert.All(projects, project => Assert.Contains("<TargetFramework>net10.0-windows</TargetFramework>", project));
 

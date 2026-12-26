@@ -561,7 +561,7 @@ try {
     foreach ($browser in $browsers) {
         if (-not $browser.ContainsKey('Opened')) { continue } # already a failed row
         $page = Get-Page $browser $blocked 'https'
-        Assert-Ok "update, no service, child: $($browser.Name) does not open the blocked site ($page)" ($page -like 'error*')
+        Assert-Ok "update, no service, child: $($browser.Name) does not open the blocked site ($page)" ($page -match 'ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|dnsNotFound|"error": "timeout"')
     }
     Start-Service $serviceName
     $took = Wait-Until 60 { (Get-HoldRules) -eq 0 }
