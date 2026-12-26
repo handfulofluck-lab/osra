@@ -75,6 +75,22 @@ if [ "$OSRA_ENV" = production ]; then
     [ -f "$HERE/$stack/production.tfvars" ] || { echo "missing $stack/production.tfvars (copy the .example)" >&2; exit 1; }
   done
 
+  # Before the service is planned or applied: is any stored value older than the rule it must follow?
+  # Names and dates only; runs in a subshell so the role's credentials do not reach Terraform.
+  check_stored_values() (
+    . "$HERE/lib/agent-source-identity.sh"
+    . "$HERE/lib/secret-dates.sh"
+    role=$(terraform -chdir="$HERE/env" output -raw deploy_role_arn)
+    creds=$(agent_assume_production_role "$role" osra-production-secret-dates)
+    read -r AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN <<EOC
+$creds
+EOC
+    export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+    unset AWS_PROFILE
+    echo "==> production: dates of the stored values"
+    aws secretsmanager list-secrets --query 'SecretList[].[Name,LastChangedDate]' --output text | check_secret_dates
+  )
+
   if [ "${OSRA_PROD_APPLY:-}" != yes ]; then
     echo "==> production base: plan -> base/production.tfplan"
     init_stack base
@@ -98,6 +114,9 @@ if [ "$OSRA_ENV" = production ]; then
     else
       set --
     fi
+    if [ "$phase" = service ]; then
+      check_stored_values || { echo "refusing: write the values above again before a start (README, step 6b)." >&2; exit 1; }
+    fi
     terraform -chdir="$HERE/env" plan -input=false -var-file=production.tfvars -var environment=production "$@" -out=production.tfplan
     printf '%s\n' "$phase" >"$HERE/env/production.tfplan.phase"
     echo
@@ -119,6 +138,9 @@ if [ "$OSRA_ENV" = production ]; then
 
   echo "==> production env: apply the saved plan ($saved_phase)"
   init_stack env
+  if [ "$saved_phase" = service ]; then
+    check_stored_values || { echo "refusing: write the values above again before a start (README, step 6b)." >&2; exit 1; }
+  fi
   terraform -chdir="$HERE/env" apply -input=false production.tfplan
   rm -f "$HERE/env/production.tfplan" "$HERE/env/production.tfplan.phase"
   if [ "$saved_phase" = service ]; then

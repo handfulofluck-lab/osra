@@ -639,6 +639,18 @@ without backups.
    connects as `osra_api` with `DATABASE_TLS_VERIFY=required` and Prisma's verifying TLS form.
 8. **Service phase:** `OSRA_PROD_PHASE=service`, plan, read, apply: creates the service or rolls it onto the new task
    definition.
+   Plan and apply first compare the **dates** of the stored values with `lib/secret-dates.sh` and refuse when a value is
+   older than the rule it must follow. No value is read. A change that alters the form of a stored value updates the
+   date there in the same pull request, and the value is written again before the next start.
+   **Before the first start, and after any stored value was written again,** prove it with two one-off tasks of the
+   service's own task definition (private subnets, API security group, not behind the load balancer):
+   - `node scripts/check-db-tls.mjs`: every row as expected, exit code 0;
+   - the server itself (`node dist/server.js`), asked from inside the same task for `/health`, `/health/deep` and
+     `/health/ready`: all 200, then the task is ended.
+
+   On 26 December 2026 the first start was refused because `database-url` was three days older than its rule: the task
+   exited at `assertDatabaseTls`, and the circuit breaker stopped after three tries. A failed first creation leaves the
+   service marked `tainted` in the state, so the next plan shows it **replaced** (1 destroy, 1 add).
 
 ### E-mail (production, `base/email.tf`)
 
