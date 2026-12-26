@@ -75,9 +75,9 @@ jobs:
           $env:OsraBuild = '2'
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-arm64 -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          # Older test package only (never published): build 1, and a payload where one harmless JSON file has
-          # other bytes at the same path (an extra trailing newline) and one extra file exists that the new
-          # package does not have.
+          # Older test package only (never published): build 1 and packaged normally (no -Version override) so its
+          # MSI ProductVersion is 0.1.1 against the new 0.1.2; its payload has one harmless JSON file with other
+          # bytes at the same path (an extra trailing newline) and one extra file that the new package does not have.
           $oldPayload = 'artifacts/windows-w1-old'
           if (Test-Path $oldPayload) { Remove-Item -Recurse -Force $oldPayload }
           $env:OsraBuild = '1'
@@ -87,7 +87,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The old-build app did not publish.' }
           Add-Content -Path (Join-Path $oldPayload 'OSRA.Service.deps.json') -Value ' '
           Set-Content -Path (Join-Path $oldPayload 'obsolete-0.0.9-test-only.txt') -Value 'old-only test file; must not survive the update' -Encoding utf8
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir $oldPayload -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir $oldPayload -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: Install, update and uninstall the unsigned win-x64 MSI
         shell: pwsh
         run: |
@@ -145,7 +145,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The old-build app did not publish.' }
           $env:OsraBuild = '2'
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/windows-w1-old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1-old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: Block sites for a child's account, then crash, update and remove
         shell: pwsh
         run: |
@@ -223,7 +223,7 @@ jobs:
           Set-Content -Path artifacts/old/obsolete-0.0.9-test-only.txt -Value 'old-only test file; must not survive the update' -Encoding utf8
           $env:OsraBuild = '2'
           ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -Version 0.0.9 -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: The service and the app talk to each other
         if: matrix.part == 'lifecycle'
         run: ./tests/run-windows-service-pipe.ps1
@@ -292,7 +292,7 @@ jobs:
           Set-Content -Path artifacts/old/obsolete-0.0.9-test-only.txt -Value 'old-only test file; must not survive the update' -Encoding utf8
           $env:OsraBuild = '2'
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: Say which machine this is, then let the registry say Windows 10 at the limit
         run: |
           Get-CimInstance Win32_OperatingSystem | Format-List Caption, Version, BuildNumber, ProductType

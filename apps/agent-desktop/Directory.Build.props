@@ -1,14 +1,16 @@
 <Project>
   <PropertyGroup>
-    <!-- #626 (lead 8087955081): the one place the desktop build number lives (version scheme, lead 8057393912):
-         AssemblyVersion major.minor.<build>.<build>, FileVersion the same. OSRA.exe (OSRA.dll), OSRA.Service.exe
-         (OSRA.Service.dll) and OSRA.Agent.dll all take it from here, never copied by hand; Build-Msi.ps1 stops when
-         the three published files do not carry the same build. CI can override OsraBuild for a test package, e.g.
-         an older build next to a newer one. -->
-    <OsraVersionPrefix>0.1.0</OsraVersionPrefix>
+    <!-- #626 (lead 8087955081, scheme lead 8057393912; Codex 8088751810): the one place the desktop build number lives.
+         Version scheme: Windows version / manifest version / MSI ProductVersion major.minor.<build>, assembly version
+         major.minor.<build>.<build>. With N = OsraBuild: AssemblyVersion/FileVersion 0.1.N.N, and Build-Msi.ps1 takes
+         the MSI ProductVersion (0.1.N) from the first three fields of the published files — the same 0.1.N a manifest
+         for build N must carry. OSRA.exe (OSRA.dll), OSRA.Service.exe (OSRA.Service.dll) and OSRA.Agent.dll all take
+         it from here, never copied by hand; Build-Msi.ps1 stops when the three published files do not carry the same
+         build. CI overrides OsraBuild for a test package (1 older, 2 newer). -->
+    <OsraVersionPrefix>0.1</OsraVersionPrefix>
     <OsraBuild Condition="'$(OsraBuild)' == ''">1</OsraBuild>
-    <Version>$(OsraVersionPrefix)</Version>
-    <AssemblyVersion>$(OsraVersionPrefix).$(OsraBuild)</AssemblyVersion>
-    <FileVersion>$(OsraVersionPrefix).$(OsraBuild)</FileVersion>
+    <Version>$(OsraVersionPrefix).$(OsraBuild)</Version>
+    <AssemblyVersion>$(OsraVersionPrefix).$(OsraBuild).$(OsraBuild)</AssemblyVersion>
+    <FileVersion>$(OsraVersionPrefix).$(OsraBuild).$(OsraBuild)</FileVersion>
   </PropertyGroup>
 </Project>

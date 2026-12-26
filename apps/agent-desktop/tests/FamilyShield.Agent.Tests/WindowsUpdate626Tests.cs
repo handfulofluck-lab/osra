@@ -837,8 +837,9 @@ public sealed class WindowsUpdate626Tests
         // Directory.Build.props; the project files do not copy it by hand.
         var root = DesktopPath();
         var props = File.ReadAllText(Path.Combine(root, "Directory.Build.props"));
-        Assert.Contains("<AssemblyVersion>$(OsraVersionPrefix).$(OsraBuild)</AssemblyVersion>", props);
-        Assert.Contains("<FileVersion>$(OsraVersionPrefix).$(OsraBuild)</FileVersion>", props);
+        Assert.Contains("<OsraVersionPrefix>0.1</OsraVersionPrefix>", props);
+        Assert.Contains("<AssemblyVersion>$(OsraVersionPrefix).$(OsraBuild).$(OsraBuild)</AssemblyVersion>", props);
+        Assert.Contains("<FileVersion>$(OsraVersionPrefix).$(OsraBuild).$(OsraBuild)</FileVersion>", props);
         foreach (var project in new[] { "FamilyShield.Agent.csproj", Path.Combine("src", "OSRA", "OSRA.csproj"),
                      Path.Combine("src", "OSRA.Service", "OSRA.Service.csproj") })
         {
@@ -848,6 +849,32 @@ public sealed class WindowsUpdate626Tests
         }
         var buildMsi = File.ReadAllText(Path.Combine(root, "installer", "Build-Msi.ps1"));
         Assert.Contains("The three published files do not carry the same build", buildMsi);
+    }
+
+    [Fact]
+    public void TheSharedVersionMatchesTheVersionSchemeAndTheUpdatersManifestRule()
+    {
+        // #626 (lead 8087955081, scheme 8057393912; Codex 8088751810): with N = build, the shared files carry
+        // major.minor.N.N (0.1.N.N) and the MSI's default ProductVersion is the first three fields (0.1.N). A manifest
+        // for build N must say major.minor.N (UpdateManifest: three parts, third == build), so the MSI it points at
+        // carries exactly the manifest's version — the same N in all three places. Mutant: the old 0.1.0.N files,
+        // whose first three fields are 0.1.0 for every build and whose MSI 0.1.0 no manifest for build N accepts.
+        var props = File.ReadAllText(Path.Combine(DesktopPath(), "Directory.Build.props"));
+        var prefix = System.Text.RegularExpressions.Regex.Match(props, "<OsraVersionPrefix>([0-9]+\\.[0-9]+)</OsraVersionPrefix>").Groups[1].Value;
+        Assert.Equal("0.1", prefix);
+        foreach (var build in new[] { 1, 2, 7, 9999 })
+        {
+            var assemblyVersion = Version.Parse($"{prefix}.{build}.{build}");
+            Assert.Equal(build, assemblyVersion.Revision);              // DesktopClientIdentity.Build
+            var manifestVersion = $"{assemblyVersion.Major}.{assemblyVersion.Minor}.{assemblyVersion.Build}";
+            Assert.Equal($"{prefix}.{build}", manifestVersion);          // major.minor.<build>
+            var manifestParts = manifestVersion.Split('.');
+            Assert.Equal(3, manifestParts.Length);
+            Assert.Equal(build, int.Parse(manifestParts[2], System.Globalization.CultureInfo.InvariantCulture)); // UpdateManifest rule
+            // Build-Msi.ps1's default -Version is the first three fields of the files' version (same string).
+            var buildMsi = File.ReadAllText(Path.Combine(DesktopPath(), "installer", "Build-Msi.ps1"));
+            Assert.Contains("$Version = \"$($agentVersion.Major).$($agentVersion.Minor).$($agentVersion.Build)\"", buildMsi);
+        }
     }
 
     private static string DesktopPath(params string[] parts)

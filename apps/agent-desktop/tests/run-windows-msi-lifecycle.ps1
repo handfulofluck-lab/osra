@@ -117,6 +117,20 @@ function Get-ProgramBuilds {
     return [pscustomobject]@{ Agent = $agent; TrayExe = $tray; ServiceExe = $service }
 }
 
+# #626 (Codex 8088751810, lead 8087955081): the real ProductVersion of an MSI (its Property table) as Windows Installer
+# and the updater's MsiPackage.ReadProduct see it.
+function Get-MsiProductVersion {
+    param([string]$Path)
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $database = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($Path, 0))
+    $view = $database.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $database, @("SELECT Value FROM Property WHERE Property = 'ProductVersion'"))
+    [void]$view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+    $record = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
+    $value = $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, 1)
+    [void]$view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
+    return [string]$value
+}
+
 # --- ADR-0072 section 6 recovery: binary value parser, qfailure reader, validator, self-tests ----
 function Convert-HexToBytes {
     param([string]$Hex)
@@ -457,6 +471,23 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     $oldBuildsBefore = Get-ProgramBuilds -Directory $installDir
     Assert-Ok "the three published programs carry the same new build (agent $($newBuilds.Agent), OSRA.exe $($newBuilds.TrayExe), OSRA.Service.exe $($newBuilds.ServiceExe))" ($newBuilds.Agent -gt 0 -and $newBuilds.Agent -eq $newBuilds.TrayExe -and $newBuilds.Agent -eq $newBuilds.ServiceExe)
     Assert-Ok "the older installed programs differ from the new build before the upgrade (old agent $($oldBuildsBefore.Agent), OSRA.exe $($oldBuildsBefore.TrayExe), OSRA.Service.exe $($oldBuildsBefore.ServiceExe) vs new $($newBuilds.Agent))" ($oldBuildsBefore.Agent -ne $newBuilds.Agent -and $oldBuildsBefore.TrayExe -ne $newBuilds.TrayExe -and $oldBuildsBefore.ServiceExe -ne $newBuilds.ServiceExe)
+
+    # #626 (Codex 8088751810): the normally packaged MSIs (no -Version override) carry ProductVersion major.minor.<build>
+    # from the shared build number; that is the same string a manifest for that build must say (UpdateManifest: three
+    # parts, third == build), so the updater's WrongPackage check passes for the real package.
+    $newMsiVersion = Get-MsiProductVersion -Path $msi
+    $oldMsiVersion = Get-MsiProductVersion -Path $oldMsi
+    $expectedNewMsi = "0.1.$($newBuilds.Agent)"
+    $expectedOldMsi = "0.1.$($oldBuildsBefore.Agent)"
+    Write-Output "MSI PRODUCT VERSION: older $oldMsiVersion (expected $expectedOldMsi), new $newMsiVersion (expected $expectedNewMsi; the manifest version for build $($newBuilds.Agent))"
+    Assert-Ok "the new MSI ProductVersion $newMsiVersion is major.minor.<build> = $expectedNewMsi, the version a manifest for build $($newBuilds.Agent) must carry" ($newMsiVersion -eq $expectedNewMsi)
+    Assert-Ok "the older MSI ProductVersion $oldMsiVersion is major.minor.<build> = $expectedOldMsi" ($oldMsiVersion -eq $expectedOldMsi)
+    Assert-Ok "the older MSI ProductVersion $oldMsiVersion is lower than the new $newMsiVersion" ([version]$oldMsiVersion -lt [version]$newMsiVersion)
+    $newTrayFileVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $publish 'OSRA.exe')).FileVersion
+    $newServiceFileVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $publish 'OSRA.Service.exe')).FileVersion
+    $newAgentVersionText = [System.Reflection.AssemblyName]::GetAssemblyName((Join-Path $publish 'OSRA.Agent.dll')).Version.ToString()
+    $expectedFileVersion = "$expectedNewMsi.$($newBuilds.Agent)"
+    Assert-Ok "the published files carry major.minor.<build>.<build> = $expectedFileVersion (OSRA.exe $newTrayFileVersion, OSRA.Service.exe $newServiceFileVersion, OSRA.Agent.dll $newAgentVersionText)" ($newTrayFileVersion -eq $expectedFileVersion -and $newServiceFileVersion -eq $expectedFileVersion -and $newAgentVersionText -eq $expectedFileVersion)
 
     $changedPath = Join-Path $installDir $OldChangedFile
     $oldOnlyPath = Join-Path $installDir $OldOnlyFile

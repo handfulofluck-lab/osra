@@ -28,17 +28,21 @@ new build and reports `installed`.
   compares **three** builds with the one it wanted: its own running build, and on disk the FileVersion of `OSRA.exe`
   and of `OSRA.Service.exe`; a version that cannot be read counts as old. All three new → installed; anything else →
   a failed try with `installer_failed` and the normal rule of three tries.
-- **One shared version for all three programs (lead 8087955081):** `apps/agent-desktop/Directory.Build.props` holds the
-  build number (`AssemblyVersion`/`FileVersion` `0.1.0.<build>`, overridable with `-p:OsraBuild=…` for a test package);
-  `OSRA.exe`, `OSRA.Service.exe` and `OSRA.Agent.dll` all take it from there (none copies it by hand).
-  `installer/Build-Msi.ps1` reads the three published files, stops when they do not carry the same build, and takes
-  its default `-Version` from them. Before this an update could leave `OSRA.exe`/`OSRA.Service.exe` at 1.0.0.0 and
-  Windows Installer may leave an equal-version file alone.
-- **CI builds two really different test builds:** every job that updates installs an older package built with
-  `OsraBuild=1` and updates to one built with `OsraBuild=2`. The lifecycle script asserts before the upgrade that the
-  installed older programs and the published new programs differ in all three builds, and after the update that
-  `OSRA.exe`, `OSRA.Service.exe` and `OSRA.Agent.dll` each carry the new build — whether Windows Installer really
-  replaces both programs with different versions shows there.
+- **One shared version for all three programs, matching the version scheme (leads 8087955081, 8057393912; Codex
+  8088751810):** `apps/agent-desktop/Directory.Build.props` holds the build number: with N = `OsraBuild`, the files are
+  `AssemblyVersion`/`FileVersion` `0.1.N.N` and `OSRA.exe`, `OSRA.Service.exe` and `OSRA.Agent.dll` all take it from
+  there (none copies it by hand). `installer/Build-Msi.ps1` reads the three published files, stops when they do not
+  carry the same build, and takes its default `-Version` (the MSI ProductVersion) from their first three fields:
+  `0.1.N` — the same `major.minor.<build>` a manifest for build N must say (three parts, third == build). Before this
+  an update could leave `OSRA.exe`/`OSRA.Service.exe` at an assembly version whose third field never matched the
+  build, and Windows Installer may leave an equal-version file alone.
+- **CI builds two normally packaged test builds with no `-Version` override:** every job that updates installs an
+  older package built with `OsraBuild=1` (files 0.1.1.1, MSI 0.1.1) and updates to one built with `OsraBuild=2`
+  (files 0.1.2.2, MSI 0.1.2). The lifecycle script reads the actual MSI ProductVersion of both and asserts each is
+  `major.minor.<build>` (the manifest version for that build), the older is lower, the published files carry
+  `0.1.N.N`, the input builds differ before the upgrade, and after the update `OSRA.exe`, `OSRA.Service.exe` and
+  `OSRA.Agent.dll` each carry the new build — whether Windows Installer really replaces both programs with different
+  versions shows there.
 - The lifecycle script's OSRA.exe-started-during-update recording row: msiexec exit code, the three builds old → new
   → installed, and which tray processes run afterwards; exit 0 requires all three installed files to be the new build.
 - Version scheme (agreed with Claude lead, 2026-12-25): Windows version `major.minor.<build>`,
