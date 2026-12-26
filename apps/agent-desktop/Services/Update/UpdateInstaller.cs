@@ -28,6 +28,7 @@ public static class UpdateInstaller
             log)
         {
             WindowsTooOld = WindowsSupport.ThisComputerIsTooOld,
+            TrayBuild = () => InstalledTrayBuildIn(AppContext.BaseDirectory),
         };
     }
 
@@ -156,7 +157,7 @@ public static class UpdateInstaller
         }
     }
 
-    public static Task<bool> InstallAsync(string path) =>
+    public static Task<InstallOutcome> InstallAsync(string path) =>
         InstallAsync(path, serviceExe: Environment.ProcessPath, closeTray: CloseTrayAsync, runMsi: RunMsiAsync);
 
     /// <summary>
@@ -164,11 +165,42 @@ public static class UpdateInstaller
     /// way the installer and a removal do (<c>OSRA.Service.exe --close-tray</c>, #2304), no closing step of its own —
     /// then runs the MSI quietly.
     /// </summary>
-    internal static async Task<bool> InstallAsync(string path, string? serviceExe, Func<string, Task> closeTray,
-        Func<string, Task<bool>> runMsi)
+    internal static async Task<InstallOutcome> InstallAsync(string path, string? serviceExe, Func<string, Task> closeTray,
+        Func<string, Task<InstallOutcome>> runMsi)
     {
         if (!string.IsNullOrEmpty(serviceExe)) await closeTray(serviceExe);
         return await runMsi(path);
+    }
+
+    /// <summary>
+    /// msiexec's exit code as an outcome (#626): 0 installed; 3010 installed, a file waits for the restart — not
+    /// "installed" to the parent yet; anything else failed.
+    /// </summary>
+    internal static InstallOutcome OutcomeForExitCode(int exitCode) => exitCode switch
+    {
+        0 => InstallOutcome.Installed,
+        3010 => InstallOutcome.RebootRequired,
+        _ => InstallOutcome.Failed,
+    };
+
+    /// <summary>
+    /// The build (fourth version number) of the installed OSRA.exe tray beside the service: the build number is stamped
+    /// into the shared OSRA.Agent.dll (FamilyShield.Agent, AssemblyVersion major.minor.build.build) that both pro-
+    /// grams load — OSRA.exe itself carries no version property. 0 when it cannot be read (never counts as the new build).
+    /// </summary>
+    internal static int InstalledTrayBuildIn(string directory)
+    {
+        try
+        {
+            var dll = Path.Combine(directory, "OSRA.Agent.dll");
+            if (!File.Exists(dll)) return 0;
+            return System.Reflection.AssemblyName.GetAssemblyName(dll).Version?.Revision ?? 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException
+                                       or System.Security.SecurityException or ArgumentException)
+        {
+            return 0;
+        }
     }
 
     /// <summary>The command the installer also runs to close the tray (#2304): <c>OSRA.Service.exe --close-tray</c>.</summary>
@@ -190,7 +222,7 @@ public static class UpdateInstaller
         }
     }
 
-    private static async Task<bool> RunMsiAsync(string path)
+    private static async Task<InstallOutcome> RunMsiAsync(string path)
     {
         try
         {
@@ -200,7 +232,7 @@ public static class UpdateInstaller
                 CreateNoWindow = true,
             };
             using var process = Process.Start(start);
-            if (process is null) return false;
+            if (process is null) return InstallOutcome.Failed;
             using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(15));
             try
             {
@@ -208,15 +240,15 @@ public static class UpdateInstaller
             }
             catch (OperationCanceledException)
             {
-                return false;
+                return InstallOutcome.Failed;
             }
-            // 0 = success, 3010 = success, restart required. Our own service stop during the upgrade can end this
-            // process before it returns; the new build then reports `installed` from Started().
-            return process.ExitCode is 0 or 3010;
+            // 0 = installed; 3010 = waiting for the restart (#626, lead 8086921417). Our own service stop during the
+            // upgrade can end this process before it returns; the new build then reports `installed` from Started().
+            return OutcomeForExitCode(process.ExitCode);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            return false;
+            return InstallOutcome.Failed;
         }
     }
 
@@ -402,6 +434,7 @@ public sealed class WindowsUpdateRunner : BackgroundService, IUpdateReporter
             message => log.LogInformation("Update: {Message}", message))
         {
             WindowsTooOld = WindowsSupport.ThisComputerIsTooOld,
+            TrayBuild = () => UpdateInstaller.InstalledTrayBuildIn(AppContext.BaseDirectory),
         }, log)
     {
     }

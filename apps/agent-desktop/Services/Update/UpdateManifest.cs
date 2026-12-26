@@ -2,6 +2,17 @@ using System.Text.Json;
 
 namespace FamilyShield.Agent.Services.Update;
 
+/// <summary>
+/// What msiexec's answer means (#626): 0 installed; 3010 installed but a file waits for the restart, so the update waits
+/// for the restart and is not "installed" to the parent yet; anything else failed.
+/// </summary>
+public enum InstallOutcome
+{
+    Installed,
+    RebootRequired,
+    Failed,
+}
+
 /// <summary>Why an update was refused or failed. One name per reason, shared with the server (UPDATE_FAILURE_CODES).</summary>
 public enum UpdateProblem
 {
@@ -225,6 +236,9 @@ public sealed class UpdateMemory
     public UpdateReport? Last { get; set; }
     public Installing? InstallingNow { get; set; }
 
+    /// <summary>Set when msiexec ended with 3010: the update waits for the restart (#626, #2287 lead 8072845483/8086921417).</summary>
+    public RebootWaiting? RebootPending { get; set; }
+
     public UpdateMemory Clone()
     {
         return new UpdateMemory
@@ -232,6 +246,7 @@ public sealed class UpdateMemory
             NewestBuild = NewestBuild, NewestRelease = NewestRelease, FirstSeen = FirstSeen, Tries = Tries,
             LastTry = LastTry, Last = Last,
             InstallingNow = InstallingNow is { } i ? new Installing { Build = i.Build, Sha256 = i.Sha256, StartedAt = i.StartedAt } : null,
+            RebootPending = RebootPending is { } r ? new RebootWaiting { Build = r.Build, Sha256 = r.Sha256 } : null,
         };
     }
 
@@ -240,6 +255,12 @@ public sealed class UpdateMemory
         public int Build { get; set; }
         public string Sha256 { get; set; } = "";
         public DateTimeOffset StartedAt { get; set; }
+    }
+
+    public sealed class RebootWaiting
+    {
+        public int Build { get; set; }
+        public string Sha256 { get; set; } = "";
     }
 
     public void Take(UpdateManifest manifest, DateTimeOffset now)

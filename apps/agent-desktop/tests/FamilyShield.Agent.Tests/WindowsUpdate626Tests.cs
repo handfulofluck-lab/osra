@@ -680,8 +680,8 @@ public sealed class WindowsUpdate626Tests
         var ok = await UpdateInstaller.InstallAsync(@"C:\ProgramData\OSRA\updates\pkg.msi",
             @"C:\Program Files\OSRA Kids\OSRA.Service.exe",
             exe => { calls.Add("close:" + exe); return Task.CompletedTask; },
-            path => { calls.Add("msi:" + path); return Task.FromResult(true); });
-        Assert.True(ok);
+            path => { calls.Add("msi:" + path); return Task.FromResult(InstallOutcome.Installed); });
+        Assert.Equal(InstallOutcome.Installed, ok);
         Assert.Equal(new[]
         {
             @"close:C:\Program Files\OSRA Kids\OSRA.Service.exe",
@@ -692,6 +692,131 @@ public sealed class WindowsUpdate626Tests
         Assert.Equal(@"C:\Program Files\OSRA Kids\OSRA.Service.exe", start.FileName);
         Assert.Equal("--close-tray", start.Arguments);
         Assert.Contains("--close-tray", File.ReadAllText(DesktopPath("installer", "OSRA.wxs")));
+    }
+
+    [Fact]
+    public async Task ARebootRequiredUpdateWaitsForTheRestartAndDoesNotCountATry()
+    {
+        // #626 (lead 8086921417): msiexec 3010 is "waiting for a restart": not installed to the parent, no try used,
+        // one log line update_reboot_required, and nothing downloaded or started again while it waits.
+        // Mutants: calling 3010 installed; counting a try; downloading or installing again before the restart.
+        var world = new World
+        {
+            RunningBuild = 4,
+            Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig),
+        };
+        world.InstallAnswers.Enqueue(InstallOutcome.RebootRequired);
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+
+        Assert.Equal(1, world.Installs);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        var waiting = world.Store.Memory.RebootPending!;
+        Assert.Equal(5, waiting.Build);
+        Assert.Equal("downloaded", updater.Report()!.Result); // not "installed"
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_reboot_required build=5"));
+        Assert.DoesNotContain(world.Log, entry => entry.StartsWith("event=updated", StringComparison.Ordinal));
+
+        var fetches = world.Fetches;
+        var downloads = world.Downloads;
+        for (var i = 0; i < 3; i++)
+        {
+            world.Now += TimeSpan.FromDays(1);
+            await updater.LookAsync();
+        }
+        Assert.Equal(fetches, world.Fetches);
+        Assert.Equal(downloads, world.Downloads);
+        Assert.Equal(1, world.Installs);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.NotNull(world.Store.Memory.RebootPending);
+    }
+
+    [Fact]
+    public async Task AfterTheRestartWithBothProgramsNewTheUpdateIsInstalled()
+    {
+        // #626 (lead 8086921417): after the restart the service compares its own build with the installed OSRA.exe;
+        // both new -> installed, no try used.
+        var world = new World
+        {
+            RunningBuild = 4,
+            Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig),
+        };
+        world.InstallAnswers.Enqueue(InstallOutcome.RebootRequired);
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+
+        // The restart: the new service runs (build 5) and the installed tray beside it is build 5 too.
+        world.RunningBuild = 5;
+        world.TrayRunningBuild = 5;
+        var afterRestart = world.Build();
+        afterRestart.Started();
+
+        var memory = world.Store.Memory;
+        Assert.Null(memory.RebootPending);
+        Assert.Null(memory.InstallingNow);
+        Assert.Equal(0, memory.Tries);
+        Assert.Equal("installed", afterRestart.Report()!.Result);
+        Assert.Equal(5, afterRestart.Report()!.Build);
+        Assert.Contains("event=updated build=5", world.Log);
+    }
+
+    [Theory]
+    [InlineData(5, 4)] // new service, old tray file left behind
+    [InlineData(4, 5)] // old service came back, new tray file
+    [InlineData(4, 4)] // both still old after the restart
+    public async Task AfterTheRestartWithOneOldFileItIsAFailedTryWithItsReason(int serviceBuild, int trayBuild)
+    {
+        // #626 (lead 8086921417): different builds after the restart -> a failed try with its reason
+        // (installer_failed), the normal rule of three tries applies.
+        var world = new World
+        {
+            RunningBuild = 4,
+            Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig),
+        };
+        world.InstallAnswers.Enqueue(InstallOutcome.RebootRequired);
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+
+        world.RunningBuild = serviceBuild;
+        world.TrayRunningBuild = trayBuild;
+        world.Now += TimeSpan.FromMinutes(2);
+        var afterRestart = world.Build();
+        afterRestart.Started();
+
+        var memory = world.Store.Memory;
+        Assert.Null(memory.RebootPending);
+        Assert.Null(memory.InstallingNow);
+        Assert.Equal(1, memory.Tries);
+        Assert.Equal(world.Now, memory.LastTry);
+        Assert.Equal("failed", afterRestart.Report()!.Result);
+        Assert.Equal("installer_failed", afterRestart.Report()!.Problem!.Value.Code());
+        Assert.Contains("event=update_failed reason=installer_failed", world.Log);
+    }
+
+    [Theory]
+    [InlineData(0, InstallOutcome.Installed)]
+    [InlineData(3010, InstallOutcome.RebootRequired)]
+    [InlineData(1603, InstallOutcome.Failed)]
+    [InlineData(1, InstallOutcome.Failed)]
+    public void MsiexecExitCodesMapToInstalledWaitingForRestartOrFailed(int exitCode, InstallOutcome expected)
+    {
+        // #626: only 0 is installed; 3010 waits for the restart; anything else failed.
+        Assert.Equal(expected, UpdateInstaller.OutcomeForExitCode(exitCode));
+    }
+
+    [Fact]
+    public void TheInstalledTrayBuildIsReadFromTheOsraAssemblyBesideTheService()
+    {
+        // #626: the restart compares the service's build with the installed tray's build, stamped in the shared
+        // OSRA.Agent.dll beside both programs; an unreadable folder is 0.
+        var expected = System.Reflection.AssemblyName.GetAssemblyName(
+            Path.Combine(AppContext.BaseDirectory, "OSRA.Agent.dll")).Version!.Revision;
+        Assert.True(expected > 0);
+        Assert.Equal(expected, UpdateInstaller.InstalledTrayBuildIn(AppContext.BaseDirectory));
+        Assert.Equal(0, UpdateInstaller.InstalledTrayBuildIn(Path.Combine(AppContext.BaseDirectory, "no-such-folder")));
     }
 
     private static string DesktopPath(params string[] parts)
@@ -727,6 +852,8 @@ public sealed class WindowsUpdate626Tests
         public List<string> Log { get; } = [];
         public List<string> Installed { get; } = [];
         public bool TooOld { get; set; }
+        public int TrayRunningBuild { get; set; }
+        public Queue<InstallOutcome> InstallAnswers { get; } = new();
 
         public WindowsUpdater Build(int? runningBuild = null) => new(new UpdateEnvironment(
             Channel,
@@ -754,12 +881,16 @@ public sealed class WindowsUpdate626Tests
             (manifest, path, _) =>
             {
                 Installs++;
-                if (InstallResult) Installed.Add(path);
-                return Task.FromResult(InstallResult);
+                var outcome = InstallAnswers.Count > 0
+                    ? InstallAnswers.Dequeue()
+                    : InstallResult ? InstallOutcome.Installed : InstallOutcome.Failed;
+                if (outcome == InstallOutcome.Installed) Installed.Add(path);
+                return Task.FromResult(outcome);
             },
             Log.Add)
         {
             WindowsTooOld = () => TooOld,
+            TrayBuild = () => TrayRunningBuild,
         });
     }
 

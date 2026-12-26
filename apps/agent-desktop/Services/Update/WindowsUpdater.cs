@@ -23,7 +23,7 @@ public sealed record UpdateEnvironment(
     Func<CancellationToken, Task<(byte[] Json, byte[] Signature)?>> Fetch,
     Func<UpdateManifest, string, CancellationToken, Task<UpdateProblem?>> Download,
     Func<UpdateManifest, string, CancellationToken, Task<UpdateProblem?>> Inspect,
-    Func<UpdateManifest, string, CancellationToken, Task<bool>> Install,
+    Func<UpdateManifest, string, CancellationToken, Task<InstallOutcome>> Install,
     Action<string> Log)
 {
     /// <summary>
@@ -31,6 +31,9 @@ public sealed record UpdateEnvironment(
     /// try, and is asked again at every check so it goes on by itself once Windows is updated.
     /// </summary>
     public Func<bool> WindowsTooOld { get; init; } = static () => false;
+
+    /// <summary>The build (fourth version number) of the installed OSRA.exe tray beside the service, or 0 when unreadable.</summary>
+    public Func<int> TrayBuild { get; init; } = static () => 0;
 }
 
 /// <summary>
@@ -63,9 +66,31 @@ public sealed class WindowsUpdater
     /// <summary>First, so the service that this update restarted learns that it runs.</summary>
     public void Started()
     {
+        var now = _env.Now();
+        // #626 (lead 8086921417): msiexec answered 3010, so the update waited for the restart. Now both programs must
+        // be the new build: the running service's own build and the installed OSRA.exe tray beside it.
+        if (_memory.RebootPending is { } waiting)
+        {
+            _memory.RebootPending = null;
+            _memory.InstallingNow = null;
+            var tray = _env.TrayBuild();
+            if (_env.RunningBuild >= waiting.Build && tray >= waiting.Build)
+            {
+                _memory.Last = UpdateReport.Installed(now, _env.RunningBuild);
+                if (Save()) _env.Log($"event=updated build={_env.RunningBuild}");
+                else _env.Log("event=update_save_failed");
+            }
+            else
+            {
+                _memory.Failed(UpdateProblem.InstallerFailed, now);
+                Save();
+                _env.Log($"event=update_failed reason={UpdateProblem.InstallerFailed.Code()}");
+            }
+            return;
+        }
         if (_memory.InstallingNow is not { } installing || installing.Build > _env.RunningBuild) return;
         _memory.InstallingNow = null;
-        _memory.Last = UpdateReport.Installed(_env.Now(), _env.RunningBuild);
+        _memory.Last = UpdateReport.Installed(now, _env.RunningBuild);
         if (Save()) _env.Log($"event=updated build={_env.RunningBuild}");
         else _env.Log("event=update_save_failed");
     }
@@ -82,6 +107,10 @@ public sealed class WindowsUpdater
             }
             return;
         }
+
+        // #626 (lead 8086921417): waiting for a restart after 3010 — not downloaded or started again while it waits; the
+        // restart's Started() compares the two programs and decides installed or a failed try.
+        if (_memory.RebootPending is not null) return;
 
         var now = _env.Now();
         var before = _memory.Clone();
@@ -198,7 +227,19 @@ public sealed class WindowsUpdater
             return;
         }
         _env.Log($"event=update_installing build={manifest.Build}");
-        if (await _env.Install(manifest, path, cancellationToken)) return;
+        var outcome = await _env.Install(manifest, path, cancellationToken);
+        if (outcome == InstallOutcome.Installed) return;
+        if (outcome == InstallOutcome.RebootRequired)
+        {
+            // 3010: the update waits for the restart. No "installed" to the parent, no try used, one log line.
+            _memory.InstallingNow = null;
+            _memory.RebootPending = new UpdateMemory.RebootWaiting { Build = manifest.Build, Sha256 = manifest.Sha256 };
+            _env.Store.DeletePackage(manifest.Sha256);
+            _heldSha = null;
+            Save();
+            _env.Log($"event=update_reboot_required build={manifest.Build}");
+            return;
+        }
         _memory.InstallingNow = null;
         _env.Store.DeletePackage(manifest.Sha256);
         _heldSha = null;
@@ -239,6 +280,7 @@ public sealed class WindowsUpdater
         _memory.LastTry = copy.LastTry;
         _memory.Last = copy.Last;
         _memory.InstallingNow = copy.InstallingNow;
+        _memory.RebootPending = copy.RebootPending;
     }
 
     private static bool Same(UpdateMemory a, UpdateMemory b) =>

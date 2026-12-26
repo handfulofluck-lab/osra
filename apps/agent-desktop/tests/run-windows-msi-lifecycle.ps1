@@ -480,6 +480,66 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     Assert-Ok "the file present only in the older package is gone after the update ($OldOnlyFile)" (-not (Test-Path -Path $oldOnlyPath))
     Assert-Ok 'reset-proxy.bat is not installed by the package after the update' (-not (Test-Path -Path (Join-Path $installDir 'reset-proxy.bat')))
 
+    # #626 (lead 8086921417, point 3): the update run where somebody starts OSRA.exe from the install folder while
+    # the update is under way. Windows Installer cannot be made to lose this race on purpose, so this row starts
+    # OSRA.exe repeatedly during one older -> new update and writes down: the msiexec exit code, the build of both
+    # programs (the shared OSRA.Agent.dll revision that carries the build number), and which tray process runs
+    # afterwards. A file still in use makes msiexec return 3010 and schedule it for the next restart; the updater's
+    # handling of 3010 is the row in WindowsUpdate626Tests. The row fails only if the update leaves no usable service.
+    function Get-InstalledAgentRevision {
+        param([string]$Directory)
+        $dll = Join-Path $Directory 'OSRA.Agent.dll'
+        if (-not (Test-Path -Path $dll)) { return '' }
+        try { return [System.Reflection.AssemblyName]::GetAssemblyName($dll).Version.Revision } catch { return '' }
+    }
+    $relaunchSetupLog = Join-Path $LogDir 'relaunch-old-install.log'
+    $gone = Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart')
+    $deadline = (Get-Date).AddSeconds(90)
+    while ((Get-Date) -lt $deadline) {
+        if ($null -eq (Get-OsraService) -and -not (Test-Path -Path (Join-Path $installDir 'OSRA.Service.exe'))) { break }
+        Start-Sleep -Seconds 1
+    }
+    $relaunchOldCode = Invoke-Msi -MsiArguments @('/i', $oldMsi, '/qn', '/norestart', '/l*v', $relaunchSetupLog)
+    Assert-Ok "the older MSI is installed again for the OSRA.exe-during-update row (exit $relaunchOldCode)" ($relaunchOldCode -in 0, 3010)
+    $null = Wait-ServiceState -State 'Running'
+    $oldAgentRevision = Get-InstalledAgentRevision -Directory $installDir
+    $newAgentRevision = Get-InstalledAgentRevision -Directory $publish
+    $relaunchLog = Join-Path $LogDir 'update-relaunch.log'
+    $updateProc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$relaunchLog`"") -PassThru -WindowStyle Hidden
+    $startedPids = New-Object System.Collections.Generic.List[int]
+    $attempts = 0
+    $deadline = (Get-Date).AddSeconds(180)
+    while (-not $updateProc.HasExited -and (Get-Date) -lt $deadline -and $attempts -lt 12) {
+        $exe = Join-Path $installDir 'OSRA.exe'
+        if (Test-Path -Path $exe) {
+            try {
+                $attempts += 1
+                $p = Start-Process -FilePath $exe -PassThru
+                $startedPids.Add($p.Id)
+            } catch { }
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    if (-not $updateProc.HasExited) {
+        if (-not $updateProc.WaitForExit(180000)) { throw 'msiexec did not finish in the OSRA.exe-during-update row' }
+    }
+    $relaunchCode = $updateProc.ExitCode
+    $relaunchSvc = Wait-ServiceState -State 'Running'
+    $trayAfter = @(Get-Process -Name 'OSRA' -ErrorAction SilentlyContinue)
+    $traySummary = @($trayAfter | ForEach-Object {
+        $mine = if ($startedPids -contains $_.Id) { 'started-during-update' } else { 'other' }
+        "PID $($_.Id) started $($_.StartTime.ToString('HH:mm:ss')) [$mine]"
+    }) -join '; '
+    $installedAfter = Get-InstalledAgentRevision -Directory $installDir
+    Write-Output "RELAUNCH ROW: msiexec exit $relaunchCode; OSRA.exe start attempts $attempts (PIDs $($startedPids -join ',')); build old $oldAgentRevision -> new $newAgentRevision -> installed after update $installedAfter; service $(if ($null -ne $relaunchSvc) { $relaunchSvc.State } else { 'absent' }); tray processes after: $(if ($traySummary) { $traySummary } else { 'none' })"
+    Assert-Ok 'the OSRA.exe-during-update row left a running service and the installed OSRA.Agent.dll' ($null -ne $relaunchSvc -and (Test-Path -Path (Join-Path $installDir 'OSRA.Agent.dll')))
+    if ($relaunchCode -eq 3010) {
+        Write-Output 'RELAUNCH ROW: msiexec returned 3010 — a file in use was scheduled for the next restart (the updater then waits for the restart; see WindowsUpdate626Tests)'
+    }
+    if ($installedAfter -ne '' -and "$installedAfter" -ne "$newAgentRevision") {
+        Write-Output "RELAUNCH ROW: installed OSRA.Agent.dll build $installedAfter differs from the package's $newAgentRevision after the update with OSRA.exe started during it"
+    }
+
     $updateUninstallLog = Join-Path $LogDir 'update-uninstall.log'
     # #2287: on a Windows that is too old, OSRA can still be removed. Mutant: leave "Installed" out of the condition.
     $updateUninstallCode = Invoke-AsWindows -Build 19045 -Update 6455 -Do { Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart', '/l*v', $updateUninstallLog) }

@@ -22,6 +22,14 @@ new build and reports `installed`.
   `OSRA.Service.exe --close-tray` — the same command the installer and a removal use (#2304) — and builds no closing
   step of its own; the installer also closes the tray during the upgrade.
 
+- **3010 is "waiting for a restart", not installed (lead 8086921417):** when msiexec ends with 3010 the update is
+  remembered as waiting for the restart — the parent is not told "installed", no try is used, one log line
+  `update_reboot_required`, and nothing is downloaded or started again while it waits. After the restart the service
+  compares its own build with the installed tray's build (the revision of the shared `OSRA.Agent.dll` beside both
+  programs): both new → installed; different → a failed try with its reason (`installer_failed`) and the normal rule
+  of three tries.
+- The lifecycle script `tests/run-windows-msi-lifecycle.ps1` gains the OSRA.exe-started-during-update recording row:
+  msiexec exit code, old/new/installed `OSRA.Agent.dll` build, and which tray processes run afterwards.
 - Version scheme (agreed with Claude lead, 2026-12-25): Windows version `major.minor.<build>`,
   `AssemblyVersion` `major.minor.<build>.<build>`, the build counter never resets.
 - The last check rides the normal capability report as the `update` block; the server accepts it from
