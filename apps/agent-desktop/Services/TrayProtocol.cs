@@ -26,6 +26,7 @@ public enum TrayMessageKind
     sos,
     sos_result,
     capabilities,
+    child_account,
 }
 
 public sealed record TrayMessage(TrayMessageKind Kind, JsonElement? Payload = null);
@@ -94,7 +95,7 @@ public static class TrayProtocol
                 or TrayMessageKind.resume or TrayMessageKind.ring or TrayMessageKind.wind_down or TrayMessageKind.pairing_reset
                 or TrayMessageKind.sos_result
             : kind is TrayMessageKind.hello or TrayMessageKind.pairing_complete or TrayMessageKind.foreground_sample
-                or TrayMessageKind.sos or TrayMessageKind.capabilities;
+                or TrayMessageKind.sos or TrayMessageKind.capabilities or TrayMessageKind.child_account;
         if (!valid) throw new UnauthorizedAccessException("Tray message is not allowed in this direction.");
     }
 
@@ -130,6 +131,12 @@ public static class TrayProtocol
             case TrayMessageKind.capabilities:
                 if (payload.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Invalid capabilities report.");
                 RefuseCredentials(payload);
+                break;
+            case TrayMessageKind.child_account:
+                var childAccount = payload.Deserialize<ChildAccountPayload>(JsonOptions)
+                    ?? throw new InvalidDataException("Invalid child-account payload.");
+                if (childAccount.Sid is null || !IsValidSid(childAccount.Sid))
+                    throw new InvalidDataException("Invalid child-account SID.");
                 break;
             case TrayMessageKind.sos_result:
                 _ = payload.Deserialize<SosResultPayload>(JsonOptions)
@@ -174,5 +181,23 @@ public static class TrayProtocol
     private sealed class ForegroundSamplePayload
     {
         public string? ProcessName { get; set; }
+    }
+
+    private sealed class ChildAccountPayload
+    {
+        [JsonRequired] public string? Sid { get; set; }
+    }
+
+    private static bool IsValidSid(string sid)
+    {
+        try
+        {
+            _ = new System.Security.Principal.SecurityIdentifier(sid);
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or SystemException)
+        {
+            return false;
+        }
     }
 }

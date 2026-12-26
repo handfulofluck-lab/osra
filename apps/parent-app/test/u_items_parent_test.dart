@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,8 +32,7 @@ void main() {
   });
 
   testWidgets(
-      'U95: the rules editor tab strip is start-aligned, so the first tab does not shift when it overflows '
-      '(mutant: dropping `tabAlignment: TabAlignment.start` leaves the scrollable TabBar on its default)',
+      'U95: the rules editor has no tab strip to shift: every rule is a row, in one column from the leading edge',
       (tester) async {
     final api = FakeApiClient({
       'GET /v1/family/me': (_) => {
@@ -80,8 +80,11 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    final tabBar = tester.widget<TabBar>(find.byType(TabBar));
-    expect(tabBar.isScrollable, isTrue);
-    expect(tabBar.tabAlignment, TabAlignment.start);
+    expect(find.byType(TabBar), findsNothing);
+    final lefts = {
+      for (final section in RulesSection.values)
+        tester.getRect(find.byKey(ValueKey('rulesRow-${section.name}'))).left,
+    };
+    expect(lefts, hasLength(1));
   });
 }

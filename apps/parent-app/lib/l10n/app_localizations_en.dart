@@ -3689,6 +3689,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get grantNotificationListener => 'Notification access';
 
   @override
+  String get grantNotifications => 'OSRA Kids notifications';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return 'Off since $time';
+  }
+
+  @override
   String get grantFullScreenIntent => 'Full-screen alerts';
 
   @override
@@ -4497,6 +4505,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get alertExcerptLimit =>
+      'You see a short excerpt, not the whole conversation.';
+
+  @override
   String get p15CanBeWrong =>
       'Possible concern — automatic checks can be wrong.';
 
@@ -4532,9 +4544,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get p15IphoneNotYet => 'Not yet available on iPhone';
 
   @override
-  String get p14SegmentRequests => 'Requests';
-
-  @override
   String get p14LevelUrgent => 'Urgent';
 
   @override
@@ -4545,9 +4554,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'All';
-
-  @override
-  String get p14NoRequestsYet => 'No requests yet';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -4989,12 +4995,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String hoursMinutesShort(int hours, int minutes) {
     return '$hours h $minutes min';
   }
-
-  @override
-  String get insightsLimitRingsTitle => 'Today\'s limits';
-
-  @override
-  String get insightsDailyBudgetLabel => 'Daily budget';
 
   @override
   String get insightsNoDailyLimit => 'No daily limit';
@@ -5759,8 +5759,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertBodyAgentUpdated => 'OSRA Kids was updated on a phone.';
 
   @override
-  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
-    return 'A newly paired $newModel replaced the previous $replacedModel enrollment and revoked its access. If you did not re-pair this phone, check your child\'s devices.';
+  String alertBodyDeviceReplaced(String newModel) {
+    return '$newModel was connected to OSRA again, and its older entry was removed. If you didn\'t do this, check your child\'s devices.';
   }
 
   @override
@@ -5966,6 +5966,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playProtectAnimDone => 'Updated';
 
   @override
+  String get alertTitleUnlockedByParentPin => 'Unlocked with the parent PIN';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device was unlocked with the parent PIN. If no parent did this, change the PIN.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Phone disconnected';
 
   @override
@@ -6149,12 +6157,60 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutDeviceAppKids => 'OSRA Kids';
 
   @override
+  String get alertTitleNotificationsOff => 'OSRA Kids notifications are off';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.';
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'Battery setting needs attention';
 
   @override
   String get alertBodyBatteryExemptionLost =>
       'This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".';
+
+  @override
+  String get alertTitlePermissionMissing => 'A permission is missing';
+
+  @override
+  String alertBodyPermissionMissing(String childName, String steps) {
+    return 'OSRA needs this on $childName\'s phone: $steps. Open OSRA Kids on that phone to allow it.';
+  }
+
+  @override
+  String get alertTitlePhoneBlockedScreen => 'The phone blocked an OSRA screen';
+
+  @override
+  String get alertBodyPhoneBlockedScreen =>
+      'Your child\'s phone stopped an OSRA screen from opening, so OSRA covered the screen in another way. On that phone, open the settings for OSRA Kids and allow \"Display pop-up windows while running in the background\".';
+
+  @override
+  String get alertTitleDeviceReplaced => 'A device was connected again';
+
+  @override
+  String get alertTitleComputerPartNotStarted =>
+      'Part of OSRA couldn\'t start on the computer';
+
+  @override
+  String get alertBodyComputerPartNotStarted =>
+      'Part of OSRA could not start on the computer. If a lock or limit is active and this continues, OSRA will lock the computer to keep it protected.';
+
+  @override
+  String get alertTitleComputerLocked => 'OSRA locked the computer';
+
+  @override
+  String get alertBodyComputerLocked =>
+      'Part of OSRA stopped running on the computer while a lock or limit was active, so OSRA locked the computer. This can happen by itself or if someone closed it.';
+
+  @override
+  String get alertTitleRestrictionNotSaved =>
+      'A lock or limit couldn\'t be saved on the computer';
+
+  @override
+  String get alertBodyRestrictionNotSaved =>
+      'OSRA could not save the current lock or limit on the computer. It is still applied, and OSRA keeps trying to save it.';
 
   @override
   String get changePasswordMenu => 'Change password';
@@ -6757,6 +6813,108 @@ class AppLocalizationsEn extends AppLocalizations {
       'OSRA is no longer available for this child.';
 
   @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return '$start to $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name, $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'No school days chosen';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count categories blocked',
+      one: '1 category blocked',
+      zero: 'No categories blocked',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'SafeSearch on';
+
+  @override
+  String get rulesSafeSearchOff => 'SafeSearch off';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps blocked',
+      one: '1 app blocked',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps with a time limit',
+      one: '1 app with a time limit',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps always allowed',
+      one: '1 app always allowed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'No apps blocked or limited';
+
+  @override
+  String get rulesRoutinesNone => 'No routines yet';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more',
+      one: '1 more',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'Needs you';
+
+  @override
+  String get alertsNothingNeedsYou => 'Nothing needs you right now';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day, $time';
+  }
+
+  @override
   String get alertReviewPending => 'Marking as reviewed…';
 
   @override
@@ -6794,6 +6952,48 @@ class AppLocalizationsEn extends AppLocalizations {
       'This phone stays signed in. OSRA keeps trying to connect.';
 
   @override
+  String get insightsTimeByAppTitle => 'Time by app and category';
+
+  @override
+  String insightsLatest(String item) {
+    return 'Latest: $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'Most used: $app, $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls, $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote => 'Day by day, with the sites visited';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String insightsLastDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Last $count days',
+      one: 'Last day',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get quotedMaskDate => '[date]';
 
   @override
@@ -6804,4 +7004,56 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get quotedMaskEmail => '[email address]';
+
+  @override
+  String pinOpenUntil(String time) {
+    return 'Open until $time';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks => 'Open until a parent locks it again';
+
+  @override
+  String get pinOpenedWithPin => 'Opened with the parent PIN';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return 'Locked again at $time';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return 'Should be locked again since $time. Not confirmed yet.';
+  }
+
+  @override
+  String get alertTitleComputerZone =>
+      'The time zone on this computer was changed';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'The computer now says $newZone. Bedtime and time limits still follow $oldZone. If you\'ve moved or are traveling, use the new time zone. If not, keep the old one.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return 'Use $zone';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return 'Keep $zone';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'This computer\'s clock says $newZone. Bedtime and time limits follow $oldZone.';
+  }
+
+  @override
+  String get alertTitlePinPaused => 'The parent PIN is paused on this computer';
+
+  @override
+  String get alertBodyPinPaused =>
+      'OSRA Kids couldn\'t read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.';
 }

@@ -203,6 +203,14 @@ final _alerts = [
   const ScreenCase('alerts', route: '/alerts'),
   const ScreenCase('alerts-requests', route: '/alerts?segment=requests'),
   ScreenCase('alerts.none', route: '/alerts', routes: (f) => f.routes(alerts: [])),
+  // The family has more alerts than the app has loaded: the count reads "2+", also right to left.
+  ScreenCase('alerts.many', route: '/alerts', routes: (f) {
+    final first = f.routes()['GET /v1/alerts']!;
+    return {
+      ...f.routes(),
+      'GET /v1/alerts': (req) => {...first(req) as Map<String, dynamic>, 'total': 90, 'meta': {'total': 90, 'page': 1, 'limit': 50}},
+    };
+  }),
   ScreenCase('alerts.menu', route: '/alerts', open: (d) => d.tap('alerts-overflow-menu')),
   for (final id in ['sos', 'social', 'search', 'time', 'access', 'update', 'setup', 'web'])
     ScreenCase('alert-$id', route: '/alerts/al-$id'),
@@ -223,6 +231,10 @@ final _alerts = [
         await d.tester.pump(const Duration(seconds: 15));
         await d.settle();
       }),
+  // #1133: the time zone on a computer was changed.
+  ScreenCase('alert-computer-zone',
+      route: '/alerts/al-computer-zone',
+      routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer()]), alerts: [f.computerZoneAlert])),
   const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
   // The advice for parents, one card after another as they look once opened.
   for (final (part, cards) in [CoachCardId.values.take(6), CoachCardId.values.skip(6)].indexed)
@@ -271,6 +283,10 @@ final _child = [
         await d.tapText(MaterialLocalizations.of(d.tester.element(find.byType(CalendarDatePicker))).okButtonLabel);
         await d.tap('editBirthDateSave');
       }),
+  ScreenCase('child.computer-zone',
+      route: '/child/child-1', routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer()]))),
+  ScreenCase('child.computer-zone-kept',
+      route: '/child/child-1', routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer(kept: true)]))),
   ScreenCase('child.device-menu', route: '/child/child-1', open: (d) => d.tap('deviceActionsMenu-dev-1')),
   ScreenCase('child.about-device-sheet', route: '/child/child-1', open: (d) => _deviceMenu(d, 'about')),
   ScreenCase('child.rename-device-sheet', route: '/child/child-1', open: (d) => _deviceMenu(d, 'rename')),
@@ -319,6 +335,24 @@ final _child = [
   const ScreenCase('child-consent-revoke', route: '/child/child-1/consent/revoke', extra: 'Maya'),
   const ScreenCase('child-remove', route: '/child/child-1/remove', extra: 'Maya'),
   const ScreenCase('child-reports', route: '/child/child-1/reports'),
+  ScreenCase('child-reports.app-list-off', route: '/child/child-1/reports', routes: (f) {
+    final all = f.insights('child-1');
+    const nothing = {'usedMinutes': 0, 'limitMinutes': 120, 'bonusMinutes': 0, 'effectiveLimitMinutes': 120};
+    return {
+      ..._appListOff(f),
+      'GET /v1/reports/insights': (_) => {
+            ...all,
+            'totalAppMinutes': 0,
+            'avgDailyMinutes': 0,
+            'categories': <Object>[],
+            'apps': <Object>[],
+            'trend': [for (final day in all['trend'] as List) {...day as Map<String, dynamic>, 'minutes': 0}],
+            'limitRings': {'daily': nothing, 'apps': <Object>[]},
+            'timeline': [(all['timeline'] as List).last],
+            'summary': {...f.summary, 'totalAppMinutes': 0, 'topApps': <Object>[]},
+          },
+    };
+  }),
   const ScreenCase('child-reports.iphone', route: '/child/child-2/reports', routes: _iphoneOnly),
   const ScreenCase('child-history', route: '/child/child-1/history'),
   const ScreenCase('child-social', route: '/child/child-1/social'),
@@ -333,7 +367,7 @@ final _child = [
             title: 'Unknown number',
             snippet: 'nobody likes you, do not come to school tomorrow',
             severity: 'critical',
-            concernTypes: const ['bullying', 'grooming'],
+            concernTypes: const ['cyberbullying', 'grooming'],
             sourceLabel: 'WhatsApp',
             timestamp: DateTime.now().subtract(const Duration(minutes: 20)),
             flaggedDirection: 'inbound',
@@ -376,7 +410,13 @@ final _rules = [
   ScreenCase('child-rules.app-picker-app-list-off',
       screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya'), routes: _appListOff),
   const ScreenCase('child-rules', route: '/child/child-1/rules'),
-  ScreenCase('child-rules.time-dialog', route: '/child/child-1/rules', open: (d) => d.tapOn(find.textContaining(RegExp(r'(9|21)[:.]00')))),
+  // The Web filter row opens the page that `child-web-filter` shows.
+  for (final section in const ['limits', 'bedtime', 'schoolHours'])
+    ScreenCase('child-rules.$section', route: '/child/child-1/rules', open: (d) => d.tap('rulesRow-$section')),
+  ScreenCase('child-rules.time-dialog', route: '/child/child-1/rules', open: (d) async {
+    await d.tap('rulesRow-bedtime');
+    await d.tapOn(find.textContaining(RegExp(r'(9|21)[:.]00')));
+  }),
   ScreenCase('child-rules.leave-dialog', route: '/child/child-1/rules', open: (d) async {
     await d.tap('bedtimeEnabledSwitch');
     await d.back();
@@ -384,9 +424,9 @@ final _rules = [
   const ScreenCase('child-rules.apps-tab', route: '/child/child-1/rules?tab=apps'),
   ScreenCase('child-rules.app-picker', screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya')),
   ScreenCase('child-rules.routines-tab',
-      route: '/child/child-1/rules', open: (d) => d.tapText(d.l10n.tabRoutines)),
+      route: '/child/child-1/rules', open: (d) => d.tap('rulesRow-routines')),
   ScreenCase('child-rules.routine-dialog', route: '/child/child-1/rules', open: (d) async {
-    await d.tapText(d.l10n.tabRoutines);
+    await d.tap('rulesRow-routines');
     await d.tapText('Homework');
   }),
   const ScreenCase('child-web-filter', route: '/child/child-1/web-filter'),

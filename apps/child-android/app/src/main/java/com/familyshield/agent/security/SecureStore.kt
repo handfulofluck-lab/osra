@@ -49,8 +49,14 @@ class SecureStore internal constructor(
                     .mapValues { it.value as String }
             },
             contains = { store, key -> store.contains(key) },
-            putAll = { store, values -> store.edit().apply { values.forEach { (k, v) -> putString(k, v) } }.commit() },
+            putAll = { store, values ->
+                store.edit().apply {
+                    values.forEach { (k, v) -> putString(k, v) }
+                    if (KEY_DEVICE_TOKEN in values) putString(KEY_TOKEN_MOVED_IN, "1")
+                }.commit()
+            },
             log = { message, error -> Log.e(TAG, message, error) },
+            preservePrimaryOnFailure = { PriorProtectionEvidence.shouldPreserveEncryptedStoreOnOpen(context) },
         )
     })
 
@@ -67,25 +73,84 @@ class SecureStore internal constructor(
         }
 
     fun putString(key: String, value: String?) {
-        ensureOpen().edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
+        runCatching {
+            ensureOpen().edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
+        }.onFailure { error ->
+            failClosedOnRuntimeError("putString failed", error)
+        }
     }
 
-    fun getString(key: String): String? = ensureOpen().getString(key, null)
+    /** Synchronous `.commit()` variant returning whether SharedPreferences reported commit success. */
+    fun putStringCommitted(key: String, value: String?): Boolean = runCatching {
+        ensureOpen().edit().apply { if (value == null) remove(key) else putString(key, value) }.commit()
+    }.getOrElse { error ->
+        failClosedOnRuntimeError("putStringCommitted failed", error)
+        false
+    }
 
     /**
-     * Retries the encrypted store when it was fail-closed (the Keystore may have recovered), clearing [unreadable] on
-     * success. @return true when the store is now writable; false when it is still unreadable.
+     * Atomically writes or removes every entry in [values] via synchronous `.commit()`, returning
+     * `false` if the underlying SharedPreferences commit failed. Callers must still verify
+     * `!unreadable` and read back the written keys.
+     */
+    fun putStringsCommitted(values: Map<String, String?>): Boolean = runCatching {
+        ensureOpen().edit().apply {
+            values.forEach { (key, value) ->
+                if (value == null) remove(key) else putString(key, value)
+            }
+        }.commit()
+    }.getOrElse { error ->
+        failClosedOnRuntimeError("putStringsCommitted failed", error)
+        false
+    }
+
+    fun getString(key: String): String? = runCatching {
+        ensureOpen().getString(key, null)
+    }.getOrElse { error ->
+        failClosedOnRuntimeError("getString failed", error)
+        null
+    }
+
+    private fun failClosedOnRuntimeError(message: String, error: Throwable) {
+        synchronized(this) {
+            unreadableFlag = true
+            prefs = NoopSharedPreferences()
+        }
+        runCatching { Log.e(TAG, message, error) }
+    }
+
+    /**
+     * Retries the encrypted store non-destructively when it was fail-closed: calls only [SecureStoreOpener.tryOpenNonDestructive] with zero migration, deletion, or
+     * reset side effects. Note: opening alone does not establish recovery; callers still re-verify secrets & seal.
      */
     fun reopenIfUnreadable(): Boolean {
         ensureOpen()
         if (!unreadableFlag) return true
         synchronized(this) {
             if (!unreadableFlag) return true
-            prefs = null
-            unreadableFlag = false
-            ensureOpen()
-            return !unreadableFlag
+            val recovered = runCatching { openerFactory().tryOpenNonDestructive() }.getOrNull()
+            if (recovered != null) {
+                prefs = recovered
+                unreadableFlag = false
+                return true
+            }
+            prefs = NoopSharedPreferences()
+            unreadableFlag = true
+            return false
         }
+    }
+
+    /**
+     * Only as the last step of a removal that the server confirmed: opens an unreadable store again the full way. With
+     * every sign of the old pairing gone, [SecureStoreOpener.open] then deletes the damaged file and starts a new one.
+     * True when nothing of the old family can be read from the store later without being deleted here first.
+     */
+    internal fun reopenAfterRemoval(): Boolean = synchronized(this) {
+        if (prefs != null && !unreadableFlag) return@synchronized true
+        val opener = openerFactory()
+        prefs = opener.open(FILE, FALLBACK_FILE)
+        unreadableFlag = opener.unreadable
+        !opener.preserved
     }
 
     private fun ensureOpen(): SharedPreferences {
@@ -102,6 +167,13 @@ class SecureStore internal constructor(
 
     companion object {
         const val KEY_PARENT_PIN = "parent_pin_hash"
+        const val KEY_DEVICE_TOKEN = "device_token"
+
+        /**
+         * The device token was moved in from an older plain copy, so it says nothing about what this store held before.
+         * A new pairing removes the note.
+         */
+        const val KEY_TOKEN_MOVED_IN = "device_token_moved_in"
         internal const val KEY_UPDATE_TEST_DEVICE = "update_test_device"
     }
 }
@@ -135,10 +207,21 @@ class SecureStoreOpener<S>(
     private val contains: (S, String) -> Boolean,
     private val putAll: (S, Map<String, String>) -> Unit,
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
+    private val preservePrimaryOnFailure: () -> Boolean = { false },
 ) {
     /** True once [open] failed closed because no encrypted store would open. */
     var unreadable: Boolean = false
         private set
+
+    /** True once [open] left an unreadable file where it is, because the phone was protected before. */
+    var preserved: Boolean = false
+        private set
+
+    /**
+     * R12 option (i) non-destructive retry open: attempts [openEncrypted] once without touching
+     * [openPlain], [putAll] migration, or [deleteFile]. Returns `null` on failure.
+     */
+    fun tryOpenNonDestructive(): S? = runCatching(openEncrypted).getOrNull()
 
     fun open(file: String, fallbackFile: String): S {
         // Twice on the same file first: one passing Keystore failure must not cost the pairing.
@@ -151,6 +234,20 @@ class SecureStoreOpener<S>(
             if (leftovers.isNotEmpty()) putAll(store, leftovers)
             deleteFile(fallbackFile)
             return store
+        }
+        // preserve primary file on first process open
+        // whenever prior protection is indicated or evidence cannot safely be read (zero recursion:
+        // predicate never opens SecureStore). Only positively established never-paired first setup
+        // runs the destructive self-repair below.
+        val preservePrimary = runCatching(preservePrimaryOnFailure).getOrDefault(true)
+        if (preservePrimary) {
+            log(
+                "encrypted store unreadable on protected or uncertain device; preserving primary file without delete or migration",
+                first.exceptionOrNull(),
+            )
+            unreadable = true
+            preserved = true
+            return empty()
         }
         log("encrypted store unreadable; deleting it and opening it fresh", first.exceptionOrNull())
         deleteFile(file)

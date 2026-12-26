@@ -995,6 +995,11 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
       }
       effects.invalidateFamily();
       effects.invalidateCommandHistory();
+    // #1133: the same for the question about a computer's time zone.
+    case 'computer_zone_changed':
+    case 'pin_opening_changed':
+      // #2248: a phone opened with the parent PIN locked again by itself, or its time ended with nothing to lock.
+      effects.invalidateFamily();
     case 'command_delivered':
       // #1305 item 27: the child phone claimed one or more pending commands, so move the delivery
       // summary and history off "Pending" immediately instead of waiting for the later ack.

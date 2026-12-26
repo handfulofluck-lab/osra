@@ -1,0 +1,357 @@
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+/**
+ * #2248: a phone opened with the parent PIN for a chosen time, on a real Postgres. Same loopback, trust-only database as
+ * `pin-unlock-2024-db.test.ts` (OSRA_TEST_DATABASE_URL), in its own schema. Synthetic rows.
+ */
+const execFileAsync = promisify(execFile);
+const databaseUrl = process.env.OSRA_TEST_DATABASE_URL;
+const SCHEMA = "pin_relock_2248";
+if (process.env.OSRA_REQUIRE_DATABASE_TESTS === "1" && !databaseUrl) {
+  throw new Error("OSRA_TEST_DATABASE_URL is required when OSRA_REQUIRE_DATABASE_TESTS=1");
+}
+const target = databaseUrl ? new URL(databaseUrl) : undefined;
+if (target && (!["127.0.0.1", "localhost", "::1"].includes(target.hostname) ||
+    !/^\/osra_test_[a-z0-9_]+$/.test(target.pathname) || target.password)) {
+  throw new Error("The device command tests require a dedicated, trust-only osra_test_* database on loopback");
+}
+const schemaUrl = target ? (() => { const u = new URL(target.toString()); u.searchParams.set("schema", SCHEMA); return u.toString(); })() : "";
+
+vi.mock("../src/db.js", async () => {
+  const { PrismaClient } = await import("@prisma/client");
+  const u = new URL(process.env.OSRA_TEST_DATABASE_URL ?? "postgresql://postgres@127.0.0.1:5432/osra_test_unused");
+  u.searchParams.set("schema", "pin_relock_2248");
+  return { prisma: new PrismaClient({ datasources: { db: { url: u.toString() } } }) };
+});
+vi.mock("../src/redis.js", () => ({ publishJson: vi.fn(async () => undefined) }));
+vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
+vi.mock("../src/lib/push/notify.js", () => ({ wakeDeviceDetached: vi.fn(), notifyParentsOfAlert: vi.fn(async () => undefined) }));
+
+const { prisma } = await import("../src/db.js");
+const { publishFamilyEvent } = await import("../src/realtime/gateway.js");
+const { notifyParentsOfAlert, wakeDeviceDetached } = await import("../src/lib/push/notify.js");
+const { ackDeviceCommand, claimPendingCommands, enqueueDeviceCommand, expireEndedCommands } = await import("../src/lib/deviceCommands.js");
+const { recordPinRelock, recordPinUnlock } = await import("../src/lib/pinUnlock.js");
+const { runPinReturnWake } = await import("../src/jobs/pinReturnWake.js");
+
+const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
+const NOW = Date.now();
+const at = (minutes: number) => new Date(NOW + minutes * 60_000);
+
+/** A paired phone with these commands confirmed 70 minutes ago; the server last heard from it `silent` minutes ago. */
+async function phone(on: string[], silent = 0) {
+  const family = await prisma.family.create({ data: { name: "Pin Relock Test", region: "EU" } });
+  const child = await prisma.child.create({ data: { familyId: family.id, displayName: "Test Child", birthYear: 2015 } });
+  const d = await prisma.device.create({
+    data: { childId: child.id, platform: "ios", model: "Test Phone", osVersion: "26", pairedAt: at(-9999), lastSeen: at(-silent) },
+    include: { child: true },
+  });
+  for (const type of on) await command(d.id, type, -70, "acked");
+  return d;
+}
+type Phone = Awaited<ReturnType<typeof phone>>;
+const command = (deviceId: string, type: string, minute: number, status = "pending") =>
+  prisma.deviceCommand.create({ data: { deviceId, type, status, createdAt: at(minute), expiresAt: at(minute + 24 * 60) } });
+
+/** The phone was opened at minute `opened` and the report arrives at minute `arrives`. */
+async function open(d: Phone, opened: number, arrives = opened, openMinutes: number | undefined = 15, id: string = randomUUID()) {
+  await recordPinUnlock(d, { id, waitedMs: (arrives - opened) * 60_000, ...(openMinutes ? { openMinutes } : {}) }, at(arrives));
+  return id;
+}
+const relock = (d: Phone, id: string, minute: number, arrives = minute, locked = true) =>
+  recordPinRelock(d, { id, locked, waitedMs: (arrives - minute) * 60_000 }, at(arrives));
+/** The opening the Parent app shows; a closed one is none. */
+const opening = (d: Phone) => prisma.pinOpening.findFirst({ where: { deviceId: d.id, closedAt: null } });
+/** The state the Parent app reads: the newest confirmed command of the pair. */
+const state = async (d: Phone, pair: string[]) =>
+  prisma.deviceCommand.findFirst({ where: { deviceId: d.id, type: { in: pair }, status: "acked" }, orderBy: { createdAt: "desc" } });
+const LOCK = ["lock", "unlock"], PAUSE = ["pause", "resume"], INTERNET = ["pause_internet", "resume_internet"];
+const messages = (d: Phone) => vi.mocked(publishFamilyEvent).mock.calls
+  .map(([, event]) => event as { type: string; payload: Record<string, unknown> })
+  .filter((m) => m.payload.deviceId === d.id && m.type !== "alert");
+
+describeDatabase("a phone opened with the parent PIN for a chosen time, on real Postgres (#2248)", () => {
+  beforeAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+    const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+    const args = ["exec", "prisma", "migrate", "deploy"];
+    const throughCmd = process.platform === "win32";
+    await execFileAsync(
+      throughCmd ? process.env.ComSpec ?? "cmd.exe" : pnpm,
+      throughCmd ? ["/d", "/s", "/c", pnpm, ...args] : args,
+      { cwd: fileURLToPath(new URL("..", import.meta.url)), env: { ...process.env, DATABASE_URL: schemaUrl }, maxBuffer: 4 * 1024 * 1024 },
+    );
+  }, 120_000);
+
+  afterAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`).catch(() => undefined);
+    await prisma.$disconnect();
+  });
+
+  /** Mutant: count the time from the arrival -> a late report promises the parent minutes that are long over. */
+  it("counts the time from the tap, also when the report comes late", async () => {
+    const d = await phone(["lock"], 60);
+    await open(d, -10, 0);
+    expect(await opening(d)).toMatchObject({ openedAt: at(-10), openUntil: at(5), ended: ["lock"], lockedAgainAt: null, wokenAt: null });
+    const alert = await prisma.alert.findFirstOrThrow({ where: { deviceId: d.id } });
+    expect(alert.metadata).toMatchObject({ openUntil: at(5).toISOString() });
+  });
+
+  it("without a time it stays open until a parent locks it, and a bedtime alone leaves nothing to lock", async () => {
+    const d = await phone(["lock"]);
+    await open(d, 0, 0, 0);
+    expect(await opening(d)).toMatchObject({ openUntil: null, ended: ["lock"] });
+    const bedtime = await phone([]);
+    await open(bedtime, 0, 0, 0);
+    expect(await opening(bedtime)).toBeNull();
+    // Mutant: say `openUntil: null` here too -> the alert reads "Open until a parent locks it again" after a bedtime.
+    expect((await prisma.alert.findFirstOrThrow({ where: { deviceId: bedtime.id } })).metadata).not.toHaveProperty("openUntil");
+    expect((await prisma.alert.findFirstOrThrow({ where: { deviceId: d.id } })).metadata).toMatchObject({ openUntil: null });
+    await open(bedtime, 1);
+    expect(await opening(bedtime)).toMatchObject({ openUntil: at(16), ended: [] });
+  });
+
+  /** Mutant: keep the chosen end -> "Open until" a time in the future for a phone that locked itself at the restart. */
+  it("a restart ends the chosen time", async () => {
+    const d = await phone(["lock"], 5);
+    await recordPinUnlock(d, { id: randomUUID(), openMinutes: 60 }, at(0));
+    expect((await opening(d))!.openUntil).toEqual(at(0));
+  });
+
+  /** Ahmed, point 1. Mutant: fold a second opening into the first alert. */
+  it("each opening tells the parents, also twice within the hour", async () => {
+    const d = await phone(["lock"]);
+    const first = await open(d, 0);
+    await relock(d, first, 15);
+    await open(d, 16);
+    expect(await prisma.alert.count({ where: { deviceId: d.id } })).toBe(2);
+    await vi.waitFor(() => expect(vi.mocked(notifyParentsOfAlert).mock.calls.filter(([, a]) => a.deviceId === d.id)).toHaveLength(2));
+    expect(await opening(d)).toMatchObject({ openUntil: at(31), lockedAgainAt: null, ended: ["lock"] });
+  });
+
+  /** Ahmed on #2268. Mutant: write the row without looking -> the older one takes over, and the newer return is dropped. */
+  it("the late report of an older opening never replaces a newer one", async () => {
+    const d = await phone(["lock"], 60);
+    const newer = await open(d, -10, 0, 60);
+    await open(d, -40, 1, 15);
+    expect(await opening(d)).toMatchObject({ reportId: newer, openedAt: at(-10), openUntil: at(50) });
+    expect(await prisma.alert.count({ where: { deviceId: d.id } })).toBe(2);
+    expect(await state(d, LOCK)).toMatchObject({ type: "unlock", createdAt: at(-10) });
+    await relock(d, newer, 50);
+    expect((await opening(d))!.lockedAgainAt).toEqual(at(50));
+    expect(await state(d, LOCK)).toMatchObject({ type: "lock", createdAt: at(50) });
+  });
+
+  /** Mutant: delete the row of an opening that is over -> the older one stands as "Not confirmed yet" for ever. */
+  it("nor does it come back after the newer one is over", async () => {
+    const d = await phone([], 60);
+    const newer = await open(d, -20, -20);
+    await relock(d, newer, -5);
+    expect(await opening(d)).toBeNull();
+    await open(d, -50, 0);
+    expect(await opening(d)).toBeNull();
+    await prisma.pinOpening.updateMany({ where: { deviceId: d.id }, data: { openUntil: at(-5), wokenAt: null } });
+    expect(await runPinReturnWake(at(0))).not.toContain(d.id);
+  });
+
+  /** Codex on #2268. Mutant: forget the earlier opening -> the phone is locked, and the Parent app reads "open". */
+  it("a second choice while the time runs moves the end, and what the first PIN ended still comes back", async () => {
+    const d = await phone(["lock"]);
+    const first = await open(d, 0);
+    const second = await open(d, 5, 5, 60);
+    expect(await opening(d)).toMatchObject({ reportId: second, openUntil: at(65), ended: ["lock"] });
+    await relock(d, first, 15);
+    expect((await opening(d))!.lockedAgainAt).toBeNull();
+    await relock(d, second, 65);
+    expect((await opening(d))!.lockedAgainAt).toEqual(at(65));
+    expect(await state(d, LOCK)).toMatchObject({ type: "lock", createdAt: at(65) });
+    // The second choice can also be "until a parent locks it again".
+    const until = await phone(["lock"]);
+    await open(until, 0);
+    await open(until, 5, 5, 0);
+    expect(await opening(until)).toMatchObject({ openUntil: null, ended: ["lock"] });
+  });
+
+  /** Mutants: carry over whatever the row names; carry over from one that was closed or had no time. */
+  it("a second choice brings back nothing the parent ended since, and nothing of an opening that is over", async () => {
+    const d = await phone(["lock", "pause_internet"], 60);
+    await open(d, -30, -30, 60);
+    const message = await enqueueDeviceCommand(d.id, "resume_internet", {}, { now: () => NOW - 20 * 60_000 });
+    await claimPendingCommands(d.id, { ackCapable: true });
+    await ackDeviceCommand(d.id, message.id, "ok");
+    const second = await open(d, -10);
+    expect(await opening(d)).toMatchObject({ ended: ["lock"] });
+    await relock(d, second, 5);
+    expect(await state(d, INTERNET)).toMatchObject({ type: "resume_internet" });
+    expect(await state(d, LOCK)).toMatchObject({ type: "lock" });
+
+    const unlocked = await phone(["lock"], 60);
+    await open(unlocked, -30, -30, 60);
+    const unlock = await enqueueDeviceCommand(unlocked.id, "unlock", {}, { now: () => NOW - 20 * 60_000 });
+    await claimPendingCommands(unlocked.id, { ackCapable: true });
+    await ackDeviceCommand(unlocked.id, unlock.id, "ok");
+    await open(unlocked, -10);
+    expect(await opening(unlocked)).toMatchObject({ ended: [] });
+
+    const nothingLeft = await phone(["lock"]);
+    await relock(nothingLeft, await open(nothingLeft, 0), 15, 15, false);
+    await open(nothingLeft, 20);
+    expect(await opening(nothingLeft)).toMatchObject({ ended: [] });
+
+    const untimed = await phone(["lock"]);
+    await open(untimed, 0, 0, 0);
+    await open(untimed, 20);
+    expect(await opening(untimed)).toMatchObject({ ended: [] });
+  });
+
+  it("everything the PIN ended is on again, once, and open Parent apps hear it", async () => {
+    const d = await phone(["lock", "pause", "pause_internet"]);
+    const id = await open(d, 0);
+    vi.mocked(publishFamilyEvent).mockClear();
+    await relock(d, id, 15, 20);
+    for (const [pair, type] of [[LOCK, "lock"], [PAUSE, "pause"], [INTERNET, "pause_internet"]] as const) {
+      expect(await state(d, [...pair])).toMatchObject({ type, createdAt: at(15), result: { reason: "pin_time_over" } });
+    }
+    expect((await opening(d))!.lockedAgainAt).toEqual(at(15));
+    expect(messages(d).map((m) => [m.type, m.payload.type])).toEqual([
+      ["command_acked", "lock"], ["command_acked", "pause"], ["command_acked", "pause_internet"], ["pin_opening_changed", undefined],
+    ]);
+    const count = await prisma.deviceCommand.count({ where: { deviceId: d.id } });
+    await relock(d, id, 16, 21);
+    expect(await prisma.deviceCommand.count({ where: { deviceId: d.id } })).toBe(count);
+    expect((await opening(d))!.lockedAgainAt).toEqual(at(15));
+    expect(messages(d)).toHaveLength(4);
+    expect(await claimPendingCommands(d.id, { ackCapable: true })).toEqual([]);
+  });
+
+  /** Mutant: write "locked" anyway -> the Parent app offers Unlock for a phone that is open. */
+  it("nothing left to come back: the opening goes and the phone reads as open", async () => {
+    const d = await phone(["lock"]);
+    const id = await open(d, 0);
+    await relock(d, id, 15, 15, false);
+    expect(await opening(d)).toBeNull();
+    expect(await state(d, LOCK)).toMatchObject({ type: "unlock" });
+  });
+
+  it("a bedtime or a paused internet alone isn't called locked", async () => {
+    for (const on of [[], ["pause_internet"]]) {
+      const d = await phone(on);
+      const id = await open(d, 0);
+      vi.mocked(publishFamilyEvent).mockClear();
+      await relock(d, id, 15);
+      expect(await opening(d)).toBeNull();
+      expect(messages(d).map((m) => m.type)).toEqual([...on.map(() => "command_acked"), "pin_opening_changed"]);
+      if (on.length) expect(await state(d, INTERNET)).toMatchObject({ type: "pause_internet" });
+    }
+  });
+
+  /** Mutant: forget to remove the opening -> a late "locked again" undoes the parent's Unlock in the Parent app. */
+  it.each([["lock", "lock"], ["unlock", "unlock"], ["pause", "unlock"], ["resume", "unlock"]])(
+    "a confirmed %s from a parent ends the opening, and a later report changes nothing", async (sent, reads) => {
+      const d = await phone(["lock"]);
+      const id = await open(d, -5);
+      const message = await enqueueDeviceCommand(d.id, sent);
+      expect(await opening(d)).not.toBeNull();
+      await claimPendingCommands(d.id, { ackCapable: true });
+      await ackDeviceCommand(d.id, message.id, "ok");
+      expect(await opening(d)).toBeNull();
+      await relock(d, id, 10);
+      expect(await state(d, LOCK)).toMatchObject({ type: reads });
+    });
+
+  it("a refused Lock, a Ring and the late answer to an older command leave the opening", async () => {
+    const d = await phone(["lock"]);
+    const old = await command(d.id, "resume", -60, "delivered");
+    await open(d, -5, -5, 0);
+    await ackDeviceCommand(d.id, old.id, "ok");
+    for (const [type, outcome] of [["lock", "failed"], ["ring", "ok"]] as const) {
+      const message = await enqueueDeviceCommand(d.id, type);
+      await claimPendingCommands(d.id, { ackCapable: true });
+      await ackDeviceCommand(d.id, message.id, outcome);
+    }
+    expect(await opening(d)).not.toBeNull();
+  });
+
+  it("internet on again while the time runs: only the Lock comes back", async () => {
+    const d = await phone(["lock", "pause_internet"]);
+    const id = await open(d, -5);
+    const message = await enqueueDeviceCommand(d.id, "resume_internet");
+    await claimPendingCommands(d.id, { ackCapable: true });
+    await ackDeviceCommand(d.id, message.id, "ok");
+    await relock(d, id, 10);
+    expect(await state(d, INTERNET)).toMatchObject({ type: "resume_internet" });
+    expect(await state(d, LOCK)).toMatchObject({ type: "lock" });
+  });
+
+  /** Mutant: give the return its own time -> it stays newer than the Unlock, and the app says "locked" for an open phone. */
+  it("an Unlock sent meanwhile to a phone without internet still opens it, and reads so", async () => {
+    const d = await phone(["lock"], 60);
+    const unlock = await command(d.id, "unlock", 5);
+    const id = await open(d, 0, 30);
+    await relock(d, id, 15, 30);
+    expect(await state(d, LOCK)).toMatchObject({ type: "lock" });
+    expect((await claimPendingCommands(d.id, { ackCapable: true })).map((c) => c.id)).toEqual([unlock.id]);
+    await ackDeviceCommand(d.id, unlock.id, "ok");
+    expect(await state(d, LOCK)).toMatchObject({ type: "unlock" });
+    expect(await opening(d)).toBeNull();
+  });
+
+  /** Mutant: let it wait -> it arrives after the return and opens the phone for good. */
+  it("an Unlock from before the PIN ends when a time was chosen, and only then", async () => {
+    for (const [minutes, expected] of [[15, "expired"], [0, "pending"]] as const) {
+      const d = await phone(["lock"], 60);
+      const unlock = await command(d.id, "unlock", -30);
+      await open(d, 0, 0, minutes);
+      expect((await prisma.deviceCommand.findUniqueOrThrow({ where: { id: unlock.id } })).status).toBe(expected);
+    }
+  });
+
+  /** Mutant: count that Unlock as done -> the app reads "locked" while the phone is open, and hears of no return. */
+  it("the Lock that a waiting Unlock never ended opens with the PIN and comes back", async () => {
+    const d = await phone(["lock"], 60);
+    await command(d.id, "unlock", -30);
+    const id = await open(d, 0);
+    expect(await opening(d)).toMatchObject({ ended: ["lock"], openUntil: at(15) });
+    // The newest of the pair is the opening itself, not the Unlock that ran out.
+    const newest = await prisma.deviceCommand.findFirst({ where: { deviceId: d.id, type: { in: LOCK } }, orderBy: { createdAt: "desc" } });
+    expect(newest).toMatchObject({ type: "unlock", status: "acked", result: { reason: "parent_pin" } });
+    await relock(d, id, 15);
+    expect(await state(d, LOCK)).toMatchObject({ type: "lock", createdAt: at(15) });
+    expect((await opening(d))!.lockedAgainAt).toEqual(at(15));
+
+    // Fetched but not confirmed: the phone may have run it, so nothing says that a Lock was left.
+    const fetched = await phone(["lock"], 60);
+    await command(fetched.id, "unlock", -30, "delivered");
+    await open(fetched, 0);
+    expect(await opening(fetched)).toMatchObject({ ended: [] });
+  });
+
+  it("an unknown id changes nothing, and the end of protection removes the opening", async () => {
+    const d = await phone(["lock"]);
+    await open(d, 0);
+    await relock(d, randomUUID(), 15);
+    expect((await opening(d))!.lockedAgainAt).toBeNull();
+    await expireEndedCommands(d.childId);
+    expect(await opening(d)).toBeNull();
+  });
+
+  it("wakes the phone once at the end of its time, and not after it reported", async () => {
+    await prisma.pinOpening.deleteMany();
+    const due = await phone(["lock"]), later = await phone(["lock"]), done = await phone(["lock"]), open4ever = await phone(["lock"]), late = await phone(["lock"], 60);
+    await open(due, 0);
+    await open(later, 5);
+    await relock(done, await open(done, 0), 14);
+    await open(open4ever, 0, 0, 0);
+    await open(late, -30, 0);
+    vi.mocked(wakeDeviceDetached).mockClear();
+    expect(await runPinReturnWake(at(14))).toEqual([]);
+    const both = await Promise.all([runPinReturnWake(at(15)), runPinReturnWake(at(15))]);
+    expect(both.flat()).toEqual([due.id]);
+    expect(await runPinReturnWake(at(16))).toEqual([]);
+    expect(vi.mocked(wakeDeviceDetached).mock.calls).toEqual([[due.id]]);
+  });
+});
