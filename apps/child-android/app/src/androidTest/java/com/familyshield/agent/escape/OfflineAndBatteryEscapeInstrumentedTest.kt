@@ -72,6 +72,7 @@ class OfflineAndBatteryEscapeInstrumentedTest {
                 deviceJwt = "test-jwt-741-ao01",
                 deviceId = TEST_DEVICE_ID,
                 childId = TEST_CHILD_ID,
+                hmacSecret = "test-hmac",
             )
             assertTrue("Synthetic test pairing must persist in AgentSettings", saved)
         }

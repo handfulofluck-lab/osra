@@ -34,6 +34,7 @@ void main() {
     DateTime? setupCompletedAt,
     bool includeSetupCompletedAt = true,
     String platform = 'android',
+    String? notificationsOffSince,
   }) =>
       Device.fromJson({
         'id': 'dev-1',
@@ -51,6 +52,8 @@ void main() {
             'stale': stale,
             'features': features ?? <String, String>{},
             'missing': missing,
+            if (notificationsOffSince != null)
+              'notificationsOffSince': notificationsOffSince,
             'profiles':
                 others == null ? null : {'others': others, 'kinds': kinds},
           },
@@ -69,6 +72,24 @@ void main() {
     ));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('notifications off stays on the page with the time it started',
+      (tester) async {
+    await pump(
+        tester,
+        device(
+            missing: ['notifications'],
+            notificationsOffSince: '2026-11-10T08:00:00.000Z'));
+    expect(
+        find.textContaining(RegExp(
+            r'^• OSRA Kids notifications\nOff since Nov \d+, 2026 \d\d:00$')),
+        findsOneWidget);
+
+    // A phone that did not say when still shows the problem, without a made-up time.
+    await pump(tester, device(missing: ['notifications']));
+    expect(find.text('• OSRA Kids notifications'), findsOneWidget);
+    expect(find.textContaining('Off since'), findsNothing);
+  });
 
   group('an iPhone whose stored rules are not in force', () {
     const limited = {'app_blocking': 'degraded', 'screen_time': 'degraded'};
@@ -317,7 +338,7 @@ void main() {
         .allMatches(block)
         .map((m) => m.group(1)!)
         .toList();
-    expect(shared.length, 15,
+    expect(shared.length, 16,
         reason:
             'the vocabulary grew or shrank; update the widget and this row together');
     expect(PhoneSetupSection.grantKeys, shared,
