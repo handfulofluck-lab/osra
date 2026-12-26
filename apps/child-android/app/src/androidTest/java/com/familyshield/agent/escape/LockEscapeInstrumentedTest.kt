@@ -1,8 +1,11 @@
 package com.familyshield.agent.escape
 
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -11,6 +14,7 @@ import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.enforcement.LockState
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1308,6 +1312,64 @@ class LockEscapeInstrumentedTest {
      */
     @Test
     fun al01_parentUnlockClearsLockAndRestoresAppAccess() {
+        val pages = unlockAndWatch()
+        assertTrue("the lock page must stop after parent Unlock (AL01): $pages", pages.stopped)
+        assertEquals("no lock page may start once the other app is opened: $pages", 0, pages.starts)
+        assertFalse("no lock page may be seen after parent Unlock: $pages", pages.lockSeen)
+        assertTrue("the other app must be in front after parent Unlock: $pages", pages.otherAppInFront)
+        assertFalse("LockActivity must not return after parent Unlock: $pages", LockActivity.isShowing)
+    }
+
+    /** The row above sees a lock page that comes back late: one planted a second after the old one has stopped. */
+    @Test
+    fun al01_aLockPageThatComesBackAfterUnlockIsSeen() = assertPlantedPageIsSeen(Plant.AFTER_THE_STOP)
+
+    /** And one that comes at once, when the old page may not have stopped yet. */
+    @Test
+    fun al01_aLockPageThatComesBackAtOnceAfterUnlockIsSeen() = assertPlantedPageIsSeen(Plant.WITH_THE_OTHER_APP)
+
+    /** Fixed times: a page that starts before the old one has stopped counts, the old one's late stop doesn't. */
+    @Test
+    fun al01_startsAreCountedFromTheOpeningOfTheOtherApp() {
+        val opened = 1_000L
+        assertEquals(0, startsSince(opened, listOf(LockPageEvent(true, 200L), LockPageEvent(false, 1_400L))))
+        assertEquals(1, startsSince(opened, listOf(LockPageEvent(true, 1_100L), LockPageEvent(false, 1_400L), LockPageEvent(false, 1_900L))))
+        assertEquals(1, startsSince(opened, listOf(LockPageEvent(false, 1_400L), LockPageEvent(true, 2_400L))))
+    }
+
+    /** The count and the screen are two observations, and each has to notice the planted page by itself. */
+    private fun assertPlantedPageIsSeen(plant: Plant) {
+        val pages = unlockAndWatch(plant)
+        assertTrue("the planted lock page must be counted: $pages", pages.starts > 0)
+        assertTrue("the planted lock page must be on the screen: $pages", pages.lockSeen)
+        assertFalse("the other app must no longer be in front: $pages", pages.otherAppInFront)
+    }
+
+    private enum class Plant { AFTER_THE_STOP, WITH_THE_OTHER_APP }
+
+    private data class LockPageEvent(val started: Boolean, val atMs: Long)
+
+    private fun startsSince(openedMs: Long, events: List<LockPageEvent>): Int = events.count { it.started && it.atMs >= openedMs }
+
+    /** All times are counted from the unlock. */
+    private class LockPages(
+        val stopped: Boolean,
+        val starts: Int,
+        val lockSeen: Boolean,
+        val otherAppInFront: Boolean,
+        private val openedMs: Long,
+        private val events: List<LockPageEvent>,
+    ) {
+        override fun toString() = "other app opened at $openedMs ms, lock page starts since then=$starts, lock page seen=$lockSeen, " +
+            "other app in front=$otherAppInFront, events=${events.map { "${if (it.started) "start" else "stop"} at ${it.atMs} ms" }}"
+    }
+
+    /**
+     * Unlocks as the parent does, opens another app and watches every start and stop of the lock page. The old page may
+     * stop only after the other app is on the screen, so it gets the time of the other waits. No page may start from the
+     * moment the other app is opened until the watch is over.
+     */
+    private fun unlockAndWatch(plant: Plant? = null): LockPages {
         val lockTitle = targetContext.getString(R.string.lock_locked_title)
         val pkg = targetContext.packageName
         val otherApp = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
@@ -1316,26 +1378,80 @@ class LockEscapeInstrumentedTest {
         lockDeviceAndAwaitOverlay()
         assertTrue(LockState.isActive(app))
 
-        // Parent Unlock path (matching CommandDispatcher.clearManualOverlay).
-        LockState.clear(app)
+        val unlockedAt = SystemClock.elapsedRealtime()
+        val events = CopyOnWriteArrayList<LockPageEvent>()
+        val watcher = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) = note(activity, started = true)
+            override fun onActivityStopped(activity: Activity) = note(activity, started = false)
+            private fun note(activity: Activity, started: Boolean) {
+                if (activity !is LockActivity) return
+                val at = SystemClock.elapsedRealtime() - unlockedAt
+                events += LockPageEvent(started, at)
+                android.util.Log.i("OSRA_AL01_ROWS", "lock page ${if (started) "started" else "stopped"} at=${at}ms id=${System.identityHashCode(activity)}")
+            }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        }
+        app.registerActivityLifecycleCallbacks(watcher)
+        try {
+            // Parent Unlock path (matching CommandDispatcher.clearManualOverlay).
+            LockState.clear(app)
+            app.startActivity(
+                Intent(app, LockActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
+            )
+            assertFalse("LockState must be inactive after parent Unlock", LockState.isActive(app))
+            assertTrue(
+                "LockActivity must be dismissed after parent Unlock (AL01)",
+                device.wait(Until.gone(By.pkg(pkg).text(lockTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+            )
+
+            // Verify another app now opens and stays usable without LockActivity returning.
+            val openedMs = SystemClock.elapsedRealtime() - unlockedAt
+            app.startActivity(otherApp.intent)
+            if (plant == Plant.WITH_THE_OTHER_APP) {
+                startLockPage()
+            } else {
+                assertTrue(
+                    "App ${otherApp.packageName} must open after parent Unlock (AL01)",
+                    device.wait(Until.hasObject(By.pkg(otherApp.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+                )
+            }
+            // With a page planted at once there may be no moment without one, so there is nothing to wait for.
+            val stopped = plant != Plant.WITH_THE_OTHER_APP &&
+                device.wait({ !LockActivity.isShowing }, EscapeTestSupport.DEFAULT_TIMEOUT_MS) == true
+
+            val watchFrom = SystemClock.elapsedRealtime()
+            var toPlant = plant == Plant.AFTER_THE_STOP
+            var lockSeen = false
+            // Runs its full time: the condition only looks, and never ends the wait.
+            device.wait({
+                if (toPlant && SystemClock.elapsedRealtime() - watchFrom >= PLANT_AFTER_MS) {
+                    toPlant = false
+                    startLockPage()
+                }
+                lockSeen = lockSeen || device.hasObject(By.pkg(pkg).text(lockTitle))
+                false
+            }, NO_LOCK_PAGE_WATCH_MS)
+            val otherAppInFront = device.hasObject(By.pkg(otherApp.packageName))
+            val seen = events.toList()
+            return LockPages(stopped, startsSince(openedMs, seen), lockSeen, otherAppInFront, openedMs, seen)
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(watcher)
+        }
+    }
+
+    private fun startLockPage() {
+        LockState.set(app, LockActivity.MODE_LOCKED)
         app.startActivity(
             Intent(app, LockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
+                .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
         )
-        assertFalse("LockState must be inactive after parent Unlock", LockState.isActive(app))
-        assertTrue(
-            "LockActivity must be dismissed after parent Unlock (AL01)",
-            device.wait(Until.gone(By.pkg(pkg).text(lockTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
-        )
-
-        // Verify another app now opens and stays usable without LockActivity returning.
-        app.startActivity(otherApp.intent)
-        assertTrue(
-            "App ${otherApp.packageName} must open after parent Unlock (AL01)",
-            device.wait(Until.hasObject(By.pkg(otherApp.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
-        )
-        assertFalse("LockActivity must not return after parent Unlock", LockActivity.isShowing)
     }
 
     /**
@@ -1525,6 +1641,10 @@ class LockEscapeInstrumentedTest {
     }
 
     companion object {
+        /** How long no lock page may start after an unlock. */
+        const val NO_LOCK_PAGE_WATCH_MS = 3_000L
+        const val PLANT_AFTER_MS = 1_000L
+
         internal const val REAL_PHONE_LAUNCHER_CEILING_MS = 1_000L
         internal const val EMULATOR_LAUNCHER_CEILING_MS = 2_000L
 

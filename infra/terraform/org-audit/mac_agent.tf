@@ -1,15 +1,29 @@
 # Local Phase 1 preparation (#893), pending independent review and private operating prerequisites.
+#
+# OFF by default. Nothing of the Mac agent exists in any account (read on 26 Dec 2026): no user, role, function, alarm or
+# policy, and the live policy osra-agent-cannot-erase-evidence has its eight statements without the Mac deadline. With the
+# switch off this stack describes exactly that. Turning it on is a reviewed change of its own with Karim's yes.
+variable "mac_agent_enabled" {
+  description = "Create the separate Mac agent user with its deadline, expiry job and limits. Needs the owner's approval."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 variable "mac_access_expires_at" {
   description = "Fixed ISO authorization deadline set only by the owner's approved MFA session; rotation never changes it."
   type        = string
+  default     = null
 
   validation {
-    condition     = can(formatdate("YYYY-MM-DD'T'hh:mm:ssZ", var.mac_access_expires_at))
+    condition     = !var.mac_agent_enabled || can(formatdate("YYYY-MM-DD'T'hh:mm:ssZ", var.mac_access_expires_at))
     error_message = "Supply the privately approved fixed ISO authorization deadline."
   }
 }
 
 resource "aws_iam_user" "codex_mac" {
+  count = var.mac_agent_enabled ? 1 : 0
+
   name                 = "osra-codex-mac"
   permissions_boundary = aws_iam_policy.role_boundary.arn
   force_destroy        = false
@@ -21,7 +35,7 @@ resource "aws_iam_user" "codex_mac" {
 }
 
 resource "aws_cloudwatch_log_metric_filter" "agent_key_unexpected_source_by_user" {
-  for_each       = toset(var.agent_user_names)
+  for_each       = local.active_agents
   name           = "osra-agent-key-unexpected-source-${each.key}"
   log_group_name = aws_cloudwatch_log_group.trail.name
   pattern        = "{ ${local.agent_principal_clauses[each.key]} && ${local.agent_ip_clauses_by_user[each.key]} }"
@@ -35,7 +49,7 @@ resource "aws_cloudwatch_log_metric_filter" "agent_key_unexpected_source_by_user
 }
 
 resource "aws_cloudwatch_metric_alarm" "agent_key_unexpected_source_by_user" {
-  for_each            = toset(var.agent_user_names)
+  for_each            = local.active_agents
   alarm_name          = "osra-agent-key-unexpected-source-${each.key}"
   alarm_description   = "${each.key} or its SourceIdentity-attributed session was used outside its trusted prefixes; the legacy umbrella remains."
   namespace           = "OSRA/Access"
@@ -73,6 +87,6 @@ locals {
 
 output "production_entry_agent_trust_additions" {
   description = "Review/merge these statements with the actual production entry role trust before agent use; not an applied trust policy."
-  value       = jsonencode({ Version = "2012-10-17", Statement = local.production_entry_agent_trust_statements })
+  value       = var.mac_agent_enabled ? jsonencode({ Version = "2012-10-17", Statement = local.production_entry_agent_trust_statements }) : null
   sensitive   = true
 }

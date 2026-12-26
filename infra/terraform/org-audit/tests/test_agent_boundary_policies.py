@@ -23,7 +23,10 @@ def policy_expression(filename, name):
     found = re.search(r'resource "aws_iam_policy" "' + name + r'" \{.*?\n  policy = (jsonencode\(\{.*?\n  \}\))\n\}', text, re.S)
     if not found:
         raise AssertionError("Expected policy expression was not found")
-    return re.sub(r'aws_\w+\.\w+\.arn', lambda match: json.dumps("arn:aws:fixture::fixture-account:" + match.group()), found.group(1))
+    fixture = "arn:aws:fixture::fixture-account:"
+    # `resource[*].arn` (behind a count) is a list; `resource.arn` is one address.
+    text = re.sub(r'(aws_\w+\.\w+)\[\*\]\.arn', lambda match: json.dumps([fixture + match.group(1) + ".arn"]), found.group(1))
+    return re.sub(r'(?<!:)aws_\w+\.\w+\.arn', lambda match: json.dumps(fixture + match.group()), text)
 
 
 def key_denied(document, action, resource, username, principal_type):
