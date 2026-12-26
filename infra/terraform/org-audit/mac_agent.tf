@@ -35,7 +35,7 @@ resource "aws_iam_user" "codex_mac" {
 }
 
 resource "aws_cloudwatch_log_metric_filter" "agent_key_unexpected_source_by_user" {
-  for_each       = local.active_agents
+  for_each       = local.agents_told_apart
   name           = "osra-agent-key-unexpected-source-${each.key}"
   log_group_name = aws_cloudwatch_log_group.trail.name
   pattern        = "{ ${local.agent_principal_clauses[each.key]} && ${local.agent_ip_clauses_by_user[each.key]} }"
@@ -49,7 +49,7 @@ resource "aws_cloudwatch_log_metric_filter" "agent_key_unexpected_source_by_user
 }
 
 resource "aws_cloudwatch_metric_alarm" "agent_key_unexpected_source_by_user" {
-  for_each            = local.active_agents
+  for_each            = local.agents_told_apart
   alarm_name          = "osra-agent-key-unexpected-source-${each.key}"
   alarm_description   = "${each.key} or its SourceIdentity-attributed session was used outside its trusted prefixes; the legacy umbrella remains."
   namespace           = "OSRA/Access"
