@@ -1,43 +1,231 @@
 package com.familyshield.agent.security
 
+import android.content.Context
+import android.os.SystemClock
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Persists the salted parent-PIN hash in the encrypted store and answers verify/configured queries. */
+/**
+ * Three-way parent-PIN status.
+ *
+ * Taken ONCE per guard or UI decision so a temporary read failure between classification and the
+ * PIN check lands in [UNVERIFIABLE], never in PIN setup or an action without a PIN.
+ */
+enum class ParentPinStatus {
+    /** Encrypted store readable and parent-PIN hash is present and non-blank. */
+    SET,
+
+    /** Encrypted store readable, no hash, no non-secret PIN marker, and no sign that a PIN was lost. */
+    CONFIRMED_ABSENT,
+
+    /**
+     * Store unreadable, runtime read failure, marker/evidence unreadable, or hash missing while
+     * prior PIN marker or setup-completed evidence exists (P1 / P2). Guards stay armed; no PIN is
+     * accepted; no attempts are counted; PIN setup and PIN-less action paths are closed.
+     */
+    UNVERIFIABLE,
+    ;
+
+    /** True when tamper guards must stay armed (`SET` and `UNVERIFIABLE`; false ONLY on `CONFIRMED_ABSENT`). */
+    val guardsArmed: Boolean
+        get() = this != CONFIRMED_ABSENT
+}
+
+/** Persists the salted parent-PIN hash in the encrypted store and answers 3-way status / verify queries. */
 @Singleton
-class ParentPinStore @Inject constructor(
+class ParentPinStore internal constructor(
     private val secureStore: SecureStore,
+    private val markerStore: ParentPinMarkerStore,
+    private val hasSetupCompleted: (deviceId: String?) -> Boolean,
+    private val elapsedMsClock: () -> Long,
 ) {
-    /** True once a parent PIN has been set on this device. */
-    fun isConfigured(): Boolean = !secureStore.getString(SecureStore.KEY_PARENT_PIN).isNullOrBlank()
+    /**
+     * Three-argument constructor preserved for trailing-lambda callers
+     * (`ParentPinStore(secure, marker) { ... }`) across existing and independent test suites.
+     */
+    internal constructor(
+        secureStore: SecureStore,
+        markerStore: ParentPinMarkerStore,
+        hasSetupCompleted: (deviceId: String?) -> Boolean,
+    ) : this(
+        secureStore = secureStore,
+        markerStore = markerStore,
+        hasSetupCompleted = hasSetupCompleted,
+        elapsedMsClock = ::defaultElapsedMsClock,
+    )
+
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        secureStore: SecureStore,
+    ) : this(
+        secureStore = secureStore,
+        markerStore = SharedPrefsParentPinMarkerStore(context),
+        hasSetupCompleted = { deviceId ->
+            PriorProtectionEvidence.hasSetupCompletedEvidence(context, deviceId)
+        },
+    )
+
+    /** Secondary constructor for pure JVM tests (backward compatible with existing unit tests). */
+    internal constructor(secureStore: SecureStore) : this(
+        secureStore = secureStore,
+        markerStore = InMemoryParentPinMarkerStore(),
+        hasSetupCompleted = { false },
+    )
+
+    /**
+     * Per-identity monotonic cooldown for **failed** marker repair writes only.
+     * Never caches PIN status, never defers a new identity's first repair, never affects [set],
+     * and lives in memory only so a process restart always attempts the first repair immediately.
+     */
+    private val failedRepairAtMsByIdentity = ConcurrentHashMap<String, Long>()
+
+    /**
+     * Resolves the three-way parent-PIN status in a single encrypted-store read:
+     * - Readable + non-blank hash -> backfills/repairs the non-secret marker if missing -> [ParentPinStatus.SET].
+     * - Store unreadable / runtime read error -> [ParentPinStatus.UNVERIFIABLE].
+     * - Readable + blank hash + (marker unreadable OR marker present) -> [ParentPinStatus.UNVERIFIABLE] (P2).
+     * - Readable + blank hash + no marker + setupCompletedOnce + no pairing token -> [ParentPinStatus.UNVERIFIABLE] (P2).
+     * - Readable + blank hash + no marker, otherwise -> [ParentPinStatus.CONFIRMED_ABSENT] (P3).
+     */
+    fun resolveStatus(
+        deviceId: String? = null,
+        setupCompletedOnce: Boolean? = null,
+    ): ParentPinStatus {
+        val stored = secureStore.getString(SecureStore.KEY_PARENT_PIN)
+        if (secureStore.unreadable) return ParentPinStatus.UNVERIFIABLE
+        if (!stored.isNullOrBlank()) {
+            // Backfill / repair non-secret marker on first successful hash read,
+            // applying N3 per-identity monotonic 60s cooldown ONLY after a failed repair commit.
+            val marker = markerStore.readMarker()
+            val trimmedId = deviceId?.trim()?.takeIf { it.isNotEmpty() }
+            if (!marker.readable || !marker.present || (trimmedId != null && marker.deviceId != trimmedId)) {
+                val targetId = trimmedId ?: marker.deviceId
+                val identityKey = targetId.orEmpty()
+                val nowElapsed = elapsedMsClock()
+                val lastFailedAt = failedRepairAtMsByIdentity[identityKey]
+                val cooledDown = lastFailedAt == null ||
+                    nowElapsed < lastFailedAt ||
+                    (nowElapsed - lastFailedAt) >= FAILED_MARKER_REPAIR_COOLDOWN_MS
+                if (cooledDown) {
+                    if (markerStore.markPinSetCommitted(targetId)) {
+                        failedRepairAtMsByIdentity.remove(identityKey)
+                    } else {
+                        failedRepairAtMsByIdentity[identityKey] = nowElapsed
+                    }
+                }
+            }
+            return ParentPinStatus.SET
+        }
+        val marker = markerStore.readMarker()
+        // [set] writes the hash and then the marker, so a marker that appeared after the read above means the PIN was
+        // saved in between: read once more before calling it lost.
+        if (marker.readable && marker.present && !secureStore.getString(SecureStore.KEY_PARENT_PIN).isNullOrBlank()) {
+            return ParentPinStatus.SET
+        }
+        if (!marker.readable || marker.present) return ParentPinStatus.UNVERIFIABLE
+        val completed = setupCompletedOnce ?: runCatching { hasSetupCompleted(deviceId) }.getOrDefault(true)
+        if (completed && !pairingSecretsReadable()) return ParentPinStatus.UNVERIFIABLE
+        return ParentPinStatus.CONFIRMED_ABSENT
+    }
+
+    /**
+     * "Setup completed" says that every permission was granted once, not that a PIN was set: the parent may still be
+     * on the PIN page. The PIN hash lives in the same encrypted store as the pairing token, so a readable token shows
+     * that the store was not lost, and a missing hash without a PIN record then means that no PIN was ever set. A token
+     * moved in from an older plain copy shows nothing of the kind.
+     */
+    private fun pairingSecretsReadable(): Boolean {
+        val token = secureStore.getString(SecureStore.KEY_DEVICE_TOKEN)
+        val movedIn = secureStore.getString(SecureStore.KEY_TOKEN_MOVED_IN)
+        return !token.isNullOrBlank() && movedIn.isNullOrBlank() && !secureStore.unreadable
+    }
+
+    /** True ONLY when a parent PIN hash is verified readable and present ([ParentPinStatus.SET]). */
+    fun isConfigured(): Boolean = resolveStatus() == ParentPinStatus.SET
+
+    /** True when the encrypted store could be reopened non-destructively after being unreadable. */
+    fun reopenIfUnreadable(): Boolean = secureStore.reopenIfUnreadable()
 
     /**
      * osra-security#24 / #792 (Antigravity B2): a new PIN starts with no wrong-try debt. Left behind, a
      * count of eight from the previous PIN would lock the *new* one for an hour on the first typo.
+     *
+     * writes the PIN hash synchronously via `.commit()` and
+     * reads it back equal FIRST; ONLY then writes the non-secret marker via checked `.commit()`.
+     * If the hash write or read-back fails, the marker is NOT written and this method returns `false`.
+     * If the marker write fails after the hash is confirmed, the next successful hash read repairs it
+     * immediately (not deferred by the N3 repair cooldown).
      */
-    /** Stores [pin] as a fresh PBKDF2 hash. Caller validates with [ParentPin.validationError] first. */
-    fun set(pin: String) {
-        secureStore.putString(SecureStore.KEY_PARENT_PIN, ParentPin.hash(pin))
+    fun set(pin: String, deviceId: String? = null): Boolean {
+        val hash = ParentPin.hash(pin)
+        val committed = secureStore.putStringCommitted(SecureStore.KEY_PARENT_PIN, hash)
+        if (!committed || secureStore.unreadable) return false
+        val readBack = secureStore.getString(SecureStore.KEY_PARENT_PIN)
+        if (secureStore.unreadable || readBack != hash) return false
+        val trimmedId = deviceId?.trim()?.takeIf { it.isNotEmpty() }
+        // Never defer set() or the first repair attempt after set().
+        failedRepairAtMsByIdentity.remove(trimmedId.orEmpty())
+        markerStore.markPinSetCommitted(trimmedId)
         clearAttempts(secureStore)
+        return true
     }
 
     /**
      * Constant-time check of [pin] against the stored hash. A PIN stored before #771 from an Arabic
      * keyboard still opens, and is re-hashed in its normalised form the first time it does.
+     * Never accepts any PIN when the store is unreadable.
      */
     fun verify(pin: String): Boolean {
         val stored = secureStore.getString(SecureStore.KEY_PARENT_PIN)
+        if (secureStore.unreadable || stored.isNullOrBlank()) return false
         val match = ParentPin.verifyMatch(pin, stored)
+        if (match != ParentPin.Match.NONE) {
+            val marker = markerStore.readMarker()
+            if (!marker.readable || !marker.present) {
+                val identityKey = marker.deviceId.orEmpty()
+                val nowElapsed = elapsedMsClock()
+                val lastFailedAt = failedRepairAtMsByIdentity[identityKey]
+                val cooledDown = lastFailedAt == null ||
+                    nowElapsed < lastFailedAt ||
+                    (nowElapsed - lastFailedAt) >= FAILED_MARKER_REPAIR_COOLDOWN_MS
+                if (cooledDown) {
+                    if (markerStore.markPinSetCommitted(marker.deviceId)) {
+                        failedRepairAtMsByIdentity.remove(identityKey)
+                    } else {
+                        failedRepairAtMsByIdentity[identityKey] = nowElapsed
+                    }
+                }
+            }
+        }
         ParentPin.upgradedStoredHashOnUse(match, pin)?.let { upgraded ->
             runCatching { secureStore.putString(SecureStore.KEY_PARENT_PIN, upgraded) }
         }
         return match != ParentPin.Match.NONE
     }
 
-    /** Clears the PIN (used only when the server authorises an unpair), and the debt that belonged to it. */
-    fun clear() {
-        secureStore.putString(SecureStore.KEY_PARENT_PIN, null)
-        clearAttempts(secureStore)
+    /**
+     * Clears the PIN (used only when the server authorises an unpair), its wrong-try debt, and the
+     * non-secret PIN marker. False when the PIN or its marker may still be there.
+     *
+     * Only [com.familyshield.agent.network.DeviceUnlinker] may call this, after the server confirmed the removal.
+     * A store that cannot be read is deleted: the marker goes first, because it is what protects the file. Otherwise
+     * the old PIN could come back with the store and lock the next parent out.
+     */
+    fun clear(): Boolean {
+        val markerGone = markerStore.clearCommitted()
+        failedRepairAtMsByIdentity.clear()
+        repeat(2) { // the store may turn unreadable during the write
+            if (!secureStore.reopenAfterRemoval()) return false
+            if (secureStore.unreadable) return markerGone
+            if (secureStore.putStringCommitted(SecureStore.KEY_PARENT_PIN, null) && !secureStore.unreadable) {
+                clearAttempts(secureStore)
+                return markerGone
+            }
+        }
+        return false
     }
 
     /**
@@ -50,5 +238,13 @@ class ParentPinStore @Inject constructor(
         store.putString(PinAttemptStore.KEY_LAST_FAILURE_ELAPSED, null)
         store.putString(PinAttemptStore.KEY_LAST_FAILURE_BOOT, null)
         store.putString(PinAttemptStore.KEY_ALERTED_AT, null)
+    }
+
+    companion object {
+        /** Monotonic per-identity cooldown for failed marker repair writes (N3). */
+        internal const val FAILED_MARKER_REPAIR_COOLDOWN_MS: Long = 60_000L
+
+        private fun defaultElapsedMsClock(): Long =
+            kotlin.runCatching { SystemClock.elapsedRealtime() }.getOrElse { System.nanoTime() / 1_000_000L }
     }
 }

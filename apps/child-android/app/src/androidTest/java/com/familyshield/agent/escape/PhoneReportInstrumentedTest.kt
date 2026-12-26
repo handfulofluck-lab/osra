@@ -159,7 +159,7 @@ class PhoneReportInstrumentedTest {
     }
 
     private fun savePairing() = runBlocking {
-        assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-report", "test-device-report", "test-child-report"))
+        assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-report", "test-device-report", "test-child-report", "test-hmac"))
     }
 
     /** The build names itself and lists exactly the permissions the Play build knows, each with a real answer. */

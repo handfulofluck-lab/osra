@@ -137,6 +137,8 @@ data class PairingStepCopy(
     val connectButton: String,
     val scanQrButton: String,
     val wipeNotice: String? = null,
+    /** Title and text after the phone was removed from its family; the way to pair stays below it. */
+    val removedNotice: Pair<String, String>? = null,
     val scannedReview: ScannedPairingReviewCopy? = null,
     val serverLabel: String? = null,
     val serverHint: String? = null,
@@ -1292,6 +1294,42 @@ fun OnboardingPairingStepScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            copy.removedNotice?.let { (title, text) ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = 1.dp,
+                            color = palette.cardBorder,
+                            shape = RoundedCornerShape(radii.card),
+                        ),
+                    color = palette.card,
+                    shape = RoundedCornerShape(radii.card),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(OsraTokens.spaces.md),
+                        verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.xs),
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                textDirection = TextDirection.Unspecified,
+                            ),
+                            color = palette.ink,
+                        )
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                textDirection = TextDirection.Unspecified,
+                            ),
+                            color = palette.ink,
+                        )
+                    }
+                }
+            }
 
             copy.wipeNotice?.let { notice ->
                 Surface(

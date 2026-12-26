@@ -16,8 +16,10 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../push/app_read_alerts.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/time_entry.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/child_detail_screen.dart' show AlertTile;
+import '../settings/notification_levels_screen.dart' show NotificationLevelsScreen;
 import '../social/social_screen.dart' show socialAppLabel;
 import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
@@ -39,9 +41,6 @@ final p14AlertsEnabledProvider = Provider<bool>((_) => kP14AlertsDefault);
 /// Three parent-facing levels mapped 1:1 from server severity (gap check G9).
 enum P14AlertLevel { urgent, checkSoon, info }
 
-/// Two segments on P-14 Alerts list (#1231).
-enum P14Segment { alerts, requests }
-
 /// Maps server severity (`critical | warning | info`) 1:1 to P-14 levels (G9).
 P14AlertLevel p14LevelForSeverity(String severity) {
   return switch (severity.toLowerCase()) {
@@ -51,32 +50,40 @@ P14AlertLevel p14LevelForSeverity(String severity) {
   };
 }
 
-/// Routes parent decision requests to the Requests segment by `requestType` /
-/// request category rather than severity (G9).
+/// A request the parent decides, told by `requestType` / request category rather than severity (G9).
 bool isP14RequestAlert(Alert alert) =>
     isParentDecisionAlert(alert) || alert.category == 'install_request';
 
-/// Counts alerts that earn the Alerts badge (G9 + UI/UX Bureau #1179):
+/// Whether an alert still waits for the parent (G9 + UI/UX Bureau #1179):
 /// - Unacknowledged Urgent (`critical`) and Check soon (`warning`) alerts.
-/// - Unacknowledged Requests (even though their server severity is `info`).
-/// - Plain `info` alerts (including ordinary blocked-app / blocked-site
-///   attempts) stay OFF the badge.
+/// - Pending requests (even though their server severity is `info`).
+/// - Plain `info` alerts (including ordinary blocked-app / blocked-site attempts) never do.
+bool p14NeedsParent(Alert alert) {
+  if (isP14RequestAlert(alert)) return isPendingParentRequest(alert);
+  return !alert.acknowledged && p14LevelForSeverity(alert.severity) != P14AlertLevel.info;
+}
+
+/// Splits the feed into what waits for the parent and the rest. An alert the parent marked read leaves
+/// the first group (an open SOS never does); a request leaves it only when it is decided.
+///
+/// The first group is ordered by what matters most: urgent, then requests, then check soon. Inside each,
+/// and in the rest, the server's own order stays.
 @visibleForTesting
-int computeP14BadgeCount(Iterable<Alert> alerts) {
-  var count = 0;
-  for (final a in alerts) {
-    if (isP14RequestAlert(a)) {
-      if (!isPendingParentRequest(a)) continue;
-      count++;
-      continue;
-    }
-    if (a.acknowledged) continue;
-    final level = p14LevelForSeverity(a.severity);
-    if (level == P14AlertLevel.urgent || level == P14AlertLevel.checkSoon) {
-      count++;
+({List<Alert> needsYou, List<Alert> rest}) splitP14Alerts(Iterable<Alert> alerts, AlertsBulkState marks) {
+  final urgent = <Alert>[], requests = <Alert>[], checkSoon = <Alert>[], rest = <Alert>[];
+  for (final alert in sortP14Alerts(alerts)) {
+    final isRequest = isP14RequestAlert(alert);
+    if (!p14NeedsParent(alert) || (!isRequest && marks.isCleared(alert))) {
+      rest.add(alert);
+    } else if (isRequest) {
+      requests.add(alert);
+    } else if (p14LevelForSeverity(alert.severity) == P14AlertLevel.urgent) {
+      urgent.add(alert);
+    } else {
+      checkSoon.add(alert);
     }
   }
-  return count;
+  return (needsYou: [...urgent, ...requests, ...checkSoon], rest: rest);
 }
 
 /// Sorts alerts descending by [Alert.effectiveTimestamp] (`lastActivityAt` ->
@@ -139,27 +146,22 @@ class AlertsRouteEntry extends ConsumerWidget {
   const AlertsRouteEntry({
     super.key,
     this.initialChildId,
-    this.initialSegment = P14Segment.alerts,
   });
 
   final String? initialChildId;
-  final P14Segment initialSegment;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (ref.watch(p14AlertsEnabledProvider)) {
-      return AlertsP14Screen(
-        initialChildId: initialChildId,
-        initialSegment: initialSegment,
-      );
+      return AlertsP14Screen(initialChildId: initialChildId);
     }
     return const AlertsScreen();
   }
 }
 
 /// P-14 Alerts list (#1231):
-/// - Two segments: Alerts / Requests (G9).
-/// - Three levels: Urgent / Check soon / Info, grouped by local day.
+/// - One list. "Needs you" comes first with a count: urgent alerts, then requests with their buttons,
+///   then check soon. Everything else follows as smaller rows, grouped by local day.
 /// - Child filter chips (A25).
 /// - Grouped rows show count + latest time and sort by `latestAt` (#1139/#1222).
 /// - Pull-to-refresh (#1214) and live refresh on `/v1/ws` updates.
@@ -171,13 +173,11 @@ class AlertsP14Screen extends ConsumerStatefulWidget {
   const AlertsP14Screen({
     super.key,
     this.initialChildId,
-    this.initialSegment = P14Segment.alerts,
     @visibleForTesting this.nowProvider,
     @visibleForTesting this.liveRefreshInterval = const Duration(seconds: 30),
   });
 
   final String? initialChildId;
-  final P14Segment initialSegment;
   final DateTime Function()? nowProvider;
   final Duration liveRefreshInterval;
 
@@ -187,6 +187,10 @@ class AlertsP14Screen extends ConsumerStatefulWidget {
 
 class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
   final List<Alert> _items = [];
+
+  /// Unreviewed alerts the server reported beyond the loaded pages, so an old one still shows under
+  /// "Needs you". Kept apart from [_items], whose length drives paging.
+  List<Alert> _older = const [];
   int _page = 0;
   bool _hasMore = true;
   bool _loading = false;
@@ -195,13 +199,11 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
   String? _error;
   ReadPermissionRequired? _refused;
 
-  late P14Segment _segment;
   String? _selectedChildId;
 
   @override
   void initState() {
     super.initState();
-    _segment = widget.initialSegment;
     _selectedChildId =
         (widget.initialChildId != null && widget.initialChildId!.trim().isNotEmpty)
             ? widget.initialChildId!.trim()
@@ -308,6 +310,7 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
       _error = null;
       _refused = null;
     });
+    ref.invalidate(unacknowledgedAlertsProvider);
     await _loadMore();
   }
 
@@ -346,6 +349,10 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
   }
 
   void _mergeRequestResolution(Alert updated) {
+    if (!_items.any((a) => a.id == updated.id)) {
+      setState(() => _older = mergeAlertsInPlace(_older, [updated]));
+      return;
+    }
     final merged = sortP14Alerts(mergeAlertsInPlace(_items, [updated]));
     setState(() {
       _items
@@ -380,11 +387,6 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
     );
   }
 
-  String _clockLabel(DateTime ts) {
-    final clock = normalizeDigits(DateFormat('HH:mm', 'en').format(ts.toLocal()));
-    return ltrIsolate(clock);
-  }
-
   String _levelLabel(AppLocalizations l10n, P14AlertLevel level) {
     return switch (level) {
       P14AlertLevel.urgent => l10n.p14LevelUrgent,
@@ -400,6 +402,48 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
       P14AlertLevel.checkSoon => tokens.warn,
       P14AlertLevel.info => Theme.of(context).colorScheme.primary,
     };
+  }
+
+  Widget _row(
+    Alert alert,
+    Map<String, String> childNames,
+    AlertsSeenState seen,
+    AlertsBulkState bulk, {
+    required bool compact,
+  }) {
+    if (isP14RequestAlert(alert)) {
+      return Padding(
+        key: ValueKey('p14-row-${alert.id}'),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+        child: AlertTile(
+          alert: alert,
+          onRequestResolved: (resolution, at) => _requestResolved(alert, resolution, at),
+          onTimeRequestResolved: _mergeRequestResolution,
+          onTap: () => _openDetail(alert),
+        ),
+      );
+    }
+    final level = p14LevelForSeverity(alert.severity);
+    final ts = alert.effectiveTimestamp;
+    final clock = ts == null ? null : phoneClockLabel(context, ts);
+    final day = _dayLabel(context, alertLocalDayKey(alert));
+    return _P14AlertRowCard(
+      key: ValueKey('p14-row-${alert.id}'),
+      alert: alert,
+      compact: compact,
+      levelLabel: _levelLabel(context.l10n, level),
+      levelColor: _levelColor(context, level),
+      childName: childNames[alert.childId],
+      latestClock: clock,
+      // Under a day heading the clock is enough; "Needs you" mixes days, so an older alert names its own.
+      when: clock == null || compact || day == context.l10n.p14DayToday
+          ? clock
+          : context.l10n.alertsDayAndTime(day, clock),
+      newSinceCount: computeSocialNewSinceCount(alert, seen),
+      read: bulk.isRead(alert),
+      now: widget.nowProvider?.call(),
+      onTap: () => _openDetail(alert),
+    );
   }
 
   @override
@@ -425,28 +469,39 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
       });
     });
 
-    final childFiltered = bulk.visibleAlerts(
-      _selectedChildId == null
-          ? _items
-          : _items.where((a) => a.childId == _selectedChildId),
+    final unreviewed = ref.watch(unacknowledgedAlertsProvider);
+    ref.listen<AsyncValue<UnacknowledgedAlertsSummary>>(unacknowledgedAlertsProvider, (_, next) {
+      if (next is! AsyncData<UnacknowledgedAlertsSummary> || !mounted) return;
+      // What the parent just decided here stays decided until the server's list says so too.
+      setState(() => _older = mergeAlertsInPlace(
+            [for (final a in _older) if (a.acknowledged) a],
+            next.value.items,
+          ));
+    });
+
+    // The loaded feed, plus older alerts that still wait. An older `info` alert is not added: it would
+    // stand in the day list with gaps around it, and "Load more" brings it in its place.
+    final loadedIds = {for (final a in _items) a.id};
+    final feed = [
+      ..._items,
+      for (final a in _older)
+        if (!loadedIds.contains(a.id) && (a.acknowledged || (p14NeedsParent(a) && !bulk.isCleared(a)))) a,
+    ];
+    final visible = bulk.visibleAlerts(
+      _selectedChildId == null ? feed : feed.where((a) => a.childId == _selectedChildId),
     );
+    final (:needsYou, :rest) = splitP14Alerts(visible, bulk);
+    // Neither the loaded pages nor the unreviewed list (50 at most) is the whole feed, so the count says
+    // "at least" while the server holds more than both.
+    final mayHoldMore = _hasMore &&
+        (unreviewed.hasError ||
+            (unreviewed.valueOrNull != null &&
+                unreviewed.requireValue.total > unreviewed.requireValue.items.length));
 
-    final alertItems =
-        sortP14Alerts(childFiltered.where((a) => !isP14RequestAlert(a)));
-    final requestItems =
-        sortP14Alerts(childFiltered.where(isP14RequestAlert));
-
-    final alertsBadge =
-        computeP14BadgeCount(alertItems.where((alert) => !bulk.isCleared(alert)));
-    final requestsBadge = computeP14BadgeCount(requestItems);
-
-    final activeItems =
-        _segment == P14Segment.alerts ? alertItems : requestItems;
-
-    // The read action follows the current child filter in the Alerts tab.
+    // The read action follows the current child filter. Requests are decided, never marked read.
     final markReadTargets = [
-      for (final alert in alertItems)
-        if (!alert.acknowledged && !bulk.isRead(alert)) alert,
+      for (final alert in visible)
+        if (!isP14RequestAlert(alert) && !alert.acknowledged && !bulk.isRead(alert)) alert,
     ];
     final selectedChildName = _selectedChildId == null
         ? null
@@ -459,10 +514,10 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
         ? null
         : firstStrongIsolate(selectedChildName);
 
-    // Group active items by local day using effectiveTimestamp (latestAt).
+    // Group the rest by local day using effectiveTimestamp (latestAt).
     final groups = <String, List<Alert>>{};
     final dayOrder = <String>[];
-    for (final a in activeItems) {
+    for (final a in rest) {
       final day = alertLocalDayKey(a);
       if (!groups.containsKey(day)) {
         groups[day] = [];
@@ -481,14 +536,13 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
       appBar: AppBar(
         title: Text(l10n.alertsTitle),
         actions: [
-          if (_segment == P14Segment.alerts)
-            AlertsOverflowMenu(
-              markAllReadLabel: scopedChildName == null
-                  ? l10n.alertsMarkAllRead
-                  : l10n.alertsMarkAllReadFor(scopedChildName),
-              canMarkAllRead: markReadTargets.isNotEmpty,
-              onMarkAllRead: () => _markAllRead(markReadTargets),
-            ),
+          AlertsOverflowMenu(
+            markAllReadLabel: scopedChildName == null
+                ? l10n.alertsMarkAllRead
+                : l10n.alertsMarkAllReadFor(scopedChildName),
+            canMarkAllRead: markReadTargets.isNotEmpty,
+            onMarkAllRead: () => _markAllRead(markReadTargets),
+          ),
         ],
       ),
       body: _refused != null && _items.isEmpty
@@ -505,22 +559,6 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
               ? ErrorRetryView(message: _error!, onRetry: _refresh)
               : Column(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpace.lg,
-                        AppSpace.sm,
-                        AppSpace.lg,
-                        AppSpace.xs,
-                      ),
-                      child: _P14SegmentBar(
-                        selected: _segment,
-                        alertsLabel: l10n.tabAlerts,
-                        requestsLabel: l10n.p14SegmentRequests,
-                        alertsCount: alertsBadge,
-                        requestsCount: requestsBadge,
-                        onSelected: (seg) => setState(() => _segment = seg),
-                      ),
-                    ),
                     if (children.isNotEmpty)
                       SizedBox(
                         width: double.infinity,
@@ -579,7 +617,7 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
                                   child: CircularProgressIndicator(),
                                 ),
                               )
-                            else if (activeItems.isEmpty && !_loading)
+                            else if (visible.isEmpty && !_loading)
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
                                   AppSpace.xl,
@@ -589,9 +627,7 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
                                 ),
                                 child: Center(
                                   child: Text(
-                                    _segment == P14Segment.alerts
-                                        ? l10n.noAlertsYet
-                                        : l10n.p14NoRequestsYet,
+                                    l10n.noAlertsYet,
                                     key: const ValueKey('p14-empty-state'),
                                     textAlign: TextAlign.center,
                                     style:
@@ -599,71 +635,33 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
                                   ),
                                 ),
                               )
-                            else
-                              for (final day in dayOrder)
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    Padding(
-                                      padding:
-                                          const EdgeInsetsDirectional.fromSTEB(
-                                        AppSpace.lg,
-                                        AppSpace.md,
-                                        AppSpace.lg,
-                                        AppSpace.xs,
-                                      ),
-                                      child: Text(
-                                        _dayLabel(context, day),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleSmall,
-                                      ),
+                            else ...[
+                              _NeedsYouHeading(
+                                count: needsYou.length,
+                                atLeast: mayHoldMore,
+                              ),
+                              for (final alert in needsYou)
+                                _row(alert, childNames, seen, bulk, compact: false),
+                              for (final day in dayOrder) ...[
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.fromSTEB(
+                                    AppSpace.lg,
+                                    AppSpace.md,
+                                    AppSpace.lg,
+                                    AppSpace.xs,
+                                  ),
+                                  child: Semantics(
+                                    header: true,
+                                    child: Text(
+                                      _dayLabel(context, day),
+                                      style: Theme.of(context).textTheme.titleSmall,
                                     ),
-                                    for (final alert in groups[day]!)
-                                      _segment == P14Segment.requests
-                                          ? AlertTile(
-                                              key: ValueKey(
-                                                  'p14-row-${alert.id}'),
-                                              alert: alert,
-                                              onRequestResolved:
-                                                  (resolution, at) =>
-                                                      _requestResolved(
-                                                          alert, resolution, at),
-                                              onTimeRequestResolved:
-                                                  _mergeRequestResolution,
-                                              onTap: () => _openDetail(alert),
-                                            )
-                                          : _P14AlertRowCard(
-                                              key: ValueKey(
-                                                  'p14-row-${alert.id}'),
-                                              alert: alert,
-                                              levelLabel: _levelLabel(
-                                                l10n,
-                                                p14LevelForSeverity(
-                                                    alert.severity),
-                                              ),
-                                              levelColor: _levelColor(
-                                                context,
-                                                p14LevelForSeverity(
-                                                    alert.severity),
-                                              ),
-                                              childName:
-                                                  childNames[alert.childId],
-                                              latestClock: alert
-                                                          .effectiveTimestamp !=
-                                                      null
-                                                  ? _clockLabel(alert
-                                                      .effectiveTimestamp!)
-                                                  : null,
-                                              newSinceCount:
-                                                  computeSocialNewSinceCount(
-                                                      alert, seen),
-                                              read: bulk.isRead(alert),
-                                              now: widget.nowProvider?.call(),
-                                              onTap: () => _openDetail(alert),
-                                            ),
-                                  ],
+                                  ),
                                 ),
+                                for (final alert in groups[day]!)
+                                  _row(alert, childNames, seen, bulk, compact: true),
+                              ],
+                            ],
                             if (_loading && _items.isNotEmpty)
                               const Padding(
                                 padding: EdgeInsets.all(AppSpace.lg),
@@ -689,134 +687,56 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
   }
 }
 
-class _P14SegmentBar extends StatelessWidget {
-  const _P14SegmentBar({
-    required this.selected,
-    required this.alertsLabel,
-    required this.requestsLabel,
-    required this.alertsCount,
-    required this.requestsCount,
-    required this.onSelected,
-  });
+/// The heading of the first group, with how many alerts and requests wait; or one calm line when none do.
+class _NeedsYouHeading extends StatelessWidget {
+  const _NeedsYouHeading({required this.count, required this.atLeast});
 
-  final P14Segment selected;
-  final String alertsLabel;
-  final String requestsLabel;
-  final int alertsCount;
-  final int requestsCount;
-  final ValueChanged<P14Segment> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      padding: const EdgeInsets.all(4),
-      child: Row(
-        children: [
-          Expanded(
-            child: _SegmentButton(
-              key: const ValueKey('p14-seg-alerts'),
-              label: alertsLabel,
-              count: alertsCount,
-              selected: selected == P14Segment.alerts,
-              onTap: () => onSelected(P14Segment.alerts),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: _SegmentButton(
-              key: const ValueKey('p14-seg-requests'),
-              label: requestsLabel,
-              count: requestsCount,
-              selected: selected == P14Segment.requests,
-              onTap: () => onSelected(P14Segment.requests),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SegmentButton extends StatelessWidget {
-  const _SegmentButton({
-    super.key,
-    required this.label,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
   final int count;
-  final bool selected;
-  final VoidCallback onTap;
+
+  /// The server holds more than the app has loaded, so [count] is the least there can be.
+  final bool atLeast;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final bg = selected ? scheme.surface : Colors.transparent;
-    final fg = selected ? scheme.onSurface : scheme.onSurfaceVariant;
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: bg,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        elevation: selected ? 1 : 0,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.sm,
-                vertical: AppSpace.xs,
-              ),
-              child: Center(
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: AppSpace.xs,
-                  runSpacing: 2,
-                  children: [
-                    Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: fg,
-                            fontWeight:
-                                selected ? FontWeight.w700 : FontWeight.w500,
-                          ),
-                    ),
-                    if (count > 0)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.primary,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          normalizeDigits('$count'),
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: scheme.onPrimary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                        ),
-                      ),
-                  ],
+    final l10n = context.l10n;
+    final tokens = context.tokens;
+    final textTheme = Theme.of(context).textTheme;
+    const padding = EdgeInsetsDirectional.fromSTEB(AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.xs);
+    if (count == 0) {
+      return Padding(
+        key: const ValueKey('p14-nothing-needs-you'),
+        padding: padding,
+        child: Row(
+          children: [
+            Icon(Icons.check_circle_outline, size: 20, color: tokens.primary),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(child: Text(l10n.alertsNothingNeedsYou, style: textTheme.bodyMedium)),
+          ],
+        ),
+      );
+    }
+    final number = normalizeDigits('$count');
+    return Padding(
+      key: const ValueKey('p14-needs-you'),
+      padding: padding,
+      child: Semantics(
+        header: true,
+        child: MergeSemantics(
+          child: Wrap(
+            spacing: AppSpace.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(l10n.alertsNeedsYou, style: textTheme.titleMedium),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: 1),
+                decoration: BoxDecoration(color: tokens.primary, borderRadius: BorderRadius.circular(999)),
+                child: Text(
+                  atLeast ? ltrIsolate(l10n.alertsCountAtLeast(number)) : number,
+                  key: const ValueKey('p14-needs-you-count'),
+                  style: textTheme.labelMedium?.copyWith(color: tokens.onPrimary, fontWeight: FontWeight.w700),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -832,6 +752,8 @@ class _P14AlertRowCard extends ConsumerWidget {
     required this.levelColor,
     required this.childName,
     required this.latestClock,
+    required this.when,
+    required this.compact,
     required this.newSinceCount,
     required this.read,
     required this.now,
@@ -843,6 +765,12 @@ class _P14AlertRowCard extends ConsumerWidget {
   final Color levelColor;
   final String? childName;
   final String? latestClock;
+
+  /// [latestClock], with the day in front where no day heading says it.
+  final String? when;
+
+  /// The smaller row used below "Needs you": no card around it, and no chip for the plain Info level.
+  final bool compact;
   final int newSinceCount;
 
   /// Marked read from the Alerts ⋮ menu (epic #1305). Still shown, but no longer "unreviewed".
@@ -929,17 +857,7 @@ class _P14AlertRowCard extends ConsumerWidget {
         !read &&
         (level == P14AlertLevel.urgent || level == P14AlertLevel.checkSoon);
 
-    return Card(
-      margin: const EdgeInsets.symmetric(
-        horizontal: AppSpace.lg,
-        vertical: AppSpace.xs,
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
-          child: Column(
+    final content = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Wrap(
@@ -947,7 +865,8 @@ class _P14AlertRowCard extends ConsumerWidget {
                 runSpacing: AppSpace.xs,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Container(
+                  if (!compact || level != P14AlertLevel.info)
+                    Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpace.sm,
                       vertical: 2,
@@ -985,23 +904,17 @@ class _P14AlertRowCard extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  if (isChildDeleted)
-                    Icon(
-                      Icons.person_remove,
-                      key: ValueKey('p14-child-deleted-icon-${alert.id}'),
-                      size: 18,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    )
-                  else if (childName != null && childName!.trim().isNotEmpty)
+                  if (!isChildDeleted &&
+                      childName != null && childName!.trim().isNotEmpty)
                     Text(
                       firstStrongIsolate(childName!.trim()),
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  if (latestClock != null)
+                  if (when != null)
                     Text(
-                      latestClock!,
+                      when!,
                       key: ValueKey('p14-time-${alert.id}'),
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
@@ -1030,16 +943,19 @@ class _P14AlertRowCard extends ConsumerWidget {
               const SizedBox(height: AppSpace.xs),
               Text(
                 title,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: unreviewed ? FontWeight.w700 : FontWeight.w600,
-                ),
+                style: compact
+                    ? theme.textTheme.bodyLarge
+                    : theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: unreviewed ? FontWeight.w700 : FontWeight.w600,
+                      ),
               ),
               if (subtitle != null && subtitle.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
                   subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  // Same rule as AlertTile: only the ring line keeps its two-line limit.
+                  maxLines: alert.category == 'ring' ? 2 : null,
+                  overflow: alert.category == 'ring' ? TextOverflow.ellipsis : null,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -1054,7 +970,63 @@ class _P14AlertRowCard extends ConsumerWidget {
                   ),
                 ),
             ],
+          );
+
+    final tokens = context.tokens;
+    final (Color tint, Color ink) = switch (level) {
+      P14AlertLevel.urgent => (tokens.urgentTint, tokens.danger),
+      P14AlertLevel.checkSoon => (tokens.waitingTint, tokens.warn),
+      P14AlertLevel.info => (tokens.primaryContainer, tokens.onPrimaryContainer),
+    };
+    final icon = Icon(
+      isChildDeleted ? Icons.person_remove : NotificationLevelsScreen.iconFor(alert.category),
+      key: isChildDeleted ? ValueKey('p14-child-deleted-icon-${alert.id}') : null,
+      size: 22,
+      color: compact ? tokens.onSurfaceVariant : ink,
+    );
+    // At large text the words need the width more than the picture does.
+    final showIcon = MediaQuery.textScalerOf(context).scale(1) < 1.5;
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showIcon) ...[
+          SizedBox(
+            width: 40,
+            height: 40,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: compact ? null : tint,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: icon,
+            ),
           ),
+          const SizedBox(width: AppSpace.md),
+        ],
+        Expanded(child: content),
+      ],
+    );
+
+    if (compact) {
+      return Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.sm),
+            child: row,
+          ),
+        ),
+      );
+    }
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.xs),
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: onTap,
+          child: Padding(padding: const EdgeInsets.all(AppSpace.md), child: row),
         ),
       ),
     );
