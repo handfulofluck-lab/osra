@@ -17,7 +17,9 @@ internal sealed class WindowsAccountIdentity : IAccountIdentity
     {
         using var identity = WindowsIdentity.GetCurrent();
         UserSid = identity.User!.Value;
-        IsAdministrator = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        // osra-security#241: the token's group list names Administrators even when UAC gives the process the
+        // filtered standard-user token, where IsInRole(Administrator) answers false.
+        IsAdministrator = AdministratorsGroup.CurrentUserIsAdministrator();
     }
 
     public string UserSid { get; }
@@ -65,10 +67,26 @@ public sealed class DesktopCapabilitiesStore
     };
 
     private JsonElement? _current;
+    private string? _childSidSeen;
+    private bool? _signInAdministrator;
+    private string? _lastVerdict;
 
     public JsonElement? Current() => _current?.Clone();
 
-    public void Update(JsonElement report)
+    public void Update(JsonElement report) => Update(report, reporterSid: null, childSid: null, accountState: null);
+
+    /// <summary>
+    /// Validates the tray's report and stores it. When the service can read the local Administrators group, the
+    /// <c>child_account_admin</c> value is the service's own answer for the named child's account, never the tray's
+    /// word. The strictest of two answers counts: the service's read of the account (Administrators directly or
+    /// through another group) and the last answer seen from the child's own sign-in (the reporting session's
+    /// authenticated SID). <c>degraded</c> if either says administrator; <c>ready</c> only if both say standard and
+    /// both have been seen; otherwise <c>unavailable</c> ("not known"). A known <c>degraded</c> stays through a failed
+    /// read. A different user's later session cannot change the child's answer (osra-security#241).
+    /// The stored report also carries <c>childAccountNamed</c> (yes or no, never the account's name or SID): true
+    /// when a child's account is named, false otherwise — the tray cannot know it, the service holds the SID.
+    /// </summary>
+    public void Update(JsonElement report, string? reporterSid, string? childSid, Func<string, AccountAdministratorState>? accountState)
     {
         if (report.ValueKind != JsonValueKind.Object ||
             report.EnumerateObject().Select(p => p.Name).ToHashSet() is not { Count: 4 } top ||
@@ -87,7 +105,46 @@ public sealed class DesktopCapabilitiesStore
         if (!report.GetProperty("features").TryGetProperty("child_account_admin", out var adminProp) ||
             adminProp.GetString() is not ("ready" or "degraded"))
             throw new InvalidDataException("Missing or invalid desktop account state.");
-        _current = report.Clone();
+        if (accountState is null)
+        {
+            _current = report.Clone();
+            return;
+        }
+        if (!string.Equals(childSid, _childSidSeen, StringComparison.Ordinal))
+        {
+            _childSidSeen = childSid;
+            _signInAdministrator = null;
+            _lastVerdict = null;
+        }
+        // The child's own sign-in answer is recorded only when the authenticated session is the child's account.
+        if (childSid is not null && string.Equals(reporterSid, childSid, StringComparison.Ordinal))
+            _signInAdministrator = adminProp.GetString() == "degraded";
+        var list = childSid is null ? AccountAdministratorState.Unknown : accountState(childSid);
+        // Strictest first: an administrator answer from either source is degraded at once, even while the other
+        // answer is missing; only when neither says administrator does a missing answer make it Unknown (Ahmed,
+        // osra-security#241).
+        AccountAdministratorState strictest;
+        if (list == AccountAdministratorState.Administrator || _signInAdministrator == true)
+            strictest = AccountAdministratorState.Administrator;
+        else if (list == AccountAdministratorState.Unknown || _signInAdministrator is null)
+            strictest = AccountAdministratorState.Unknown;
+        else
+            strictest = AccountAdministratorState.Standard;
+        var value = strictest switch
+        {
+            AccountAdministratorState.Administrator => "degraded",
+            AccountAdministratorState.Standard => "ready",
+            // osra-security#241 (lead, 26 Dec): a deleted account and a failed read are not told apart here.
+            // LookupAccountSid answers ERROR_NONE_MAPPED (1332) both for a SID whose account is gone and when the
+            // mapping cannot be done (a domain lookup failing), so "clearly deleted" cannot be claimed safely;
+            // the old answer stays and every later report reads the account again.
+            _ => _lastVerdict == "degraded" ? "degraded" : "unavailable",
+        };
+        _lastVerdict = value;
+        var node = System.Text.Json.Nodes.JsonNode.Parse(report.GetRawText())!.AsObject();
+        node["features"]!["child_account_admin"] = value;
+        node["childAccountNamed"] = childSid is not null;
+        _current = JsonSerializer.SerializeToElement(node);
     }
 }
 

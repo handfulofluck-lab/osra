@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { Prisma, SocialEvent } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { raiseAlert } from "../lib/alerts.js";
@@ -8,6 +9,17 @@ import { assertProcessingAllowed, checkActiveConsent } from "../lib/consent.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, isFromEndedPeriod } from "../lib/consentPeriod.js";
 import { requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
 import { cutPreview } from "../lib/previewCut.js";
+import {
+  EVENT_ID_REUSED,
+  UPLOAD_UNFINISHED,
+  claimUpload,
+  finishCountedAlert,
+  releaseUpload,
+  settleAlert,
+  storeUploadAnswer,
+  uploadFingerprint,
+  type UploadClaim,
+} from "../lib/uploadReceipt.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { normalizeSocialMonitoring } from "../lib/ruleSync.js";
 import { DEFAULT_IN_APP_SEARCH_ENABLED } from "../lib/defaultRules.js";
@@ -28,6 +40,8 @@ const SearchEventSchema = z.object({
   deviceId: z.string().optional(),
   engine: z.string().min(1),
   query: z.string().min(1),
+  /** #1603: the phone's own ID for this item, the same in every attempt. An unusable one counts as absent. */
+  eventId: z.string().uuid().transform((id): string | null => id.toLowerCase()).nullish().catch(null),
   url: z.string().optional(),
   timestamp: z.string().optional(),
   /** The settings period this was captured in, as the phone got it with its rules. */
@@ -285,6 +299,40 @@ export async function contentRoutes(app: FastifyInstance) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
 
+    // #1603: the same upload again, because its reply was lost. After every check above, so a repeat needs them too.
+    // From here on a failure of an upload with an ID is "try again", and its claim is given back.
+    const uploadId = auth.device && parsed.data.eventId ? { deviceId: auth.device.id, route: "search" as const, eventId: parsed.data.eventId } : null;
+    if (!uploadId) return await analyzeAndStore(null, null);
+    const tryAgain = () => reply.code(503).header("retry-after", "30").send({ error: UPLOAD_UNFINISHED });
+    let claim: UploadClaim | null = null;
+    try {
+      const upload = await claimUpload(uploadId, uploadFingerprint(childId, "search", [engine, query]));
+      if (upload.kind === "busy") return tryAgain();
+      if (upload.kind === "reused") return reply.code(409).send({ error: EVENT_ID_REUSED });
+      if (upload.kind === "answered") return reply.code(200).send({ ...upload.answer, repeated: true });
+      claim = upload.claim;
+      return await analyzeAndStore(claim, upload.event);
+    } catch (err) {
+      req.log.warn({ err }, "search with an upload ID failed");
+      if (claim) await releaseUpload(claim).catch((e) => req.log.warn({ err: e }, "upload claim not released"));
+      return tryAgain();
+    }
+
+    async function analyzeAndStore(claim: UploadClaim | null, known: SocialEvent | null) {
+    if (!child) return;
+    if (known) {
+      // Stored by an earlier attempt that broke off before its alert was dealt with.
+      const { concernTypes } = known;
+      const severity = known.severity as Severity;
+      if (!(await finishCountedAlert(child.familyId, known, child.displayName))) {
+        await recordFlaggedSearchAlert({
+          childId, familyId: child.familyId, deviceId: deviceId ?? auth.device?.id, engine, severity, concernTypes,
+          childName: child.displayName, sourceEventId: known.id,
+        });
+      }
+      await settleAlert(known.id);
+      return reply.code(200).send({ flagged: true, severity, concernTypes, repeated: true });
+    }
     const effectiveDeviceId = deviceId ?? auth.device?.id;
     const qa = allChildren && !familyRegion
       ? null
@@ -310,15 +358,20 @@ export async function contentRoutes(app: FastifyInstance) {
     const receipt = ai.providers && qa ? { childId, traceId: qa.traceId, providers: ai.providers } : undefined;
     const qaProof = buildContentQaProof(qa, ai, localVerdict, childId, query.length);
     const appKey = `search:${engine.toLowerCase()}`;
+    const storeEvent = (data: Prisma.SocialEventUncheckedCreateInput) => claim
+      ? prisma.$transaction(async (tx) => {
+          const created = await tx.socialEvent.create({ data });
+          await storeUploadAnswer(tx, claim, verdict.flagged, created.id);
+          return created;
+        })
+      : prisma.socialEvent.create({ data });
     const previewCipher = encryptSnippet(cutPreview(query));
     if (!verdict.flagged) {
       // #1305 item 4 (Karim's Monday plan, test row K4): every YouTube search shows in the parent's Social tab as
       // "Searched: …", not only the concerning ones. It is stored encrypted like a flagged one, at `info`, and
       // raises no alert. Karim, 13 Dec: the same for every web search engine (Google, Bing, …), so a parent sees
       // what was searched even when nothing in it is a concern.
-      const created = await prisma.socialEvent.create({
-        data: { childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [], ...aiStatusColumns(ai.status) },
-      });
+      const created = await storeEvent({ childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [], ...aiStatusColumns(ai.status) });
       if (receipt) await prisma.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created?.id } });
       if (qaProof) req.log.info(qaProof, "staging QA search resolved without alert");
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [] });
@@ -337,17 +390,15 @@ export async function contentRoutes(app: FastifyInstance) {
       : {};
 
     // Encrypt flagged query in snippet vault
-    const socialEvent = await prisma.socialEvent.create({
-      data: {
-        childId,
-        app: appKey,
-        contact: engine,
-        severity: verdict.severity,
-        previewCipher,
-        concernTypes: verdict.concernTypes,
-        ...eventTelemetry,
-        ...aiStatusColumns(ai.status),
-      },
+    const socialEvent = await storeEvent({
+      childId,
+      app: appKey,
+      contact: engine,
+      severity: verdict.severity,
+      previewCipher,
+      concernTypes: verdict.concernTypes,
+      ...eventTelemetry,
+      ...aiStatusColumns(ai.status),
     });
     if (receipt) {
       await prisma.stagingScanOutcome.create({ data: { ...receipt, socialEventId: socialEvent?.id } });
@@ -367,6 +418,8 @@ export async function contentRoutes(app: FastifyInstance) {
       childName: child.displayName,
       sourceEventId: socialEvent?.id,
     });
+    // The alert is out. Without the mark a repeat finds the alert itself, so an error here costs nothing.
+    if (claim) await settleAlert(socialEvent.id).catch((err) => req.log.warn({ err }, "search alert mark failed"));
 
     return reply.code(201).send({
       flagged: true,
@@ -376,6 +429,7 @@ export async function contentRoutes(app: FastifyInstance) {
       ...(socialEvent?.id ? { socialEventId: socialEvent.id } : {}),
       throttled: alertOutcome.throttled,
     });
+    }
   });
 
   /** Ingest and analyze YouTube watch events (Track 1). */

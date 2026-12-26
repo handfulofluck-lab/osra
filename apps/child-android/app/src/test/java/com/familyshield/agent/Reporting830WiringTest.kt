@@ -51,6 +51,20 @@ class Reporting830WiringTest {
     }
 
     @Test
+    fun `a blocked site alert says the device tried to connect, not that the child opened it`() {
+        // Mutant: putting "Blocked site opened" or "Your child tried to open" back in either file fails this row.
+        for (file in listOf("FilterVpnService.kt", "UrlCategoryGuard.kt")) {
+            val text = source("apps/child-android/app/src/main/java/com/familyshield/agent/vpn/$file")
+            val alert = text.substringAfter("category = \"web_threat\"").substringBefore("dedupeKey")
+            assertTrue(file, alert.contains("title = \"Blocked site\","))
+            assertTrue(file, alert.contains("This device tried to connect to a blocked site, and OSRA stopped it. "))
+            assertTrue(file, alert.contains("This can happen in the background, even if nobody opened the page."))
+            assertFalse(file, text.contains("Blocked site opened"))
+            assertFalse(file, text.contains("Your child tried to open"))
+        }
+    }
+
+    @Test
     fun `SafeSearch rewrite logs only the normalized DNS host and decision`() {
         val vpn = source("apps/child-android/app/src/main/java/com/familyshield/agent/vpn/FilterVpnService.kt")
         val rewrite = vpn.substringAfter("DnsFilterPolicy.Action.REWRITE -> {")
