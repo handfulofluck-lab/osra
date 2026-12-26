@@ -17,7 +17,7 @@ object ChildNotice {
     const val VERSION = "version-4-not-signed"
 
     /** Paragraphs of 4.1 on each page, in order: Schedule 4.3 asks for short screens. */
-    internal val PARAGRAPHS_PER_PAGE = listOf(2, 2, 2, 1, 2)
+    internal val PARAGRAPHS_PER_PAGE = listOf(2, 2, 2, 2, 2)
 
     fun paragraphs(text: String): List<String> =
         text.replace("\r\n", "\n").split(Regex("\n{2,}")).map { it.trim() }.filter { it.isNotEmpty() }
