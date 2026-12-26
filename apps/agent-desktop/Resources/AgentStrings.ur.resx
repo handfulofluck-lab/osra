@@ -84,6 +84,21 @@
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids جواب نہیں دے رہی۔ ایک منٹ انتظار کریں، پھر دوبارہ کوشش کریں۔ اگر اس سے مدد نہ ملے تو کمپیوٹر دوبارہ شروع کریں۔</value>
   </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>ایک اور پروگرام بیچ میں آ گیا۔ ذرا انتظار کریں، پھر PIN دوبارہ لکھیں۔</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>رسائی</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>راوی</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>میگنیفائر</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>آن اسکرین کی بورڈ</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>ان لاک کریں</value>
   </data>

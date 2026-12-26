@@ -1,0 +1,431 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using FamilyShield.Agent.Services;
+using Microsoft.Win32.SafeHandles;
+
+namespace OSRA.Service.LockScreen;
+
+/// <summary>
+/// "OSRA.Service.exe --lock-screen in out": the service's hand in one person's session, as SYSTEM. It makes a desktop that
+/// only the programs of the lock page may open, starts the page there, shows it, and brings it back when another desktop
+/// comes to the front. It has no window. When the service is gone, or wants the page no longer, the ordinary desktop comes
+/// back; when this helper is gone, the page itself does that.
+/// </summary>
+internal sealed class LockScreenHelper : IDisposable
+{
+    public const string Argument = "--lock-screen";
+
+    /// <summary>The page can't lie on a desktop of its own here, so the tray's page stays.</summary>
+    public const int NotPossible = 4;
+    public const int PageFailed = 3;
+
+    private const string Ordinary = "Default", WindowsOwn = "Winlogon";
+    private const uint GenericAll = 0x10000000, MaySwitch = 0x0100;
+    private static readonly TimeSpan PageStarts = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan PageIsSilent = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan PagesForgotten = TimeSpan.FromMinutes(10);
+    private const int MostPages = 3;
+
+    private readonly Stream _fromService;
+    private readonly Stream _toService;
+    private readonly int _sessionId = Process.GetCurrentProcess().SessionId;
+    private readonly AwayTime _away = new();
+    private readonly object _gate = new();
+    private readonly ManualResetEventSlim _over = new(false, 0);
+    private readonly Dictionary<Aid, Started> _aids = [];
+    private readonly string _name = "osra-" + Guid.NewGuid().ToString("N");
+    private readonly string _mark = $"S-1-5-21-{Part()}-{Part()}-{Part()}-{Part()}";
+
+    private volatile ScreenMessage? _words;
+    private IntPtr _desktop, _job;
+    private SessionLauncher.Token? _marked;
+    private volatile Page? _page;
+    private bool _aidsStarted;
+
+    private sealed class Page(Started program, Stream down, Stream up) : IDisposable
+    {
+        public Started Program { get; } = program;
+        public Stream Down { get; } = down;
+        public Stream Up { get; } = up;
+        public volatile bool Ready;
+        public volatile bool InFront;
+        public volatile bool Heard;
+
+        /// <summary>Counted look by look, so the time in which the computer sleeps doesn't count.</summary>
+        public TimeSpan Silent;
+
+        /// <summary>Without its pipe the page ends by itself.</summary>
+        public void Dispose()
+        {
+            Down.Dispose();
+            if (!Program.Wait(2000)) Program.End();
+            Up.Dispose();
+            Program.Dispose();
+        }
+    }
+
+    private LockScreenHelper(Stream fromService, Stream toService)
+    {
+        _fromService = fromService;
+        _toService = toService;
+    }
+
+    public static int Run(string input, string output)
+    {
+        // No error window of Windows on our desktop, also not from a program that is started here.
+        _ = ScreenNative.SetErrorMode(0x8003);
+        using var incoming = Pipe(input, PipeDirection.In);
+        using var outgoing = Pipe(output, PipeDirection.Out);
+        // An earlier helper may have gone in the middle of a lock.
+        if (InputDesktop() is { } name && name != Ordinary && name != WindowsOwn) Leave(name);
+        using var helper = new LockScreenHelper(incoming, outgoing);
+        return helper.Show();
+    }
+
+    private static AnonymousPipeClientStream Pipe(string number, PipeDirection direction)
+    {
+        var handle = new IntPtr(long.Parse(number));
+        // The page must not get the line to the service.
+        SessionLauncher.Require(ScreenNative.SetHandleInformation(handle, 1, 0), "SetHandleInformation");
+        return new AnonymousPipeClientStream(direction, new SafePipeHandle(handle, ownsHandle: true));
+    }
+
+    private int Show()
+    {
+        _words = ScreenChannel.Read(_fromService);
+        if (_words is null) return 0;
+        new Thread(FromService) { IsBackground = true }.Start();
+        try
+        {
+            _marked = SessionLauncher.SignInAgain(_sessionId, _mark);
+            _desktop = MakeDesktop();
+            _job = MakeJob();
+        }
+        catch (Exception ex)
+        {
+            Trouble("There is no desktop of its own for the lock page", ex);
+            return NotPossible;
+        }
+
+        for (var tries = 0; tries < MostPages && !_over.IsSet; tries++)
+        {
+            try
+            {
+                if (!OpenPage())
+                {
+                    if (!_over.IsSet) Trouble("The lock page did not open", null);
+                    continue;
+                }
+                if (!_aidsStarted) StartWhatRan();
+                lock (_gate) SayAids();
+                var since = Stopwatch.StartNew();
+                if (ShowUntilItEnds()) return 0;
+                Trouble("The lock page has ended or hangs", null);
+                if (since.Elapsed > PagesForgotten) tries = 0;
+            }
+            catch (Exception ex)
+            {
+                Trouble("The lock page did not come", ex);
+            }
+            finally
+            {
+                // The page has ended, hangs or isn't wanted any more: first the ordinary desktop, then the rest.
+                Leave(_name);
+                var page = _page;
+                _page = null;
+                page?.Dispose();
+            }
+        }
+        return _over.IsSet ? 0 : PageFailed;
+    }
+
+    /// <summary>Also the end of the service: then its pipe ends.</summary>
+    private void FromService()
+    {
+        try
+        {
+            while (ScreenChannel.Read(_fromService) is { } message)
+            {
+                if (message.Kind == ScreenMessageKind.show) _words = message;
+                if (message.Kind is ScreenMessageKind.show or ScreenMessageKind.pin_result or ScreenMessageKind.sos_result)
+                    Tell(_page, message);
+            }
+        }
+        catch (InvalidDataException)
+        {
+            // Not from our service.
+        }
+        _over.Set();
+    }
+
+    private bool OpenPage()
+    {
+        var down = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
+        var up = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+        var place = IntPtr.Zero;
+        Page? page = null;
+        try
+        {
+            place = ScreenNative.OpenDesktop(_name, 0, true, GenericAll);
+            SessionLauncher.Require(place != IntPtr.Zero, "OpenDesktop");
+            page = new Page(SessionLauncher.StartPage(_sessionId,
+                $"{LockPageProgram.Argument} {place} {down.GetClientHandleAsString()} {up.GetClientHandleAsString()}"), down, up);
+        }
+        catch
+        {
+            down.Dispose();
+            up.Dispose();
+            throw;
+        }
+        finally
+        {
+            // The page has its own copies now. While ours are open, neither side sees the end of the other.
+            if (place != IntPtr.Zero) ScreenNative.CloseDesktop(place);
+            if (page is not null)
+            {
+                down.DisposeLocalCopyOfClientHandle();
+                up.DisposeLocalCopyOfClientHandle();
+            }
+        }
+        _page = page;
+        new Thread(() => FromPage(page)) { IsBackground = true }.Start();
+        Tell(page, _words!);
+        var watch = Stopwatch.StartNew();
+        while (!page.Ready && watch.Elapsed < PageStarts && !page.Program.HasExited && !_over.IsSet) Thread.Sleep(20);
+        return page.Ready;
+    }
+
+    /// <summary>The page belongs to the person, so what it says is checked, and anything else ends it.</summary>
+    private void FromPage(Page page)
+    {
+        try
+        {
+            while (ScreenChannel.Read(page.Up) is { } message)
+            {
+                switch (message.Kind)
+                {
+                    case ScreenMessageKind.report:
+                        page.InFront = message.InFront;
+                        page.Heard = true;
+                        page.Ready = true;
+                        break;
+                    case ScreenMessageKind.pin or ScreenMessageKind.sos:
+                        Tell(_toService, message);
+                        break;
+                    case ScreenMessageKind.aid:
+                        // Not here: it may take seconds, and the page's signs of life go on.
+                        ThreadPool.QueueUserWorkItem(_ => Toggle(message.Aid!.Value));
+                        break;
+                }
+            }
+        }
+        catch (InvalidDataException)
+        {
+            page.Program.End();
+        }
+    }
+
+    /// <summary>True when the service wants the page no longer, false when the page has to be made anew.</summary>
+    private bool ShowUntilItEnds()
+    {
+        var clock = Stopwatch.StartNew();
+        var said = (InFront: false, WindowsOwn: false, Disturbed: false);
+        var saidAt = TimeSpan.FromSeconds(-10);
+        TimeSpan last = default, looked = default;
+        bool shown = false, wasElsewhere = false;
+        while (!_over.Wait(10))
+        {
+            var page = _page!;
+            var now = clock.Elapsed;
+            page.Silent = page.Heard ? TimeSpan.Zero : page.Silent + TimeSpan.FromMilliseconds(Math.Min(100, (now - last).TotalMilliseconds));
+            page.Heard = false;
+            last = now;
+            if (page.Program.HasExited || page.Silent > PageIsSilent) return false;
+
+            var input = InputDesktop();
+            var windowsOwn = input is null or WindowsOwn;
+            var ours = input == _name;
+            shown |= ours;
+            // Windows' own page (sign-in, Ctrl+Alt+Del) is left alone. Everything else goes back at once.
+            if (!ours && !windowsOwn) ScreenNative.SwitchDesktop(_desktop);
+            if (shown)
+            {
+                _away.Look(!ours && !windowsOwn, now);
+                // At its start and at its end: what was typed meanwhile may be incomplete.
+                if (ours == wasElsewhere) Tell(page, new ScreenMessage(ScreenMessageKind.away));
+                wasElsewhere = !ours;
+            }
+            var state = (InFront: ours && page.InFront, WindowsOwn: windowsOwn, Disturbed: _away.TooMuch(now));
+            if (state != said || now - saidAt > TimeSpan.FromSeconds(1))
+            {
+                said = state;
+                saidAt = now;
+                Tell(_toService, new ScreenMessage(ScreenMessageKind.report)
+                    { InFront = state.InFront, WindowsOwn = state.WindowsOwn, Disturbed = state.Disturbed });
+            }
+            if (now - looked > TimeSpan.FromMilliseconds(500))
+            {
+                looked = now;
+                ForgetEndedAids();
+            }
+        }
+        return true;
+    }
+
+    private static string? InputDesktop()
+    {
+        var input = ScreenNative.OpenInputDesktop(0, false, 1);
+        if (input == IntPtr.Zero) return null;
+        var name = new StringBuilder(256);
+        var read = ScreenNative.GetUserObjectInformation(input, 2, name, name.Capacity * 2, out _);
+        ScreenNative.CloseDesktop(input);
+        return read ? name.ToString() : null;
+    }
+
+    /// <summary>
+    /// Every way out goes through here: from this desktop to the ordinary one. While Windows shows its own page it is left
+    /// alone; Windows would go back to this desktop afterwards, so this waits for its end.
+    /// </summary>
+    private static void Leave(string desktop)
+    {
+        var ordinary = ScreenNative.OpenDesktop(Ordinary, 0, false, MaySwitch);
+        if (ordinary == IntPtr.Zero) return;
+        while (InputDesktop() is var name && (name is null or WindowsOwn || name == desktop))
+        {
+            if (name == desktop) ScreenNative.SwitchDesktop(ordinary);
+            Thread.Sleep(20);
+        }
+        ScreenNative.CloseDesktop(ordinary);
+    }
+
+    /// <summary>Only SYSTEM and our mark are on its list. The person isn't, and neither are their other programs.</summary>
+    private IntPtr MakeDesktop()
+    {
+        using var memory = new Memory();
+        var desktop = ScreenNative.CreateDesktop(_name, IntPtr.Zero, IntPtr.Zero, 0, GenericAll,
+            memory.Security($"D:P(A;;GA;;;SY)(A;;GA;;;{_mark})S:(ML;;NWNRNX;;;HI)"));
+        SessionLauncher.Require(desktop != IntPtr.Zero, "CreateDesktop");
+        return desktop;
+    }
+
+    /// <summary>Windows ends everything in it together with this helper. The page isn't in it, because it has a last thing to do.</summary>
+    private static IntPtr MakeJob()
+    {
+        var job = ScreenNative.CreateJobObject(IntPtr.Zero, null);
+        SessionLauncher.Require(job != IntPtr.Zero, "CreateJobObject");
+        var limits = new ScreenNative.JobLimits { Flags = 0x2000 };
+        SessionLauncher.Require(ScreenNative.SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf<ScreenNative.JobLimits>()), "SetInformationJobObject");
+        return job;
+    }
+
+    internal static string ProgramOf(Aid aid) => Path.Combine(Environment.SystemDirectory, aid switch
+    {
+        Aid.narrator => "Narrator.exe",
+        Aid.magnifier => "Magnify.exe",
+        _ => "osk.exe",
+    });
+
+    /// <summary>What the person had running goes on for the page, before it is shown. The one on the ordinary desktop stays there.</summary>
+    private void StartWhatRan()
+    {
+        _aidsStarted = true;
+        foreach (var aid in Enum.GetValues<Aid>())
+        {
+            var program = ProgramOf(aid);
+            var ran = false;
+            foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(program)))
+                using (process)
+                    ran |= process.SessionId == _sessionId &&
+                           string.Equals(ProcessIdentityQuery.TryReadImagePath(process.Id), program, StringComparison.OrdinalIgnoreCase);
+            if (ran) Toggle(aid);
+        }
+    }
+
+    private void Toggle(Aid aid)
+    {
+        lock (_gate)
+        {
+            if (_over.IsSet) return;
+            try
+            {
+                if (_aids.Remove(aid, out var running))
+                {
+                    running.End();
+                    running.Dispose();
+                }
+                else
+                {
+                    _aids[aid] = SessionLauncher.StartAid(_marked!, _sessionId, ProgramOf(aid), _name, _job);
+                }
+            }
+            catch (Exception ex)
+            {
+                Trouble($"The {aid} did not start for the lock page", ex);
+            }
+            SayAids();
+        }
+    }
+
+    private void ForgetEndedAids()
+    {
+        if (!Monitor.TryEnter(_gate)) return;
+        try
+        {
+            var ended = _aids.Where(pair => pair.Value.HasExited).Select(pair => pair.Key).ToArray();
+            foreach (var aid in ended)
+            {
+                _aids[aid].Dispose();
+                _aids.Remove(aid);
+            }
+            if (ended.Length > 0) SayAids();
+        }
+        finally
+        {
+            Monitor.Exit(_gate);
+        }
+    }
+
+    private void SayAids() => Tell(_page, new ScreenMessage(ScreenMessageKind.aids) { Running = [.. _aids.Keys] });
+
+    private static void Tell(Page? page, ScreenMessage message)
+    {
+        if (page is not null) Tell(page.Down, message);
+    }
+
+    private static void Tell(Stream stream, ScreenMessage message)
+    {
+        try
+        {
+            ScreenChannel.Write(stream, message);
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The other end is gone. Whoever watches it notices that too.
+        }
+    }
+
+    private void Trouble(string what, Exception? ex) =>
+        Tell(_toService, new ScreenMessage(ScreenMessageKind.trouble) { Text = ex is null ? what : $"{what}: {ex.Message}" });
+
+    private static uint Part() => BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(4));
+
+    public void Dispose()
+    {
+        _over.Set();
+        lock (_gate)
+        {
+            foreach (var aid in _aids.Values)
+            {
+                aid.End();
+                aid.Dispose();
+            }
+            _aids.Clear();
+        }
+        _marked?.Dispose();
+        if (_job != IntPtr.Zero) ScreenNative.CloseHandle(_job);
+        if (_desktop != IntPtr.Zero) ScreenNative.CloseDesktop(_desktop);
+    }
+}

@@ -1,5 +1,6 @@
 using FamilyShield.Agent.Services;
 using OSRA.Service;
+using OSRA.Service.LockScreen;
 
 #if DEBUG
 const bool allowEnvironmentOverrides = true;
@@ -20,6 +21,9 @@ if (args is ["--close-tray"])
     new SessionProcess().CloseInstalledTrays();
     return 0;
 }
+
+// #624: the lock page's helper in one person's session.
+if (args is [LockScreenHelper.Argument, var input, var output]) return LockScreenHelper.Run(input, output);
 
 try
 {

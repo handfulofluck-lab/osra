@@ -30,6 +30,7 @@ public enum TrayMessageKind
     pair,
     pair_result,
     page_due,
+    page,
 }
 
 public sealed record TrayMessage(TrayMessageKind Kind, JsonElement? Payload = null);
@@ -97,7 +98,8 @@ public static class TrayProtocol
                 or TrayMessageKind.resume or TrayMessageKind.ring or TrayMessageKind.wind_down or TrayMessageKind.pairing_reset
                 or TrayMessageKind.sos_result or TrayMessageKind.state or TrayMessageKind.pin_result or TrayMessageKind.pair_result
             : kind is TrayMessageKind.hello or TrayMessageKind.foreground_sample or TrayMessageKind.sos
-                or TrayMessageKind.capabilities or TrayMessageKind.pin_check or TrayMessageKind.pair;
+                or TrayMessageKind.capabilities or TrayMessageKind.pin_check or TrayMessageKind.pair
+                or TrayMessageKind.page;
         if (!valid) throw new UnauthorizedAccessException("Tray message is not allowed in this direction.");
     }
 
@@ -130,6 +132,10 @@ public static class TrayProtocol
             case TrayMessageKind.capabilities:
                 if (payload.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Invalid capabilities report.");
                 RefuseCredentials(payload);
+                break;
+            case TrayMessageKind.page:
+                _ = payload.Deserialize<PagePayload>(JsonOptions)
+                    ?? throw new InvalidDataException("Invalid page report.");
                 break;
             case TrayMessageKind.sos_result:
                 _ = payload.Deserialize<SosResultPayload>(JsonOptions)
@@ -164,6 +170,15 @@ public static class TrayProtocol
     private sealed class SosResultPayload
     {
         [JsonRequired] public bool Accepted { get; set; }
+    }
+
+    private sealed class PagePayload
+    {
+        [JsonRequired] public bool Open { get; set; }
+        [JsonRequired] public bool InFront { get; set; }
+
+        /// <summary>Windows shows its own page, such as the sign-in. Nobody can use the computer then.</summary>
+        public bool WindowsOwn { get; set; }
     }
 
     private sealed class WindDownPayload

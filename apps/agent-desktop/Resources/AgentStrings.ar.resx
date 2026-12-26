@@ -84,6 +84,21 @@
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>تطبيق أسرة للأطفال لا يستجيب. انتظر دقيقة، ثم حاول مرة أخرى. إذا لم ينفع ذلك، فأعد تشغيل الكمبيوتر.</value>
   </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>قاطعك برنامج آخر. انتظر لحظة، ثم اكتب رمز PIN مرة أخرى.</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>إمكانية الوصول</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>الراوي</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>المكبر</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>لوحة المفاتيح على الشاشة</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>فتح القفل</value>
   </data>

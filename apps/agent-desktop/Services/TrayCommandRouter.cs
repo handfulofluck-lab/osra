@@ -5,6 +5,15 @@ namespace FamilyShield.Agent.Services;
 public interface ITrayCommandSink
 {
     Task SendAsync(TrayMessage message, CancellationToken cancellationToken = default);
+
+    /// <summary>True when everybody who is signed in at the screen sees the lock page in front, as of the last moments.</summary>
+    bool LockPageInFront => false;
+
+    /// <summary>The same, and null while it says nothing about a lock: nobody is signed in, Windows shows its own page, or the PIN has opened ours.</summary>
+    bool? LockPageHolds => LockPageInFront;
+
+    /// <summary>Somebody's page is in front, but another program keeps taking it away.</summary>
+    bool LockPageDisturbed => false;
 }
 
 public static class TrayCommandRouter

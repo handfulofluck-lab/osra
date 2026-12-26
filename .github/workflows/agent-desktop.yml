@@ -122,7 +122,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [web-filter, tray]
+        part: [web-filter, tray, lock-screen]
     defaults:
       run:
         working-directory: apps/agent-desktop
@@ -162,6 +162,14 @@ jobs:
           ./tests/run-windows-tray.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: Lock the computer, and try to get around the page
+        if: matrix.part == 'lock-screen'
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
+          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -179,7 +187,7 @@ jobs:
       fail-fast: false
       matrix:
         rid: [win-arm64, win-x64]
-        part: [lifecycle, web-filter, tray]
+        part: [lifecycle, web-filter, tray, lock-screen]
     env:
       DOTNET_ROLL_FORWARD: Major
     defaults:
@@ -244,6 +252,13 @@ jobs:
           ./tests/run-windows-tray.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: Lock the computer, and try to get around the page
+        if: matrix.part == 'lock-screen'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -259,7 +274,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [lifecycle, web-filter, tray]
+        part: [lifecycle, web-filter, tray, lock-screen]
     env:
       DOTNET_ROLL_FORWARD: Major
     defaults:
@@ -312,6 +327,13 @@ jobs:
           $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
           $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
           ./tests/run-windows-tray.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: Lock the computer, and try to get around the page
+        if: matrix.part == 'lock-screen'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - uses: actions/upload-artifact@v4

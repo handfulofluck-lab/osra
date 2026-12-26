@@ -65,10 +65,16 @@ public sealed class DesktopRestrictionState
                                 message.Kind == TrayMessageKind.wind_down && minutes > 0;
             if (!isRestriction) return;
             var entry = EntryFor(sessionId, utcNow);
+            // What was before an opening with the PIN is over; for the whole computer when everybody's page was opened.
+            var sessions = _entries.Where(pair => pair.Key > 0).Select(pair => pair.Value).ToArray();
+            if (sessionId == 0 && sessions.Length > 0 && sessions.All(session => session.Opened)) StartAnew(entry);
+            foreach (var opened in sessionId == 0 ? sessions : [entry])
+                if (opened.Opened) StartAnew(opened);
             switch (message.Kind)
             {
                 case TrayMessageKind.@lock:
                     entry.Locked = true;
+                    entry.WoundDown = false;
                     break;
                 case TrayMessageKind.pause:
                     entry.Paused = true;
@@ -88,9 +94,7 @@ public sealed class DesktopRestrictionState
             if (!TryGet(sessionId, out var entry)) return [];
             if (entry.WindDownAt is not null && entry.WindDownAt <= utcNow)
             {
-                entry.Locked = true;
-                entry.WindDownAt = null;
-                Persist();
+                BecomeDue(entry);
             }
             var messages = new List<TrayMessage>();
             if (entry.Locked) messages.Add(new TrayMessage(TrayMessageKind.@lock));
@@ -102,6 +106,44 @@ public sealed class DesktopRestrictionState
                     JsonSerializer.SerializeToElement(new { minutes })));
             }
             return messages;
+        }
+    }
+
+    /// <summary>What the lock page has to say now, by the service's own record; null when nothing is locked.</summary>
+    internal PageReason? PageFor(int sessionId, DateTime utcNow)
+    {
+        lock (_gate)
+        {
+            if (!TryGet(sessionId, out var entry)) return null;
+            if (entry.WindDownAt is not null && entry.WindDownAt <= utcNow) BecomeDue(entry);
+            return entry.Paused ? PageReason.Paused : !entry.Locked ? null : entry.WoundDown ? PageReason.WoundDown : PageReason.Locked;
+        }
+    }
+
+    private static void StartAnew(Entry entry)
+    {
+        entry.Opened = entry.Locked = entry.Paused = entry.WoundDown = false;
+        entry.WindDownAt = null;
+    }
+
+    private void BecomeDue(Entry entry)
+    {
+        entry.Locked = true;
+        entry.WoundDown = true;
+        entry.WindDownAt = null;
+        Persist();
+    }
+
+    /// <summary>
+    /// A parent has opened this session with the PIN. It stays open until the next Lock, Pause or wind-down. In memory only:
+    /// after a new start of the service the lock comes back, as before.
+    /// </summary>
+    internal void OpenedWithPin(int sessionId)
+    {
+        lock (_gate)
+        {
+            var entry = EntryFor(sessionId, null);
+            entry.Opened = true;
         }
     }
 
@@ -193,6 +235,11 @@ public sealed class DesktopRestrictionState
     private bool TryGet(int sessionId, out Entry entry)
     {
         var hasSession = _entries.TryGetValue(sessionId, out entry!);
+        if (hasSession && entry.Opened)
+        {
+            entry = null!;
+            return false;
+        }
         if (sessionId <= 0 || !_entries.TryGetValue(0, out var device))
         {
             if (hasSession) return true;
@@ -270,5 +317,7 @@ public sealed class DesktopRestrictionState
         public bool Connected;
         public bool TamperAlerted;
         public bool Unreadable;
+        public bool WoundDown;
+        public bool Opened;
     }
 }

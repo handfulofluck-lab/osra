@@ -84,6 +84,21 @@
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids yanıt vermiyor. Bir dakika bekleyip tekrar deneyin. Bu işe yaramazsa bilgisayarı yeniden başlatın.</value>
   </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>Başka bir program araya girdi. Biraz bekleyin, sonra PIN’i yeniden yazın.</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>Erişilebilirlik</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>Ekran Okuyucusu</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>Büyüteç</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>Ekran Klavyesi</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Kilidi aç</value>
   </data>
