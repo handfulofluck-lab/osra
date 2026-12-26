@@ -2082,7 +2082,7 @@
   "whatsappErrDisabled": "رموز واتساب متوقفة حاليًا.",
   "whatsappErrDeliveryFailed": "تعذّر إرسال رمز واتساب إلى هذا الرقم. تحقّق منه وحاول مرة أخرى.",
   "whatsappErrWrongCode": "هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.",
-  "alertCategoryUpdateDeclined": "تحديث أسرة",
+  "alertCategoryUpdateDeclined": "تحديث تطبيق أسرة للأطفال",
   "alertTitleUpdateDeclined": "لم يُثبَّت تحديث تطبيق أسرة للأطفال",
   "alertTitleUpdateOverdue": "هاتف الطفل على إصدار قديم من تطبيق أسرة للأطفال",
   "alertBodyUpdateDeclined": "لم يُثبَّت تحديث تطبيق أسرة للأطفال على هاتف {childName}. يبقى الهاتف على الإصدار القديم حتى يُثبَّت التحديث.",
