@@ -210,6 +210,104 @@ public sealed class ChildAccountPage241Tests
     }
 
     [Fact]
+    public void TheListMirrorsForRtlAndTheAdminNoteSitsUnderTheName()
+    {
+        // UI/UX Bureau (8083179897): right to left the round buttons belong at the right edge with the name to
+        // their left; the administrator note goes under the name, in line with it, not in a second column.
+        // Mutant: fixed left-hand coordinates in both directions put the buttons in the middle and the note beside.
+        var accounts = new[]
+        {
+            new LocalAccountOption(AdminSid, "Bilal Khan", IsAdministrator: true),
+            new LocalAccountOption(ChildSid, "zainab", IsAdministrator: false),
+        };
+
+        using var ltr = new ChildAccountForm(accounts, En);
+        var ltrWidth = ltr.List.ClientSize.Width - SystemInformation.VerticalScrollBarWidth;
+        var ltrAdmin = ltr.Options[0].Option;
+        var ltrNote = Assert.Single(ltr.AdminNotes).Note;
+        Assert.InRange(ltrAdmin.Left, 4, 12);
+        Assert.True(ltr.Options[1].Option.Left < ltrWidth / 2);
+        Assert.True(ltrNote.Top >= ltrAdmin.Bottom, "note must sit under the name, not beside it");
+        Assert.InRange(ltrNote.Left, ltrAdmin.Left + 12, ltrAdmin.Left + 28);
+        Assert.True(ltrNote.Right <= ltrWidth);
+
+        using var rtl = new ChildAccountForm(accounts, new CultureInfo("ar"));
+        var rtlWidth = rtl.List.ClientSize.Width - SystemInformation.VerticalScrollBarWidth;
+        var rtlAdmin = rtl.Options[0].Option;
+        var rtlNote = Assert.Single(rtl.AdminNotes).Note;
+        Assert.Equal(RightToLeft.Yes, rtlAdmin.RightToLeft);
+        Assert.InRange(rtlAdmin.Right, rtlWidth - 12, rtlWidth - 4);
+        Assert.True(rtlAdmin.Left > rtlWidth / 2, "in RTL the radio button sits at the right edge");
+        Assert.True(rtl.Options[1].Option.Left > rtlWidth / 2);
+        Assert.True(rtlNote.Top >= rtlAdmin.Bottom, "note must sit under the name, not beside it");
+        Assert.InRange(rtlNote.Right, rtlWidth - 32, rtlWidth - 16);
+        Assert.True(rtlNote.Left >= 0);
+    }
+
+    [Fact]
+    public void TheListIsReadAgainWhenThePageComesToTheFrontAndAChoiceIsKept()
+    {
+        // UI/UX Bureau (8083179897) point 3: back from Windows Settings the new account is in the list without a
+        // restart, and a choice already made is kept. Mutant: reading the list only once hides the new account;
+        // rebuilding without the chosen SID clears the choice; a failed read must not empty the list.
+        var initial = new[]
+        {
+            new LocalAccountOption(AdminSid, "Bilal Khan", IsAdministrator: true),
+            new LocalAccountOption(ChildSid, "zainab", IsAdministrator: false),
+        };
+        IReadOnlyList<LocalAccountOption>? next = initial;
+        var reads = 0;
+        using var form = new ChildAccountForm(initial, En, () => { reads++; return next; });
+        form.Options[1].Option.Checked = true;
+        Assert.True(form.ContinueButton.Enabled);
+        Assert.Null(form.ChosenSid);
+
+        var onActivated = typeof(Form).GetMethod("OnActivated", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        // Back from Windows Settings with a new standard account: it is listed, the choice stays.
+        next = [.. initial, new LocalAccountOption("S-1-5-21-1000-2000-3000-1004", "Yusuf", false)];
+        onActivated.Invoke(form, [EventArgs.Empty]);
+        Assert.Equal(1, reads);
+        Assert.Equal(new[] { "Bilal Khan", "zainab", "Yusuf" }, form.Options.Select(entry => entry.Option.Text));
+        Assert.True(form.Options[1].Option.Checked);
+        Assert.False(form.Options[0].Option.Checked);
+        Assert.True(form.ContinueButton.Enabled);
+        Assert.Null(form.ChosenSid);
+
+        // A failed read (nil) leaves the list and the choice as they are.
+        next = null;
+        onActivated.Invoke(form, [EventArgs.Empty]);
+        Assert.Equal(2, reads);
+        Assert.Equal(3, form.Options.Count);
+        Assert.True(form.Options[1].Option.Checked);
+        Assert.True(form.ContinueButton.Enabled);
+
+        // The chosen account is gone: nothing is checked and Continue waits for a new choice.
+        next = [initial[0], new LocalAccountOption("S-1-5-21-1000-2000-3000-1004", "Yusuf", false)];
+        onActivated.Invoke(form, [EventArgs.Empty]);
+        Assert.Equal(2, form.Options.Count);
+        Assert.All(form.Options, entry => Assert.False(entry.Option.Checked));
+        Assert.False(form.ContinueButton.Enabled);
+    }
+
+    [Fact]
+    public void ChoosingASecondAccountClearsTheFirstChoice()
+    {
+        // The radios share the list panel, so WinForms keeps exactly one checked.
+        using var form = new ChildAccountForm(
+        [
+            new LocalAccountOption(AdminSid, "Bilal Khan", true),
+            new LocalAccountOption(ChildSid, "zainab", false),
+        ], En);
+        form.Options[0].Option.Checked = true;
+        form.Options[1].Option.Checked = true;
+        Assert.False(form.Options[0].Option.Checked);
+        Assert.True(form.Options[1].Option.Checked);
+        form.Accept();
+        Assert.Equal(ChildSid, form.ChosenSid);
+    }
+
+    [Fact]
     public async Task TheUnpairedServiceRemembersTheChosenSidAndAPairedOneIgnoresIt()
     {
         // Mutant: accepting child_account after pairing lets a later message change the named account.

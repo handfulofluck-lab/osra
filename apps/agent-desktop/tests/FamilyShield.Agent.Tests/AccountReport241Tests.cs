@@ -170,6 +170,17 @@ public sealed class AccountReport241Tests
     }
 
     [Fact]
+    public void AFailedLocalGroupsReadIsNotKnownEvenWhenNothingWasRead()
+    {
+        // Mutant: a non-zero NetUserGetLocalGroups result with zero entries handled as an empty list, which
+        // LocalState reads as "belongs to no local groups" and answers Standard instead of Unknown.
+        Assert.Null(AdministratorsGroup.LocalGroupsResult(5, IntPtr.Zero, 0));
+        Assert.Null(AdministratorsGroup.LocalGroupsResult(2221, IntPtr.Zero, 2));
+        Assert.Null(AdministratorsGroup.LocalGroupsResult(0, IntPtr.Zero, 2));
+        Assert.Empty(AdministratorsGroup.LocalGroupsResult(0, IntPtr.Zero, 0)!);
+    }
+
+    [Fact]
     public void ARenamedAccountStaysTheSameAccount()
     {
         // The account is kept by its SID: a rename changes the name only, so the answer is the same.

@@ -30,7 +30,7 @@ if (config is null)
         return 2;
     }
     // osra-security#241: after pairing, the parent names the child's Windows account on its own page.
-    childAccountSid = ChildAccountDialog.Show(LocalAccounts.Candidates() ?? []);
+    childAccountSid = ChildAccountDialog.Show(LocalAccounts.Candidates() ?? [], refresh: () => LocalAccounts.Candidates());
 }
 
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings

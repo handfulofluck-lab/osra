@@ -94,6 +94,25 @@ public static class AdministratorsGroup
         }
     }
 
+    /// <summary>
+    /// Maps the NetUserGetLocalGroups answer to local group names (osra-security#241): any error result is nil
+    /// ("not known"), also with nothing read. An empty list is only a successful read that found no groups.
+    /// Mutant: returning an empty list on a non-zero result makes LocalState read a failed read as Standard.
+    /// </summary>
+    internal static IReadOnlyList<string>? LocalGroupsResult(int result, IntPtr buffer, int entriesRead)
+    {
+        if (result != 0) return null;
+        if (buffer == IntPtr.Zero) return entriesRead == 0 ? [] : null;
+        var names = new List<string>(entriesRead);
+        var size = Marshal.SizeOf<LocalGroupUsersInfo0>();
+        for (var i = 0; i < entriesRead; i++)
+        {
+            var entry = Marshal.PtrToStructure<LocalGroupUsersInfo0>(buffer + i * size);
+            if (!string.IsNullOrEmpty(entry.Name)) names.Add(entry.Name!);
+        }
+        return names;
+    }
+
     /// <summary>The real Windows reader: LookupAccountSid, NetLocalGroupGetMembers and NetUserGetLocalGroups (indirect).</summary>
     private sealed class WindowsLocalAccountReader : ILocalAccountReader
     {
@@ -169,15 +188,7 @@ public static class AdministratorsGroup
             try
             {
                 var result = NetUserGetLocalGroups(null, accountName, 0, LgIncludeIndirect, out buffer, -1, out var entriesRead, out _);
-                if (result != 0 || buffer == IntPtr.Zero) return entriesRead == 0 ? [] : null;
-                var names = new List<string>(entriesRead);
-                var size = Marshal.SizeOf<LocalGroupUsersInfo0>();
-                for (var i = 0; i < entriesRead; i++)
-                {
-                    var entry = Marshal.PtrToStructure<LocalGroupUsersInfo0>(buffer + i * size);
-                    if (!string.IsNullOrEmpty(entry.Name)) names.Add(entry.Name!);
-                }
-                return names;
+                return LocalGroupsResult(result, buffer, entriesRead);
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or ArgumentException or SEHException)
             {

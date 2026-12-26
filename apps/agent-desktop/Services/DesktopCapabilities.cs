@@ -127,6 +127,10 @@ public sealed class DesktopCapabilitiesStore
         {
             AccountAdministratorState.Administrator => "degraded",
             AccountAdministratorState.Standard => "ready",
+            // osra-security#241 (lead, 26 Dec): a deleted account and a failed read are not told apart here.
+            // LookupAccountSid answers ERROR_NONE_MAPPED (1332) both for a SID whose account is gone and when the
+            // mapping cannot be done (a domain lookup failing), so "clearly deleted" cannot be claimed safely;
+            // the old answer stays and every later report reads the account again.
             _ => _lastVerdict == "degraded" ? "degraded" : "unavailable",
         };
         _lastVerdict = value;
