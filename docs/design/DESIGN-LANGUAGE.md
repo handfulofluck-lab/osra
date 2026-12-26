@@ -4,7 +4,7 @@ How the Parent app and OSRA Kids look and speak. The two themes are Karim's choi
 ([ADR-0038](../adr/0038-one-design-language-two-themes.md)): **Calm** for light and **Control room** for dark, the
 same language on every platform.
 
-This page describes what is built, checked against the code on 25 Dec 2026. It does not say where things stand on a
+This page describes what is built, checked against the code on 26 Dec 2026. It does not say where things stand on a
 screen: the screen itself and its pictures (`apps/parent-app/tool/screen_pictures.sh`) do that. The first version of
 this page drew every screen before it was built, and later decisions replaced parts of it. Section 5 lists them, so
 that nobody brings the old form back.
