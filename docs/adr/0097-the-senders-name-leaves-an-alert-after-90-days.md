@@ -48,15 +48,15 @@ it. What doesn't fit the signed legal text gets its own issue.
 
 | Alert | Also kept for 12 months |
 |---|---|
-| Flagged search | Search engine, kinds of concern, ids of the search records. No words, except in old alerts: some still hold `metadata.url` with the search in it, which the server hides when it sends the alert |
+| Flagged search | Search engine, kinds of concern, ids of the search records. No words; some older rows need a clean-up |
 | New, installed or removed app | App name and package name |
-| Blocked app, time limit | App name, package name, time of each attempt (the last 50); for a child's request the minutes or the app, no free text. **From Windows also the title of the window in front** (`windowTitle`), which can hold a page, a document or a chat |
-| Blocked website | With site names off: only the coarse reason and the day. **With site names on: the site's name**, in the attempts and in `dedupeKey`, and from Windows the full address (`url`). The visit itself goes after 90 days |
+| Blocked app, time limit | App name, package name, time of each attempt (the last 50); for a child's request the minutes or the app, no free text. |
+| Blocked website | With site names off: only the coarse reason and the day. **With site names on: the site's name**, in the attempts and in `dedupeKey`. The visit itself goes after 90 days |
 | Suggestive website | Nothing: the alert is deleted after 90 days |
 | Helpline page | **Name and topic of the helpline** |
 | Place reached or left | **The parent's name for the place**, its radius, the minutes since the last position. No coordinates |
 | SOS | Phone model, how long it waited. The location goes after 30 days |
-| Protection, setup, restart, PIN, time zone, VPN | Names of the child and of the parent who acted, phone model, times, missing permissions, time zones; the app and screen where protection was bypassed; on Windows the name of the VPN connection |
+| Protection, setup, restart, PIN, time zone, VPN | Names of the child and of the parent who acted, phone model, times, missing permissions, time zones; the app and screen where protection was bypassed; the name of the VPN connection |
 | Child removed | Names of the parent and of the child, also after the child's data is deleted |
 | Ring | Id and state of the ring |
 
