@@ -5852,6 +5852,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA Kids a été mis à jour sur un téléphone.';
 
   @override
+  String alertBodyAgentUpdatedVersioned(String build) {
+    return 'OSRA Kids a été mis à jour vers la version $build sur un téléphone.';
+  }
+
+  @override
   String alertBodyDeviceReplaced(String newModel) {
     return '$newModel a été reconnecté à OSRA et son ancienne entrée a été supprimée. Si ce n’est pas vous, vérifiez les appareils de votre enfant.';
   }
@@ -6012,8 +6017,18 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le téléphone n’a pas pu mettre à jour OSRA Kids automatiquement. Ouvrez OSRA Kids sur ce téléphone et suivez les instructions de mise à jour.';
 
   @override
+  String alertBodyUpdateBlockedVersioned(String build) {
+    return 'Le téléphone n’a pas pu installer tout seul la version $build d’OSRA Kids. Ouvrez OSRA Kids sur ce téléphone et appuyez sur « Continuer l’installation ».';
+  }
+
+  @override
   String get alertBodyUpdateNotificationsBlocked =>
       'Les notifications d’OSRA Kids sont désactivées sur ce téléphone. Ouvrez OSRA Kids sur cet appareil pour poursuivre la mise à jour.';
+
+  @override
+  String alertBodyUpdateNotificationsBlockedVersioned(String build) {
+    return 'Les notifications d’OSRA Kids sont désactivées sur ce téléphone : la version $build est donc en attente. Ouvrez OSRA Kids sur cet appareil et appuyez sur « Continuer l’installation ».';
+  }
 
   @override
   String get alertBodyUpdateVerificationRefused =>

@@ -142,7 +142,7 @@ void main() {
       expect(find.byKey(const ValueKey('alertDetailGeneralScroll')),
           findsOneWidget);
       expect(find.text(expectedTitle, skipOffstage: false), findsAtLeastNWidgets(1));
-      expect(find.text(l10n.alertBodyUpdateBlocked, skipOffstage: false),
+      expect(find.text(l10n.alertBodyUpdateBlockedVersioned(ltrIsolate('1788')), skipOffstage: false),
           findsAtLeastNWidgets(1));
       expect(tester.takeException(), isNull);
       await maybeCaptureFrame(tester, '${spec.name}.png');
@@ -195,7 +195,7 @@ void main() {
       final expectedTitle =
           l10n.alertTitleUpdateBlocked(firstStrongIsolate(spec.childName));
       expect(find.text(expectedTitle, skipOffstage: false), findsAtLeastNWidgets(1));
-      expect(find.text(l10n.alertBodyUpdateBlocked, skipOffstage: false),
+      expect(find.text(l10n.alertBodyUpdateBlockedVersioned(ltrIsolate('1788')), skipOffstage: false),
           findsAtLeastNWidgets(1));
       expect(tester.takeException(), isNull);
       await maybeCaptureFrame(tester, '${spec.name}.png');

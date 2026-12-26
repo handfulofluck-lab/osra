@@ -3876,6 +3876,15 @@
   "alertBodyGrooming": "Possible grooming was detected. Open OSRA to review it.",
   "alertBodyTamper": "OSRA's protection needs attention. Open OSRA to review what happened.",
   "alertBodyAgentUpdated": "OSRA Kids was updated on a phone.",
+  "alertBodyAgentUpdatedVersioned": "OSRA Kids was updated to build {build} on a phone.",
+  "@alertBodyAgentUpdatedVersioned": {
+    "description": "Information row after OSRA Kids was updated; {build} is the installed build in Western digits (#1799).",
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyDeviceReplaced": "{newModel} was connected to OSRA again, and its older entry was removed. If you didn't do this, check your child's devices.",
   "@alertBodyDeviceReplaced": {
     "placeholders": {
@@ -4018,7 +4027,25 @@
   },
   "alertTitleUpdateBlockedGeneric": "OSRA Kids update needed on your child's phone",
   "alertBodyUpdateBlocked": "The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.",
+  "alertBodyUpdateBlockedVersioned": "The phone couldn't install OSRA Kids build {build} on its own. Open OSRA Kids on that phone and tap Continue to install.",
+  "@alertBodyUpdateBlockedVersioned": {
+    "description": "Alert body when the phone refused to install a Child Full update by itself; {build} is the waiting build in Western digits (#1799). The last words are the button on the child phone, full_update_guide_continue.",
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateNotificationsBlocked": "Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.",
+  "alertBodyUpdateNotificationsBlockedVersioned": "Notifications for OSRA Kids are off on that phone, so build {build} is waiting. Open OSRA Kids there and tap Continue to install.",
+  "@alertBodyUpdateNotificationsBlockedVersioned": {
+    "description": "Same as alertBodyUpdateBlockedVersioned when OSRA Kids notifications are off on the child phone (#1799).",
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateVerificationRefused": "Android blocked the OSRA Kids update during verification. Open OSRA Kids on that phone to check the update.",
   "playProtectPairingCardTitle": "If Google Play Protect asks",
   "playProtectPairingCardBody": "Google checks apps installed outside the Play Store. OSRA Kids is safe; tap Install anyway during install or updates.",

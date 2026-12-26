@@ -391,7 +391,7 @@ String formatGeneralAlertBody(
     case 'alertBodyTamper':
       return l10n.alertBodyTamper;
     case 'alertBodyAgentUpdated':
-      return l10n.alertBodyAgentUpdated;
+      return l10n.agentUpdatedBody(alert.metadata['build']);
     case 'alertBodyDeviceReplaced':
       final newModel = stringParam('newModel');
       if (newModel.isNotEmpty) {
@@ -433,7 +433,10 @@ String formatGeneralAlertBody(
     case 'alertBodyUpdateBlocked':
     case null when alert.category == 'update_declined' &&
         alert.metadata['type'] == 'update_blocked':
-      return l10n.blockedUpdateBody(alert.metadata['reason']);
+      return l10n.blockedUpdateBody(
+        alert.metadata['reason'],
+        targetBuild: alert.metadata['targetBuild'],
+      );
     case 'alertBodyUnknownContact':
       return l10n.alertBodyUnknownContact;
     case 'alertBodyRingGeneric':

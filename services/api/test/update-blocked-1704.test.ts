@@ -175,6 +175,56 @@ describe("#1704 POST /v1/alerts/internal update_blocked", () => {
     });
     expect(alert.dedupeKey).toBe(updateDeclinedDedupeKey("dev-1", 1788));
   });
+
+  it("#1833 keeps a device-signed system refusal separate from an older decline for the same build", async () => {
+    const deviceSecret = "fixture-device-signing-key";
+    const declined = {
+      id: "older-decline",
+      deviceId: "dev-1",
+      category: "update_declined",
+      dedupeKey: updateDeclinedDedupeKey("dev-1", 1963),
+      metadata: { type: "update_declined", bodyKey: "alertBodyUpdateDeclined" },
+    };
+    prismaMock.device.findUnique.mockResolvedValue({
+      id: "dev-1",
+      childId: "child-1",
+      internalSecret: deviceSecret,
+      revokedAt: null,
+    });
+    prismaMock.alert.findFirst.mockImplementation(async ({ where }) =>
+      where.dedupeKey === declined.dedupeKey ? declined : null);
+    prismaMock.alert.create.mockImplementation(async ({ data }) => ({
+      id: "system-refusal",
+      ...data,
+    }));
+
+    const raw = JSON.stringify({
+      childId: "child-1",
+      deviceId: "dev-1",
+      severity: "warning",
+      category: "update_declined",
+      title: "OSRA update needed",
+      body: "The phone could not install the update automatically.",
+      metadata: { type: "update_blocked", targetBuild: "1963", reason: "system_blocked" },
+      dedupeKey: "dev-1|update_blocked|1963",
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: { "content-type": "application/json", "x-device-id": "dev-1", ...signV2(deviceSecret, raw) },
+      payload: raw,
+    });
+
+    // Mutant: canonicalize the blocked subtype through the declined branch. It reuses the old row.
+    expect(response.statusCode).toBe(201);
+    expect(response.json().alert).toMatchObject({
+      id: "system-refusal",
+      title: "OSRA update needed on Zayd's phone",
+      body: "The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.",
+      dedupeKey: updateBlockedDedupeKey("dev-1", 1963),
+      metadata: { type: "update_blocked", bodyKey: "alertBodyUpdateBlocked", reason: "system_blocked", targetBuild: 1963 },
+    });
+  });
 });
 
 describe("#1704 outdatedFullUpdate backstop & version-report clearing", () => {
@@ -351,6 +401,40 @@ describe("#1704 outdatedFullUpdate backstop & version-report clearing", () => {
     expect(createdByBlocked + overdueRaised).toBe(1);
     expect([200, 201]).toContain(blockedRes.statusCode);
     expect(notifyParentsOfAlert).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears an open update_overdue alert once the phone runs that build, but not before", async () => {
+    const now = new Date("2026-12-24T04:00:00.000Z");
+    prismaMock.alert.findMany.mockResolvedValue([
+      { id: "old-1788", metadata: { type: "update_overdue", installedBuild: 1719, targetBuild: 1788 } },
+    ]);
+    prismaMock.alert.update.mockResolvedValue({ id: "old-1788" });
+
+    expect(await clearOpenUpdateBlockedAlertsForBuild("dev-1", 1787, now)).toBe(0);
+    expect(prismaMock.alert.update).not.toHaveBeenCalled();
+    expect(await clearOpenUpdateBlockedAlertsForBuild("dev-1", 1788, now)).toBe(1);
+    expect(prismaMock.alert.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "old-1788" },
+        data: expect.objectContaining({
+          acknowledged: true,
+          metadata: expect.objectContaining({ type: "update_overdue", resolvedByBuild: 1788 }),
+        }),
+      }),
+    );
+  });
+
+  it("keeps an update_overdue alert open when its target build is missing or unreadable", async () => {
+    prismaMock.alert.findMany.mockResolvedValue([
+      { id: "ovd-missing", metadata: { type: "update_overdue" } },
+      { id: "ovd-invalid", metadata: { type: "update_overdue", targetBuild: "invalid" } },
+      { id: "blk-legacy", metadata: { type: "update_blocked" } },
+    ]);
+    prismaMock.alert.update.mockResolvedValue({ id: "blk-legacy" });
+
+    expect(await clearOpenUpdateBlockedAlertsForBuild("dev-1", 1719)).toBe(1);
+    expect(prismaMock.alert.update).toHaveBeenCalledTimes(1);
+    expect(prismaMock.alert.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "blk-legacy" } }));
   });
 
   it("clears only open update_blocked alerts whose targetBuild <= reportedBuild, leaving declines and newer targets open", async () => {

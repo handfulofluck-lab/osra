@@ -3618,6 +3618,14 @@
   "alertBodyGrooming": "Un risque potentiel de sollicitation malveillante a été détecté. Ouvrez OSRA pour le consulter.",
   "alertBodyTamper": "La protection OSRA nécessite votre attention. Ouvrez OSRA pour voir ce qui s’est passé.",
   "alertBodyAgentUpdated": "OSRA Kids a été mis à jour sur un téléphone.",
+  "alertBodyAgentUpdatedVersioned": "OSRA Kids a été mis à jour vers la version {build} sur un téléphone.",
+  "@alertBodyAgentUpdatedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyDeviceReplaced": "{newModel} a été reconnecté à OSRA et son ancienne entrée a été supprimée. Si ce n’est pas vous, vérifiez les appareils de votre enfant.",
   "alertBodyVpnDetected": "Un VPN susceptible de contourner la protection OSRA a été détecté.",
   "alertBodyAppFirstUsed": "L’application {app} a été ouverte pour la première fois sur le téléphone de {child}.",
@@ -3681,7 +3689,23 @@
   },
   "alertTitleUpdateBlockedGeneric": "Mise à jour d’OSRA Kids nécessaire sur le téléphone de votre enfant",
   "alertBodyUpdateBlocked": "Le téléphone n’a pas pu mettre à jour OSRA Kids automatiquement. Ouvrez OSRA Kids sur ce téléphone et suivez les instructions de mise à jour.",
+  "alertBodyUpdateBlockedVersioned": "Le téléphone n’a pas pu installer tout seul la version {build} d’OSRA Kids. Ouvrez OSRA Kids sur ce téléphone et appuyez sur « Continuer l’installation ».",
+  "@alertBodyUpdateBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateNotificationsBlocked": "Les notifications d’OSRA Kids sont désactivées sur ce téléphone. Ouvrez OSRA Kids sur cet appareil pour poursuivre la mise à jour.",
+  "alertBodyUpdateNotificationsBlockedVersioned": "Les notifications d’OSRA Kids sont désactivées sur ce téléphone : la version {build} est donc en attente. Ouvrez OSRA Kids sur cet appareil et appuyez sur « Continuer l’installation ».",
+  "@alertBodyUpdateNotificationsBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateVerificationRefused": "Android a bloqué la mise à jour d’OSRA Kids lors de la vérification. Ouvrez OSRA Kids sur ce téléphone pour vérifier la mise à jour.",
   "playProtectPairingCardTitle": "Si Google Play Protect s’affiche",
   "playProtectPairingCardBody": "Google vérifie les applications installées hors du Play Store. OSRA Kids est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.",

@@ -9170,6 +9170,12 @@ abstract class AppLocalizations {
   /// **'OSRA Kids was updated on a phone.'**
   String get alertBodyAgentUpdated;
 
+  /// Information row after OSRA Kids was updated; {build} is the installed build in Western digits (#1799).
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids was updated to build {build} on a phone.'**
+  String alertBodyAgentUpdatedVersioned(String build);
+
   /// No description provided for @alertBodyDeviceReplaced.
   ///
   /// In en, this message translates to:
@@ -9404,11 +9410,23 @@ abstract class AppLocalizations {
   /// **'The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.'**
   String get alertBodyUpdateBlocked;
 
+  /// Alert body when the phone refused to install a Child Full update by itself; {build} is the waiting build in Western digits (#1799). The last words are the button on the child phone, full_update_guide_continue.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone couldn\'t install OSRA Kids build {build} on its own. Open OSRA Kids on that phone and tap Continue to install.'**
+  String alertBodyUpdateBlockedVersioned(String build);
+
   /// No description provided for @alertBodyUpdateNotificationsBlocked.
   ///
   /// In en, this message translates to:
   /// **'Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.'**
   String get alertBodyUpdateNotificationsBlocked;
+
+  /// Same as alertBodyUpdateBlockedVersioned when OSRA Kids notifications are off on the child phone (#1799).
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications for OSRA Kids are off on that phone, so build {build} is waiting. Open OSRA Kids there and tap Continue to install.'**
+  String alertBodyUpdateNotificationsBlockedVersioned(String build);
 
   /// No description provided for @alertBodyUpdateVerificationRefused.
   ///

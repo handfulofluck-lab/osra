@@ -6114,6 +6114,11 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.';
 
   @override
+  String alertBodyAgentUpdatedVersioned(String build) {
+    return 'تم تحديث تطبيق أسرة للأطفال إلى الإصدار $build على أحد الهواتف.';
+  }
+
+  @override
   String alertBodyDeviceReplaced(String newModel) {
     return 'أُعيد إقران $newModel بتطبيق أسرة، وأُزيل إدخاله القديم من قائمة الأجهزة. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.';
   }
@@ -6268,8 +6273,18 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر على الهاتف تحديث تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واتبع تعليمات التحديث.';
 
   @override
+  String alertBodyUpdateBlockedVersioned(String build) {
+    return 'تعذّر على الهاتف تثبيت الإصدار $build من تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واضغط «المتابعة للتثبيت».';
+  }
+
+  @override
   String get alertBodyUpdateNotificationsBlocked =>
       'إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف. افتح التطبيق هناك لمتابعة التحديث.';
+
+  @override
+  String alertBodyUpdateNotificationsBlockedVersioned(String build) {
+    return 'إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف، فالإصدار $build في انتظار التثبيت. افتح التطبيق هناك واضغط «المتابعة للتثبيت».';
+  }
 
   @override
   String get alertBodyUpdateVerificationRefused =>

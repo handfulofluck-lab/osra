@@ -1557,6 +1557,14 @@
   "alertBodyGrooming": "ممکنہ گرومنگ کی نشاندہی ہوئی۔ جائزہ لینے کے لیے OSRA کھولیں۔",
   "alertBodyTamper": "OSRA کے تحفظ کو آپ کی توجہ درکار ہے۔ کیا ہوا یہ دیکھنے کے لیے OSRA کھولیں۔",
   "alertBodyAgentUpdated": "ایک فون پر OSRA Kids اپ ڈیٹ ہوا۔",
+  "alertBodyAgentUpdatedVersioned": "ایک فون پر OSRA Kids کو بلڈ {build} پر اپ ڈیٹ کر دیا گیا۔",
+  "@alertBodyAgentUpdatedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyDeviceReplaced": "{newModel} دوبارہ OSRA سے منسلک ہوا اور اس کا پرانا اندراج ہٹا دیا گیا۔ اگر یہ آپ نے نہیں کیا تو اپنے بچے کی ڈیوائسز چیک کریں۔",
   "alertBodyVpnDetected": "ایک ایسا VPN ملا ہے جو OSRA کے تحفظ کو بائی پاس کر سکتا ہے۔",
   "alertBodyAppFirstUsed": "{child} کے فون پر {app} پہلی بار کھولی گئی۔",
@@ -1620,7 +1628,23 @@
   },
   "alertTitleUpdateBlockedGeneric": "آپ کے بچے کے فون پر OSRA Kids کی اپ ڈیٹ درکار ہے",
   "alertBodyUpdateBlocked": "فون OSRA Kids کو خودکار طور پر اپ ڈیٹ نہیں کر سکا۔ اس فون پر OSRA Kids کھولیں اور اپ ڈیٹ کی ہدایات پر عمل کریں۔",
+  "alertBodyUpdateBlockedVersioned": "فون OSRA Kids کا بلڈ {build} خود انسٹال نہیں کر سکا۔ اس فون پر OSRA Kids کھولیں اور “انسٹال جاری رکھیں” پر ٹیپ کریں۔",
+  "@alertBodyUpdateBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateNotificationsBlocked": "اس فون پر OSRA Kids کی اطلاعات بند ہیں۔ اپ ڈیٹ جاری رکھنے کے لیے وہاں OSRA Kids کھولیں۔",
+  "alertBodyUpdateNotificationsBlockedVersioned": "اس فون پر OSRA Kids کی اطلاعات بند ہیں، اس لیے بلڈ {build} انتظار میں ہے۔ وہاں OSRA Kids کھولیں اور “انسٹال جاری رکھیں” پر ٹیپ کریں۔",
+  "@alertBodyUpdateNotificationsBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateVerificationRefused": "Android نے تصدیق کے دوران OSRA Kids کی اپ ڈیٹ روک دی۔ اپ ڈیٹ دیکھنے کے لیے اس فون پر OSRA Kids کھولیں۔",
   "playProtectPairingCardTitle": "اگر Google Play Protect پوچھے",
   "playProtectPairingCardBody": "Google، Play Store سے باہر انسٹال کی جانے والی ایپس کی جانچ کرتا ہے۔ OSRA Kids محفوظ ہے؛ انسٹال یا اپ ڈیٹ کے دوران بہر حال انسٹال کریں پر ٹیپ کریں۔",

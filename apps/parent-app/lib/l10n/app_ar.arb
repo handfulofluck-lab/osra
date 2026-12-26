@@ -2051,6 +2051,14 @@
   "alertBodyGrooming": "تم رصد احتمال استدراج. افتح تطبيق أسرة لمراجعته.",
   "alertBodyTamper": "تحتاج حماية تطبيق أسرة إلى انتباهك. افتح تطبيق أسرة لمراجعة ما حدث.",
   "alertBodyAgentUpdated": "تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.",
+  "alertBodyAgentUpdatedVersioned": "تم تحديث تطبيق أسرة للأطفال إلى الإصدار {build} على أحد الهواتف.",
+  "@alertBodyAgentUpdatedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyDeviceReplaced": "أُعيد إقران {newModel} بتطبيق أسرة، وأُزيل إدخاله القديم من قائمة الأجهزة. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.",
   "alertBodyVpnDetected": "تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.",
   "alertBodyAppFirstUsed": "فُتح {app} لأول مرة على هاتف {child}.",
@@ -2114,7 +2122,23 @@
   },
   "alertTitleUpdateBlockedGeneric": "مطلوب تحديث تطبيق أسرة للأطفال على هاتف طفلك",
   "alertBodyUpdateBlocked": "تعذّر على الهاتف تحديث تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واتبع تعليمات التحديث.",
+  "alertBodyUpdateBlockedVersioned": "تعذّر على الهاتف تثبيت الإصدار {build} من تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واضغط «المتابعة للتثبيت».",
+  "@alertBodyUpdateBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateNotificationsBlocked": "إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف. افتح التطبيق هناك لمتابعة التحديث.",
+  "alertBodyUpdateNotificationsBlockedVersioned": "إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف، فالإصدار {build} في انتظار التثبيت. افتح التطبيق هناك واضغط «المتابعة للتثبيت».",
+  "@alertBodyUpdateNotificationsBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateVerificationRefused": "منع نظام Android تحديث تطبيق أسرة للأطفال أثناء التحقق. افتح التطبيق على ذلك الهاتف للتحقق من التحديث.",
   "playProtectPairingCardTitle": "إذا ظهر تنبيه Google Play Protect",
   "playProtectPairingCardBody": "يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال» أثناء التثبيت أو التحديث.",

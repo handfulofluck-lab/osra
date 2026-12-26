@@ -1,7 +1,9 @@
 package com.familyshield.agent.capabilities
 
+import com.familyshield.agent.di.NetworkModule
 import com.familyshield.agent.security.ProfilePolicy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -261,5 +263,60 @@ class CapabilitiesPolicyTest {
             facts(fullBuild = false).copy(pendingUpdateBuild = 1719L),
         )!!
         assertTrue("Play build must never emit pendingUpdate", "pendingUpdate" !in playPending)
+    }
+
+    @Test
+    fun `Full emits the confirmed update block and Play omits update and source`() {
+        val progress = com.familyshield.agent.update.UpdateProgressReport(
+            channel = "test",
+            lastCheckAt = "2026-12-12T10:00:00Z",
+            lastResult = "failed",
+            failureCode = "network",
+        )
+        val full = CapabilitiesPolicy.report(
+            "0.2.0",
+            2,
+            "full",
+            facts(fullBuild = true).copy(update = progress),
+        )!!
+        @Suppress("UNCHECKED_CAST")
+        val update = full["update"] as Map<String, Any?>
+        assertEquals("test", update["channel"])
+        assertEquals("2026-12-12T10:00:00Z", update["lastCheckAt"])
+        assertEquals("failed", update["lastResult"])
+        assertEquals("network", update["failureCode"])
+        assertTrue("no source field belongs on Android", "source" !in full)
+
+        val play = CapabilitiesPolicy.report(
+            "0.2.0",
+            2,
+            "play",
+            facts(fullBuild = false).copy(update = progress),
+        )!!
+        assertTrue("Play must omit update", "update" !in play)
+        assertTrue("Play must not claim source store", "source" !in play)
+    }
+
+    @Test
+    fun `non failed update wire form omits failure code`() {
+        val progress = com.familyshield.agent.update.UpdateProgressReport(
+            channel = "stable",
+            lastCheckAt = "2026-12-12T10:00:00Z",
+            lastResult = "up_to_date",
+        )
+        val report = CapabilitiesPolicy.report(
+            "0.2.0",
+            2,
+            "full",
+            facts(fullBuild = true).copy(update = progress),
+        )!!
+        val json = NetworkModule.provideMoshi().adapter(Map::class.java).toJson(report)
+        assertFalse(json.contains("failureCode"))
+    }
+
+    @Test
+    fun `Full without a completed check omits the update block`() {
+        val report = CapabilitiesPolicy.report("0.2.0", 2, "full", facts(fullBuild = true))!!
+        assertTrue("update" !in report)
     }
 }
