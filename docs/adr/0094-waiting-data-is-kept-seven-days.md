@@ -27,6 +27,8 @@ others had no limit in time, and most were deleted at every pause.
 1. **One limit: seven days, for everything that waits.** Messages, searches, places, app use, the alert about a help
    service, and in the Full edition calls and texts. The number stands in one place in the app, and every kind uses it. Site
    visits and lock periods keep ADR-0068's seven days less one minute, because the server refuses them at seven days.
+   This list is complete. A kind that isn't on it and is to wait on the phone in future has to be added here and in the
+   legal texts first.
 2. **It counts from the moment the phone read the item,** also without internet, during a pause and while the phone is
    off. Nothing starts it again: not a pause, not a failed try, not a restart.
 3. **A changed date doesn't move it.** Age is measured on a clock that the phone's date can't move while OSRA runs. The app
