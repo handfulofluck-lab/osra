@@ -8,6 +8,7 @@ import '../app_messenger.dart';
 import '../core/owner_presence.dart';
 import '../l10n/app_copy.dart';
 import 'client_identity.dart';
+import 'permission_errors.dart' show isUnansweredDioError;
 import 'session_token_store.dart';
 
 /// `/v1/auth/*` paths whose 401 is the answer, not an expired session.
@@ -117,8 +118,11 @@ class ApiClient {
         data['refreshToken'] as String?,
       );
       return stored ? token : null;
-    } catch (_) {
-      await this.sessionTokenStore.failRefresh(generation, refresh);
+    } catch (e) {
+      // osra#2243: a token that was surely not used can be sent again, so the parent stays signed in.
+      if (e is! DioException || !_leftTokenUnused(e)) {
+        await this.sessionTokenStore.failRefresh(generation, refresh);
+      }
       rethrow;
     }
   }
@@ -323,19 +327,33 @@ class ApiClient {
           return handler.next(e);
         }
 
+        final String? newToken;
         try {
           var refresh = _refreshFuture;
           if (refresh == null || _refreshGeneration != generation) {
             refresh = _shareRenewal(generation, _refreshToken(generation));
           }
-          final newToken = await refresh;
-          if (newToken == null || !this.sessionTokenStore.isCurrent(generation)) {
-            return handler.next(e);
-          }
+          newToken = await refresh;
+        } on DioException catch (renewal) {
+          // osra#2243: the sign-in was not refused, it could not be renewed now. Passing the 401 on would read as
+          // "signed out", so the request fails for the reason the renewal did.
+          return handler.next(_leftTokenUnused(renewal)
+              ? renewal.copyWith(requestOptions: e.requestOptions)
+              : e);
+        } catch (_) {
+          return handler.next(e);
+        }
+        if (newToken == null || !this.sessionTokenStore.isCurrent(generation)) {
+          return handler.next(e);
+        }
+        try {
           e.requestOptions.extra['retried'] = true;
           e.requestOptions.extra['sessionOriginalError'] = e;
           e.requestOptions.headers['Authorization'] = 'Bearer $newToken';
           return handler.resolve(await _dio.fetch<dynamic>(e.requestOptions));
+        } on DioException catch (retry) {
+          // The sign-in is renewed by now: a lost connection or a busy server is not a refusal of it either.
+          return handler.next(isUnansweredDioError(retry) ? retry : e);
         } catch (_) {
           return handler.next(e);
         }
