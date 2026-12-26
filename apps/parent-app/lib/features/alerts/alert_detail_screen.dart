@@ -180,6 +180,7 @@ String formatGeneralAlertBody(
     'alertBodyAppUninstalled',
     'alertBodyLockScreenMissing',
     'alertBodyChildDeleted',
+    'alertBodyChildDeletedNoName',
     'alertBodyProtectionEnded',
     'alertBodyTimeZoneEnded',
     'alertBodyTimeZoneCheck',
@@ -322,6 +323,9 @@ String formatGeneralAlertBody(
           firstStrongIsolate(child),
         );
       }
+    case 'alertBodyChildDeletedNoName':
+      final who = stringParam('who');
+      if (who.isNotEmpty) return l10n.alertBodyChildDeletedNoName(firstStrongIsolate(who));
     case 'alertBodyProtectionEnded':
       final who = stringParam('who');
       final child = stringParam('child');
