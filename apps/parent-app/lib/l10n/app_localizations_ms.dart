@@ -3719,6 +3719,14 @@ class AppLocalizationsMs extends AppLocalizations {
   String get grantNotificationListener => 'Akses pemberitahuan';
 
   @override
+  String get grantNotifications => 'Pemberitahuan OSRA Kids';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return 'Dimatikan sejak $time';
+  }
+
+  @override
   String get grantFullScreenIntent => 'Amaran skrin penuh';
 
   @override
@@ -6203,6 +6211,13 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
+  String get alertTitleNotificationsOff => 'Pemberitahuan OSRA Kids dimatikan';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'OSRA Kids tidak dapat memaparkan notisnya pada telefon anak anda kerana pemberitahuannya dimatikan. Pada telefon itu, buka OSRA Kids dan hidupkannya.';
 
   @override
   String get alertTitleBatteryExemptionLost =>
