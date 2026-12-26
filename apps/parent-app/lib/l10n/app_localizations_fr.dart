@@ -7076,6 +7076,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.';
 
   @override
+  String get noConnectionStaysSignedIn =>
+      'Votre session reste ouverte sur ce téléphone. OSRA essaie toujours de se connecter.';
+
+  @override
   String get insightsTimeByAppTitle => 'Temps par appli et catégorie';
 
   @override
