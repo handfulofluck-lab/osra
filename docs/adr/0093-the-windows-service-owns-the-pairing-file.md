@@ -43,6 +43,8 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
 10. **Times go by the time zone of the pairing.** The service keeps its name, not the hours, so summer time still comes by
    itself. An update from a version without one takes the zone of that moment, once; a new pairing takes its own.
 11. **A removal deletes the file and its copy, an update keeps them.** Windows Installer deletes it itself, so a removal that fails puts it back.
+12. **The tray program reports once a second whether its page is in front.** The service confirms a Lock or a Pause to the server
+    after that. A tray program that stops reporting is started again.
 
 ## Alternatives
 
