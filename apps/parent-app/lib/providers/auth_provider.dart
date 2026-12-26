@@ -76,6 +76,11 @@ class AuthState {
   /// The router shows the waiting page, not the sign-in page. No parent or family is known in this state.
   final SessionWait? waiting;
 
+  /// osra#2355: what the server said at this start or sign-in: a child of the family already has a connected
+  /// device. It is not updated afterwards, so pairing the first phone does not cut the setup short. False until the
+  /// parent's email is confirmed, because the server holds the devices back until then.
+  final bool familyHadDevice;
+
   /// #1305 item 13 / ADR-0052: a sign-in that answered `mfa_sms_required`. The login screen asks for the
   /// texted code and completes it with [AuthNotifier.verifySmsLogin]; null otherwise.
   final PhoneChallenge? smsChallenge;
@@ -88,6 +93,7 @@ class AuthState {
     this.loading = false,
     this.restoring = false,
     this.waiting,
+    this.familyHadDevice = false,
     this.smsChallenge,
   });
 
@@ -108,6 +114,7 @@ class AuthState {
       loading: loading ?? this.loading,
       restoring: restoring ?? this.restoring,
       waiting: waiting,
+      familyHadDevice: familyHadDevice,
       smsChallenge:
           identical(smsChallenge, _sentinel) ? this.smsChallenge : smsChallenge as PhoneChallenge?,
     );
@@ -483,7 +490,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
         return false;
       }
       _loggingOut = false;
-      final session = AuthState(isAuthenticated: true, parent: overview.parent, family: overview.family);
+      final session = AuthState(
+        isAuthenticated: true,
+        parent: overview.parent,
+        family: overview.family,
+        familyHadDevice: overview.hasConnectedDevice,
+      );
       final identity = '${_api.raw.options.baseUrl}|${session.parent?.id}|${session.family?.id}';
       final preferences = await _sessionPreferences();
       if (superseded()) return false;
