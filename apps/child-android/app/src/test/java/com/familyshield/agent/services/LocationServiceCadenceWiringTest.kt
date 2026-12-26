@@ -1,6 +1,7 @@
 package com.familyshield.agent.services
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -118,15 +119,8 @@ class LocationServiceCadenceWiringTest {
         val rule = body("private suspend fun shouldFlushNow()")
         assertTrue(rule.contains("IdleCadence.shouldFlushPings("))
         assertTrue("a pause must still reach flushPings, which discards", rule.contains("paused = consentState.isPaused()"))
-        assertTrue("moving is the 30 s interval", rule.contains("moving = intervalMs == MOVING_INTERVAL_MS"))
+        assertTrue("moving is the 30 s interval", rule.contains("moving = updates.intervalMs == MOVING_INTERVAL_MS"))
         assertTrue("a failed batch in Room is retried", rule.contains("hasStoredBatch = stored"))
-    }
-
-    /** Mutant: stamp `bufferedSinceMs` on every ping and a stationary batch never ages to 10 minutes. */
-    @Test
-    fun `the batch age starts with the first ping into an empty buffer`() {
-        val onLocation = body("private fun onLocation(")
-        assertTrue(onLocation.contains("if (memoryPings.isEmpty()) bufferedSinceMs = SystemClock.elapsedRealtime()"))
     }
 
     /** locate_now is a parent waiting on a map: it must not wait for the 10-minute batch. */
@@ -134,6 +128,82 @@ class LocationServiceCadenceWiringTest {
     fun `locate_now still flushes at once`() {
         val locate = body("private suspend fun locateNowOnce(")
         assertTrue(locate.contains("runCatching { flushPings() }"))
+    }
+
+    /** #1867 mutant: keep a second buffer or a second way up, and the rules of [PositionUploadsTest] don't hold for it. */
+    @Test
+    fun `positions are queued and sent only through PositionUploads`() {
+        assertTrue(body("private fun onLocation(").contains("positions.add("))
+        assertTrue(body("suspend fun flushPings()").contains("positions.flush()"))
+        val worker = sourceFile("app/src/main/java/com/familyshield/agent/services/PendingPingWorker.kt").readText()
+        assertTrue(worker.contains("positionUploads().flush()"))
+        val main = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationService.kt").parentFile!!.parentFile!!
+        val others = main.walk().filter { it.extension == "kt" }.filter { file ->
+            val text = file.readText()
+            text.contains("postLocationPings(") || text.contains("pendingPingDao()")
+        }.map { it.name }.toSet()
+        assertEquals(setOf("PositionUploads.kt", "ApiService.kt", "FamilyShieldDatabase.kt", "StorageModule.kt"), others)
+    }
+
+    /** #2166 review. Mutant: note the period after the wait, and a late answer passes for one of the new period. */
+    @Test
+    fun `every request notes its period before it asks`() {
+        fun before(text: String, note: String, ask: String) {
+            val at = text.indexOf(note)
+            assertTrue("`$note` before `$ask`", at >= 0 && at < text.indexOf(ask))
+        }
+        // With the return: no period, no request (Codex, #2166 review).
+        val note = "val askedIn = positions.periodForRequest() ?: return\n"
+        before(body("private suspend fun locateNowOnce("), note, "fused.getCurrentLocation(")
+        before(body("private fun askForFreshFixIfStale()"), note, "freshBalancedFix()")
+        val worker = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationFallbackWorker.kt").readText()
+        before(worker, "val askedIn = deps.positionUploads().periodForRequest()", "{ currentLocation() }")
+    }
+
+    /** The rules are in [PositionUpdatesTest]. Mutants: drop the check from the loop; end the updates without `stop`; ask past the object. */
+    @Test
+    fun `the updates run only through PositionUpdates`() {
+        assertTrue(source.contains("period = { positions.periodForRequest() }"))
+        assertTrue(onStart.contains("runCatching { updates.check() }"))
+        assertTrue(source.contains("for (location in result.locations) onLocation(askedIn, location)\n            updates.check()"))
+        val destroy = body("override fun onDestroy()")
+        assertTrue(destroy.indexOf("updates.stop()") in 0 until destroy.indexOf("serviceScope.cancel()"))
+        assertEquals(2, source.split("fused.requestLocationUpdates(").size)
+        assertEquals("only PositionUpdates calls it", 2, Regex("requestUpdates\\b").findAll(source).count())
+    }
+
+    /** #1867 mutant: drop the call from the loop and nothing on the phone ever asks for a newer fix. */
+    @Test
+    fun `the loop asks for a fresh fix when the newest one is old, never while consent is paused`() {
+        assertTrue(onStart.contains("runCatching { askForFreshFixIfStale() }"))
+        val ask = body("private fun askForFreshFixIfStale()")
+        assertTrue(ask.contains("consentState.isPaused()"))
+        assertTrue(ask.contains("LocationFreshnessPolicy.refreshDue(newest, serviceStartedElapsedMs, lastFreshAskElapsedMs, failedFreshAsks, now)"))
+        assertTrue(body("private suspend fun freshBalancedFix()").contains(".setMaxUpdateAgeMillis(LocationFreshnessPolicy.MAX_UPDATE_AGE_MS)"))
+    }
+
+    /** #1867 mutant: put `updates.start(STATIONARY_INTERVAL_MS)` there and every command slows a walking phone to 5 minutes. */
+    @Test
+    fun `a start command keeps the interval of a phone on the move`() {
+        assertTrue(onStart.contains("updates.start()\n"))
+        assertFalse(onStart.contains("updates.start(STATIONARY_INTERVAL_MS)"))
+    }
+
+    /** #1867: a cached fix the server already has is not queued again, so an empty flush must not read as a failed one. */
+    @Test
+    fun `locate_now counts a fix the server already has as uploaded`() {
+        val locate = body("private suspend fun locateNowOnce(")
+        assertTrue(locate.contains("val uploaded = samePeriod && (flushed || (fresh ?: cached)?.let(::isOnServer) == true)"))
+        // Mutant: skip this, and a command of the earlier pairing gets its ok from a position of the new one.
+        assertTrue(locate.contains("val samePeriod = askedIn == positions.periodForRequest()"))
+    }
+
+    /** #1867: the log says when and how exact, never where. */
+    @Test
+    fun `no log line in the location service carries a coordinate`() {
+        val lines = Regex("""Log\.[a-z]\((?:[^()]|\([^()]*\))*\)""").findAll(source).map { it.value }.toList()
+        assertTrue(lines.any { it.contains("fix: taken=") })
+        assertTrue(lines.none { it.contains("lat") || it.contains("lng") || it.contains("longitude") })
     }
 
     @Test
