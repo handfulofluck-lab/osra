@@ -13,7 +13,7 @@
     <string name="accessibility_service_label">OSRA Kids accessibility</string>
     <string name="accessibility_description">OSRA Kids uses Accessibility to block apps, keep screen-time limits, protect its own settings, and check searches and the text on the screen in chat, social and video apps, unless your parent turned that off.</string>
     <string name="device_admin_label">OSRA Kids parental controls</string>
-    <string name="device_admin_description">Lets OSRA lock the device and prevents the app being removed without the parent PIN.</string>
+    <string name="device_admin_description">Lets OSRA Kids lock the phone and helps prevent removal. If a parent PIN is set, OSRA Kids asks for it before turning off protection in the app.</string>
 
     <!-- ADR-0031 `show_reset_code`. This is the one screen whose copy a child reads calmly and
          decides not to read out; keep it age-appropriate and never invite sending the code. -->
@@ -186,7 +186,7 @@
     <string name="c05_grant_overlay_why">Shows the lock and pause screens on top of other apps.</string>
     <string name="c05_grant_overlay_button">Allow display over apps</string>
     <string name="c05_grant_device_admin_title">Device admin</string>
-    <string name="c05_grant_device_admin_why">Stops OSRA being removed without your parent.</string>
+    <string name="c05_grant_device_admin_why">Helps stop OSRA Kids being removed, and lets your parent lock the phone.</string>
     <string name="c05_grant_device_admin_button">Allow device admin</string>
     <string name="c05_grant_web_filter_title">Web filter</string>
     <string name="c05_grant_web_filter_why">Blocks unsafe sites and keeps searches safe.</string>
@@ -208,7 +208,7 @@
 
     <!-- PairingActivity: "protect this device", setup complete, the checklist and the status screen. -->
     <string name="setup_protect_title">Protect this device</string>
-    <string name="setup_protect_body">On the next screen, tap \"Activate\" to give OSRA device-admin rights. With it, this app cannot be uninstalled without the parent PIN and your parent can lock the device remotely. Without it, protection is alert-only.</string>
+    <string name="setup_protect_body">On the next screen, activate device admin for OSRA Kids. This lets your parent lock the phone remotely and helps prevent removal. If a parent PIN is set, OSRA Kids asks for it before turning off protection in the app. Without device admin, OSRA Kids can still alert your parent about removal attempts.</string>
     <string name="setup_activate_admin">Activate device admin</string>
     <string name="setup_skip">Skip for now</string>
     <string name="setup_try_activate_again">Try Activate again</string>
@@ -235,8 +235,8 @@
     <string name="status_paired_title">This device is paired</string>
     <string name="status_identity">Child: %1$s\nDevice: %2$s\nServer: %3$s</string>
     <string name="status_protection_owner">✓ Protection: device owner (uninstall blocked by the OS)</string>
-    <string name="status_protection_admin">✓ Protection: device admin (uninstall needs the parent PIN)</string>
-    <string name="status_protection_alert_only">⚠️ Protection: alert-only — device admin is not active</string>
+    <string name="status_protection_admin">✓ Device admin is active</string>
+    <string name="status_protection_alert_only">⚠️ Device admin is not active</string>
     <string name="status_open_accessibility">Open accessibility settings</string>
     <string name="status_missing_label">Missing:</string>
     <!-- #725 (Arabic Language Bureau, 13 Nov): the missing-names line and the list comma, so the join is one
@@ -277,7 +277,7 @@
     <string name="onboarding_grant_overlay_title">Display over other apps</string>
     <string name="onboarding_grant_overlay_why">Shows the lock, pause and PIN screens on top of whatever is open.</string>
     <string name="onboarding_grant_device_admin_title">Device admin</string>
-    <string name="onboarding_grant_device_admin_why">Stops the app being uninstalled without the parent PIN; lets the parent lock the device.</string>
+    <string name="onboarding_grant_device_admin_why">Helps stop the app being removed, and lets the parent lock the phone.</string>
     <string name="onboarding_grant_web_filter_title">Web filter (VPN consent)</string>
     <string name="onboarding_grant_web_filter_why">Blocks sites and categories, forces SafeSearch, and makes pause-internet real.</string>
     <string name="onboarding_grant_location_title">Location (allow all the time)</string>
@@ -596,8 +596,8 @@
     <string name="oem_hint_samsung_accessibility">Samsung: Settings › Accessibility › Installed apps › \"OSRA Kids\" → On. If it switches itself off, add \"OSRA Kids\" to the list of apps that are never put to sleep (Settings › Battery › Background usage limits).</string>
     <string name="oem_hint_huawei_battery">Huawei: open battery app-launch settings for \"OSRA Kids\", switch off automatic management, and allow auto-launch, secondary launch, and running in the background.</string>
     <string name="oem_hint_coloros_battery">ColorOS: open battery and app settings for \"OSRA Kids\" and allow background activity and auto-launch.</string>
-    <string name="device_admin_add_explanation">OSRA needs device-admin rights to stop this app being uninstalled and to lock the device when your parent asks.</string>
-    <string name="device_admin_disable_warning">Removing OSRA admin turns off the parental-control protections on this device. Your parent will be notified.</string>
+    <string name="device_admin_add_explanation">Device admin helps protect OSRA Kids from removal and lets it lock the screen when your parent asks.</string>
+    <string name="device_admin_disable_warning">Without device admin, OSRA Kids is easier to remove and may not be able to lock this phone’s screen. OSRA Kids will try to alert your parent.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. Each sentence is a claim about the app: check it against the code before changing it. -->
     <!-- #442 (Ahmed 7989589011, ruling 7989676753): disclosure_web_filter_intro and disclosure_accessibility_point_web are
          true only while the server switches SITE_NAMES_ENABLED and SUGGESTIVE_SITE_ALERTS_ENABLED are both off. The first

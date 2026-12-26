@@ -6,7 +6,7 @@
     <string name="accessibility_service_label">Kebolehcapaian OSRA Kids</string>
     <string name="accessibility_description">OSRA Kids menggunakan Kebolehcapaian untuk menyekat apl, menguatkuasakan had masa skrin, melindungi tetapannya sendiri, serta menyemak carian dan teks pada skrin dalam apl sembang, media sosial dan video, melainkan ibu bapa anda mematikannya.</string>
     <string name="device_admin_label">Kawalan ibu bapa OSRA Kids</string>
-    <string name="device_admin_description">Membenarkan OSRA mengunci peranti dan menghalang apl daripada dinyahpasang tanpa PIN ibu bapa.</string>
+    <string name="device_admin_description">Membenarkan OSRA Kids mengunci telefon dan membantu menghalang pembuangan apl. Jika PIN ibu bapa ditetapkan, OSRA Kids akan memintanya sebelum mematikan perlindungan dalam apl.</string>
     <string name="reset_code_title">Kod untuk ibu bapa anda</string>
     <string name="reset_code_intro">%1$s memerlukan kod ini untuk log masuk semula ke akaun OSRA mereka.</string>
     <string name="reset_code_intro_unnamed">Ibu bapa anda memerlukan kod ini untuk log masuk semula ke akaun OSRA mereka.</string>
@@ -131,7 +131,7 @@
     <string name="c05_grant_overlay_why">Memaparkan skrin kunci dan henti sementara di atas apl lain.</string>
     <string name="c05_grant_overlay_button">Benarkan papar di atas apl</string>
     <string name="c05_grant_device_admin_title">Pentadbir peranti</string>
-    <string name="c05_grant_device_admin_why">Menghalang OSRA daripada dialih keluar tanpa ibu bapa anda.</string>
+    <string name="c05_grant_device_admin_why">Membantu menghalang OSRA Kids daripada dibuang, dan membenarkan ibu bapa anda mengunci telefon.</string>
     <string name="c05_grant_device_admin_button">Benarkan pentadbir peranti</string>
     <string name="c05_grant_web_filter_title">Penapis web</string>
     <string name="c05_grant_web_filter_why">Menyekat laman tidak selamat dan memastikan carian selamat.</string>
@@ -151,7 +151,7 @@
     <string name="c05_grant_notification_why">Membenarkan OSRA menyemak mesej daripada apl sembang demi keselamatan.</string>
     <string name="c05_grant_notification_button">Benarkan akses pemberitahuan</string>
     <string name="setup_protect_title">Lindungi peranti ini</string>
-    <string name="setup_protect_body">Pada skrin seterusnya, ketik \"Aktifkan\" untuk memberi OSRA hak pentadbir peranti. Dengannya, apl ini tidak boleh dinyahpasang tanpa PIN ibu bapa dan ibu bapa anda boleh mengunci peranti dari jauh. Tanpanya, perlindungan hanyalah amaran sahaja.</string>
+    <string name="setup_protect_body">Pada skrin seterusnya, aktifkan pentadbir peranti untuk OSRA Kids. Ini membenarkan ibu bapa anda mengunci telefon dari jauh dan membantu menghalang pembuangan apl. Jika PIN ibu bapa ditetapkan, OSRA Kids akan memintanya sebelum mematikan perlindungan dalam apl. Tanpa pentadbir peranti, OSRA Kids masih boleh memberi amaran kepada ibu bapa anda tentang cubaan pembuangan.</string>
     <string name="setup_activate_admin">Aktifkan pentadbir peranti</string>
     <string name="setup_skip">Langkau buat masa ini</string>
     <string name="setup_try_activate_again">Cuba Aktifkan semula</string>
@@ -178,8 +178,8 @@
     <string name="status_paired_title">Peranti ini telah digandingkan</string>
     <string name="status_identity">Anak: %1$s\nPeranti: %2$s\nPelayan: %3$s</string>
     <string name="status_protection_owner">✓ Perlindungan: pemilik peranti (nyahpasang disekat oleh OS)</string>
-    <string name="status_protection_admin">✓ Perlindungan: pentadbir peranti (nyahpasang memerlukan PIN ibu bapa)</string>
-    <string name="status_protection_alert_only">⚠️ Perlindungan: amaran sahaja — pentadbir peranti tidak aktif</string>
+    <string name="status_protection_admin">✓ Pentadbir peranti aktif</string>
+    <string name="status_protection_alert_only">⚠️ Pentadbir peranti tidak aktif</string>
     <string name="status_open_accessibility">Buka tetapan kebolehcapaian</string>
     <string name="status_missing_label">Belum lengkap:</string>
     <string name="status_missing">Belum lengkap: %1$s</string>
@@ -202,7 +202,7 @@
     <string name="onboarding_grant_overlay_title">Papar di atas apl lain</string>
     <string name="onboarding_grant_overlay_why">Memaparkan skrin kunci, henti sementara dan PIN di atas mana-mana apl yang sedang dibuka.</string>
     <string name="onboarding_grant_device_admin_title">Pentadbir peranti</string>
-    <string name="onboarding_grant_device_admin_why">Menghalang apl daripada dinyahpasang tanpa PIN ibu bapa; membenarkan ibu bapa mengunci peranti.</string>
+    <string name="onboarding_grant_device_admin_why">Membantu menghalang apl daripada dibuang, dan membenarkan ibu bapa mengunci telefon.</string>
     <string name="onboarding_grant_web_filter_title">Penapis web (persetujuan VPN)</string>
     <string name="onboarding_grant_web_filter_why">Menyekat laman dan kategori, menguatkuasakan SafeSearch dan memastikan henti sementara internet berkesan.</string>
     <string name="onboarding_grant_location_title">Lokasi (benarkan sepanjang masa)</string>
@@ -501,8 +501,8 @@
     <string name="oem_hint_samsung_accessibility">Samsung: Tetapan › Kebolehcapaian › Apl dipasang › \"OSRA Kids\" → Hidup. Jika dimatikan sendiri, tambah \"OSRA Kids\" ke senarai apl yang tidak pernah ditidurkan (Tetapan › Bateri › Had penggunaan latar belakang).</string>
     <string name="oem_hint_huawei_battery">Huawei: buka tetapan pelancaran apl dalam bateri bagi \"OSRA Kids\", matikan pengurusan automatik, dan benarkan pelancaran automatik, pelancaran sekunder serta berjalan di latar belakang.</string>
     <string name="oem_hint_coloros_battery">ColorOS: buka tetapan bateri dan apl bagi \"OSRA Kids\", kemudian benarkan aktiviti latar belakang dan pelancaran automatik.</string>
-    <string name="device_admin_add_explanation">OSRA memerlukan hak pentadbir peranti untuk menghalang apl ini daripada dinyahpasang dan mengunci peranti apabila ibu bapa anda meminta.</string>
-    <string name="device_admin_disable_warning">Membuang pentadbir OSRA akan mematikan perlindungan kawalan ibu bapa pada peranti ini. Ibu bapa anda akan dimaklumkan.</string>
+    <string name="device_admin_add_explanation">Pentadbir peranti membantu melindungi OSRA Kids daripada dibuang dan membenarkannya mengunci skrin apabila ibu bapa anda meminta.</string>
+    <string name="device_admin_disable_warning">Tanpa pentadbir peranti, OSRA Kids lebih mudah dibuang dan mungkin tidak dapat mengunci skrin telefon ini. OSRA Kids akan cuba memberi amaran kepada ibu bapa anda.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. -->
     <string name="disclosure_agree">Setuju dan teruskan</string>
     <string name="disclosure_who_agrees">Jika anda ibu bapa, anda boleh membaca ini dan bersetuju semasa menyediakan telefon ini. Jika ini telefon anda, tanya ibu bapa anda jika ada yang kurang jelas.</string>

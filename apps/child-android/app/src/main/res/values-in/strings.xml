@@ -6,7 +6,7 @@
     <string name="accessibility_service_label">Aksesibilitas OSRA Kids</string>
     <string name="accessibility_description">OSRA Kids menggunakan Aksesibilitas untuk memblokir aplikasi, menjaga batas durasi layar, melindungi pengaturannya sendiri, serta memeriksa pencarian dan teks di layar pada aplikasi obrolan, media sosial, dan video, kecuali jika orang tuamu menonaktifkannya.</string>
     <string name="device_admin_label">Kontrol orang tua OSRA Kids</string>
-    <string name="device_admin_description">Mengizinkan OSRA mengunci perangkat dan mencegah aplikasi dihapus tanpa PIN orang tua.</string>
+    <string name="device_admin_description">Mengizinkan OSRA Kids mengunci ponsel dan membantu mencegah penghapusan aplikasi. Jika PIN orang tua diatur, OSRA Kids akan memintanya sebelum menonaktifkan perlindungan di aplikasi.</string>
     <string name="reset_code_title">Kode untuk orang tuamu</string>
     <string name="reset_code_intro">%1$s butuh kode ini untuk masuk kembali ke akun OSRA mereka.</string>
     <string name="reset_code_intro_unnamed">Orang tuamu butuh kode ini untuk masuk kembali ke akun OSRA mereka.</string>
@@ -131,7 +131,7 @@
     <string name="c05_grant_overlay_why">Menampilkan layar kunci dan jeda di atas aplikasi lain.</string>
     <string name="c05_grant_overlay_button">Izinkan tampil di atas aplikasi</string>
     <string name="c05_grant_device_admin_title">Admin perangkat</string>
-    <string name="c05_grant_device_admin_why">Mencegah OSRA dihapus tanpa orang tuamu.</string>
+    <string name="c05_grant_device_admin_why">Membantu mencegah OSRA Kids dihapus, dan memungkinkan orang tuamu mengunci ponsel.</string>
     <string name="c05_grant_device_admin_button">Izinkan admin perangkat</string>
     <string name="c05_grant_web_filter_title">Filter web</string>
     <string name="c05_grant_web_filter_why">Memblokir situs tidak aman dan menjaga pencarian tetap aman.</string>
@@ -151,7 +151,7 @@
     <string name="c05_grant_notification_why">Memungkinkan OSRA memeriksa pesan dari aplikasi obrolan demi keamanan.</string>
     <string name="c05_grant_notification_button">Izinkan akses notifikasi</string>
     <string name="setup_protect_title">Lindungi perangkat ini</string>
-    <string name="setup_protect_body">Di layar berikutnya, ketuk \"Aktifkan\" untuk memberi OSRA hak admin perangkat. Dengan ini, aplikasi tidak bisa dicopot tanpa PIN orang tua dan orang tua dapat mengunci perangkat dari jarak jauh. Tanpanya, perlindungan hanya berupa peringatan.</string>
+    <string name="setup_protect_body">Di layar berikutnya, aktifkan admin perangkat untuk OSRA Kids. Ini memungkinkan orang tuamu mengunci ponsel dari jarak jauh dan membantu mencegah penghapusan aplikasi. Jika PIN orang tua diatur, OSRA Kids akan memintanya sebelum menonaktifkan perlindungan di aplikasi. Tanpa admin perangkat, OSRA Kids tetap dapat memberi peringatan kepada orang tuamu tentang upaya penghapusan.</string>
     <string name="setup_activate_admin">Aktifkan admin perangkat</string>
     <string name="setup_skip">Lewati dulu</string>
     <string name="setup_try_activate_again">Coba Aktifkan lagi</string>
@@ -178,8 +178,8 @@
     <string name="status_paired_title">Perangkat ini sudah terpasang</string>
     <string name="status_identity">Anak: %1$s\nPerangkat: %2$s\nServer: %3$s</string>
     <string name="status_protection_owner">✓ Perlindungan: pemilik perangkat (pencopotan diblokir oleh OS)</string>
-    <string name="status_protection_admin">✓ Perlindungan: admin perangkat (pencopotan memerlukan PIN orang tua)</string>
-    <string name="status_protection_alert_only">⚠️ Perlindungan: hanya peringatan — admin perangkat tidak aktif</string>
+    <string name="status_protection_admin">✓ Admin perangkat aktif</string>
+    <string name="status_protection_alert_only">⚠️ Admin perangkat tidak aktif</string>
     <string name="status_open_accessibility">Buka pengaturan aksesibilitas</string>
     <string name="status_missing_label">Belum lengkap:</string>
     <string name="status_missing">Belum lengkap: %1$s</string>
@@ -202,7 +202,7 @@
     <string name="onboarding_grant_overlay_title">Tampilkan di atas aplikasi lain</string>
     <string name="onboarding_grant_overlay_why">Menampilkan layar kunci, jeda, dan PIN di atas aplikasi apa pun yang sedang terbuka.</string>
     <string name="onboarding_grant_device_admin_title">Admin perangkat</string>
-    <string name="onboarding_grant_device_admin_why">Mencegah aplikasi dicopot tanpa PIN orang tua; memungkinkan orang tua mengunci perangkat.</string>
+    <string name="onboarding_grant_device_admin_why">Membantu mencegah aplikasi dihapus, dan memungkinkan orang tua mengunci ponsel.</string>
     <string name="onboarding_grant_web_filter_title">Filter web (persetujuan VPN)</string>
     <string name="onboarding_grant_web_filter_why">Memblokir situs dan kategori, mengaktifkan SafeSearch, serta membuat jeda internet benar-benar bekerja.</string>
     <string name="onboarding_grant_location_title">Lokasi (izinkan sepanjang waktu)</string>
@@ -501,8 +501,8 @@
     <string name="oem_hint_samsung_accessibility">Samsung: Pengaturan › Aksesibilitas › Aplikasi terinstal › \"OSRA Kids\" → Aktif. Jika mati sendiri, tambahkan \"OSRA Kids\" ke daftar aplikasi yang tidak pernah dinonaktifkan otomatis (Pengaturan › Baterai › Batas penggunaan latar belakang).</string>
     <string name="oem_hint_huawei_battery">Huawei: buka pengaturan peluncuran aplikasi di baterai untuk \"OSRA Kids\", matikan pengelolaan otomatis, lalu izinkan peluncuran otomatis, peluncuran sekunder, dan berjalan di latar belakang.</string>
     <string name="oem_hint_coloros_battery">ColorOS: buka pengaturan baterai dan aplikasi untuk \"OSRA Kids\", lalu izinkan aktivitas latar belakang dan mulai otomatis.</string>
-    <string name="device_admin_add_explanation">OSRA memerlukan izin admin perangkat untuk mencegah aplikasi ini dicopot pemasangannya dan mengunci perangkat saat orang tuamu meminta.</string>
-    <string name="device_admin_disable_warning">Menghapus admin OSRA akan mematikan perlindungan kontrol orang tua di perangkat ini. Orang tuamu akan diberi tahu.</string>
+    <string name="device_admin_add_explanation">Admin perangkat membantu melindungi OSRA Kids dari penghapusan dan memungkinkannya mengunci layar saat orang tuamu meminta.</string>
+    <string name="device_admin_disable_warning">Tanpa admin perangkat, OSRA Kids lebih mudah dihapus dan mungkin tidak dapat mengunci layar ponsel ini. OSRA Kids akan mencoba memberi peringatan kepada orang tuamu.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. -->
     <string name="disclosure_agree">Setuju dan lanjutkan</string>
     <string name="disclosure_who_agrees">Jika Anda orang tua, Anda dapat membaca ini dan menyetujuinya saat menyiapkan ponsel ini. Jika ini ponselmu, tanyakan kepada orang tuamu jika ada yang belum jelas.</string>
