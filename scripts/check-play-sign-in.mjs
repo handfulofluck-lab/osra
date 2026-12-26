@@ -167,6 +167,14 @@ test("a temporary edit is always thrown away, and the first error is the one sho
   assert.equal(track.status, 1);
   assert.deepEqual(play(track), ["POST", "POST", "PUT", "DELETE"], "no commit");
 
+  for (const [ask, calls] of [[["--check"], ["POST", "GET", "DELETE"]], [["--aab", aab, "--validate-only"], ["POST", "POST", "PUT", "POST", "DELETE"]]]) {
+    const open = upload(ask, { STAND_IN_DELETE_FAILS: "1" });
+    assert.equal(open.status, 1, "an edit left open is never a success");
+    assert.deepEqual(play(open), calls);
+    assert.match(open.output, /::error::the temporary edit is still open: DELETE \S+ -> HTTP 500/);
+    assert.doesNotMatch(open.output, /check passed|validated and discarded/);
+  }
+
   const validated = upload(["--aab", aab, "--validate-only"]);
   assert.equal(validated.status, 0, validated.output);
   assert.deepEqual(play(validated), ["POST", "POST", "PUT", "POST", "DELETE"]);
