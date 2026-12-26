@@ -7074,6 +7074,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This phone stays signed in. OSRA keeps trying to connect.';
 
   @override
+  String get signOutFailed =>
+      'Couldn\'t sign out. Check your connection and try again.';
+
+  @override
   String get insightsTimeByAppTitle => 'Time by app and category';
 
   @override

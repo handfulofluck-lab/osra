@@ -7207,6 +7207,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Votre session reste ouverte sur ce téléphone. OSRA essaie toujours de se connecter.';
 
   @override
+  String get signOutFailed =>
+      'Impossible de vous déconnecter. Vérifiez votre connexion et réessayez.';
+
+  @override
   String get insightsTimeByAppTitle => 'Temps par appli et catégorie';
 
   @override

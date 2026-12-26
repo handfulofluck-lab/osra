@@ -1965,6 +1965,7 @@
   "alertReviewFailed": "جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔",
   "alertReviewFailedAnswerSaved": "آپ کا جواب محفوظ ہو گیا ہے۔ اس الرٹ کو جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔",
   "noConnectionStaysSignedIn": "یہ فون سائن ان رہے گا۔ OSRA رابطہ کرنے کی کوشش جاری رکھے ہوئے ہے۔",
+  "signOutFailed": "سائن آؤٹ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
   "insightsTimeByAppTitle": "ایپ اور زمرے کے لحاظ سے وقت",
   "insightsLatest": "تازہ ترین: {item}",
   "insightsItemWithKind": "{item} ({kind})",

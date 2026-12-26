@@ -7133,6 +7133,10 @@ class AppLocalizationsId extends AppLocalizations {
       'Ponsel ini tetap masuk. OSRA terus mencoba terhubung.';
 
   @override
+  String get signOutFailed =>
+      'Tidak dapat keluar. Periksa koneksi Anda dan coba lagi.';
+
+  @override
   String get insightsTimeByAppTitle => 'Waktu menurut aplikasi dan kategori';
 
   @override
