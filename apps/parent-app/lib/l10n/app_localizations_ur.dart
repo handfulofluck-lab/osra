@@ -3724,6 +3724,14 @@ class AppLocalizationsUr extends AppLocalizations {
   String get grantNotificationListener => 'اطلاعات تک رسائی';
 
   @override
+  String get grantNotifications => 'OSRA Kids کی اطلاعات';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return '$time سے بند';
+  }
+
+  @override
   String get grantFullScreenIntent => 'فل اسکرین الرٹس';
 
   @override
@@ -4540,6 +4548,10 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get alertExcerptLimit =>
+      'آپ ایک مختصر اقتباس دیکھ رہے ہیں، پوری گفتگو نہیں۔';
+
+  @override
   String get p15CanBeWrong => 'ممکنہ تشویش — خودکار جانچ غلط ہو سکتی ہے۔';
 
   @override
@@ -4574,9 +4586,6 @@ class AppLocalizationsUr extends AppLocalizations {
   String get p15IphoneNotYet => 'ابھی iPhone پر دستیاب نہیں';
 
   @override
-  String get p14SegmentRequests => 'درخواستیں';
-
-  @override
   String get p14LevelUrgent => 'فوری';
 
   @override
@@ -4587,9 +4596,6 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'سب';
-
-  @override
-  String get p14NoRequestsYet => 'ابھی کوئی درخواست نہیں';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -5039,12 +5045,6 @@ class AppLocalizationsUr extends AppLocalizations {
     );
     return '$_temp0 $minutes منٹ';
   }
-
-  @override
-  String get insightsLimitRingsTitle => 'آج کی حدود';
-
-  @override
-  String get insightsDailyBudgetLabel => 'روزانہ حد';
 
   @override
   String get insightsNoDailyLimit => 'کوئی روزانہ حد نہیں';
@@ -6214,6 +6214,13 @@ class AppLocalizationsUr extends AppLocalizations {
   String get aboutDeviceAppKids => 'OSRA Kids';
 
   @override
+  String get alertTitleNotificationsOff => 'OSRA Kids کی اطلاعات بند ہیں';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'OSRA Kids آپ کے بچے کے فون پر اپنی اطلاع نہیں دکھا سکتی کیونکہ اس کی اطلاعات بند ہیں۔ اس فون پر OSRA Kids کھولیں اور اطلاعات آن کریں۔';
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'بیٹری کی ترتیب پر توجہ درکار ہے';
 
@@ -6867,6 +6874,108 @@ class AppLocalizationsUr extends AppLocalizations {
   String get childNoLongerAvailable => 'OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔';
 
   @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return '$start سے $end تک';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name، $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'اسکول کا کوئی دن منتخب نہیں';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count زمرے بلاک ہیں',
+      one: '1 زمرہ بلاک ہے',
+      zero: 'کوئی زمرہ بلاک نہیں',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'محفوظ تلاش آن ہے';
+
+  @override
+  String get rulesSafeSearchOff => 'محفوظ تلاش بند ہے';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ایپس بلاک ہیں',
+      one: '1 ایپ بلاک ہے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ایپس پر وقت کی حد',
+      one: '1 ایپ پر وقت کی حد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ایپس کی ہمیشہ اجازت ہے',
+      one: '1 ایپ کی ہمیشہ اجازت ہے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'کوئی ایپ بلاک یا محدود نہیں';
+
+  @override
+  String get rulesRoutinesNone => 'ابھی کوئی روٹین نہیں';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مزید',
+      one: '1 اور',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'آپ کی توجہ درکار';
+
+  @override
+  String get alertsNothingNeedsYou => 'ابھی کسی چیز پر آپ کی توجہ درکار نہیں';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day، $time';
+  }
+
+  @override
   String get alertReviewPending => 'جائزہ مکمل نشان زد کیا جا رہا ہے…';
 
   @override
@@ -6899,6 +7008,48 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'آپ کا جواب محفوظ ہو گیا ہے۔ اس الرٹ کو جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get insightsTimeByAppTitle => 'ایپ اور زمرے کے لحاظ سے وقت';
+
+  @override
+  String insightsLatest(String item) {
+    return 'تازہ ترین: $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'سب سے زیادہ استعمال: $app، $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls، $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote => 'دن بہ دن، دیکھی گئی سائٹس کے ساتھ';
+
+  @override
+  String removeNamedItem(String name) {
+    return '$name کو ہٹائیں';
+  }
+
+  @override
+  String insightsLastDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'گزشتہ $count دن',
+      one: 'گزشتہ 1 دن',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get quotedMaskDate => '[تاریخ]';

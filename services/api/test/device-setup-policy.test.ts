@@ -4,6 +4,7 @@ import {
   SETUP_WINDOW_MS,
   completionDedupeKey,
   incompleteDedupeKey,
+  reportedMissingAndroidGrants,
   requiredMissingGrants,
   setupIncompleteDue,
   shouldHoldTamperDuringSetup,
@@ -64,6 +65,16 @@ describe("server-owned setup policy (#1127)", () => {
     expect(requiredMissingGrants(android({ ...ALL_REQUIRED, overlay: "missing" }, "play"))).toEqual(["overlay"]);
   });
 
+  it("requires OSRA's own notifications only of a phone that reports them", () => {
+    for (const flavour of ["full", "play"] as const) {
+      expect(requiredMissingGrants(android(FULL_REQUIRED, flavour))).toEqual([]);
+      expect(requiredMissingGrants(android({ ...FULL_REQUIRED, notifications: "granted" }, flavour))).toEqual([]);
+      expect(requiredMissingGrants(android({ ...FULL_REQUIRED, notifications: "missing" }, flavour))).toEqual(["notifications"]);
+      expect(reportedMissingAndroidGrants(android({ ...FULL_REQUIRED, notifications: "missing" }, flavour))).toEqual(["notifications"]);
+      expect(reportedMissingAndroidGrants(android(FULL_REQUIRED, flavour))).toEqual([]);
+    }
+  });
+
   it("does not treat an unknown report or another platform as complete", () => {
     expect(requiredMissingGrants(null)).toBeNull();
     expect(requiredMissingGrants({ not: "a capability report" })).toBeNull();
@@ -82,6 +93,7 @@ describe("server-owned setup policy (#1127)", () => {
       ["overlay_revoked", "overlay"],
       ["usage_access_off", "usage_access"],
       ["notification_listener_off", "notification_listener"],
+      ["notifications_off", "notifications"],
       ["location_disabled", "location"],
     ] as const;
     for (const [type, grant] of cases) {
