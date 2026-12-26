@@ -11,6 +11,9 @@ namespace FamilyShield.Agent.Services;
 /// </summary>
 public sealed class ForegroundActivityAccumulator : IEnrollmentActivityGate
 {
+    /// <summary>A sample comes every five seconds. After a longer gap the computer slept, or somebody else was using it.</summary>
+    internal static readonly TimeSpan LongestGap = TimeSpan.FromMinutes(1);
+
     private readonly LocalRuleStore _store;
     private readonly TimeZoneInfo _timeZone;
     private readonly object _sampleGate = new();
@@ -90,6 +93,11 @@ public sealed class ForegroundActivityAccumulator : IEnrollmentActivityGate
 
         _lastSampleUtc[sessionId] = nowUtc;
         if (nowUtc <= previous) return;
+        if (nowUtc - previous > LongestGap)
+        {
+            ResetSessionIfDayChanged(sessionId, currentDay);
+            return;
+        }
 
         var slices = UsageWindowSplitter.SplitAcrossLocalMidnights(previous, nowUtc, _timeZone);
         foreach (var (sliceDay, sliceStartUtc, sliceEndUtc) in slices)

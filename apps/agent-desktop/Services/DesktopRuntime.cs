@@ -76,11 +76,10 @@ public static class DesktopRuntime
         services.AddSingleton<DesktopRestrictionState>();
     }
 
-    /// <summary>#1133: no <see cref="AgentConfig"/> and no <see cref="ApiClient"/> here. The tray asks the service.</summary>
+    /// <summary>#1133: no <see cref="AgentConfig"/>, no <see cref="ApiClient"/> and no <see cref="LocalRuleStore"/> here. The tray asks the service.</summary>
     public static IServiceCollection AddTray(IServiceCollection services, bool pairingFileExists, bool allowEnvironmentOverrides)
     {
         services.AddSingleton(new ServiceLink(pairingFileExists));
-        services.AddSingleton<LocalRuleStore>();
         services.AddSingleton<TrayConnectionState>();
         services.AddSingleton<TrayUserActions>();
         services.AddSingleton<ITrayClient, TrayPipeClient>();

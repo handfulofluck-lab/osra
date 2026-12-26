@@ -13,7 +13,6 @@ public enum TrayDirection
 public enum TrayMessageKind
 {
     hello,
-    rules,
     @lock,
     unlock,
     pause,
@@ -30,6 +29,7 @@ public enum TrayMessageKind
     pin_result,
     pair,
     pair_result,
+    page_due,
 }
 
 public sealed record TrayMessage(TrayMessageKind Kind, JsonElement? Payload = null);
@@ -56,14 +56,8 @@ public static class TrayProtocol
             new JsonStringEnumConverter<TrayMessageKind>(allowIntegerValues: false),
             new JsonStringEnumConverter<PairingStatus>(allowIntegerValues: false),
             new JsonStringEnumConverter<PinAnswer>(allowIntegerValues: false),
+            new JsonStringEnumConverter<PageDue>(allowIntegerValues: false),
         },
-    };
-
-    // The complete server rule set must survive for LocalRuleStore, including fields the desktop
-    // does not enforce. Its known fields are still validated; the message envelope stays strict.
-    private static readonly JsonSerializerOptions RulePayloadOptions = new(JsonSerializerDefaults.Web)
-    {
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip,
     };
 
     public static async Task WriteAsync(Stream stream, TrayMessage message, TrayDirection destination,
@@ -99,7 +93,7 @@ public static class TrayProtocol
     private static void RequireDirection(TrayMessageKind kind, TrayDirection destination)
     {
         var valid = destination == TrayDirection.ToTray
-            ? kind is TrayMessageKind.rules or TrayMessageKind.@lock or TrayMessageKind.unlock or TrayMessageKind.pause
+            ? kind is TrayMessageKind.page_due or TrayMessageKind.@lock or TrayMessageKind.unlock or TrayMessageKind.pause
                 or TrayMessageKind.resume or TrayMessageKind.ring or TrayMessageKind.wind_down or TrayMessageKind.pairing_reset
                 or TrayMessageKind.sos_result or TrayMessageKind.state or TrayMessageKind.pin_result or TrayMessageKind.pair_result
             : kind is TrayMessageKind.hello or TrayMessageKind.foreground_sample or TrayMessageKind.sos
@@ -132,11 +126,6 @@ public static class TrayProtocol
                     ?? throw new InvalidDataException("Invalid foreground sample.");
                 if (string.IsNullOrWhiteSpace(sample.ProcessName) || sample.ProcessName.Trim().Length > 260)
                     throw new InvalidDataException("Invalid foreground process name.");
-                break;
-            case TrayMessageKind.rules:
-                _ = payload.Deserialize<RuleSetDto>(RulePayloadOptions)
-                    ?? throw new InvalidDataException("Invalid rule set.");
-                RefuseCredentials(payload);
                 break;
             case TrayMessageKind.capabilities:
                 if (payload.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Invalid capabilities report.");

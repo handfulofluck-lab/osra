@@ -59,7 +59,7 @@ public sealed class RuleSyncService : BackgroundService
 
     internal async Task Tick(CancellationToken ct)
     {
-        // Every time, also without a network: a tray that starts later may still hold the old rules.
+        // Every time, also without a network: a lock that was kept for a tray must not come back.
         if (_store.ProtectionEnded) LetGo();
         var childId = _config.ChildId;
         if (string.IsNullOrEmpty(childId))
@@ -145,10 +145,7 @@ public sealed class RuleSyncService : BackgroundService
         var answer = await _api.GetRules(childId, ct);
         OnPaused(answer.Paused);
         if (answer.Value is not { } rules) return false;
-        rules.LocalProtectionEnded = false;
-        if (!_store.Sync(rules)) return true;
-        if (_tray is not null)
-            _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)));
+        _store.Sync(rules);
         return true;
     }
 
@@ -169,17 +166,12 @@ public sealed class RuleSyncService : BackgroundService
     }
 
     /// <summary>
-    /// The tray's part. The rules go first, so it has no limit left when its screen closes. The web filter lets go by
-    /// itself as soon as the store says so.
+    /// The tray's part. Before an unlock it hears that no page is due any more, so its screen does not come back. The web
+    /// filter lets go by itself as soon as the store says so.
     /// </summary>
     private void LetGo()
     {
-        if (_tray is not null)
-        {
-            _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules,
-                JsonSerializer.SerializeToElement(new RuleSetDto { LocalProtectionEnded = true })));
-            _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.unlock));
-        }
+        if (_tray is not null) _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.unlock));
     }
 
     /// <summary>One pass of the Feature #20 VPN check; internal so it is testable without a 60 s timer.</summary>

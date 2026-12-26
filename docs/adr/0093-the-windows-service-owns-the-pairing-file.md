@@ -33,7 +33,11 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
    never with the date. After a restart the wait that was left goes on. A file that is no count, or one that has gone,
    starts a new count with a wait of an hour, and the parents get a message of its own. While the file cannot be opened or
    written, no PIN is checked. An unlock from the parents' phone never asks for the count.
-8. **A removal deletes the file, an update keeps it.** Windows Installer deletes it itself, so a removal that fails puts it back.
+8. **The service decides which page about the times is due.** It uses its own rules, minutes and clock, and tells every tray:
+   none, bedtime, the day is used up, or no page at all because the plan is paused or protection has ended. A tray only shows
+   it, and keeps the last answer while the service is away. It gets no rules, sites or apps, because each person can read and
+   change their own account's folder; a store that lies there is deleted at the next start.
+9. **A removal deletes the file, an update keeps it.** Windows Installer deletes it itself, so a removal that fails puts it back.
 
 ## Alternatives
 

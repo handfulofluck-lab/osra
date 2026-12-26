@@ -18,6 +18,9 @@ catch (Exception ex)
     return 3;
 }
 
+// A developer runs both programs in one account, and there the file is the service's own.
+if (!allowEnvironmentOverrides) DataFolder.RemoveAccountsStore();
+
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
     Args = args,
