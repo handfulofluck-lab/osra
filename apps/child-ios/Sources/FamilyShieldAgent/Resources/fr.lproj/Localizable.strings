@@ -4,6 +4,7 @@
 "block_exit_home" = "Fermer l’app";
 "block_window_line" = "Bloquée (%1$@) jusqu’à %2$@";
 "block_window_bedtime" = "Heure du coucher";
+"block_window_school" = "Heures de cours";
 "daily_title_time_up" = "Votre temps est écoulé pour aujourd’hui";
 "daily_resets_at" = "Votre temps se réinitialise à %@";
 "daily_ask_more_time" = "Demander plus de temps";
