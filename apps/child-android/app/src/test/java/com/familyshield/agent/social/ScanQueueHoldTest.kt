@@ -30,6 +30,7 @@ import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -240,6 +241,7 @@ class ScanQueueHoldTest {
         consentPaused: AtomicBoolean = AtomicBoolean(false),
         protectionEnded: AtomicBoolean = AtomicBoolean(false),
         appEnabled: AtomicBoolean = AtomicBoolean(true),
+        pauses: AtomicLong = AtomicLong(0),
     ): SocialScanQueue {
         val api = object : ApiService by Mockito.mock(ApiService::class.java) {
             override suspend fun postSocialScanBatch(batch: SocialScanBatchDto): SocialScanBatchResultDto {
@@ -249,10 +251,42 @@ class ScanQueueHoldTest {
         }
         val consent = Mockito.mock(ConsentState::class.java)
         Mockito.`when`(consent.isPaused()).thenAnswer { consentPaused.get() }
+        Mockito.`when`(consent.pauseEpoch()).thenAnswer { pauses.get() }
         Mockito.`when`(consent.removalReleased()).thenAnswer { protectionEnded.get() }
         val rules = Mockito.mock(RuleRepository::class.java)
         Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenAnswer { appEnabled.get() }
         return SocialScanQueue(api, settings, rules, dao, Mockito.mock(Context::class.java), consent)
+    }
+
+    /** ADR-0073 (Ahmed on #1575): what the phone has checked is forgotten with every pause. */
+    @Test
+    fun `a pause and the end of protection empty the memory of checked messages`() = runBlocking {
+        val disk = MutableDisk()
+        val settings = newSettings(disk, FakeDataStore())
+        assertTrue(settings.savePairing("https://example.test", "jwt-A", "dev-A", "child-A", "hmac-A"))
+        val dao = FakeDao(emptyList())
+        val paused = AtomicBoolean(false)
+        val pauses = AtomicLong(0)
+        val queue = newQueue(settings, dao, consentPaused = paused, pauses = pauses)
+        var now = System.currentTimeMillis()
+        /** One more copy of the same message. True when it is checked. Two sources in turn, so a kept memory would match. */
+        suspend fun checked(source: String): Boolean {
+            now += 1_000L
+            queue.enqueueDurable("whatsapp", "Alex", "ok", now, source, "$source-$now", readAtMs = now)
+            return dao.rows.toList().any { it.createdAt == now }
+        }
+
+        assertTrue("first copy", checked("notification"))
+        pauses.incrementAndGet()
+        assertTrue("a pause that ended before the queue ran", checked("screen"))
+
+        // The end of protection is a pause too. This time a message comes while it lasts.
+        paused.set(true)
+        assertFalse("nothing is taken during the pause", checked("notification"))
+        paused.set(false)
+        assertTrue("after the end of protection", checked("notification"))
+
+        assertFalse("without any of this the copy is known", checked("screen"))
     }
 
     @Test

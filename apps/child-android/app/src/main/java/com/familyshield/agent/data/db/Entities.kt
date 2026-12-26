@@ -83,6 +83,13 @@ data class PendingScanEntity(
     val direction: String? = null,
     /** enrollment scope ("childId:deviceId") binding queued rows to one confirmed pairing. */
     val scanScope: String? = null,
+    /**
+     * ADR-0096: the line of an open chat may have been read before, but not before this moment on the
+     * [com.familyshield.agent.data.WaitingClock]. 0: no such moment is known. Empty: it notifies as usual.
+     */
+    val maybeReadSince: Long? = null,
+    /** The message's own time from its app, by the ordinary clock. Empty when the app gave none. */
+    val writtenAt: Long? = null,
 )
 
 /**

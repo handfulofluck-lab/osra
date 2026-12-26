@@ -3689,6 +3689,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get grantNotificationListener => 'Notification access';
 
   @override
+  String get grantNotifications => 'OSRA Kids notifications';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return 'Off since $time';
+  }
+
+  @override
   String get grantFullScreenIntent => 'Full-screen alerts';
 
   @override
@@ -4495,6 +4503,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String homeTimeRequestDeclinedSnack(String child) {
     return 'Declined $child\'s request';
   }
+
+  @override
+  String get alertExcerptLimit =>
+      'You see a short excerpt, not the whole conversation.';
 
   @override
   String get p15CanBeWrong =>
@@ -6155,6 +6167,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
+  String get alertTitleNotificationsOff => 'OSRA Kids notifications are off';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.';
 
   @override
   String get alertTitleBatteryExemptionLost =>

@@ -2077,6 +2077,18 @@
   "phoneSetupUpdateStale": "This phone could not check for the latest OSRA Kids update.",
   "phoneSetupRulesNotActive": "Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.",
   "grantNotificationListener": "Notification access",
+  "grantNotifications": "OSRA Kids notifications",
+  "@grantNotifications": {
+    "description": "The child phone can show OSRA Kids' own notices. Not grantNotificationListener, which reads other apps' notifications."
+  },
+  "phoneSetupOffSince": "Off since {time}",
+  "@phoneSetupOffSince": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "grantFullScreenIntent": "Full-screen alerts",
   "grantMiuiPopup": "Background pop-up windows",
   "grantFamilyControls": "Screen Time (Family Controls)",
@@ -2925,6 +2937,7 @@
       }
     }
   },
+  "alertExcerptLimit": "You see a short excerpt, not the whole conversation.",
   "p15CanBeWrong": "Possible concern — automatic checks can be wrong.",
   "p15PreviewLoadFailed": "Couldn't load the preview. Check your connection and try again.",
   "p15ActionsHeader": "What you can do",
@@ -4207,6 +4220,8 @@
   },
   "aboutDeviceNotReported": "Not reported yet. It shows after this device next connects.",
   "aboutDeviceAppKids": "OSRA Kids",
+  "alertTitleNotificationsOff": "OSRA Kids notifications are off",
+  "alertBodyNotificationsOff": "OSRA Kids can't show its notice on your child's phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.",
   "alertTitleBatteryExemptionLost": "Battery setting needs attention",
   "alertBodyBatteryExemptionLost": "This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".",
   "alertTitlePermissionMissing": "A permission is missing",
