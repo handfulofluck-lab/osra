@@ -21,7 +21,22 @@ const _names = {
 
 const _size = ScreenSize('store', 412, 824, 1, 3, wholePage: false);
 
-Map<String, FakeRoute> _calm(GalleryFamily f, String language) {
+/// No other company's app in our own listing, and no name of a visited site: a store build doesn't get one.
+Object? _ours(Object? json) => switch (json) {
+      final Map<dynamic, dynamic> map => <String, dynamic>{
+          for (final MapEntry(:key, :value) in map.entries)
+            if (key != 'topBlockedDomains') key as String: _ours(value),
+        },
+      final List<dynamic> list => [for (final item in list) _ours(item)],
+      final String text =>
+        text.replaceAll('com.roblox.client', 'com.example.skyrunner').replaceAll('Roblox', 'Sky Runner'),
+      _ => json,
+    };
+
+Map<String, FakeRoute> _calm(GalleryFamily f, String language) =>
+    _family(f, language).map((path, answer) => MapEntry(path, (request) => _ours(answer(request))));
+
+Map<String, FakeRoute> _family(GalleryFamily f, String language) {
   final n = _names[language]!;
   // Both children have a phone with OSRA Kids from Google Play that works and is online.
   Map<String, dynamic> phone(String id, String child, String model, int battery) => {
