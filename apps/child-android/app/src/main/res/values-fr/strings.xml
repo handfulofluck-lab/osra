@@ -323,7 +323,7 @@
     <string name="overlay_part2_title">Fenêtres pop-up en arrière-plan et écran de verrouillage</string>
     <string name="overlay_part2_why">L’affichage par-dessus d’autres applis est activé. Autorisez maintenant les fenêtres pop-up en arrière-plan et « Afficher sur l’écran de verrouillage » afin que les écrans d’OSRA puissent s’afficher même lorsque le téléphone est verrouillé.</string>
     <string name="overlay_part2_button">Autoriser les pop-ups et l’écran de verrouillage</string>
-    <string name="notification_paused_internet_body">Les applications hors ligne fonctionnent toujours pendant que l’accès à Internet est suspendu.</string>
+    <string name="notification_paused_internet_body">Les applications hors ligne et celles que votre parent autorise toujours fonctionnent encore.</string>
     <string name="lock_always_allowed_heading">Toujours autorisées</string>
     <string name="lock_emergency_call">Appel d’urgence</string>
     <string name="c02_paused_title">%1$s est en pause</string>

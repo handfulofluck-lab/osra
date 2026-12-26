@@ -363,7 +363,7 @@
     <string name="overlay_part2_title">Arka plan açılır pencereleri ve kilit ekranı</string>
     <string name="overlay_part2_why">Diğer uygulamaların üzerinde göster açık. Şimdi OSRA ekranlarının telefon kilitliyken bile görünebilmesi için arka plan açılır pencerelerine ve Kilit ekranında göster seçeneğine izin verin.</string>
     <string name="overlay_part2_button">Açılır pencerelere ve kilit ekranına izin ver</string>
-    <string name="notification_paused_internet_body">İnternet duraklatılmışken çevrimdışı uygulamalar çalışmaya devam eder.</string>
+    <string name="notification_paused_internet_body">Çevrimdışı uygulamalar ve ebeveyninin her zaman izin verdiği uygulamalar çalışmaya devam eder.</string>
     <string name="lock_always_allowed_heading">Her zaman izinli</string>
     <string name="lock_emergency_call">Acil arama</string>
 
