@@ -146,6 +146,7 @@ public sealed class RuleSyncService : BackgroundService
         OnPaused(answer.Paused);
         if (answer.Value is not { } rules) return false;
         _store.Sync(rules);
+        _store.FollowZone(rules.ComputerTimeZone);
         return true;
     }
 

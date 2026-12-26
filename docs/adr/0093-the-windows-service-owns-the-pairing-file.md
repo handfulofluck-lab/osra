@@ -42,6 +42,7 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
    can be read.
 10. **Times go by the time zone of the pairing.** The service keeps its name, not the hours, so summer time still comes by
    itself. An update from a version without one takes the zone of that moment, once; a new pairing takes its own.
+   When Windows says another zone later, the parents are asked which one counts, and their answer comes with the rules.
 11. **A removal deletes the file and its copy, an update keeps them.** Windows Installer deletes it itself, so a removal that fails puts it back.
 
 ## Alternatives
