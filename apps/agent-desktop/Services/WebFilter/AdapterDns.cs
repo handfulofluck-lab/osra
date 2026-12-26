@@ -163,10 +163,11 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
     /// Puts every earlier setting back. A connection that is no longer on our list belongs to whoever changed it and
     /// stays as it is. One that is on our list without a saved setting goes back to what its network says.
     /// </summary>
-    public void Restore()
+    /// <param name="forGood">OSRA is about to be removed, so nobody looks after this.</param>
+    public void Restore(bool forGood = false)
     {
         _ignoredSince = null;
-        var back = new List<(string Id, DnsSlot Slot, string Servers)>();
+        var back = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in registry.Names(JournalPath))
         {
             if (name.Split('|') is not [var id, var code]) continue;
@@ -177,7 +178,7 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
                 var servers = IsOurs(current, slot.V6) ? registry.Get(JournalPath, name) as string ?? "" : current;
                 if (servers != current) Write(id, slot, servers);
                 registry.Delete(JournalPath, name);
-                back.Add((id, slot, servers));
+                back[name] = servers;
             }
             catch (Exception ex)
             {
@@ -191,8 +192,10 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
                 try
                 {
                     // Still saved means that it failed just above and is tried again next time.
-                    if (registry.Get(JournalPath, JournalName(id, slot)) is null && IsOurs(Fixed(id, slot), slot.V6))
-                        Write(id, slot, "");
+                    if (registry.Get(JournalPath, JournalName(id, slot)) is not null || !IsOurs(Fixed(id, slot), slot.V6)) continue;
+                    var servers = back.GetValueOrDefault(JournalName(id, slot), "");
+                    Write(id, slot, servers);
+                    back[JournalName(id, slot)] = servers;
                 }
                 catch (Exception ex)
                 {
@@ -200,26 +203,28 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
                 }
             }
         }
-        KeepBack(back);
+        if (back.Count > 0 || forGood) KeepBack(back);
         _upstreams = [];
     }
 
     /// <summary>
     /// Seen on GitHub's Windows 11, seconds after a VPN had gone: Windows took the earlier list, and then our own was there
-    /// again. So for one second this looks whether they stay. Nothing was on our list at most calls, and then there is no wait.
+    /// again. So for one second this looks whether they stay. Where nothing was on our list there is no wait, except at the end.
     /// </summary>
-    private void KeepBack(List<(string Id, DnsSlot Slot, string Servers)> back)
+    private void KeepBack(Dictionary<string, string> back)
     {
-        for (var look = 0; back.Count > 0 && look < LooksAfterwards; look++)
+        for (var look = 0; look < LooksAfterwards; look++)
         {
             _wait(BetweenLooks);
-            foreach (var (id, slot, servers) in back)
+            foreach (var slot in DnsSlot.All)
+            foreach (var id in registry.SubKeys((slot.V6 ? Interfaces6 : Interfaces4).TrimEnd('\\')))
             {
                 try
                 {
-                    if (!IsOurs(Fixed(id, slot), slot.V6)) continue;
+                    // Still saved: Windows refused it just above, and the next start or check tries again.
+                    if (registry.Get(JournalPath, JournalName(id, slot)) is not null || !IsOurs(Fixed(id, slot), slot.V6)) continue;
                     log.LogWarning("Windows brought our DNS list back after it was gone ({Kind}, look {Look}); it is put back again", slot.Code, look + 1);
-                    Write(id, slot, servers);
+                    Write(id, slot, back.GetValueOrDefault(JournalName(id, slot), ""));
                 }
                 catch (Exception ex)
                 {

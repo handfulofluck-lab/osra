@@ -271,6 +271,8 @@ function Disconnect-Vpn($Process) {
     New-Item -Force "$share\hang-up" | Out-Null
     if (-not $Process.WaitForExit(60000)) { throw 'The VPN did not hang up' }
 }
+# Lists that start with this computer. After a stop and after a removal there may be none, on no connection.
+function Get-OurLists { return , @((Get-Settings) -split "`n" | Where-Object { $_ -match '^Tcpip6? .*=(127\.0\.0\.1|::1)(,|$)' }) }
 function Get-Answer([string]$Name, [string]$Server) {
     return @(Resolve-DnsName $Name -Type A -Server $Server -DnsOnly -ErrorAction SilentlyContinue |
         ForEach-Object { $_.PSObject.Properties['IPAddress'] } | Where-Object { $_ } | ForEach-Object Value) -join ','
@@ -531,6 +533,26 @@ try {
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-1) } -ErrorAction SilentlyContinue |
         Where-Object { $_.Message -match 'did not put the DNS list back|brought our DNS list back|DNS could not be' } | ForEach-Object { Write-Host "  $($_.Message)" }
     Assert-Ok "IPv6: the network's own DNS list is back once the service stops ($took s; at first $first; now $(Get-Dns6); written down: $written)" ($took -gt 0)
+    # The same ten times: once, after a VPN had gone, Windows brought our list back. Mutant: look only right after writing.
+    if ($Windows11) {
+        $from = Get-Date; $wrong = @(); $rounds = 0
+        foreach ($round in 1..10) {
+            Start-Service $serviceName
+            $on = Wait-Until 60 { (Get-Dns6) -like "::1,$ipv6,*" -and (Test-Blocked $blocked) }
+            $vpn = Connect-Vpn "vpn-round-$round"
+            $up = @(Get-NetIPAddress -IPAddress '10.62.4.2' -ErrorAction SilentlyContinue).Count -gt 0
+            Disconnect-Vpn $vpn
+            Stop-Service $serviceName
+            if ($on -gt 0 -and $up) { $rounds++ }
+            Start-Sleep 5
+            $v4 = (Get-DnsClientServerAddress -InterfaceIndex $connection -AddressFamily IPv4).ServerAddresses -join ','
+            if ((Get-Dns6) -ne $ipv6 -or $v4 -ne $outside -or (Get-OurLists).Count -gt 0) { $wrong += "round ${round}: $v4; $(Get-Dns6); $((Get-OurLists) -join '; ')" }
+        }
+        $again = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $from } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'brought our DNS list back' })
+        Write-Host "  Windows brought our list back in $($again.Count) cases"; $again | ForEach-Object { Write-Host "  $($_.Message)" }
+        Assert-Ok "the check itself: VPN on, VPN off, stop, ten times ($rounds)" ($rounds -eq 10)
+        Assert-Ok "VPN off, then stop: the computer's own DNS lists are back each time, IPv4 and IPv6 ($($wrong -join ' | '))" ($wrong.Count -eq 0)
+    }
     & netsh.exe interface ipv6 set dnsservers name=$connection source=dhcp | Out-Null
     Assert-Ok 'plan running, service stopped: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
     # What somebody chose after the filter started is theirs, so that is what comes back. Then the first list again.
@@ -732,6 +754,26 @@ try {
     Assert-Ok 'removed while stopped: the rule for port 53 is gone' ((Get-PortRules) -eq 0)
     Assert-PortFree 'removed while stopped' 'port-removed-2'
     Assert-Ok 'removed while stopped: both sites resolve and every setting is as it was' ((Test-Unfiltered) -and (Get-Settings) -eq $before)
+
+    # --- 9. A removal while the filter runs, right after a VPN has gone ----------------------------------------------
+    # Mutants: leave our list on one connection; hand a list of the family's own back to the network.
+    if ($Windows11) {
+        Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses $ipv6; $own = Get-Settings
+        $enrollment = 'ci-web-filter-3'
+        Write-Rules $blocked
+        Write-Pairing
+        Invoke-Msi @('/i', $msi, '/qn', '/norestart', '/l*v', "$LogDir\web-third.log")
+        Assert-Ok 'installed once more: the filter is on, for IPv4 and IPv6' ((Wait-Until 90 { (Get-Dns6) -like "::1,$ipv6,*" -and (Test-Blocked $blocked) }) -gt 0)
+        $vpn = Connect-Vpn 'vpn-removal'
+        Assert-Ok 'the check itself: the VPN is connected before the removal' (@(Get-NetIPAddress -IPAddress '10.62.4.2' -ErrorAction SilentlyContinue).Count -gt 0)
+        Disconnect-Vpn $vpn
+        Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', "$LogDir\web-uninstall-3.log")
+        Start-Sleep 5; $after = Get-Settings
+        Assert-Ok "removed right after a VPN: no address of ours is in any DNS list ($((Get-OurLists) -join '; '))" ((Get-OurLists).Count -eq 0)
+        Assert-Ok 'removed right after a VPN: every DNS and browser setting is as it was, and both sites resolve' ($after -eq $own -and (Test-Unfiltered))
+        if ($after -ne $own) { Write-Host "Settings before:`n$own`nSettings after:`n$after" }
+        & netsh.exe interface ipv6 set dnsservers name=$connection source=dhcp | Out-Null
+    }
 }
 finally {
     if ($failures.Count -gt 0 -or $Error.Count -gt 0) {
