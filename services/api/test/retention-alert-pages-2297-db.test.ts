@@ -35,7 +35,8 @@ vi.mock("../src/db.js", async () => {
       if (key !== "$queryRaw") return value;
       return async (...args: unknown[]) => {
         const rows = await (value as (...a: unknown[]) => Promise<unknown[]>).apply(client, args);
-        pages.push(rows.length);
+        // The names of ADR-0097 have their own test file.
+        if (!String(args[0]).includes("lastActivityAt")) pages.push(rows.length);
         return rows;
       };
     },
