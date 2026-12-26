@@ -1,7 +1,7 @@
-### iPhone tests — the pairing code row says why it loses the keyboard (#771)
+### iPhone tests — the pairing code row says where it loses the keyboard (#771)
 
 - Test only; the app is unchanged. The row that corrects a digit in the middle of the pairing code went red once
-  on main: the simulator needed 14 seconds to change from the number pad to a connected keyboard, and after three
-  arrows nothing had keyboard focus. The second arrow now waits until the number pad is gone.
-- After each arrow the log says whether the field has focus and the number pad is up, and a failed run keeps
-  pictures of the field.
+  on main: the number pad left the screen after the first arrow, and after the third nothing had keyboard focus.
+  The cause is not found, and it did not happen again in 30 runs in a row.
+- After each arrow the row now checks that the field has focus and logs focus, number pad and value. A failed run
+  keeps pictures of the field.
