@@ -153,10 +153,10 @@ try {
     # The one group that only Windows' three programs have, and that opens our desktop.
     $marks = @($keyboard.groups | Where-Object { $_ -notin $about.groups -and $_ -match '^S-1-5-21-(\d+-){3}\d+$' })
     Assert-Ok "the check itself: the keyboard has one private mark, and the page doesn't ($($marks.Count))" ($marks.Count -eq 1)
-    $null = Ask "watch $($marks[0])"
     # Mutant: leave the mark on the desktop's list.
     Start-Sleep 5; $answer = (Ask "with $($now[0]) $desktop").answer
     Assert-Ok "once the keyboard is there, not even a program with its rights and its mark can open the desktop ($answer)" ($answer -eq 0)
+    $null = Ask "watch $($marks[0])"
     Assert-Ok "and the same for the keyboard ($($keyboard.user))" ($keyboard.onlyMicrosoft -and -not $keyboard.administrator -and 'OSRA_TEST_VARIABLE' -notin $keyboard.variables)
     # Mutants: put the person on the desktop's list; leave the page's own list out.
     $tries = @(& $probe screen try $desktop $page)
