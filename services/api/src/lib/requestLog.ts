@@ -21,6 +21,13 @@ import { redactUrl } from "./logRedaction.js";
 export const SLOW_REQUEST_MS = 1000;
 export const DEFAULT_DEVICE_OK_SAMPLE = 0.05;
 
+const WAITED = Symbol("waitedMs");
+
+/** The time a question waited for a command (#2354) is no slowness: it gets its own field. */
+export function noteWaited(req: FastifyRequest, ms: number): void {
+  (req as FastifyRequest & { [WAITED]?: number })[WAITED] = Math.round(ms);
+}
+
 /** Routine device check-ins: route patterns as Fastify registers them (prefix included). */
 export const ROUTINE_DEVICE_ROUTES: ReadonlySet<string> = new Set([
   "GET /v1/devices/:id/commands",
@@ -89,7 +96,8 @@ export function registerRequestLog(app: FastifyInstance, sampleRate: number = sa
   app.addHook("onResponse", async (req: FastifyRequest, reply: FastifyReply) => {
     try {
       const route = routeOf(req);
-      const durationMs = Math.round(reply.elapsedTime ?? 0);
+      const waitedMs = (req as FastifyRequest & { [WAITED]?: number })[WAITED];
+      const durationMs = Math.max(0, Math.round(reply.elapsedTime ?? 0) - (waitedMs ?? 0));
       const statusCode = reply.statusCode;
       if (!shouldLogRequest({ method: req.method, route, statusCode, durationMs }, sampleRate)) return;
       const line = {
@@ -98,6 +106,7 @@ export function registerRequestLog(app: FastifyInstance, sampleRate: number = sa
         url: redactUrl(req.url),
         statusCode,
         durationMs,
+        ...(waitedMs === undefined ? {} : { waitedMs }),
         sampled: route !== undefined && ROUTINE_DEVICE_ROUTES.has(`${req.method.toUpperCase()} ${route}`) && statusCode < 400 && durationMs < SLOW_REQUEST_MS,
       };
       if (statusCode >= 500) req.log.error(line, "request completed");
