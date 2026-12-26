@@ -288,6 +288,7 @@ class SevenDaysWaitingTest {
         ruleSet = rulesWithout("telegram")
         rulesArrive()
         withTimeout(5_000) { while (db.pendingScanDao().count() != 1) delay(5) }
+        phone.passes(ScanRetryState.MAX_WAIT_MS)
         online = true
         phone.queue.flush()
         assertEquals(listOf("stays"), delivered.toList())

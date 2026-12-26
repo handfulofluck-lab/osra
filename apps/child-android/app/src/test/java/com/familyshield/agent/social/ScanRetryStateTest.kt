@@ -21,7 +21,7 @@ class ScanRetryStateTest {
     fun `a new line waits out the rest of the wait, never less than its normal delay`() {
         val state = ScanRetryState()
         assertEquals(500L, state.delayMs(500L, 0L))
-        repeat(2) { state.failed(listOf(1L), serverFault = false, nowElapsedMs = 10_000L) }
+        repeat(2) { state.failed(listOf(1L), serverFault = false, nowMs = 10_000L) }
         assertEquals(4_000L, state.delayMs(500L, 10_000L))
         assertEquals(1_000L, state.delayMs(500L, 13_000L))
         assertEquals(3_000L, state.delayMs(3_000L, 13_000L))
@@ -32,21 +32,21 @@ class ScanRetryStateTest {
     @Test
     fun `an answer ends the wait`() {
         val state = ScanRetryState()
-        repeat(4) { state.failed(listOf(1L), serverFault = false, nowElapsedMs = 0L) }
+        repeat(4) { state.failed(listOf(1L), serverFault = false, nowMs = 0L) }
         state.answered(listOf(2L))
         assertEquals(500L, state.delayMs(500L, 0L))
-        state.failed(listOf(1L), serverFault = false, nowElapsedMs = 0L)
+        state.failed(listOf(1L), serverFault = false, nowMs = 0L)
         assertEquals(2_000L, state.delayMs(500L, 0L))
     }
 
     @Test
     fun `only repeated server faults set rows aside, a missing connection never does`() {
         val state = ScanRetryState()
-        repeat(20) { state.failed(listOf(1L, 2L), serverFault = false, nowElapsedMs = 0L) }
+        repeat(20) { state.failed(listOf(1L, 2L), serverFault = false, nowMs = 0L) }
         assertEquals(0, state.asideCount)
-        repeat(2) { state.failed(listOf(1L, 2L), serverFault = true, nowElapsedMs = 0L) }
+        repeat(2) { state.failed(listOf(1L, 2L), serverFault = true, nowMs = 0L) }
         assertFalse(state.isAside(1L))
-        state.failed(listOf(1L, 2L), serverFault = true, nowElapsedMs = 0L)
+        state.failed(listOf(1L, 2L), serverFault = true, nowMs = 0L)
         assertTrue(state.isAside(1L) && state.isAside(2L))
         assertEquals(listOf(3L, 4L, 1L, 2L), state.order(listOf(1L, 2L, 3L, 4L), 50) { it })
         assertEquals("a full flush of good rows goes first", listOf(3L, 4L), state.order(listOf(1L, 2L, 3L, 4L), 2) { it })
@@ -55,9 +55,9 @@ class ScanRetryStateTest {
     @Test
     fun `a row set aside goes to the back when it fails again and does not slow new lines`() {
         val state = ScanRetryState()
-        repeat(3) { state.failed(listOf(1L, 2L, 3L), serverFault = true, nowElapsedMs = 0L) }
+        repeat(3) { state.failed(listOf(1L, 2L, 3L), serverFault = true, nowMs = 0L) }
         state.answered(listOf(9L))
-        state.failed(listOf(1L), serverFault = true, nowElapsedMs = 0L)
+        state.failed(listOf(1L), serverFault = true, nowMs = 0L)
         assertEquals(listOf(2L, 3L, 1L), state.order(listOf(1L, 2L, 3L), 50) { it })
         assertEquals(500L, state.delayMs(500L, 0L))
     }
@@ -65,7 +65,7 @@ class ScanRetryStateTest {
     @Test
     fun `rows that are gone are forgotten`() {
         val state = ScanRetryState()
-        repeat(3) { state.failed(listOf(1L, 2L), serverFault = true, nowElapsedMs = 0L) }
+        repeat(3) { state.failed(listOf(1L, 2L), serverFault = true, nowMs = 0L) }
         assertEquals(listOf(2L), state.order(listOf(2L), 50) { it })
         assertEquals(1, state.asideCount)
         state.reset()

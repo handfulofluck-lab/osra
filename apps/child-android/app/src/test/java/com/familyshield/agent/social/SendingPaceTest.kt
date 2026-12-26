@@ -47,6 +47,7 @@ class SendingPaceTest {
     @Volatile private var reconnected: () -> Unit = {}
     @Volatile private var failsOn: String? = null
     @Volatile private var clock: () -> Long = { 1_000_000L }
+    @Volatile private var aheadMs = 0L
     private val start = System.currentTimeMillis()
 
     /** A database file, so that a test can really close it and open it again. */
@@ -158,7 +159,7 @@ class SendingPaceTest {
         val queue = queue()
         failsOn = "message 98"
         // Three server faults set the request aside. Mutant: forgetting that, because its rows aren't among the oldest.
-        repeat(8) { queue.flush() }
+        repeat(8) { queue.flushAfterTheWait() }
         assertEquals(99, delivered.size)
         assertEquals(texts(98..98), db.pendingScanDao().oldestForScope(SCOPE, 500).map { it.text })
     }
@@ -168,11 +169,11 @@ class SendingPaceTest {
         waitingFromOffline(100)
         val queue = queue()
         failsOn = "message 98"
-        repeat(3) { queue.flush() }
+        repeat(3) { queue.flushAfterTheWait() }
         (101..103).forEach { queue.notification(it) }
         waitFor { stored() == 103 }
         requests.clear()
-        queue.flush()
+        queue.flushAfterTheWait()
         // Mutant: reading only six of the newest rows. Three of them are set aside, the other three are forgotten.
         assertEquals(texts(92..94) + texts(101..103), requests[0])
     }
@@ -225,6 +226,12 @@ class SendingPaceTest {
         (1..200).forEach { queue.notification(it, at = start) }
         waitFor { stored() == 200 }
         assertEquals(texts(1..200), db.pendingScanDao().oldestForScope(SCOPE, 500).map { it.text })
+    }
+
+    /** The next try, once the wait after a failed one is over. */
+    private suspend fun SocialScanQueue.flushAfterTheWait() {
+        aheadMs += ScanRetryState.MAX_WAIT_MS
+        flush()
     }
 
     private fun texts(range: IntRange) = range.map { "message $it" }
@@ -295,7 +302,7 @@ class SendingPaceTest {
             it.retryScheduler = {}
             it.reconnectWatcher = { callback -> reconnected = callback }
             it.elapsedClock = { clock() }
-            it.waitingClock = System::currentTimeMillis
+            it.waitingClock = { System.currentTimeMillis() + aheadMs }
         }
     }
 
