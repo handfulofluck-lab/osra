@@ -515,6 +515,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
       _setState(session);
       unawaited(_fillDeviceTimezone(session));
+      unawaited(_api.renewSessionIfOld());
       // #1173: Notification permission prompting and token registration are
       // coordinated by NotificationPermissionController once the parent is
       // signed in and past first-run family setup (never during onboarding or

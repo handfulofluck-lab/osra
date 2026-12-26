@@ -17,7 +17,7 @@ import org.junit.Test
  *
  * Mutants:
  * - `DisclosureTopic.agreed` ignores `resultOk` -> [only an OK result that names its topic is an agreement] fails.
- * - Map ACCESSIBILITY, LOCATION or WEB_FILTER to null in `forGrant` -> [the three sensitive grants...] fails.
+ * - Map ACCESSIBILITY, USAGE_ACCESS, LOCATION or WEB_FILTER to null in `forGrant` -> [the four sensitive grants...] fails.
  * - Put `launchVpnConsent(prepare)`, `launchAccessibilitySettings(...)` or `requestLocationPermission()` back on a
  *   button in `PairingActivity` -> [the setup screen opens Android's screens only after an agreement] fails.
  * - Call `openAfterAgreement` from anywhere but the disclosure result -> the same row fails.
@@ -43,12 +43,13 @@ class DisclosureTest {
     }
 
     @Test
-    fun `the three sensitive grants have a disclosure and the others do not`() {
+    fun `the four sensitive grants have a disclosure and the others do not`() {
         val withDisclosure = OnboardingPolicy.Grant.values()
             .mapNotNull { grant -> DisclosureTopic.forGrant(grant)?.let { grant to it } }.toMap()
         assertEquals(
             mapOf(
                 OnboardingPolicy.Grant.ACCESSIBILITY to DisclosureTopic.ACCESSIBILITY,
+                OnboardingPolicy.Grant.USAGE_ACCESS to DisclosureTopic.APP_INFO,
                 OnboardingPolicy.Grant.LOCATION to DisclosureTopic.LOCATION,
                 OnboardingPolicy.Grant.WEB_FILTER to DisclosureTopic.WEB_FILTER,
             ),
@@ -177,7 +178,14 @@ class DisclosureTest {
         val strings = locate("src/main/res/values/strings.xml").readText()
         fun english(key: String) = strings.substringAfter("name=\"$key\">").substringBefore("</string>")
         assertTrue(english("disclosure_preview_why").contains("name or number when shown, and this is not masked"))
-        assertTrue(english("disclosure_preview_control").contains("optional and starts off"))
+        // The words match the legal text. There is no switch of its own, so no line may say that a parent turns it on.
+        assertTrue(english("disclosure_preview_what").contains("from supported apps that are switched on"))
+        assertTrue(english("disclosure_preview_why").endsWith("Other previews are not kept after the check."))
+        val agree = english("disclosure_agree")
+        for (words in listOf("This is optional.", "only after someone taps \\\"$agree\\\" on this phone and allows notification access", "switched on when your parent gives consent")) {
+            assertTrue(words, english("disclosure_preview_control").contains(words))
+        }
+        for (claim in listOf("turns this on", "starts off")) assertFalse(claim, strings.lines().any { "disclosure_preview" in it && claim in it })
         // Held until their owners decide: how long messages are kept, and the way to Android's own switch.
         assertFalse(strings.contains("disclosure_preview_retention"))
         assertFalse(english("disclosure_preview_control").contains("Android"))

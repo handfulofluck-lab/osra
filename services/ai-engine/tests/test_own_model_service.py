@@ -785,3 +785,51 @@ def test_1437_short_abuse_is_scored_and_alerts_through_request(armed_env, monkey
     assert body["model"] == "osra-own-v9b"
     assert body["flagged"] is True
     assert calls == [("v9", "stfu bitch"), ("v9b", "ya kalb ya 7aqeer")]
+
+
+# #1981: grammar words, counted. Made-up lines; each pair is (text, language).
+COUNTED_ROUTES = (
+    ("yg penting kalo pulang jgn bilang siapa siapa", "id"),
+    ("gw nunggu di rumah kalian ya", "id"),
+    ("mereka datang karena acara keluarga", "id"),
+    ("jom balik, dorang dah tunggu", "ms"),
+    ("korang tengok pasal apa ni", "ms"),
+    ("elle est chez sa tante", "fr"),
+    ("ils veulent venir aussi", "fr"),
+    ("t'as fini tes devoirs", "fr"),
+    ("yarin okula gelecek misin, sana kitap var", "tr"),
+    ("neden cevap yok, evet mi", "tr"),
+    # A Turkish cedilla is not French when the words are Turkish.
+    ("çok geç oldu, neden hala uyumadin", "tr"),
+)
+# One stray word of another language does not take an English line away from English.
+STILL_ENGLISH = (
+    "LAN party at my place tonight", "my friend Dan is here", "I love pho and pad thai, what about you",
+    "she said oui and we laughed", "the salsa was good", "send me the photo now",
+)
+# Languages OSRA has no model for stay undetermined.
+STILL_NOT_SERVED = (
+    "te voy a matar si le dices a tu madre", "le voy a dar un regalo", "Das ist mir egal, du bist blöd",
+    "Ik haat je, je bent dom", "Ti amo ma non posso venire", "Gago ka, ang pangit mo", "Não quero ir para a escola",
+)
+
+
+@pytest.mark.parametrize(("text", "lang"), COUNTED_ROUTES)
+def test_1981_grammar_words_choose_the_route(text, lang):
+    # Mutant: return None from _by_grammar_words -> most rows are undetermined or on another route.
+    assert svc.detect_language(text) == lang
+
+
+def test_1981_english_and_unserved_languages_keep_their_route():
+    # Mutant: drop the comparison with the English words -> the "LAN party" or "oui" row leaves English.
+    for text in STILL_ENGLISH:
+        assert svc.detect_language(text) == "en", text
+    for text in STILL_NOT_SERVED:
+        assert svc.detect_language(text) is None, text
+
+
+def test_1981_shared_indonesian_and_malay_words_stay_undetermined():
+    # osra-security#72. "tak" and "tapi" are used in both languages, so they no longer mean Malay on their own.
+    # Mutant: return "id" for "id/ms" in detect_language -> every row fails.
+    for text in ("mereka ada di rumah orang itu", "saya mau pergi", "tapi dia tak datang"):
+        assert svc.detect_language(text) is None, text

@@ -1,5 +1,6 @@
 package com.familyshield.agent.escape
 
+import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.app.Application
 import android.app.Instrumentation
@@ -12,6 +13,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import com.familyshield.agent.commands.LockActivity
@@ -22,6 +24,7 @@ import com.familyshield.agent.enforcement.LockEnforcementPolicy
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.AccessibilityMonitorService
+import com.familyshield.agent.setup.AppInfoSharing
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -94,6 +97,27 @@ internal object EscapeTestSupport {
         return title ?: "system not-responding dialog"
     }
 
+    /**
+     * Home from any thread. Plain `instrumentation.uiAutomation` must not be used for it: its default flags make
+     * Android switch our accessibility service off in the middle of the test.
+     */
+    fun pressHomeNow(instrumentation: Instrumentation): Boolean = instrumentation
+        .getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        .performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+
+    /** Type and package of the active window, for a failure message (osra-security#186). Never its text or title. */
+    fun frontWindowKind(instrumentation: Instrumentation): String = runCatching {
+        val front = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+            .windows.firstOrNull { it.isActive } ?: return@runCatching "none"
+        val type = when (front.type) {
+            AccessibilityWindowInfo.TYPE_APPLICATION -> "application"
+            AccessibilityWindowInfo.TYPE_SYSTEM -> "system"
+            AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY -> "overlay"
+            else -> "other"
+        }
+        "$type/${front.root?.packageName ?: "unreadable"}"
+    }.getOrDefault("unavailable")
+
     /** `mCurrentFocus` and `mFocusedApp` from `dumpsys window`, for failure messages; never throws. */
     fun focusSummary(instrumentation: Instrumentation): String = runCatching {
         runShell(instrumentation, "dumpsys window displays")
@@ -131,6 +155,8 @@ internal object EscapeTestSupport {
         val app = targetContext.applicationContext
         val store = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java).parentPinStore()
         store.set(code)
+        // #442: a finished setup has this answer; without it the disclosure would open over the screen under test.
+        AppInfoSharing.agree(app, minutesToday = 0)
         TamperState.grantGrace(app, 0L)
     }
 
@@ -355,7 +381,21 @@ internal class LocalRulesServer : Closeable {
         """{"id":"rules-741","rulesVersion":1,"childId":"test-child-741",""" +
             """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[]}"""
 
+    /** When set, the signed-in reads of the rules and commands get this status and body instead of their own answer. */
+    @Volatile
+    var refusal: Pair<Int, String>? = null
+
+    /** When true, the server closes the connection without an answer, as a phone without a working network sees it. */
+    @Volatile
+    var silent: Boolean = false
+
     val alertPostCount: AtomicInteger = AtomicInteger(0)
+
+    /** The body of every pairing request. The parent's Allow follows at once. */
+    val pairingBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    /** The body of every telemetry report. */
+    val telemetryBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     val baseUrl: String
         get() = "http://127.0.0.1:${socket.localPort}/"
@@ -376,6 +416,7 @@ internal class LocalRulesServer : Closeable {
                             contentLength = header.substringAfter(':').trim().toIntOrNull() ?: 0
                         }
                     }
+                    var posted = ""
                     if (contentLength > 0) {
                         val buf = CharArray(contentLength)
                         var read = 0
@@ -384,14 +425,36 @@ internal class LocalRulesServer : Closeable {
                             if (n <= 0) break
                             read += n
                         }
+                        posted = String(buf, 0, read)
                     }
+                    if (requestLine.contains("/telemetry")) telemetryBodies.add(posted)
+                    val claim = requestLine.contains("/v1/devices/pair/claim ")
+                    val poll = requestLine.contains("/v1/devices/pair/claims/$PAIRING_CLAIM_ID/poll")
+                    if (claim) pairingBodies.add(posted)
                     if (requestLine.contains("/v1/alerts")) {
                         alertPostCount.incrementAndGet()
                     }
-                    val body = if (requestLine.contains("/v1/rules/")) rulesJsonBody else """{"ok":true}"""
+                    if (silent) return@use
+                    val isRead = requestLine.startsWith("GET") &&
+                        (requestLine.contains("/v1/rules/") || requestLine.contains("/commands"))
+                    val refused = refusal?.takeIf { isRead }
+                    val body = when {
+                        refused != null -> refused.second
+                        claim -> """{"claimId":"$PAIRING_CLAIM_ID","pollSecret":"test-poll-secret"}"""
+                        poll -> """{"token":"test-jwt-paired","device":{"id":"$PAIRED_DEVICE_ID"},"childId":"test-child-paired","hmacSecret":"test-hmac"}"""
+                        requestLine.contains("/v1/rules/") -> rulesJsonBody
+                        isRead -> "[]"
+                        else -> """{"ok":true}"""
+                    }
+                    val status = when {
+                        refused != null -> "${refused.first} Test"
+                        claim -> "202 Accepted"
+                        poll -> "201 Created"
+                        else -> "200 OK"
+                    }
                     val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)
                     val response = buildString {
-                        append("HTTP/1.1 200 OK\r\n")
+                        append("HTTP/1.1 $status\r\n")
                         append("Content-Type: application/json\r\n")
                         append("Content-Length: ${bodyBytes.size}\r\n")
                         append("Connection: close\r\n\r\n")
@@ -414,9 +477,14 @@ internal class LocalRulesServer : Closeable {
         runCatching { socket.close() }
         runCatching { thread.join(2_000L) }
     }
+
+    companion object {
+        const val PAIRING_CLAIM_ID = "claim-442"
+        const val PAIRED_DEVICE_ID = "test-device-paired"
+    }
 }
 
-private open class SimpleActivityLifecycleCallbacks : Application.ActivityLifecycleCallbacks {
+internal open class SimpleActivityLifecycleCallbacks : Application.ActivityLifecycleCallbacks {
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
     override fun onActivityStarted(activity: Activity) = Unit
     override fun onActivityResumed(activity: Activity) = Unit

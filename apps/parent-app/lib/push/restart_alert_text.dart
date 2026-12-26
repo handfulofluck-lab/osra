@@ -1,9 +1,9 @@
 import 'package:intl/intl.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../api/models.dart';
 import '../core/digits.dart';
+import '../core/timezone_data.dart';
 import '../core/ltr_isolate.dart';
 import '../features/settings/timezone_catalog.dart';
 import '../l10n/l10n.dart';
@@ -84,14 +84,9 @@ class RestartAlertText {
   }) =>
       tryParse(alert)?.format(l10n, localeName: localeName, now: now);
 
-  static bool _tzInitialized = false;
-
   static tz.Location? _resolveLocation(String? timeZone) {
     if (timeZone == null || timeZone.isEmpty) return null;
-    if (!_tzInitialized) {
-      tz_data.initializeTimeZones();
-      _tzInitialized = true;
-    }
+    ensureTimeZoneDatabaseInitialized();
     try {
       return tz.getLocation(timeZone);
     } catch (_) {

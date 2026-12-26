@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import type { Alert, Prisma } from "@prisma/client";
+import type { FastifyBaseLogger } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { getRedis, setJsonNx } from "../redis.js";
@@ -9,6 +10,7 @@ import { domainMatches, normalizeDomain, blockedDomainsForAppRules, blockedDomai
 import { storeAlertOnce } from "./alerts.js";
 import { familyLocalDay } from "./blockedAttemptWindow.js";
 import { checkActiveConsent } from "./consent.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, isFromEndedPeriod } from "./consentPeriod.js";
 import { analyzeContentCapture } from "./contentAnalysis.js";
 import { defaultRuleSetRow } from "./defaultRules.js";
 import { publishChildRules } from "./ruleSync.js";
@@ -38,6 +40,8 @@ export function canonicalVisitDomain(raw: string): string | null {
 
 export const suggestiveSiteVisitSchema = z.object({
   domain: z.string().max(254).transform(canonicalVisitDomain).pipe(z.string()),
+  /** The settings period this was captured in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 }).strict();
 
 export const emptyBlockSiteSchema = z.object({}).strict();
@@ -90,7 +94,7 @@ function domainDigest(parts: string[]): string {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
-async function modelSuggestsAdultSite(domain: string, childId: string, deviceId: string, child: VisitChild): Promise<boolean> {
+async function modelSuggestsAdultSite(domain: string, childId: string, deviceId: string, child: VisitChild, log?: FastifyBaseLogger): Promise<boolean> {
   const qa = stagingQaContentModel({
     device: { id: deviceId, childId },
     deviceId,
@@ -114,10 +118,10 @@ async function modelSuggestsAdultSite(domain: string, childId: string, deviceId:
     const analysis = await analyzeContentCapture({
       text: domain,
       context: "web",
-      childAge: undefined,
       familyId: child.familyId,
       timeZone,
       qa,
+      log,
       rejectRedirects: true,
     });
     return analysis.verdict?.flagged === true && (analysis.adultConfidence ?? 0) >= MODEL_CONFIDENCE_MINIMUM;
@@ -127,23 +131,26 @@ async function modelSuggestsAdultSite(domain: string, childId: string, deviceId:
   }
 }
 
-type VisitResult = "accepted" | "missing" | "consent_required";
+type VisitResult = "accepted" | "missing" | "consent_required" | typeof CONSENT_PERIOD_ENDED;
 
 export async function recordSuggestiveSiteVisit(
   device: { id: string; childId: string },
   domain: string,
+  log?: FastifyBaseLogger,
+  consentPeriod?: string | null,
 ): Promise<VisitResult> {
   if (!suggestiveSiteAlertsEnabled()) return "missing";
   const child = await findVisitChild(prisma, device.childId);
   if (!child) return "missing";
   const consent = await checkActiveConsent(device.childId, child.family.region ?? undefined);
   if (!consent.active) return "consent_required";
+  if (await isFromEndedPeriod(device.childId, { reference: consentPeriod })) return CONSENT_PERIOD_ENDED;
   if (alreadyBlockedVisit(domain, child.ruleSet)) return "accepted";
 
   // An unreviewed host is never fetched. Only its canonical domain may reach the configured
   // classifier, and only when active consent covers provider sharing.
   const listed = reviewedDomains.has(domain);
-  if (!listed && (!consent.consent?.thirdPartySharing || !(await modelSuggestsAdultSite(domain, device.childId, device.id, child)))) {
+  if (!listed && (!consent.consent?.thirdPartySharing || !(await modelSuggestsAdultSite(domain, device.childId, device.id, child, log)))) {
     return "accepted";
   }
 
