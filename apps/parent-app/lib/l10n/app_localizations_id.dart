@@ -6868,6 +6868,128 @@ class AppLocalizationsId extends AppLocalizations {
       'Tidak dapat memuat pengaturan pencarian saat ini.';
 
   @override
+  String get commandResetPin => 'Atur ulang PIN';
+
+  @override
+  String get statusUnconfirmed => 'Tidak dikonfirmasi oleh perangkat';
+
+  @override
+  String resetPinTitle(String device) {
+    return 'Atur ulang PIN di $device';
+  }
+
+  @override
+  String get resetPinIntro =>
+      'Pilih PIN orang tua baru untuk ponsel anak Anda. Anak Anda akan diberi tahu bahwa PIN telah diatur ulang, tetapi tidak akan melihatnya.';
+
+  @override
+  String get resetPinNew => 'PIN baru';
+
+  @override
+  String get showPin => 'Tampilkan PIN';
+
+  @override
+  String get hidePin => 'Sembunyikan PIN';
+
+  @override
+  String get resetPinRepeat => 'Ulangi PIN baru';
+
+  @override
+  String get resetPinRule => 'Gunakan 4 sampai 8 angka.';
+
+  @override
+  String get resetPinWeak => 'PIN ini terlalu mudah ditebak. Pilih yang lain.';
+
+  @override
+  String get resetPinMismatch => 'Kedua PIN tidak cocok.';
+
+  @override
+  String get resetPinProof => 'Konfirmasi bahwa ini Anda';
+
+  @override
+  String get resetPinWrongProof =>
+      'Kata sandi atau kode salah. PIN tidak diubah.';
+
+  @override
+  String get resetPinWaiting => 'Terkirim. Menunggu ponsel anak Anda';
+
+  @override
+  String get resetPinWaitingDetail =>
+      'Ponsel harus menyala dan terhubung ke internet. Permintaan berakhir setelah 15 menit.';
+
+  @override
+  String get resetPinChanged => 'PIN telah diubah';
+
+  @override
+  String get resetPinNotDelivered => 'Tidak terkirim';
+
+  @override
+  String get resetPinNotDeliveredDetail =>
+      'Ponsel anak Anda tidak menerima PIN baru tepat waktu. PIN lama masih berlaku.';
+
+  @override
+  String get resetPinUnconfirmed => 'Tidak dapat memastikan apakah PIN berubah';
+
+  @override
+  String get resetPinUnconfirmedDetail =>
+      'Ponsel anak Anda menerima permintaan tetapi tidak menjawab. Coba PIN baru di ponsel itu terlebih dahulu. Jika tidak berhasil, gunakan PIN lama.';
+
+  @override
+  String get resetPinReplaced =>
+      'Digantikan oleh pengaturan ulang yang lebih baru';
+
+  @override
+  String get resetPinUnknown => 'Tidak dapat memeriksa hasilnya';
+
+  @override
+  String get resetPinCheckAgain => 'Periksa lagi';
+
+  @override
+  String get resetPinNotSupported => 'Belum didukung di perangkat ini';
+
+  @override
+  String get resetPinCannotCheck =>
+      'Tidak dapat memeriksa ponsel anak Anda. Buka OSRA Kids di ponsel itu dan coba lagi.';
+
+  @override
+  String get resetPinNotPaired =>
+      'Ponsel anak Anda tidak lagi terhubung. Pasangkan lagi terlebih dahulu.';
+
+  @override
+  String resetPinRecentChange(String time) {
+    return 'Kata sandi atau kode masuk Anda baru saja berubah. Untuk melindungi keluarga Anda, PIN dapat diatur ulang setelah $time.';
+  }
+
+  @override
+  String resetPinLimit(String time) {
+    return 'Terlalu banyak pengaturan ulang PIN di perangkat ini. Coba lagi setelah $time.';
+  }
+
+  @override
+  String get commandRefusedPinNotChanged =>
+      'PIN di ponsel anak Anda tidak berubah. PIN saat ini masih berlaku.';
+
+  @override
+  String get commandRefusedPinExpired =>
+      'PIN tidak berubah. Periksa tanggal dan waktu di ponsel anak Anda, lalu coba lagi.';
+
+  @override
+  String get alertTitleDevicePinReset => 'Pengaturan ulang PIN dikirim';
+
+  @override
+  String get alertTitleDevicePinResetRefused => 'Pengaturan ulang PIN ditolak';
+
+  @override
+  String alertBodyDevicePinReset(String who, String device) {
+    return '$who mengirim PIN baru ke $device. PIN lama tidak berlaku lagi setelah ponsel menerimanya.';
+  }
+
+  @override
+  String alertBodyDevicePinResetRefused(String who, String device) {
+    return '$who mencoba mengatur ulang PIN di $device. OSRA menolak karena kata sandi atau kode masuk akun tersebut berubah dalam 24 jam terakhir.';
+  }
+
+  @override
   String get childNotAvailableYet => 'OSRA belum tersedia untuk anak ini.';
 
   @override
@@ -7007,6 +7129,10 @@ class AppLocalizationsId extends AppLocalizations {
       'Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.';
 
   @override
+  String get noConnectionStaysSignedIn =>
+      'Ponsel ini tetap masuk. OSRA terus mencoba terhubung.';
+
+  @override
   String get insightsTimeByAppTitle => 'Waktu menurut aplikasi dan kategori';
 
   @override
@@ -7081,6 +7207,29 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String pinLockNotConfirmed(String time) {
     return 'Seharusnya sudah terkunci lagi sejak $time. Belum dikonfirmasi.';
+  }
+
+  @override
+  String get alertTitleComputerZone => 'Zona waktu di komputer ini diubah';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'Komputer ini sekarang menunjukkan $newZone. Waktu tidur dan batas waktu masih mengikuti $oldZone. Jika Anda pindah atau sedang bepergian, beralihlah ke zona waktu baru. Jika tidak, tetap gunakan yang lama.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return 'Gunakan $zone';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return 'Tetap gunakan $zone';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'Jam komputer ini menunjukkan $newZone. Waktu tidur dan batas waktu mengikuti $oldZone.';
   }
 
   @override

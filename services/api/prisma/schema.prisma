@@ -156,6 +156,10 @@ model Parent {
   /// Redis is a cache of this column and is rebuilt from it on a miss. `default(0)` means "nothing
   /// revoked", so a parent that never revoked needs no row change and no migration backfill.
   sessionVersion Int           @default(0)
+  /// #894 finding 3: when this account's password was last changed or reset, or its second factor was
+  /// replaced, added to, cleared or turned off. A child PIN reset is refused for 24 hours after it. Null means "not since this
+  /// column exists".
+  lastSecurityChangeAt DateTime? @db.Timestamptz(3)
   /// Parent notification levels (lib/notificationLevels.ts): `{ <alert category>: "quiet" | "app_only" }`
   /// for this parent's own phones. A missing key is "alert" (today's behaviour), so `{}` changes nothing.
   notificationLevels Json      @default("{}")
@@ -523,6 +527,8 @@ model Device {
   uploadReceipts     UploadReceipt[]
   activityGapCounter ActivityGapCounter?
   pinOpening PinOpening?
+  computerZone ComputerZone?
+  computerZoneAnswers ComputerZoneAnswer[]
 
   @@index([childId, deviceFingerprint])
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
@@ -577,6 +583,42 @@ model PinOpening {
   @@index([openUntil])
 }
 
+/// #1133: the time zone a computer follows, and the question to the parents when its own zone was changed
+/// (`lib/computerZone.ts`). Gone with the device and when protection ends.
+model ComputerZone {
+  deviceId String @id
+  /// What the computer's clock says, and what the computer says its rules follow. Both as it reported them.
+  currentZone String
+  followedZone String
+  /// What a parent answered. It goes to the computer with its rules. Never set from a report.
+  chosenZone String?
+  /// What the rules followed before the last "use".
+  previousZone String?
+  /// The zones a parent has said "keep" to: they don't ask again.
+  keptAgainst String[]
+  /// The zone of the last alert, while its question is open, and when it was sent: at most one an hour.
+  alertedZone String?
+  alertedAt DateTime? @db.Timestamptz(3)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+}
+
+/// #1133: who answered the question about a computer's time zone, when, and what the computer follows since then.
+/// The child's record, like `PairingDecision`: it stays when that parent leaves, and goes with the computer or the child.
+model ComputerZoneAnswer {
+  id String @id @default(uuid())
+  deviceId String
+  askedZone String
+  /// `use` | `keep`
+  answer String
+  followsZone String
+  actorName String
+  actorParentId String
+  answeredAt DateTime @default(now()) @db.Timestamptz(3)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, answeredAt])
+}
+
 /// Durable device command queue (Phase 2b, ADR-0012). Source of truth for "did the lock reach the
 /// phone": pending → delivered (claimed by the device's drain) → acked | failed (device ack), or
 /// expired (never claimed before `expiresAt`). Redis pub/sub remains the wake-up signal only.
@@ -593,6 +635,9 @@ model DeviceCommand {
   expiresAt   DateTime  @db.Timestamptz(3)
   deliveredAt DateTime? @db.Timestamptz(3)
   ackedAt     DateTime? @db.Timestamptz(3)
+  /// #1108: when a newer `reset_pin` replaced this one. Separate from `status`, which keeps saying what
+  /// happened to this row: a replaced row that was already delivered must not read as "not delivered".
+  supersededAt DateTime? @db.Timestamptz(3)
   result      Json?
   device      Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 

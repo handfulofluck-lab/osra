@@ -46,12 +46,14 @@ import 'child_platform.dart';
 import 'child_shortcuts_bar.dart';
 import 'iphone_app_details_card.dart';
 import 'command_history_screen.dart' show formatCommandTime;
+import 'reset_pin_screen.dart';
 import 'device_control_state.dart';
 import 'edit_birth_date_sheet.dart';
 import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
 import 'about_device_sheet.dart';
 import 'awaiting_restart_notice.dart';
+import 'computer_zone_question.dart';
 import 'pin_opening_notice.dart';
 import 'rename_device_sheet.dart';
 import '../social/social_direction.dart';
@@ -328,6 +330,8 @@ class _OverviewTab extends ConsumerWidget {
                                     showAboutDeviceSheet(context, d);
                                   } else if (value == 'rename') {
                                     _renameDevice(context, ref, d);
+                                  } else if (value == 'resetPin') {
+                                    openResetPin(context, d);
                                   } else if (value == 'remove') {
                                     _confirmRemoveDevice(context, ref, d);
                                   }
@@ -362,6 +366,19 @@ class _OverviewTab extends ConsumerWidget {
                                         ],
                                       ),
                                     ),
+                                    if (canManageDevices)
+                                    PopupMenuItem(
+                                      key: ValueKey('resetPinMenuItem-${d.id}'),
+                                      value: 'resetPin',
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.pin_outlined, size: 20),
+                                          const SizedBox(width: AppSpace.sm),
+                                          Flexible(child: Text(l10n.commandResetPin)),
+                                        ],
+                                      ),
+                                    ),
                                     if (canManageDevices) const PopupMenuDivider(),
                                     if (canManageDevices)
                                     PopupMenuItem(
@@ -391,6 +408,10 @@ class _OverviewTab extends ConsumerWidget {
                           padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
                           child: AwaitingRestartNotice(device: d),
                         ),
+                      ComputerZoneQuestion(
+                        device: d,
+                        padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+                      ),
                       PinOpeningNotice(
                         device: d,
                         padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
@@ -873,7 +894,7 @@ class _DeviceDeliverySummary extends ConsumerWidget {
             Text(
               l10n.latestCommand(
                 l10n.commandType(latest.type),
-                l10n.commandStatus(latest.status),
+                commandStatusText(l10n, latest),
                 formatCommandTime(context, latest.createdAt),
               ),
               style: style,

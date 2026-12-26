@@ -76,8 +76,9 @@ resource "aws_sesv2_account_suppression_attributes" "main" {
 resource "aws_iam_role" "api_task" {
   count = local.email_enabled ? 1 : 0
 
-  name        = "${local.name_prefix}-api-task"
-  description = "Runtime role of the OSRA API task: send e-mail as ${var.email_domain} through SES, nothing else."
+  name                 = "${local.name_prefix}-api-task"
+  permissions_boundary = var.permissions_boundary_arn
+  description          = "Runtime role of the OSRA API task: send e-mail as ${var.email_domain} through SES, nothing else."
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
