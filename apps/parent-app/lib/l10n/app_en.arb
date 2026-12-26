@@ -2992,6 +2992,11 @@
       }
     }
   },
+  "webCategoryNotBlockedOn": "Not blocked on {device}",
+  "@webCategoryNotBlockedOn": {
+    "description": "Under a web-filter category that is switched on, when one of the child's phones can't block it. {device} is the phone's name. Never name another version of the app here.",
+    "placeholders": {"device": {"type": "String"}}
+  },
   "p12NotBlockingYet": "Not blocking yet",
   "@p12NotBlockingYet": {
     "description": "P-12: pill on the enforcement banner when the filter is not applied on a device (UI/UX Bureau 7204314039)."

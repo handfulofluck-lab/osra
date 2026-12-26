@@ -861,6 +861,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     void update(WebFilterRule Function(WebFilterRule) f) =>
         setState(() => _draft = RuleSet(id: _draft.id, childId: _draft.childId, screenTime: _draft.screenTime, webFilter: f(wf), appRules: _draft.appRules, routines: _draft.routines, socialMonitoring: _draft.socialMonitoring, contactAllowlist: _draft.contactAllowlist, alwaysAllowedApps: _draft.alwaysAllowedApps, appGroupRules: _draft.appGroupRules, updatedAt: _draft.updatedAt));
 
+    final devices = ref.watch(familyProvider).valueOrNull?.devicesFor(widget.childId) ?? const <Device>[];
     // Recommended categories first, then any legacy extras still editable.
     final categories = [...kRecommendedCategories, ...offeredOptionalCategories(wf.blockedCategories), for (final c in kLegacyWebCategories) if (!kRecommendedCategories.contains(c)) c];
 
@@ -881,6 +882,11 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
             key: ValueKey('category-$c'),
             dense: true,
             title: Text(l10n.webCategory(c)),
+            subtitle: switch (phonesNotBlocking(c, devices)) {
+              final phones when phones.isNotEmpty && wf.blockedCategories.contains(c) =>
+                NotBlockedOnNote(category: c, phones: phones),
+              _ => null,
+            },
             value: wf.blockedCategories.contains(c),
             onChanged: (v) => update((w) {
               final cats = {...w.blockedCategories};

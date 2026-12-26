@@ -1186,6 +1186,7 @@
   "p14LevelInfo": "Bilgi",
   "p14FilterAll": "Tümü",
   "p14GroupedCount": "{count, plural, =1{1 kez · son {time}} other{{count} kez · son {time}}}",
+  "webCategoryNotBlockedOn": "{device} cihazında engellenmiyor",
   "p12NotBlockingYet": "Henüz engellemiyor",
   "p12IphoneBlockedSitesOnly": "iPhone'da engellediğiniz siteler Safari ve diğer tarayıcılarda engellenir. Kategoriler ve Güvenli Arama henüz iPhone'da kullanılamıyor.",
   "p12AllowSite": "Siteye izin ver",

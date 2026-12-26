@@ -4877,6 +4877,11 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String webCategoryNotBlockedOn(String device) {
+    return 'غير محظور على $device';
+  }
+
+  @override
   String get p12NotBlockingYet => 'لم يبدأ الحظر بعد';
 
   @override

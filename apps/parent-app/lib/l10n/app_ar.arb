@@ -1566,6 +1566,7 @@
   "p14LevelInfo": "للعلم",
   "p14FilterAll": "الكل",
   "p14GroupedCount": "{count, plural, =1{مرة واحدة · آخرها {time}} =2{مرتان · آخرها {time}} few{{count} مرات · آخرها {time}} many{{count} مرة · آخرها {time}} other{{count} مرة · آخرها {time}}}",
+  "webCategoryNotBlockedOn": "غير محظور على {device}",
   "p12NotBlockingYet": "لم يبدأ الحظر بعد",
   "p12IphoneBlockedSitesOnly": "على آيفون، تُحظر المواقع التي تحظرها في Safari والمتصفحات الأخرى. أما الفئات والبحث الآمن فلا تتوفر بعد على آيفون.",
   "p12AllowSite": "السماح بالموقع",

@@ -307,6 +307,9 @@ class Device {
   /// The app's edition as reported (`full` or `play` on Android).
   final String? clientFlavour;
 
+  /// OSRA Kids from Google Play. The last request names the edition; the capability report is the fallback.
+  bool get hasStoreEdition => (clientFlavour ?? capabilityFlavour) == 'play';
+
   /// When the server last saw the reported app change (an update). Null on servers before #1683.
   final DateTime? clientChangedAt;
 
