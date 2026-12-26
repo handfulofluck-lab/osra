@@ -575,4 +575,7 @@
     <string name="disclosure_location_intro">OSRA Kids bu telefonun konumunu toplar; böylece ebeveynin telefonun nerede olduğunu görebilir ve telefon kayıtlı yerlere vardığında veya oralardan ayrıldığında uyarı alabilir. Bu, uygulama kapalıyken veya kullanılmıyorken de geçerlidir. Konum, OSRA’nın sunucularına gönderilir. OSRA konumu reklam için kullanmaz ve satmaz.</string>
     <string name="disclosure_web_filter_title">OSRA Kids web filtresini nasıl kullanır</string>
     <string name="disclosure_web_filter_intro">OSRA Kids, web sitesi adlarını kontrol etmek ve güvenli olmayan siteleri engellemek için bu telefonda bir VPN kurar. Kontrol bu telefonda yapılır. Web trafiğin OSRA’nın sunucularından geçmez. Bu telefon engellenen bir siteye veya bir yardım ya da kriz hizmetine ulaşmaya çalıştığında OSRA ebeveynine haber verebilir. Yardım veya kriz hizmetleri için uyarıda hizmetin adı yer alır.</string>
+    <string name="pin_gate_unverifiable_title">OSRA Kids şu anda ebeveyn PIN\'ini kontrol edemiyor</string>
+    <string name="pin_gate_unverifiable_message">Şu anda devam edemezsin. Tekrar dene veya bir ebeveyni ara.</string>
+    <string name="setup_retry_temporarily_unavailable">OSRA Kids şu anda bu telefonda devam edemiyor. Biraz sonra tekrar dene. Sorun devam ederse support@osratech.com adresine yaz.</string>
 </resources>
