@@ -111,6 +111,27 @@ public sealed class AccountReport241Tests
     }
 
     [Fact]
+    public void AnAdministratorAnswerCountsAtOnceEvenBeforeTheOtherAnswerIsSeen()
+    {
+        // Ahmed (osra-security#241, 26 Dec): strictest first - either source saying administrator is degraded at
+        // once, even while the other answer is missing. Mutant: checking "missing" first leaves a named
+        // administrator account unavailable until the child signs in, and hides a sign-in answer behind a failed read.
+        var byList = new DesktopCapabilitiesStore();
+        byList.Update(TrayReport(false), ParentSid, ChildSid, _ => AccountAdministratorState.Administrator);
+        Assert.Equal("degraded", StoredChildAccountAdmin(byList));
+
+        var bySignIn = new DesktopCapabilitiesStore();
+        bySignIn.Update(TrayReport(true), ChildSid, ChildSid, _ => AccountAdministratorState.Unknown);
+        Assert.Equal("degraded", StoredChildAccountAdmin(bySignIn));
+
+        var neither = new DesktopCapabilitiesStore();
+        neither.Update(TrayReport(false), ParentSid, ChildSid, _ => AccountAdministratorState.Standard);
+        Assert.Equal("unavailable", StoredChildAccountAdmin(neither));
+        neither.Update(TrayReport(false), ChildSid, ChildSid, _ => AccountAdministratorState.Standard);
+        Assert.Equal("ready", StoredChildAccountAdmin(neither));
+    }
+
+    [Fact]
     public void AnAccountThatBecomesAnAdministratorLaterTurnsDegradedWithoutANewPairing()
     {
         // Mutant: caching the verdict at pairing → the second report stays ready.
@@ -221,6 +242,77 @@ public sealed class AccountReport241Tests
             Assert.True(reloaded.Remember(null));
             Assert.Null(reloaded.ChildSid);
             Assert.Null(new FileChildAccountSource(path, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null).ChildSid);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    [Fact]
+    public void TheChoiceBelongsToOnePairingAndIsOnlyAdoptedByThatSessionsPairing()
+    {
+        // Ahmed (osra-security#241, 26 Dec): a choice is staged in memory only; a pairing completion removes the
+        // previous pairing's account first and adopts only a choice sent from that same sign-in session.
+        // Mutant: writing on child_account directly keeps the old account through a re-pair closed with the X,
+        // and lets a choice from another session count.
+        var dir = Path.Combine(Path.GetTempPath(), "osra-child-pairing-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "child-account.json");
+        try
+        {
+            FileChildAccountSource Open() => new(path, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+            var source = Open();
+            source.Stage(7, ChildSid);
+            Assert.Null(source.ChildSid);
+            Assert.Null(Open().ChildSid);
+
+            Assert.True(source.AdoptForPairing(7));
+            Assert.Equal(ChildSid, source.ChildSid);
+            Assert.Equal(ChildSid, Open().ChildSid);
+
+            // Paired again and the page closed with the X: no choice from this session -> no account named.
+            Assert.True(source.AdoptForPairing(8));
+            Assert.Null(source.ChildSid);
+            Assert.Null(Open().ChildSid);
+
+            // A choice sent earlier from another session does not count, and the other pairing drops it.
+            source.Stage(7, ChildSid);
+            Assert.True(source.AdoptForPairing(8));
+            Assert.Null(source.ChildSid);
+            Assert.Null(Open().ChildSid);
+            Assert.True(source.AdoptForPairing(7));
+            Assert.Null(source.ChildSid);
+
+            // A malformed SID is ignored at staging; an invalid session id too.
+            source.Stage(9, "not-a-sid");
+            source.Stage(0, ChildSid);
+            Assert.True(source.AdoptForPairing(9));
+            Assert.Null(source.ChildSid);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    [Fact]
+    public void AFailedSaveIsReportedAndLeavesNoAccountNamed()
+    {
+        // Ahmed: Remember's answer is looked at and logged by the service. A save that cannot be made reports
+        // false and names no account.
+        var dir = Path.Combine(Path.GetTempPath(), "osra-child-save-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var blocker = Path.Combine(dir, "blocker");
+        File.WriteAllText(blocker, "not a directory");
+        try
+        {
+            var source = new FileChildAccountSource(Path.Combine(blocker, "child-account.json"),
+                directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+            Assert.False(source.Remember(ChildSid));
+            Assert.Null(source.ChildSid);
+            source.Stage(7, ChildSid);
+            Assert.False(source.AdoptForPairing(7));
+            Assert.Null(source.ChildSid);
         }
         finally
         {

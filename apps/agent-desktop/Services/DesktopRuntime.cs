@@ -41,9 +41,9 @@ public static class DesktopRuntime
             services.AddSingleton<ForegroundActivityAccumulator>();
             services.AddSingleton(serviceProvider => new TrayServerEvents
             {
-                ChildAccount = (sid, ct) =>
+                ChildAccount = (sessionId, sid, ct) =>
                 {
-                    serviceProvider.GetRequiredService<IChildAccountSource>().Remember(sid);
+                    serviceProvider.GetRequiredService<IChildAccountSource>().Stage(sessionId, sid);
                     return Task.CompletedTask;
                 },
                 Capabilities = (userSid, report, ct) =>

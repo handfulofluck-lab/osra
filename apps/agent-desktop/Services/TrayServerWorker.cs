@@ -16,7 +16,7 @@ public sealed class TrayServerEvents
 {
     public Func<int, CancellationToken, Task> PairingComplete { get; init; } = (_, _) => Task.CompletedTask;
     public Func<string, JsonElement, CancellationToken, Task> Capabilities { get; init; } = (_, _, _) => Task.CompletedTask;
-    public Func<string, CancellationToken, Task> ChildAccount { get; init; } = (_, _) => Task.CompletedTask;
+    public Func<int, string, CancellationToken, Task> ChildAccount { get; init; } = (_, _, _) => Task.CompletedTask;
 }
 
 public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
@@ -241,7 +241,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     _log.LogWarning("child_account ignored: the service is already paired");
                     break;
                 }
-                await _events.ChildAccount(message.Payload!.Value.GetProperty("sid").GetString()!, cancellationToken);
+                await _events.ChildAccount(sessionId, message.Payload!.Value.GetProperty("sid").GetString()!, cancellationToken);
                 break;
         }
         return null;

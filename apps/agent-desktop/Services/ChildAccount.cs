@@ -11,6 +11,19 @@ public interface IChildAccountSource
 
     /// <summary>Records the child's account SID (nil clears it). False when the SID is malformed or cannot be saved.</summary>
     bool Remember(string? sid);
+
+    /// <summary>
+    /// Holds the choice a sign-in session sent on the tray pipe, in memory only, until a pairing completes
+    /// (osra-security#241). A malformed SID is ignored.
+    /// </summary>
+    void Stage(int sessionId, string sid);
+
+    /// <summary>
+    /// Called when a pairing completes in <paramref name="sessionId"/>: the previous pairing's choice is removed
+    /// first, then the choice staged from that same session (if any) becomes the named account. A choice staged
+    /// from another session is dropped and never counts. False when the new state could not be saved.
+    /// </summary>
+    bool AdoptForPairing(int sessionId);
 }
 
 /// <summary>
@@ -36,15 +49,45 @@ public sealed class FileChildAccountSource : IChildAccountSource
         _directoryIsTrusted = directoryIsTrusted;
         _protect = protect ?? (d => d.SetAccessControl(ProtectedDirectory()));
         _fileSecurity = fileSecurity ?? FileDesktopRestrictionStore.ProtectedFile;
-        ChildSid = Read();
+        _childSid = Read();
     }
 
-    public string? ChildSid { get; private set; }
+    private readonly object _gate = new();
+    private (int SessionId, string Sid)? _staged;
+    private string? _childSid;
+
+    public string? ChildSid
+    {
+        get { lock (_gate) return _childSid; }
+    }
 
     /// <summary>Records the child's account SID (nil clears it). False when the SID is malformed or cannot be saved.</summary>
     public bool Remember(string? sid)
     {
         if (sid is not null && !IsValidSid(sid)) return false;
+        lock (_gate) return Write(sid);
+    }
+
+    public void Stage(int sessionId, string sid)
+    {
+        if (sessionId <= 0 || string.IsNullOrWhiteSpace(sid) || !IsValidSid(sid)) return;
+        lock (_gate) _staged = (sessionId, sid);
+    }
+
+    public bool AdoptForPairing(int sessionId)
+    {
+        lock (_gate)
+        {
+            var adopted = _staged is { } staged && staged.SessionId == sessionId ? staged.Sid : null;
+            _staged = null;
+            // The choice belongs to one pairing: the previous pairing's account is removed first, and this
+            // pairing names an account only when its own sign-in session sent one.
+            return Write(adopted);
+        }
+    }
+
+    private bool Write(string? sid)
+    {
         try
         {
             if (sid is null)
@@ -70,7 +113,7 @@ public sealed class FileChildAccountSource : IChildAccountSource
                 if (File.Exists(_path)) File.Replace(temporary, _path, destinationBackupFileName: null);
                 else File.Move(temporary, _path);
             }
-            ChildSid = sid;
+            _childSid = sid;
             return true;
         }
         catch (Exception ex) when (ex is IOException or SystemException or UnauthorizedAccessException)

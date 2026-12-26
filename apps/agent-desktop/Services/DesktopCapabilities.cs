@@ -118,11 +118,16 @@ public sealed class DesktopCapabilitiesStore
         if (childSid is not null && string.Equals(reporterSid, childSid, StringComparison.Ordinal))
             _signInAdministrator = adminProp.GetString() == "degraded";
         var list = childSid is null ? AccountAdministratorState.Unknown : accountState(childSid);
+        // Strictest first: an administrator answer from either source is degraded at once, even while the other
+        // answer is missing; only when neither says administrator does a missing answer make it Unknown (Ahmed,
+        // osra-security#241).
         AccountAdministratorState strictest;
-        if (list == AccountAdministratorState.Unknown || _signInAdministrator is null) strictest = AccountAdministratorState.Unknown;
-        else strictest = list == AccountAdministratorState.Administrator || _signInAdministrator == true
-            ? AccountAdministratorState.Administrator
-            : AccountAdministratorState.Standard;
+        if (list == AccountAdministratorState.Administrator || _signInAdministrator == true)
+            strictest = AccountAdministratorState.Administrator;
+        else if (list == AccountAdministratorState.Unknown || _signInAdministrator is null)
+            strictest = AccountAdministratorState.Unknown;
+        else
+            strictest = AccountAdministratorState.Standard;
         var value = strictest switch
         {
             AccountAdministratorState.Administrator => "degraded",

@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Windows.Forms;
 using FamilyShield.Agent.Services;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using OSRA.Service;
 using Xunit;
@@ -318,7 +319,7 @@ public sealed class ChildAccountPage241Tests
         try
         {
             var remembered = new List<string>();
-            var events = new TrayServerEvents { ChildAccount = (sid, _) => { remembered.Add(sid); return Task.CompletedTask; } };
+            var events = new TrayServerEvents { ChildAccount = (sessionId, sid, _) => { remembered.Add($"{sessionId}:{sid}"); return Task.CompletedTask; } };
             var payload = System.Text.Json.JsonSerializer.SerializeToElement(new { sid = ChildSid });
             var handle = typeof(TrayServerWorker).GetMethod("HandleMessage", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
@@ -331,7 +332,7 @@ public sealed class ChildAccountPage241Tests
             {
                 await (Task<TrayMessage?>)handle.Invoke(unpaired, [7, "user", new TrayMessage(TrayMessageKind.child_account, payload), CancellationToken.None])!;
             }
-            Assert.Equal(new[] { ChildSid }, remembered);
+            Assert.Equal(new[] { $"7:{ChildSid}" }, remembered);
 
             remembered.Clear();
             var pairedConfig = new AgentConfig { ApiBase = AgentConfig.ProductionApiBase, DeviceJwt = "paired-jwt" };
@@ -353,34 +354,84 @@ public sealed class ChildAccountPage241Tests
     }
 
     [Fact]
-    public async Task TheComposedServiceSavesTheChosenSidInTheChildAccountSource()
+    public async Task TheComposedServiceStagesTheChoiceAndAdoptsItOnlyForTheSameSessionsPairing()
     {
-        // Mutant: a TrayServerEvents.ChildAccount left unwired means the chosen SID never reaches the service's store.
-        var services = new ServiceCollection().AddLogging();
-        ServiceHostComposition.ConfigureServices(services, null);
-        var registration = Assert.Single(services.Where(descriptor => descriptor.ServiceType == typeof(IChildAccountSource)));
-        services.Remove(registration);
-        var source = new FakeChildAccountSource();
-        services.AddSingleton<IChildAccountSource>(source);
-        await using var provider = services.BuildServiceProvider();
+        // Ahmed (osra-security#241, 26 Dec): the composed service stages child_account in memory and adopts it at
+        // pairing completion only when the same sign-in session paired; another session's pairing drops it.
+        // Mutant: remembering child_account directly, or adopting a choice staged from another session.
+        var dir = Path.Combine(Path.GetTempPath(), "osra-child-composed-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,
+            Path.Combine(dir, "rules.db"), Path.Combine(dir, "status.json"));
+        try
+        {
+            var path = Path.Combine(dir, "child-account.json");
+            FileChildAccountSource Open() => new(path, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
 
-        var events = provider.GetRequiredService<TrayServerEvents>();
-        await events.ChildAccount(ChildSid, CancellationToken.None);
+            var (same, sameSource) = ComposeWithChildSource(Open(), dir, store);
+            await using (same)
+            {
+                var sameEvents = same.GetRequiredService<TrayServerEvents>();
+                await sameEvents.ChildAccount(7, ChildSid, CancellationToken.None);
+                Assert.Null(Open().ChildSid);
+                await sameEvents.PairingComplete(7, CancellationToken.None);
+                Assert.Equal(ChildSid, sameSource.ChildSid);
+                Assert.Equal(ChildSid, Open().ChildSid);
+            }
 
-        Assert.Equal(ChildSid, source.ChildSid);
-        Assert.Equal(new[] { ChildSid }, source.Remembered);
+            var (other, otherSource) = ComposeWithChildSource(Open(), dir, store);
+            await using (other)
+            {
+                var otherEvents = other.GetRequiredService<TrayServerEvents>();
+                await otherEvents.ChildAccount(7, ChildSid, CancellationToken.None);
+                await otherEvents.PairingComplete(8, CancellationToken.None);
+                Assert.Null(otherSource.ChildSid);
+                Assert.Null(Open().ChildSid);
+            }
+        }
+        finally
+        {
+            store.Dispose();
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
     }
 
-    private sealed class FakeChildAccountSource : IChildAccountSource
+    private static (ServiceProvider Provider, FileChildAccountSource Source) ComposeWithChildSource(
+        FileChildAccountSource childSource, string directory, LocalRuleStore store)
     {
-        public List<string> Remembered { get; } = [];
-        public string? ChildSid { get; private set; }
-        public bool Remember(string? sid)
-        {
-            ChildSid = sid;
-            if (sid is not null) Remembered.Add(sid);
-            return true;
-        }
+        var transport = new AgentConfig { ApiBase = AgentConfig.ProductionApiBase };
+        var coordinator = new RuntimeCoordinator(transport, store, new FakeSink(), new DesktopCapabilitiesStore(),
+            () => new AgentConfig
+            {
+                DeviceJwt = "jwt",
+                DeviceId = "device-1",
+                LocalEnrollmentId = Guid.NewGuid().ToString(),
+                ChildId = "child-1",
+                HmacSecret = "hmac-test",
+            }, _ => new FakeHost());
+        var services = new ServiceCollection().AddLogging();
+        ServiceHostComposition.ConfigureServices(services, null, coordinator);
+        foreach (var descriptor in services.Where(d => d.ServiceType == typeof(LocalRuleStore)).ToArray()) services.Remove(descriptor);
+        services.AddSingleton(store);
+        foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IRestrictionStore)).ToArray()) services.Remove(descriptor);
+        services.AddSingleton<IRestrictionStore>(new FileDesktopRestrictionStore(
+            Path.Combine(directory, "restrictions-" + Guid.NewGuid().ToString("N") + ".json"), directoryIsTrusted: _ => true));
+        foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IChildAccountSource)).ToArray()) services.Remove(descriptor);
+        services.AddSingleton<IChildAccountSource>(childSource);
+        return (services.BuildServiceProvider(), childSource);
+    }
+
+    private sealed class FakeSink : ITrayCommandSink
+    {
+        public Task SendAsync(TrayMessage message, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class FakeHost : IHost
+    {
+        public IServiceProvider Services => throw new NotSupportedException();
+        public Task StartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void Dispose() { }
     }
 
     private sealed class FakeSessions(IReadOnlyList<InteractiveSession> sessions) : IInteractiveSessionSource
