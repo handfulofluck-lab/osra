@@ -6888,8 +6888,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get resetPinMismatch => 'İki PIN eşleşmiyor.';
 
   @override
-  String get resetPinOpenIphone =>
-      'Çocuğunuzun iPhone\'unda OSRA Kids\'i açın, ardından gönderin.';
+  String resetPinOpenIphone(String button) {
+    return 'Çocuğunuzun iPhone\'unda OSRA Kids\'i açın, ardından \"$button\" düğmesine dokunun.';
+  }
 
   @override
   String get resetPinProof => 'Kimliğinizi doğrulayın';

@@ -7188,8 +7188,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get resetPinMismatch => 'الرمزان غير متطابقين.';
 
   @override
-  String get resetPinOpenIphone =>
-      'افتح تطبيق أسرة للأطفال على iPhone طفلك، ثم أرسل.';
+  String resetPinOpenIphone(String button) {
+    return 'افتح تطبيق أسرة للأطفال على آيفون طفلك، ثم اضغط على «$button».';
+  }
 
   @override
   String get resetPinProof => 'أكّد هويتك';

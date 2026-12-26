@@ -6969,8 +6969,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get resetPinMismatch => 'Les deux codes ne correspondent pas.';
 
   @override
-  String get resetPinOpenIphone =>
-      'Ouvrez OSRA Kids sur l’iPhone de votre enfant, puis envoyez.';
+  String resetPinOpenIphone(String button) {
+    return 'Ouvrez OSRA Kids sur l’iPhone de votre enfant, puis appuyez sur « $button ».';
+  }
 
   @override
   String get resetPinProof => 'Confirmez votre identité';

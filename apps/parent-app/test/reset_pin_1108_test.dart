@@ -323,7 +323,7 @@ void main() {
       await pump(tester, _Server(), ResetPinScreen(device: _device(platform: 'ios')));
       expect(find.text(en.resetPinNotSupported), findsNothing);
       expect(find.byType(TextField), findsWidgets);
-      final hint = tester.getBottomLeft(find.text(en.resetPinOpenIphone)).dy;
+      final hint = tester.getBottomLeft(find.text(en.resetPinOpenIphone(en.commandResetPin))).dy;
       expect(hint, lessThan(tester.getTopLeft(find.byKey(const ValueKey('resetPinSend'))).dy), reason: 'before Send');
       await close(tester);
     });

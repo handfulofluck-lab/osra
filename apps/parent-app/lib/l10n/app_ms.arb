@@ -1864,7 +1864,7 @@
   "resetPinRule": "Gunakan 4 hingga 8 digit.",
   "resetPinWeak": "PIN ini terlalu mudah diteka. Pilih yang lain.",
   "resetPinMismatch": "Kedua-dua PIN tidak sepadan.",
-  "resetPinOpenIphone": "Buka OSRA Kids pada iPhone anak anda, kemudian hantar.",
+  "resetPinOpenIphone": "Buka OSRA Kids pada iPhone anak anda, kemudian ketik \"{button}\".",
   "resetPinProof": "Sahkan identiti anda",
   "resetPinWrongProof": "Kata laluan atau kod tidak betul. PIN tidak diubah.",
   "resetPinWaiting": "Dihantar. Menunggu telefon anak anda",

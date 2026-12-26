@@ -3974,7 +3974,7 @@
   "resetPinRule": "Utilisez de 4 à 8 chiffres.",
   "resetPinWeak": "Ce code est trop facile à deviner. Choisissez-en un autre.",
   "resetPinMismatch": "Les deux codes ne correspondent pas.",
-  "resetPinOpenIphone": "Ouvrez OSRA Kids sur l’iPhone de votre enfant, puis envoyez.",
+  "resetPinOpenIphone": "Ouvrez OSRA Kids sur l’iPhone de votre enfant, puis appuyez sur « {button} ».",
   "resetPinProof": "Confirmez votre identité",
   "resetPinWrongProof": "Ce mot de passe ou ce code d’authentification est incorrect. Le code parental n’a pas changé.",
   "resetPinWaiting": "Envoyé. En attente du téléphone de votre enfant",
