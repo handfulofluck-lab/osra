@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { refusal } from "./check-bundle-run.mjs";
+import { refusal } from "./play-upload-source.mjs";
 
 const PROVIDER = "projects/1/locations/global/workloadIdentityPools/made-up/providers/github";
 const ACCOUNT = "made-up@made-up.iam.gserviceaccount.com";
@@ -147,7 +147,7 @@ test("only the upload job on main has the environment and the identity, and no w
   assert.ok(actions.length > 0 && actions.every((a) => /^actions\/[a-z-]+@[0-9a-f]{40}$/.test(a)), actions.join(", "));
   assert.match(job, /uses: actions\/checkout@\S+ # \S+\n        with:\n          persist-credentials: false\n/);
   // The origin of the bundle is looked at before it is downloaded, and never skipped for `validate` or `upload`.
-  assert.match(job, /        if: inputs\.mode != 'check'\n        env:\n(?: {10}\S.*\n)+        run: node scripts\/check-bundle-run\.mjs\n      - name: Download the bundle\n/);
+  assert.match(job, /        if: inputs\.mode != 'check'\n        env:\n(?: {10}\S.*\n)+        run: node scripts\/play-upload-source\.mjs\n      - name: Download the bundle\n/);
 });
 
 test("a temporary edit is always thrown away, and the first error is the one shown", () => {
@@ -206,7 +206,7 @@ test("only a green build that main itself made can be sent", () => {
 
 test("a run number that isn't one asks nobody", () => {
   for (const RUN_ID of ["", "12a", "1/../2"]) {
-    const run = spawnSync(process.execPath, ["scripts/check-bundle-run.mjs"], { encoding: "utf8", env: { PATH: process.env.PATH, APP: "child", RUN_ID, GITHUB_API_URL: "http://127.0.0.1:9" } });
+    const run = spawnSync(process.execPath, ["scripts/play-upload-source.mjs"], { encoding: "utf8", env: { PATH: process.env.PATH, APP: "child", RUN_ID, GITHUB_API_URL: "http://127.0.0.1:9" } });
     assert.equal(run.status, 1);
     assert.match(run.stderr, /::error::run_id must be/);
   }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // #741: which build may be sent to Google Play? Only one that `main` itself made. A run number typed by hand could
 // also name a run of a branch or a fork that made a bundle under the same name. Used by play-upload.yml, before the
-// bundle is downloaded:  APP=child RUN_ID=123 node scripts/check-bundle-run.mjs
+// bundle is downloaded:  APP=child RUN_ID=123 node scripts/play-upload-source.mjs
 import { pathToFileURL } from "node:url";
 
 const WORKFLOW = { child: ".github/workflows/child-android.yml", parent: ".github/workflows/parent-app.yml" };

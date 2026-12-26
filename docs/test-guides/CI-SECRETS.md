@@ -81,7 +81,7 @@ assertion.repository_id == "1389037772" && assertion.repository_owner_id == "329
   the service account (`roles/iam.workloadIdentityUser` on that account, nothing on the project).
 - **After the repository, its owner or `play-upload.yml` gets a new name,** uploads are refused until the file name in
   `assertion.job_workflow_ref` above is changed at Google. Nothing else has to change. Change it there and here together.
-- What is sent: `scripts/check-bundle-run.mjs` takes only a green run of the app's own workflow, started by a merge into
+- What is sent: `scripts/play-upload-source.mjs` takes only a green run of the app's own workflow, started by a merge into
   `main`, whose commit is part of `main`.
 - `check` opens a temporary edit and throws it away. Google keeps one open edit for each account, so start it only while
   nothing else is uploading.
