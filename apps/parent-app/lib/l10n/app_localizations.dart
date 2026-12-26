@@ -9248,6 +9248,12 @@ abstract class AppLocalizations {
   /// **'Open OSRA to review this alert.'**
   String get alertBodyGeneric;
 
+  /// No description provided for @alertOnlyInEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'This alert isn\'t in your language yet, so you see it in English. An update of the OSRA app may change that.'**
+  String get alertOnlyInEnglish;
+
   /// No description provided for @alertBodyDeviceSilent.
   ///
   /// In en, this message translates to:

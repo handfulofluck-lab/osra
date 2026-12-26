@@ -1521,6 +1521,7 @@
   "alertBodyUnknownContact": "Anak Anda dihubungi oleh orang yang tidak dikenal.",
   "alertBodyRingGeneric": "Ada pembaruan tentang dering ponsel.",
   "alertBodyGeneric": "Buka OSRA untuk meninjau peringatan ini.",
+  "alertOnlyInEnglish": "Peringatan ini belum tersedia dalam bahasa Anda, sehingga ditampilkan dalam bahasa Inggris. Pembaruan aplikasi OSRA mungkin mengubah hal ini.",
   "alertBodyDeviceSilent": "{model} belum melapor selama {minutes} menit.",
   "alertBodyGeofenceEnter": "Anak Anda memasuki {label}.",
   "alertBodyGeofenceExit": "Anak Anda meninggalkan {label}.",

@@ -3930,6 +3930,7 @@
   "alertBodyUnknownContact": "Your child was contacted by an unknown person.",
   "alertBodyRingGeneric": "There is an update about a phone ring.",
   "alertBodyGeneric": "Open OSRA to review this alert.",
+  "alertOnlyInEnglish": "This alert isn't in your language yet, so you see it in English. An update of the OSRA app may change that.",
   "alertBodyDeviceSilent": "{model} has not reported for {minutes} minutes.",
   "@alertBodyDeviceSilent": {
     "placeholders": {
