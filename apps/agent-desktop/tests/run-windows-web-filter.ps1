@@ -141,6 +141,17 @@ function Get-PortRules {
     return [regex]::Matches((Get-Content $file -Raw), 'OSRA: port 53 on this computer is for the web filter').Count
 }
 
+# Windows' rules for the time of an update: 8 while they are there.
+function Get-HoldRules {
+    $file = "$LogDir\filters.xml"
+    & netsh.exe wfp show filters "file=$file" | Out-Null
+    return [regex]::Matches((Get-Content $file -Raw), '6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a625[2-9]').Count
+}
+function Start-Hold {
+    & $probe hold "$installDir\OSRA.Service.exe"
+    if ($LASTEXITCODE -ne 0) { throw 'The rules for an update could not be set' }
+}
+
 # Keeps the filter busy from the child's account for a minute and returns the counts.
 function Invoke-Flood([string]$Kind) {
     $process = Start-AsChild "$share\probe\WebFilterProbe.exe" @('flood', $Kind, '60', $blocked, $outside) "flood-$Kind"
@@ -417,9 +428,20 @@ try {
     Invoke-Msi @('/i', $oldMsi, '/qn', '/norestart', '/l*v', "$LogDir\web-old.log")
     $took = Wait-Until 60 { Test-Blocked $blocked }
     Assert-Ok "the filter is on after the install ($took s)" ($took -gt 0)
+    # An update as the service does it: with its rules in place before. The blocked name is asked the whole time.
+    Start-Hold
+    Assert-Ok 'the check itself: the rules for an update are there' ((Get-HoldRules) -eq 8)
+    $end = "$LogDir\update-is-over"
+    $asker = Start-Process $probe @('answers', $blocked, $end) -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\answers.out.txt"; $started.Add($asker)
+    $null = $asker.Handle # so that its exit code can be read later
     Invoke-Msi @('/i', $msi, '/qn', '/norestart', '/l*v', "$LogDir\web-update.log")
     $took = Wait-Until 60 { Test-Blocked $blocked }
     Assert-Ok "the filter is on after an update ($took s)" ($took -gt 0)
+    # Mutants: end them with the old version; keep them for ever.
+    Assert-Ok 'and the rules for the update are gone' ((Wait-Until 60 { (Get-HoldRules) -eq 0 }) -gt 0)
+    Set-Content $end ''
+    if (-not $asker.WaitForExit(30000)) { throw 'The program that asks did not end' }
+    Assert-Ok 'the blocked site stayed blocked during the update' ($asker.ExitCode -eq 0 -and [string](Get-Content "$LogDir\answers.out.txt" -Raw) -match 'asked=\d{2,}')
     Assert-Ok 'the allowed site resolves' (Test-Open $open)
     Write-Host "Settings with the filter:`n$(Get-Settings)"
 
@@ -675,12 +697,17 @@ try {
     Assert-Ok 'and OSRA was dead all that time' ((Get-Service4).State -eq 'Stopped')
 
     # --- 6. Removal while the service is dead -----------------------------------------------------
+    # As after an update whose service never came. Mutant: leave the rules there, and with them a computer without internet.
+    Start-Hold
+    Clear-DnsClientCache
+    Assert-Ok 'the check itself: with the rules for an update and no service, no name is answered' (-not (Test-Open $open) -and -not (Test-Open $blocked))
     Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', "$LogDir\web-uninstall.log")
     Assert-Ok 'removed: the service is gone' ($null -eq (Get-Service4))
     Assert-Ok 'removed: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
     Assert-Ok 'removed: a program can ask an outside DNS server again' ((Invoke-AsChild $direct 'direct-removed') -match '\d+\.\d+\.\d+\.\d+')
     Assert-PortFree 'removed' 'port-removed'
     Assert-Ok 'removed after a crash: the rule for port 53 is gone' ((Get-PortRules) -eq 0)
+    Assert-Ok 'removed after a crash: the rules for an update are gone' ((Get-HoldRules) -eq 0)
     $after = Get-Settings
     Assert-Ok 'removed: every DNS and browser setting is as it was' ($after -eq $before)
     if ($after -ne $before) { Write-Host "Settings after:`n$after" }

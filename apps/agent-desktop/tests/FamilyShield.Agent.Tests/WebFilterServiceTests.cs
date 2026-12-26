@@ -50,6 +50,66 @@ public sealed class WebFilterServiceTests : IDisposable
         Assert.Empty(_api.Alerts);
     }
 
+    // #624, an update. Mutants: end the hold with the old service; end it before the new filter answers; never end it.
+    [Fact]
+    public void TheHoldOfAnUpdateStaysUntilTheNextFilterAnswers()
+    {
+        _service.Tick(Now);
+        _service.HoldForUpdate();
+        _service.Tick(Now.AddSeconds(10)); // Windows Installer has not stopped the old service yet
+        Assert.True(_filter.Firewall.Held);
+        _filter.Controller.Suspend();
+        Assert.True(_filter.Firewall.Held);
+
+        using var next = new WebFilterService(NullLogger<WebFilterService>.Instance, _store, _api,
+            new AgentConfig { ChildId = "child-1", DeviceId = "device-1" }, _filter.NewController(out _), () => { });
+        _filter.Computer.Log.Clear();
+        _filter.Firewall.EndsRefused = 1;
+        next.Tick(Now.AddMinutes(1));
+        Assert.True(_filter.On);
+        Assert.True(_filter.Firewall.Held);
+        next.Tick(Now.AddMinutes(1).AddSeconds(10));
+        Assert.False(_filter.Firewall.Held);
+        var log = _filter.Computer.Log;
+        Assert.True(log.IndexOf("firewall on") >= 0 && log.IndexOf("firewall on") < log.IndexOf("hold off"));
+        Assert.Empty(_api.Alerts);
+    }
+
+    // Mutants: open the computer at the first failure; keep it without internet when the new filter can't run at all.
+    [Fact]
+    public void AFilterThatCannotRunAfterAnUpdateOpensTheComputerAtTheSecondTry()
+    {
+        _filter.Firewall.Held = true;
+        _filter.Server.Fails = new InvalidOperationException("made up");
+        _service.Tick(Now);
+        Assert.True(_filter.Firewall.Held);
+        _service.Tick(Now + WebFilterService.RetryAfterFailure);
+        Assert.False(_filter.Firewall.Held);
+    }
+
+    // Mutants: update without a hold; hold a computer that has no filter; keep the hold when the update hasn't come.
+    [Fact]
+    public void WithoutAHoldThereIsNoUpdateAndWithoutAnUpdateNoHold()
+    {
+        _service.HoldForUpdate();
+        Assert.False(_filter.Firewall.Held);
+
+        _service.Tick(Now);
+        _filter.Firewall.HoldFails = true;
+        Assert.Throws<InvalidOperationException>(_service.HoldForUpdate);
+        _filter.Firewall.HoldFails = false;
+        _service.HoldForUpdate();
+        _service.UpdateIsOver();
+        _service.Tick(Now.AddSeconds(10));
+        Assert.False(_filter.Firewall.Held);
+
+        // The plan is paused while the update runs, or an unpaired service cleans up.
+        _service.HoldForUpdate();
+        _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+        _service.Tick(Now.AddSeconds(20));
+        Assert.False(_filter.Firewall.Held);
+    }
+
     // Mutant: skip the event, and a pause waits for the next check.
     [Fact]
     public void EveryRuleChangeWakesTheFilterWithTheNewRules()

@@ -12,7 +12,8 @@ using Microsoft.Win32;
 // store, as if the server had sent them. Arguments: <agent.db> <enrollment id> <blocked,sites> <allowed,sites>, and with
 // a change of the family's plan (#2024) also <paused|running|ended> <version>.
 // More uses, most of them in the child's account: "flood" keeps the filter busy, "link" makes a registry link, "listen"
-// tries to take a port, "ask" asks a DNS server, "why" says how Windows refuses that question, "rule" puts the filter's firewall rule in place around this program, and
+// tries to take a port, "ask" asks a DNS server, "why" says how Windows refuses that question, "rule" puts the filter's firewall rule in place around this program, "hold" puts the rules
+// for an update in place, "answers" asks Windows for a name the whole time, and
 // "api" stands in for OSRA's server on the runner and writes down the alerts that it gets; with a file it also hands out the
 // commands in it and writes down the receipts. "screen" (Screen.cs) is the eyes and hands at the lock page. "vpn" is the other end of a VPN
 // that somebody makes in Windows' own settings.
@@ -33,6 +34,32 @@ if (args is ["rule", var time2])
     Thread.Sleep(TimeSpan.FromSeconds(int.Parse(time2)));
     firewall.Release();
     return 0;
+}
+if (args is ["hold", var service])
+{
+    // As the service does it directly before an update.
+    new WfpFirewall(NullLogger.Instance, service).Hold();
+    return 0;
+}
+if (args is ["answers", var name4, var stopFile])
+{
+    // Asks Windows for a name until the file is there, and ends with 1 if it ever got a real address.
+    var (asked, got) = (0, false);
+    while (!File.Exists(stopFile))
+    {
+        try
+        {
+            asked++;
+            got |= Dns.GetHostAddresses(name4).Any(a => !a.Equals(IPAddress.Any) && !a.Equals(IPAddress.IPv6Any));
+        }
+        catch (SocketException)
+        {
+            // no answer
+        }
+        Thread.Sleep(100);
+    }
+    Console.WriteLine($"asked={asked}");
+    return got ? 1 : 0;
 }
 if (args.Length is not (4 or 6)) return 64;
 using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, args[0], Path.Combine(Path.GetTempPath(), "osra-probe-status.json"));

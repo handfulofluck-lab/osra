@@ -43,7 +43,7 @@
                   Execute="deferred"
                   Impersonate="no"
                   Return="check" />
-    <!-- #624: hands DNS and the browser settings back when OSRA is removed or replaced by an update. A failure never
+    <!-- #624: hands DNS and the browser settings back when OSRA is removed. A failure never
          blocks the removal: without the service, Windows already uses the next DNS server in each list. -->
     <SetProperty Id="WebFilterCleanup"
                  Value='&quot;[INSTALLFOLDER]OSRA.Service.exe&quot; --uninstall-cleanup'
@@ -76,7 +76,8 @@
     <SetProperty Id="PairingFolder" Value="[INSTALLFOLDER]" Before="RemoveFiles" Sequence="execute"
                  Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
     <InstallExecuteSequence>
-      <Custom Action="WebFilterCleanup" After="StopServices" Condition="REMOVE=&quot;ALL&quot;" />
+      <!-- Not when an update removes the old version: the browser settings and the hold on DNS stay until the new one runs. -->
+      <Custom Action="WebFilterCleanup" After="StopServices" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="CloseTray" After="WebFilterCleanup" Condition="REMOVE=&quot;ALL&quot;" />
       <!-- First install and each upgrade install only: never repair or removal. WixQuietExec runs reg.exe
            with no console window. -->
