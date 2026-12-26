@@ -83,6 +83,8 @@ public sealed class DesktopCapabilitiesStore
     /// authenticated SID). <c>degraded</c> if either says administrator; <c>ready</c> only if both say standard and
     /// both have been seen; otherwise <c>unavailable</c> ("not known"). A known <c>degraded</c> stays through a failed
     /// read. A different user's later session cannot change the child's answer (osra-security#241).
+    /// The stored report also carries <c>childAccountNamed</c> (yes or no, never the account's name or SID): true
+    /// when a child's account is named, false otherwise — the tray cannot know it, the service holds the SID.
     /// </summary>
     public void Update(JsonElement report, string? reporterSid, string? childSid, Func<string, AccountAdministratorState>? accountState)
     {
@@ -141,6 +143,7 @@ public sealed class DesktopCapabilitiesStore
         _lastVerdict = value;
         var node = System.Text.Json.Nodes.JsonNode.Parse(report.GetRawText())!.AsObject();
         node["features"]!["child_account_admin"] = value;
+        node["childAccountNamed"] = childSid is not null;
         _current = JsonSerializer.SerializeToElement(node);
     }
 }
