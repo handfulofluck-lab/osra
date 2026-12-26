@@ -174,6 +174,21 @@ final _home = [
             'POST /v1/devices/dev-1/command': (_) => {'status': 'failed', 'reason': 'lock_screen_unavailable'},
           },
       open: (d) => d.tap('homeActionLock-child-1')),
+  ScreenCase('home.lock-refused-later',
+      route: '/',
+      routes: (f) => {
+            ...f.routes(
+          me: f.me(devices: [
+            for (final d in f.me()['devices'] as List) {...(d as Map<String, dynamic>), 'childId': 'child-1', 'status': 'online'},
+          ]),
+          alerts: []),
+            'GET /v1/devices/dev-2/commands/history': (_) => {
+                  'items': [
+                    commandJson('late', 'lock', 'failed', f.now.subtract(const Duration(minutes: 5)),
+                        deviceId: 'dev-2', result: const {'reason': 'lock_screen_unavailable'}),
+                  ],
+                },
+          }),
   ScreenCase('home.offline', route: '/', routes: (_) => {'GET /v1/family/me': (_) => const FakeNetworkError()}),
   ScreenCase('home.reset-request',
       route: '/',

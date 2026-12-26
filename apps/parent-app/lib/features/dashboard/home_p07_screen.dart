@@ -40,6 +40,7 @@ import '../alerts/time_request_actions.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
 import '../children/child_platform.dart' show noDeviceSendsMinutes;
+import '../children/command_history_screen.dart' show formatCommandTime;
 import '../children/internet_state.dart';
 import '../family/family_screen.dart';
 import '../pairing/pair_qr_screen.dart' show pairClaimDeviceLabel;
@@ -1893,7 +1894,8 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
         ))
             .data;
         if (body is Map && body['status'] == 'failed') {
-          refusal ??= commandRefusalText(l10n, command, d.effectiveName, body['reason'], devicePlatform: d.platform);
+          final name = resolveDeviceDisplayName(d, ref.read(deviceDisplayNameOverridesProvider)).effectiveName;
+          refusal ??= commandRefusalText(l10n, command, name, body['reason'], devicePlatform: d.platform);
         }
         ref.invalidate(deviceCommandHistoryProvider(d.id));
       }
@@ -1929,6 +1931,19 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       }
       if (mounted && send == _lockSend) setState(() => _optimisticLocked = null);
     }
+  }
+
+  /// The newest Lock or Unlock of a device, when it failed or ran out within the last day. An older one is
+  /// history, which the child's page keeps.
+  DeviceCommand? _lateRefusal(List<DeviceCommand> history, DateTime now) {
+    DeviceCommand? newest;
+    for (final c in history) {
+      final created = c.createdAt;
+      if (created == null || (c.type != 'lock' && c.type != 'unlock')) continue;
+      if (newest == null || created.isAfter(newest.createdAt!)) newest = c;
+    }
+    if (newest == null || (newest.status != 'failed' && newest.status != 'expired')) return null;
+    return now.difference(newest.createdAt!) < const Duration(days: 1) ? newest : null;
   }
 
   bool _isDeviceAckedLocked(List<DeviceCommand> history) {
@@ -2230,6 +2245,9 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                   );
               },
             ),
+            for (final (i, d) in lockableDevices.indexed)
+              if (_lateRefusal(lockHistories[i], now) case final refused?)
+                _LockRefusedLine(command: refused, device: d, named: devices.length > 1),
             if (internetReceipt != null) ...[
               const SizedBox(height: AppSpace.xs),
               Semantics(
@@ -2300,6 +2318,51 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     return parts.isEmpty ? null : parts.join(' · ');
   }
 }
+
+/// A Lock or Unlock that a device refused or never answered, in the words of the child's page.
+class _LockRefusedLine extends ConsumerWidget {
+  final DeviceCommand command;
+  final Device device;
+  final bool named;
+
+  const _LockRefusedLine({required this.command, required this.device, required this.named});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final style = Theme.of(context).textTheme.bodySmall;
+    final name = resolveDeviceDisplayName(device, ref.watch(deviceDisplayNameOverridesProvider)).effectiveName;
+    final latest = l10n.latestCommand(
+      l10n.commandType(command.type),
+      l10n.commandStatus(command.status),
+      formatCommandTime(context, command.createdAt),
+    );
+    final reason = command.refusalReason;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.xs),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Column(
+          key: ValueKey('homeLockRefused-${device.id}'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              named ? '${firstStrongIsolate(name)} · $latest' : latest,
+              style: style?.copyWith(color: context.tokens.onSurfaceVariant),
+            ),
+            if (reason != null)
+              Text(
+                commandRefusalText(l10n, command.type, name, reason, devicePlatform: device.platform),
+                style: style?.copyWith(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _OfflineDevicePill extends ConsumerWidget {
   final Device device;
   final DateTime now;
