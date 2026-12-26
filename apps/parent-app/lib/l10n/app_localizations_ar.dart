@@ -71,10 +71,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'لم تُقبل كلمة المرور أو الرمز. لم يُحذف أي شيء.';
 
   @override
-  String get deleteAccountMfaReenroll =>
-      'يتطلب حسابك التحقق بخطوتين، لكنك لم تُعدّ تطبيق مصادقة بعد. أعدّ تطبيق المصادقة أولًا.';
-
-  @override
   String get deleteAccountConsentHeld =>
       'لديك سجلات موافقة لطفل في عائلة أخرى، لذا لا يمكن حذف هذا الحساب الآن.';
 
@@ -7541,9 +7537,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get authenticatorNeeded =>
-      'تحتاج في هذه الخطوة إلى تطبيق مصادقة. أعدّه مرة واحدة، ثم عُد إلى هنا.';
+      'تتطلب هذه الخطوة تطبيق مصادقة. أعدّه مرة واحدة، ثم ارجع إلى هنا.';
 
   @override
   String get resetPinAfterAuthenticator =>
-      'بعد ذلك، يمكنك إعادة تعيين رمز PIN بعد مرور 24 ساعة.';
+      'يمكنك إعادة تعيين رمز PIN بعد 24 ساعة من إعداد تطبيق المصادقة.';
 }

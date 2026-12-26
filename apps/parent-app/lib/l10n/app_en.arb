@@ -24,7 +24,6 @@
   "deleteAccountBusy": "Deleting…",
   "deleteAccountPasswordRequired": "Enter your password. A code alone cannot delete an account.",
   "deleteAccountReauthFailed": "That password or code was not accepted. Nothing was deleted.",
-  "deleteAccountMfaReenroll": "Your account needs two-step verification, but no authenticator is set up. Set one up first.",
   "deleteAccountConsentHeld": "You hold consent records for a child in another family, so this account cannot be deleted yet.",
   "deleteAccountOnlyOwner": "Only the family owner can delete the family.",
   "deleteAccountOwnerMustUseFamily": "This account owns the family, so use the family deletion instead.",

@@ -71,10 +71,6 @@ class AppLocalizationsId extends AppLocalizations {
       'Kata sandi atau kode tersebut tidak diterima. Tidak ada yang dihapus.';
 
   @override
-  String get deleteAccountMfaReenroll =>
-      'Akun Anda memerlukan verifikasi dua langkah, tetapi belum ada autentikator yang diatur. Atur terlebih dahulu.';
-
-  @override
   String get deleteAccountConsentHeld =>
       'Anda memegang catatan persetujuan untuk anak di keluarga lain, sehingga akun ini belum dapat dihapus.';
 
@@ -7241,5 +7237,5 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get resetPinAfterAuthenticator =>
-      'Setelah itu, Anda dapat mengatur ulang PIN 24 jam kemudian.';
+      'Anda dapat mengatur ulang PIN 24 jam setelah autentikator diatur.';
 }

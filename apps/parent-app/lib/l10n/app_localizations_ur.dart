@@ -71,10 +71,6 @@ class AppLocalizationsUr extends AppLocalizations {
       'یہ پاس ورڈ یا کوڈ قبول نہیں کیا گیا۔ کچھ بھی حذف نہیں ہوا۔';
 
   @override
-  String get deleteAccountMfaReenroll =>
-      'آپ کے اکاؤنٹ کے لیے دو مرحلہ توثیق درکار ہے، لیکن کوئی توثیقی ایپ سیٹ اپ نہیں ہے۔ پہلے ایک سیٹ اپ کریں۔';
-
-  @override
   String get deleteAccountConsentHeld =>
       'آپ کے پاس کسی دوسرے خاندان کے بچے کی رضامندی کا ریکارڈ موجود ہے، اس لیے یہ اکاؤنٹ ابھی حذف نہیں کیا جا سکتا۔';
 

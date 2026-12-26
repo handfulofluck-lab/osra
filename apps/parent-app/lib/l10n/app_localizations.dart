@@ -210,12 +210,6 @@ abstract class AppLocalizations {
   /// **'That password or code was not accepted. Nothing was deleted.'**
   String get deleteAccountReauthFailed;
 
-  /// No description provided for @deleteAccountMfaReenroll.
-  ///
-  /// In en, this message translates to:
-  /// **'Your account needs two-step verification, but no authenticator is set up. Set one up first.'**
-  String get deleteAccountMfaReenroll;
-
   /// No description provided for @deleteAccountConsentHeld.
   ///
   /// In en, this message translates to:

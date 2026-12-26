@@ -71,10 +71,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'That password or code was not accepted. Nothing was deleted.';
 
   @override
-  String get deleteAccountMfaReenroll =>
-      'Your account needs two-step verification, but no authenticator is set up. Set one up first.';
-
-  @override
   String get deleteAccountConsentHeld =>
       'You hold consent records for a child in another family, so this account cannot be deleted yet.';
 

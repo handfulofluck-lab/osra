@@ -517,6 +517,7 @@ final _settings = [
   ScreenCase('settings-privacy.choose-child-sheet',
       route: '/settings/privacy', open: (d) => d.tap('privacyConsent')),
   const ScreenCase('settings-delete-account', route: '/settings/delete-account'),
+  const ScreenCase('settings-delete-account.text-codes-only', route: '/settings/delete-account', routes: _textCodesOnly),
 ];
 
 Map<String, FakeRoute> _twoStepOn(GalleryFamily f, {bool authenticator = true}) => {

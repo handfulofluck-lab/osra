@@ -8,6 +8,7 @@ import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/children/remove_child_screen.dart';
 import 'package:familyshield_parent/features/children/reset_pin_screen.dart';
+import 'package:familyshield_parent/features/settings/delete_account_screen.dart';
 import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/mfa_settings_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
@@ -164,6 +165,65 @@ void main() {
       });
     });
   }
+
+  group('Delete account (#2379)', () {
+    Future<FakeApiClient> pump(WidgetTester tester, FakeRoute mfaStatus) async {
+      tester.view.physicalSize = const Size(400, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final me = familyMeTwoChildren();
+      (me['parent'] as Map<String, dynamic>)['mfaEnabled'] = true;
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/family/me': (_) => me,
+        'GET /v1/auth/mfa/status': mfaStatus,
+        'DELETE /v1/family': (_) => reenroll,
+      });
+      await tester.pumpWidget(ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: localizedTestApp(const DeleteAccountScreen()),
+      ));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+      return api;
+    }
+
+    void expectSetUpPage() {
+      expect(find.text(en.authenticatorNeeded), findsOneWidget);
+      expect(key('setUpAuthenticator'), findsOneWidget);
+      expect(key('deleteAccountConfirm'), findsNothing);
+      expect(key('deleteAccountSubmit'), findsNothing);
+      expect(key('deleteAccountCancel'), findsOneWidget);
+      expect(find.text(en.resetPinAfterAuthenticator), findsNothing);
+    }
+
+    testWidgets('text-message codes only: says so before anything is typed', (tester) async {
+      await pump(tester, (_) => status(totp: false));
+      expectSetUpPage();
+    });
+
+    testWidgets('with an authenticator the page is as before', (tester) async {
+      await pump(tester, (_) => status(totp: true));
+      expect(key('deleteAccountSubmit'), findsOneWidget);
+      expect(key('setUpAuthenticator'), findsNothing);
+    });
+
+    testWidgets('status unreadable: the server\'s refusal shows the same page', (tester) async {
+      final api = await pump(tester, (_) => unreadable);
+      await tester.enterText(
+          key('deleteAccountConfirm'), (familyMeTwoChildren()['parent'] as Map<String, dynamic>)['email'] as String);
+      await tester.pump();
+      await tester.tap(key('deleteAccountSubmit'));
+      await tester.pumpAndSettle();
+      await tester.enterText(key('reauthPassword'), 'test-password');
+      await tester.tap(key('reauthConfirm'));
+      await tester.pumpAndSettle();
+      expect(api.calls('DELETE', '/v1/family').length, 1);
+      expectSetUpPage();
+    });
+  });
 
   for (final totp in [false, true]) {
     testWidgets('Two-step verification offers to ${totp ? 'replace' : 'set up'} the authenticator', (tester) async {

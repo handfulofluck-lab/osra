@@ -71,10 +71,6 @@ class AppLocalizationsMs extends AppLocalizations {
       'Kata laluan atau kod tersebut tidak diterima. Tiada apa-apa yang dipadam.';
 
   @override
-  String get deleteAccountMfaReenroll =>
-      'Akaun anda memerlukan pengesahan dua langkah, tetapi tiada pengesah disediakan. Sediakan satu pengesah dahulu.';
-
-  @override
   String get deleteAccountConsentHeld =>
       'Anda memegang rekod persetujuan untuk seorang anak dalam keluarga lain, jadi akaun ini belum boleh dipadam.';
 
@@ -7239,9 +7235,9 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get authenticatorNeeded =>
-      'Untuk langkah ini, anda memerlukan aplikasi pengesah. Sediakan sekali sahaja, kemudian kembali ke sini.';
+      'Untuk langkah ini, anda memerlukan apl pengesah. Sediakan sekali sahaja, kemudian kembali ke sini.';
 
   @override
   String get resetPinAfterAuthenticator =>
-      'Selepas itu, anda boleh menetapkan semula PIN 24 jam kemudian.';
+      'Anda boleh menetapkan semula PIN 24 jam selepas pengesah disediakan.';
 }

@@ -71,10 +71,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ce mot de passe ou code n’a pas été accepté. Rien n’a été supprimé.';
 
   @override
-  String get deleteAccountMfaReenroll =>
-      'Votre compte nécessite la vérification en deux étapes, mais aucune application d’authentification n’est configurée. Configurez-en une d’abord.';
-
-  @override
   String get deleteAccountConsentHeld =>
       'Vous détenez des preuves de consentement pour un enfant d’une autre famille ; ce compte ne peut donc pas encore être supprimé.';
 

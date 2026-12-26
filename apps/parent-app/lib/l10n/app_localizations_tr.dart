@@ -71,10 +71,6 @@ class AppLocalizationsTr extends AppLocalizations {
       'Şifre veya kod kabul edilmedi. Hiçbir şey silinmedi.';
 
   @override
-  String get deleteAccountMfaReenroll =>
-      'Hesabınız iki adımlı doğrulama gerektiriyor ancak kurulu bir kimlik doğrulayıcı yok. Önce bir tane kurun.';
-
-  @override
   String get deleteAccountConsentHeld =>
       'Başka bir ailedeki bir çocuk için onay kayıtlarınız bulunduğundan bu hesap henüz silinemez.';
 

@@ -24,7 +24,6 @@
   "deleteAccountBusy": "Suppression…",
   "deleteAccountPasswordRequired": "Entrez votre mot de passe. Un code seul ne peut pas supprimer un compte.",
   "deleteAccountReauthFailed": "Ce mot de passe ou code n’a pas été accepté. Rien n’a été supprimé.",
-  "deleteAccountMfaReenroll": "Votre compte nécessite la vérification en deux étapes, mais aucune application d’authentification n’est configurée. Configurez-en une d’abord.",
   "deleteAccountConsentHeld": "Vous détenez des preuves de consentement pour un enfant d’une autre famille ; ce compte ne peut donc pas encore être supprimé.",
   "deleteAccountOnlyOwner": "Seul le propriétaire de la famille peut supprimer la famille.",
   "deleteAccountOwnerMustUseFamily": "Ce compte est propriétaire de la famille, alors utilisez plutôt la suppression de la famille.",

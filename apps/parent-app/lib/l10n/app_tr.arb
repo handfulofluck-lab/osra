@@ -17,7 +17,6 @@
   "deleteAccountBusy": "Siliniyor…",
   "deleteAccountPasswordRequired": "Şifrenizi girin. Hesap tek başına bir kodla silinemez.",
   "deleteAccountReauthFailed": "Şifre veya kod kabul edilmedi. Hiçbir şey silinmedi.",
-  "deleteAccountMfaReenroll": "Hesabınız iki adımlı doğrulama gerektiriyor ancak kurulu bir kimlik doğrulayıcı yok. Önce bir tane kurun.",
   "deleteAccountConsentHeld": "Başka bir ailedeki bir çocuk için onay kayıtlarınız bulunduğundan bu hesap henüz silinemez.",
   "deleteAccountOnlyOwner": "Aileyi yalnızca aile sahibi silebilir.",
   "deleteAccountOwnerMustUseFamily": "Bu hesap ailenin sahibidir; bunun yerine aile silme seçeneğini kullanın.",
