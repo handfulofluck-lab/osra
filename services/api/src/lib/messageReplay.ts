@@ -14,6 +14,20 @@ export interface ReplayKeyInput {
   messageIndex?: number | null;
 }
 
+/** An app that gives an older time for a message that was just read is not believed. */
+const WRITTEN_BACK_MS = 7 * 24 * 60 * 60_000;
+
+/**
+ * When the phone read a message, and when the message was written, by its app. A time of writing that lies after the
+ * reading or long before it can't be right (a wrong clock), so it is left out and the parent sees the time of reading.
+ */
+export function messageTimes(messageAt?: number | null, capturedAgoMs?: number | null, now = Date.now()): { capturedAt?: Date; writtenAt?: Date } {
+  const known = typeof capturedAgoMs === "number";
+  const readAt = now - (known ? capturedAgoMs : 0);
+  const believable = typeof messageAt === "number" && messageAt <= readAt && messageAt >= readAt - WRITTEN_BACK_MS;
+  return { ...(known ? { capturedAt: new Date(readAt) } : {}), ...(believable ? { writtenAt: new Date(messageAt) } : {}) };
+}
+
 /**
  * The mark of one message (#1981). A phone forgets which messages it has checked when it restarts, so it sends an
  * unread one again. Same child, app, copy of the app, sender, words, time and place means the same message.
