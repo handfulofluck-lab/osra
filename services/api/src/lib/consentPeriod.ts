@@ -130,3 +130,12 @@ export function fromEndedPeriod(
   if (!item.capturedAt || !period.hasEarlier) return false;
   return new Date(item.capturedAt).getTime() < period.startedAt.getTime();
 }
+
+/** [fromEndedPeriod] for an upload of one item. An item with neither a reference nor a time needs no lookup. */
+export async function isFromEndedPeriod(
+  childId: string,
+  item: { reference?: string | null; capturedAt?: string | Date | null },
+): Promise<boolean> {
+  if (!item.reference && !item.capturedAt) return false;
+  return fromEndedPeriod(await loadConsentPeriod(childId), item);
+}

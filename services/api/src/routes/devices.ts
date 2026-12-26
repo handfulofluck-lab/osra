@@ -59,7 +59,7 @@ import { AUTH_RATE_LIMIT, PAIR_CLAIM_RATE_LIMIT, PAIR_POLL_RATE_LIMIT } from "..
 import { checkReauth, ReauthSchema } from "../lib/accountDeletion.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
-import { recordPinUnlock, type PinUnlockDevice } from "../lib/pinUnlock.js";
+import { recordPinRelock, recordPinUnlock, type PinUnlockDevice } from "../lib/pinUnlock.js";
 import { bootReportBody, decideBootReport, zonedUtcOffsetMinutes } from "../lib/bootReport.js";
 import { deviceDisplayName, validateDeviceDisplayName } from "../lib/deviceDisplayName.js";
 import {
@@ -121,11 +121,17 @@ const PushTokenSchema = z.object({ token: z.string().min(20).max(4096) });
 
 const PairSchema = z.object({ childId: z.string().min(1) });
 
-/** `waitedMs`: since the PIN, by the phone's running clock; at most a year, so that it stays a date. */
-const PinUnlockSchema = z.object({
+/** `waitedMs`: since the event, by the phone's running clock; at most a year, so that it stays a date. */
+const PinReport = z.object({
   id: z.string().uuid(),
   waitedMs: z.number().int().min(0).max(366 * 24 * 3600 * 1000).optional(),
 });
+/**
+ * #2248: `openMinutes` missing means until a parent locks it again. The phone offers 15 and 60; any time up to a day is
+ * taken, because a phone drops a refused report for good and would then read as locked while it is open.
+ */
+const PinUnlockSchema = PinReport.extend({ openMinutes: z.number().int().min(1).max(24 * 60).optional() });
+const PinRelockSchema = PinReport.extend({ locked: z.boolean() });
 
 // The parent reads these on the Allow / Deny screen and the phone chose them: cleaned and capped
 // (`cleanDeviceText`), and a `model` or `osVersion` with nothing left is refused.
@@ -733,7 +739,7 @@ export async function deviceRoutes(app: FastifyInstance) {
       // must not be shown at all (the parent's app draws this list as "phones"). `jobs/pendingDevices.ts`
       // collects the ones that never answer.
       where: { child: { familyId: user.familyId }, pairedAt: { not: null } },
-      include: { child: CHILD_REF },
+      include: { child: CHILD_REF, pinOpening: true },
       orderBy: { lastSeen: "desc" },
     });
     // ADR-0034 decision 3: each device carries its "Phone setup" projection. `stale` is the server's
@@ -782,6 +788,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         status: "offline",
       },
     });
+    await prisma.pinOpening.deleteMany({ where: { deviceId: id } });
     return reply.code(204).send();
   });
 
@@ -795,6 +802,19 @@ export async function deviceRoutes(app: FastifyInstance) {
     const device = (req as unknown as { device: PinUnlockDevice }).device;
     if (!(await assertProcessingAllowed(device.childId, reply))) return;
     await recordPinUnlock(device, parsed.data);
+    return reply.code(204).send();
+  });
+
+  /**
+   * #2248: the time chosen with the PIN is over (`recordPinRelock`). `id` is that of the `pin-unlock` report, which the
+   * phone sends first. 204 also for a repeat and for an opening that no longer counts.
+   */
+  app.post("/:id/pin-relock", { preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
+    const parsed = PinRelockSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const device = (req as unknown as { device: PinUnlockDevice }).device;
+    if (!(await assertProcessingAllowed(device.childId, reply))) return;
+    await recordPinRelock(device, parsed.data);
     return reply.code(204).send();
   });
 
@@ -1607,7 +1627,8 @@ export async function deviceRoutes(app: FastifyInstance) {
           signature.device?.id !== device.id || signature.device.childId !== device.childId) {
         return reply.code(401).send({ error: "invalid_signature" });
       }
-      const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain, req.log);
+      const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain, req.log, parsed.data.consentPeriod);
+      if (outcome === CONSENT_PERIOD_ENDED) return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
       if (outcome === "missing") return reply.code(404).send({ error: "not_found" });
       if (outcome === "consent_required") return reply.code(428).send({ error: "parental_consent_required" });
       return reply.code(202).send({ accepted: true });

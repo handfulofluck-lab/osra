@@ -123,59 +123,65 @@ void main() {
     (child: 'a store phone and one unknown', first: play, second: (platform: 'android', flavour: null), green: true),
     (child: 'an iPhone and one with Full', first: iphone, second: (platform: 'android', flavour: 'full'), green: true),
   ]) {
-    testWidgets('$child: the row ${green ? 'says' : "doesn't say"} "Blocked", and a tap switches it off',
-        (tester) async {
-      tester.view.physicalSize = const Size(420, 6000);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final semantics = tester.ensureSemantics();
-      final family = familyMeTwoChildren(alexModel: 'Redmi 15C');
-      final devices = family['devices'] as List;
-      final alex = devices.firstWhere((d) => (d as Map)['childId'] == 'child-1') as Map<String, dynamic>;
-      void set(Map<String, dynamic> d, ({String platform, String? flavour}) phone) {
-        d['platform'] = phone.platform;
-        d.remove('clientFlavour');
-        if (phone.flavour != null) d['clientFlavour'] = phone.flavour;
-      }
+    // At 200 % text the tile has its own layout, which must say the same.
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('$child, text × $scale: the row ${green ? 'says' : "doesn't say"} "Blocked", a tap switches it off',
+          (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        tester.view.physicalSize = const Size(420, 9000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final semantics = tester.ensureSemantics();
+        final family = familyMeTwoChildren(alexModel: 'Redmi 15C');
+        final devices = family['devices'] as List;
+        final alex = devices.firstWhere((d) => (d as Map)['childId'] == 'child-1') as Map<String, dynamic>;
+        void set(Map<String, dynamic> d, ({String platform, String? flavour}) phone) {
+          d['platform'] = phone.platform;
+          d.remove('clientFlavour');
+          if (phone.flavour != null) d['clientFlavour'] = phone.flavour;
+        }
 
-      final other = {...alex, 'id': 'dev-second', 'model': 'Second phone'};
-      set(alex, first);
-      if (second != null) {
-        set(other, second);
-        family['devices'] = [...devices, other];
-      }
-      final api = FakeApiClient(standardRoutes(familyMe: family, blockedCategories: ['pornography', 'lgbt']));
-      await tester.pumpWidget(ProviderScope(
-        overrides: [
-          apiClientProvider.overrideWithValue(api),
-          p12WebFilterEnabledProvider.overrideWithValue(true),
-        ],
-        child: localizedTestApp(
-          const RulesEditorScreen(childId: 'child-1', initialTab: RulesEditorScreen.webFilterTab),
-        ),
-      ));
-      await tester.pumpAndSettle();
+        final other = {...alex, 'id': 'dev-second', 'model': 'Second phone'};
+        set(alex, first);
+        if (second != null) {
+          set(other, second);
+          family['devices'] = [...devices, other];
+        }
+        final api = FakeApiClient(standardRoutes(familyMe: family, blockedCategories: ['pornography', 'lgbt']));
+        await tester.pumpWidget(ProviderScope(
+          overrides: [
+            apiClientProvider.overrideWithValue(api),
+            p12WebFilterEnabledProvider.overrideWithValue(true),
+          ],
+          child: localizedTestApp(
+            const RulesEditorScreen(childId: 'child-1', initialTab: RulesEditorScreen.webFilterTab),
+          ),
+        ));
+        await tester.pumpAndSettle();
 
-      final row = find.byKey(const ValueKey('p12-category-lgbt'));
-      expect(find.descendant(of: row, matching: find.text('Blocked')), green ? findsOneWidget : findsNothing);
-      expect(find.descendant(of: row, matching: find.text('Allowed')), findsNothing);
-      expect(find.descendant(of: row, matching: find.textContaining('Redmi 15C')), findsOneWidget);
-      expect(find.descendant(of: row, matching: find.textContaining('Second phone')),
-          second?.platform == 'ios' ? findsOneWidget : findsNothing);
-      if (!green) {
-        final node = tester.getSemantics(row);
-        expect(node.label, allOf(contains('LGBT'), contains('Not blocked on')));
-        expect(node.flagsCollection.isToggled, Tristate.isTrue);
-      }
-      semantics.dispose();
+        final row = find.byKey(const ValueKey('p12-category-lgbt'));
+        expect(find.descendant(of: row, matching: find.text('Blocked')), green ? findsOneWidget : findsNothing);
+        expect(find.descendant(of: row, matching: find.text('Allowed')), findsNothing);
+        expect(find.descendant(of: row, matching: find.textContaining('Redmi 15C')), findsOneWidget);
+        expect(find.descendant(of: row, matching: find.textContaining('Second phone')),
+            second?.platform == 'ios' ? findsOneWidget : findsNothing);
+        if (!green) {
+          final node = tester.getSemantics(row);
+          expect(node.label, allOf(contains('LGBT'), contains('Not blocked on')));
+          expect(node.flagsCollection.isToggled, Tristate.isTrue);
+          expect(node.flagsCollection.isButton, isTrue);
+        }
+        semantics.dispose();
 
-      await tester.tap(row);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
-      final saved = api.calls('PATCH', '/v1/rules/child-1').single.body['webFilter'] as Map;
-      expect(saved['blockedCategories'], ['pornography']);
-    });
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        final saved = api.calls('PATCH', '/v1/rules/child-1').single.body['webFilter'] as Map;
+        expect(saved['blockedCategories'], ['pornography']);
+      });
+    }
   }
 
   test('the last request names the edition, the capability report is the fallback', () {

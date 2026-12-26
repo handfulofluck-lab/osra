@@ -171,7 +171,7 @@ class LocationOffBlockActivity : ComponentActivity() {
             val settings = entry.agentSettings()
             val transition = LocationOffController.evaluate(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedToStartNewSync(),
                 deviceId = settings.deviceIdSync(),
                 consentPaused = entry.consentState().isPaused(),
                 locationEnabled = locationOn,
