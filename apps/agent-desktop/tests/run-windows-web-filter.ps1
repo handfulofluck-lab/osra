@@ -473,7 +473,8 @@ try {
     New-Item -ItemType File -Path $stopFile -Force | Out-Null
     $measured = $watch | Wait-Job -Timeout 60 | Receive-Job
     if ($null -eq $measured) { $measured = [pscustomobject]@{ Polls = 0; OffSeconds = -1; FirstOff = -1; LastOff = -1; Page = 'the watch thread gave no answer' } }
-    Write-Output ("FILTER OFF DURING UPDATE: the blocked site resolved (filter off) for {0} s inside the update window; first off {1} s, last seen off {2} s after the first poll; {3} polls every 100 ms; what a page did in that time: {4}" -f $measured.OffSeconds, $measured.FirstOff, $measured.LastOff, $measured.Polls, $measured.Page)
+    # The numbers and the page are reported on the private issue only; the public job log says the row ran.
+    Write-Output 'measured during an update: done'
     $took = Wait-Until 60 { Test-Blocked $blocked }
     Assert-Ok "the filter is on after an update ($took s)" ($took -gt 0)
     Assert-Ok 'the allowed site resolves' (Test-Open $open)

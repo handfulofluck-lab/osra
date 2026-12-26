@@ -570,7 +570,7 @@ public sealed class WindowsUpdate626Tests
         Assert.Contains(rules, rule => rule.IdentityReference.Value == "S-1-5-32-544" && rule.FileSystemRights == System.Security.AccessControl.FileSystemRights.FullControl);
     }
 
-    // MARK: #2287 / #624 — Windows too old, and closing the tray before an update
+    // MARK: #2287 / #624 / #241 — Windows too old, the installer's own tray closing, and closed computers
 
     [Fact]
     public async Task AWindowsBelowTheInstallersLimitHoldsTheUpdateWithItsOwnReasonAndUsesNoTry()
@@ -672,27 +672,25 @@ public sealed class WindowsUpdate626Tests
     }
 
     [Fact]
-    public async Task AnUpdateClosesTheTrayTheSameWayAsTheInstallerBeforeTheMsiRuns()
+    public async Task TheUpdaterClosesNoTrayOfItsOwnTheInstallerDoesItDuringTheUpgrade()
     {
-        // #624/#626 (lead 8075260067): before an update the updater runs OSRA.Service.exe --close-tray, the one way the
-        // installer (#2304) and a removal use, and builds no closing step of its own. Mutant: an own closing step, or
-        // the MSI started before the tray is closed.
+        // #241 (lead 8091638012 point 4, superseding the updater's own closing of 8075260067): the updater closes no
+        // tray of its own. installer/OSRA.wxs closes it in every removal — an upgrade removes the old version with
+        // REMOVE="ALL" — after StopServices and the web-filter clean-up, so the tray and its page stay up until msiexec
+        // stops the service. Mutants: the updater running --close-tray again; the MSI losing its CloseTray action, or
+        // running it before the service is stopped.
         var calls = new List<string>();
         var ok = await UpdateInstaller.InstallAsync(@"C:\ProgramData\OSRA\updates\pkg.msi",
-            @"C:\Program Files\OSRA Kids\OSRA.Service.exe",
-            exe => { calls.Add("close:" + exe); return Task.CompletedTask; },
             path => { calls.Add("msi:" + path); return Task.FromResult(InstallOutcome.Installed); });
         Assert.Equal(InstallOutcome.Installed, ok);
-        Assert.Equal(new[]
-        {
-            @"close:C:\Program Files\OSRA Kids\OSRA.Service.exe",
-            @"msi:C:\ProgramData\OSRA\updates\pkg.msi",
-        }, calls);
+        Assert.Equal(new[] { @"msi:C:\ProgramData\OSRA\updates\pkg.msi" }, calls);
 
-        var start = UpdateInstaller.CloseTrayStartInfo(@"C:\Program Files\OSRA Kids\OSRA.Service.exe");
-        Assert.Equal(@"C:\Program Files\OSRA Kids\OSRA.Service.exe", start.FileName);
-        Assert.Equal("--close-tray", start.Arguments);
-        Assert.Contains("--close-tray", File.ReadAllText(DesktopPath("installer", "OSRA.wxs")));
+        var installer = File.ReadAllText(DesktopPath("Services", "Update", "UpdateInstaller.cs"));
+        Assert.DoesNotContain("--close-tray", installer);
+        var wxs = File.ReadAllText(DesktopPath("installer", "OSRA.wxs"));
+        Assert.Contains("--close-tray", wxs);
+        Assert.Contains("Action=\"CloseTray\" After=\"WebFilterCleanup\" Condition=\"REMOVE=&quot;ALL&quot;\"", wxs);
+        Assert.Contains("Action=\"WebFilterCleanup\" After=\"StopServices\"", wxs);
     }
 
     [Fact]
@@ -737,7 +735,7 @@ public sealed class WindowsUpdate626Tests
     public async Task AComputerClosedByItsParentWithAnUpdateReadyInstallsNothingUntilItIsOpenAgain()
     {
         // #241 (lead 8089801590, 8090257598; Ahmed 8089783684): Lock on, update ready -> nothing installed, no try, the
-        // report stays `downloaded`, the tray is not closed to (Installs 0, the page stays); Unlock -> the next look installs.
+        // report stays `downloaded`, the page stays (Installs 0, nothing closed or started); Unlock -> the next look installs.
         // Mutants: installing while closed; using a try; hashing the held package every minute while closed; a log line a minute.
         var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
         world.ClosedAnswers.Enqueue(true);   // Lock on
@@ -773,10 +771,10 @@ public sealed class WindowsUpdate626Tests
     [Fact]
     public async Task ALockArrivingBetweenTheTwoQuestionsInstallsNothingAndUsesNoTry()
     {
-        // #241 (lead 8090257598): the question is asked before the tray is closed and once more right before msiexec.
+        // #241 (lead 8090257598, 8091638012): the question is asked before anything starts and once more right before msiexec.
         // Mutants: no second question; a try used; InstallingNow left behind (the next start would call it a failed try).
         var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
-        world.ClosedAnswers.Enqueue(false); // open when asked before the tray is closed
+        world.ClosedAnswers.Enqueue(false); // open when asked before anything starts
         world.ClosedAnswers.Enqueue(true);  // a Lock arrived before the installer starts
         var updater = world.Build();
         world.Now += TimeSpan.FromMinutes(11);
@@ -795,7 +793,7 @@ public sealed class WindowsUpdate626Tests
         Assert.Equal(2, world.Installs);
         Assert.Single(world.Installed);
         Assert.Equal(0, world.Store.Memory.Tries);
-        Assert.Equal(4, world.ClosedQuestions); // one before the tray closes and one before msiexec, on each attempt
+        Assert.Equal(4, world.ClosedQuestions); // one before anything starts and one right before msiexec, on each attempt
     }
 
     [Fact]
@@ -815,30 +813,27 @@ public sealed class WindowsUpdate626Tests
     }
 
     [Fact]
-    public async Task TheInstallerAsksOnceMoreAfterClosingTheTrayAndBeforeMsiexecRuns()
+    public async Task TheInstallerAsksOnceMoreDirectlyBeforeMsiexecRuns()
     {
-        // #241 (lead 8090257598): the second question is asked after the tray was closed and right before the installer
-        // starts; closed means msiexec is never started (InstallOutcome.Closed).
-        // Mutants: asking before the tray is closed, asking after msiexec, not asking at all, or starting the MSI anyway.
+        // #241 (lead 8091638012 point 4): the second question is asked directly before msiexec starts; nothing is closed
+        // before it (the MSI closes the tray itself after the service stops), so a Lock arriving between the two
+        // questions finds the page still up. Closed means msiexec is never started (InstallOutcome.Closed).
+        // Mutants: asking after msiexec, not asking at all, or starting the MSI anyway.
         var calls = new List<string>();
         var answer = true;
         var outcome = await UpdateInstaller.InstallAsync(@"C:\ProgramData\OSRA\updates\pkg.msi",
-            @"C:\Program Files\OSRA Kids\OSRA.Service.exe",
-            exe => { calls.Add("close"); return Task.CompletedTask; },
             path => { calls.Add("msi"); return Task.FromResult(InstallOutcome.Installed); },
             () => { calls.Add("ask"); return answer; });
         Assert.Equal(InstallOutcome.Closed, outcome);
-        Assert.Equal(new[] { "close", "ask" }, calls);
+        Assert.Equal(new[] { "ask" }, calls);
 
         calls.Clear();
         answer = false;
         outcome = await UpdateInstaller.InstallAsync(@"C:\ProgramData\OSRA\updates\pkg.msi",
-            @"C:\Program Files\OSRA Kids\OSRA.Service.exe",
-            exe => { calls.Add("close"); return Task.CompletedTask; },
             path => { calls.Add("msi"); return Task.FromResult(InstallOutcome.Installed); },
             () => { calls.Add("ask"); return answer; });
         Assert.Equal(InstallOutcome.Installed, outcome);
-        Assert.Equal(new[] { "close", "ask", "msi" }, calls);
+        Assert.Equal(new[] { "ask", "msi" }, calls);
     }
 
     [Fact]
@@ -1105,7 +1100,7 @@ public sealed class WindowsUpdate626Tests
             (manifest, path, isClosed, _) =>
             {
                 Installs++;
-                // #241: the installer asks once more right before msiexec, after the tray was closed.
+                // #241: the installer asks once more right before msiexec.
                 if (isClosed()) return Task.FromResult(InstallOutcome.Closed);
                 var outcome = InstallAnswers.Count > 0
                     ? InstallAnswers.Dequeue()

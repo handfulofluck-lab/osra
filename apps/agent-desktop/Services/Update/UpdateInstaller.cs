@@ -158,19 +158,19 @@ public static class UpdateInstaller
     }
 
     public static Task<InstallOutcome> InstallAsync(string path, Func<bool>? closed = null) =>
-        InstallAsync(path, serviceExe: Environment.ProcessPath, closeTray: CloseTrayAsync, runMsi: RunMsiAsync, closed);
+        InstallAsync(path, runMsi: RunMsiAsync, closed);
 
     /// <summary>
-    /// One update (#626, #624): asks the installed service program to close the tray for everybody signed in — the same
-    /// way the installer and a removal do (<c>OSRA.Service.exe --close-tray</c>, #2304), no closing step of its own —
-    /// then runs the MSI quietly. #241: once more right before the installer starts (after the tray is closed, before
-    /// msiexec): a Lock can have arrived between the two questions, so the service is asked again; closed means nothing
-    /// is started (<see cref="InstallOutcome.Closed"/>) and no try is used. The first question was asked before this call.
+    /// One update (#626, #624, #241): runs the MSI quietly. The updater closes no tray of its own: the MSI does it in
+    /// every removal, an upgrade's removal of the old version included (<c>installer/OSRA.wxs</c>: CloseTray after
+    /// WebFilterCleanup and StopServices, <c>REMOVE="ALL"</c>), so between the two questions the tray and its page stay
+    /// up until msiexec stops the service (lead 8091638012 point 4). #241: the second question is asked right before
+    /// msiexec — a Lock can have arrived between the two questions; closed means nothing is started
+    /// (<see cref="InstallOutcome.Closed"/>) and no try is used. The first question was asked before this call.
     /// </summary>
-    internal static async Task<InstallOutcome> InstallAsync(string path, string? serviceExe, Func<string, Task> closeTray,
-        Func<string, Task<InstallOutcome>> runMsi, Func<bool>? closed = null)
+    internal static async Task<InstallOutcome> InstallAsync(string path, Func<string, Task<InstallOutcome>> runMsi,
+        Func<bool>? closed = null)
     {
-        if (!string.IsNullOrEmpty(serviceExe)) await closeTray(serviceExe);
         if (IsClosed(closed)) return InstallOutcome.Closed;
         return await runMsi(path);
     }
@@ -220,25 +220,6 @@ public static class UpdateInstaller
                                        or System.Security.SecurityException)
         {
             return 0;
-        }
-    }
-
-    /// <summary>The command the installer also runs to close the tray (#2304): <c>OSRA.Service.exe --close-tray</c>.</summary>
-    internal static ProcessStartInfo CloseTrayStartInfo(string serviceExe) =>
-        new(serviceExe, "--close-tray") { UseShellExecute = false, CreateNoWindow = true };
-
-    internal static async Task CloseTrayAsync(string serviceExe)
-    {
-        try
-        {
-            using var process = Process.Start(CloseTrayStartInfo(serviceExe));
-            if (process is null) return;
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            await process.WaitForExitAsync(cts.Token);
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException)
-        {
-            // The installer closes the tray itself during the upgrade (#2304); no answer here does not stop the update.
         }
     }
 

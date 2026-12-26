@@ -34,8 +34,8 @@ public sealed record UpdateEnvironment(
 
     /// <summary>
     /// #241 (lead 8089801590, 8090257598; Ahmed 8089783684): one question to the service — is the computer closed right
-    /// now? Asked before the tray is closed, and handed on to <see cref="Install"/> so the installer asks once more right
-    /// before msiexec starts. A throw counts as closed.
+    /// now? Asked before anything is started (and before the held file is read again), and handed on to
+    /// <see cref="Install"/> so the installer asks once more right before msiexec starts. A throw counts as closed.
     /// </summary>
     public Func<bool> IsComputerClosed { get; init; } = static () => false;
 
@@ -185,7 +185,7 @@ public sealed class WindowsUpdater
             _env.Log($"event=update_downloaded build={wanted.Build}");
         }
 
-        // #241: nothing starts while the computer is closed. Asked here, before the tray is closed (and before the
+        // #241: nothing starts while the computer is closed. Asked here, before anything is started (and before the
         // file is read again, so a computer kept closed overnight does not hash the package every minute); the
         // installer asks once more right before msiexec runs. Waiting uses no try; the report stays `downloaded`.
         if (ComputerClosedNow())
