@@ -1,0 +1,2 @@
+### Android: an app update no longer causes a false battery warning on Xiaomi (#1636)
+- MIUI gives OSRA the battery exemption for a few seconds during an app update and then takes it back. The phone could read that as a recovery and a new loss, and warn a family that had already confirmed the setting. An "exempt" reading now counts only at a regular health check, and after an update only at least 15 minutes later. A real loss is still told at once, to the child phone and the parent, once per episode.

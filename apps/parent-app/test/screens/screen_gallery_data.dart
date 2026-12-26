@@ -93,6 +93,39 @@ class GalleryFamily {
         },
       };
 
+  /// Maya's computer, whose clock was changed. Two long names, so a text that is cut shows.
+  Map<String, dynamic> mayaComputer({bool kept = false}) => {
+        'id': 'dev-1',
+        'childId': 'child-1',
+        'platform': 'windows',
+        'model': 'Home laptop',
+        'osVersion': '11',
+        'status': 'online',
+        'lastSeen': at(const Duration(minutes: 1)),
+        'setupCompletedAt': at(const Duration(days: 60)),
+        'clientApp': 'child-windows',
+        'timeZoneQuestion': {
+          'asked': 'Asia/Ho_Chi_Minh',
+          'now': 'Asia/Ho_Chi_Minh',
+          'follows': 'America/Argentina/Buenos_Aires',
+          'nowOffset': 420,
+          'followsOffset': -180,
+          if (kept) 'kept': true,
+        },
+      };
+
+  Map<String, dynamic> get computerZoneAlert =>
+      alert('al-computer-zone', 'warning', 'tamper', const Duration(minutes: 4), metadata: {
+        'type': 'computer_zone_changed',
+        'bodyKey': 'alertBodyComputerZone',
+        'bodyParams': {
+          'newZone': 'Asia/Ho_Chi_Minh',
+          'oldZone': 'America/Argentina/Buenos_Aires',
+          'newOffset': 420,
+          'oldOffset': -180,
+        },
+      });
+
   /// Omar's tablet needs attention: two steps are missing, it has a second user, an update waits.
   Map<String, dynamic> get omarTablet => {
         'id': 'dev-2',
@@ -313,11 +346,11 @@ class GalleryFamily {
       };
 
   Map<String, dynamic> insights(String childId) {
-    final video = _app('com.google.android.youtube', 'YouTube', 'video', 195, 35, 60);
-    final games = _app('com.roblox.client', 'Roblox', 'games', 135, 25, 45);
-    final social = _app('com.instagram.android', 'Instagram', 'social', 90, 65, 60);
-    final learning = _app('org.khanacademy.android', 'Khan Academy', 'learning', 60, 10);
-    final chat = _app('com.whatsapp', 'WhatsApp', 'communication', 30, 5);
+    final video = _app('com.google.android.youtube', 'YouTube', 'video', 270, 35, 60);
+    final games = _app('com.roblox.client', 'Roblox', 'games', 185, 15, 45);
+    final social = _app('com.instagram.android', 'Instagram', 'social', 128, 32, 30);
+    final learning = _app('org.khanacademy.android', 'Khan Academy', 'learning', 85, 2);
+    final chat = _app('com.whatsapp', 'WhatsApp', 'communication', 42, 1);
     Map<String, dynamic> group(String category, int share, Map<String, dynamic> app) => {
           'category': category,
           'minutes': app['minutes'],
@@ -335,8 +368,8 @@ class GalleryFamily {
     return {
       'childId': childId,
       'days': 7,
-      'totalAppMinutes': 510,
-      'avgDailyMinutes': 73,
+      'totalAppMinutes': 710,
+      'avgDailyMinutes': 101,
       'categories': [
         group('video', 38, video),
         group('games', 26, games),
@@ -362,10 +395,10 @@ class GalleryFamily {
   }
 
   Map<String, dynamic> get summary => {
-        'totalAppMinutes': 510,
+        'totalAppMinutes': 710,
         'topApps': [
-          {'packageId': 'com.google.android.youtube', 'appName': 'YouTube', 'app': 'YouTube', 'minutes': 195},
-          {'packageId': 'com.roblox.client', 'appName': 'Roblox', 'app': 'Roblox', 'minutes': 135},
+          {'packageId': 'com.google.android.youtube', 'appName': 'YouTube', 'app': 'YouTube', 'minutes': 270},
+          {'packageId': 'com.roblox.client', 'appName': 'Roblox', 'app': 'Roblox', 'minutes': 185},
         ],
         'urlVisits': 48,
         'topBlockedDomains': [
@@ -380,15 +413,26 @@ class GalleryFamily {
   Map<String, dynamic> usage(String childId, int days) => {
         'childId': childId,
         'days': days,
-        'totalMinutes': 510,
+        'totalMinutes': 710,
         'series': [
-          for (final (i, m) in const [65, 90, 75, 135, 110, 150, 85].indexed)
+          // The day, then YouTube, Instagram and Roblox: each adds up to its week on Insights.
+          for (final (i, (m, video, social, games)) in const [
+            (65, 24, 10, 18),
+            (90, 34, 14, 24),
+            (75, 28, 12, 20),
+            (135, 51, 20, 37),
+            (110, 41, 17, 30),
+            (150, 57, 23, 41),
+            (85, 35, 32, 15),
+          ].indexed)
             {
               'day': _day(6 - i),
               'minutes': m,
+              // The server names an app by its package.
               'apps': [
-                {'app': 'YouTube', 'minutes': m ~/ 2},
-                {'app': 'Roblox', 'minutes': m ~/ 3},
+                {'app': 'com.google.android.youtube', 'minutes': video},
+                {'app': 'com.instagram.android', 'minutes': social},
+                {'app': 'com.roblox.client', 'minutes': games},
               ],
             },
         ],
@@ -462,6 +506,10 @@ class GalleryFamily {
   List<Map<String, dynamic>> commands(String device) => [
         commandJson('c1-$device', 'lock', 'acked', now.subtract(const Duration(minutes: 30)),
             deviceId: device, ackedAt: now.subtract(const Duration(minutes: 29))),
+        if (device == 'dev-1')
+          commandJson('c5-$device', 'bonus_time', 'acked', now.subtract(const Duration(minutes: 50)),
+              deviceId: device, ackedAt: now.subtract(const Duration(minutes: 49)))
+            ..['payload'] = const {'minutes': 15},
         commandJson('c2-$device', 'ring', 'pending', now.subtract(const Duration(minutes: 3)), deviceId: device),
         commandJson('c3-$device', 'locate', 'failed', now.subtract(const Duration(hours: 2)),
             deviceId: device, result: const {'reason': 'background_location_missing'}),

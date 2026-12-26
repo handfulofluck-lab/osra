@@ -9,7 +9,9 @@ import '../../providers/family_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
+import 'optional_categories.dart';
 import 'rules_editor_screen.dart' show RulesEditorScreen, kLegacyWebCategories;
+import 'rules_overview_list.dart' show RulesSection;
 
 /// Build-time switch for the P-12 Web filter redesign (#1179, `OSRA_UX_P12`).
 /// Defaults to `false` so the legacy `RulesEditorScreen` web-filter tab remains
@@ -24,8 +26,8 @@ const bool kP12WebFilterDefault = bool.fromEnvironment(
 final p12WebFilterEnabledProvider = Provider<bool>((ref) => kP12WebFilterDefault);
 
 /// `/child/:id/web-filter` (#1229): one entry point to the web filter. It opens
-/// the rules editor on its web-filter tab, and the editor's own switch decides
-/// whether that tab is P-12 or the legacy body — so the parent always lands on
+/// the rules editor on its web filter, and the editor's own switch decides
+/// whether that page is P-12 or the legacy body — so the parent always lands on
 /// an editor that owns one draft and one Save.
 class WebFilterP12Route extends StatelessWidget {
   final String childId;
@@ -34,7 +36,7 @@ class WebFilterP12Route extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      RulesEditorScreen(childId: childId, initialTab: RulesEditorScreen.webFilterTab);
+      RulesEditorScreen(childId: childId, initialSection: RulesSection.webFilter);
 }
 
 /// P-12 Web filter (#1229, row P-12 of the UX final breakdown).
@@ -407,7 +409,7 @@ class WebFilterP12Screen extends ConsumerWidget {
     // category turned on by an older build stays visible and switchable.
     final categories = [
       ...kRecommendedCategories,
-      ...kOptionalWebCategories,
+      ...offeredOptionalCategories(webFilter.blockedCategories),
       for (final c in kLegacyWebCategories)
         if (!kRecommendedCategories.contains(c)) c,
       for (final c in webFilter.blockedCategories)

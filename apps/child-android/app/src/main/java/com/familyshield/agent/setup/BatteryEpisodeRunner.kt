@@ -22,6 +22,9 @@ data class BatteryEpisode(
 interface BatteryEpisodeIo {
     fun exemptNow(): Boolean?
     fun powerKeeperAttested(): Boolean?
+
+    /** When the app was last updated, or `null` if it never was. Throws when that cannot be read. */
+    fun lastUpdateAtMs(): Long?
     suspend fun paired(): Boolean?
     suspend fun setupComplete(): Boolean?
 
@@ -76,7 +79,16 @@ class BatteryEpisodeRunner(private val io: BatteryEpisodeIo, private val nowMs: 
 
     suspend fun run(reason: String): BatteryExemptionVerdict {
         // Every read is nullable on purpose: an unreadable input is unknown, never `false` (Codex, #1639).
-        val exemptNow = runCatching { io.exemptNow() }.getOrNull()
+        val exemptRead = runCatching { io.exemptNow() }.getOrNull()
+        // An "exempt" read that cannot be believed yet is unknown: it records, withdraws and re-arms nothing.
+        val unsettled = exemptRead == true && !runCatching {
+            BatteryExemptionWatch.heldReadCounts(
+                regularHealthSample = reason == BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE,
+                lastUpdateAtMs = io.lastUpdateAtMs(),
+                nowMs = nowMs(),
+            )
+        }.getOrDefault(false)
+        val exemptNow = if (unsettled) null else exemptRead
         val observedBefore = runCatching { io.observedExemptBefore() }.getOrNull()
         val logged = runCatching { io.dropLogged() }.getOrNull()
         val attested = runCatching { io.powerKeeperAttested() }.getOrNull()
@@ -90,7 +102,8 @@ class BatteryEpisodeRunner(private val io: BatteryEpisodeIo, private val nowMs: 
         if (exemptNow == null || observedBefore == null || logged == null || attested == null ||
             episode == null || paired == null || setupComplete == null
         ) {
-            io.log(BatteryExemptionWatch.logLine(BatteryExemptionVerdict.UNKNOWN, reason))
+            val note = if (unsettled) " exempt_read=unsettled" else ""
+            io.log(BatteryExemptionWatch.logLine(BatteryExemptionVerdict.UNKNOWN, reason) + note)
             return BatteryExemptionVerdict.UNKNOWN
         }
 

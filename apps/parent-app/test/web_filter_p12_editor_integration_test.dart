@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:familyshield_parent/features/rules/web_filter_p12_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -96,7 +97,7 @@ Future<void> _pumpEditor(WidgetTester tester, FakeApiClient api) async {
       darkTheme: AppTheme.dark,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      home: const RulesEditorScreen(childId: 'child-1', initialTab: RulesEditorScreen.webFilterTab),
+      home: const RulesEditorScreen(childId: 'child-1', initialSection: RulesSection.webFilter),
     ),
   ));
   await tester.pumpAndSettle();
