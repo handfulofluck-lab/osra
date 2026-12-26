@@ -9,7 +9,8 @@ namespace FamilyShield.Agent.Tests;
 public sealed class DesktopAlertSeverityTests
 {
     [Theory]
-    [InlineData(false, "high")]
+    // The server knows info, warning and critical, and refuses anything else: "high" never reached a parent (#2167).
+    [InlineData(false, "warning")]
     [InlineData(true, "critical")]
     public async Task SaveFailureSeverityFollowsWhetherItSurvivedRestart(bool restoredUnreadable, string expected)
     {
@@ -31,7 +32,7 @@ public sealed class DesktopAlertSeverityTests
             var body = await alerts.Body.Task.WaitAsync(TimeSpan.FromSeconds(1));
             using var alert = JsonDocument.Parse(body);
             Assert.Equal(expected, alert.RootElement.GetProperty("severity").GetString());
-            Assert.Equal("OSRA could not save a setting on the computer", alert.RootElement.GetProperty("title").GetString());
+            Assert.Equal("A lock or limit couldn't be saved on the computer", alert.RootElement.GetProperty("title").GetString());
         }
         finally
         {

@@ -321,7 +321,7 @@ describe("device pairing (spec §14.1)", () => {
     const include = prismaMock.family.findUnique.mock.calls.at(-1)?.[0]?.include as {
       children: { include: { devices: unknown } };
     };
-    expect(include.children.include.devices).toEqual({ where: { pairedAt: { not: null } } });
+    expect(include.children.include.devices).toEqual({ where: { pairedAt: { not: null } }, include: { pinOpening: true } });
     await app.close();
   });
 
@@ -861,7 +861,6 @@ describe("device JWT compatibility (spec §14.1)", () => {
     const app = await buildFullApp();
     prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1" });
     prismaMock.geofence.findMany.mockResolvedValue([]);
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-1" });
 
     const res = await app.inject({
       method: "POST",

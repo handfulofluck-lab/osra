@@ -173,7 +173,7 @@ object BedtimeLockOverrideStore {
         if (LockEnforcementPolicy.isLockingMode(manualMode) && manualMode != BedtimeLockPolicy.MODE_BEDTIME) {
             return manualMode
         }
-        val paired = settings.isPairedSync()
+        val paired = settings.isManagedToStartNewSync()
         val deviceId = settings.deviceIdSync()
         val setupIncomplete = setupIncompleteOverride
             ?: (paired && deviceId != null && !SetupCompletionStore.isCompletedForDevice(context, deviceId))

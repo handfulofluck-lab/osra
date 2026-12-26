@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.familyshield.agent.R
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.security.EnforceabilityPolicy
@@ -106,6 +107,10 @@ class CommandDispatcher @Inject constructor(
         commandId: String?,
         issuedAtIso: String?,
     ): CommandOutcome {
+        // An old Lock, ring or pause that arrives after the end must not act on a phone that has let go.
+        if (!ProtectionEnd.mayRun(ended = consent.protectionEnd() != null, type = type)) {
+            return CommandOutcome.Refused(REASON_PROTECTION_ENDED)
+        }
         // ADR-0008 §3: consent lifecycle commands pause/resume the whole agent.
         if (consent.onCommand(type)) {
             if (consent.isPaused()) {
@@ -531,6 +536,30 @@ class CommandDispatcher @Inject constructor(
     }
 
     /**
+     * The server said that protection has ended: let go of everything this phone holds. Bedtime, limits, blocked apps
+     * and the web filter are already off through [ConsentState.isPaused]. What stays on without this is the parent's
+     * own Lock, the paused internet and a running ring. After a final end the app gives up its removal protection too.
+     * Safe to run again on a phone that already let go.
+     */
+    fun releaseForProtectionEnd(kind: ProtectionEnd.Kind) {
+        runCatching { clearManualOverlay() }.onFailure { Log.w(TAG, "lock not released", it) }
+        runCatching {
+            if (rules.isInternetPaused() ||
+                com.familyshield.agent.vpn.FilterVpnService.tunnelMode == com.familyshield.agent.vpn.FilterVpnService.MODE_SINKHOLE_ALL
+            ) {
+                resumeInternet()
+            }
+        }.onFailure { Log.w(TAG, "internet not released", it) }
+        runCatching { if (Ringer.isRinging) Ringer.stop(context, RingPolicy.StopSource.PARENT_COMMAND) }
+            .onFailure { Log.w(TAG, "ring not stopped", it) }
+        runCatching { rules.recheckOpenScreens() }.onFailure { Log.w(TAG, "open screens not rechecked", it) }
+        if (kind == ProtectionEnd.Kind.FINAL) {
+            runCatching { if (deviceAdmin.isAdminActive()) deviceAdmin.removeAdmin() }
+                .onFailure { Log.w(TAG, "removal protection not released", it) }
+        }
+    }
+
+    /**
      * Enables pause-the-internet (Feature #11, updated for #1183): network-only pause.
      *
      * The VPN sinkhole (`MODE_SINKHOLE_ALL`) takes the default route and drops every packet that
@@ -693,7 +722,7 @@ class CommandDispatcher @Inject constructor(
      */
     private fun locateNow(commandId: String?): CommandOutcome {
         val decision = locateNowDecision(
-            isPaired = settings.isPairedSync(),
+            isPaired = settings.isSignAndUploadAllowedSync(),
             hasFineLocation = granted(Manifest.permission.ACCESS_FINE_LOCATION),
             hasCoarseLocation = granted(Manifest.permission.ACCESS_COARSE_LOCATION),
             hasBackgroundLocation = granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
@@ -736,6 +765,9 @@ class CommandDispatcher @Inject constructor(
 
     companion object {
         private const val TAG = "CommandDispatcher"
+
+        /** A restricting command that arrived after protection had ended. */
+        internal const val REASON_PROTECTION_ENDED = "protection_ended"
         internal const val CHANNEL_COMMANDS = "commands"
         private const val WIND_DOWN_NOTIFICATION_ID = 42
 

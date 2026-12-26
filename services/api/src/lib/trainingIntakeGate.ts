@@ -349,6 +349,44 @@ type IntakeDbClient = Pick<
   "parent" | "child" | "consentRecord" | "approval2ConsentEvent"
 >;
 
+/** The newest Approval 2 row that counts for this parent and child: the child's own row before the account's. */
+async function latestApproval2Record(
+  parentId: string,
+  childId: string,
+  client: Pick<PrismaClient, "approval2ConsentEvent">,
+) {
+  const newest = (scope: string | null) =>
+    client.approval2ConsentEvent.findFirst({ where: { parentId, childId: scope }, orderBy: { createdAt: "desc" } });
+  return (await newest(childId)) ?? (await newest(null));
+}
+
+/**
+ * May this parent's votes about this child be counted to judge OSRA's model (#1373)? Needs the active consent for the
+ * child and this parent's own Approval 2, checked now. Counting takes no message and trains nothing, so the allowlists
+ * of builds and regions for a training run are not asked; everything else is the same check. US children never pass.
+ */
+export async function mayCountVotes(
+  input: { parentId: string; childId: string; region: string; childInParentsFamily: boolean; childConsentActive: boolean },
+  client: Pick<PrismaClient, "approval2ConsentEvent"> = prisma,
+): Promise<boolean> {
+  if (!input.childInParentsFamily || !input.childConsentActive) return false;
+  return evaluateApproval2ConsentDimensions({
+    stage: "pre_run",
+    accountId: input.parentId,
+    accountActive: true,
+    childId: input.childId,
+    childFamilyMatchesAccount: true,
+    childConsentActive: true,
+    contentCategory: "safety_labels_and_corrections",
+    purpose: "evaluate_test_benchmark",
+    buildVersion: "vote-counts",
+    approvedBuilds: ["vote-counts"],
+    region: input.region,
+    approvedRegions: [input.region],
+    record: await latestApproval2Record(input.parentId, input.childId, client),
+  }).eligible;
+}
+
 /**
  * DB-backed training-intake gate (intake AND pre-run).
  *
@@ -382,21 +420,9 @@ export async function verifyTrainingIntakeAtDb(
       )
     : { active: false };
 
-  // Child-specific Approval 2 record takes precedence over account-level record; newest row wins.
-  const latestChildRecord = childFamilyMatchesAccount
-    ? await client.approval2ConsentEvent.findFirst({
-        where: { parentId: input.parentId, childId: input.childId },
-        orderBy: { createdAt: "desc" },
-      })
+  const record = childFamilyMatchesAccount
+    ? await latestApproval2Record(input.parentId, input.childId, client)
     : null;
-  const latestAccountRecord =
-    latestChildRecord ??
-    (parent != null
-      ? await client.approval2ConsentEvent.findFirst({
-          where: { parentId: input.parentId, childId: null },
-          orderBy: { createdAt: "desc" },
-        })
-      : null);
 
   return evaluateTrainingIntakeGate({
     stage: input.stage,
@@ -416,7 +442,7 @@ export async function verifyTrainingIntakeAtDb(
     requiresParticipantAuthorization: input.requiresParticipantAuthorization,
     participantAuthorized: input.participantAuthorized,
     requiresEnhancedVerification: input.requiresEnhancedVerification,
-    record: latestAccountRecord,
+    record,
     now,
   });
 }

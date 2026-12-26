@@ -13,10 +13,10 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="AppName" xml:space="preserve">
-    <value>OSRA</value>
+    <value>OSRA Kids</value>
   </data>
   <data name="PairingTitle" xml:space="preserve">
-    <value>OSRA — Jumeler cet appareil</value>
+    <value>OSRA Kids — Jumeler cet appareil</value>
   </data>
   <data name="PairingCodeLabel" xml:space="preserve">
     <value>Code de jumelage :</value>
@@ -70,13 +70,13 @@
     <value>Déverrouiller</value>
   </data>
   <data name="OverlayLockedTitle" xml:space="preserve">
-    <value>OSRA — Verrouillé</value>
+    <value>OSRA Kids — Verrouillé</value>
   </data>
   <data name="OverlayLockedMessage" xml:space="preserve">
     <value>Cet ordinateur a été verrouillé par un parent. Demandez à un parent de saisir le code PIN.</value>
   </data>
   <data name="OverlayPausedTitle" xml:space="preserve">
-    <value>OSRA — En pause</value>
+    <value>OSRA Kids — En pause</value>
   </data>
   <data name="OverlayPausedMessage" xml:space="preserve">
     <value>Cet ordinateur a été mis en pause par un parent. Demandez à un parent de le réactiver ou de saisir le code PIN.</value>
@@ -91,7 +91,7 @@
     <value>Limite de temps d’écran atteinte. Demandez à un parent de saisir le code PIN.</value>
   </data>
   <data name="SosToastTitle" xml:space="preserve">
-    <value>OSRA SOS</value>
+    <value>OSRA Kids SOS</value>
   </data>
   <data name="SosToastOk" xml:space="preserve">
     <value>OK</value>
@@ -106,6 +106,6 @@
     <value>Envoi du SOS à votre parent…</value>
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
-    <value>Bloqué par OSRA</value>
+    <value>Bloqué par OSRA Kids</value>
   </data>
 </root>

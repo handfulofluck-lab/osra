@@ -119,7 +119,7 @@ export const PendingUpdateSchema = z
 export const UPDATE_CHECK_FUTURE_SKEW_MS = 10 * 60 * 1000;
 
 /**
- * ADR-0060 (#1683): the Full updater's last check, one terminal tuple. An unknown `failureCode` is stored as
+ * ADR-0060 (#1683): a self-updater's last check (Android Full, and the Mac since #628), one terminal tuple. An unknown `failureCode` is stored as
  * `other` rather than costing the whole report (a newer agent may name a code this server does not know yet);
  * every other value is enum-only (A2). The phone's clock never orders anything: a `lastCheckAt` more than
  * 10 minutes ahead is replaced by the server's time.
@@ -133,6 +133,7 @@ export const SelfUpdateSchema = z
       .transform((v) => (Date.parse(v) - Date.now() > UPDATE_CHECK_FUTURE_SKEW_MS ? new Date().toISOString() : v)),
     lastResult: z.enum(UPDATE_RESULTS),
     failureCode: z.enum(UPDATE_FAILURE_CODES).catch("other").nullable().optional(),
+    build: z.number().int().min(1).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -163,8 +164,10 @@ export const CapabilitiesSchema = z
     // Windows: the interactive tray supplied this report; it is not a service attestation.
     source: z.literal("tray").optional(),
     updateStatus: z.literal("update_stale").optional(),
+    // Android child only: when OSRA's own notifications went off, so the parent sees the real start after an offline spell.
+    notificationsOffSince: z.string().datetime().optional(),
     pendingUpdate: PendingUpdateSchema.optional(),
-    // ADR-0060: Full Android only, like `pendingUpdate`.
+    // ADR-0060: Full Android and the Mac (#628), see below.
     update: SelfUpdateSchema.optional(),
     // Optional: an agent that cannot read profiles omits it, and [withStoredProfiles] keeps the last value.
     profiles: ProfilesSchema.optional(),
@@ -179,14 +182,19 @@ export const CapabilitiesSchema = z
     if (value.groups !== undefined && value.client.app !== "child-ios") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["groups"], message: "app groups are an iPhone report" });
     }
+    if (value.notificationsOffSince !== undefined && value.client.app !== "child-android") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["notificationsOffSince"], message: "the notification state is an Android child report" });
+    }
     if (value.client.app !== "child-android" || value.client.flavour !== "full") {
       if (
         value.updateStatus !== undefined ||
         value.pendingUpdate !== undefined ||
-        value.update !== undefined ||
         value.grants.install_updates !== undefined
       ) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["updateStatus"], message: "update status and install permission are Full Android only" });
+      }
+      if (value.update !== undefined && value.client.app !== "agent-macos") {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["update"], message: "only Full Android and the Mac update themselves" });
       }
     }
     const bytes = Buffer.byteLength(JSON.stringify(withoutGroups(value)), "utf8");
@@ -394,7 +402,7 @@ export function setupFor(
   if (!parsed.success || at == null) {
     return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null };
   }
-  const { client, grants, features, profiles, groups, updateStatus } = parsed.data;
+  const { client, grants, features, profiles, groups, updateStatus, notificationsOffSince } = parsed.data;
   const shownFeatures: Partial<Record<FeatureKey, string>> = {};
   for (const [feature, state] of Object.entries(features)) {
     const shown = shownFeatureState(client.app, client.flavour, feature as FeatureKey, state);
@@ -416,6 +424,8 @@ export function setupFor(
     groups: groups ?? null,
     ...(updateStatus === undefined ? {} : { updateStatus }),
     ...(pendingUpdate === undefined ? {} : { pendingUpdate }),
+    // Shown only with the missing permission it explains; a leftover time beside a granted one says nothing.
+    ...(notificationsOffSince !== undefined && grants.notifications === "missing" ? { notificationsOffSince } : {}),
   };
 }
 

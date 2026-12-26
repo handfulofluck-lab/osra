@@ -124,7 +124,7 @@ class LocationService : Service() {
             ) {
                 com.familyshield.agent.location.LocationOffController.evaluate(
                     context = applicationContext,
-                    paired = settings.isPairedSync(),
+                    paired = settings.isManagedToStartNewSync(),
                     deviceId = settings.deviceIdSync(),
                     consentPaused = consentState.isPaused(),
                     launchBlockIfOff = true,
@@ -209,7 +209,7 @@ class LocationService : Service() {
         runCatching {
             com.familyshield.agent.location.LocationOffController.evaluate(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedToStartNewSync(),
                 deviceId = settings.deviceIdSync(),
                 consentPaused = consentState.isPaused(),
                 launchBlockIfOff = true,
@@ -219,7 +219,7 @@ class LocationService : Service() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
                 consentPaused = consentState.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
             )
@@ -289,7 +289,7 @@ class LocationService : Service() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
                 consentPaused = consentState.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
@@ -314,7 +314,7 @@ class LocationService : Service() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
                 consentPaused = consentState.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
@@ -578,8 +578,7 @@ class LocationService : Service() {
             // #353: the server says how long to wait. An older server sends nothing: 60 s, as before.
             serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])
             lastSuccessfulHttpElapsedMs = SystemClock.elapsedRealtime()
-            consentState.onPollStatus(200)
-            val commands = response.body().orEmpty()
+            val commands = commandPoller.runnable(response.body().orEmpty())
             if (commands.isNotEmpty()) {
                 Log.i(TAG, com.familyshield.agent.commands.CommandLogFormat.fetchLine("location", response.code(), commands.map { it.type }))
             }
@@ -615,7 +614,7 @@ class LocationService : Service() {
      * errors are logged, never thrown.
      */
     private suspend fun tamperChecksOnce() {
-        if (!settings.isPaired()) return
+        if (!settings.isManagedWhenAlreadyActive()) return
         val nowMs = System.currentTimeMillis()
         runCatching { accessibilityOffReceiver.checkOnce(this, api, settings, nowMs) }
             .onFailure { Log.w(TAG, "accessibility tamper check failed", it) }
@@ -644,7 +643,7 @@ class LocationService : Service() {
         )
         val lastWorkerAt = com.familyshield.agent.recovery.WorkerHeartbeat.lastCompletedElapsedMs()
         if (!com.familyshield.agent.recovery.WorkerStallWatchdogPolicy.shouldRecover(
-                paired = settings.isPairedSync(),
+                paired = settings.isSignAndUploadAllowedSync(),
                 consentPaused = consentState.isPaused(),
                 online = online,
                 lastWorkerCompletedElapsedMs = lastWorkerAt,

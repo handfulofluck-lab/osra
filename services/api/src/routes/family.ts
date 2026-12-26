@@ -18,7 +18,7 @@ import {
 } from "../lib/incomingPreviews.js";
 import { publishFamilyPreviewChange } from "../lib/ruleSync.js";
 import { familyAppliedVersion } from "../lib/rulesApplied.js";
-import { defaultRuleSetRow } from "../lib/defaultRules.js";
+import { newChildRuleSetRow } from "../lib/defaultRules.js";
 import { setupFor } from "../lib/capabilities.js";
 import { getRedis } from "../redis.js";
 import { dayKey, eraseChildData, familyUsageCalendar, screenTimeTodayFromDb, usageDay } from "../lib/usageModel.js";
@@ -122,7 +122,7 @@ export async function familyRoutes(app: FastifyInstance) {
             // made one accepted request) is not in the parent's envelope. The app draws these rows as the
             // family's phones, and the flat `devices` list below is built from them, so excluding it here
             // covers the child cards and the flat list the same way `GET /v1/devices` does.
-            devices: { where: { pairedAt: { not: null } } },
+            devices: { where: { pairedAt: { not: null } }, include: { pinOpening: true } },
             ruleSet: true,
             consents: true,
             geofences: true,
@@ -346,10 +346,11 @@ export async function familyRoutes(app: FastifyInstance) {
             ageGroup: ageGroup(childData.birthDate, familyZone(family)),
           },
         });
-        // Feature #1: every new child starts with the full default-protection ruleset.
+        // Feature #1 + #1856 (#617 Karim 14 Dec): every new child starts with the full default-protection
+        // ruleset and explicit `in_app_search: true` (existing/legacy children keep their stored value / false).
         await tx.ruleSet.upsert({
           where: { childId: child.id },
-          create: defaultRuleSetRow(child.id),
+          create: newChildRuleSetRow(child.id),
           update: {},
         });
         return { child, consent };

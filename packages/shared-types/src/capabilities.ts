@@ -44,6 +44,8 @@ export const GRANT_KEYS = [
   "family_controls",
   "background_refresh",
   "install_updates",
+  // Android child: OSRA's own notices can be shown. Not `notification_listener`, which reads other apps' notifications.
+  "notifications",
 ] as const;
 export type GrantKey = (typeof GRANT_KEYS)[number];
 
@@ -163,7 +165,7 @@ export interface DeviceCapabilitiesV1 {
   updateStatus?: "update_stale";
   /** #1646: verified Child Full update waiting for install on the child's phone. Full Android only. */
   pendingUpdate?: PendingUpdateReport;
-  /** ADR-0060 (#1683): the Full self-updater's last check. Full Android only. */
+  /** ADR-0060 (#1683): the self-updater's last check. Full Android and the Mac (#628). */
   update?: SelfUpdateReport;
 }
 
@@ -172,7 +174,7 @@ export const UPDATE_CHANNELS = ["production", "stable", "test"] as const;
 export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
 
 /**
- * ADR-0060 (#1683): the outcome of the Full updater's last check, one meaning each (agreed with K31-Mac on #1683):
+ * ADR-0060 (#1683): the outcome of the self-updater's last check, one meaning each (agreed with K31-Mac on #1683):
  * `up_to_date` (verified manifest, nothing newer), `downloaded` (APK staged, verified, installer session committed,
  * not yet installed), `prompted` (the system install prompt was shown), `installed` (sent after the update, from the
  * new build), `failed` (with a `failureCode`).
@@ -196,6 +198,16 @@ export const UPDATE_FAILURE_CODES = [
   "storage",
   "install_session",
   "install_denied",
+  // The Mac's own (#628, ADR-0041's amendment of 2026-12-25).
+  "expired_manifest",
+  "wrong_platform",
+  "no_team",
+  "not_notarised",
+  "gatekeeper_off",
+  "wrong_contents",
+  "installer_failed",
+  "not_started",
+  "interrupted",
   "other",
 ] as const;
 export type UpdateFailureCode = (typeof UPDATE_FAILURE_CODES)[number];
@@ -207,6 +219,8 @@ export interface SelfUpdateReport {
   lastResult: UpdateResult;
   /** Present only when `lastResult` is `failed`. */
   failureCode?: UpdateFailureCode | null;
+  /** #628: the build the result is about, when a verified manifest named one. Not the build that runs. */
+  build?: number;
 }
 
 /** #1646: current vs ready build codes for a waiting Child Full over-the-air update. */
@@ -242,4 +256,6 @@ export interface DeviceSetup {
   groups: AppGroupReport[] | null;
   updateStatus?: DeviceCapabilitiesV1["updateStatus"];
   pendingUpdate?: PendingUpdateReport;
+  /** When OSRA's own notifications went off, by the phone's clock. Present only while `notifications` is missing. */
+  notificationsOffSince?: string;
 }

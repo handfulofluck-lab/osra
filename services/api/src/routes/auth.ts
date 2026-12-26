@@ -90,6 +90,7 @@ import { encryptSecret, isEncryptedSecret } from "../lib/secretVault.js";
 import { verifyTotpFresh } from "../lib/mfaVerify.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
+import { signupAllowed } from "../lib/signupList.js";
 
 const RegisterSchema = z.object({
   email: z.string().email().transform((e) => e.trim().toLowerCase()),
@@ -371,6 +372,9 @@ export async function authRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const { email: rawEmail, password, displayName, familyName, region, timezone } = parsed.data;
     const email = rawEmail.trim().toLowerCase();
+
+    // Before any lookup, so an address that is not on the list gets the same answer whether it has an account or not.
+    if (!signupAllowed(email)) return reply.code(403).send({ error: "signup_closed" });
 
     // ADR-0059 D3: the text and its hash come from the copy the server serves, never from the request.
     const consent = consentEventFor(parsed.data.consents);

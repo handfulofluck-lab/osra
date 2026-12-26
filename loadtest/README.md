@@ -17,7 +17,7 @@ next to a staging `terraform.tfvars`.
 | `services/api/scripts/loadtest-seed.ts` | Writes N synthetic families straight into Postgres (refuses outside the load-test stack) |
 | `services/api/src/lib/rateLimits.ts` | `RATE_LIMIT_GLOBAL_MAX`, honoured only with `OSRA_DEPLOYMENT_SCOPE=loadtest` |
 | `loadtest/ai-stub/server.mjs` | `/analyze` stand-in: fixed safe verdict after 300 ms, no model, no spend |
-| `loadtest/k6/family-mix.js` | Scenarios: `smoke`, `steady`, `push_outage`, `storm`, `parent_rush`, `signup`, `sockets` |
+| `loadtest/k6/family-mix.js` | Scenarios: `smoke`, `steady`, `push_outage`, `storm`, `parent_rush`, `signup`, `sockets`, `same_phone` |
 | `loadtest/k6/lib/` | `ids.js` (the id rule shared with the seed), `calls.js` (the request mix), `auth.js` (tokens and device signatures minted in k6) |
 | `loadtest/smoke/` | Node versions of one pass of the mix and of the parent-rush WebSocket check, to try everything locally first |
 
@@ -52,7 +52,27 @@ the organisation's SCP denies EventBridge Scheduler and S3 bucket creation to th
 
 Plan steps: `indexes`, `seed:N`, `run:SCENARIO:FAMILIES:GENERATORS[:K=V,K=V]` (K=V become k6 `-e`; `BG=1` leaves it
 running), `sleep:SECONDS`, `failover` (forced Multi-AZ DB failover, chaos B), `wait` (collect the background run),
-`redeploy` (force a new API deployment and wait). Failover drill: `run:steady:10000:3:DURATION=20m,BG=1 sleep:300 failover wait redeploy`.
+`redeploy` (force a new API deployment and wait). Failover drill: `run:steady:10000:3:DURATION=30m,BG=1 sleep:600 failover wait`
+(the first five minutes are the ramp-up; no `redeploy`, because the API must come back by itself).
+
+One phone against everybody (Ahmed, osra#2321): `run:same_phone:10000:3:DURATION=5m`, before the failover drill. The
+steady mix runs, and about every 10 seconds one phone sends the same upload 30 times at once. Passed means
+`outcome` `ok` **and** `thresholds_crossed` 0 in this step's `OUTCOME` line: every other phone and parent got a 2xx, and
+the phone itself only 2xx or 503 (try again). When a threshold is crossed, k6's last line names it: `dropped_iterations`
+or `same_upload_answers{kind:stored,...}` means the test was incomplete (too few generators, or a server too slow to take
+it all), any other one that it failed. Response times don't count here, they are in the summary as numbers. The drill then follows after `sleep:120`.
+
+Every step except `sleep` ends with a line `OUTCOME {json}`: `ok`, `failed`, `refused`, `skipped`, `timed_out` or
+`inconclusive`. The last line and the exit code give the whole plan: 0 passed, 1 not passed, 3 inconclusive. The
+`failover` line carries, in UTC, the request, the database available again, the API's first missed answer and its
+recovery (the first good `/health/ready` of a full minute without a miss), and `api_after_db_s`, which must be at
+most 120. An answer counts from when it arrived, the database from when it was asked, so a slow call never makes that
+number smaller. The database is asked about every three seconds, so the number can be a few seconds too small. The
+line also counts the load balancer's `unhealthy` events and the pools the API replaced itself, which tells a
+self-repair from ECS replacing stuck tasks. When the API is not ready before the drill, no failover is forced. When
+the database was never seen away or the API never missed an answer, the drill is inconclusive, not passed. Latency
+and traffic back at normal are read from the `metrics.txt` lines of the background run (one point a minute).
+Test: `node --test loadtest/runner/run-plan.test.mjs` (fake clock, no AWS).
 
 The runner's role may only start, watch and stop this cluster's api and k6 tasks, pass the stack's execution role to
 ECS, read the stack's log group and metrics, redeploy the API service and fail over the stack's database. The guard's

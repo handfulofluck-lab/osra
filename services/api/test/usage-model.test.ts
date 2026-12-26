@@ -220,31 +220,17 @@ describe("usage model — reads and rollup", () => {
    * window inside an alert kept for up to a year. The alert stays — a parent must not lose the record of an
    * SOS — and only the five location keys go.
    */
-  it("applyRetention removes the location keys from an alert older than the location window and keeps the alert", async () => {
+  it("applyRetention counts the alerts whose location was removed and deletes none of them", async () => {
     for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
     }
-    const now = new Date("2026-11-12T02:00:00Z");
-    prismaMock.alert.findMany.mockResolvedValue([
-      { id: "old-with-place", metadata: { deviceId: "dev-1", lat: 25.2769, lng: 51.5211, accuracyM: 12, takenAt: "2026-09-01T10:00:00.000Z", ageSeconds: 60, note: "sos" } },
-      { id: "old-without-place", metadata: { deviceId: "dev-1" } },
-    ]);
-    prismaMock.alert.update.mockResolvedValue({});
+    prismaMock.$queryRaw.mockResolvedValue([{ id: "a" }, { id: "b" }]);
+    prismaMock.$executeRaw.mockResolvedValue(1);
 
-    const out = await applyRetention(now, { RETENTION_DAYS: "90", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.ProcessEnv);
+    const out = await applyRetention(new Date("2026-11-12T02:00:00Z"), { RETENTION_DAYS: "90" } as NodeJS.ProcessEnv);
 
-    const locationCutoff = new Date(now.getTime() - 30 * 86_400_000);
-    expect(prismaMock.alert.findMany).toHaveBeenCalledWith({
-      where: { createdAt: { lt: locationCutoff } },
-      select: { id: true, metadata: true },
-    });
-    // Only the row that had a place is written, and its other keys survive the strip.
-    expect(prismaMock.alert.update).toHaveBeenCalledTimes(1);
-    expect(prismaMock.alert.update).toHaveBeenCalledWith({
-      where: { id: "old-with-place" },
-      data: { metadata: { deviceId: "dev-1", note: "sos" } },
-    });
-    expect(out.alertLocations).toBe(1);
+    // Which rows and which keys: on a real Postgres, in retention-alert-pages-2297-db.test.ts.
+    expect(out.alertLocations).toBe(2);
     // The alert itself is not deleted by this step: that stays the 365-day rule's job.
     expect(prismaMock.alert.deleteMany).toHaveBeenCalledTimes(1);
   });

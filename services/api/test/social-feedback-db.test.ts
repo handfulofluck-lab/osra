@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { approval2Row } from "./approval2-row.js";
 
 const execFileAsync = promisify(execFile);
 const databaseUrl = process.env.OSRA_FEEDBACK_DATABASE_URL;
@@ -138,12 +139,7 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
       socialEventId: event.id,
       parentId: parent.id,
       modelVersion: "checkpoint-test",
-      lang: "en",
       topCategory: "self_harm",
-      topScore: 0.8,
-      cutoff: 0.6,
-      path: "own",
-      severity: "warning",
     };
 
     await Promise.all([
@@ -155,6 +151,7 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
     const written = await db.socialEventFeedback.findUniqueOrThrow({ where });
     expect(["concerning", "not_concerning"]).toContain(written.verdict);
     expect(written.changeCount).toBe(1);
+    expect(written).toMatchObject({ lang: null, topScore: null, cutoff: null, path: null, severity: null });
     const replayed = await writeSocialEventFeedback({ ...input, verdict: written.verdict }, db);
     expect(replayed.changeCount).toBe(1);
     expect(replayed.lastChangedAt).toEqual(written.lastChangedAt);
@@ -185,5 +182,37 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
     expect(await db.socialEvent.findUnique({ where: { id: event.id } })).toBeNull();
     expect(await db.socialEventFeedback.findUnique({ where: { id: vote.id } })).toBeNull();
     await removeFamilyEvent({ family: family.id, parent: parent.id, child: child.id });
+  });
+
+  // Mutants in the query: leave out the parent, join the voter wrongly, or drop the approval check.
+  it("counts votes only for the parent with the separate approval for AI model learning (#1373)", async () => {
+    process.env.DATABASE_URL = databaseUrl;
+    const { aggregateSocialEventFeedback, writeSocialEventFeedback } = await import("../src/lib/socialFeedback.js");
+    const { family, parent, child, event } = await createFamilyEvent();
+    const other = await db.parent.create({
+      data: { familyId: family.id, email: `feedback-${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Other Parent" },
+    });
+    try {
+      await db.consentRecord.create({ data: { childId: child.id, parentId: parent.id, method: "sms_plus", jurisdiction: "EU" } });
+      const labels = { topCategory: "bullying", modelVersion: "approval-test" };
+      for (let i = 0; i < 5; i++) {
+        const next = i === 0 ? event : await db.socialEvent.create({ data: { childId: child.id, app: "whatsapp", severity: "warning" } });
+        await writeSocialEventFeedback({ ...labels, socialEventId: next.id, parentId: parent.id, verdict: "concerning" }, db);
+        await writeSocialEventFeedback({ ...labels, socialEventId: next.id, parentId: other.id, verdict: "not_concerning" }, db);
+      }
+      const mine = async () => (await aggregateSocialEventFeedback()).filter((b) => b.modelVersion === labels.modelVersion);
+      expect(await mine()).toEqual([]);
+
+      const { id: _id, parentId: _parentId, ...approval } = approval2Row;
+      const record = { ...approval, parentId: parent.id, checkboxWording: "test", buttonWording: "test", locale: "en", retentionPolicy: "test", surface: "settings" };
+      await db.approval2ConsentEvent.create({ data: record });
+      expect(await mine()).toEqual([{ ...labels, concerning: 5, notConcerning: 0, total: 5 }]);
+
+      await db.approval2ConsentEvent.create({ data: { ...record, state: "withdrawn", createdAt: new Date(Date.now() + 1000) } });
+      expect(await mine()).toEqual([]);
+    } finally {
+      await db.parent.delete({ where: { id: other.id } });
+      await removeFamilyEvent({ family: family.id, parent: parent.id, child: child.id });
+    }
   });
 });

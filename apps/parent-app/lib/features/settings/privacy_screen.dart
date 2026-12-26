@@ -11,6 +11,7 @@ import '../../providers/auth_provider.dart' show apiClientProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import 'ai_learning_screen.dart';
+import '../../widgets/fitting_text.dart';
 
 /// `GET /v1/family/privacy`: what is kept and for how long, and where it is stored.
 ///
@@ -98,7 +99,7 @@ class PrivacyScreen extends ConsumerWidget {
     final aiLearning = ref.watch(aiLearningProvider(aiLearningLocale(context))).valueOrNull;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.privacyTitle)),
+      appBar: fittingAppBar(context, title: l10n.privacyTitle),
       body: ListView(
         padding: const EdgeInsets.all(AppSpace.lg),
         children: [
@@ -262,7 +263,15 @@ class _RetentionCard extends StatelessWidget {
                 Padding(
                   key: ValueKey(key),
                   padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
-                  child: Row(
+                  child: isLargeText(context)
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(label, style: text.bodyMedium?.copyWith(color: tokens.onSurfaceVariant)),
+                            Text(value, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700, color: tokens.onSurface)),
+                          ],
+                        )
+                      : Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
@@ -392,27 +401,34 @@ class _ActionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final text = Theme.of(context).textTheme;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.lg),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: text.titleSmall),
-                  const SizedBox(height: AppSpace.xxs),
-                  Text(subtitle, style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant)),
-                ],
-              ),
-            ),
-            const SizedBox(width: AppSpace.md),
-            Text(action, style: text.labelLarge?.copyWith(color: tokens.primary)),
-            Icon(Icons.chevron_right, color: tokens.primary, size: 18),
-          ],
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: text.titleSmall),
+        const SizedBox(height: AppSpace.xxs),
+        Text(subtitle, style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant)),
+      ],
+    );
+    final actionText = Text(action, style: text.labelLarge?.copyWith(color: tokens.primary));
+    final arrow = Icon(Icons.chevron_right, color: tokens.primary, size: 18);
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          // Beside a large action the words had one letter a line, so there the action stands below them.
+          child: isLargeText(context)
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    words,
+                    const SizedBox(height: AppSpace.sm),
+                    Row(children: [Flexible(child: actionText), arrow]),
+                  ],
+                )
+              : Row(children: [Expanded(child: words), const SizedBox(width: AppSpace.md), actionText, arrow]),
         ),
       ),
     );

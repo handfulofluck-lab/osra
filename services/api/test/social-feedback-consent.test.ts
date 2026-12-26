@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { approval2Row } from "./approval2-row.js";
 import { prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
@@ -8,7 +9,7 @@ vi.mock("../src/db.js", async () => {
   return { prisma: prismaMock };
 });
 
-const dimensions = { lang: "ar", topCategory: "self_harm", modelVersion: "v9b", path: "own" };
+const dimensions = { topCategory: "self_harm", modelVersion: "v9b" };
 const groupedVotes = [{ ...dimensions, verdict: "concerning", _count: { _all: 5 } }];
 const activeConsent = {
   id: "consent-1", childId: "child-1", parentId: "parent-1", method: "sms_plus",
@@ -16,11 +17,14 @@ const activeConsent = {
   revokedAt: null, thirdPartySharing: false,
 };
 
+const voter = { parentId: "parent-1", childId: "child-1", region: "EU", sameFamily: true };
+
 beforeEach(() => {
   resetPrismaMock();
-  prismaMock.$queryRaw.mockResolvedValue([{ childId: "child-1", region: "EU" }]);
+  prismaMock.$queryRaw.mockResolvedValue([voter]);
   prismaMock.socialEventFeedback.groupBy.mockResolvedValue(groupedVotes);
   prismaMock.consentRecord.findFirst.mockResolvedValue(activeConsent);
+  prismaMock.approval2ConsentEvent.findFirst.mockResolvedValue(approval2Row);
 });
 
 describe("consent at social-feedback export time (#1113)", () => {
@@ -38,8 +42,8 @@ describe("consent at social-feedback export time (#1113)", () => {
       orderBy: { grantedAt: "desc" },
     });
     expect(prismaMock.socialEventFeedback.groupBy).toHaveBeenCalledWith({
-      by: ["lang", "topCategory", "modelVersion", "path", "verdict"],
-      where: { socialEvent: { childId: { in: ["child-1"] } } },
+      by: ["topCategory", "modelVersion", "verdict"],
+      where: { OR: [{ parentId: "parent-1", socialEvent: { childId: "child-1" } }] },
       _count: { _all: true },
     });
   });
@@ -64,6 +68,57 @@ describe("consent at social-feedback export time (#1113)", () => {
     await expect(aggregateSocialEventFeedback()).resolves.toEqual([]);
     expect(prismaMock.socialEventFeedback.groupBy).toHaveBeenCalledTimes(1);
   });
+});
+
+describe("the separate approval for AI model learning (#1373)", () => {
+  // Mutant: ask only for the consent for the child, as before.
+  it("counts nothing on the consent for the child alone", async () => {
+    prismaMock.approval2ConsentEvent.findFirst.mockResolvedValue(null);
+    const { aggregateSocialEventFeedback } = await import("../src/lib/socialFeedback.js");
+    await expect(aggregateSocialEventFeedback()).resolves.toEqual([]);
+    expect(prismaMock.socialEventFeedback.groupBy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["declined", { state: "declined" }],
+    ["withdrawn", { state: "withdrawn" }],
+    ["stopped", { intakeStoppedAt: new Date("2026-02-01T00:00:00Z") }],
+    ["expired", { expiresAt: new Date("2026-02-01T00:00:00Z") }],
+    ["waiting for a check", { state: "pending_verification" }],
+    ["given for an older notice", { noticeVersion: "approval2-2026-11-29" }],
+    ["given without this purpose", { purposes: ["train_own_models"] }],
+  ])("counts nothing when the approval is %s", async (_case, change) => {
+    prismaMock.approval2ConsentEvent.findFirst.mockResolvedValue({ ...approval2Row, ...change });
+    const { aggregateSocialEventFeedback } = await import("../src/lib/socialFeedback.js");
+    await expect(aggregateSocialEventFeedback()).resolves.toEqual([]);
+  });
+
+  // Mutant: read only the row of the account.
+  it("lets a parent's no for one child win over the yes for the account", async () => {
+    prismaMock.approval2ConsentEvent.findFirst.mockImplementation(async ({ where }: { where: { childId: string | null } }) =>
+      where.childId === null ? approval2Row : { ...approval2Row, childId: "child-1", state: "declined" });
+    const { aggregateSocialEventFeedback } = await import("../src/lib/socialFeedback.js");
+    await expect(aggregateSocialEventFeedback()).resolves.toEqual([]);
+  });
+
+  // Mutant: keep the approval per child instead of per parent.
+  it("counts only the votes of the parent who approved", async () => {
+    prismaMock.$queryRaw.mockResolvedValue([voter, { ...voter, parentId: "parent-2" }]);
+    prismaMock.approval2ConsentEvent.findFirst.mockImplementation(async ({ where }: { where: { parentId: string; childId: string | null } }) =>
+      where.parentId === "parent-1" && where.childId === null ? approval2Row : null);
+    const { aggregateSocialEventFeedback } = await import("../src/lib/socialFeedback.js");
+    await aggregateSocialEventFeedback();
+    expect(prismaMock.socialEventFeedback.groupBy.mock.calls[0]![0].where)
+      .toEqual({ OR: [{ parentId: "parent-1", socialEvent: { childId: "child-1" } }] });
+  });
+
+  it.each([["a US child", { region: "US" }], ["a voter from another family", { sameFamily: false }]])(
+    "never counts %s", async (_case, change) => {
+      prismaMock.$queryRaw.mockResolvedValue([{ ...voter, ...change }]);
+      prismaMock.consentRecord.findFirst.mockResolvedValue({ ...activeConsent, jurisdiction: "region" in change ? "US" : "EU" });
+      const { aggregateSocialEventFeedback } = await import("../src/lib/socialFeedback.js");
+      await expect(aggregateSocialEventFeedback()).resolves.toEqual([]);
+    });
 });
 
 describe("parent-name copy removal (#1113)", () => {

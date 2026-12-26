@@ -26,6 +26,7 @@ import '../rules/rules_behind_banner.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/layout_helpers.dart';
+import '../../widgets/fitting_text.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
 import '../pairing/pair_qr_screen.dart';
 import '../alerts/access_request_actions.dart';
@@ -50,6 +51,7 @@ import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
 import 'about_device_sheet.dart';
 import 'awaiting_restart_notice.dart';
+import 'pin_opening_notice.dart';
 import 'rename_device_sheet.dart';
 import '../social/social_direction.dart';
 import 'birth_date_field.dart';
@@ -388,6 +390,10 @@ class _OverviewTab extends ConsumerWidget {
                           padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
                           child: AwaitingRestartNotice(device: d),
                         ),
+                      PinOpeningNotice(
+                        device: d,
+                        padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+                      ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
                             AppSpace.lg, 0, AppSpace.lg, AppSpace.xs),
@@ -419,7 +425,7 @@ class _OverviewTab extends ConsumerWidget {
                       // M4 (#1305): device permission list (PhoneSetupSection) moved to Settings > Permissions.
                       // #1646: when a Child Full update is waiting, show the Play Protect walkthrough card
                       // with current vs ready version directly on the device card.
-                      if (d.setup?.pendingUpdate case final pending?)
+                      if (d.setup?.pendingUpdate case final pending? when showsFullChildHelp)
                         Padding(
                           padding: const EdgeInsetsDirectional.fromSTEB(
                               AppSpace.lg, AppSpace.xs, AppSpace.lg, AppSpace.sm),
@@ -489,7 +495,7 @@ class _OverviewTab extends ConsumerWidget {
               if (compact || !_titleFitsTopBar(context, child, canEdit: canEditChild)) Card(
                 key: const ValueKey('overviewNameCard'),
                 child: ListTile(
-                  leading: CircleAvatar(child: Text(child.initials)),
+                  leading: isLargeText(context) ? null : CircleAvatar(child: Text(child.initials)),
                   title: Text(child.displayName),
                   subtitle: Text(childBornText(context, child)),
                   trailing: canEditChild ? _EditBirthDateButton(child: child) : null,
@@ -550,7 +556,9 @@ class _OverviewTab extends ConsumerWidget {
             // of pushing the standalone /child/:id/social route.
             Card(
               child: ListTile(
-                leading: const Icon(Icons.forum_outlined),
+                leading: isLargeText(context) ? null : const Icon(Icons.forum_outlined),
+                contentPadding: isLargeText(context) ? const EdgeInsets.symmetric(horizontal: AppSpace.md) : null,
+                horizontalTitleGap: isLargeText(context) ? AppSpace.sm : null,
                 title: Text(l10n.socialMonitoringTitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => DefaultTabController.of(context).animateTo(2),
@@ -566,7 +574,9 @@ class _OverviewTab extends ConsumerWidget {
             Card(
               child: ListTile(
                 key: const ValueKey('consentScreenTile'),
-                leading: const Icon(Icons.verified_user_outlined),
+                leading: isLargeText(context) ? null : const Icon(Icons.verified_user_outlined),
+                contentPadding: isLargeText(context) ? const EdgeInsets.symmetric(horizontal: AppSpace.md) : null,
+                horizontalTitleGap: isLargeText(context) ? AppSpace.sm : null,
                 title: Text(l10n.parentalConsent),
                 subtitle: Text(l10n.consentRecordSummary),
                 trailing: const Icon(Icons.arrow_forward, size: 18),
@@ -866,8 +876,6 @@ class _DeviceDeliverySummary extends ConsumerWidget {
                 formatCommandTime(context, latest.createdAt),
               ),
               style: style,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
             ),
             // Issue #231: a device-side refusal arrives as an ack, so this card is often the only
             // place the parent ever sees why the command did not take effect.
@@ -1640,10 +1648,12 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
     });
   }
 
-  void _markOlderItemAcknowledged(String alertId) {
-    _olderDetailSubscriptions.remove(alertId)?.close();
+  /// [attemptCount] is the version that was reviewed. A row that has grown since stays to review.
+  void _markOlderItemAcknowledged(String alertId, int attemptCount) {
     final idx = _olderItems.indexWhere((item) => item.id == alertId);
-    if (idx < 0 || _olderItems[idx].acknowledged) return;
+    if (idx < 0 || _olderItems[idx].attemptCount > attemptCount) return;
+    _olderDetailSubscriptions.remove(alertId)?.close();
+    if (_olderItems[idx].acknowledged) return;
     if (!mounted) return;
     setState(() {
       _olderItems[idx] = _olderItems[idx].copyWith(acknowledged: true);
@@ -1653,9 +1663,9 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
   void _watchOlderDetailReconciliation(String alertId) {
     final idx = _olderItems.indexWhere((item) => item.id == alertId);
     if (idx < 0 || _olderItems[idx].acknowledged) return;
-    final current = ref.read(alertByIdProvider(alertId));
-    if (current.asData?.value.alert?.acknowledged == true) {
-      _markOlderItemAcknowledged(alertId);
+    final current = ref.read(alertByIdProvider(alertId)).asData?.value.alert;
+    if (current != null && current.acknowledged) {
+      _markOlderItemAcknowledged(alertId, current.attemptCount);
       return;
     }
     if (_olderDetailSubscriptions.containsKey(alertId)) return;
@@ -1663,8 +1673,9 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
         ref.listenManual<AsyncValue<AlertLookupResult>>(
       alertByIdProvider(alertId),
       (previous, next) {
-        if (next.asData?.value.alert?.acknowledged == true) {
-          _markOlderItemAcknowledged(alertId);
+        final alert = next.asData?.value.alert;
+        if (alert != null && alert.acknowledged) {
+          _markOlderItemAcknowledged(alertId, alert.attemptCount);
         }
       },
     );
@@ -1700,9 +1711,13 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
         if (nextData.items.isEmpty) {
           _exhausted = true;
         } else {
-          final existingIds = {for (final a in _olderItems) a.id};
           for (final a in matching) {
-            if (existingIds.add(a.id)) _olderItems.add(a);
+            final idx = _olderItems.indexWhere((item) => item.id == a.id);
+            if (idx < 0) {
+              _olderItems.add(a);
+            } else if (a.isNewerThan(_olderItems[idx])) {
+              _olderItems[idx] = a;
+            }
           }
         }
       });
@@ -1731,10 +1746,12 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
     final l10n = context.l10n;
     final filter = AlertFilter(childId: widget.childId);
     final alerts = ref.watch(alertsProvider(filter));
-    ref.listen<({String alertId, int seq})?>(
+    ref.listen<({String alertId, int attemptCount, int seq})?>(
       lastAcknowledgedAlertProvider,
       (_, next) {
-        if (next != null) _markOlderItemAcknowledged(next.alertId);
+        if (next != null) {
+          _markOlderItemAcknowledged(next.alertId, next.attemptCount);
+        }
       },
     );
     return alerts.when(
@@ -1772,7 +1789,10 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
         }
         for (final a in _olderItems) {
           if (a.childId.isEmpty || a.childId == widget.childId) {
-            mergedById.putIfAbsent(a.id, () => a);
+            final onFirstPage = mergedById[a.id];
+            if (onFirstPage == null || a.isNewerThan(onFirstPage)) {
+              mergedById[a.id] = a;
+            }
           }
         }
         final items = mergedById.values.toList()
@@ -1815,9 +1835,9 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
                   onAck: () async {
                     await acknowledgeAlertOnServer(
                       ProviderScope.containerOf(context, listen: false),
-                      a.id,
+                      a,
                     );
-                    _markOlderItemAcknowledged(a.id);
+                    _markOlderItemAcknowledged(a.id, a.attemptCount);
                   },
                 ),
               if (_loadingMore)
@@ -2163,6 +2183,7 @@ class AlertTile extends ConsumerWidget {
       );
     }
 
+    final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
     return Card(
       key: ValueKey('alert-card-${alert.id}'),
       child: InkWell(
@@ -2172,6 +2193,12 @@ class AlertTile extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              // With large text the title gets the room around the icon, so that a long word stays whole.
+              minLeadingWidth: largeText ? 0 : null,
+              horizontalTitleGap: largeText ? AppSpace.sm : null,
+              contentPadding: largeText
+                  ? const EdgeInsets.symmetric(horizontal: AppSpace.md)
+                  : null,
               leading: isAppBlocked
                   ? AppAlertLeading(alert: alert, identity: identity)
                   : alert.category == 'child_deleted'
@@ -2182,14 +2209,16 @@ class AlertTile extends ConsumerWidget {
                         )
                       : Icon(Icons.circle,
                           color: severityColor(alert.severity, context), size: 14),
-              title: isTimeRequest
-                  ? Text(titleText,
-                      softWrap: true, overflow: TextOverflow.visible)
-                  : Text(
+              // The title is all this card says about most alerts, so it wraps instead of being cut.
+              // A chat summary and an app request hold a name of any length, so they keep their limit.
+              title: !isTimeRequest &&
+                      (alert.hasSocialCountSummary || isAppBlocked)
+                  ? Text(
                       titleText,
                       maxLines: alert.hasSocialCountSummary ? 3 : 2,
                       overflow: TextOverflow.ellipsis,
-                    ),
+                    )
+                  : Text(titleText),
               subtitle: subtitleContent,
               onTap: onTap,
             ),
