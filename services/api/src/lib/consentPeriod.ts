@@ -102,8 +102,8 @@ export function currentConsentPeriod(
 export async function loadConsentPeriod(
   childId: string,
   db: Pick<Prisma.TransactionClient, "child" | "consentRecord"> = prisma,
+  now: Date = new Date(),
 ): Promise<ConsentPeriod | null> {
-  const now = new Date();
   const [records, newStart] = await Promise.all([
     db.consentRecord.findMany({
       where: { childId },
@@ -129,4 +129,32 @@ export function fromEndedPeriod(
   }
   if (!item.capturedAt || !period.hasEarlier) return false;
   return new Date(item.capturedAt).getTime() < period.startedAt.getTime();
+}
+
+/** [fromEndedPeriod] for an upload of one item. An item with neither a reference nor a time needs no lookup. */
+export async function isFromEndedPeriod(
+  childId: string,
+  item: { reference?: string | null; capturedAt?: string | Date | null },
+): Promise<boolean> {
+  if (!item.reference && !item.capturedAt) return false;
+  return fromEndedPeriod(await loadConsentPeriod(childId), item);
+}
+
+/** How far behind the period's start a capture must be: longer than a phone waits for one answer. */
+export const CAPTURE_MARGIN_MS = 2 * 60_000;
+
+/**
+ * Whether something with an earlier reference was still captured in the present period. A phone that missed both the
+ * end of a period and the start of the next one keeps sending the old reference until it reads its rules.
+ *
+ * `capturedAgoMs` comes from the phone's running clock, so a wrong date changes nothing. It is measured before the
+ * request travels, which makes a capture look later than it was: hence [CAPTURE_MARGIN_MS]. Anything but a whole
+ * number of milliseconds from zero up says nothing, and the reference decides.
+ *
+ * Accepted limits: a capture in the first two minutes of a period, one followed by a restart of the phone, and an app
+ * the phone found only later can be refused although they belong here.
+ */
+export function capturedInPresentPeriod(period: ConsentPeriod | null, capturedAgoMs: unknown, arrivedAt: Date): boolean {
+  if (!period || typeof capturedAgoMs !== "number" || !Number.isSafeInteger(capturedAgoMs) || capturedAgoMs < 0) return false;
+  return arrivedAt.getTime() - capturedAgoMs - period.startedAt.getTime() >= CAPTURE_MARGIN_MS;
 }

@@ -6,11 +6,13 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { getRedis, getJson, publishJson, setJson, setJsonNx } from "../redis.js";
 import { CHILD_REF, guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
+import { deviceLargeBodyGate } from "../middleware/largeBody.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } from "../lib/consent.js";
+import { storeOneUploadAtATime, withoutStoredEvents } from "../lib/repeatedUpload.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
-import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands } from "../lib/deviceCommands.js";
+import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands, takeBackConfirmation } from "../lib/deviceCommands.js";
 import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingAdult.js";
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
@@ -20,7 +22,8 @@ import {
   UNPAIRED_BY_PARENT_PIN_STICKY_MS,
 } from "../lib/deviceSetup.js";
 import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
-import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
+import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
+import { commandRefusal, parseCapabilities, setupFor, withStoredAlwaysOpen, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
   PUSH_TOKEN_HEADER,
@@ -58,7 +61,7 @@ import { AUTH_RATE_LIMIT, PAIR_CLAIM_RATE_LIMIT, PAIR_POLL_RATE_LIMIT } from "..
 import { checkReauth, ReauthSchema } from "../lib/accountDeletion.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
-import { recordPinUnlock, type PinUnlockDevice } from "../lib/pinUnlock.js";
+import { recordPinRelock, recordPinUnlock, type PinUnlockDevice } from "../lib/pinUnlock.js";
 import { bootReportBody, decideBootReport, zonedUtcOffsetMinutes } from "../lib/bootReport.js";
 import { deviceDisplayName, validateDeviceDisplayName } from "../lib/deviceDisplayName.js";
 import {
@@ -107,7 +110,8 @@ const CommandSchema = z.object({
 });
 
 const AckSchema = z.object({
-  status: z.enum(["ok", "failed"]),
+  // `lost`: a Windows computer takes back the `ok` it gave to a Lock or Pause.
+  status: z.enum(["ok", "failed", "lost"]),
   detail: z.record(z.unknown()).optional(),
 });
 
@@ -120,11 +124,17 @@ const PushTokenSchema = z.object({ token: z.string().min(20).max(4096) });
 
 const PairSchema = z.object({ childId: z.string().min(1) });
 
-/** `waitedMs`: since the PIN, by the phone's running clock; at most a year, so that it stays a date. */
-const PinUnlockSchema = z.object({
+/** `waitedMs`: since the event, by the phone's running clock; at most a year, so that it stays a date. */
+const PinReport = z.object({
   id: z.string().uuid(),
   waitedMs: z.number().int().min(0).max(366 * 24 * 3600 * 1000).optional(),
 });
+/**
+ * #2248: `openMinutes` missing means until a parent locks it again. The phone offers 15 and 60; any time up to a day is
+ * taken, because a phone drops a refused report for good and would then read as locked while it is open.
+ */
+const PinUnlockSchema = PinReport.extend({ openMinutes: z.number().int().min(1).max(24 * 60).optional() });
+const PinRelockSchema = PinReport.extend({ locked: z.boolean() });
 
 // The parent reads these on the Allow / Deny screen and the phone chose them: cleaned and capped
 // (`cleanDeviceText`), and a `model` or `osVersion` with nothing left is refused.
@@ -732,14 +742,19 @@ export async function deviceRoutes(app: FastifyInstance) {
       // must not be shown at all (the parent's app draws this list as "phones"). `jobs/pendingDevices.ts`
       // collects the ones that never answer.
       where: { child: { familyId: user.familyId }, pairedAt: { not: null } },
-      include: { child: CHILD_REF },
+      include: { child: CHILD_REF, pinOpening: true },
       orderBy: { lastSeen: "desc" },
     });
     // ADR-0034 decision 3: each device carries its "Phone setup" projection. `stale` is the server's
     // judgement (A4) and `not_supported` is recomputed from the build table (A1), so the screen cannot be
     // talked into greying out a fault by a modified agent.
+    const previews = await messagePreviewStatuses(devices);
     return {
-      devices: devices.map((d) => ({ ...sanitizeDevice(d), setup: setupFor({ capabilities: d.capabilities, capabilitiesReportedAt: d.capabilitiesReportedAt }) })),
+      devices: devices.map((d) => ({
+        ...sanitizeDevice(d),
+        setup: setupFor({ capabilities: d.capabilities, capabilitiesReportedAt: d.capabilitiesReportedAt }),
+        ...(previews.has(d.id) ? { messagePreviews: previews.get(d.id) } : {}),
+      })),
     };
   });
 
@@ -781,6 +796,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         status: "offline",
       },
     });
+    await prisma.pinOpening.deleteMany({ where: { deviceId: id } });
     return reply.code(204).send();
   });
 
@@ -794,6 +810,19 @@ export async function deviceRoutes(app: FastifyInstance) {
     const device = (req as unknown as { device: PinUnlockDevice }).device;
     if (!(await assertProcessingAllowed(device.childId, reply))) return;
     await recordPinUnlock(device, parsed.data);
+    return reply.code(204).send();
+  });
+
+  /**
+   * #2248: the time chosen with the PIN is over (`recordPinRelock`). `id` is that of the `pin-unlock` report, which the
+   * phone sends first. 204 also for a repeat and for an opening that no longer counts.
+   */
+  app.post("/:id/pin-relock", { preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
+    const parsed = PinRelockSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const device = (req as unknown as { device: PinUnlockDevice }).device;
+    if (!(await assertProcessingAllowed(device.childId, reply))) return;
+    await recordPinRelock(device, parsed.data);
     return reply.code(204).send();
   });
 
@@ -902,7 +931,7 @@ export async function deviceRoutes(app: FastifyInstance) {
    * list clears the inventory. That is the honest model for "what is installed now"; a merge would
    * accumulate ghosts forever.
    */
-  app.post("/:id/apps", { bodyLimit: INSTALLED_APPS_BODY_LIMIT, preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
+  app.post("/:id/apps", { bodyLimit: INSTALLED_APPS_BODY_LIMIT, onRequest: deviceLargeBodyGate(INSTALLED_APPS_BODY_LIMIT), preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const parsed = InstalledAppsSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
@@ -1088,7 +1117,9 @@ export async function deviceRoutes(app: FastifyInstance) {
     if (user.role !== "device" || (user.deviceId ?? user.sub) !== id) return reply.code(403).send({ error: "forbidden" });
     const parsed = AckSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const row = await ackDeviceCommand(id, commandId, parsed.data.status, parsed.data.detail);
+    const row = parsed.data.status === "lost"
+      ? await takeBackConfirmation(id, commandId)
+      : await ackDeviceCommand(id, commandId, parsed.data.status, parsed.data.detail);
     if (!row) {
       console.info(`[commands] ack device=${id} commandId=${commandId} outcome=not_delivered status=${parsed.data.status}`);
       return reply.code(404).send({ error: "no_delivered_command" });
@@ -1258,10 +1289,17 @@ export async function deviceRoutes(app: FastifyInstance) {
     const capabilitiesOk = capabilityParse?.ok ?? false;
     let capabilitiesParsed = capabilityParse?.ok ? capabilityParse.value : undefined;
     // osra-security#6 item 2: a report without `profiles` keeps the stored value (decision 2, one level down).
-    // ADR-0037: and a report without `groups` keeps the stored groups. One read serves both.
-    if (capabilitiesParsed && (capabilitiesParsed.profiles === undefined || capabilitiesParsed.groups === undefined)) {
+    // ADR-0037: and a report without `groups` keeps the stored groups; #1627: the same for the always-open apps, whose
+    // time of change also comes from the stored value. One read serves all.
+    if (
+      capabilitiesParsed &&
+      (capabilitiesParsed.profiles === undefined ||
+        capabilitiesParsed.groups === undefined ||
+        capabilitiesParsed.client.app === "child-ios")
+    ) {
       const stored = await prisma.device.findUnique({ where: { id }, select: { capabilities: true } });
-      capabilitiesParsed = withStoredGroups(withStoredProfiles(capabilitiesParsed, stored?.capabilities ?? null), stored?.capabilities ?? null);
+      const before = stored?.capabilities ?? null;
+      capabilitiesParsed = withStoredAlwaysOpen(withStoredGroups(withStoredProfiles(capabilitiesParsed, before), before), before, now);
     }
     const capabilitiesIssue = capabilityParse && !capabilityParse.ok ? capabilityParse.issue : undefined;
 
@@ -1606,7 +1644,8 @@ export async function deviceRoutes(app: FastifyInstance) {
           signature.device?.id !== device.id || signature.device.childId !== device.childId) {
         return reply.code(401).send({ error: "invalid_signature" });
       }
-      const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain, req.log);
+      const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain, req.log, parsed.data.consentPeriod);
+      if (outcome === CONSENT_PERIOD_ENDED) return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
       if (outcome === "missing") return reply.code(404).send({ error: "not_found" });
       if (outcome === "consent_required") return reply.code(428).send({ error: "parental_consent_required" });
       return reply.code(202).send({ accepted: true });
@@ -1659,14 +1698,16 @@ export async function deviceRoutes(app: FastifyInstance) {
     );
     if (persistentEvents.length > 0) {
       const calendar = await readFamilyUsageCalendar(device.childId);
-      const datedEvents = persistentEvents.map((event) => ({
+      const dated = (events: typeof persistentEvents) => events.map((event) => ({
         ...event, ts: activityEventTs(event.ts, at).toISOString(),
       }));
       if (calendar) {
         // Retain the assigned calendar date alongside each raw event and commit both writes together.
         // Resolve the child's cutover inside the transaction under `usage-cutover:${childId}` so
         // `rawRows[i].usageLocalDay` and `recordActivityUsage` agree with any concurrent writer.
-        await prisma.$transaction(async (tx) => {
+        await storeOneUploadAtATime(id, async (tx) => {
+          const datedEvents = dated(await withoutStoredEvents(tx, device.childId, id, persistentEvents));
+          if (datedEvents.length === 0) return;
           const resolvedCutover = await resolveUsageCutoverInTx(tx, device.childId, calendar);
           const resolvedCalendar = resolvedCutover.startDay
             ? { ...calendar, startDay: resolvedCutover.startDay, cutoverAt: resolvedCutover.cutoverAt }
@@ -1693,16 +1734,23 @@ export async function deviceRoutes(app: FastifyInstance) {
           });
         });
       } else {
-        const rawRows = datedEvents.map((e) => ({
-          childId: device.childId,
-          deviceId: id,
-          ts: new Date(e.ts),
-          type: e.type,
-          payload: e.payload as Prisma.InputJsonValue,
-        }));
-        await prisma.activityEvent.createMany({ data: rawRows });
+        const freshEvents = await storeOneUploadAtATime(id, async (tx) => {
+          const fresh = await withoutStoredEvents(tx, device.childId, id, persistentEvents);
+          if (fresh.length > 0) {
+            await tx.activityEvent.createMany({
+              data: dated(fresh).map((e) => ({
+                childId: device.childId,
+                deviceId: id,
+                ts: new Date(e.ts),
+                type: e.type,
+                payload: e.payload as Prisma.InputJsonValue,
+              })),
+            });
+          }
+          return fresh;
+        });
         try {
-          await recordActivityUsage(device.childId, id, persistentEvents, { siteNames, at });
+          await recordActivityUsage(device.childId, id, freshEvents, { siteNames, at });
         } catch (err) {
           req.log.warn({ err }, "usage rollup write failed (activity)");
         }

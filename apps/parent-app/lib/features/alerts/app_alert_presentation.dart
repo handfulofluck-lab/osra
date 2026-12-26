@@ -80,7 +80,7 @@ String formatTimeRequestTimestamp(
   final time = material.formatTimeOfDay(
     TimeOfDay.fromDateTime(local),
     alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-  );
+  ).replaceAll(' ', '\u00A0'); // AM/PM stays beside its time.
   final sameDay =
       !forceDate && DateUtils.isSameDay(local, (now ?? DateTime.now()).toLocal());
   final label = sameDay ? time : '${material.formatMediumDate(local)} · $time';

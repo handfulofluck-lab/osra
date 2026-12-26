@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -21,6 +22,7 @@ import 'package:familyshield_parent/providers/server_provider.dart';
 import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 
 void main() {
   installNoopLocalNotifications();
@@ -648,7 +650,7 @@ void main() {
       await pumpScreen(tester, const AlertsScreen(), api);
 
       expect(severityIconColor(tester, 'SOS pressed'), Colors.red);
-      expect(severityIconColor(tester, 'Blocked site attempted'), Colors.amber);
+      expect(severityIconColor(tester, 'Blocked site'), Colors.amber);
       expect(severityIconColor(tester, 'Daily limit reached'), Colors.blue);
 
       // Grouped under one header per distinct local day.
@@ -673,7 +675,7 @@ void main() {
 
       expect(api.calls('POST', '/v1/alerts/a3/ack'), hasLength(1));
       expect(find.text('SOS pressed'), findsNothing);
-      expect(find.text('Blocked site attempted'), findsOneWidget);
+      expect(find.text('Blocked site'), findsOneWidget);
     });
 
     testWidgets('shows an empty state when there are no alerts', (tester) async {
@@ -693,6 +695,7 @@ void main() {
       final api = FakeApiClient(standardRoutes());
       await pumpRules(tester, api);
 
+      await openRule(tester, RulesSection.limits);
       expect(find.text('Daily limit: 2 hours'), findsOneWidget);
       // #1577: a 200 px drag now reaches the 24 h cap, where the label reads "No limit";
       // a small drag keeps this test about the label following the thumb.

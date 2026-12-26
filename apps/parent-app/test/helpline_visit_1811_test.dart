@@ -14,6 +14,8 @@ import 'package:familyshield_parent/l10n/l10n.dart';
 /// Mutants:
 /// - Remove `'helpline_visit'` from `serverAlertCategories`, `alertCategory`, or `alertTitleFor` → fails.
 /// - Drop `alertBodyHelplineVisit` formatting or `firstStrongIsolate` → fails.
+/// - Words that say the child opened the page, or no word about the background, in any language → fails.
+/// - Showing the words stored with an older alert instead of the app's own → fails.
 /// - Lower severity from `'warning'` to `'info'` → fails P-14 badge count assertion.
 void main() {
   test('helpline_visit is registered in serverAlertCategories with distinct icon', () {
@@ -28,6 +30,7 @@ void main() {
     const locales = ['en', 'ar', 'fr', 'id', 'ms', 'tr', 'ur'];
     final en = lookupAppLocalizations(const Locale('en'));
 
+    // Both rows carry the words an older server or child app stored with them.
     final namedAlert = Alert(
       id: 'a-hl-1',
       childId: 'child-1',
@@ -57,7 +60,7 @@ void main() {
       createdAt: DateTime.utc(2026, 12, 13, 1, 5),
     );
 
-    expect(computeP14BadgeCount([namedAlert]), 1);
+    expect([namedAlert].where(p14NeedsParent).length, 1);
 
     for (final code in locales) {
       final l10n = lookupAppLocalizations(Locale(code));
@@ -78,16 +81,49 @@ void main() {
       }
     }
 
-    // Verify exact Bureau-approved second sentence (only about the visited service, #1825).
-    expect(en.alertBodyHelplineVisit('Childline'), 'Childline was visited. This service always stays open.');
-    expect(en.alertBodyHelplineVisitNoName, 'A help or crisis service was visited. This service always stays open.');
-    expect(lookupAppLocalizations(const Locale('ar')).alertBodyHelplineVisitNoName, contains('تبقى هذه الخدمة متاحة دائمًا.'));
-    expect(lookupAppLocalizations(const Locale('fr')).alertBodyHelplineVisitNoName, contains('Ce service reste toujours accessible.'));
-    expect(lookupAppLocalizations(const Locale('id')).alertBodyHelplineVisitNoName, contains('Layanan ini selalu dapat diakses.'));
-    expect(lookupAppLocalizations(const Locale('ms')).alertBodyHelplineVisitNoName, contains('Perkhidmatan ini sentiasa boleh diakses.'));
+    // The phone reports a name lookup, before any page opens, and an app can do that in the background.
+    const background = {
+      'en': 'in the background',
+      'ar': 'في الخلفية',
+      'fr': 'en arrière-plan',
+      'id': 'di latar belakang',
+      'ms': 'di latar belakang',
+      'tr': 'arka planda',
+      'ur': 'پس منظر میں',
+    };
+    const visited = {
+      'en': 'visited',
+      'ar': 'زيارة',
+      'fr': 'onsult',
+      'id': 'kunjungi',
+      'ms': 'lawati',
+      'tr': 'ziyaret',
+      'ur': 'کھولی گئی',
+    };
+    // The last sentence is about this service only (#1825).
+    const staysOpen = {
+      'en': 'This service always stays open.',
+      'ar': 'تبقى هذه الخدمة متاحة دائمًا.',
+      'fr': 'Ce service reste toujours accessible.',
+      'id': 'Layanan ini selalu dapat diakses.',
+      'ms': 'Perkhidmatan ini sentiasa boleh diakses.',
+      'tr': 'Bu hizmet her zaman açık kalır.',
+      'ur': 'یہ خدمت ہمیشہ کھلی رہتی ہے۔',
+    };
+    for (final code in locales) {
+      final l10n = lookupAppLocalizations(Locale(code));
+      expect(l10n.alertTitleHelplineVisit, isNot(contains(visited[code]!)), reason: code);
+      for (final body in [l10n.alertBodyHelplineVisit('Childline'), l10n.alertBodyHelplineVisitNoName]) {
+        expect(body, contains(background[code]!), reason: code);
+        expect(body, isNot(contains(visited[code]!)), reason: code);
+        expect(body, endsWith(staysOpen[code]!), reason: code);
+      }
+    }
+    expect(en.alertTitleHelplineVisit, 'Connection to a help or crisis service');
+    expect(
+        en.alertBodyHelplineVisit('Childline'),
+        'This device tried to connect to Childline. This can happen in the background, even if nobody '
+        'opened the page. This service always stays open.');
     expect(lookupAppLocalizations(const Locale('tr')).alertCategoryHelplineVisit, 'Yardım ve kriz hizmetleri');
-    expect(lookupAppLocalizations(const Locale('tr')).alertBodyHelplineVisitNoName, contains('Bu hizmet her zaman açık kalır.'));
-    expect(lookupAppLocalizations(const Locale('ur')).alertTitleHelplineVisit, 'مدد یا ہنگامی خدمت کھولی گئی');
-    expect(lookupAppLocalizations(const Locale('ur')).alertBodyHelplineVisitNoName, contains('یہ خدمت ہمیشہ کھلی رہتی ہے۔'));
   });
 }
