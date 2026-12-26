@@ -1931,6 +1931,7 @@ class PairingActivity : ComponentActivity() {
                         !row.required -> getString(R.string.setup_recommended)
                         else -> null
                     },
+                    listHint = listHint(g),
                     oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) },
                     grantLabel = when {
                         overlayPart2 -> getString(R.string.overlay_part2_button)
@@ -2062,6 +2063,7 @@ class PairingActivity : ComponentActivity() {
                 !row.required -> getString(R.string.setup_recommended)
                 else -> null
             },
+            listHint = listHint(g),
             oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) },
             restrictedSettingsGuide = restrictedGuide,
             confirmHint = when {
@@ -2263,6 +2265,10 @@ class PairingActivity : ComponentActivity() {
         }
     }
 
+    private fun listHint(g: OnboardingPolicy.Grant): String? =
+        if (g != OnboardingPolicy.Grant.BATTERY) null
+        else OnboardingPolicy.batteryListHintRes(grants.batterySwitchRoute(), Build.MANUFACTURER)?.let { getString(it) }
+
     private fun addGrantRow(container: LinearLayout, row: OnboardingPolicy.Row) {
         val g = row.grant
         val mark = if (row.granted) "✓" else if (row.required) "⚠️" else "○"
@@ -2274,6 +2280,7 @@ class PairingActivity : ComponentActivity() {
         )
         if (row.granted) return
         container.addView(label(getString(g.whyRes)))
+        listHint(g)?.let { container.addView(label(it)) }
         OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { container.addView(label(getString(it))) }
         val button = Button(this).apply {
             text = getString(R.string.setup_grant_button, getString(g.titleRes))

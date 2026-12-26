@@ -9,14 +9,17 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import com.familyshield.agent.R
 import com.familyshield.agent.capabilities.CapabilitiesPolicy
 import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.setup.BatterySwitchRoute.LIST
 import com.familyshield.agent.setup.BatterySwitchRoute.NONE
 import com.familyshield.agent.setup.BatterySwitchRoute.ONE_TAP
 import com.familyshield.agent.setup.OnboardingPolicy.Grant
+import com.familyshield.agent.ui.pairing.hintText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -104,6 +107,21 @@ class BatterySwitchPolicyTest {
             assertTrue("battery" in usual)
             assertEquals(full, "notification_listener" in usual)
         }
+    }
+
+    // Mutants: give the hint for the one-tap question too; leave Samsung or Xiaomi out; keep both hints at large text.
+    @Test
+    fun `the way through the list is told only when the button opens the list`() {
+        assertEquals(R.string.battery_list_hint, OnboardingPolicy.batteryListHintRes(LIST, "Google"))
+        assertEquals(R.string.battery_list_hint, OnboardingPolicy.batteryListHintRes(LIST, null))
+        assertEquals(R.string.battery_list_hint_samsung, OnboardingPolicy.batteryListHintRes(LIST, "samsung"))
+        listOf("Xiaomi", "Redmi", "POCO").forEach { assertNull(OnboardingPolicy.batteryListHintRes(LIST, it)) }
+        listOf(ONE_TAP, NONE).forEach { assertNull(OnboardingPolicy.batteryListHintRes(it, "samsung")) }
+
+        assertEquals("list\n\nmaker", hintText("list", "maker", fontScale = 1f))
+        assertEquals("list", hintText("list", "maker", fontScale = 2f))
+        assertEquals("maker", hintText(null, "maker", fontScale = 2f))
+        assertNull(hintText(null, null, fontScale = 1f))
     }
 
     private fun rows() = OnboardingPolicy.rows(batterySwitchAvailable = grants.batterySwitchAvailable()) { grants.isGranted(it) }

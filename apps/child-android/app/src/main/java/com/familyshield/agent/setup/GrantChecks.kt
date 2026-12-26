@@ -105,7 +105,10 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
     /** ADR-0098: false on a phone whose settings have no battery switch for OSRA; setup then goes on without it. */
     fun batterySwitchAvailable(): Boolean = batteryIgnoringOptimizations() ||
         MiuiAutostartPolicy.hasBatterySaverScreen(context) ||
-        BatterySwitchPolicy.routeFor(context, deviceAdmin.isAdminActive()) != BatterySwitchRoute.NONE
+        batterySwitchRoute() != BatterySwitchRoute.NONE
+
+    /** What the battery button opens, for the hint on the step's page. */
+    fun batterySwitchRoute(): BatterySwitchRoute = BatterySwitchPolicy.routeFor(context, deviceAdmin.isAdminActive())
 
     private fun batteryIgnoringOptimizations(): Boolean =
         context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) ?: true

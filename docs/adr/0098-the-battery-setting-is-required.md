@@ -26,6 +26,10 @@ Two things in Android's own code matter for a required step (Settings and Settin
    the Parent app's setup page count the step the same way. The two-part step on Xiaomi phones stays as it is.
 2. **The Play edition opens the phone's list**, and the app's own settings page if the list can't be opened. The Full
    edition keeps the one-tap question, with the list behind it.
+   Android's list begins with the apps that are already allowed, so OSRA isn't on its first page. The step's page therefore
+   says how to get there: "All apps", OSRA Kids, "Don't optimize", "Done", in Android's own words for each language. Samsung's
+   list has a switch instead and gets its own sentence. At large text the sentence stands above the reason, and the maker's
+   older hint is left out.
 3. **The step comes before Device admin.** After Device admin the list no longer offers the switch. A setting that was given
    before stays.
 4. **A phone without the switch gets through.** It is recognised by what its Android offers, never by its maker or model:

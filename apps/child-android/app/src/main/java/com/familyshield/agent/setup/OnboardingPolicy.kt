@@ -266,6 +266,17 @@ object OnboardingPolicy {
     }
 
     /**
+     * ADR-0098: how to find OSRA on the list that the battery button opens. Android's list starts with the apps that are
+     * already allowed, so OSRA isn't on its first page. Null for the one-tap question and for Xiaomi's own two parts.
+     */
+    @StringRes
+    fun batteryListHintRes(route: BatterySwitchRoute, manufacturer: String?): Int? = when {
+        route != BatterySwitchRoute.LIST || MiuiAutostartPolicy.isXiaomiFamily(manufacturer) -> null
+        manufacturer.orEmpty().contains("samsung", ignoreCase = true) -> R.string.battery_list_hint_samsung
+        else -> R.string.battery_list_hint
+    }
+
+    /**
      * OEM hint for the grant, keyed on the manufacturer string (`Build.MANUFACTURER`, any case).
      * Samsung and Xiaomi are the two families that silently undo background work; the text tells the
      * parent where the hidden switch is. Null when there is nothing OEM-specific to say.
