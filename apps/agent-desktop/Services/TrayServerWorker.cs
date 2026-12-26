@@ -83,7 +83,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     ];
     private DateTime? _lastSosUtc;
     private static readonly TimeSpan FirstRestartPause = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan LastRestartPause = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan LastRestartPause = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan RestartsForgotten = TimeSpan.FromMinutes(30);
     private readonly Dictionary<int, RestartState> _restarts = new();
     private sealed record RestartState(int Count, TimeSpan At, TimeSpan Pause);
@@ -149,7 +149,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
     /// <summary>
     /// A tray whose page's thread says nothing in four looks, so for 15 to 20 seconds, is ended and started again. After the
-    /// second time there is a pause that grows from one minute to ten: on a slow computer the page would only flicker, and
+    /// second time there is a pause of one minute, then of two and never more, because SOS waits as well: on a slow computer the page would only flicker, and
     /// nobody could reach SOS.
     /// </summary>
     internal void RestartSilentTrays()

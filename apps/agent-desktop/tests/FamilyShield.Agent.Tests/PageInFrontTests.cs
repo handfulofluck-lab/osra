@@ -125,7 +125,7 @@ public sealed class PageInFrontTests : IDisposable
         Assert.Equal([7], pipe.Registry.Restarted);
     }
 
-    // Mutants: no pause, so the page only flickers; a pause that doesn't grow; one without an end; remember an old day for ever.
+    // Mutants: no pause, so the page only flickers; a pause that doesn't grow; one above two minutes, although SOS waits as well; remember an old day for ever.
     [Fact]
     public async Task ATrayThatStaysSilentIsStartedAgainLessAndLessOften()
     {
@@ -133,12 +133,12 @@ public sealed class PageInFrontTests : IDisposable
         var now = TimeSpan.FromHours(1);
         pipe.Worker.Uptime = () => now;
         var at = new List<double>();
-        for (var second = 0; second < 2600; second += 5, now += TimeSpan.FromSeconds(5))
+        for (var second = 0; second < 1000; second += 5, now += TimeSpan.FromSeconds(5))
         {
             pipe.Worker.RestartSilentTrays();
             if (pipe.Registry.Restarted.Count > at.Count) at.Add(second);
         }
-        Assert.Equal([15, 20, 80, 200, 440, 920, 1520, 2120], at);
+        Assert.Equal([15, 20, 80, 200, 320, 440, 560, 680, 800, 920], at);
 
         now += TimeSpan.FromMinutes(31);
         pipe.Worker.RestartSilentTrays();
