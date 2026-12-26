@@ -2229,6 +2229,24 @@
       }
     }
   },
+  "alertMessageWritten": "Written {when}",
+  "@alertMessageWritten": {
+    "description": "When a flagged message was written, by the messaging app's own time.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "alertMessageRead": "Read by OSRA {when}",
+  "@alertMessageRead": {
+    "description": "When OSRA read a flagged message on the child's phone. Used when the time of writing is not known.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
   "alertDetailRecorded": "Recorded by OSRA {when}",
   "@alertDetailRecorded": {
     "description": "Timestamp label for OSRA-recorded alerts, flagged messages, and searches where the timestamp is server recording time rather than original send time (#1575).",

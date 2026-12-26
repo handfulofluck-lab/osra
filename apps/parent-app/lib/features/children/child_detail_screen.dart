@@ -34,6 +34,7 @@ import '../alerts/access_request_actions.dart';
 import '../alerts/alert_acknowledge_button.dart';
 import '../alerts/alert_detail_screen.dart';
 import '../alerts/app_alert_presentation.dart';
+import '../alerts/message_time.dart';
 import '../alerts/time_request_actions.dart';
 import '../alerts/suggestive_site_action.dart';
 import '../rules/active_window.dart';
@@ -2064,8 +2065,14 @@ class AlertTile extends ConsumerWidget {
       final latestClock = latestAt == null
           ? ''
           : phoneClockLabel(context, latestAt);
-      socialLatestLine = latestClock.isEmpty
-          ? null
+      final late = lateMessageLine(
+        alert,
+        l10n: l10n,
+        localeName: context.localeName,
+        now: ref.watch(clockProvider)(),
+      );
+      socialLatestLine = latestClock.isEmpty || late != null
+          ? late
           : l10n.socialAlertLatestAtFor(alert, latestClock);
       genericSubtitleText = null;
     } else {

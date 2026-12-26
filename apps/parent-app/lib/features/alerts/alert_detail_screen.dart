@@ -36,6 +36,7 @@ import 'alert_acknowledge_button.dart';
 import 'alert_review.dart';
 import 'alert_detail_p15.dart';
 import 'alerts_screen.dart' show formatAlertDetailTime;
+import 'message_time.dart';
 import 'app_alert_presentation.dart';
 import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
@@ -1003,8 +1004,16 @@ class _SocialAlertDetailBodyState
     final contactDisplay = contactName != null
         ? firstStrongIsolate(contactName)
         : l10n.socialAlertUnknownContact;
+    final newestMessage = alert.newestMessage;
     final countLatestLine =
-        alert.hasSocialCountSummary && latestClock.isNotEmpty
+        newestMessage != null
+            ? formatMessageTime(
+                newestMessage,
+                l10n: l10n,
+                localeName: context.localeName,
+                now: nowProvider?.call(),
+              )
+            : alert.hasSocialCountSummary && latestClock.isNotEmpty
             ? l10n.socialAlertLatestAtFor(alert, latestClock)
             : null;
 

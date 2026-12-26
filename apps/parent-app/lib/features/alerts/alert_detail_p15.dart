@@ -34,6 +34,7 @@ import 'alert_detail_screen.dart'
         answerableEventId,
         formatAlertLocalTime,
         resolveSocialPreviewAvailability;
+import 'message_time.dart';
 
 /// Build-time switch for UX Final Decisions P-15 Alert detail (#1179).
 /// Defaults to `false` so legacy `_SocialAlertDetailBody` remains the fallback.
@@ -236,7 +237,15 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final latestClock = latestAt == null
         ? ''
         : ltrIsolate(normalizeDigits(DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
-    final timeLine = alert.hasSocialCountSummary && latestClock.isNotEmpty
+    final newestMessage = alert.newestMessage;
+    final timeLine = newestMessage != null
+        ? formatMessageTime(
+            newestMessage,
+            l10n: l10n,
+            localeName: context.localeName,
+            now: widget.nowProvider?.call(),
+          )
+        : alert.hasSocialCountSummary && latestClock.isNotEmpty
         ? l10n.socialAlertLatestAtFor(alert, latestClock)
         : (alert.createdAt != null
             ? formatAlertLocalTime(
@@ -380,12 +389,12 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                   // The header has the time of the alert. A message that waited on the phone was read earlier.
                   if (exactEvent?.createdAt != null &&
                       latestAt != null &&
-                      latestAt.difference(exactEvent!.createdAt!) > const Duration(minutes: 1))
+                      (newestMessage?.at ?? latestAt).difference(exactEvent!.createdAt!) > const Duration(minutes: 1))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 2),
                       child: Text(
-                        formatAlertLocalTime(
-                          exactEvent.createdAt!,
+                        formatEventTime(
+                          exactEvent,
                           l10n: l10n,
                           localeName: context.localeName,
                           now: widget.nowProvider?.call(),
@@ -482,8 +491,8 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 2),
                                 child: Text(
-                                  formatAlertLocalTime(
-                                    sub.createdAt!,
+                                  formatEventTime(
+                                    sub,
                                     l10n: l10n,
                                     localeName: context.localeName,
                                     now: widget.nowProvider?.call(),

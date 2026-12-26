@@ -1567,7 +1567,9 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
     final dotColor =
         hasCritical ? tokens.severityCritical : tokens.severityWarning;
 
-    final ts = newest.effectiveTimestamp ?? newest.createdAt;
+    final ts = newest.newestMessage?.at ??
+        newest.effectiveTimestamp ??
+        newest.createdAt;
     final ageStr = ts == null
         ? null
         : _formatRelativeAgo(l10n, now.difference(ts.toLocal()));

@@ -25,6 +25,7 @@ import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'alerts_screen.dart' show AlertsScreen, mergeAlertsInPlace;
 import 'app_alert_presentation.dart';
+import 'message_time.dart';
 import 'suggestive_site_action.dart';
 
 /// Feature flag for P-14 Alerts list (#1231).
@@ -436,9 +437,15 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
       childName: childNames[alert.childId],
       latestClock: clock,
       // Under a day heading the clock is enough; "Needs you" mixes days, so an older alert names its own.
-      when: clock == null || compact || day == context.l10n.p14DayToday
+      when: lateMessageLine(
+        alert,
+        l10n: context.l10n,
+        localeName: context.localeName,
+        now: widget.nowProvider?.call(),
+      ) ??
+          (clock == null || compact || day == context.l10n.p14DayToday
           ? clock
-          : context.l10n.alertsDayAndTime(day, clock),
+          : context.l10n.alertsDayAndTime(day, clock)),
       newSinceCount: computeSocialNewSinceCount(alert, seen),
       read: bulk.isRead(alert),
       now: widget.nowProvider?.call(),
