@@ -6870,4 +6870,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String pinLockNotConfirmed(String time) {
     return 'Should be locked again since $time. Not confirmed yet.';
   }
+
+  @override
+  String get alertTitleComputerZone =>
+      'The time zone on this computer was changed';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'The computer now says $newZone. Bedtime and time limits still follow $oldZone. If you\'ve moved or are traveling, switch to the new one.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return 'Use $zone';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return 'Keep $zone';
+  }
 }

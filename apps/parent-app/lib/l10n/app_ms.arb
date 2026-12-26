@@ -1871,5 +1871,9 @@
   "pinOpenUntilParentLocks": "Terbuka hingga ibu bapa menguncinya semula",
   "pinOpenedWithPin": "Dibuka dengan PIN ibu bapa",
   "pinLockedAgainAt": "Dikunci semula pada {time}",
-  "pinLockNotConfirmed": "Sepatutnya sudah dikunci semula sejak {time}. Belum disahkan."
+  "pinLockNotConfirmed": "Sepatutnya sudah dikunci semula sejak {time}. Belum disahkan.",
+  "alertTitleComputerZone": "Zon masa pada komputer ini telah diubah",
+  "alertBodyComputerZone": "Komputer ini kini menunjukkan {newZone}. Waktu tidur dan had masa masih mengikuti {oldZone}. Jika anda telah berpindah atau sedang dalam perjalanan, tukar kepada yang baharu.",
+  "computerZoneUse": "Guna {zone}",
+  "computerZoneKeep": "Kekalkan {zone}"
 }

@@ -1920,5 +1920,9 @@
   "pinOpenUntilParentLocks": "والدین کے دوبارہ لاک کرنے تک کھلا ہے",
   "pinOpenedWithPin": "والدین کے PIN سے کھولا گیا",
   "pinLockedAgainAt": "{time} پر دوبارہ لاک ہو گیا",
-  "pinLockNotConfirmed": "{time} سے دوبارہ لاک ہونا چاہیے۔ ابھی تصدیق نہیں ہوئی۔"
+  "pinLockNotConfirmed": "{time} سے دوبارہ لاک ہونا چاہیے۔ ابھی تصدیق نہیں ہوئی۔",
+  "alertTitleComputerZone": "اس کمپیوٹر کا ٹائم زون بدل دیا گیا",
+  "alertBodyComputerZone": "کمپیوٹر اب {newZone} دکھا رہا ہے۔ سونے کا وقت اور وقت کی حدیں اب بھی {oldZone} کے مطابق ہیں۔ اگر آپ منتقل ہو گئے ہیں یا سفر میں ہیں تو نئے پر جائیں۔",
+  "computerZoneUse": "{zone} استعمال کریں",
+  "computerZoneKeep": "{zone} برقرار رکھیں"
 }

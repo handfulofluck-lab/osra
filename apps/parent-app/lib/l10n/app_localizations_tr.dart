@@ -6917,4 +6917,23 @@ class AppLocalizationsTr extends AppLocalizations {
   String pinLockNotConfirmed(String time) {
     return '$time saatinden beri yeniden kilitli olmalı. Henüz onaylanmadı.';
   }
+
+  @override
+  String get alertTitleComputerZone =>
+      'Bu bilgisayarın saat dilimi değiştirildi';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'Bilgisayar artık $newZone gösteriyor. Uyku saati ve süre sınırları hâlâ $oldZone saatine göre. Taşındıysanız veya seyahatteyseniz yenisine geçin.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return '$zone kullan';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return '$zone kalsın';
+  }
 }

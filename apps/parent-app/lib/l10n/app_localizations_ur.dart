@@ -6932,4 +6932,22 @@ class AppLocalizationsUr extends AppLocalizations {
   String pinLockNotConfirmed(String time) {
     return '$time سے دوبارہ لاک ہونا چاہیے۔ ابھی تصدیق نہیں ہوئی۔';
   }
+
+  @override
+  String get alertTitleComputerZone => 'اس کمپیوٹر کا ٹائم زون بدل دیا گیا';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'کمپیوٹر اب $newZone دکھا رہا ہے۔ سونے کا وقت اور وقت کی حدیں اب بھی $oldZone کے مطابق ہیں۔ اگر آپ منتقل ہو گئے ہیں یا سفر میں ہیں تو نئے پر جائیں۔';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return '$zone استعمال کریں';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return '$zone برقرار رکھیں';
+  }
 }

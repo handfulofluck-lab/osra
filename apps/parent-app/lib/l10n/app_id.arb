@@ -1871,5 +1871,9 @@
   "pinOpenUntilParentLocks": "Terbuka sampai orang tua menguncinya lagi",
   "pinOpenedWithPin": "Dibuka dengan PIN orang tua",
   "pinLockedAgainAt": "Terkunci lagi pukul {time}",
-  "pinLockNotConfirmed": "Seharusnya sudah terkunci lagi sejak {time}. Belum dikonfirmasi."
+  "pinLockNotConfirmed": "Seharusnya sudah terkunci lagi sejak {time}. Belum dikonfirmasi.",
+  "alertTitleComputerZone": "Zona waktu di komputer ini diubah",
+  "alertBodyComputerZone": "Komputer ini sekarang menunjukkan {newZone}. Waktu tidur dan batas waktu masih mengikuti {oldZone}. Jika Anda pindah atau sedang bepergian, beralihlah ke yang baru.",
+  "computerZoneUse": "Gunakan {zone}",
+  "computerZoneKeep": "Tetap {zone}"
 }

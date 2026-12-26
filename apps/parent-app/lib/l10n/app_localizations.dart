@@ -10957,6 +10957,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Should be locked again since {time}. Not confirmed yet.'**
   String pinLockNotConfirmed(String time);
+
+  /// Tamper alert metadata.type 'computer_zone_changed' (Windows), and the title of the question on the child's page (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'The time zone on this computer was changed'**
+  String get alertTitleComputerZone;
+
+  /// The sentence below alertTitleComputerZone. {newZone} is what the computer says now, {oldZone} what its rules follow, both as in settingsTimeZone (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'The computer now says {newZone}. Bedtime and time limits still follow {oldZone}. If you've moved or are traveling, switch to the new one.'**
+  String alertBodyComputerZone(String newZone, String oldZone);
+
+  /// Button: the computer's bedtime and time limits follow this new zone (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'Use {zone}'**
+  String computerZoneUse(String zone);
+
+  /// Button: they go on following this old zone (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'Keep {zone}'**
+  String computerZoneKeep(String zone);
 }
 
 class _AppLocalizationsDelegate

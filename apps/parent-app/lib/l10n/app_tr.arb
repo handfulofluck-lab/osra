@@ -1920,5 +1920,9 @@
   "pinOpenUntilParentLocks": "Bir ebeveyn yeniden kilitleyene kadar açık",
   "pinOpenedWithPin": "Ebeveyn PIN'i ile açıldı",
   "pinLockedAgainAt": "{time} saatinde yeniden kilitlendi",
-  "pinLockNotConfirmed": "{time} saatinden beri yeniden kilitli olmalı. Henüz onaylanmadı."
+  "pinLockNotConfirmed": "{time} saatinden beri yeniden kilitli olmalı. Henüz onaylanmadı.",
+  "alertTitleComputerZone": "Bu bilgisayarın saat dilimi değiştirildi",
+  "alertBodyComputerZone": "Bilgisayar artık {newZone} gösteriyor. Uyku saati ve süre sınırları hâlâ {oldZone} saatine göre. Taşındıysanız veya seyahatteyseniz yenisine geçin.",
+  "computerZoneUse": "{zone} kullan",
+  "computerZoneKeep": "{zone} kalsın"
 }

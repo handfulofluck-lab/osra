@@ -6998,4 +6998,23 @@ class AppLocalizationsFr extends AppLocalizations {
   String pinLockNotConfirmed(String time) {
     return 'Devrait être verrouillé de nouveau depuis $time. Pas encore confirmé.';
   }
+
+  @override
+  String get alertTitleComputerZone =>
+      'Le fuseau horaire de cet ordinateur a été modifié';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'L’ordinateur indique maintenant $newZone. L’heure du coucher et les limites de temps suivent toujours $oldZone. Si vous avez déménagé ou si vous êtes en voyage, passez au nouveau fuseau.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return 'Utiliser $zone';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return 'Garder $zone';
+  }
 }

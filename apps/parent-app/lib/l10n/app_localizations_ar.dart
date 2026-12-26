@@ -7217,4 +7217,23 @@ class AppLocalizationsAr extends AppLocalizations {
   String pinLockNotConfirmed(String time) {
     return 'يُفترض أنه مقفل من جديد منذ $time. لم يتأكد ذلك بعد.';
   }
+
+  @override
+  String get alertTitleComputerZone =>
+      'تم تغيير المنطقة الزمنية على هذا الكمبيوتر';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'يعرض الكمبيوتر الآن توقيت $newZone. ما زال وقت النوم وحدود الوقت يتبعان $oldZone. إذا انتقلتم أو كنتم مسافرين، فبدّلوا إلى المنطقة الجديدة.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return 'استخدام $zone';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return 'الإبقاء على $zone';
+  }
 }

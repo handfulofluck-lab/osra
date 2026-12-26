@@ -2474,5 +2474,9 @@
   "pinOpenUntilParentLocks": "مفتوح إلى أن يقفله أحد الوالدين من جديد",
   "pinOpenedWithPin": "فُتح برمز PIN للوالدين",
   "pinLockedAgainAt": "قُفل من جديد عند {time}",
-  "pinLockNotConfirmed": "يُفترض أنه مقفل من جديد منذ {time}. لم يتأكد ذلك بعد."
+  "pinLockNotConfirmed": "يُفترض أنه مقفل من جديد منذ {time}. لم يتأكد ذلك بعد.",
+  "alertTitleComputerZone": "تم تغيير المنطقة الزمنية على هذا الكمبيوتر",
+  "alertBodyComputerZone": "يعرض الكمبيوتر الآن توقيت {newZone}. ما زال وقت النوم وحدود الوقت يتبعان {oldZone}. إذا انتقلتم أو كنتم مسافرين، فبدّلوا إلى المنطقة الجديدة.",
+  "computerZoneUse": "استخدام {zone}",
+  "computerZoneKeep": "الإبقاء على {zone}"
 }

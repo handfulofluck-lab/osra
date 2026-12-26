@@ -319,6 +319,9 @@ class Device {
   /// #2248: this phone was opened with the parent PIN and no parent's Lock or Unlock came after it. Null otherwise.
   final PinOpening? pinOpening;
 
+  /// #1133: what the parents are asked about this computer's time zone. Null: nothing to ask.
+  final ComputerTimeZoneQuestion? timeZoneQuestion;
+
   const Device({
     required this.id,
     required this.childId,
@@ -343,6 +346,7 @@ class Device {
     this.appInfoShared,
     this.awaitingRestart = false,
     this.pinOpening,
+    this.timeZoneQuestion,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -371,6 +375,7 @@ class Device {
         appInfoShared: json['appInfoShared'] is bool ? json['appInfoShared'] as bool : null,
         awaitingRestart: json['awaitingRestart'] == true,
         pinOpening: PinOpening.fromJson(json['pinOpening']),
+        timeZoneQuestion: ComputerTimeZoneQuestion.fromJson(json['timeZoneQuestion']),
         setup: json['setup'] is Map
             ? DeviceSetup.fromJson(
                 Map<String, dynamic>.from(json['setup'] as Map))
@@ -454,6 +459,7 @@ class Device {
         clientChangedAt: clientChangedAt,
         appInfoShared: appInfoShared,
         pinOpening: pinOpening,
+        timeZoneQuestion: timeZoneQuestion,
       );
 
   /// Only an explicit "no" from the phone counts as off.
@@ -605,6 +611,27 @@ class PinOpening {
           openUntil: DateTime.tryParse(_str(json['openUntil'])),
           lockedAgainAt: DateTime.tryParse(_str(json['lockedAgainAt'])),
         );
+}
+
+/// #1133: the time zone on a computer was changed: which one do its bedtime and time limits follow?
+@immutable
+class ComputerTimeZoneQuestion {
+  /// What the computer reported; the answer names it.
+  final String asked;
+
+  /// The two zones to show.
+  final String now;
+  final String follows;
+
+  const ComputerTimeZoneQuestion({required this.asked, required this.now, required this.follows});
+
+  static ComputerTimeZoneQuestion? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final asked = _str(json['asked']), now = _str(json['now']), follows = _str(json['follows']);
+    return asked.isEmpty || now.isEmpty || follows.isEmpty
+        ? null
+        : ComputerTimeZoneQuestion(asked: asked, now: now, follows: follows);
+  }
 }
 
 /// One durable device command from `GET /v1/devices/:id/commands/history`.

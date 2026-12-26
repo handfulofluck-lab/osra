@@ -6933,4 +6933,23 @@ class AppLocalizationsMs extends AppLocalizations {
   String pinLockNotConfirmed(String time) {
     return 'Sepatutnya sudah dikunci semula sejak $time. Belum disahkan.';
   }
+
+  @override
+  String get alertTitleComputerZone =>
+      'Zon masa pada komputer ini telah diubah';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'Komputer ini kini menunjukkan $newZone. Waktu tidur dan had masa masih mengikuti $oldZone. Jika anda telah berpindah atau sedang dalam perjalanan, tukar kepada yang baharu.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return 'Guna $zone';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return 'Kekalkan $zone';
+  }
 }
