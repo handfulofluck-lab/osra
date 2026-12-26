@@ -24,7 +24,7 @@ public static class UpdateInstaller
             ct => FetchAsync(http, channel, ct),
             (manifest, path, ct) => DownloadAsync(http, manifest, path, ct),
             (manifest, path, _) => Task.FromResult(Inspect(channel, manifest, path)),
-            (_, path, closed, _) => InstallAsync(path, closed),
+            (_, path, notAllowed, _) => InstallAsync(path, notAllowed),
             log)
         {
             WindowsTooOld = WindowsSupport.ThisComputerIsTooOld,
@@ -157,31 +157,32 @@ public static class UpdateInstaller
         }
     }
 
-    public static Task<InstallOutcome> InstallAsync(string path, Func<bool>? closed = null) =>
-        InstallAsync(path, runMsi: RunMsiAsync, closed);
+    public static Task<InstallOutcome> InstallAsync(string path, Func<bool>? notAllowed = null) =>
+        InstallAsync(path, runMsi: RunMsiAsync, notAllowed);
 
     /// <summary>
     /// One update (#626, #624, #241): runs the MSI quietly. The updater closes no tray of its own: the MSI does it in
     /// every removal, an upgrade's removal of the old version included (<c>installer/OSRA.wxs</c>: CloseTray after
     /// WebFilterCleanup and StopServices, <c>REMOVE="ALL"</c>), so between the two questions the tray and its page stay
-    /// up until msiexec stops the service (lead 8091638012 point 4). #241: the second question is asked right before
-    /// msiexec — a Lock can have arrived between the two questions; closed means nothing is started
-    /// (<see cref="InstallOutcome.Closed"/>) and no try is used. The first question was asked before this call.
+    /// up until msiexec stops the service (lead 8091638012 point 4). #241 and #626: the second question is asked right
+    /// before msiexec — a Lock can have arrived between the two questions, or somebody can have signed in; not allowed
+    /// means nothing is started (<see cref="InstallOutcome.Closed"/>) and no try is used. The first questions were asked
+    /// before this call. <paramref name="notAllowed"/> answers "is the computer closed, or is somebody signed in?".
     /// </summary>
     internal static async Task<InstallOutcome> InstallAsync(string path, Func<string, Task<InstallOutcome>> runMsi,
-        Func<bool>? closed = null)
+        Func<bool>? notAllowed = null)
     {
-        if (IsClosed(closed)) return InstallOutcome.Closed;
+        if (IsNotAllowed(notAllowed)) return InstallOutcome.Closed;
         return await runMsi(path);
     }
 
-    /// <summary>#241: an answer that cannot be read counts as closed.</summary>
-    internal static bool IsClosed(Func<bool>? closed)
+    /// <summary>#241/#626: an answer that cannot be read counts as not allowed.</summary>
+    internal static bool IsNotAllowed(Func<bool>? notAllowed)
     {
-        if (closed is null) return false;
+        if (notAllowed is null) return false;
         try
         {
-            return closed();
+            return notAllowed();
         }
         catch (Exception)
         {
@@ -436,9 +437,10 @@ public sealed class WindowsUpdateRunner : BackgroundService, IUpdateReporter
         {
             WindowsTooOld = WindowsSupport.ThisComputerIsTooOld,
             InstalledProgramBuilds = () => UpdateInstaller.InstalledProgramBuildsIn(AppContext.BaseDirectory),
-            // #241: the service's own answer, shared with the service host. Without it (never in the service host) the
-            // update does not install: an answer that cannot be read counts as closed.
+            // #241: the service's own answers, shared with the service host. Without them (never in the service host)
+            // the update does not install: an answer that cannot be read counts as closed / signed in.
             IsComputerClosed = closed is null ? static () => true : closed.IsClosedNow,
+            IsSomebodySignedIn = closed is null ? static () => true : closed.SomebodySignedIn,
         }, log)
     {
     }

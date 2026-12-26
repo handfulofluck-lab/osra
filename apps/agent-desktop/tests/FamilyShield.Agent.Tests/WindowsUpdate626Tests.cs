@@ -813,6 +813,88 @@ public sealed class WindowsUpdate626Tests
     }
 
     [Fact]
+    public async Task SomebodySignedInWithAnUpdateReadyInstallsNothingUntilTheyLeave()
+    {
+        // #626 / osra#241 (lead 8092905813, 8093386387 point 1; Ahmed 8093641876): no update runs while anybody is
+        // signed in. Somebody signed in -> nothing installed, no try, the report stays `downloaded`, one log line
+        // reason=somebody_signed_in (not one a minute); they leave -> the next look installs.
+        // Mutants: installing while somebody is signed in; using a try; logging every minute.
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.SignedInAnswers.Enqueue(true); // somebody signed in, locked or in the background
+        world.SignedInAnswers.Enqueue(true); // still there at the next look
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+
+        Assert.Equal(0, world.Installs);
+        Assert.Empty(world.Installed);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Equal("downloaded", updater.Report()!.Result);
+        Assert.Equal(1, world.Inspects);
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_waiting reason=somebody_signed_in"));
+        Assert.DoesNotContain(world.Log, entry => entry == "event=update_waiting reason=computer_closed");
+
+        world.Now += TimeSpan.FromMinutes(1); // next look, still signed in: no second log line, the held file is not read again
+        await updater.LookAsync();
+        Assert.Equal(0, world.Installs);
+        Assert.Equal(1, world.Inspects);
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_waiting reason=somebody_signed_in"));
+        Assert.Equal(1, world.Downloads);
+
+        world.Now += TimeSpan.FromMinutes(1); // they leave (sign out): the next look installs the held package
+        await updater.LookAsync();
+        Assert.Equal(1, world.Installs);
+        Assert.Single(world.Installed);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Contains("event=update_installing build=5", world.Log);
+    }
+
+    [Fact]
+    public async Task SomebodySigningInBetweenTheTwoQuestionsInstallsNothing()
+    {
+        // #626 (lead 8093386387 point 1): asked twice, like "closed" — before the installation starts and directly
+        // before msiexec. Somebody can sign in in between: nothing starts, no try, InstallingNow cleared; the next look
+        // (nobody signed in) installs.
+        // Mutants: not asking the second time; counting a try; leaving InstallingNow behind.
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.SignedInAnswers.Enqueue(false); // nobody when asked before the installation starts
+        world.SignedInAnswers.Enqueue(true);  // somebody signed in before msiexec would start
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+
+        Assert.Equal(1, world.Installs); // the installer was entered ...
+        Assert.Empty(world.Installed);   // ... asked once more, and started nothing
+        Assert.Equal(2, world.SignedInQuestions);
+        Assert.Null(world.Store.Memory.InstallingNow);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Equal("downloaded", updater.Report()!.Result);
+        Assert.Contains("event=update_waiting reason=somebody_signed_in", world.Log);
+
+        world.Now += TimeSpan.FromMinutes(1); // they sign out: the next look installs
+        await updater.LookAsync();
+        Assert.Equal(2, world.Installs);
+        Assert.Single(world.Installed);
+        Assert.Equal(0, world.Store.Memory.Tries);
+    }
+
+    [Fact]
+    public async Task AQuestionAboutWhoIsSignedInThatCannotBeAnsweredCountsAsSignedIn()
+    {
+        // #626 (lead 8093386387 point 1): "A question that fails, or a session that can't be read, counts as signed in."
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.SignedInThrows = () => throw new InvalidOperationException("the sessions could not be read");
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+        Assert.Equal(0, world.Installs);
+        Assert.Empty(world.Installed);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Equal("downloaded", updater.Report()!.Result);
+        Assert.Contains("event=update_waiting reason=somebody_signed_in", world.Log);
+    }
+
+    [Fact]
     public async Task TheInstallerAsksOnceMoreDirectlyBeforeMsiexecRuns()
     {
         // #241 (lead 8091638012 point 4): the second question is asked directly before msiexec starts; nothing is closed
@@ -1067,11 +1149,23 @@ public sealed class WindowsUpdate626Tests
         public int ClosedQuestions { get; private set; }
         public Func<bool>? ClosedThrows { get; set; }
 
+        /// <summary>#626: the answers to "is somebody signed in now?", in order; an empty queue answers nobody.</summary>
+        public Queue<bool> SignedInAnswers { get; } = new();
+        public int SignedInQuestions { get; private set; }
+        public Func<bool>? SignedInThrows { get; set; }
+
         private bool NextClosed()
         {
             ClosedQuestions++;
             if (ClosedThrows is not null) return ClosedThrows();
             return ClosedAnswers.Count > 0 && ClosedAnswers.Dequeue();
+        }
+
+        private bool NextSignedIn()
+        {
+            SignedInQuestions++;
+            if (SignedInThrows is not null) return SignedInThrows();
+            return SignedInAnswers.Count > 0 && SignedInAnswers.Dequeue();
         }
 
         public WindowsUpdater Build(int? runningBuild = null) => new(new UpdateEnvironment(
@@ -1113,6 +1207,7 @@ public sealed class WindowsUpdate626Tests
             WindowsTooOld = () => TooOld,
             InstalledProgramBuilds = () => (TrayExeBuild, ServiceExeBuild),
             IsComputerClosed = NextClosed,
+            IsSomebodySignedIn = NextSignedIn,
         });
     }
 

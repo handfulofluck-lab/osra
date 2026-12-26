@@ -18,12 +18,13 @@ public sealed class ClosedComputer
     private readonly ServicePairing _pairing;
     private readonly Func<bool> _pinWaiting;
     private readonly SosHold _sos;
+    private readonly Func<bool> _signedIn;
     private readonly Func<DateTimeOffset> _clock;
     private readonly object _gate = new();
     private DateTimeOffset? _ringStartedAt;
 
     public ClosedComputer(DesktopRestrictionState restrictions, LocalRuleStore store, ServicePairing pairing, PinTries tries,
-        Func<DateTimeOffset>? clock = null, SosHold? sos = null, Func<bool>? pinWaiting = null)
+        Func<DateTimeOffset>? clock = null, SosHold? sos = null, Func<bool>? pinWaiting = null, Func<bool>? somebodySignedIn = null)
     {
         _restrictions = restrictions;
         _store = store;
@@ -31,6 +32,25 @@ public sealed class ClosedComputer
         _pinWaiting = pinWaiting ?? (() => tries.IsWaiting());
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
         _sos = sos ?? new SosHold();
+        _signedIn = somebodySignedIn ?? (() => false);
+    }
+
+    /// <summary>
+    /// #626 / osra#241 (lead 8092905813, 8093386387 point 1; Ahmed 8093641876; Windows thread 8093484448): is somebody
+    /// signed in at the computer right now? No update runs while anybody is signed in — a locked session, one in the
+    /// background and one switched away from count. The answer comes from <see cref="IInteractiveSessionSource.AnybodySignedIn"/>;
+    /// a throw counts as signed in.
+    /// </summary>
+    public bool SomebodySignedIn()
+    {
+        try
+        {
+            return _signedIn();
+        }
+        catch (Exception)
+        {
+            return true;
+        }
     }
 
     /// <summary>The one answer. A source that throws counts as closed.</summary>

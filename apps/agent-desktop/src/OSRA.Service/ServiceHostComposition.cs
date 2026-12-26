@@ -53,6 +53,12 @@ internal static class ServiceHostComposition
         DesktopRuntime.AddPinTries(services);
         // #241: the closed question ("is the computer closed right now?"): the service's own restrictions, internet
         // pause, due page, PIN wait, SOS hold and ring; given to the paired host's updater through RuntimeCoordinator.
-        services.AddSingleton<ClosedComputer>();
+        // Beside it the signed-in question (#626, lead 8093386387 point 1): IInteractiveSessionSource.AnybodySignedIn.
+        services.AddSingleton(provider => new ClosedComputer(
+            provider.GetRequiredService<DesktopRestrictionState>(),
+            provider.GetRequiredService<LocalRuleStore>(),
+            provider.GetRequiredService<ServicePairing>(),
+            provider.GetRequiredService<PinTries>(),
+            somebodySignedIn: provider.GetRequiredService<IInteractiveSessionSource>().AnybodySignedIn));
     }
 }

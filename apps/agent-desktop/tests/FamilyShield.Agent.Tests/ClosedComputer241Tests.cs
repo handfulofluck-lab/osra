@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using FamilyShield.Agent.Services;
 using Microsoft.Extensions.Logging.Abstractions;
+using OSRA.Service;
 using Xunit;
 
 namespace FamilyShield.Agent.Tests;
@@ -290,6 +291,52 @@ public sealed class ClosedComputer241Tests : IDisposable
         Assert.False(_closed.IsClosedNow());
     }
 
+    // #626 / osra#241 (lead 8093386387 point 1; Windows thread 8093484448): "Is somebody signed in?" lives beside the
+    // closed question; the holder passes it on and a throw counts as signed in.
+    [Fact]
+    public void SomebodySignedInIsPassedOnAndAThrowCountsAsSignedIn()
+    {
+        Assert.False(ClosedWith(new SosHold(() => _sosText, text => _sosText = text)).SomebodySignedIn());
+        var yes = new ClosedComputer(_restrictions, _store, _pairing, _tries, () => _now,
+            new SosHold(() => _sosText, text => _sosText = text), somebodySignedIn: () => true);
+        Assert.True(yes.SomebodySignedIn());
+        var throwing = new ClosedComputer(_restrictions, _store, _pairing, _tries, () => _now,
+            new SosHold(() => _sosText, text => _sosText = text),
+            somebodySignedIn: () => throw new InvalidOperationException("no answer"));
+        Assert.True(throwing.SomebodySignedIn());
+    }
+
+    // #626 / osra#241 (lead 8093386387 point 1; Windows thread 8093484448; Ahmed 8093641876): "AnybodySignedIn()" reads
+    // every session Windows lists — not List(), which keeps active sessions only and drops one whose user cannot be
+    // read. Counts as signed in: every session with a user, whatever its state (in front, locked, in the background,
+    // over Remote Desktop). Session 0 and the empty sign-in page (WTSQueryUserToken error 1008, no token) do not. Any
+    // other error — a session that ends between the list and the question, for one — counts as signed in.
+    [Theory]
+    [InlineData("nobody: the empty sign-in page only", new[] { 1 }, new[] { 1008 }, false)]
+    [InlineData("one person in front", new[] { 1 }, new[] { 0 }, true)]
+    [InlineData("one person, locked session", new[] { 1 }, new[] { 0 }, true)]
+    [InlineData("one person, session in the background", new[] { 1, 2 }, new[] { 1008, 0 }, true)]
+    [InlineData("a user who switched away without signing out, sign-in page in front", new[] { 1, 2 }, new[] { 1008, 0 }, true)]
+    [InlineData("a user gone and the sign-in page in front", new[] { 1 }, new[] { 1008 }, false)]
+    [InlineData("a session that ends between the list and the question (error 87)", new[] { 1, 2 }, new[] { 87, 1008 }, true)]
+    [InlineData("another error while reading a session (error 5)", new[] { 1 }, new[] { 5 }, true)]
+    [InlineData("session 0 is the services, not a person", new[] { 0 }, new[] { 0 }, false)]
+    public void AnybodySignedInReadsEverySession(string what, int[] sessions, int[] answers, bool signedIn)
+    {
+        var bySession = new Dictionary<int, int>();
+        for (var i = 0; i < sessions.Length; i++) bySession[sessions[i]] = answers[i];
+        var source = new WtsInteractiveSessionSource(allSessions: () => sessions, userTokenResult: id => bySession[id]);
+        Assert.True(signedIn == source.AnybodySignedIn(), what);
+    }
+
+    [Fact]
+    public void AnybodySignedInCountsAReadingThatFailsAsSignedIn()
+    {
+        var failing = new WtsInteractiveSessionSource(allSessions: () => throw new System.ComponentModel.Win32Exception(5));
+        Assert.True(failing.AnybodySignedIn());
+        Assert.False(new WtsInteractiveSessionSource(allSessions: () => Array.Empty<int>()).AnybodySignedIn());
+    }
+
     public void Dispose()
     {
         _store.Dispose();
@@ -299,6 +346,7 @@ public sealed class ClosedComputer241Tests : IDisposable
     private sealed class FakeSessions(IReadOnlyList<InteractiveSession> sessions) : IInteractiveSessionSource
     {
         public IReadOnlyList<InteractiveSession> List() => sessions;
+        public bool AnybodySignedIn() => sessions.Any(session => session.SessionId > 0 && !string.IsNullOrEmpty(session.UserSid));
     }
 
     private sealed class FakeProcessRegistry : ITrayProcessRegistry

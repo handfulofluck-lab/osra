@@ -212,6 +212,8 @@ public sealed class TrayServerResilienceTests
             if (FailAfter is { } count && _calls++ >= count) throw new InvalidOperationException("Session enumeration failed.");
             return sessions;
         }
+
+        public bool AnybodySignedIn() => sessions.Any(session => session.SessionId > 0 && !string.IsNullOrEmpty(session.UserSid));
     }
 
     private sealed class FakeRegistry : ITrayProcessRegistry

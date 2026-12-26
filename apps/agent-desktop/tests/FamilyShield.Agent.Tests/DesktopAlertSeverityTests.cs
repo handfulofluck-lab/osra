@@ -61,6 +61,7 @@ public sealed class DesktopAlertSeverityTests
     private sealed class FakeSessions : IInteractiveSessionSource
     {
         public IReadOnlyList<InteractiveSession> List() => [];
+        public bool AnybodySignedIn() => false;
     }
 
     private sealed class FakeFactory : ITrayServerFactory

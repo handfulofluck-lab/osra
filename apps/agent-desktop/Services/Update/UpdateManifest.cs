@@ -5,8 +5,9 @@ namespace FamilyShield.Agent.Services.Update;
 
 /// <summary>
 /// What msiexec's answer means (#626): 0 installed; 3010 installed but a file waits for the restart, so the update waits
-/// for the restart and is not "installed" to the parent yet; anything else failed. Closed (#241): the service said the
-/// computer is closed right before the installer would start, so nothing was started and no try is used.
+/// for the restart and is not "installed" to the parent yet; anything else failed. Closed (#241, #626): the service said the
+/// computer is closed, or somebody is signed in, right before the installer would start, so nothing was started and
+/// no try is used.
 /// </summary>
 public enum InstallOutcome
 {

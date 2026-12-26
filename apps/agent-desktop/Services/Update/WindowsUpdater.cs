@@ -40,6 +40,14 @@ public sealed record UpdateEnvironment(
     public Func<bool> IsComputerClosed { get; init; } = static () => false;
 
     /// <summary>
+    /// #626 / osra#241 (lead 8092905813, 8093386387 point 1; Ahmed 8093641876): is somebody signed in at the computer
+    /// right now? No update runs while anybody is signed in (a locked session, one in the background and one switched
+    /// away from count). Asked twice like the closed question: before the installation is started, and handed on to
+    /// <see cref="Install"/> so the installer asks once more right before msiexec. A throw counts as signed in.
+    /// </summary>
+    public Func<bool> IsSomebodySignedIn { get; init; } = static () => false;
+
+    /// <summary>
     /// The builds (fourth version number) of the installed files OSRA.exe and OSRA.Service.exe beside the service
     /// (their FileVersion), or 0 for one that cannot be read. The running service's own build is <c>RunningBuild</c>.
     /// </summary>
@@ -62,7 +70,8 @@ public sealed class WindowsUpdater
     private DateTimeOffset _nextDownload = DateTimeOffset.MinValue;
     private string? _heldSha;
     private bool _announcedOff;
-    private bool _waitingClosed;
+    private string? _waitingReason;
+    private string? _blockedBy;
 
     public WindowsUpdater(UpdateEnvironment environment)
     {
@@ -185,15 +194,16 @@ public sealed class WindowsUpdater
             _env.Log($"event=update_downloaded build={wanted.Build}");
         }
 
-        // #241: nothing starts while the computer is closed. Asked here, before anything is started (and before the
-        // file is read again, so a computer kept closed overnight does not hash the package every minute); the
-        // installer asks once more right before msiexec runs. Waiting uses no try; the report stays `downloaded`.
-        if (ComputerClosedNow())
+        // #241 and #626: nothing starts while the computer is closed, and no update runs while anybody is signed in.
+        // Asked here, before anything is started (and before the file is read again, so a computer kept closed overnight
+        // does not hash the package every minute); the installer asks once more right before msiexec runs. Waiting uses
+        // no try; the report stays `downloaded`.
+        if (NotAllowedNow())
         {
-            WaitWhileClosed();
+            WaitWhileNotAllowed(_blockedBy ?? "computer_closed");
             return;
         }
-        _waitingClosed = false;
+        _waitingReason = null;
 
         // The checks take a while; the file is read again right before msiexec runs.
         if (await _env.Inspect(wanted, path, cancellationToken) is { } checkProblem)
@@ -249,15 +259,15 @@ public sealed class WindowsUpdater
             return;
         }
         _env.Log($"event=update_installing build={manifest.Build}");
-        var outcome = await _env.Install(manifest, path, ComputerClosedNow, cancellationToken);
+        var outcome = await _env.Install(manifest, path, NotAllowedNow, cancellationToken);
         if (outcome == InstallOutcome.Installed) return;
         if (outcome == InstallOutcome.Closed)
         {
-            // #241: the service said closed between the two questions (a Lock can arrive meanwhile): nothing was started,
-            // no try used, the report stays as it was, and it is asked again at the next look.
+            // #241 and #626: between the two questions the computer can be closed (a Lock can arrive) or somebody can
+            // sign in: nothing was started, no try used, the report stays as it was, and it is asked again at the next look.
             _memory.InstallingNow = null;
             Save();
-            WaitWhileClosed();
+            WaitWhileNotAllowed(_blockedBy ?? "computer_closed");
             return;
         }
         if (outcome == InstallOutcome.RebootRequired)
@@ -290,12 +300,45 @@ public sealed class WindowsUpdater
         }
     }
 
-    /// <summary>One log line when the update starts waiting on a closed computer, not one every minute.</summary>
-    private void WaitWhileClosed()
+    /// <summary>#626: is somebody signed in right now? A throw counts as signed in.</summary>
+    private bool SomebodySignedInNow()
     {
-        if (_waitingClosed) return;
-        _waitingClosed = true;
-        _env.Log("event=update_waiting reason=computer_closed");
+        try
+        {
+            return _env.IsSomebodySignedIn();
+        }
+        catch (Exception)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// What the updater asks before anything is started and the installer asks right before msiexec: closed, or
+    /// somebody signed in — one answer, a throw is yes. <see cref="_blockedBy"/> keeps which of the two it was, for
+    /// the one log line (it asks nothing a second time).
+    /// </summary>
+    private bool NotAllowedNow()
+    {
+        if (ComputerClosedNow())
+        {
+            _blockedBy = "computer_closed";
+            return true;
+        }
+        if (SomebodySignedInNow())
+        {
+            _blockedBy = "somebody_signed_in";
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>One log line when the update starts waiting (closed, or somebody signed in), not one every minute.</summary>
+    private void WaitWhileNotAllowed(string reason)
+    {
+        if (_waitingReason == reason) return;
+        _waitingReason = reason;
+        _env.Log($"event=update_waiting reason={reason}");
     }
 
     private void DownloadFailed(UpdateProblem problem, DateTimeOffset now)
