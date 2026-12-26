@@ -68,6 +68,8 @@ export const MOCKED_MODELS = [
   "activityEventReceipt",
   "activityGapCounter",
   "pinOpening",
+  "computerZone",
+  "computerZoneAnswer",
   "socialLineSeen",
   "alertSummarySkip",
   "accountDeletionToken",

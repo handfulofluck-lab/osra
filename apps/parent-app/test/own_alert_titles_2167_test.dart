@@ -1,6 +1,7 @@
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
+import 'package:familyshield_parent/features/children/computer_zone_question.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/push/local_notifier.dart';
 import 'package:flutter/widgets.dart';
@@ -55,6 +56,16 @@ void main() {
     alertOf('restriction_store_write_failed'): (
       (l) => l.alertTitleRestrictionNotSaved,
       (l) => l.alertBodyRestrictionNotSaved,
+    ),
+    alertOf('computer_zone_changed', {
+      'bodyKey': 'alertBodyComputerZone',
+      'bodyParams': {'newZone': 'Asia/Tokyo', 'oldZone': 'Asia/Dubai'},
+    }): (
+      (l) => l.alertTitleComputerZone,
+      (l) => l.alertBodyComputerZone(
+            computerZoneName('Asia/Tokyo', l.localeName),
+            computerZoneName('Asia/Dubai', l.localeName),
+          ),
     ),
     alertOf('parent_pin_count_reset'): ((l) => l.alertTitlePinPaused, (l) => l.alertBodyPinPaused),
   };
