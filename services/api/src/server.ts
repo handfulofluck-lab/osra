@@ -50,6 +50,7 @@ import { emailVerificationReadGuard } from "./middleware/requireVerifiedEmail.js
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
 import { registerLoadShedding } from "./middleware/loadShedding.js";
+import { registerAnonymousBodyLimit } from "./middleware/anonymousBody.js";
 import { registerBodyShapeCheck } from "./middleware/bodyShape.js";
 import { consentCopyRoutes } from "./routes/consentCopy.js";
 import { registerErrorHandler } from "./lib/errorHandler.js";
@@ -131,6 +132,8 @@ registerLoadShedding(app);
 // A small body can still hold far more entries than a schema should read (`middleware/bodyShape.ts`).
 registerBodyShapeCheck(app);
 await registerRateLimits(app, getRedis());
+// Before the body is read, a caller without a valid token gets a much smaller limit (`middleware/anonymousBody.ts`).
+registerAnonymousBodyLimit(app);
 await app.register(websocket, WEBSOCKET_OPTIONS);
 
 // Global auth gate for every route: a revoked device token and a revoked parent session answer 401
