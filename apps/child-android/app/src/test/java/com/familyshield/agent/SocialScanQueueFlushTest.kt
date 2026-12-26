@@ -82,6 +82,29 @@ class SocialScanQueueFlushTest {
         assertEquals("a new line in the open chat is a message of its own", 3, dao.rows().size)
     }
 
+    // Mutant: remember the copy under the time the notification carries.
+    @Test
+    fun `a chat opened after a late notification matches it by the time the phone handled it`() = runBlocking {
+        val dao = FakePendingScanDao()
+        val queue = queue(dao, CopyOnWriteArrayList())
+        val now = 100 * 60_000L
+        queue.enqueueDurable("whatsapp", "Alex", "ok", now - 31 * 60_000L, "notification", "n-1", admittedAtMs = now)
+        queue.enqueueDurable("whatsapp", "Alex", "ok", now + 60_000L, "screen", "s-1")
+        assertEquals("one message, one row", 1, dao.rows().size)
+    }
+
+    // Mutant: forget by the time the notification carries.
+    @Test
+    fun `a notification dated in the future does not make the phone forget a copy`() = runBlocking {
+        val dao = FakePendingScanDao()
+        val queue = queue(dao, CopyOnWriteArrayList())
+        val now = 100 * 60_000L
+        queue.enqueueDurable("whatsapp", "Alex", "ok", now, "screen", "s-1")
+        queue.enqueueDurable("whatsapp", "Sam", "hi", now + 40 * 60_000L, "notification", "n-1", admittedAtMs = now + 60_000L)
+        queue.enqueueDurable("whatsapp", "Alex", "ok", now, "notification", "n-2", admittedAtMs = now + 120_000L)
+        assertEquals("the copy of the first message adds no row", 2, dao.rows().size)
+    }
+
     @Test
     fun `failed durable insert leaves the occurrence retryable`() = runBlocking {
         val dao = FakePendingScanDao(failInserts = 1)

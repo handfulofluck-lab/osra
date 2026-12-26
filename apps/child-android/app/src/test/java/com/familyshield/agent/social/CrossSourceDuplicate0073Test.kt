@@ -129,6 +129,22 @@ class CrossSourceDuplicate0073Test {
         assertEquals(listOf("new" to 1_000L), read(0 to "old", 1 to "ok", 2 to "new", count = 3))
         now = 9_000L
         assertEquals("a repeated text at the end", listOf("ok" to 5_000L), read(3 to "ok", count = 4))
+
+        chat.newCaptures(
+            "whatsapp",
+            ConversationCapturePolicy.Conversation(
+                contact = "Sam", messages = listOf("c", "d"), directions = List(2) { Direction.INBOUND },
+                listItemCount = 4, itemIndexes = listOf(2, 3),
+            ),
+        )
+        val scrolledUp = chat.newCaptures(
+            "whatsapp",
+            ConversationCapturePolicy.Conversation(
+                contact = "Sam", messages = listOf("a", "b", "c"), directions = List(3) { Direction.INBOUND },
+                listItemCount = 4, itemIndexes = listOf(0, 1, 2),
+            ),
+        )
+        assertEquals("older lines say nothing", listOf("a" to null, "b" to null), scrolledUp.map { it.text to it.arrivedAfterMs })
     }
 
     /** The readers hand the two times on. Both classes need a running phone, so this reads the source. */
