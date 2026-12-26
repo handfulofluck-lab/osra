@@ -3500,6 +3500,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleAppUninstalled => 'OSRA Kids a été désinstallé';
 
   @override
+  String get alertTitleLockScreenMissing =>
+      'L’écran de verrouillage ne s’affiche pas';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'Protection OSRA désactivée';
 
@@ -4342,6 +4346,11 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return 'OSRA Kids a été désinstallé de l’appareil $model de $childName.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA ne peut pas afficher l’écran de verrouillage sur $model pour le moment et continue d’essayer. Une erreur peut aussi en être la cause. Veuillez vérifier l’ordinateur vous-même.';
   }
 
   @override
@@ -6080,6 +6089,14 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get alertTitleParentPinSet => 'Un code parental a été défini';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'Un code parental a été défini dans OSRA Kids sur le téléphone de $childName. Si aucun parent ne l’a fait, changez le code.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Téléphone déconnecté';
 
   @override
@@ -6937,6 +6954,133 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de charger le réglage de recherche actuel.';
 
   @override
+  String get commandResetPin => 'Réinitialiser le code parental';
+
+  @override
+  String get statusUnconfirmed => 'Non confirmé par l’appareil';
+
+  @override
+  String resetPinTitle(String device) {
+    return 'Réinitialiser le code parental sur $device';
+  }
+
+  @override
+  String get resetPinIntro =>
+      'Choisissez un nouveau code parental pour le téléphone de votre enfant. Votre enfant saura que le code a été réinitialisé, mais ne le verra pas.';
+
+  @override
+  String get resetPinNew => 'Nouveau code';
+
+  @override
+  String get showPin => 'Afficher le code';
+
+  @override
+  String get hidePin => 'Masquer le code';
+
+  @override
+  String get resetPinRepeat => 'Répétez le code';
+
+  @override
+  String get resetPinRule => 'Utilisez de 4 à 8 chiffres.';
+
+  @override
+  String get resetPinWeak =>
+      'Ce code est trop facile à deviner. Choisissez-en un autre.';
+
+  @override
+  String get resetPinMismatch => 'Les deux codes ne correspondent pas.';
+
+  @override
+  String get resetPinProof => 'Confirmez votre identité';
+
+  @override
+  String get resetPinWrongProof =>
+      'Ce mot de passe ou ce code d’authentification est incorrect. Le code parental n’a pas changé.';
+
+  @override
+  String get resetPinWaiting =>
+      'Envoyé. En attente du téléphone de votre enfant';
+
+  @override
+  String get resetPinWaitingDetail =>
+      'Le téléphone doit être allumé et connecté à Internet. La demande expire après 15 minutes.';
+
+  @override
+  String get resetPinChanged => 'Code parental modifié';
+
+  @override
+  String get resetPinNotDelivered => 'Non transmis';
+
+  @override
+  String get resetPinNotDeliveredDetail =>
+      'Le téléphone de votre enfant n’a pas reçu le nouveau code à temps. L’ancien code fonctionne toujours.';
+
+  @override
+  String get resetPinUnconfirmed =>
+      'Impossible de confirmer si le code parental a changé';
+
+  @override
+  String get resetPinUnconfirmedDetail =>
+      'Le téléphone de votre enfant a reçu la demande mais n’a pas répondu. Essayez d’abord le nouveau code sur ce téléphone. S’il ne fonctionne pas, utilisez l’ancien.';
+
+  @override
+  String get resetPinReplaced => 'Remplacé par une demande plus récente';
+
+  @override
+  String get resetPinUnknown => 'Impossible de vérifier le résultat';
+
+  @override
+  String get resetPinCheckAgain => 'Vérifier à nouveau';
+
+  @override
+  String get resetPinNotSupported =>
+      'Pas encore pris en charge sur cet appareil';
+
+  @override
+  String get resetPinCannotCheck =>
+      'Impossible de vérifier le téléphone de votre enfant. Ouvrez OSRA Kids sur ce téléphone et réessayez.';
+
+  @override
+  String get resetPinNotPaired =>
+      'Le téléphone de votre enfant n’est plus connecté. Associez-le d’abord à nouveau.';
+
+  @override
+  String resetPinRecentChange(String time) {
+    return 'Votre mot de passe ou vos codes de connexion ont changé récemment. Pour protéger votre famille, vous pourrez réinitialiser un code parental après $time.';
+  }
+
+  @override
+  String resetPinLimit(String time) {
+    return 'Trop de réinitialisations du code sur cet appareil. Réessayez après $time.';
+  }
+
+  @override
+  String get commandRefusedPinNotChanged =>
+      'Le code parental n’a pas été modifié sur le téléphone de votre enfant. Le code actuel fonctionne toujours.';
+
+  @override
+  String get commandRefusedPinExpired =>
+      'Le code parental n’a pas été modifié. Vérifiez la date et l’heure sur le téléphone de votre enfant, puis réessayez.';
+
+  @override
+  String get alertTitleDevicePinReset =>
+      'Réinitialisation du code parental envoyée';
+
+  @override
+  String get alertTitleDevicePinResetRefused =>
+      'Réinitialisation du code parental refusée';
+
+  @override
+  String alertBodyDevicePinReset(String who, String device) {
+    return '$who a envoyé un nouveau code parental à $device. L’ancien code cessera de fonctionner dès que le téléphone l’aura reçu.';
+  }
+
+  @override
+  String alertBodyDevicePinResetRefused(String who, String device) {
+    return '$who a essayé de réinitialiser le code parental sur $device. OSRA a refusé, car le mot de passe ou les codes de connexion de ce compte ont changé au cours des dernières 24 heures.';
+  }
+
+  @override
   String get childNotAvailableYet =>
       'OSRA n’est pas encore disponible pour cet enfant.';
 
@@ -7083,6 +7227,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get noConnectionStaysSignedIn =>
       'Votre session reste ouverte sur ce téléphone. OSRA essaie toujours de se connecter.';
+
+  @override
+  String get signOutFailed =>
+      'Impossible de vous déconnecter. Vérifiez votre connexion et réessayez.';
 
   @override
   String get insightsTimeByAppTitle => 'Temps par appli et catégorie';

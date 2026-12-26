@@ -1941,6 +1941,7 @@
   },
   "alertTitleDataCleared": "OSRA Kids' data was cleared on a phone",
   "alertTitleAppUninstalled": "OSRA Kids was uninstalled",
+  "alertTitleLockScreenMissing": "The lock screen isn't showing",
   "alertTitleProtectionRemovedForUninstall": "OSRA protection turned off",
   "alertTitleVpnDetected": "VPN detected",
   "alertTitleInstallRequest": "App install request",
@@ -2600,6 +2601,14 @@
     }
   },
   "alertBodyAppUninstalled": "OSRA Kids was uninstalled from {childName}'s {model}.",
+  "alertBodyLockScreenMissing": "OSRA can't show the lock screen on {model} right now and keeps trying. An error can cause this too. Please check the computer yourself.",
+  "@alertBodyLockScreenMissing": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyProtectionRemovedForUninstall": "The parent PIN was used to turn off OSRA's protection on your child's device, so the app can now be uninstalled. If you or another parent didn't do this, check the device.",
   "@alertBodyAppUninstalled": {
     "placeholders": {
@@ -4074,6 +4083,16 @@
       }
     }
   },
+  "alertTitleParentPinSet": "A parent PIN was set",
+  "alertBodyParentPinSet": "A parent PIN was set in OSRA Kids on {childName}'s phone. If no parent did this, change the PIN.",
+  "@alertBodyParentPinSet": {
+    "description": "Alert body when the first parent PIN was set on a child phone that was connected before. Every parent reads it, also the one who did it.",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
   "alertTitleUnpairedByParentPin": "Phone disconnected",
   "alertBodyUnpairedByParentPin": "{childName}'s phone was disconnected. Lock, Ring and alerts won't reach it until you connect it again.",
   "@alertBodyUnpairedByParentPin": {
@@ -4595,6 +4614,45 @@
   "@setupMonitoringInAppSearchLoadFailed": {
     "description": "Recoverable error line on the setup search disclosure when the child's ruleset fails to load (#1856 / #1882)."
   },
+  "commandResetPin": "Reset PIN",
+  "statusUnconfirmed": "Not confirmed by the device",
+  "resetPinTitle": "Reset the PIN on {device}",
+  "@resetPinTitle": {"placeholders": {"device": {"type": "String"}}},
+  "resetPinIntro": "Choose a new parent PIN for your child's phone. Your child will be told that the PIN was reset, but won't see it.",
+  "resetPinNew": "New PIN",
+  "showPin": "Show PIN",
+  "hidePin": "Hide PIN",
+  "resetPinRepeat": "Repeat the new PIN",
+  "resetPinRule": "Use 4 to 8 digits.",
+  "resetPinWeak": "This PIN is too easy to guess. Choose another one.",
+  "resetPinMismatch": "The two PINs don't match.",
+  "resetPinProof": "Confirm it's you",
+  "resetPinWrongProof": "That password or code isn't right. The PIN wasn't changed.",
+  "resetPinWaiting": "Sent. Waiting for your child's phone",
+  "resetPinWaitingDetail": "The phone needs to be on and online. The request ends after 15 minutes.",
+  "resetPinChanged": "PIN changed",
+  "resetPinNotDelivered": "Not delivered",
+  "resetPinNotDeliveredDetail": "Your child's phone didn't receive the new PIN in time. The old PIN still works.",
+  "resetPinUnconfirmed": "Couldn't confirm whether the PIN changed",
+  "resetPinUnconfirmedDetail": "Your child's phone received the request but didn't answer. Try the new PIN on it first. If it doesn't work, use the old one.",
+  "resetPinReplaced": "Replaced by a newer reset",
+  "resetPinUnknown": "Couldn't check what happened",
+  "resetPinCheckAgain": "Check again",
+  "resetPinNotSupported": "Not supported on this device yet",
+  "resetPinCannotCheck": "Couldn't check your child's phone. Open OSRA Kids on it and try again.",
+  "resetPinNotPaired": "Your child's phone is no longer connected. Pair it again first.",
+  "resetPinRecentChange": "Your password or sign-in codes changed recently. To protect your family, you can reset a PIN after {time}.",
+  "@resetPinRecentChange": {"placeholders": {"time": {"type": "String"}}},
+  "resetPinLimit": "Too many PIN resets on this device. Try again after {time}.",
+  "@resetPinLimit": {"placeholders": {"time": {"type": "String"}}},
+  "commandRefusedPinNotChanged": "The PIN on your child's phone wasn't changed. The current PIN still works.",
+  "commandRefusedPinExpired": "The PIN wasn't changed. Check the date and time on your child's phone, then try again.",
+  "alertTitleDevicePinReset": "PIN reset sent",
+  "alertTitleDevicePinResetRefused": "PIN reset refused",
+  "alertBodyDevicePinReset": "{who} sent a new PIN to {device}. The old PIN stops working when the phone receives it.",
+  "@alertBodyDevicePinReset": {"placeholders": {"who": {"type": "String"}, "device": {"type": "String"}}},
+  "alertBodyDevicePinResetRefused": "{who} tried to reset the PIN on {device}. OSRA refused because the password or sign-in codes on that account changed in the last 24 hours.",
+  "@alertBodyDevicePinResetRefused": {"placeholders": {"who": {"type": "String"}, "device": {"type": "String"}}},
   "childNotAvailableYet": "OSRA isn't available for this child yet.",
   "childNoLongerAvailable": "OSRA is no longer available for this child.",
   "rulesDaysValue": "{days}: {value}",
@@ -4766,6 +4824,10 @@
   "noConnectionStaysSignedIn": "This phone stays signed in. OSRA keeps trying to connect.",
   "@noConnectionStaysSignedIn": {
     "description": "osra#2243: page shown when the app opens with a saved sign-in but cannot reach OSRA. Under the sentence that says why; above the Try again and Sign out buttons."
+  },
+  "signOutFailed": "Couldn't sign out. Check your connection and try again.",
+  "@signOutFailed": {
+    "description": "Shown for a moment when the parent taps Sign out and the server cannot be reached. The parent is still signed in."
   },
   "insightsTimeByAppTitle": "Time by app and category",
   "@insightsTimeByAppTitle": {
