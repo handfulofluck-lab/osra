@@ -127,6 +127,13 @@ internal static class ScreenNative
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "CreateDesktopW")]
     public static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, uint flags, uint access, IntPtr attributes);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SetUserObjectSecurity(IntPtr handle, ref uint what, IntPtr descriptor);
+
+    public delegate bool WindowFound(IntPtr window, IntPtr unused);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool EnumDesktopWindows(IntPtr desktop, WindowFound found, IntPtr unused);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
+
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "OpenDesktopW")]
     public static extern IntPtr OpenDesktop(string name, uint flags, bool inherit, uint access);
 

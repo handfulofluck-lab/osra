@@ -47,7 +47,7 @@ internal static class SessionLauncher
         using var token = own.Copy();
         token.SetSession(sessionId);
         var program = Environment.ProcessPath!;
-        return Create(token, $"\"{program}\" {arguments}", @"winsta0\default", null, inherit: true, 0, IntPtr.Zero);
+        return Create(token, $"\"{program}\" {arguments}", @"winsta0\default", null, inherit: true, forWindowsOwn: false, IntPtr.Zero);
     }
 
     /// <summary>
@@ -62,12 +62,12 @@ internal static class SessionLauncher
         using var token = limited.Copy();
         token.SetHighMark();
         var program = Path.Combine(AppContext.BaseDirectory, "OSRA.exe");
-        return Create(token, $"\"{program}\" {arguments}", @"winsta0\default", Guard(person.UserSid), inherit: true, 0, IntPtr.Zero);
+        return Create(token, $"\"{program}\" {arguments}", @"winsta0\default", Guard(person.UserSid), inherit: true, forWindowsOwn: false, IntPtr.Zero);
     }
 
     /// <summary>
     /// The person once more, without a password and with one private mark that no other program has. Only that mark opens our
-    /// desktop. Windows' own three programs find it by its name, so they need the mark.
+    /// desktop, and only while one of Windows' own three programs comes: they find it by its name, so they need the mark.
     /// </summary>
     public static Token SignInAgain(int sessionId, string mark)
     {
@@ -76,7 +76,7 @@ internal static class SessionLauncher
         return SignInAgain(person.UserName, person.SessionSid(), mark);
     }
 
-    /// <summary>One of Windows' own programs for this page. It ends with <paramref name="job"/>.</summary>
+    /// <summary>One of Windows' own programs for this page. It can start no others, and ends with <paramref name="job"/>.</summary>
     public static Started StartAid(Token marked, int sessionId, string program, string desktop, IntPtr job)
     {
         using var limited = marked.Restricted();
@@ -84,7 +84,7 @@ internal static class SessionLauncher
         token.SetSession(sessionId);
         token.SetAssistive();
         token.SetHighMark();
-        return Create(token, $"\"{program}\"", @"winsta0\" + desktop, Guard(marked.UserSid), inherit: false, 1L << 44, job);
+        return Create(token, $"\"{program}\"", @"winsta0\" + desktop, Guard(marked.UserSid), inherit: false, forWindowsOwn: true, job);
     }
 
     /// <summary>One of Windows' own programs on the ordinary desktop, with the person's own sign-in, as Windows starts it.</summary>
@@ -95,7 +95,7 @@ internal static class SessionLauncher
         using var limited = person.Limited();
         using var token = limited.Copy();
         token.SetAssistive();
-        return Create(token, $"\"{program}\"", @"winsta0\default", null, inherit: false, 0, IntPtr.Zero);
+        return Create(token, $"\"{program}\"", @"winsta0\default", null, inherit: false, forWindowsOwn: false, IntPtr.Zero);
     }
 
     internal static Token SignInAgain(string account, IntPtr sessionSid, string mark)
@@ -146,7 +146,7 @@ internal static class SessionLauncher
         }
     }
 
-    private static Started Create(Token token, string commandLine, string desktop, string? guard, bool inherit, long mitigation, IntPtr job)
+    private static Started Create(Token token, string commandLine, string desktop, string? guard, bool inherit, bool forWindowsOwn, IntPtr job)
     {
         using var memory = new Memory();
         var environment = memory.Unicode(ScreenEnvironment.Block(token));
@@ -155,17 +155,21 @@ internal static class SessionLauncher
         startup.Info.lpDesktop = desktop;
         var flags = NoWindow | UnicodeEnvironment | MoreStartup | (job != IntPtr.Zero ? Suspended : 0);
         var room = IntPtr.Zero;
-        ScreenNative.InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref room);
+        ScreenNative.InitializeProcThreadAttributeList(IntPtr.Zero, 2, 0, ref room);
         startup.Attributes = memory.Take((int)room);
-        Require(ScreenNative.InitializeProcThreadAttributeList(startup.Attributes, 1, 0, ref room), "InitializeProcThreadAttributeList");
+        Require(ScreenNative.InitializeProcThreadAttributeList(startup.Attributes, 2, 0, ref room), "InitializeProcThreadAttributeList");
         try
         {
-            if (mitigation != 0)
+            if (forWindowsOwn)
             {
                 // From its first moment on, Windows loads only libraries that Microsoft has signed into this program.
                 var rule = memory.Take(8);
-                Marshal.WriteInt64(rule, mitigation);
+                Marshal.WriteInt64(rule, 1L << 44);
                 Require(ScreenNative.UpdateProcThreadAttribute(startup.Attributes, 0, 0x20007, rule, 8, IntPtr.Zero, IntPtr.Zero), "UpdateProcThreadAttribute");
+                // And it starts no other program, not even through one of Windows' services: that one would have our mark too.
+                var alone = memory.Take(4);
+                Marshal.WriteInt32(alone, 1);
+                Require(ScreenNative.UpdateProcThreadAttribute(startup.Attributes, 0, 0x2000E, alone, 4, IntPtr.Zero, IntPtr.Zero), "UpdateProcThreadAttribute");
             }
             var attributes = guard is null ? IntPtr.Zero : memory.Security(guard);
             Require(ScreenNative.CreateProcessAsUser(token.Handle, null, new StringBuilder(commandLine), attributes, IntPtr.Zero, inherit,

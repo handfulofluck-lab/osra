@@ -19,6 +19,7 @@ internal static class Screen
     {
         ["host", var session, var pipe] => Host(int.Parse(session), pipe),
         ["serve", var pipe] => Serve(pipe),
+        ["open", var desktop] => OpenDesktop(desktop, 0, false, 0x0001) == IntPtr.Zero ? 0 : 1,
         ["sas"] => SecureKeys(),
         ["closed", var seconds] => ClosedDesktop(int.Parse(seconds)),
         ["switch", var every, var seconds] => SwitchAway(int.Parse(every), int.Parse(seconds)),
@@ -88,6 +89,7 @@ internal static class Screen
         ["freeze", var pid] => new { done = NtSuspendProcess(Process.GetProcessById(int.Parse(pid)).Handle) == 0 },
         ["picture", .. var file] => OnInput(() => TakePicture(string.Join(' ', file))),
         ["box", var seconds] => ErrorBox(int.Parse(seconds)),
+        ["with", var pid, var desktop] => WithRightsOf(int.Parse(pid), desktop),
         ["watch", var group] => WatchFor(group),
         ["watched"] => Watched(),
         // Several at once, as near to each other as it goes.
@@ -167,6 +169,21 @@ internal static class Screen
             Thread.Sleep(20);
         }
         return new { came = false };
+    }
+
+    /// <summary>Another program with exactly the rights of that one: may it open the desktop?</summary>
+    private static object WithRightsOf(int pid, string desktop)
+    {
+        using var process = Process.GetProcessById(pid);
+        Check(OpenProcessToken(process.Handle, 0x000F01FF, out var token), "OpenProcessToken");
+        Check(DuplicateTokenEx(token, 0xF01FF, IntPtr.Zero, 2, 1, out var copy), "DuplicateTokenEx");
+        var startup = new Startup { Size = Marshal.SizeOf<Startup>(), Desktop = @"winsta0\default" };
+        Check(CreateProcessAsUser(copy, null, new StringBuilder($"\"{Environment.ProcessPath}\" screen open {desktop}"), IntPtr.Zero, IntPtr.Zero,
+            false, 0x08000000, IntPtr.Zero, null, ref startup, out var started), "CreateProcessAsUser");
+        using var other = Process.GetProcessById(started.ProcessId);
+        _ = other.Handle; // so that its answer can be read after its end
+        if (!other.WaitForExit(20_000)) throw new InvalidOperationException("it did not end");
+        return new { answer = other.ExitCode };
     }
 
     private static readonly HashSet<string> Carriers = [];

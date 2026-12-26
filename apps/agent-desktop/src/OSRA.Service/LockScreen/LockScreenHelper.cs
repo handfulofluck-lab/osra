@@ -29,6 +29,8 @@ internal sealed class LockScreenHelper : IDisposable
     private static readonly TimeSpan PageStarts = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan PageIsSilent = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan PagesForgotten = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan AidComes = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan AidSettles = TimeSpan.FromSeconds(2);
     private const int MostPages = 3;
 
     private readonly Stream _fromService;
@@ -46,6 +48,7 @@ internal sealed class LockScreenHelper : IDisposable
     private SessionLauncher.Token? _marked;
     private volatile Page? _page;
     private bool _aidsStarted;
+    private int _openings;
     private readonly HashSet<Aid> _ranBefore = [];
 
     private sealed class Page(Started program, Stream down, Stream up) : IDisposable
@@ -325,12 +328,12 @@ internal sealed class LockScreenHelper : IDisposable
         ScreenNative.CloseDesktop(ordinary);
     }
 
-    /// <summary>Only SYSTEM and our mark are on its list. The person isn't, and neither are their other programs.</summary>
+    /// <summary>Only SYSTEM is on its list, and our mark for some seconds. The person isn't, and neither are their other programs.</summary>
     private IntPtr MakeDesktop()
     {
         using var memory = new Memory();
         var desktop = ScreenNative.CreateDesktop(_name, IntPtr.Zero, IntPtr.Zero, 0, GenericAll,
-            memory.Security($"D:P(A;;GA;;;SY)(A;;GA;;;{_mark})S:(ML;;NWNRNX;;;HI)"));
+            memory.Security(List(alsoTheMark: false) + "S:(ML;;NWNRNX;;;HI)"));
         SessionLauncher.Require(desktop != IntPtr.Zero, "CreateDesktop");
         return desktop;
     }
@@ -430,7 +433,18 @@ internal sealed class LockScreenHelper : IDisposable
                 else
                 {
                     MakeRoom(aid);
-                    _aids[aid] = SessionLauncher.StartAid(_marked, _sessionId, ProgramOf(aid), _name, _job);
+                    SetList(alsoTheMark: true);
+                    var opening = ++_openings;
+                    var processId = 0;
+                    try
+                    {
+                        _aids[aid] = SessionLauncher.StartAid(_marked, _sessionId, ProgramOf(aid), _name, _job);
+                        processId = _aids[aid].ProcessId;
+                    }
+                    finally
+                    {
+                        new Thread(() => ShutWhenItIsThere(processId, opening)) { IsBackground = true }.Start();
+                    }
                 }
             }
             catch (Exception ex)
@@ -440,6 +454,53 @@ internal sealed class LockScreenHelper : IDisposable
             SayAids();
         }
     }
+
+    /// <summary>
+    /// The mark is on our desktop's list only while one of the three comes. Who is there stays there; afterwards nobody else
+    /// can open it, whatever they carry.
+    /// </summary>
+    private void ShutWhenItIsThere(int processId, int opening)
+    {
+        var watch = Stopwatch.StartNew();
+        while (processId != 0 && watch.Elapsed < AidComes && !_over.Wait(50) && !HasWindow(processId)) { }
+        if (processId != 0) _over.Wait(AidSettles);
+        lock (_gate)
+        {
+            // A later one comes at this moment, and shuts it itself.
+            if (_over.IsSet || opening != _openings) return;
+            try
+            {
+                SetList(alsoTheMark: false);
+            }
+            catch (Exception ex)
+            {
+                // With an open list the page isn't safe. The tray's page is.
+                Trouble("The desktop's list did not close", ex);
+                _page?.Program.End();
+            }
+        }
+    }
+
+    private bool HasWindow(int processId)
+    {
+        var there = false;
+        ScreenNative.EnumDesktopWindows(_desktop, (window, _) =>
+        {
+            _ = ScreenNative.GetWindowThreadProcessId(window, out var owner);
+            there |= owner == processId;
+            return !there;
+        }, IntPtr.Zero);
+        return there;
+    }
+
+    private void SetList(bool alsoTheMark)
+    {
+        using var memory = new Memory();
+        uint list = 4; // DACL_SECURITY_INFORMATION; the label stays as it was made
+        SessionLauncher.Require(ScreenNative.SetUserObjectSecurity(_desktop, ref list, Marshal.ReadIntPtr(memory.Security(List(alsoTheMark)), 8)), "SetUserObjectSecurity");
+    }
+
+    private string List(bool alsoTheMark) => "D:P(A;;GA;;;SY)" + (alsoTheMark ? $"(A;;GA;;;{_mark})" : "");
 
     private void ForgetEndedAids()
     {
