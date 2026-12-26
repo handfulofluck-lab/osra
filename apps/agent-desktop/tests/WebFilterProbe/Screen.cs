@@ -24,7 +24,7 @@ internal static class Screen
         ["switch", var every, var seconds] => SwitchAway(int.Parse(every), int.Parse(seconds)),
         ["hear", var file, var seconds] => Hear(file, int.Parse(seconds)),
         ["reach-low", .. var rest] => Reach.Start("low", string.Join(' ', rest.Select(part => $"\"{part}\""))),
-        ["reach", var level, var names, var file, var end, var tray] => Reach.Run(level, names, file, end, int.Parse(tray)),
+        ["reach", var level, var names, var file, var end, var others] => Reach.Run(level, names, file, end, others),
         ["try", var desktop, var page] => Try(desktop, int.Parse(page)),
         _ => 64,
     };

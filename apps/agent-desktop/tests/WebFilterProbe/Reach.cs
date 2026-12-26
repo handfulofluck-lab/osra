@@ -51,8 +51,9 @@ internal static class Reach
         return GetExitCodeProcess(made.Process, out var code) ? code : 1;
     }
 
-    public static int Run(string level, string names, string file, string end, int tray)
+    public static int Run(string level, string names, string file, string end, string others)
     {
+        var skip = others.Split(',').Select(int.Parse).ToHashSet(); // the tray and the person's own keyboard, which are not the page's
         Check(OpenProcessToken(GetCurrentProcess(), 0x28, out var own), "OpenProcessToken");
         long nothing = 0;
         Check(AdjustTokenPrivileges(own, true, ref nothing, 0, 0, 0), "AdjustTokenPrivileges");
@@ -122,7 +123,7 @@ internal static class Reach
 
             void Add(int pid, string name)
             {
-                if (pid != tray && (name is "osk.exe" or "Narrator.exe" or "Magnify.exe" or "OSRA.exe" or "OSRA.Service.exe")) found[pid] = name;
+                if (!skip.Contains(pid) && (name is "osk.exe" or "Narrator.exe" or "Magnify.exe" or "OSRA.exe" or "OSRA.Service.exe")) found[pid] = name;
             }
         }
         var text = new StringBuilder($"{level}: {looks} looks, {tries} tries on the desktop by its name; administrator {new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator)}\n");
