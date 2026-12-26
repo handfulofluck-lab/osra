@@ -26,6 +26,7 @@ import '../coach/coach_content.dart';
 import '../map/family_map_screen.dart'
     show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../rules/app_picker.dart' show AppIconBadge;
+import '../children/computer_zone_question.dart';
 import '../settings/timezone_catalog.dart' show formatTimezoneLabel;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
@@ -182,6 +183,7 @@ String formatGeneralAlertBody(
     'alertBodyProtectionEnded',
     'alertBodyTimeZoneEnded',
     'alertBodyTimeZoneCheck',
+    'alertBodyComputerZone',
     'alertBodyProtectionOnAgain',
     'alertBodyDeviceReplaced',
     'alertBodyDeviceSilent',
@@ -333,6 +335,15 @@ String formatGeneralAlertBody(
                 firstStrongIsolate(formatTimezoneLabel(zone, languageCode: localeName.split('_').first)),
                 firstStrongIsolate(child))
             : l10n.alertBodyTimeZoneCheck(firstStrongIsolate(child));
+      }
+    case 'alertBodyComputerZone':
+      final newZone = stringParam('newZone');
+      final oldZone = stringParam('oldZone');
+      if (newZone.isNotEmpty && oldZone.isNotEmpty) {
+        final language = localeName.split('_').first;
+        int? offset(String name) => params[name] is int ? params[name] as int : null;
+        return l10n.alertBodyComputerZone(computerZoneName(newZone, language, offset('newOffset')),
+            computerZoneName(oldZone, language, offset('oldOffset')));
       }
     case 'alertBodySearchFlagged':
       final engine = stringParam('engine');
@@ -1608,6 +1619,13 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.md),
         ],
+        // #1133: the question as it is now; the computer may have been changed again since this alert.
+        if (alert.metadata['type'] == 'computer_zone_changed' && device != null)
+          ComputerZoneQuestion(
+            device: device,
+            shownAbove: alert,
+            padding: const EdgeInsets.only(bottom: AppSpace.lg),
+          ),
         if (suggestiveSiteDomain(alert) != null) ...[
           SuggestiveSiteAction(key: ValueKey(alert.id), alert: alert),
           const SizedBox(height: AppSpace.lg),

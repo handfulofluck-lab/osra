@@ -138,6 +138,78 @@ describe("#628: the Mac's `update` block", () => {
   });
 });
 
+describe("#626: the Windows updater's `update` block", () => {
+  const windows = (overrides: Record<string, unknown> = {}) =>
+    report(overrides, { app: "agent-desktop", version: "0.2.5", build: 5, flavour: "dev" });
+  const failed = { ...CHECK, channel: "production", lastResult: "failed", failureCode: "bad_hash", build: 5 };
+
+  // Mutant: keep `update` for Full Android and the Mac alone -> a Windows failure loses its whole report.
+  it("is kept with the reason and the build it is about, on a real Windows report", () => {
+    const parsed = parseCapabilities(windows({ source: "tray", update: failed }), "windows");
+    expect(parsed.ok && parsed.value.update).toEqual(failed);
+    const noBuild = { ...CHECK, lastResult: "failed", failureCode: "bad_signature" };
+    expect(parseCapabilities(windows({ source: "tray", update: noBuild }), "windows").ok).toBe(true);
+  });
+
+  // Mutant: forget one of the Windows updater's words -> it is stored as `other` and nobody sees why Windows falls behind.
+  it("knows every word the Windows updater sends", () => {
+    for (const failureCode of [
+      "bad_signature", "bad_manifest", "wrong_platform", "expired_manifest", "stale_manifest", "bad_url", "download",
+      "bad_hash", "wrong_signer", "wrong_package", "installer_failed", "windows_too_old", "interrupted", "other",
+    ]) {
+      const parsed = parseCapabilities(windows({ source: "tray", update: { ...failed, failureCode } }), "windows");
+      expect(parsed.ok && parsed.value.update?.failureCode).toBe(failureCode);
+    }
+  });
+
+  // #626 follow-up 3: after msiexec 3010 the Windows updater reports `waiting_for_restart` with the build it waits on,
+  // and no failureCode (it is not a failure). Mutant: not knowing the word, or letting a failureCode ride with it.
+  it("keeps waiting_for_restart with the build it waits on and no failureCode", () => {
+    const waiting = { ...CHECK, channel: "production", lastResult: "waiting_for_restart", build: 5 };
+    const parsed = parseCapabilities(windows({ source: "tray", update: waiting }), "windows");
+    expect(parsed.ok && parsed.value.update).toEqual(waiting);
+    expect(parsed.ok && parsed.value.update?.failureCode).toBeUndefined();
+    expect(parseCapabilities(windows({ source: "tray", update: { ...waiting, failureCode: "installer_failed" } }), "windows").ok).toBe(false);
+  });
+
+  // #626 follow-up 3 (Codex 8093491185; lead 8093977818 point 5): only Windows may send waiting_for_restart, and only
+  // with the number of the build it waits for. Mutants: letting Full Android or the Mac say it; Windows without build.
+  it("refuses waiting_for_restart from Full Android and the Mac, and from Windows without the build it waits for", () => {
+    const waiting = { ...CHECK, channel: "production", lastResult: "waiting_for_restart", build: 5 };
+    expect(parseCapabilities(report({ update: waiting }), "android").ok).toBe(false);
+    expect(parseCapabilities(report({ update: waiting }, { app: "agent-macos", version: "0.2.0", build: 2, flavour: "dev" }), "macos").ok).toBe(false);
+    expect(parseCapabilities(windows({ source: "tray", update: { ...CHECK, channel: "production", lastResult: "waiting_for_restart" } }), "windows").ok).toBe(false);
+  });
+
+  // Mutant: leave `build` out of the Windows report -> the team can't tell an old failure from today's.
+  it("is what the team's lookup shows", async () => {
+    const now = new Date();
+    const row = { id: "dev-1", childId: "child-1", platform: "windows", lastSeen: now, pairedAt: now, capabilities: windows({ source: "tray", update: failed }) };
+    const tx = {
+      $executeRaw: async () => 0,
+      device: { findMany: async () => [row] },
+      deviceClientBuild: { findMany: async () => [] },
+    };
+    const db = { $transaction: async (fn: (t: typeof tx) => unknown) => fn(tx) };
+    const [view] = await lookupDevices(db as never, { deviceId: "dev-1" });
+    expect(view?.update).toEqual(failed);
+  });
+
+  // Mutant: open the Android-only fields together with `update`, or take any number as a build.
+  it("opens nothing else", () => {
+    expect(parseCapabilities(windows({ source: "tray", updateStatus: "update_stale" }), "windows").ok).toBe(false);
+    expect(parseCapabilities(windows({ source: "tray", pendingUpdate: { currentBuild: 5, readyBuild: 6 } }), "windows").ok).toBe(false);
+    expect(parseCapabilities(windows({ source: "tray", grants: { install_updates: "ready" } }), "windows").ok).toBe(false);
+    expect(parseCapabilities(windows({ source: "tray", update: { ...failed, build: 0 } }), "windows").ok).toBe(false);
+    expect(parseCapabilities(windows({ source: "tray", update: { ...failed, path: "/x" } }), "windows").ok).toBe(false);
+  });
+
+  // Mutant: accept the Windows block from the iPhone.
+  it("is refused on the iPhone", () => {
+    expect(parseCapabilities(report({ update: failed }, { app: "child-ios", flavour: "appstore" }), "ios").ok).toBe(false);
+  });
+});
+
 describe("ADR-0060 decision 7: telemetry refreshes the OS version", () => {
   beforeEach(() => resetPrismaMock());
 

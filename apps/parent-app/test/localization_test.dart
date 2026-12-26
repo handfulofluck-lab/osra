@@ -871,6 +871,7 @@ void main() {
         'tray_pipe_create_failed',
         'tray_offline_fallback',
         'restriction_store_write_failed',
+        'computer_zone_changed',
         'location_disabled',
         'location_restored',
         'accessibility_restored',

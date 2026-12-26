@@ -9,6 +9,7 @@ import { ageGroup, BirthDateSchema } from "../lib/childAge.js";
 import { familyZone } from "../lib/marketGate.js";
 import { checkActiveConsent, checkConsentRecord, protectionRunningSince } from "../lib/consent.js";
 import { awaitingRestart } from "../lib/deviceRestart.js";
+import { withComputerZoneQuestion } from "../lib/computerZone.js";
 import { enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands } from "../lib/deviceCommands.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
@@ -117,7 +118,7 @@ export async function familyRoutes(app: FastifyInstance) {
             // made one accepted request) is not in the parent's envelope. The app draws these rows as the
             // family's phones, and the flat `devices` list below is built from them, so excluding it here
             // covers the child cards and the flat list the same way `GET /v1/devices` does.
-            devices: { where: { pairedAt: { not: null } }, include: { pinOpening: true } },
+            devices: { where: { pairedAt: { not: null } }, include: { pinOpening: true, computerZone: true } },
             ruleSet: true,
             consents: true,
             geofences: true,
@@ -199,6 +200,8 @@ export async function familyRoutes(app: FastifyInstance) {
           devices: c.devices.map((d) => ({
             ...sanitizeDevice(d),
             setup: setupFor(d),
+            // #1133: what the parents are asked about a computer's clock; left out while there is nothing to ask.
+            ...withComputerZoneQuestion(d.computerZone, family),
             ...(previews.has(d.id) ? { messagePreviews: previews.get(d.id) } : {}),
             ...(running?.has(c.id) && awaitingRestart(d, c.protectionRestartedAt) ? { awaitingRestart: true } : {}),
           })),

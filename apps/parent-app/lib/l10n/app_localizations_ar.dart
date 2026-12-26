@@ -5180,10 +5180,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get homeResumeInternet => 'استئناف الإنترنت';
 
   @override
-  String get homeLockAllDevices => 'قفل كل الأجهزة';
+  String get homeLockAllDevices => 'قفل';
 
   @override
-  String get homeUnlockAllDevices => 'إلغاء القفل';
+  String get homeUnlockAllDevices => 'فتح القفل';
 
   @override
   String get homeNotYetAvailable => 'غير متاح بعد';
@@ -7321,6 +7321,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.';
 
   @override
+  String get noConnectionStaysSignedIn =>
+      'لن يُسجَّل خروجك من هذا الهاتف. يواصل تطبيق أسرة محاولة الاتصال.';
+
+  @override
   String get insightsTimeByAppTitle => 'الوقت حسب التطبيق والفئة';
 
   @override
@@ -7398,6 +7402,30 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String pinLockNotConfirmed(String time) {
     return 'يُفترض أنه مقفل من جديد منذ $time. لم يتأكد ذلك بعد.';
+  }
+
+  @override
+  String get alertTitleComputerZone =>
+      'تم تغيير المنطقة الزمنية على هذا الكمبيوتر';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'يعرض الكمبيوتر الآن توقيت $newZone. ما زال وقت النوم والحدود الزمنية حسب توقيت $oldZone. إذا انتقلت عائلتك إلى مكان آخر أو كانت في سفر، فاستخدم المنطقة الزمنية الجديدة. وإلا فاحتفظ بالقديمة.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return 'استخدام توقيت $zone';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return 'الاحتفاظ بتوقيت $zone';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'تعرض ساعة هذا الكمبيوتر توقيت $newZone. أما وقت النوم والحدود الزمنية فتتبع توقيت $oldZone.';
   }
 
   @override

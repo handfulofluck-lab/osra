@@ -1,5 +1,6 @@
 package com.familyshield.agent.data
 
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.enforcement.PackageFacts
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.ParentCallContactDto
@@ -7,6 +8,7 @@ import com.familyshield.agent.network.dto.ParentCallDto
 import com.familyshield.agent.network.dto.RuleSetDto
 import com.familyshield.agent.network.dto.SchoolHoursDto
 import com.familyshield.agent.network.dto.ScreenTimeRuleDto
+import com.familyshield.agent.network.dto.WebFilterRuleDto
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import java.io.IOException
@@ -100,6 +102,45 @@ class RuleRepositoryRefreshTest {
         val persisted = moshi.adapter(RuleSetDto::class.java).fromJson(savedJson.last())
         assertEquals(listOf(dad), persisted?.parentCall?.contacts)
         Mockito.verify(settings, Mockito.times(2)).saveRulesJson(Mockito.anyString())
+    }
+
+    @Test
+    fun `an optional category reaches the filter and the saved rules only in the Full build`() = runBlocking {
+        // Karim, 25 Dec. Mutant: returning api.getRules() unchanged keeps the category in the store build;
+        // dropping it in every build fails the Full run of this same test.
+        val api = Mockito.mock(ApiService::class.java)
+        val settings = Mockito.mock(AgentSettings::class.java)
+        val blocklist = Mockito.mock(BlocklistStore::class.java)
+        val childId = AtomicReference<String?>(null)
+        val initChildIdRead = CountDownLatch(1)
+        val savedJson = mutableListOf<String>()
+        Mockito.`when`(settings.childId()).thenAnswer {
+            val current = childId.get()
+            initChildIdRead.countDown()
+            current
+        }
+        Mockito.`when`(settings.rulesJson()).thenReturn(null)
+        Mockito.`when`(settings.saveRulesJson(Mockito.anyString())).thenAnswer {
+            savedJson.add(it.getArgument(0))
+            Unit
+        }
+        Mockito.`when`(api.getRules("child-1")).thenReturn(
+            RuleSetDto(rulesVersion = 3, webFilter = WebFilterRuleDto(blockedCategories = listOf("gambling", " LGBT"))),
+        )
+        val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+        val repository = RuleRepository(
+            api, settings, moshi, blocklist, null, Mockito.mock(ConsentState::class.java), Mockito.mock(PackageFacts::class.java),
+        )
+        assertTrue("init coroutine never read the initial child id", initChildIdRead.await(2, TimeUnit.SECONDS))
+        childId.set("child-1")
+
+        repository.refresh()
+
+        val expected = if (BuildConfig.CAPTURE_CALL_SMS) listOf("gambling", " LGBT") else listOf("gambling")
+        assertEquals(expected, repository.cachedRules()?.webFilter?.blockedCategories)
+        assertEquals(expected, moshi.adapter(RuleSetDto::class.java).fromJson(savedJson.last())?.webFilter?.blockedCategories)
+        Mockito.verify(blocklist).refresh(expected)
+        Unit
     }
 
     @Test

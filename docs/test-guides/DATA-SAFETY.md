@@ -31,7 +31,7 @@ search, activity and location routes (`api/src/routes/social.ts:350`, `api/src/r
 (`child/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt:854-862`).
 
 Retention windows come from `api/src/lib/usageModel.ts`: raw rows 90 days (`:40-43`), location 30 days (`:52-57`),
-alerts 365 days (`:66-71`), daily rollups 365 days (`:73-76`), deleted by the job at `:505-526`.
+alerts 365 days (`:66-71`), without the sender's name or number after 90 days (ADR-0097), daily rollups 365 days (`:73-76`), deleted by the job at `:505-526`.
 
 | Data type (Play's category) | Play | Full | Evidence | Kept as / retention |
 |---|---|---|---|---|
