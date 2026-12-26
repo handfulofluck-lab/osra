@@ -897,6 +897,146 @@ public sealed class WindowsUpdate626Tests
         Assert.Contains("event=update_waiting reason=somebody_signed_in", world.Log);
     }
 
+    // #241 (lead 8098112970, 8098234719): a computer that nobody ever leaves — always signed in, only sleeping, or it
+    // signs in by itself. The ready build is held from the first look where somebody was signed in; after three days
+    // the parent reads `waiting_for_restart` for that build (what the parent has to do), one log line, and the updater
+    // keeps looking: when the computer is left it installs. Mutants: reporting waiting after two days and 23 hours;
+    // a second log line every minute; stopping the installs once the report changed.
+    [Fact]
+    public async Task AComputerThatIsNobodyLeavesReportsWaitingForRestartAfterThreeDays()
+    {
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.SignedInThrows = () => true; // always somebody signed in
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+
+        Assert.Equal(0, world.Installs);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Equal("downloaded", updater.Report()!.Result);
+        var firstHeld = world.Now;
+        Assert.Equal(5, world.Store.Memory.HeldBySignInBuild);
+        Assert.Equal(firstHeld, world.Store.Memory.HeldBySignInSince);
+        Assert.DoesNotContain(world.Log, entry => entry.StartsWith("event=update_held_signed_in", StringComparison.Ordinal));
+
+        world.Now += TimeSpan.FromDays(3) - TimeSpan.FromMinutes(1);
+        await updater.LookAsync();
+        Assert.Equal("downloaded", updater.Report()!.Result);
+        Assert.DoesNotContain(world.Log, entry => entry.StartsWith("event=update_held_signed_in", StringComparison.Ordinal));
+
+        world.Now += TimeSpan.FromMinutes(1);
+        await updater.LookAsync();
+        Assert.Equal("waiting_for_restart", updater.Report()!.Result);
+        Assert.Equal(5, updater.Report()!.Build);
+        Assert.Null(updater.Report()!.Problem);
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_held_signed_in build=5"));
+        Assert.Equal(0, world.Installs);
+        Assert.Equal(0, world.Store.Memory.Tries);
+
+        world.Now += TimeSpan.FromMinutes(1); // still signed in: one report, no second log line
+        await updater.LookAsync();
+        Assert.Equal("waiting_for_restart", updater.Report()!.Result);
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_held_signed_in build=5"));
+
+        world.SignedInThrows = null; // the computer is left (or it restarts): the next look still installs
+        world.Now += TimeSpan.FromMinutes(1);
+        await updater.LookAsync();
+        Assert.Equal(1, world.Installs);
+        Assert.Single(world.Installed);
+        Assert.Equal(0, world.Store.Memory.Tries);
+    }
+
+    // #241 (lead 8234719 precision on 8098112970): a short moment without anybody signed in in which it did not install
+    // (here the computer was closed by a Lock) does not set the three days back to zero.
+    // Mutants: clearing the hold when a look is blocked for another reason; starting the count again on the next signed-in look.
+    [Fact]
+    public async Task ASignedInHoldIsNotSetBackByAClosedOnlyLookInBetween()
+    {
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.SignedInThrows = () => true;
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+        var firstHeld = world.Now;
+        Assert.Equal(firstHeld, world.Store.Memory.HeldBySignInSince);
+
+        world.ClosedAnswers.Enqueue(true); // second look: the Lock stands, so nobody signed in is not the reason
+        world.Now += TimeSpan.FromDays(2);
+        await updater.LookAsync();
+        Assert.Equal(0, world.Installs);
+        Assert.Equal("downloaded", updater.Report()!.Result);
+        Assert.Equal(firstHeld, world.Store.Memory.HeldBySignInSince);
+        Assert.Equal(5, world.Store.Memory.HeldBySignInBuild);
+        Assert.Contains("event=update_waiting reason=computer_closed", world.Log);
+
+        world.Now += TimeSpan.FromDays(1); // three days after the first signed-in hold, not after the closed look
+        await updater.LookAsync();
+        Assert.Equal("waiting_for_restart", updater.Report()!.Result);
+        Assert.Equal(5, updater.Report()!.Build);
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_held_signed_in build=5"));
+    }
+
+    // #241 (lead 8234719): "it runs until the build is installed or replaced". When a newer manifest replaces the held
+    // build, the three days start again for that newer build.
+    // Mutants: inheriting the older build's count; never resetting the build the count belongs to.
+    [Fact]
+    public async Task AReplacedBuildStartsTheThreeDaysAgain()
+    {
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.SignedInThrows = () => true;
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+        Assert.Equal(5, world.Store.Memory.HeldBySignInBuild);
+
+        world.Now += TimeSpan.FromDays(2) + TimeSpan.FromHours(12);
+        await updater.LookAsync();
+        Assert.Equal("downloaded", updater.Report()!.Result);
+
+        world.Answer = (WindowsUpdate626Vectors.M2KeyJson, WindowsUpdate626Vectors.M2KeySig); // build 7 replaces build 5
+        world.Now += TimeSpan.FromHours(7);
+        await updater.LookAsync();
+        var replacedAt = world.Now;
+        Assert.Equal(7, world.Store.Memory.HeldBySignInBuild);
+        Assert.Equal(replacedAt, world.Store.Memory.HeldBySignInSince);
+        Assert.Equal("downloaded", updater.Report()!.Result);
+        Assert.Equal(7, updater.Report()!.Build);
+        Assert.DoesNotContain(world.Log, entry => entry.StartsWith("event=update_held_signed_in", StringComparison.Ordinal));
+
+        world.Now = replacedAt + TimeSpan.FromDays(3) - TimeSpan.FromMinutes(1);
+        await updater.LookAsync();
+        Assert.Equal("downloaded", updater.Report()!.Result);
+        Assert.DoesNotContain(world.Log, entry => entry.StartsWith("event=update_held_signed_in", StringComparison.Ordinal));
+
+        world.Now += TimeSpan.FromMinutes(1);
+        await updater.LookAsync();
+        Assert.Equal("waiting_for_restart", updater.Report()!.Result);
+        Assert.Equal(7, updater.Report()!.Build);
+        Assert.Contains("event=update_held_signed_in build=7", world.Log);
+        Assert.DoesNotContain("event=update_held_signed_in build=5", world.Log);
+    }
+
+    // #241 (lead 8098112970 point 2, 8098234719 point 2): the three days count for the "signed in" hold and for a
+    // session read that gives no answer ("can't be read"), not for Lock, SOS or ring, which keep their own report.
+    // Mutant: counting the three days only for a clean "yes", never for an unreadable answer.
+    [Fact]
+    public async Task AnUnreadableSessionReadCountsForTheThreeDays()
+    {
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.SignedInThrows = () => throw new InvalidOperationException("the sessions could not be read");
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+        Assert.Equal("downloaded", updater.Report()!.Result);
+        Assert.Equal(5, world.Store.Memory.HeldBySignInBuild);
+
+        world.Now += TimeSpan.FromDays(3);
+        await updater.LookAsync();
+        Assert.Equal("waiting_for_restart", updater.Report()!.Result);
+        Assert.Equal(5, updater.Report()!.Build);
+        Assert.Contains("event=update_held_signed_in build=5", world.Log);
+    }
+
     // #626/#241 (Codex 8094849353; lead 8094892012 points 1-3): after a late refusal the InstallingNow mark is cleared;
     // if that write fails, the disk still says an installation is under way. The updater reports the storage problem,
     // tries the clearance again at every look BEFORE anything else, and if the service restarts before a save
@@ -1299,7 +1439,7 @@ public sealed class WindowsUpdate626Tests
         public int RunningBuild { get; set; }
         public FakeStore Store { get; init; } = new();
         public DateTimeOffset Now { get; set; } = WindowsUpdate626Tests.Now;
-        public (byte[] Json, byte[] Signature)? Answer { get; init; }
+        public (byte[] Json, byte[] Signature)? Answer { get; set; }
         public UpdateProblem? DownloadProblem { get; init; }
         public UpdateProblem? InspectProblem { get; init; }
         public Queue<UpdateProblem?> InspectAnswers { get; init; } = new();

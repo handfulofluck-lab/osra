@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using FamilyShield.Agent.Services;
+using FamilyShield.Agent.Services.Update;
 using Microsoft.Extensions.Logging.Abstractions;
 using OSRA.Service;
 using Xunit;
@@ -289,6 +290,36 @@ public sealed class ClosedComputer241Tests : IDisposable
         Assert.True(_closed.IsClosedNow());
         _now += TimeSpan.FromSeconds(1);
         Assert.False(_closed.IsClosedNow());
+    }
+
+    // #2369 / osra#241 (lead 8096863856; Codex 8098028160): "Lock, web filter and SOS work while the restart waits" —
+    // the deterministic part. An update that answered 3010 waits in its own memory on disk; the protection answers come
+    // from their own service state, so while it waits: a Lock still closes the computer (Unlock opens it), the filter
+    // table still blocks the blocked name and leaves another one open, and an SOS press still holds. The live 3010
+    // proof is the hosted installer run (run-windows-msi-lifecycle.ps1) or the laptop hand check.
+    // Mutants: reading "closed" from the update memory; clearing the block or the SOS hold when an update waits.
+    [Fact]
+    public void LockWebFilterAndSosWorkWhileTheRestartWaits()
+    {
+        var marks = Path.Combine(_dir, "update");
+        var updates = new FileUpdateStore(marks, replace: null, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+        Assert.True(updates.Save(new UpdateMemory { RebootPending = new UpdateMemory.RebootWaiting { Build = 5, Sha256 = "sha-5" } }));
+        Assert.NotNull(updates.Load().RebootPending);
+
+        _restrictions.ObserveDevice(new TrayMessage(TrayMessageKind.@lock), _now.UtcDateTime);
+        Assert.True(_closed.IsClosedNow());
+        _restrictions.ObserveDevice(new TrayMessage(TrayMessageKind.unlock), _now.UtcDateTime);
+        Assert.False(_closed.IsClosedNow());
+
+        _store.Sync(new RuleSetDto { WebFilter = new WebFilterRuleDto { BlockedDomains = ["blocked.example"] } });
+        Assert.Equal(DnsAction.Sink, _store.FilterTable(null).Decide("blocked.example").Action);
+        Assert.Equal(DnsAction.Forward, _store.FilterTable(null).Decide("open.example").Action);
+
+        _closed.NoteSosPressed(_now);
+        Assert.True(_closed.IsClosedNow());
+        _now += TimeSpan.FromMinutes(30);
+        Assert.False(_closed.IsClosedNow());
+        Assert.NotNull(updates.Load().RebootPending);
     }
 
     // #626 / osra#241 (lead 8093386387 point 1; Windows thread 8093484448): "Is somebody signed in?" lives beside the

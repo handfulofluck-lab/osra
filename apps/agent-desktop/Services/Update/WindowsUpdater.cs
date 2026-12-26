@@ -100,6 +100,7 @@ public sealed class WindowsUpdater
             if (_env.RunningBuild >= waiting.Build && trayExe >= waiting.Build && serviceExe >= waiting.Build)
             {
                 _memory.Last = UpdateReport.Installed(now, _env.RunningBuild);
+                ClearSignInHold();
                 if (Save()) _env.Log($"event=updated build={_env.RunningBuild}");
                 else _env.Log("event=update_save_failed");
             }
@@ -122,6 +123,7 @@ public sealed class WindowsUpdater
         if (_env.RunningBuild >= installing.Build && trayFile >= installing.Build && serviceFile >= installing.Build)
         {
             _memory.Last = UpdateReport.Installed(now, _env.RunningBuild);
+            ClearSignInHold();
             if (Save()) _env.Log($"event=updated build={_env.RunningBuild}");
             else _env.Log("event=update_save_failed");
         }
@@ -227,7 +229,9 @@ public sealed class WindowsUpdater
         // no try; the report stays `downloaded`.
         if (NotAllowedNow())
         {
-            WaitWhileNotAllowed(_blockedBy ?? "computer_closed");
+            var reason = _blockedBy ?? "computer_closed";
+            if (reason == "somebody_signed_in") HoldForSignIn(now, wanted.Build);
+            WaitWhileNotAllowed(reason);
             return;
         }
         _waitingReason = null;
@@ -302,7 +306,9 @@ public sealed class WindowsUpdater
                 _savePending = true;
                 ReportSaveProblem(_env.Now());
             }
-            WaitWhileNotAllowed(_blockedBy ?? "computer_closed");
+            var blockedBy = _blockedBy ?? "computer_closed";
+            if (blockedBy == "somebody_signed_in") HoldForSignIn(_env.Now(), manifest.Build);
+            WaitWhileNotAllowed(blockedBy);
             return;
         }
         if (outcome == InstallOutcome.RebootRequired)
@@ -310,6 +316,7 @@ public sealed class WindowsUpdater
             // 3010: the update waits for the restart. No "installed" to the parent, no try used, one log line.
             _memory.InstallingNow = null;
             _memory.RebootPending = new UpdateMemory.RebootWaiting { Build = manifest.Build, Sha256 = manifest.Sha256 };
+            ClearSignInHold();
             _env.Store.DeletePackage(manifest.Sha256);
             _heldSha = null;
             // #626 (Codex 8094906836; lead 8094927024): the RebootPending mark may not be written. The Failed mark is
@@ -403,6 +410,41 @@ public sealed class WindowsUpdater
         if (_waitingReason == reason) return;
         _waitingReason = reason;
         _env.Log($"event=update_waiting reason={reason}");
+    }
+
+    private static readonly TimeSpan HeldBySignInBecomesWaiting = TimeSpan.FromDays(3);
+
+    /// <summary>
+    /// #241 (lead 8098112970, 8098234719): the ready build was held because somebody was signed in (or a session could
+    /// not be read). The count starts when this build was first held and runs until it is installed or replaced; a
+    /// moment with nobody signed in in which it did not install does not set it back. After three days the report
+    /// becomes `waiting_for_restart` for that build — what the parent has to do — with one log line, and the updater
+    /// keeps looking: a restart begins with nobody signed in, and the next look installs.
+    /// Mutants: counting from the first downloaded copy; resetting the count on a closed-only look; stopping the
+    /// installs after the report changed; reporting a reason other than signed-in after three days.
+    /// </summary>
+    private void HoldForSignIn(DateTimeOffset now, int build)
+    {
+        if (_memory.HeldBySignInBuild != build || _memory.HeldBySignInSince is null)
+        {
+            _memory.HeldBySignInSince = now;
+            _memory.HeldBySignInBuild = build;
+            _memory.Last = UpdateReport.Downloaded(now, build);
+            Save();
+            return;
+        }
+        if (now - _memory.HeldBySignInSince.Value < HeldBySignInBecomesWaiting) return;
+        if (_memory.Last is { Result: "waiting_for_restart" } held && held.Build == build) return;
+        _memory.Last = UpdateReport.WaitingForRestart(now, build);
+        Save();
+        _env.Log($"event=update_held_signed_in build={build}");
+    }
+
+    /// <summary>#241 (lead 8098234719): the count ends when that build is installed or replaced.</summary>
+    private void ClearSignInHold()
+    {
+        _memory.HeldBySignInSince = null;
+        _memory.HeldBySignInBuild = null;
     }
 
     private void DownloadFailed(UpdateProblem problem, DateTimeOffset now)
