@@ -418,7 +418,7 @@ class CommandDispatcher @Inject constructor(
         nm.notify(
             PIN_RESET_NOTIFICATION_ID,
             NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.pin_reset_notice))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)

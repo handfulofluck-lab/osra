@@ -6956,7 +6956,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get hidePin => 'Masquer le code';
 
   @override
-  String get resetPinRepeat => 'Répétez le nouveau code';
+  String get resetPinRepeat => 'Répétez le code';
 
   @override
   String get resetPinRule => 'Utilisez de 4 à 8 chiffres.';

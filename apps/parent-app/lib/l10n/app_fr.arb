@@ -3970,7 +3970,7 @@
   "resetPinNew": "Nouveau code",
   "showPin": "Afficher le code",
   "hidePin": "Masquer le code",
-  "resetPinRepeat": "Répétez le nouveau code",
+  "resetPinRepeat": "Répétez le code",
   "resetPinRule": "Utilisez de 4 à 8 chiffres.",
   "resetPinWeak": "Ce code est trop facile à deviner. Choisissez-en un autre.",
   "resetPinMismatch": "Les deux codes ne correspondent pas.",

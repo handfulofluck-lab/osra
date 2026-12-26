@@ -421,7 +421,7 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
           key: const ValueKey('resetPinTryAgain'),
           style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
           onPressed: _tryAgain,
-          child: Text(l10n.commandResetPin),
+          child: Text(l10n.commandResetPin, textAlign: TextAlign.center),
         )
       else if (canRetry)
         FilledButton(
@@ -559,7 +559,7 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
         onPressed: ready ? () => _submit(mfaEnabled: mfaEnabled) : null,
         child: _sending
             ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-            : Text(l10n.commandResetPin),
+            : Text(l10n.commandResetPin, textAlign: TextAlign.center),
       ),
     ];
   }
