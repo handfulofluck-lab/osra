@@ -13,8 +13,10 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
-# Absolute, because the rows run under dotnet test from the test's own bin folder (run 51930428568 found the
-# work folder relative to that folder instead of this step's working directory).
+# The workflow passes -LogDir and -MsiPath relative to apps/agent-desktop (kept as a regression case, Codex
+# 8090292906): everything handed to the rows is resolved to an absolute path here, because dotnet test runs from the
+# test's own bin folder (run 51930428568 found the work folder relative to that folder instead).
+$MsiPath = [System.IO.Path]::GetFullPath($MsiPath)
 $work = [System.IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $LogDir) 'signed-package-check'))
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 New-Item -ItemType Directory -Force -Path $work | Out-Null
@@ -76,6 +78,11 @@ try {
     $build = [int](($version -split '\.')[2])
     Write-Output "SIGNED PACKAGE: MSI $name, version $version, build $build; signer A $($signerA.Sha256); signer B $($signerB.Sha256)"
 
+    # Every path the rows read is absolute and an existing file before the test process starts (Codex 8090292906).
+    foreach ($rowPath in $signed, $other, $unsigned, $tampered) {
+        if (-not [System.IO.Path]::IsPathRooted($rowPath)) { throw "signed-package path is not absolute: $rowPath" }
+        if (-not (Test-Path -LiteralPath $rowPath -PathType Leaf)) { throw "signed-package file is missing: $rowPath" }
+    }
     $env:OSRA_REQUIRE_SIGNED_PACKAGE = '1'
     $env:OSRA_TEST_MSI_SIGNED = $signed
     $env:OSRA_TEST_MSI_OTHER_SIGNED = $other
