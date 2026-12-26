@@ -95,8 +95,10 @@ others had no limit in time, and most were deleted at every pause.
 - **Cost:** the phone can only follow a withdrawal once it hears of it. A phone that is offline keeps the items until then,
   for seven days at most.
 - **Cost:** a message that is days old can still raise an alert, and more often than with two days. A parent must not read
-  last Sunday's danger as today's. So the alert has to show when the message was written. **No change does that yet.** It
-  comes as its own change, on the phone (send the time) and on the server (store and show it).
+  last Sunday's danger as today's. So the alert has to show when the message was written, if the phone knows it. If only
+  the moment of reading is known, it says so ("Read by OSRA"), and if neither is known, the time shown is named as the
+  time of recording. **No change on main does that yet.** It comes as its own change, on the phone (send the time) and on
+  the server (store and show it).
 - **Cost:** calls, texts and app use have a limit in time but none in number.
 - **Cost:** after a week offline a phone sends a lot: a week of moving is 41 requests of up to 500 places. So the seven days
   for places go into a build only together with the sending in parts.
