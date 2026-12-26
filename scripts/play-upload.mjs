@@ -112,15 +112,23 @@ async function main() {
   const edit = await call(token, "POST", base, {});
   console.log(`opened edit ${edit.id} on ${o.package}`);
   let committed = false;
+  let fault = null;
   try {
     committed = await useEdit(token, o, `${base}/${edit.id}`, edit.id);
-  } finally {
-    // A temporary edit never stays behind. If throwing it away fails too, the first error is still the one shown.
-    if (!committed) {
-      await call(token, "DELETE", `${base}/${edit.id}`)
-        .catch((e) => console.log(`::warning::the temporary edit is still open: ${e.message}`));
+  } catch (e) {
+    fault = e;
+  }
+  if (!committed) {
+    // A temporary edit never stays behind unseen: one that can't be thrown away fails the run. The first error stays the one shown.
+    try {
+      await call(token, "DELETE", `${base}/${edit.id}`);
+    } catch (e) {
+      const open = `the temporary edit is still open: ${e.message}`;
+      if (fault) console.log(`::warning::${open}`);
+      else fault = new Error(open);
     }
   }
+  if (fault) throw fault;
   if (o.check) console.log("check passed: the sign-in works, no bundle was uploaded and no release was committed");
   else if (o.validateOnly) console.log("validated and discarded (--validate-only)");
 }
