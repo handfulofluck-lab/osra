@@ -304,7 +304,7 @@ class BlockActivity : ComponentActivity() {
     private val unlinkedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                DeviceUnlinker.ACTION_UNLINKED -> if (!settings.isPairedSync()) finish()
+                DeviceUnlinker.ACTION_UNLINKED -> if (!settings.isManagedWhenAlreadyActiveSync()) finish()
                 VpnState.ACTION_FILTER_LOSS_CHANGED ->
                     if (request.reason == REASON_FILTER_LOST) closeIfNoLongerBlocked()
             }
@@ -357,7 +357,7 @@ class BlockActivity : ComponentActivity() {
         super.onResume()
         BlockScreenExit.inFront = true
         // Issue #488: the unlink happened while this screen was in the background.
-        if (!settings.isPairedSync()) finish()
+        if (!settings.isManagedWhenAlreadyActiveSync()) finish()
         // Issue #671: the screen may be coming back from the ring, or from the keyguard. If the rules no
         // longer block its app, it must come down now — not show a block that was lifted minutes ago.
         closeIfNoLongerBlocked()
@@ -416,7 +416,7 @@ class BlockActivity : ComponentActivity() {
     private fun evaluateLaunchAction(): BlockRecheckPolicy.LaunchAction {
         val isFilterRecovery = request.reason == REASON_FILTER_LOST
         val pkg = session.request.packageId
-        val paired = settings.isPairedSync()
+        val paired = settings.isManagedWhenAlreadyActiveSync()
         val consentPaused = consent.isPaused()
         val filterLost = isFilterRecovery && VpnState.isFilterLost(this, settings, consent)
         val decision = if (isFilterRecovery || !paired || consentPaused) {
@@ -492,17 +492,19 @@ class BlockActivity : ComponentActivity() {
         // Recovery has one incident alert from the VPN service, independent of app attempts.
         // Issue #1174 / Ahmed acceptance (7200575366): no app_blocked alert before initial setup completes.
         if (reason == REASON_FILTER_LOST || consent.isPaused()) return
-        if (settings.isPairedSync()) {
+        if (settings.isManagedWhenAlreadyActiveSync()) {
             val deviceId = settings.deviceIdSync()
             com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(this, deviceId)
             if (!com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(this, deviceId)) return
         }
+        if (!settings.isSignAndUploadAllowedSync()) return
         // #741 AB01/AB05: a repeated raise is the same attempt.
         if (!attemptOnce.firstTime(intent.getStringExtra(EXTRA_RAISE_ID))) return
         val day = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()
         val attempts = AttemptCounter.next(this, "app", pkg, day)
         val appLabelSnapshot = appLabel
         scope.launch {
+            if (!settings.isSignAndUploadAllowed()) return@launch
             runCatching {
                 api.postInternalAlert(
                     AlertDto(

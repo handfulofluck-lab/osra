@@ -80,6 +80,7 @@ class BlockEscapeInstrumentedTest {
                 deviceJwt = "test-jwt-741",
                 deviceId = TEST_DEVICE_ID,
                 childId = TEST_CHILD_ID,
+                hmacSecret = "test-hmac",
             )
             assertTrue("Synthetic test pairing must persist in AgentSettings", saved)
         }
@@ -435,20 +436,72 @@ class BlockEscapeInstrumentedTest {
         instrumentation.sendStatus(2, Bundle().apply { putString("openedRightAfterAll", "times=$times leftOut=$leftOut") })
     }
 
-    /** For every time the app was opened: how long it had the focus. 0 when it never got it, null when it never left. */
+    /** For every time the app was opened: how long it had the focus. 0 when it never got it, null when it never lost it. */
     private fun timesInFront(log: List<Pair<Long, String>>, app: String): List<Long?> {
-        val own = log.filter { app in it.second }
-        val opened = own.indices.filter { "wm_resume_activity" in own[it].second || "wm_restart_activity" in own[it].second }
-        return opened.map { start ->
-            val after = own.drop(start)
-            val gone = after.firstOrNull { "wm_pause_activity" in it.second }?.first ?: return@map null
-            after.firstOrNull { "Focus entering" in it.second }?.first?.let { maxOf(0L, gone - it) } ?: 0L
+        val opened = log.filter { app in it.second && ("wm_resume_activity" in it.second || "wm_restart_activity" in it.second) }.map { it.first }
+        val stretches = FocusTimes.stretches(log, app)
+        return opened.mapIndexed { at, start ->
+            val own = stretches.filter { (since, _) -> since >= start && since < (opened.getOrNull(at + 1) ?: Long.MAX_VALUE) }
+            if (own.any { it.second == null }) null else own.sumOf { (since, end) -> end!! - since }
         }
     }
 
     /**
-     * The app is gone within a second of having the focus, and the block screen follows. Returns how long the child had
-     * the app in front. How long the block screen took is written down next to it.
+     * The app was open when the phone was locked, and the parent blocks it meanwhile. A block screen that starts behind
+     * the lock screen closes again, so it has to come once the phone is unlocked: five times out of five, and the app
+     * has the focus for a second at most.
+     */
+    @Test
+    fun ab01_appBlockedBehindTheLockScreenIsCoveredAfterTheUnlock() {
+        val target = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
+        touchedTargetPackages += target.packageName
+        val app = "${target.packageName}/"
+        val block = BlockActivity::class.java.name
+        val keyguard = targetContext.getSystemService(android.app.KeyguardManager::class.java)
+        val times = mutableListOf<Long>()
+        EscapeTestSupport.runShell(instrumentation, "locksettings set-disabled false")
+        try {
+            repeat(5) {
+                syncBlockedPackages(emptyList())
+                forceStopTarget(target.packageName)
+                device.pressHome()
+                val rest = SystemClock.elapsedRealtime() + 2_500L
+                while (SystemClock.elapsedRealtime() < rest) device.waitForIdle(250L)
+                openFromHome(target)
+                assertTrue("the app is open", device.wait(Until.hasObject(By.pkg(target.packageName)), 5_000L))
+                device.sleep()
+                val locked = SystemClock.elapsedRealtime() + 5_000L
+                while (!keyguard.isKeyguardLocked && SystemClock.elapsedRealtime() < locked) SystemClock.sleep(50L)
+                device.wakeUp()
+                assertTrue("NOT MEASURED: the lock screen is not on", keyguard.isKeyguardLocked)
+                syncBlockedPackages(listOf(target.packageName))
+                SystemClock.sleep(3_000L)
+                assertTrue("NOT MEASURED: the lock screen went away", keyguard.isKeyguardLocked)
+
+                val from = System.currentTimeMillis()
+                EscapeTestSupport.runShell(instrumentation, "wm dismiss-keyguard")
+                val limit = SystemClock.elapsedRealtime() + 5_000L
+                while (SystemClock.elapsedRealtime() < limit && logSince(from).none { "Focus entering" in it.second && block in it.second }) Unit
+                val log = logSince(from)
+                val covered = log.firstOrNull { "Focus entering" in it.second && block in it.second }?.first?.minus(from)
+                val inFront = FocusTimes.focusedMs(log, app)
+                val focusLines = FocusTimes.describe(log, from, app, block)
+                instrumentation.sendStatus(2, Bundle().apply { putString("afterUnlock", "inFront=$inFront blockScreen=$covered $focusLines") })
+                assertTrue("the block screen comes after the unlock, $focusLines", covered != null)
+                assertTrue("the app was in front for $inFront ms, $focusLines", inFront != null && inFront <= 1_000L)
+                times += inFront!!
+            }
+        } finally {
+            if (!device.isScreenOn) device.wakeUp()
+            EscapeTestSupport.runShell(instrumentation, "wm dismiss-keyguard")
+        }
+        instrumentation.sendStatus(2, Bundle().apply { putString("afterUnlockAll", "times=$times") })
+    }
+
+    /**
+     * The app has the focus for a second at most, and the block screen follows. Returns how long the child had the app
+     * in front. A slow emulator can give the focus only after the pause, so the time ends when the focus is lost. How
+     * long the block screen took is written down next to it.
      */
     private fun assertBlockedAtOnce(target: EscapeTestSupport.TargetAppIntent, recents: Boolean): Long {
         val from = System.currentTimeMillis()
@@ -464,11 +517,12 @@ class BlockEscapeInstrumentedTest {
         val app = "${target.packageName}/"
         val opened = first("wm_resume_activity", app) ?: first("wm_restart_activity", app)
         assertTrue("the blocked app was opened", opened != null)
-        val fronts = timesInFront(log, app)
-        val inFront = if (null in fronts) null else fronts.filterNotNull().maxOrNull()
-        val covered = first("Focus entering", BlockActivity::class.java.name, opened!!)?.minus(opened)
+        val sinceOpened = log.filter { it.first >= opened!! }
+        val inFront = FocusTimes.focusedMs(sinceOpened, app)
+        val focusLines = FocusTimes.describe(sinceOpened, opened!!, app, BlockActivity::class.java.name)
+        val covered = first("Focus entering", BlockActivity::class.java.name, opened)?.minus(opened)
         instrumentation.sendStatus(2, Bundle().apply { putString("againCovered", "recents=$recents inFront=$inFront blockScreen=$covered") })
-        assertTrue("the app was in front for $inFront ms (recents=$recents)", inFront != null && inFront <= 1_000L)
+        assertTrue("the app was in front for $inFront ms (recents=$recents) $focusLines", inFront != null && inFront <= 1_000L)
         return inFront!!
     }
 

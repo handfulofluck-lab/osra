@@ -48,7 +48,7 @@ class SocialCaptureStagedWiringTest {
         assertTrue(source.contains("buildDebug = com.familyshield.agent.BuildConfig.DEBUG"))
         assertTrue(source.contains("builtInBaseUrl = com.familyshield.agent.BuildConfig.API_BASE"))
         assertTrue(source.contains("activeBaseUrl = settings.baseUrlSync()"))
-        assertTrue(source.contains("paired = settings.isPairedSync()"))
+        assertTrue(source.contains("paired = settings.mayCollectSync("))
         assertTrue(source.contains("consentPaused = consent.isPaused()"))
     }
 }

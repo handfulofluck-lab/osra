@@ -12,11 +12,13 @@ import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
 import '../../providers/family_provider.dart';
+import '../children/child_platform.dart' show noDeviceSendsMinutes;
 import '../dashboard/home_p07_screen.dart'
     show HomeTimeSummary, computeHomeTimeSummary, selectPrimaryHomeDevice;
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import 'app_display.dart';
 import 'app_info_off_notice.dart';
 import 'screen_time_today.dart' show dayRangeLabel, arabicDayRangeLabel, otherLimitDays;
@@ -342,6 +344,7 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
       rulesKnown: rulesAsync.hasValue && !rulesAsync.hasError,
       bonusHistoryKnown:
           historyAsync == null || (historyAsync.hasValue && !historyAsync.hasError),
+      appInfoOff: noDeviceSendsMinutes(stDevices),
     );
     // A stored or granted limit at or above 1440 is No limit, exactly as the child and the home card
     // read it.
@@ -591,8 +594,12 @@ class _TodayRing extends StatelessWidget {
                 ? l10n.stNoLimitSet
                 : l10n.homeLimitOnly(formatScreenMinutes(l10n, effective));
     final String headline;
-    final String detail;
-    if (!summary.amountAvailable) {
+    final String? detail;
+    if (summary.appInfoOff) {
+      // #442: the notice above says why there is no amount.
+      headline = limitLine;
+      detail = null;
+    } else if (!summary.amountAvailable) {
       headline = l10n.homeRecordedUnavailable;
       detail = limitLine;
     } else if (limit <= 0) {
@@ -631,8 +638,10 @@ class _TodayRing extends StatelessWidget {
               const SizedBox(height: AppSpace.md),
             ],
             Text(headline, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
-            const SizedBox(height: AppSpace.xxs),
-            Text(detail, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+            if (detail != null) ...[
+              const SizedBox(height: AppSpace.xxs),
+              Text(detail, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+            ],
             if (summary.amountAvailable) ...[
               const SizedBox(height: AppSpace.xs),
               Text(
@@ -769,24 +778,23 @@ class _WhereTimeWent extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              firstStrongIsolate(appDisplayName(
-                                context,
-                                names,
-                                a.app,
-                                savedName: a.app.contains('.') ? null : a.app,
-                                reportKnown: names.isNotEmpty,
-                              )),
-                              style: theme.textTheme.bodyLarge,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpace.sm),
-                          Text(formatScreenMinutes(l10n, a.minutes), style: theme.textTheme.bodyMedium),
-                        ],
-                      ),
+                      () {
+                        final name = Text(
+                          firstStrongIsolate(appDisplayName(
+                            context,
+                            names,
+                            a.app,
+                            savedName: a.app.contains('.') ? null : a.app,
+                            reportKnown: names.isNotEmpty,
+                          )),
+                          style: theme.textTheme.bodyLarge,
+                        );
+                        final time = Text(formatScreenMinutes(l10n, a.minutes), style: theme.textTheme.bodyMedium);
+                        // Beside its time a long word would break at large text.
+                        return isLargeText(context)
+                            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, time])
+                            : Row(children: [Expanded(child: name), const SizedBox(width: AppSpace.sm), time]);
+                      }(),
                       const SizedBox(height: AppSpace.xxs),
                       ExcludeSemantics(
                         child: LinearProgressIndicator(value: a.minutes / most, minHeight: 6),
