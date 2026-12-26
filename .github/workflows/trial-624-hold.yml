@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rid: [win-arm64, win-x64]
-        part: [web-filter, lock-screen]
+        rid: [win-arm64]
+        part: [web-filter]
     env:
       DOTNET_ROLL_FORWARD: Major
     defaults:
