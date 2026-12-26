@@ -55,7 +55,11 @@ Windows and Mac are still refused.
   sent **after this pairing** is enough. It is a fact about the build, and iOS does not install an older build over a newer
   one. A report without it that is no longer fresh reads `capability_unknown`: the app may have been updated since.
 - **The child's notice** has the Android words. It shows only if notifications are allowed; the reset never asks for them.
-- **Delivery.** iOS may hold back a push to an app in the background. The request then ends after 15 minutes as "Not
+- **The clock.** Expiry is judged by the `Date` header of the signed-in answer that brought the command, carried on by the
+  phone's running clock. The phone's own date counts only when that header is missing or unreadable, so changing the
+  date neither stops a reset nor brings an expired one back. Android gets the same in a change of its own.
+- **Delivery.** The page asks the parent to open OSRA Kids on the iPhone before sending, because iOS may hold back a push
+  to an app in the background. The request then ends after 15 minutes as "Not
   delivered", and the old PIN still works.
 - **Rollout.** API first, as for Android: before any iPhone build that reports `reset_pin`.
 

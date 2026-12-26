@@ -106,10 +106,42 @@ public struct CommandPoll: Equatable {
     /// `X-Push-Token` (#383): false only on an explicit `none`. An older server sends no header, and then
     /// nothing changes.
     public var serverHasPushToken: Bool
+    /// The server's time in this same answer; nil when its `Date` header is missing or unreadable.
+    var serverClock: ServerClock?
 
     public init(commands: [DeviceCommand], serverHasPushToken: Bool = true) {
         self.commands = commands
         self.serverHasPushToken = serverHasPushToken
+    }
+}
+
+/// #1108: the server's time, carried on by the phone's running clock, which counts sleep and which nobody can set. A
+/// child who changes the phone's date can neither stop a PIN reset nor bring an expired one back.
+struct ServerClock: Equatable {
+    let date: Date
+    let ticks: TimeInterval
+
+    init(date: Date, ticks: TimeInterval = Self.runningClock()) {
+        self.date = date
+        self.ticks = ticks
+    }
+
+    /// An HTTP `Date` header, always in GMT: `Sat, 26 Dec 2026 15:00:00 GMT`.
+    init?(header: String?, ticks: TimeInterval = Self.runningClock()) {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "GMT")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        guard let header, let date = formatter.date(from: header) else { return nil }
+        self.init(date: date, ticks: ticks)
+    }
+
+    func now(ticks: TimeInterval = Self.runningClock()) -> Date {
+        date.addingTimeInterval(max(0, ticks - self.ticks))
+    }
+
+    static func runningClock() -> TimeInterval {
+        TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
     }
 }
 
@@ -142,7 +174,10 @@ public struct CommandClient {
         var request = URLRequest(url: url)
         request.setValue("Bearer \(identity.deviceToken)", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = timeout
+        // A stored answer would carry an old `Date`.
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = try await session.data(for: request)
+        let serverClock = ServerClock(header: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Date"))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         DeviceRevocation.handle(status: status, body: data)
         if DeviceRevocation.isRevoked(status: status, body: data) { throw CommandError.deviceRevoked }
@@ -151,7 +186,9 @@ public struct CommandClient {
             throw CommandError.unusableResponse
         }
         let pushToken = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-Push-Token")
-        return CommandPoll(commands: commands, serverHasPushToken: pushToken != "none")
+        var poll = CommandPoll(commands: commands, serverHasPushToken: pushToken != "none")
+        poll.serverClock = serverClock
+        return poll
     }
 
     /// Claims one specific pending command so it can be acked. Returns `.httpError(status: 404)`
@@ -252,9 +289,11 @@ public enum CommandDrainer {
         var result = Result()
         guard let identity = AgentIdentityStore.load() else { return result }
         let commands: [DeviceCommand]
+        let serverClock: ServerClock?
         do {
             let poll = try await client.poll(identity)
             commands = poll.commands
+            serverClock = poll.serverClock
             if !poll.serverHasPushToken {
                 // #383: without a token on file the server cannot wake this phone; heal it on this drain.
                 let resent = await PushTokenRegistrar.resendAfterServerCleared(session: tokenSession)
@@ -357,7 +396,7 @@ public enum CommandDrainer {
                 }
                 result.handled.append(command.type)
             case .resetPin:
-                let outcome = ParentPinReset.apply(command)
+                let outcome = ParentPinReset.apply(command, now: serverClock?.now() ?? Date())
                 switch outcome {
                 case .refused(let reason):
                     try? await client.ack(identity, commandId: command.id, ok: false, detail: ["reason": reason.rawValue])

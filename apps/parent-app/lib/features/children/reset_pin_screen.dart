@@ -552,6 +552,11 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
           child: Text(error, key: const ValueKey('resetPinError'), style: TextStyle(color: context.tokens.danger)),
         ),
       ],
+      // iOS may hold a push back until the app is opened, and the request ends after 15 minutes.
+      if (widget.device.platform == 'ios') ...[
+        const SizedBox(height: AppSpace.lg),
+        Text(l10n.resetPinOpenIphone, key: const ValueKey('resetPinOpenIphone')),
+      ],
       const SizedBox(height: AppSpace.lg),
       FilledButton(
         key: const ValueKey('resetPinSend'),

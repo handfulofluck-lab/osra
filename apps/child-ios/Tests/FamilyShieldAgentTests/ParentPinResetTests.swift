@@ -123,14 +123,24 @@ final class ParentPinResetTests: XCTestCase {
 
     // MARK: - Through the command loop
 
-    private func drain(_ fixture: [String: Any]) async throws -> (CommandDrainer.Result, [String: Any]) {
+    private func drain(_ fixture: [String: Any], date: String? = nil) async throws -> (CommandDrainer.Result, [String: Any]) {
         XCTAssertTrue(AgentIdentityStore.save(AgentIdentity(
             apiBaseURL: URL(string: "https://api.example.invalid")!, deviceToken: "device-jwt", deviceId: "dev-1",
             childId: "child-1", familyId: "fam-1", hmacSecret: "hmac")))
+        StubProtocol.headers = date.map { ["Date": $0] }
         StubProtocol.response = (200, try JSONSerialization.data(withJSONObject: [fixture]))
         let result = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session)) { .notPaired }
         let ack = try XCTUnwrap(StubProtocol.requests.last { $0.request.url?.path.hasSuffix("/c1/ack") == true })
         return (result, try XCTUnwrap(JSONSerialization.jsonObject(with: ack.body) as? [String: Any]))
+    }
+
+    /// The server's `Date` header when the server's clock is `seconds` away from this phone's.
+    private func header(_ seconds: TimeInterval) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "GMT")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        return formatter.string(from: Date().addingTimeInterval(seconds))
     }
 
     private func wire(expiresIn seconds: TimeInterval) -> [String: Any] {
@@ -147,6 +157,37 @@ final class ParentPinResetTests: XCTestCase {
         XCTAssertEqual(ack["status"] as? String, "ok")
         XCTAssertNil(ack["detail"], "nothing about the PIN goes back")
         XCTAssertEqual(stored, hashB)
+    }
+
+    /// The phone's date is a day ahead, so by that date the command ended long ago.
+    func testAPhoneDateADayAheadDoesNotStopAReset() async throws {
+        let day: TimeInterval = 86_400
+        let (_, ack) = try await drain(wire(expiresIn: 600 - day), date: header(-day))
+        XCTAssertEqual(ack["status"] as? String, "ok")
+        XCTAssertEqual(stored, hashB)
+    }
+
+    /// The phone's date is a day back, so by that date an expired command looks alive.
+    func testAPhoneDateADayBackDoesNotReviveAnExpiredReset() async throws {
+        let day: TimeInterval = 86_400
+        let (_, ack) = try await drain(wire(expiresIn: day - 60), date: header(day))
+        XCTAssertEqual(ack["detail"] as? [String: String], ["reason": "command_expired"])
+        XCTAssertEqual(stored, hashA)
+    }
+
+    func testAnUnreadableServerDateLeavesThePhonesDate() async throws {
+        let (_, ack) = try await drain(wire(expiresIn: 600), date: "yesterday")
+        XCTAssertEqual(ack["status"] as? String, "ok")
+        let (_, late) = try await drain(wire(expiresIn: -1), date: "yesterday")
+        XCTAssertEqual(late["detail"] as? [String: String], ["reason": "command_expired"])
+    }
+
+    /// Time between the answer and the command counts, whatever happens to the phone's date meanwhile.
+    func testTheRunningClockCarriesTheServersTimeOn() throws {
+        let clock = try XCTUnwrap(ServerClock(header: "Sat, 26 Dec 2026 15:00:00 GMT", ticks: 100))
+        XCTAssertEqual(clock.now(ticks: 100), Date(timeIntervalSince1970: 1_798_297_200))
+        XCTAssertEqual(clock.now(ticks: 1_000), Date(timeIntervalSince1970: 1_798_298_100))
+        XCTAssertNil(ServerClock(header: nil))
     }
 
     func testTheLoopAnswersFailedWithTheReason() async throws {

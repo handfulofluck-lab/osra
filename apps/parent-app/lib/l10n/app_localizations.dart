@@ -10910,6 +10910,12 @@ abstract class AppLocalizations {
   /// **'The two PINs don\'t match.'**
   String get resetPinMismatch;
 
+  /// No description provided for @resetPinOpenIphone.
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA Kids on your child\'s iPhone, then send.'**
+  String get resetPinOpenIphone;
+
   /// No description provided for @resetPinProof.
   ///
   /// In en, this message translates to:

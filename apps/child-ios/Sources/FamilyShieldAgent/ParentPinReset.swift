@@ -34,7 +34,8 @@ public enum ParentPinReset {
     /// Two drains can hold the same command at once (a push, and the app being opened).
     private static let lock = NSLock()
 
-    public static func apply(_ command: DeviceCommand, now: Date = Date()) -> Outcome {
+    /// `now` is the server's time ([ServerClock]); the phone's own date only when the answer had none.
+    public static func apply(_ command: DeviceCommand, now: Date) -> Outcome {
         guard !command.id.trimmingCharacters(in: .whitespaces).isEmpty,
               let issuedAt = command.issuedAt, let expiresAt = command.expiresAt else { return .refused(.invalidCommand) }
         guard now < expiresAt else { return .refused(.expired) }

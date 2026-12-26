@@ -4599,6 +4599,7 @@
   "resetPinRule": "Use 4 to 8 digits.",
   "resetPinWeak": "This PIN is too easy to guess. Choose another one.",
   "resetPinMismatch": "The two PINs don't match.",
+  "resetPinOpenIphone": "Open OSRA Kids on your child's iPhone, then send.",
   "resetPinProof": "Confirm it's you",
   "resetPinWrongProof": "That password or code isn't right. The PIN wasn't changed.",
   "resetPinWaiting": "Sent. Waiting for your child's phone",
