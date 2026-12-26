@@ -468,22 +468,29 @@ try {
         Assert-Ok 'and the service says so' (Wait-Until 5 { (Get-Record).inFront -eq $true })
         Start-Sleep 5; Assert-Ok 'and it stays there' (Test-TrayPage)
         $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
-        # An ordinary program over the whole screen, and an app of Windows. Mutant: leave our page behind it.
-        foreach ($app in 'msedge', 'ApplicationFrameHost') {
-            if ($app -eq 'msedge') { Start-Process msedge '--app=about:blank', '--start-fullscreen', '--no-first-run' } else {
+        # An ordinary program over the whole screen, Windows' Settings, and an ordinary app that runs in the same program as
+        # Windows' own first page. Mutants: leave our page behind one of them; make an exception for that program's name.
+        foreach ($what in 'Edge', 'Settings', 'an ordinary app in WWAHost') {
+            $app = if ($what -eq 'Edge') { 'msedge' } else { 'ApplicationFrameHost' }; $full = $what -ne 'Settings'
+            if ($what -eq 'Edge') { Start-Process msedge '--app=about:blank', '--start-fullscreen', '--no-first-run' }
+            elseif ($full) {
+                & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\full-screen-app.ps1" "$env:TEMP\full-screen-app"
+                Assert-Ok "the check itself: $what runs" ($LASTEXITCODE -eq 0 -and (Wait-Until 30 { @(Get-Programs 'WWAHost.exe' '-ServerName:App.wwa').Count -ge 1 }))
+            }
+            else {
                 # As a person does it, with the Windows key and M, then I. Windows leaves a program that a script starts behind the consoles.
                 $null = Ask 'type 1500 5B+4D'; $null = Ask 'type 3000 5B+49'
             }
-            $there = Wait-Until 30 { (Get-Front).program -eq $app }
-            if ($app -ne 'msedge') { $null = Ask 'type 1500 5B+26' }
+            $there = Wait-Until 30 { $front = Get-Front; $front.program -eq $app -and (-not $full -or $front.height -ge 768) }
+            if (-not $full) { $null = Ask 'type 1500 5B+26' }
             $front = Get-Front; $size = "$(if ($front.program -eq $app) { "$($front.width) x $($front.height)" })"
             # The app of Windows is as large as it gets, above the taskbar.
-            Assert-Ok "the check itself: $app is in front and large ($size)" ($there -and $size -and $front.width -ge 1000 -and $front.height -ge $(if ($app -eq 'msedge') { 768 } else { 700 }))
+            Assert-Ok "the check itself: $what is in front and large ($size)" ($there -and $size -and $front.width -ge 1000 -and $front.height -ge $(if ($full) { 768 } else { 700 }))
             $lock = Send-Command 'lock'; $null = Wait-Until 90 { (Get-Record).page -ne '(none)' }
-            Assert-Ok "our page on the ordinary desktop comes in front of $app" (Wait-Until 10 { Test-TrayPage })
+            Assert-Ok "our page on the ordinary desktop comes in front of $what" (Wait-Until 10 { Test-TrayPage })
             Assert-Ok 'the service says so, and the phone calls the lock done with it there' ((Wait-Until 5 { (Get-Record).inFront -eq $true }) -and (Wait-Receipt $lock 'ok' 40))
             $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
-            Get-Process msedge, SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Get-Process msedge, SystemSettings, WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             $null = Wait-Until 10 { (Get-Front).program -ne $app }
         }
         Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop; $null = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
@@ -529,6 +536,27 @@ try {
     if (-not (Test-Path HKLM:\SOFTWARE\OSRA)) { New-Item HKLM:\SOFTWARE\OSRA | Out-Null }
     Set-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop 0 -Type DWord
     Assert-Ok "switched off: the tray's page is the one in front, and it is written down so" ((Wait-Until 20 { (Get-Record).page -eq 'tray' }) -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }))
+    # A PIN typed while the page takes the front back. The app may send an Escape then, so one comes after each number here.
+    # Mutant: let Escape empty the field or close the page.
+    $null = Wait-Until 10 { Test-TrayPage }
+    $null = Ask "type 60 $((ConvertTo-Keys $digits.Substring(0, 3)).Replace(' ', ' 1B ')) 1B"
+    Assert-Ok 'three numbers typed on that page with Escape in between are all in the field, and the page stays' (Wait-Until 5 { (Test-TrayPage) -and ([string]@((Get-Front).fields)[0]).Length -eq 3 })
+    # Ctrl+Alt+Del. Mutant: pull the page in front of Windows' own.
+    Start-ScheduledTask 'osra-test-sas'
+    Assert-Ok "the check itself: Windows' own page comes over the tray's" ((Ask 'until Winlogon 15').took -ge 0)
+    $stays = $true
+    foreach ($look in 1..16) { Start-Sleep -Milliseconds 250; if ((Ask 'input').input -ne 'Winlogon') { $stays = $false } }
+    Assert-Ok "and OSRA leaves Windows' own page alone for four seconds" $stays
+    $null = Ask 'type 50 1B'
+    Assert-Ok "after it the tray's page is in front again" ((Ask 'until Default 10').took -ge 0 -and (Wait-Until 10 { Test-TrayPage }))
+    $sent = Get-Alerts '"sos"'
+    $null = Ask 'type 60 10+7A'
+    Assert-Ok "the SOS keys send an SOS from the tray's page" (Wait-Until 20 { (Get-Alerts '"sos"') -gt $sent })
+    # A program with the name of Windows' sign-in, but from another folder, runs from here to the end of the next rows.
+    # Mutant: go by the name, and take somebody else's desktop for Windows' own page.
+    $twin = "$env:TEMP\LogonUI.exe"; Copy-Item "$env:SystemRoot\System32\ping.exe" $twin
+    $twin = Start-Process $twin '-t', '127.0.0.1' -PassThru -WindowStyle Hidden; $started.Add($twin)
+    Assert-Ok "the check itself: in this session only another program has the name of Windows' sign-in" (Wait-Until 60 { @(Get-Process LogonUI -ErrorAction SilentlyContinue | Where-Object SessionId -eq $twin.SessionId | ForEach-Object Id) -join ',' -eq "$($twin.Id)" })
     # Something covers it for longer than ten seconds. Mutants: say nothing; take another program's desktop for Windows' own.
     # Counted from before the restart: something may cover it already then, and the next alert would wait for an hour.
     $alerts = Get-Alerts 'lock_page_disturbed'
@@ -540,6 +568,8 @@ try {
     Assert-Ok 'the parent is told of it' (Wait-Until 40 { (Get-Alerts 'lock_page_disturbed') -gt $alerts })
     Assert-Ok 'and the phone does not call the lock confirmed any more' (Wait-Until 30 { $all = @(Get-Receipts $lock); $all.Count -eq 0 -or $all[-1] -notlike '*"ok"*' })
     $null = $closed.WaitForExit(60000); Assert-Ok 'the check itself: that desktop was in front' ($closed.ExitCode -eq 0)
+    Assert-Ok "the check itself: the program with that name ran all the time" (-not $twin.HasExited)
+    $twin.Kill()
     # The tray hangs during a second lock. It is still connected, so only its silence tells. Mutant: look at the connection only.
     $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
     $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'
