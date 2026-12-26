@@ -228,7 +228,7 @@ export function signup() {
   const reg = json("POST", "/v1/auth/register", { email: `lt-signup-${tag}@loadtest.invalid`, password: `Lt-${tag}-CorrectHorse!`, displayName: "LT Signup", familyName: `LT Signup ${tag}`, region: "US", consents: { termsPrivacy: true, textVersion: "signup-v1", locale: "en" } });
   if (!check(reg, { "signup register 201": (r) => r.status === 201 })) return;
   const token = reg.json("token");
-  const child = json("POST", "/v1/family/children", { displayName: "LT Kid", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } }, token);
+  const child = json("POST", "/v1/family/children", { displayName: "LT Kid", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US", childAgreed: true } }, token);
   if (!check(child, { "signup child 201": (r) => r.status === 201 || r.status === 200 })) return;
   const childId = child.json("child.id");
   const pair = json("POST", "/v1/devices/pair", { childId }, token);

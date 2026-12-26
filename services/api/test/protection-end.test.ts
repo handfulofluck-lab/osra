@@ -192,7 +192,7 @@ describe("what a phone is told when protection ends", () => {
       prismaMock.family.findUnique.mockResolvedValue(CHILD.family);
       const again = await app.inject({
         method: "POST", url: "/v1/family/children/child-1/consent", headers: authHeader(app),
-        payload: { method: "credit_card", jurisdiction: "OTHER" },
+        payload: { method: "credit_card", jurisdiction: "OTHER", childAgreed: true },
       });
       expect(again.statusCode).toBe(201);
       consentRecords(withdrawn, record({ grantedAt: new Date() }));
@@ -251,7 +251,7 @@ describe("what a phone is told when protection ends", () => {
     };
     const grant = () => app.inject({
       method: "POST", url: "/v1/family/children/child-1/consent", headers: authHeader(app),
-      payload: { method: "credit_card", jurisdiction: "OTHER" },
+      payload: { method: "credit_card", jurisdiction: "OTHER", childAgreed: true },
     });
     beforeEach(() => prismaMock.family.findUnique.mockResolvedValue(CHILD.family));
 

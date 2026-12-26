@@ -68,7 +68,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
+      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US", childAgreed: true } },
     });
     expect(res.statusCode).toBe(201);
     expect(prismaMock.consentRecord.create).toHaveBeenCalledWith(
@@ -85,7 +85,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "EU" } },
+      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "EU", childAgreed: true } },
     });
     expect(res.statusCode).toBe(428);
     expect(res.json().error).toBe("consent_jurisdiction_mismatch");
@@ -104,12 +104,42 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "checkbox_attestation", jurisdiction: "US" } },
+      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "checkbox_attestation", jurisdiction: "US", childAgreed: true } },
     });
     expect(res.statusCode).toBe(201);
     expect(prismaMock.consentRecord.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ method: "checkbox_attestation", jurisdiction: "US" }) }),
     );
+    await app.close();
+  });
+
+  // Legal pack Schedule 3.2 (#1374). Mutant: make `childAgreed` optional and the refusals answer 201.
+  it("#1374: consent is refused unless the parent confirms the child agreed, and the time is recorded", async () => {
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.family.findUnique.mockResolvedValue(FAMILY);
+    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
+    prismaMock.child.create.mockResolvedValue({ id: "child-inline", displayName: "Sam" });
+    prismaMock.consentRecord.create.mockResolvedValue({ id: "consent-1" });
+    const send = (consent: object) => [
+      { url: "/v1/family/children", payload: { displayName: "Sam", birthDate: "2014-06-15", consent } },
+      { url: `/v1/family/children/${CHILD_ID}/consent`, payload: consent },
+    ].map((request) => app.inject({ method: "POST", headers: authHeader(app), ...request }));
+
+    for (const extra of [{}, { childAgreed: false }, { childAgreed: "true" }]) {
+      for (const res of await Promise.all(send({ method: "checkbox_attestation", jurisdiction: "US", ...extra }))) {
+        expect(res.statusCode, JSON.stringify(extra)).toBe(400);
+      }
+    }
+    expect(prismaMock.child.create).not.toHaveBeenCalled();
+    expect(prismaMock.consentRecord.create).not.toHaveBeenCalled();
+
+    for (const res of await Promise.all(send({ method: "checkbox_attestation", jurisdiction: "US", childAgreed: true }))) {
+      expect(res.statusCode).toBe(201);
+    }
+    expect(prismaMock.consentRecord.create).toHaveBeenCalledTimes(2);
+    for (const [args] of prismaMock.consentRecord.create.mock.calls) {
+      expect(args.data.childAgreementConfirmedAt).toBeInstanceOf(Date);
+    }
     await app.close();
   });
 
@@ -123,7 +153,7 @@ describe("family routes", () => {
         method: "POST",
         url: "/v1/family/children",
         headers: authHeader(app),
-        payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method, jurisdiction: "US" } },
+        payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method, jurisdiction: "US", childAgreed: true } },
       });
       expect(res.statusCode, method).toBe(201);
     }
@@ -137,7 +167,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "checkbox", jurisdiction: "US" } },
+      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "checkbox", jurisdiction: "US", childAgreed: true } },
     });
     expect(res.statusCode).toBe(400);
     expect(prismaMock.child.create).not.toHaveBeenCalled();
@@ -155,7 +185,7 @@ describe("family routes", () => {
       method: "POST",
       url: `/v1/family/children/${CHILD_ID}/consent`,
       headers: authHeader(app),
-      payload: { method: "checkbox_attestation", jurisdiction: "US" },
+      payload: { method: "checkbox_attestation", jurisdiction: "US", childAgreed: true },
     });
     expect(res.statusCode).toBe(201);
     expect(prismaMock.consentRecord.create).toHaveBeenCalledWith(
@@ -490,7 +520,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Alex", birthDate: "2013-06-15", consent: { method: "smoke_signals", jurisdiction: "US" } },
+      payload: { displayName: "Alex", birthDate: "2013-06-15", consent: { method: "smoke_signals", jurisdiction: "US", childAgreed: true } },
     });
     expect(badConsentMethod.statusCode).toBe(400);
     expect(prismaMock.child.create).not.toHaveBeenCalled();
@@ -563,7 +593,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: tooLong, birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
+      payload: { displayName: tooLong, birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US", childAgreed: true } },
     });
     // Mutant: remove `.max(80)` from `ChildCreateSchema` -> 201 and the 81 characters are stored, in the
     // digest body of every later send.
@@ -586,7 +616,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "N".repeat(80), birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
+      payload: { displayName: "N".repeat(80), birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US", childAgreed: true } },
     });
     expect(atLimit.statusCode).toBe(201);
     await app.close();
@@ -634,7 +664,7 @@ describe("family routes", () => {
       method: "POST",
       url: `/v1/family/children/${CHILD_ID}/consent`,
       headers: authHeader(app),
-      payload: { method: "kba", jurisdiction: "US", thirdPartySharing: true },
+      payload: { method: "kba", jurisdiction: "US", thirdPartySharing: true, childAgreed: true },
     });
     expect(res.statusCode).toBe(201);
     expect(res.json().consent.id).toBe("consent-1");
@@ -660,7 +690,7 @@ describe("family routes", () => {
       method: "POST",
       url: `/v1/family/children/${CHILD_ID}/consent`,
       headers: authHeader(app),
-      payload: { method: "pinky_swear", jurisdiction: "US" },
+      payload: { method: "pinky_swear", jurisdiction: "US", childAgreed: true },
     });
     expect(res.statusCode).toBe(400);
     expect(prismaMock.consentRecord.create).not.toHaveBeenCalled();
@@ -676,7 +706,7 @@ describe("family routes", () => {
       method: "POST",
       url: `/v1/family/children/${CHILD_ID}/consent`,
       headers: authHeader(app),
-      payload: { method: "kba", jurisdiction: "EU" },
+      payload: { method: "kba", jurisdiction: "EU", childAgreed: true },
     });
     expect(res.statusCode).toBe(428);
     expect(res.json().error).toBe("consent_jurisdiction_mismatch");

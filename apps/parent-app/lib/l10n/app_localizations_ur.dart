@@ -853,6 +853,14 @@ class AppLocalizationsUr extends AppLocalizations {
       'اس بات کی تصدیق کے لیے باکس پر نشان لگائیں کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
 
   @override
+  String get childAgreedConfirm =>
+      'میں نے اس بچے کو OSRA کے بارے میں سمجھایا ہے، اور بچہ راضی ہے۔';
+
+  @override
+  String get childAgreedRequired =>
+      'اس بات کی تصدیق کے لیے باکس پر نشان لگائیں کہ آپ نے اس بچے کو OSRA کے بارے میں سمجھایا ہے اور بچہ راضی ہے۔';
+
+  @override
   String get editBirthDateTitle => 'تاریخِ پیدائش درست کریں';
 
   @override
@@ -2806,7 +2814,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'تصدیق کریں کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
+      'دوبارہ رضامندی دینے کے لیے دونوں خانوں پر نشان لگائیں۔';
 
   @override
   String get consentWithdrawAction => 'رضامندی واپس لیں';

@@ -874,6 +874,13 @@ class AppLocalizationsAr extends AppLocalizations {
       'حدّد المربع لتأكيد أنك وليّ أمر هذا الطفل.';
 
   @override
+  String get childAgreedConfirm => 'شرحتُ تطبيق أسرة لهذا الطفل، ووافق الطفل.';
+
+  @override
+  String get childAgreedRequired =>
+      'حدّد المربع لتأكيد أنك شرحت تطبيق أسرة لهذا الطفل وأنه وافق.';
+
+  @override
   String get editBirthDateTitle => 'تصحيح تاريخ الميلاد';
 
   @override
@@ -2964,7 +2971,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'تنتهي الموافقة قريبًا. التجديد الآن يُبقي المراقبة مستمرة دون انقطاع.';
 
   @override
-  String get consentRegrantNotice => 'أكّد أنك وليّ أمر هذا الطفل.';
+  String get consentRegrantNotice => 'حدّد المربعين لمنح الموافقة مجددًا.';
 
   @override
   String get consentWithdrawAction => 'سحب الموافقة';

@@ -436,7 +436,7 @@ $me = Api GET "/v1/family/me" $null $TOKEN
 $child = @($me.children | Where-Object { $_.displayName -eq $ChildName }) | Select-Object -First 1
 if (-not $child) {
   $region = $me.family.region
-  $created = Api POST "/v1/family/children" @{ displayName = $ChildName; birthDate = "2011-06-15"; consent = @{ method = "sms_plus"; jurisdiction = $region } } $TOKEN
+  $created = Api POST "/v1/family/children" @{ displayName = $ChildName; birthDate = "2011-06-15"; consent = @{ method = "sms_plus"; jurisdiction = $region; childAgreed = $true } } $TOKEN
   if (-not $created.child.id) { W ("ABORT: child create failed: " + ($created | ConvertTo-Json -Depth 6)); exit 2 }
   $childId = $created.child.id
   W "created measurement child $ChildName ($childId)"

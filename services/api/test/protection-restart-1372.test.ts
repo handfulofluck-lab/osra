@@ -90,7 +90,7 @@ describe("the family answer", () => {
     const answers = [
       await app.inject({
         method: "POST", url: "/v1/family/children", headers,
-        payload: { displayName: "Layla", birthDate: "2016-06-15", consent: { method: "checkbox_attestation", jurisdiction: "OTHER" } },
+        payload: { displayName: "Layla", birthDate: "2016-06-15", consent: { method: "checkbox_attestation", jurisdiction: "OTHER", childAgreed: true } },
       }),
       await app.inject({ method: "GET", url: "/v1/family/children/c1", headers }),
       await app.inject({ method: "PATCH", url: "/v1/family/children/c1", headers, payload: { displayName: "Layla" } }),
@@ -122,7 +122,7 @@ describe("the family answer", () => {
       const app = await buildApp(familyRoutes, "/v1/family");
       const res = await app.inject({
         method: "POST", url: "/v1/family/children/c1/consent", headers: authHeader(app),
-        payload: { method: "sms_plus", jurisdiction: "OTHER" },
+        payload: { method: "sms_plus", jurisdiction: "OTHER", childAgreed: true },
       });
       await app.close();
       expect(res.statusCode).toBe(201);

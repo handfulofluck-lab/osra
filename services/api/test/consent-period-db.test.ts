@@ -111,7 +111,7 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
     expect((await app.inject({ method: "POST", url: `/v1/family/children/${childId}/consent/revoke`, headers: parent() })).statusCode).toBe(200);
   const grant = async (jurisdiction = "US") =>
     expect((await app.inject({
-      method: "POST", url: `/v1/family/children/${childId}/consent`, headers: parent(), payload: { method: "sms_plus", jurisdiction },
+      method: "POST", url: `/v1/family/children/${childId}/consent`, headers: parent(), payload: { method: "sms_plus", jurisdiction, childAgreed: true },
     })).statusCode).toBe(201);
   const reference = async () => {
     const res = await app.inject({ method: "GET", url: `/v1/rules/${childId}`, headers: phone() });

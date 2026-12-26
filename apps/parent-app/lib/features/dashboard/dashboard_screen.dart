@@ -872,6 +872,7 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
   DateTime? _birthDate;
   String? _birthDateError;
   bool _affirmed = false;
+  bool _childAgreed = false;
   late String _jurisdiction;
   bool _consentDone = false;
   bool _busy = false;
@@ -908,7 +909,7 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
       await ref.read(apiClientProvider).raw.post('/v1/family/children', data: {
         'displayName': _name.text.trim(),
         'birthDate': dayKey(birthDate),
-        'consent': {'method': kConsentDeclarationMethod, 'jurisdiction': _jurisdiction},
+        'consent': consentPayload(_jurisdiction),
       });
       ref.invalidate(familyProvider);
       if (mounted) Navigator.of(context).pop();
@@ -941,6 +942,8 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
               GuardianDeclaration(
                 affirmed: _affirmed,
                 onChanged: (v) => setState(() => _affirmed = v),
+                childAgreed: _childAgreed,
+                onChildAgreed: (v) => setState(() => _childAgreed = v),
                 notice: l10n.consentNotice,
               ),
               const SizedBox(height: AppSpace.md),
@@ -1001,11 +1004,11 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
       ),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
-        // #1291: Continue stays off until the declaration is ticked; a screen reader is told why.
+        // #1291: Continue stays off until both boxes are ticked; a screen reader is told why.
         Semantics(
-          hint: _affirmed ? null : l10n.p04GuardianRequired,
+          hint: declarationHint(l10n, affirmed: _affirmed, childAgreed: _childAgreed),
           child: FilledButton(
-            onPressed: _busy || !_affirmed ? null : (_consentDone ? _createChild : _recordConsent),
+            onPressed: _busy || !_affirmed || !_childAgreed ? null : (_consentDone ? _createChild : _recordConsent),
             child: _busy
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                 : Text(_consentDone ? l10n.addChild : l10n.continueLabel),

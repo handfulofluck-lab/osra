@@ -127,6 +127,14 @@ A corrected date that would close the child is first answered 409 `birth_date_cl
 The family owner can send it again with `confirmEndsProtection`. Then it is saved, the child is closed and the other
 parents get a `protection_ended` alert, because SOS stops too. A closed child cannot be opened this way.
 
+## Amendment 2026-12-23 (#1374): the parent also confirms the child's agreement
+
+In every country a new consent record needs a second confirmation: the parent explained OSRA to the child and the child
+agreed (legal pack, Schedule 3.2). Karim chose this because the parent usually sets up the child's phone, so a tap on
+that phone proves nothing about the child. The server refuses consent without it (400) and stores the time in
+`ConsentRecord.childAgreementConfirmedAt`. Older records keep an empty value and stay valid: nobody confirmed it then,
+and it is never filled in later.
+
 ## Amendment 2026-12-24: the device is told when protection has really ended
 
 A 428 alone only pauses a device. When the owner withdrew consent, the signed-in read of the rules or the commands also

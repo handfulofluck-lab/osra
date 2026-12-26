@@ -135,7 +135,9 @@ export interface ConsentRecord { id: UUID; childId: UUID; parentId: UUID;
   method: "sms_plus"|"kba"|"face_match"|"credit_card"|"checkbox_attestation"; jurisdiction: string;
   grantedAt: ISODate; expiresAt?: ISODate; revokedAt?: ISODate; thirdPartySharing: boolean;
   /** The age group on the day of consent. Null on records made before it was recorded. */
-  ageGroup?: "under_13"|"13_to_17"|null; }
+  ageGroup?: "under_13"|"13_to_17"|null;
+  /** When the parent confirmed that the child agreed. Null on records made before OSRA asked. */
+  childAgreementConfirmedAt?: ISODate|null; }
 
 export * from "./world-class.js";
 
