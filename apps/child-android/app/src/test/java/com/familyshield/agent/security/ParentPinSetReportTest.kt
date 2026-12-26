@@ -2,12 +2,16 @@ package com.familyshield.agent.security
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
+import com.familyshield.agent.commands.CommandOutcome
+import com.familyshield.agent.commands.ResetPinCommand
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.setup.PairingClassifier
 import com.familyshield.agent.setup.PairingDecision
 import com.familyshield.agent.setup.PairingLifecycleState
 import com.familyshield.agent.setup.PairingSnapshot
 import java.io.File
+import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -131,6 +135,50 @@ class ParentPinSetReportTest {
         assertEquals("child-A", alert.childId)
         assertEquals("dev-A", alert.deviceId)
         assertEquals(mapOf("type" to "parent_pin_set"), alert.metadata)
+    }
+
+    /** #1108: the parent who sets a PIN from the Parent app knows it already, so nobody is alerted. */
+    @Test
+    fun `a PIN from the Parent app gives no alert`() {
+        val pins = ParentPinStore(secureStore(), InMemoryParentPinMarkerStore()) { true }
+        val issued = Instant.parse("2026-12-27T08:00:00Z")
+        val outcome = ResetPinCommand.apply(
+            data = mapOf("pinHash" to ParentPin.hash("4729")),
+            commandId = "c1",
+            issuedAtIso = issued.toString(),
+            expiresAtIso = issued.plusSeconds(900).toString(),
+            now = issued.plusSeconds(5),
+            store = pins::setPrehashed,
+            onStored = {},
+        )
+        assertEquals(CommandOutcome.Applied(), outcome)
+        assertTrue("the PIN is really there", pins.verify("4729"))
+        assertNull(ParentPinSetReport.note(context))
+        assertTrue(deliver())
+        assertTrue(sent.isEmpty())
+
+        val root = File("src/main/java/com/familyshield/agent").takeIf { it.isDirectory } ?: File("app/src/main/java/com/familyshield/agent")
+        val writers = root.walk().filter { it.extension == "kt" && it.name != "ParentPinSetReport.kt" }
+            .filter { Regex("""ParentPinSetReport\.(prepare|saved|keep)\(""").containsMatchIn(it.readText()) }.map { it.name }.toList()
+        assertEquals("only the PIN page on the phone starts this alert", listOf("PairingActivity.kt"), writers)
+    }
+
+    private fun secureStore(): SecureStore {
+        val prefs = context.getSharedPreferences("pin_row", Context.MODE_PRIVATE)
+        return SecureStore(
+            openerFactory = {
+                SecureStoreOpener<SharedPreferences>(
+                    openEncrypted = { prefs },
+                    openPlain = { throw AssertionError("the encrypted store opens") },
+                    empty = { throw AssertionError("the encrypted store opens") },
+                    deleteFile = { },
+                    entries = { emptyMap() },
+                    contains = { from, key -> from.contains(key) },
+                    putAll = { _, _ -> true },
+                    log = { _, _ -> },
+                )
+            },
+        )
     }
 
     /** The PIN page itself needs the whole app, so its order is read from the source. */
