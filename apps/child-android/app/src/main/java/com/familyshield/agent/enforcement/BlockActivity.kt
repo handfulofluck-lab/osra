@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.net.VpnService
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -173,6 +174,7 @@ class BlockActivity : ComponentActivity() {
 
         val keyguardLocked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
         if (KeyguardPolicy.shouldDeferToKeyguard("blocked", keyguardLocked)) {
+            traceClosing("create, phone locked")
             finish()
             return
         }
@@ -188,6 +190,7 @@ class BlockActivity : ComponentActivity() {
         // that is no longer blocked must not increment AttemptCounter or page the parent.
         when (evaluateLaunchAction()) {
             BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY -> {
+                traceClosing("create")
                 finish()
                 return
             }
@@ -345,8 +348,14 @@ class BlockActivity : ComponentActivity() {
         super.onStop()
     }
 
+    override fun onPause() {
+        super.onPause()
+        BlockScreenExit.inFront = false
+    }
+
     override fun onResume() {
         super.onResume()
+        BlockScreenExit.inFront = true
         // Issue #488: the unlink happened while this screen was in the background.
         if (!settings.isManagedWhenAlreadyActiveSync()) finish()
         // Issue #671: the screen may be coming back from the ring, or from the keyguard. If the rules no
@@ -377,8 +386,18 @@ class BlockActivity : ComponentActivity() {
         val pkg = session.request.packageId
         val decision = rules.verdict(pkg).decision
         if (BlockRecheckPolicy.decide(pkg, decision) == BlockRecheckPolicy.Action.FINISH) {
+            traceClosing("recheck")
             finish()
         }
+    }
+
+    /** osra-security#186: a block screen that closes by itself says why. No app name, no rule. */
+    private fun traceClosing(at: String) {
+        Log.i(
+            "OsraBlockTrace",
+            "block screen closes at $at: paired=${settings.isManagedWhenAlreadyActiveSync()} paused=${consent.isPaused()} " +
+                "reason=${request.reason} rules=${rules.cachedRules()?.rulesVersion} decision=${rules.verdict(request.packageId).decision}",
+        )
     }
 
     private fun refreshAccessRequestDecision() {
@@ -427,7 +446,10 @@ class BlockActivity : ComponentActivity() {
         // onCreate — so a second block of the same or another app never incremented the parent's row.
         // Recheck first so a stale/self-finishing relaunch never emits a false attempt report.
         when (evaluateLaunchAction()) {
-            BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY -> finish()
+            BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY -> {
+                traceClosing("new intent")
+                finish()
+            }
             BlockRecheckPolicy.LaunchAction.KEEP_AND_REPORT ->
                 reportBlockedAttempt(request.packageId, request.reason)
             BlockRecheckPolicy.LaunchAction.KEEP_WITHOUT_REPORT -> Unit

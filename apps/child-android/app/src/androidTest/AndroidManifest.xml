@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- A blocked app that sends nothing more once it is open. Never in the launcher: other rows pick their app there. -->
+        <activity
+            android:name="com.familyshield.agent.escape.QuietScreen"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask" />
+    </application>
+</manifest>

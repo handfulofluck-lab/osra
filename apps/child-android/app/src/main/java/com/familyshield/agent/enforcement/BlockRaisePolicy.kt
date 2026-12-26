@@ -240,6 +240,13 @@ class BlockRaisePolicy(
         /** The issue's spacing: never faster than once a second per package. */
         const val DEFAULT_DEBOUNCE_MS: Long = 1_000L
 
+        /** #741 AB01: one look right after that spacing, because the events within it led to nothing. */
+        const val LOOK_AFTER_RAISE_MS: Long = DEFAULT_DEBOUNCE_MS + 50L
+
+        /** #741 AB01: that look and at most seven more, while our block screen is on its way out and nothing else is there yet. */
+        const val MAX_LOOKS: Int = 8
+        const val LOOK_AGAIN_MS: Long = 250L
+
         /** "If the PiP window survives two tries": two raises, then the parent is told. */
         const val DEFAULT_MULTI_WINDOW_RAISES: Int = 2
 
@@ -252,10 +259,10 @@ class BlockRaisePolicy(
         /** #741 AB01: the spacing of the extra fallback ticks while the blocked app is still on screen. */
         const val HOME_RECHECK_MS: Long = 250L
 
-        /** #741 AB01: at most six extra ticks (1.5 s past the first fallback), then the raise goes ahead. */
-        const val MAX_FALLBACK_WAITS: Int = 6
+        /** #741 AB01: at most one extra tick (750 ms after our Home), then the raise goes ahead. */
+        const val MAX_FALLBACK_WAITS: Int = 1
 
-        /** The hard end of a pending raise, 2 s: the first fallback and every extra tick. */
+        /** The hard end of a pending raise, 750 ms: the first fallback and every extra tick. */
         const val MAX_PENDING_MS: Long = DEFAULT_HOME_FALLBACK_MS + MAX_FALLBACK_WAITS * HOME_RECHECK_MS
 
         /** How long a pending raise may hold back a Home when no tick ends it: [MAX_PENDING_MS] and a margin. */

@@ -6,24 +6,30 @@ internal object FocusTimes {
     private const val LEAVING = "Focus leaving"
 
     /**
-     * All the time [app] had the focus, also after its pause: the child can tap for as long as that. A stretch ends when
-     * the app's window loses the focus or another app's window gets it. 0 when it never had it; `null` when one stretch
-     * has no end in the log, so nothing is known.
+     * All the time [app] had the focus, also after its pause: the child can tap for as long as that. 0 when it never had
+     * it; `null` when one stretch has no end in the log, so nothing is known.
      */
     fun focusedMs(log: List<Pair<Long, String>>, app: String): Long? {
-        var total = 0L
+        val stretches = stretches(log, app)
+        return if (stretches.any { it.second == null }) null else stretches.sumOf { (since, end) -> end!! - since }
+    }
+
+    /** Start and end of each time [app] had the focus. It ends when its window loses the focus or another app's gets it. */
+    fun stretches(log: List<Pair<Long, String>>, app: String): List<Pair<Long, Long?>> {
+        val all = mutableListOf<Pair<Long, Long?>>()
         var since: Long? = null
         for ((at, line) in log) {
             val own = app in line
             when {
                 ENTERING in line && own -> since = since ?: at
                 (LEAVING in line && own) || (ENTERING in line && !own) -> {
-                    since?.let { total += at - it }
+                    since?.let { all += it to at }
                     since = null
                 }
             }
         }
-        return if (since == null) total else null
+        since?.let { all += it to null }
+        return all
     }
 
     /** The focus lines for a failure text: times from [from], and only whose window it was. */
