@@ -179,7 +179,7 @@ jobs:
         run: |
           $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
           $oldMsi = (Get-ChildItem 'artifacts/msi-old/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
-          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs -RestartWait
+          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -OldMsiPath $oldMsi -PublishDir artifacts/windows-w1 -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs -RestartWait
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - uses: actions/upload-artifact@v4

@@ -4,13 +4,15 @@
 # -RestartWait runs only the restart-wait continuity row (osra#2369; Codex 8098028160, 8099364394): an old -> new update
 # whose msiexec can really answer 3010 while the computer is locked with the page in front, the web filter blocks a test name
 # and SOS goes out; before any restart the same three are checked again. The full lock-page run goes through the else branch.
-param([string]$MsiPath, [string]$ProbeExe, [string]$LogDir, [string]$OldMsiPath = '', [switch]$RestartWait)
+param([string]$MsiPath, [string]$ProbeExe, [string]$LogDir, [string]$OldMsiPath = '', [string]$PublishDir = '', [switch]$RestartWait)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:OSRA_WINDOWS_WEB_FILTER_TEST -ne '1') { throw 'It locks the computer and changes accounts. Only on a disposable GitHub runner.' }
 $msi = (Resolve-Path $MsiPath).Path; $probe = (Resolve-Path $ProbeExe).Path
 $oldMsi = if ([string]::IsNullOrWhiteSpace($OldMsiPath)) { '' } else { (Resolve-Path $OldMsiPath).Path }
 if ($RestartWait -and [string]::IsNullOrWhiteSpace($oldMsi)) { throw 'The restart-wait row needs -OldMsiPath (the older MSI it updates from).' }
+if ($RestartWait -and [string]::IsNullOrWhiteSpace($PublishDir)) { throw 'The restart-wait row needs -PublishDir (the published target programs whose builds are compared with the installed ones).' }
+$publish = if ([string]::IsNullOrWhiteSpace($PublishDir)) { '' } else { (Resolve-Path $PublishDir).Path }
 New-Item -ItemType Directory -Force $LogDir | Out-Null; $LogDir = (Resolve-Path $LogDir).Path
 $installDir = "$env:ProgramFiles\OSRA"; $tray = "$installDir\OSRA.exe"; $service = 'OSRA Service'
 $database = "$env:SystemRoot\System32\config\systemprofile\AppData\Local\OSRA\agent.db"
@@ -221,8 +223,18 @@ try {
             parentPin = "pbkdf2`$120000`$$([Convert]::ToBase64String($salt))`$$([Convert]::ToBase64String($hash))" } | ConvertTo-Json | Set-Content $pairing -Encoding utf8
         Start-Service $service
         $oldBuilds = Get-ProgramBuilds -Directory $installDir
+        $targetBuilds = Get-ProgramBuilds -Directory $publish
         $targetVersion = Get-MsiVersionFromName $msi
-        Write-Output "RESTART WAIT ROW: old builds agent $($oldBuilds.Agent) / OSRA.exe $($oldBuilds.TrayExe) / OSRA.Service.exe $($oldBuilds.ServiceExe) (MSI version $(Get-MsiVersionFromName $oldMsi)), target MSI version $targetVersion"
+        $oldVersion = Get-MsiVersionFromName $oldMsi
+        Write-Output "RESTART WAIT ROW: installed old builds agent $($oldBuilds.Agent) / OSRA.exe $($oldBuilds.TrayExe) / OSRA.Service.exe $($oldBuilds.ServiceExe) (MSI $oldVersion); published target builds agent $($targetBuilds.Agent) / OSRA.exe $($targetBuilds.TrayExe) / OSRA.Service.exe $($targetBuilds.ServiceExe) (MSI $targetVersion)"
+        # The row only means something when the two programs really differ (Codex 8099694761). A build that cannot be read
+        # is 0 and fails; the target must be newer than the installed old build in all three programs. Control case: the
+        # same payload under two MSI versions (this draft's own workflow builds both from one publish) must fail here,
+        # before the update. Mutant for the control: read only the MSI version from the names.
+        $distinct = $oldBuilds.Agent -gt 0 -and $oldBuilds.TrayExe -gt 0 -and $oldBuilds.ServiceExe -gt 0 -and
+            $targetBuilds.Agent -gt $oldBuilds.Agent -and $targetBuilds.TrayExe -gt $oldBuilds.TrayExe -and $targetBuilds.ServiceExe -gt $oldBuilds.ServiceExe
+        Assert-Ok "restart-wait: the installed old programs and the published target programs are readable and the target is newer in all three (old $($oldBuilds.Agent)/$($oldBuilds.TrayExe)/$($oldBuilds.ServiceExe), target $($targetBuilds.Agent)/$($targetBuilds.TrayExe)/$($targetBuilds.ServiceExe))" $distinct
+        if (-not $distinct) { throw "restart-wait: the installed old and published target builds are the same or unreadable (old $($oldBuilds.Agent)/$($oldBuilds.TrayExe)/$($oldBuilds.ServiceExe), target $($targetBuilds.Agent)/$($targetBuilds.TrayExe)/$($targetBuilds.ServiceExe)); the row fails before the update (control case for identical payloads under two MSI versions)" }
         Assert-Ok 'restart-wait: the service starts the tray with the older version' (Wait-Until 60 { @(Get-Programs 'OSRA.exe' '').Count -ge 1 })
         Assert-Ok 'restart-wait: the web filter blocks the test name before the update' (Wait-Until 90 { Test-Blocked $blocked })
         Assert-Ok 'restart-wait: the allowed test name resolves before the update' (Test-Open $open)
@@ -245,30 +257,42 @@ try {
         $svcNow = Get-Service $service -ErrorAction SilentlyContinue
         $svcStatus = if ($svcNow) { [string]$svcNow.Status } else { 'absent' }
         Write-Output "RESTART WAIT ROW: msiexec update exit $updateCode; OSRA.exe starts during it $attempts; installed builds after it agent $($afterBuilds.Agent) / OSRA.exe $($afterBuilds.TrayExe) / OSRA.Service.exe $($afterBuilds.ServiceExe); service $svcStatus"
-        if ($updateCode -eq 3010) {
-            Assert-Page 'restart-wait: while the restart waits' 10
-            Assert-Ok 'restart-wait: the blocked test name is still blocked while the restart waits' (Wait-Until 90 { Test-Blocked $blocked })
-            Assert-Ok 'restart-wait: the allowed test name still resolves while the restart waits' (Test-Open $open)
-            while ($sosAt.Elapsed.TotalSeconds -lt 65) { Start-Sleep 1 } # within a minute the service takes two for one
-            $alerts = Get-Alerts '"sos"'; $null = Ask 'type 100 10+7A'
-            Assert-Ok 'restart-wait: meanwhile an SOS still goes out' (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
-            Start-Sleep 3; Assert-Ok 'restart-wait: and it is one' ((Get-Alerts '"sos"') -eq $alerts + 1)
-            Write-Output "RESTART WAIT ROW: the real 3010 proof ran (exit 3010; old builds $($oldBuilds.Agent)/$($oldBuilds.TrayExe)/$($oldBuilds.ServiceExe), target MSI version $targetVersion, installed after it $($afterBuilds.Agent)/$($afterBuilds.TrayExe)/$($afterBuilds.ServiceExe))"
+        $updateFailure = $null
+        try {
+            if ($updateCode -eq 3010) {
+                Assert-Page 'restart-wait: while the restart waits' 10
+                Assert-Ok 'restart-wait: the blocked test name is still blocked while the restart waits' (Wait-Until 90 { Test-Blocked $blocked })
+                Assert-Ok 'restart-wait: the allowed test name still resolves while the restart waits' (Test-Open $open)
+                while ($sosAt.Elapsed.TotalSeconds -lt 65) { Start-Sleep 1 } # within a minute the service takes two for one
+                $alerts = Get-Alerts '"sos"'; $null = Ask 'type 100 10+7A'
+                Assert-Ok 'restart-wait: meanwhile an SOS still goes out' (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
+                Start-Sleep 3; Assert-Ok 'restart-wait: and it is one' ((Get-Alerts '"sos"') -eq $alerts + 1)
+                Write-Output "RESTART WAIT ROW: the real 3010 proof ran (exit 3010; old builds $($oldBuilds.Agent)/$($oldBuilds.TrayExe)/$($oldBuilds.ServiceExe), target MSI version $targetVersion / builds $($targetBuilds.Agent)/$($targetBuilds.TrayExe)/$($targetBuilds.ServiceExe), installed after it $($afterBuilds.Agent)/$($afterBuilds.TrayExe)/$($afterBuilds.ServiceExe))"
+            }
+            elseif ($updateCode -eq 0) {
+                Write-Output 'RESTART WAIT ROW: msiexec returned 0, no restart was asked — the 3010 row is OUTSTANDING FOR THE LAPTOP (not a pass)'
+            }
+            else {
+                throw "restart-wait: msiexec update exited $updateCode (neither 0 nor 3010); log: $LogDir\restart-wait-update.log"
+            }
         }
-        elseif ($updateCode -eq 0) {
-            Write-Output 'RESTART WAIT ROW: msiexec returned 0, no restart was asked — the 3010 row is OUTSTANDING FOR THE LAPTOP (not a pass)'
+        catch { $updateFailure = $_ }
+        finally {
+            # Restoration is attempted on every exit and has its own rows while the original failure is kept (Codex
+            # 8099694761 point 2). Mutants: print these without asserting; skip them when msiexec exited unexpectedly;
+            # a page that does not go away must fail the row even when everything else was green (control case: force
+            # $gone to $false after a good run and expect this row red).
+            $unlock = Send-Command 'unlock'
+            $unlocked = Wait-Receipt $unlock 'ok'
+            Assert-Ok 'restart-wait restoration: the unlock is confirmed' $unlocked
+            $gone = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
+            Assert-Ok 'restart-wait restoration: the lock page is gone after the unlock' $gone
+            $remove = Start-Process msiexec.exe -ArgumentList '/x', "`"$msi`"", '/qn', '/norestart' -PassThru -Wait
+            Assert-Ok "restart-wait restoration: the removal exits 0 or 3010 (exit $($remove.ExitCode))" ($remove.ExitCode -in 0, 3010)
+            Write-Output "RESTART WAIT ROW restoration: unlock confirmed $unlocked, page gone $gone, removal exit $($remove.ExitCode)"
+            Write-Output 'RESTART WAIT ROW: updater state (persisted waiting build and waiting_for_restart in the fake API before a reboot) is not shown by this direct-MSI row — open for the laptop'
         }
-        else {
-            throw "restart-wait: msiexec update exited $updateCode (neither 0 nor 3010); log: $LogDir\restart-wait-update.log"
-        }
-        # Restoration, reported on its own line.
-        $unlock = Send-Command 'unlock'
-        $unlocked = Wait-Receipt $unlock 'ok'
-        $gone = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
-        Write-Output "RESTART WAIT ROW restoration: unlock confirmed $unlocked, page gone $gone"
-        Write-Output 'RESTART WAIT ROW: updater state (persisted waiting build and waiting_for_restart in the fake API before a reboot) is not shown by this direct-MSI row — open for the laptop'
-        $remove = Start-Process msiexec.exe -ArgumentList '/x', "`"$msi`"", '/qn', '/norestart' -PassThru -Wait
-        Write-Output "RESTART WAIT ROW restoration: removal exit $($remove.ExitCode)"
+        if ($updateFailure) { throw $updateFailure }
     } else {
 
     # This runner answers for OSRA's server, with a certificate that only this runner trusts.
