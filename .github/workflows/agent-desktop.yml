@@ -114,10 +114,15 @@ jobs:
           path: apps/agent-desktop/artifacts/msi-logs
           if-no-files-found: ignore
 
-  # #624. On its own machine, because it changes DNS, the firewall, accounts and browser policies.
+  # #624. Each part on its own machine, because it changes DNS, the firewall, accounts and browser policies. The tray's
+  # rows wait minutes on purpose, so they have a machine to themselves.
   web-filter:
     runs-on: windows-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [web-filter, tray]
     defaults:
       run:
         working-directory: apps/agent-desktop
@@ -140,6 +145,7 @@ jobs:
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: Block sites for a child's account, then crash, update and remove
+        if: matrix.part == 'web-filter'
         shell: pwsh
         run: |
           $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
@@ -148,6 +154,7 @@ jobs:
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - name: Update and remove with a window, while two people run the tray
+        if: matrix.part == 'tray'
         shell: pwsh
         run: |
           $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
@@ -158,7 +165,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: OSRA.Windows-web-filter-logs
+          name: OSRA.Windows-${{ matrix.part }}-logs
           path: apps/agent-desktop/artifacts/web-filter-logs
           if-no-files-found: ignore
 
@@ -172,7 +179,7 @@ jobs:
       fail-fast: false
       matrix:
         rid: [win-arm64, win-x64]
-        part: [lifecycle, web-filter]
+        part: [lifecycle, web-filter, tray]
     env:
       DOTNET_ROLL_FORWARD: Major
     defaults:
@@ -227,6 +234,13 @@ jobs:
           $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
           $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
           ./tests/run-windows-web-filter.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs -Windows11
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: Update and remove with a window, while two people run the tray
+        if: matrix.part == 'tray'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
           ./tests/run-windows-tray.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
@@ -245,7 +259,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [lifecycle, web-filter]
+        part: [lifecycle, web-filter, tray]
     env:
       DOTNET_ROLL_FORWARD: Major
     defaults:
@@ -290,6 +304,13 @@ jobs:
           $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
           $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
           ./tests/run-windows-web-filter.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: Update and remove with a window, while two people run the tray
+        if: matrix.part == 'tray'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
           ./tests/run-windows-tray.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
