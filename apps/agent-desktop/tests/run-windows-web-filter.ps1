@@ -417,7 +417,63 @@ try {
     Invoke-Msi @('/i', $oldMsi, '/qn', '/norestart', '/l*v', "$LogDir\web-old.log")
     $took = Wait-Until 60 { Test-Blocked $blocked }
     Assert-Ok "the filter is on after the install ($took s)" ($took -gt 0)
+    # #241 (lead 8089801590, 8090257598): the measured time without the web filter during an update, and what the
+    # blocked site does in that time. A second thread asks the blocked name every 100 ms while msiexec updates the
+    # computer; the filter is off when the name gets a real address again, and the first such moment asks http for the
+    # page. Written down, not asserted: the row only reports.
+    $stopFile = Join-Path $LogDir 'filter-watch.stop'
+    if (Test-Path -LiteralPath $stopFile) { Remove-Item -LiteralPath $stopFile -Force }
+    $watch = Start-ThreadJob -ScriptBlock {
+        param($Name, $StopFile)
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        $offSince = $null
+        $offTotal = 0.0
+        $firstOff = $null
+        $lastOff = $null
+        $page = 'never asked (the blocked site never resolved during the update)'
+        $asked = $false
+        $polls = 0
+        while (-not (Test-Path -LiteralPath $StopFile) -and $clock.Elapsed.TotalSeconds -lt 180) {
+            $polls++
+            $found = @()
+            try {
+                Clear-DnsClientCache
+                $found = @([Net.Dns]::GetHostAddresses($Name) | ForEach-Object { [string]$_ })
+            } catch { $found = @() }
+            $unfiltered = $found.Count -gt 0 -and $found -notcontains '0.0.0.0' -and $found -notcontains '::'
+            $t = $clock.Elapsed.TotalSeconds
+            if ($unfiltered) {
+                if ($null -eq $offSince) { $offSince = $t; $firstOff = $t }
+                $lastOff = $t
+                if (-not $asked) {
+                    $asked = $true
+                    try {
+                        $response = Invoke-WebRequest -Uri "http://$Name/" -UseBasicParsing -TimeoutSec 5
+                        $title = [regex]::Match([string]$response.Content, '<title>([^<]+)</title>').Groups[1].Value
+                        $page = "http $($response.StatusCode), title '$title'"
+                    } catch { $page = "http failed: $($_.Exception.Message)" }
+                }
+            } elseif ($null -ne $offSince) {
+                $offTotal += $t - $offSince
+                $offSince = $null
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        if ($null -ne $offSince) { $offTotal += $clock.Elapsed.TotalSeconds - $offSince }
+        [pscustomobject]@{
+            Polls = $polls
+            OffSeconds = [math]::Round($offTotal, 2)
+            FirstOff = if ($null -ne $firstOff) { [math]::Round($firstOff, 2) } else { -1 }
+            LastOff = if ($null -ne $lastOff) { [math]::Round($lastOff, 2) } else { -1 }
+            Page = $page
+        }
+    } -ArgumentList $blocked, $stopFile
+    Start-Sleep -Milliseconds 300
     Invoke-Msi @('/i', $msi, '/qn', '/norestart', '/l*v', "$LogDir\web-update.log")
+    New-Item -ItemType File -Path $stopFile -Force | Out-Null
+    $measured = $watch | Wait-Job -Timeout 60 | Receive-Job
+    if ($null -eq $measured) { $measured = [pscustomobject]@{ Polls = 0; OffSeconds = -1; FirstOff = -1; LastOff = -1; Page = 'the watch thread gave no answer' } }
+    Write-Output ("FILTER OFF DURING UPDATE: the blocked site resolved (filter off) for {0} s inside the update window; first off {1} s, last seen off {2} s after the first poll; {3} polls every 100 ms; what a page did in that time: {4}" -f $measured.OffSeconds, $measured.FirstOff, $measured.LastOff, $measured.Polls, $measured.Page)
     $took = Wait-Until 60 { Test-Blocked $blocked }
     Assert-Ok "the filter is on after an update ($took s)" ($took -gt 0)
     Assert-Ok 'the allowed site resolves' (Test-Open $open)

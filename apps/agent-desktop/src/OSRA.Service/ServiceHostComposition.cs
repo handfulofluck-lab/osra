@@ -51,5 +51,8 @@ internal static class ServiceHostComposition
         });
         DesktopRuntime.AddServiceTransport(services, transportConfig);
         DesktopRuntime.AddPinTries(services);
+        // #241: the closed question ("is the computer closed right now?"): the service's own restrictions, internet
+        // pause, due page, PIN wait, SOS hold and ring; given to the paired host's updater through RuntimeCoordinator.
+        services.AddSingleton<ClosedComputer>();
     }
 }

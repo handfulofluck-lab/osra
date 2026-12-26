@@ -66,6 +66,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     private readonly AgentConfig _config;
     private readonly TrayServerEvents _events;
     private readonly LocalRuleStore? _store;
+    private readonly ClosedComputer? _closed;
     private PageDue? _toldPage;
     private readonly ITrayProcessRegistry? _processRegistry;
     private readonly DesktopRestrictionState _restrictions;
@@ -95,9 +96,10 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         DesktopRestrictionState? restrictions = null, IDesktopSessionFallback? fallback = null,
         Func<DateTime>? clock = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
         IPipeSquatProbe? squatProbe = null, IReadOnlyList<TimeSpan>? pipeRetryBackoff = null,
-        LocalRuleStore? store = null)
+        LocalRuleStore? store = null, ClosedComputer? closed = null)
     {
         _store = store;
+        _closed = closed;
         _sessions = sessions;
         _factory = factory;
         _log = log;
@@ -119,6 +121,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     {
         // First what is due now: a page that is over must not come back after an unlock.
         TellPageDue();
+        // #241: the tray sounds a ring for a few seconds; while it sounds the computer counts as closed to the updater.
+        if (message.Kind == TrayMessageKind.ring) _closed?.NoteRingStarted(UtcNow());
         var sessions = ListSessions();
         lock (_gate)
         {
@@ -129,6 +133,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         }
         return Task.CompletedTask;
     }
+
+    /// <summary>#241: the worker's clock (UTC) for the closed question's SOS and ring stamps.</summary>
+    private DateTimeOffset UtcNow() => new(DateTime.SpecifyKind(_clock(), DateTimeKind.Utc));
 
     public void Synchronize()
     {
@@ -376,14 +383,22 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 break;
             case TrayMessageKind.sos:
                 var now = _clock();
+                // #241 (lead 8090328015; Ahmed 8090314234): the press starts the hold in the service, before the server
+                // answers, so an SOS without internet still keeps an update away. Acceptance moves the end to 10 more minutes.
+                _closed?.NoteSosPressed(UtcNow());
                 if (_lastSosUtc is { } lastSos && now - lastSos < TimeSpan.FromSeconds(60))
                 {
                     _log.LogInformation("SOS ignored inside the per-device 60-second window");
+                    _closed?.NoteSosAccepted(UtcNow());
                     return new TrayMessage(TrayMessageKind.sos_result,
                         JsonSerializer.SerializeToElement(new { accepted = true }));
                 }
                 var accepted = await _api.PostAlert(SosHotkey.BuildAlert(_config), cancellationToken);
-                if (accepted) _lastSosUtc = now;
+                if (accepted)
+                {
+                    _lastSosUtc = now;
+                    _closed?.NoteSosAccepted(UtcNow());
+                }
                 return new TrayMessage(TrayMessageKind.sos_result,
                     JsonSerializer.SerializeToElement(new { accepted }));
             case TrayMessageKind.pin_check:
