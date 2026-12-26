@@ -79,7 +79,7 @@ namespace OSRA.WayOut
             if (StartServiceW(_service, 0, IntPtr.Zero)) return ServiceStart.Started;
             var error = Marshal.GetLastWin32Error();
             if (error == 1056) return ServiceStart.Started; // it runs already
-            Say("Windows did not start the service: " + new Win32Exception(error).Message);
+            Say("Windows did not start the service (error " + error + ").");
             // The file or its folder isn't there, or it isn't a program. Time doesn't change that.
             return error == 2 || error == 3 || error == 193 || error == 216 ? ServiceStart.CannotStart : ServiceStart.TryAgain;
         }
