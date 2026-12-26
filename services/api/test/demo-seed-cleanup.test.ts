@@ -173,6 +173,32 @@ describeDatabase("demo seed and cleanup against real Postgres", () => {
     expect(await sql("SELECT count(*) FROM \"Parent\"")).toBe("2");
   }, 60_000);
 
+  // #1329 mutants: omit the child decision delete or the parent-only consent delete and
+  // Postgres refuses the corresponding FK. An unscoped delete loses the two kept rows.
+  it("cleans pairing decisions and test-parent consent without deleting retained child history", async () => {
+    await family("demo", "Demo Family");
+    await parent("owner", "demo", CURRENT_DEMO_EMAIL);
+    await child("alex", "demo", "Alex");
+    await family("qa", "QA Family");
+    await parent("test-owner", "qa", "qa-cleanup@example.com");
+    await child("extra", "qa", "Extra");
+    await sql(`INSERT INTO "PairingDecision"
+        (id, "familyId", "childId", "parentId", "claimId", decision, platform, model)
+      VALUES ('remove', 'qa', 'extra', 'test-owner', 'claim-a', 'approved', 'android', 'fixture'),
+             ('retain', 'demo', 'alex', 'owner', 'claim-b', 'approved', 'ios', 'fixture');
+      INSERT INTO "ConsentRecord" (id, "childId", "parentId", method, jurisdiction)
+      VALUES ('by-child', 'extra', 'test-owner', 'test', 'US'),
+             ('by-parent', 'alex', 'test-owner', 'test', 'US'),
+             ('retain', 'alex', 'owner', 'test', 'US')`);
+
+    await cleanup();
+    await cleanup(); // A second pass must preserve the same survivors.
+    expect(await sql('SELECT id FROM "PairingDecision"')).toBe("retain");
+    expect(await sql('SELECT id FROM "ConsentRecord"')).toBe("retain");
+    expect(await sql('SELECT id FROM "Child"')).toBe("alex");
+    expect(await sql('SELECT id FROM "Parent"')).toBe("owner");
+  }, 60_000);
+
   it("uses timezone-aware columns for every entitlement timestamp", async () => {
     expect(await sql(`SELECT column_name || '|' || data_type FROM information_schema.columns
       WHERE table_name = 'family_purchases'

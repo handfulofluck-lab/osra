@@ -60,11 +60,15 @@ and fails without a retry.
 
 `test/demo-seed-cleanup.test.ts` runs against real PostgreSQL in CI, where
 `OSRA_REQUIRE_DATABASE_TESTS=1` makes a missing database configuration an error. Local runs without
-`OSRA_TEST_DATABASE_URL` report these three integration rows as skipped. To include them, point that
+`OSRA_TEST_DATABASE_URL` skip this database suite. To include them, point that
 variable at a dedicated `osra_test_*` database on loopback, with trust-only local authentication and
 `psql` on `PATH` (or set `PSQL_BIN`). The harness rejects remote hosts, other database names and URLs
 with passwords, runs the real migrations, seed and cleanup, and leaves an empty schema. Never point it
 at a shared, staging or production database.
+
+The #1329 fixture runs cleanup twice. It must remove a test child's pairing decision and a
+test parent's grant for a retained child, while keeping that child's own pairing decision and
+other grant. Removing either dependency cleanup should fail on the corresponding foreign key.
 
 `test/social-feedback-db.test.ts` is a second, independently destructive integration suite for #1065. It
 requires the exact loopback database name `osra_feedback_1065`; CI creates that database in `api.yml` and

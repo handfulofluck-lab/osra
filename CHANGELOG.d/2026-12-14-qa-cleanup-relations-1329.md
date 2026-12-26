@@ -1,0 +1,1 @@
+- **QA (#1329)** — The test cleanup script now removes pairing decisions for selected children and consent granted by explicit test parents before deleting their records. The default remains a dry run.

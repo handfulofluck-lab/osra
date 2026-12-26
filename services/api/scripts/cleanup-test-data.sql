@@ -59,9 +59,11 @@ ORDER BY f."createdAt";
 \if :apply
 \echo '=== APPLYING ==='
 BEGIN;
-CREATE TEMP TABLE del_family ON COMMIT DROP AS
-  SELECT DISTINCT p."familyId" AS id FROM "Parent" p
+CREATE TEMP TABLE del_test_parent ON COMMIT DROP AS
+  SELECT p.id, p."familyId" FROM "Parent" p
   WHERE p.email ~ :'test_parent_pattern' OR p.email = 'e2e-crossfamily@example.com';
+CREATE TEMP TABLE del_family ON COMMIT DROP AS
+  SELECT DISTINCT "familyId" AS id FROM del_test_parent;
 CREATE TEMP TABLE del_child ON COMMIT DROP AS
   SELECT c.id AS id FROM "Child" c
   WHERE c."familyId" IN (SELECT id FROM del_family)
@@ -77,7 +79,12 @@ DELETE FROM "RuleSet"       WHERE "childId" IN (SELECT id FROM del_child);
 DELETE FROM "Alert"         WHERE "childId" IN (SELECT id FROM del_child);
 DELETE FROM "SocialEvent"   WHERE "childId" IN (SELECT id FROM del_child);
 DELETE FROM "ActivityEvent" WHERE "childId" IN (SELECT id FROM del_child);
-DELETE FROM "ConsentRecord" WHERE "childId" IN (SELECT id FROM del_child);
+-- A test parent can have granted consent for a retained child. Only remove that
+-- parent's grants, preserving the retained child's other consent records.
+DELETE FROM "ConsentRecord"
+  WHERE "childId" IN (SELECT id FROM del_child)
+     OR "parentId" IN (SELECT id FROM del_test_parent);
+DELETE FROM "PairingDecision" WHERE "childId" IN (SELECT id FROM del_child);
 DELETE FROM "Child"         WHERE id IN (SELECT id FROM del_child);
 DELETE FROM "FamilyInvite"  WHERE "familyId" IN (SELECT id FROM del_family);
 DELETE FROM "Parent"        WHERE "familyId" IN (SELECT id FROM del_family);
