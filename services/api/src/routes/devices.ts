@@ -22,7 +22,7 @@ import {
   UNPAIRED_BY_PARENT_PIN_STICKY_MS,
 } from "../lib/deviceSetup.js";
 import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
-import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
+import { commandRefusal, parseCapabilities, setupFor, withStoredAlwaysOpen, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
   PUSH_TOKEN_HEADER,
@@ -1280,10 +1280,17 @@ export async function deviceRoutes(app: FastifyInstance) {
     const capabilitiesOk = capabilityParse?.ok ?? false;
     let capabilitiesParsed = capabilityParse?.ok ? capabilityParse.value : undefined;
     // osra-security#6 item 2: a report without `profiles` keeps the stored value (decision 2, one level down).
-    // ADR-0037: and a report without `groups` keeps the stored groups. One read serves both.
-    if (capabilitiesParsed && (capabilitiesParsed.profiles === undefined || capabilitiesParsed.groups === undefined)) {
+    // ADR-0037: and a report without `groups` keeps the stored groups; #1627: the same for the always-open apps, whose
+    // time of change also comes from the stored value. One read serves all.
+    if (
+      capabilitiesParsed &&
+      (capabilitiesParsed.profiles === undefined ||
+        capabilitiesParsed.groups === undefined ||
+        capabilitiesParsed.client.app === "child-ios")
+    ) {
       const stored = await prisma.device.findUnique({ where: { id }, select: { capabilities: true } });
-      capabilitiesParsed = withStoredGroups(withStoredProfiles(capabilitiesParsed, stored?.capabilities ?? null), stored?.capabilities ?? null);
+      const before = stored?.capabilities ?? null;
+      capabilitiesParsed = withStoredAlwaysOpen(withStoredGroups(withStoredProfiles(capabilitiesParsed, before), before), before, now);
     }
     const capabilitiesIssue = capabilityParse && !capabilityParse.ok ? capabilityParse.issue : undefined;
 
