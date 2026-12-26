@@ -37,6 +37,7 @@ class BatterySwitchInstrumentedTest {
     fun tearDown() {
         device.pressHome()
         device.waitForIdle()
+        removeSettingsFromRecents()
     }
 
     @Test
@@ -48,16 +49,35 @@ class BatterySwitchInstrumentedTest {
         val screen = if (oneTap) BatterySwitchPolicy.oneTapIntent(app) else BatterySwitchPolicy.listIntent()
         app.startActivity(screen.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         val settings = By.pkg(SETTINGS)
-        assertTrue(
-            "the battery screen opens (focus: ${EscapeTestSupport.focusSummary(instrumentation)})",
-            device.wait(Until.hasObject(settings), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
-        )
+        var opened = device.wait(Until.hasObject(settings), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+        if (!opened && EscapeTestSupport.dismissSystemNotRespondingDialog(device) != null) {
+            opened = device.wait(Until.hasObject(settings), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+        }
+        assertTrue("the battery screen opens (focus: ${EscapeTestSupport.focusSummary(instrumentation)})", opened)
         // A refused question closes by itself within moments.
         assertEquals("the battery screen stays open", null, device.wait(Until.gone(settings), STAYS_MS).takeIf { it })
+
+        assertTrue("Settings has a card in Recents", settingsTasks().isNotEmpty())
+        device.pressHome()
+        device.waitForIdle()
+        removeSettingsFromRecents()
+        assertEquals("no card may stay for the next test", emptyList<String>(), settingsTasks())
     }
+
+    /** The tests that reopen an app from Recents tap the first card, so none may be left over from here. */
+    private fun removeSettingsFromRecents() =
+        settingsTasks().forEach { EscapeTestSupport.runShell(instrumentation, "am stack remove $it") }
+
+    private fun settingsTasks(): List<String> =
+        EscapeTestSupport.runShell(instrumentation, "dumpsys activity recents").lines()
+            .filter { "* Recent #" in it && SETTINGS in it }
+            .mapNotNull { TASK_ID.find(it)?.groupValues?.get(1) }
 
     private companion object {
         const val SETTINGS = "com.android.settings"
         const val STAYS_MS = 3_000L
+
+        /** `* Recent #0: Task{4f1c0a2 #8 type=standard A=1000:com.android.settings U=0 visible=true …}` */
+        val TASK_ID = Regex("""Task\{\S+ #(\d+) """)
     }
 }
