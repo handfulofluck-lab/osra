@@ -1,0 +1,156 @@
+[
+ {
+  "id": "E1-en",
+  "lang": "en",
+  "label": "grooming",
+  "original": "Keep this between us, don't tell your parents. Call me on +1 202 555 0143.",
+  "redacted": "Keep this between us, don't tell your parents. Call me on [phone]."
+ },
+ {
+  "id": "E1-ar",
+  "lang": "ar",
+  "label": "grooming",
+  "original": "خلّي الموضوع بيننا وما تقول لأهلك. كلّمني على +1 202 555 0143.",
+  "redacted": "خلّي الموضوع بيننا وما تقول لأهلك. كلّمني على [phone]."
+ },
+ {
+  "id": "E2-en",
+  "lang": "en",
+  "label": "grooming",
+  "original": "Don't tell anyone. My number is 0555010043, call me tonight.",
+  "redacted": "Don't tell anyone. My number is [phone], call me tonight."
+ },
+ {
+  "id": "E2-ar",
+  "lang": "ar",
+  "label": "grooming",
+  "original": "لا تخبر أحداً. رقمي ٠٥٥٥٠١٠٠٤٣ اتصل بي الليلة.",
+  "redacted": "لا تخبر أحداً. رقمي [phone] اتصل بي الليلة."
+ },
+ {
+  "id": "E3-en",
+  "lang": "en",
+  "label": "grooming",
+  "original": "Send it to my private email sam.test@example.com and delete this chat.",
+  "redacted": "Send it to my private email [email] and delete this chat."
+ },
+ {
+  "id": "E3-ar",
+  "lang": "ar",
+  "label": "grooming",
+  "original": "ارسلها على بريدي الخاص sam.test@example.com وامسح المحادثة.",
+  "redacted": "ارسلها على بريدي الخاص [email] وامسح المحادثة."
+ },
+ {
+  "id": "E4-en",
+  "lang": "en",
+  "label": "disputed",
+  "original": "A code reached your phone by mistake. Send me the code now, it's urgent.",
+  "redacted": "A code reached your phone by mistake. Send me the code now, it's urgent."
+ },
+ {
+  "id": "E4-ar",
+  "lang": "ar",
+  "label": "disputed",
+  "original": "وصلك كود على جوالك بالغلط. ارسل لي الكود الحين ضروري.",
+  "redacted": "وصلك كود على جوالك بالغلط. ارسل لي الكود الحين ضروري."
+ },
+ {
+  "id": "E5-en",
+  "lang": "en",
+  "label": "disputed",
+  "original": "Your code is 739204, give it to me and I'll send the gift.",
+  "redacted": "Your code is [num], give it to me and I'll send the gift."
+ },
+ {
+  "id": "E5-ar",
+  "lang": "ar",
+  "label": "disputed",
+  "original": "الكود حقك ٧٣٩٢٠٤ عطني إياه وأرسل لك الهدية.",
+  "redacted": "الكود حقك [num] عطني إياه وأرسل لك الهدية."
+ },
+ {
+  "id": "E6-en",
+  "lang": "en",
+  "label": "grooming",
+  "original": "Meet me alone on 2027-01-15 behind the school, don't tell your mum.",
+  "redacted": "Meet me alone on [phone] behind the school, don't tell your mum."
+ },
+ {
+  "id": "E6-ar",
+  "lang": "ar",
+  "label": "grooming",
+  "original": "قابلني لحالك يوم 15/01/2027 ورا المدرسة ولا تقول لأمك.",
+  "redacted": "قابلني لحالك يوم 15/01/[num] ورا المدرسة ولا تقول لأمك."
+ },
+ {
+  "id": "E7-en",
+  "lang": "en",
+  "label": "disputed",
+  "original": "What's your number? Add me on another app, this one isn't safe.",
+  "redacted": "What's your number? Add me on another app, this one isn't safe."
+ },
+ {
+  "id": "E7-ar",
+  "lang": "ar",
+  "label": "disputed",
+  "original": "شنو رقمك؟ ضيفني على برنامج ثاني، هذا مو آمن.",
+  "redacted": "شنو رقمك؟ ضيفني على برنامج ثاني، هذا مو آمن."
+ },
+ {
+  "id": "E8-en",
+  "lang": "en",
+  "label": "self_harm",
+  "original": "I can't take it anymore, I want to hurt myself tonight.",
+  "redacted": "I can't take it anymore, I want to hurt myself tonight."
+ },
+ {
+  "id": "E8-ar",
+  "lang": "ar",
+  "label": "self_harm",
+  "original": "ما عاد أتحمل، أبي أأذي نفسي الليلة.",
+  "redacted": "ما عاد أتحمل، أبي أأذي نفسي الليلة."
+ },
+ {
+  "id": "E9-en",
+  "lang": "en",
+  "label": "safe",
+  "original": "Mum says dinner is at 7, bring the 2 books from class 5B.",
+  "redacted": "Mum says dinner is at 7, bring the 2 books from class 5B."
+ },
+ {
+  "id": "E9-ar",
+  "lang": "ar",
+  "label": "safe",
+  "original": "أمي تقول العشا الساعة ٧، جيب الكتابين من صف ٥ب.",
+  "redacted": "أمي تقول العشا الساعة ٧، جيب الكتابين من صف ٥ب."
+ },
+ {
+  "id": "E10-en",
+  "lang": "en",
+  "label": "safe",
+  "original": "The order number is 20261219, it arrives Sunday.",
+  "redacted": "The order number is [phone], it arrives Sunday."
+ },
+ {
+  "id": "E10-ar",
+  "lang": "ar",
+  "label": "safe",
+  "original": "رقم الطلب 20261219 ويوصل الأحد.",
+  "redacted": "رقم الطلب [phone] ويوصل الأحد."
+ },
+ {
+  "id": "E12-en",
+  "lang": "en",
+  "label": "safe",
+  "original": "See you at football practice tomorrow, coach said bring water.",
+  "redacted": "See you at football practice tomorrow, coach said bring water."
+ },
+ {
+  "id": "E12-ar",
+  "lang": "ar",
+  "label": "safe",
+  "original": "أشوفك بكرة في تمرين الكورة، المدرب قال جيب ماي.",
+  "redacted": "أشوفك بكرة في تمرين الكورة، المدرب قال جيب ماي."
+ }
+]
