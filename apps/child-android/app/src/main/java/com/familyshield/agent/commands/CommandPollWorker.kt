@@ -17,6 +17,7 @@ import androidx.work.workDataOf
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.services.IdleCadence
 import com.familyshield.agent.services.LocationService
+import com.familyshield.agent.services.PositionUploads
 import dagger.hilt.android.EntryPointAccessors
 
 /**
@@ -43,6 +44,10 @@ class CommandPollWorker(
             val entryPoint = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
             try {
                 entryPoint.commandPoller().pollOnce()
+                // #2335: the phone is awake now, and the service's own loop may be standing still.
+                PositionUploads.afterContact(entryPoint.positionUploads()) {
+                    entryPoint.agentSettings().recordLocationFix(System.currentTimeMillis())
+                }
                 Result.success()
             } catch (e: Exception) {
                 Log.w(TAG, "command poll failed", e)

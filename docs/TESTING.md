@@ -1582,10 +1582,16 @@ request (count, age of the newest and the oldest position, result). Neither has 
    position every 30 s and one upload a minute. In the parent app "Updated … ago" stays under 15 minutes throughout.
 2. **Rest** for an hour with the screen off. No two `queued=true` lines have the same `taken=`, `moving=false` is back
    3 to 5 minutes after the walk, and there is about one upload every 10 minutes. The whole phone stays at 3 requests per
-   10 minutes or fewer (#353). In deep sleep Android may run the service's one-minute check late, so write down the
+   10 minutes or fewer (#353). In deep sleep Android runs the service's one-minute check late, so write down the
    longest gap instead of expecting an exact 10 minutes.
 3. **Offline:** more than 500 saved positions go up as several `upload:` lines, the first with the smallest
    `newest_age_s`, all with `result=ok`.
+4. **A night (#2335):** unplugged, screen off, untouched for at least 8 hours. Uploads are also decided when a position
+   arrives and when a contact with the server ends. No pause between two `result=ok` lines is longer than 30 minutes.
+   Write down the battery level at both ends, the longest pause between two positions and between two uploads.
+   `upload: stopped after 9 s` means that the phone had no answer in the 10 seconds it stays awake for one upload: count
+   those lines. Afterwards turn the screen on and switch OSRA's accessibility off: the parent's alert comes within about
+   a minute.
 
 ## 5f. The ten-bypass probe (plan 1.9 — the Phase 1 gate)
 

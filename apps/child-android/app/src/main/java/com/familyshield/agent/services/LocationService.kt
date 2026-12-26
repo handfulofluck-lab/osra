@@ -64,7 +64,8 @@ import retrofit2.HttpException
 /**
  * Foreground location service: FusedLocationProviderClient with PRIORITY_BALANCED_POWER_ACCURACY
  * and an adaptive interval (30 s while moving, walking included, 5 min stationary). Pings are batched in
- * memory and flushed to POST /v1/location/ping from a 60 s loop; on failure they are persisted in
+ * memory and flushed to POST /v1/location/ping from a 60 s loop, and while the phone rests also when a
+ * position arrives or a contact with the server ends (#2335), because that loop then stands still; on failure they are persisted in
  * Room and re-uploaded by PendingPingWorker when the network is back. The same 60 s loop posts the
  * Feature #29 live-activity snapshot (foreground app + today's total minutes) and runs the
  * Feature #19/#20 tamper checks (accessibility-disabled, VPN routing).
@@ -150,6 +151,7 @@ class LocationService : Service() {
         override fun onLocationResult(result: LocationResult) {
             for (location in result.locations) onLocation(askedIn, location)
             updates.check()
+            uploadWhileAwake()
         }
     }
 
@@ -250,15 +252,17 @@ class LocationService : Service() {
                     // #1867: in its own coroutine, because a fix may take 30 s and the checks below must not wait.
                     runCatching { askForFreshFixIfStale() }
                     // #353: a stationary batch waits until its oldest ping or the last upload is 10 minutes old.
-                    runCatching { if (shouldFlushNow()) flushPings() }
+                    uploadWhileAwake()
+                    // Features #19/#20: 60 s tamper checks (accessibility disabled, VPN routing). #2335: nothing in
+                    // this loop waits for an answer to a position or to live activity. Such an answer can be cut off by
+                    // sleep, and then this check would come late after the screen goes on.
+                    runCatching { tamperChecksOnce() }
                     // Feature #29: live-activity heartbeat (foreground app + total minutes), only while
                     // the screen is on, plus one "idle" snapshot on the tick after it turns off (#353).
                     if (IdleCadence.shouldPostLiveActivity(interactive, wasInteractive)) {
-                        runCatching { usage.postLiveActivity(screenOn = interactive) }
+                        serviceScope.launch { runCatching { usage.postLiveActivity(screenOn = interactive) } }
                     }
                     wasInteractive = interactive
-                    // Features #19/#20: 60 s tamper checks (accessibility disabled, VPN routing).
-                    runCatching { tamperChecksOnce() }
                     // #1658 Part B (item 4): 30-min foreground worker-stall watchdog.
                     runCatching { checkWorkerStallWatchdog() }
                 }
@@ -478,6 +482,7 @@ class LocationService : Service() {
             try {
                 val fix = freshBalancedFix()
                 val newer = fix != null && onLocation(askedIn, fix)
+                uploadWhileAwake()
                 failedFreshAsks = if (newer) 0 else failedFreshAsks + 1
                 if (!newer) Log.i(TAG, "fix: asked for a fresh one, none came (attempt $failedFreshAsks)")
             } finally {
@@ -529,11 +534,24 @@ class LocationService : Service() {
      * Issue #231 review: returns **true only when all of it is on the server**, so the batch with the caller's point
      * too. It returns false when consent is paused (the pings are discarded, never uploaded), when there was nothing
      * to upload, and when the upload failed (the rest waits in Room). `locateNowOnce` uses this to withhold the `ok`
-     * ack; the periodic flush ignores it, because Room is the durable retry for that path.
+     * ack; [uploadWhileAwake] ignores it, because Room is the durable retry for that path.
      */
-    suspend fun flushPings(): Boolean {
+    suspend fun flushPings(): Boolean = noting { positions.flush() }
+
+    /**
+     * #2335: uploads if it is time ([PositionUploads.flushIfDue]). Called from the 60 s loop, and because that loop's
+     * wait stands still while the processor sleeps, also when a position has just arrived or a contact with the server
+     * has just ended. In its own coroutine, because neither of them may wait for an upload. The phone is kept awake
+     * from here on, since it may sleep again before the coroutine starts, and is let go however the coroutine ends.
+     */
+    private fun uploadWhileAwake() {
+        val letGo = positions.stayAwake()
+        serviceScope.launch { runCatching { noting { positions.flushIfDue() } } }.invokeOnCompletion { letGo() }
+    }
+
+    private suspend fun noting(upload: suspend () -> PositionUploads.Outcome?): Boolean {
         val before = positions.lastUploadMs()
-        val outcome = positions.flush()
+        val outcome = upload()
         val last = positions.lastUploadMs()
         if (last != null && last != before) lastSuccessfulHttpElapsedMs = last
         if (outcome != PositionUploads.Outcome.UPLOADED) return false
@@ -541,19 +559,6 @@ class LocationService : Service() {
         // keeps the fallback worker quiet instead of letting it fire on a stale timestamp.
         runCatching { settings.recordLocationFix(System.currentTimeMillis()) }
         return true
-    }
-
-    /** #353: the flush rule from [IdleCadence.shouldFlushPings], fed with this service's state. */
-    private suspend fun shouldFlushNow(): Boolean {
-        val stored = runCatching { positions.hasStored() }.getOrDefault(false)
-        return IdleCadence.shouldFlushPings(
-            moving = updates.intervalMs == MOVING_INTERVAL_MS,
-            paused = consentState.isPaused(),
-            bufferedSinceMs = positions.bufferedSinceMs(),
-            hasStoredBatch = stored,
-            lastUploadMs = positions.lastUploadMs(),
-            nowMs = SystemClock.elapsedRealtime(),
-        )
     }
 
     /** #353: screen on, so the child may be using the phone. Unknown counts as on (the old cadence). */
@@ -650,6 +655,7 @@ class LocationService : Service() {
                     Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
                 },
             )
+            uploadWhileAwake() // after the commands: a Lock never waits for a position
         } catch (e: CancellationException) {
             throw e // #1305 Item 27 review: never swallow coroutine cancellation during poll or inline ack
         } catch (e: Exception) {
