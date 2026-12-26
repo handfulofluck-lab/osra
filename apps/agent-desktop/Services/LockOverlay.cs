@@ -317,6 +317,8 @@ internal static class LockOverlay
         private void RunMessageLoop()
         {
             _context = new WindowsFormsSynchronizationContext();
+            // An error in one window must not put another one over the page. Windows Forms would open a dialog of its own.
+            Application.ThreadException += (_, _) => { };
             _watch = new System.Windows.Forms.Timer { Interval = 200 };
             _watch.Tick += (_, _) => Watch();
             _ready.Set();

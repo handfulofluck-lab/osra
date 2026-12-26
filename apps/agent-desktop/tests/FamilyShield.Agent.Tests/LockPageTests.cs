@@ -97,6 +97,39 @@ public sealed class LockPageTests
         }
     }
 
+    // Mutant: leave the error to Windows Forms, and its own dialog stands over the page.
+    [Fact]
+    public void AnErrorOnThePageOpensNoOtherWindow()
+    {
+        static Task<PinReply> Check(string _) => Task.FromResult<PinReply>(PinAnswer.Wrong);
+        try
+        {
+            LockOverlay.Show(LockReason.Parent, "parent", "m", Check);
+            LockOverlay.Post(() => throw new InvalidOperationException("the page broke"));
+            using var later = new ManualResetEventSlim();
+            LockOverlay.Post(later.Set);
+            Assert.True(later.Wait(TimeSpan.FromSeconds(20)));
+            for (var i = 0; i < 20; i++)
+            {
+                Thread.Sleep(100);
+                try
+                {
+                    Assert.Empty(Application.OpenForms.OfType<ThreadExceptionDialog>());
+                }
+                catch (InvalidOperationException)
+                {
+                    // The list has changed at this moment.
+                }
+            }
+            Assert.All(LockOverlay.OpenTitles(), title => Assert.Equal("parent", title));
+            Assert.NotEmpty(LockOverlay.OpenTitles());
+        }
+        finally
+        {
+            LockOverlay.HideAll();
+        }
+    }
+
     // The list of screens is read again while the reason stays the same. Mutants: read it only for a new reason; open a new
     // window for the PIN and lose what is typed; leave the window of a screen that has gone.
     [Fact]
