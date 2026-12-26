@@ -3594,6 +3594,14 @@
       }
     }
   },
+  "alertBodyChildDeletedNoName": "{who} removed a child from your family on OSRA. The child's data was deleted, and their devices are no longer protected. Your family list shows who is still there. If this was a mistake, {who} can add the child again and pair their devices.",
+  "@alertBodyChildDeletedNoName": {
+    "placeholders": {
+      "who": {
+        "type": "String"
+      }
+    }
+  },
   "alertTitleLocationDisabled": "Location turned off",
   "alertBodyLocationDisabled": "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
   "alertTitleLocationRestored": "Location turned back on",

@@ -5467,6 +5467,11 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertBodyChildDeletedNoName(String who) {
+    return '$who menghapus seorang anak dari keluarga Anda di OSRA. Data anak tersebut telah dihapus dan perangkatnya tidak lagi terlindungi. Daftar keluarga Anda menunjukkan siapa yang masih ada. Jika ini kekeliruan, $who dapat menambahkan anak tersebut lagi dan memasangkan perangkatnya.';
+  }
+
+  @override
   String get alertTitleLocationDisabled => 'Lokasi dinonaktifkan';
 
   @override

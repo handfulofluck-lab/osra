@@ -114,6 +114,15 @@ class GalleryFamily {
         },
       };
 
+  Map<String, dynamic> get childRemovedAlert => {
+        ...alert('al-child-removed', 'warning', 'child_deleted', const Duration(hours: 1), title: 'Child removed', metadata: {
+          'bodyKey': 'alertBodyChildDeletedNoName',
+          'bodyParams': {'who': 'Nadia'},
+        }),
+        'childId': null,
+        'deviceId': null,
+      };
+
   Map<String, dynamic> get computerZoneAlert =>
       alert('al-computer-zone', 'warning', 'tamper', const Duration(minutes: 4), metadata: {
         'type': 'computer_zone_changed',

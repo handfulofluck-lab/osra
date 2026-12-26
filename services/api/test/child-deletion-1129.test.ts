@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import Fastify from "fastify";
 import fastifyJwt from "@fastify/jwt";
 import argon2 from "argon2";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { familyRoutes } from "../src/routes/family.js";
+import { CHILD_REMOVED_BODY_KEY, CHILD_REMOVED_TITLE, childRemovedBody } from "../src/lib/childRemovedAlert.js";
 import { alertsRoutes } from "../src/routes/alerts.js";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { AUTH_RATE_LIMIT } from "../src/lib/rateLimits.js";
@@ -269,13 +271,12 @@ describe("DELETE /v1/family/children/:id (#1129)", () => {
         familyId: "fam-1",
         severity: "warning",
         category: "child_deleted",
-        title: "Layla was removed",
-        metadata: expect.objectContaining({
-          bodyKey: "alertBodyChildDeleted",
-          bodyParams: { who: "Nadia", child: "Layla" },
-        }),
+        title: "Child removed",
+        metadata: { bodyKey: "alertBodyChildDeletedNoName", bodyParams: { who: "Nadia" } },
       }),
     });
+    // ADR-0097. Mutants: the name in the title, in the text or in the params.
+    expect(JSON.stringify(prismaMock.alert.create.mock.calls)).not.toContain("Layla");
 
     // Co-parent email: no FSI/PDI in subject (Arabic Bureau 7168426678), body carries isolates and no extra child data.
     expect(sentEmails).toHaveLength(1);
@@ -363,6 +364,12 @@ describe("DELETE /v1/devices/:id wake after revocation (#1129 / #539)", () => {
     expect(prismaMock.device.findUnique).not.toHaveBeenCalled();
     expect(prismaMock.device.updateMany).not.toHaveBeenCalled();
   });
+});
+
+it("an app that doesn't know the key shows the sentence that the Parent app has in English", () => {
+  const arb = JSON.parse(readFileSync(new URL("../../../apps/parent-app/lib/l10n/app_en.arb", import.meta.url), "utf8"));
+  expect(childRemovedBody("{who}")).toBe(arb[CHILD_REMOVED_BODY_KEY]);
+  expect(CHILD_REMOVED_TITLE).toBe(arb.alertCategoryChildDeleted);
 });
 
 describe("GET /v1/alerts family-level alerts (#1129)", () => {
