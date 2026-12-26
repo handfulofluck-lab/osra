@@ -9,6 +9,7 @@ import { CHILD_REF, guardianPermissions, requireAuth, requireFamily, requireOwnD
 import { deviceLargeBodyGate } from "../middleware/largeBody.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } from "../lib/consent.js";
+import { storeOneUploadAtATime, withoutStoredEvents } from "../lib/repeatedUpload.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
 import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands } from "../lib/deviceCommands.js";
@@ -1681,14 +1682,16 @@ export async function deviceRoutes(app: FastifyInstance) {
     );
     if (persistentEvents.length > 0) {
       const calendar = await readFamilyUsageCalendar(device.childId);
-      const datedEvents = persistentEvents.map((event) => ({
+      const dated = (events: typeof persistentEvents) => events.map((event) => ({
         ...event, ts: activityEventTs(event.ts, at).toISOString(),
       }));
       if (calendar) {
         // Retain the assigned calendar date alongside each raw event and commit both writes together.
         // Resolve the child's cutover inside the transaction under `usage-cutover:${childId}` so
         // `rawRows[i].usageLocalDay` and `recordActivityUsage` agree with any concurrent writer.
-        await prisma.$transaction(async (tx) => {
+        await storeOneUploadAtATime(id, async (tx) => {
+          const datedEvents = dated(await withoutStoredEvents(tx, device.childId, id, persistentEvents));
+          if (datedEvents.length === 0) return;
           const resolvedCutover = await resolveUsageCutoverInTx(tx, device.childId, calendar);
           const resolvedCalendar = resolvedCutover.startDay
             ? { ...calendar, startDay: resolvedCutover.startDay, cutoverAt: resolvedCutover.cutoverAt }
@@ -1715,16 +1718,23 @@ export async function deviceRoutes(app: FastifyInstance) {
           });
         });
       } else {
-        const rawRows = datedEvents.map((e) => ({
-          childId: device.childId,
-          deviceId: id,
-          ts: new Date(e.ts),
-          type: e.type,
-          payload: e.payload as Prisma.InputJsonValue,
-        }));
-        await prisma.activityEvent.createMany({ data: rawRows });
+        const freshEvents = await storeOneUploadAtATime(id, async (tx) => {
+          const fresh = await withoutStoredEvents(tx, device.childId, id, persistentEvents);
+          if (fresh.length > 0) {
+            await tx.activityEvent.createMany({
+              data: dated(fresh).map((e) => ({
+                childId: device.childId,
+                deviceId: id,
+                ts: new Date(e.ts),
+                type: e.type,
+                payload: e.payload as Prisma.InputJsonValue,
+              })),
+            });
+          }
+          return fresh;
+        });
         try {
-          await recordActivityUsage(device.childId, id, persistentEvents, { siteNames, at });
+          await recordActivityUsage(device.childId, id, freshEvents, { siteNames, at });
         } catch (err) {
           req.log.warn({ err }, "usage rollup write failed (activity)");
         }
