@@ -377,6 +377,25 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                 AlertLimitsNote(hasExcerpt: !isIphoneOnly && exactEvent != null),
                 if (!isIphoneOnly) ...[
                   const SizedBox(height: AppSpace.md),
+                  // The header has the time of the alert. A message that waited on the phone was read earlier.
+                  if (exactEvent?.createdAt != null &&
+                      latestAt != null &&
+                      latestAt.difference(exactEvent!.createdAt!) > const Duration(minutes: 1))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(
+                        formatAlertLocalTime(
+                          exactEvent.createdAt!,
+                          l10n: l10n,
+                          localeName: context.localeName,
+                          now: widget.nowProvider?.call(),
+                        ),
+                        key: const ValueKey('p15NewestReadAt'),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: tokens.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   Semantics(
                     key: _newestMessageKey,
                     container: true,
@@ -410,6 +429,8 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                           availability: availability,
                         ),
                   ),
+                  if (exactEvent != null && alert.mayAlreadyBeTold(exactEvent.id))
+                    MaybeToldNote(eventId: exactEvent.id),
                   if (additionalEvents.isNotEmpty) ...[
                     const SizedBox(height: AppSpace.sm),
                     Divider(height: 1, color: tokens.border),
@@ -486,6 +507,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                               before: sub.contextBefore.take(3).toList(),
                               after: sub.contextAfter.take(3).toList(),
                             ),
+                            if (alert.mayAlreadyBeTold(sub.id)) MaybeToldNote(eventId: sub.id),
                           ],
                         ],
                       ),
@@ -644,6 +666,26 @@ class _ActionTile extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// ADR-0096: under a line that may be a message the parent was told about before.
+class MaybeToldNote extends StatelessWidget {
+  const MaybeToldNote({super.key, required this.eventId});
+
+  final String eventId;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.xs),
+      child: Text(
+        context.l10n.p15MaybeTold,
+        key: ValueKey('p15MaybeTold-$eventId'),
+        style: theme.textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant),
       ),
     );
   }

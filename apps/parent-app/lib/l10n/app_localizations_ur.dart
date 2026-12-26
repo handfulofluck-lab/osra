@@ -4555,6 +4555,10 @@ class AppLocalizationsUr extends AppLocalizations {
   String get p15CanBeWrong => 'ممکنہ تشویش — خودکار جانچ غلط ہو سکتی ہے۔';
 
   @override
+  String get p15MaybeTold =>
+      'ہو سکتا ہے OSRA آپ کو اس پیغام کے بارے میں پہلے ہی بتا چکا ہو۔';
+
+  @override
   String get p15PreviewLoadFailed =>
       'پیش نظارہ لوڈ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
 

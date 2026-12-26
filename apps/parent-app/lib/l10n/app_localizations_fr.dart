@@ -4586,6 +4586,9 @@ class AppLocalizationsFr extends AppLocalizations {
       'Problème possible : les contrôles automatiques peuvent être erronés.';
 
   @override
+  String get p15MaybeTold => 'OSRA vous a peut-être déjà signalé ce message.';
+
+  @override
   String get p15PreviewLoadFailed =>
       'Impossible de charger l’aperçu. Vérifiez votre connexion et réessayez.';
 

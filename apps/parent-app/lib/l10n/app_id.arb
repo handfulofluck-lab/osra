@@ -1173,6 +1173,7 @@
   "homeTimeRequestDeclinedSnack": "Menolak permintaan {child}",
   "alertExcerptLimit": "Anda melihat cuplikan singkat, bukan seluruh percakapan.",
   "p15CanBeWrong": "Kemungkinan risiko — pemeriksaan otomatis bisa saja keliru.",
+  "p15MaybeTold": "OSRA mungkin sudah memberi tahu Anda tentang pesan ini.",
   "p15PreviewLoadFailed": "Tidak dapat memuat pratinjau. Periksa koneksi Anda dan coba lagi.",
   "p15ActionsHeader": "Yang dapat Anda lakukan",
   "p15TalkWithChild": "Bicaralah dengan {child}",

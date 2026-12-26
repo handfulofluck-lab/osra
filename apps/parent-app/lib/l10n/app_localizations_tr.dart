@@ -4537,6 +4537,10 @@ class AppLocalizationsTr extends AppLocalizations {
   String get p15CanBeWrong => 'Olası endişe — otomatik kontroller yanılabilir.';
 
   @override
+  String get p15MaybeTold =>
+      'OSRA bu mesajı size daha önce bildirmiş olabilir.';
+
+  @override
   String get p15PreviewLoadFailed =>
       'Önizleme yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.';
 

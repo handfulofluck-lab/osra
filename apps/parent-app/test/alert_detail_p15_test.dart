@@ -901,6 +901,115 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // ADR-0096: a message that waited on the phone. Mutants: the time it reached the server; no time for the newest one.
+  for (final (readAt, shown) in [('2026-11-26T09:15:00Z', true), ('2026-11-26T11:41:30Z', false)]) {
+    testWidgets('a message shows when it was read, not when it arrived: $readAt', (tester) async {
+      final alert = Alert(
+        id: 'alert-late-2',
+        childId: 'child-1',
+        deviceId: 'dev-1',
+        severity: 'warning',
+        category: 'social_concern',
+        title: 'Social concern in WhatsApp',
+        body: '1 concerning message on WhatsApp',
+        createdAt: DateTime.utc(2026, 11, 26, 11, 42),
+        metadata: const {
+          'app': 'whatsapp',
+          'contact': 'Jay',
+          'concernTypes': ['cyberbullying'],
+          'latestAt': '2026-11-26T11:42:00Z',
+          'primarySocialEventId': 'ev-1',
+          'latestSourceEventId': 'ev-1',
+          'sourceEventIds': ['ev-1'],
+        },
+      );
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/social/events': (_) => {
+              'items': [
+                {
+                  'id': 'ev-1',
+                  'childId': 'child-1',
+                  'app': 'whatsapp',
+                  'contact': 'Jay',
+                  'preview': 'Excerpt ev-1',
+                  'createdAt': '2026-11-26T11:42:00Z',
+                  'capturedAt': readAt,
+                },
+              ],
+            },
+      });
+      await tester.pumpWidget(_harness(api: api, alert: alert, p15Enabled: true));
+      await tester.pumpAndSettle();
+      final time = find.byKey(const ValueKey('p15NewestReadAt'));
+      expect(time, shown ? findsOneWidget : findsNothing);
+      if (shown) {
+        final en = lookupAppLocalizations(const Locale('en'));
+        expect(
+          tester.widget<Text>(time).data,
+          formatAlertLocalTime(DateTime.parse(readAt), l10n: en, localeName: 'en', now: DateTime.utc(2026, 11, 26, 12, 0)),
+        );
+      }
+    });
+  }
+
+  // ADR-0096: the line stands under exactly the messages the server names, on top and in the list below.
+  // Mutants: the note under every message; only under the newest; only in the list.
+  for (final repeats in [
+    <String>[],
+    ['ev-2'],
+    ['ev-1'],
+    ['ev-1', 'ev-2'],
+  ]) {
+    testWidgets('a message that may have been told before says so: $repeats', (tester) async {
+      final alert = Alert(
+        id: 'alert-late-1',
+        childId: 'child-1',
+        deviceId: 'dev-1',
+        severity: 'warning',
+        category: 'social_concern',
+        title: 'Social concern in WhatsApp',
+        body: '2 concerning messages on WhatsApp',
+        createdAt: DateTime.utc(2026, 11, 26, 6, 0),
+        metadata: {
+          'app': 'whatsapp',
+          'contact': 'Jay',
+          'concernTypes': const ['cyberbullying'],
+          'flaggedCount': 2,
+          'latestAt': '2026-11-26T11:42:00Z',
+          'primarySocialEventId': 'ev-1',
+          'latestSourceEventId': 'ev-2',
+          'sourceEventIds': const ['ev-1', 'ev-2'],
+          if (repeats.isNotEmpty) 'maybeRepeatEventIds': repeats,
+        },
+      );
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/social/events': (_) => {
+              'items': [
+                for (final (id, at) in [('ev-1', '06:00'), ('ev-2', '11:42')])
+                  {
+                    'id': id,
+                    'childId': 'child-1',
+                    'app': 'whatsapp',
+                    'contact': 'Jay',
+                    'preview': 'Excerpt $id',
+                    'createdAt': '2026-11-26T$at:00Z',
+                  },
+              ],
+            },
+      });
+      await tester.pumpWidget(_harness(api: api, alert: alert, p15Enabled: true));
+      await tester.pumpAndSettle();
+      expect(find.text('Excerpt ev-1'), findsOneWidget);
+      expect(find.text('Excerpt ev-2'), findsOneWidget);
+      for (final id in ['ev-1', 'ev-2']) {
+        expect(find.byKey(ValueKey('p15MaybeTold-$id')), repeats.contains(id) ? findsOneWidget : findsNothing);
+      }
+      expect(find.text('OSRA may have already told you about this message.'), findsNWidgets(repeats.length));
+    });
+  }
+
   testWidgets(
     'P-15 grouped alert without latestSourceEventId uses last stored sourceEventIds entry over older primary outside the list (#1430)',
     (tester) async {

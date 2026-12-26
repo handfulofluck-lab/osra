@@ -4513,6 +4513,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Possible concern — automatic checks can be wrong.';
 
   @override
+  String get p15MaybeTold =>
+      'OSRA may have already told you about this message.';
+
+  @override
   String get p15PreviewLoadFailed =>
       'Couldn\'t load the preview. Check your connection and try again.';
 

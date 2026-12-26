@@ -7220,6 +7220,12 @@ abstract class AppLocalizations {
   /// **'Possible concern — automatic checks can be wrong.'**
   String get p15CanBeWrong;
 
+  /// Under a message in an alert, when the child opened the chat later and OSRA can't tell whether this is the message it told the parent about before.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA may have already told you about this message.'**
+  String get p15MaybeTold;
+
   /// No description provided for @p15PreviewLoadFailed.
   ///
   /// In en, this message translates to:

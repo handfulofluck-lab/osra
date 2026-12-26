@@ -4546,6 +4546,10 @@ class AppLocalizationsId extends AppLocalizations {
       'Kemungkinan risiko — pemeriksaan otomatis bisa saja keliru.';
 
   @override
+  String get p15MaybeTold =>
+      'OSRA mungkin sudah memberi tahu Anda tentang pesan ini.';
+
+  @override
   String get p15PreviewLoadFailed =>
       'Tidak dapat memuat pratinjau. Periksa koneksi Anda dan coba lagi.';
 

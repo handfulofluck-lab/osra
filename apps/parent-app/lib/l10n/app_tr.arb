@@ -1173,6 +1173,7 @@
   "homeTimeRequestDeclinedSnack": "{child} için ek süre isteği reddedildi",
   "alertExcerptLimit": "Konuşmanın tamamını değil, kısa bir alıntıyı görüyorsunuz.",
   "p15CanBeWrong": "Olası endişe — otomatik kontroller yanılabilir.",
+  "p15MaybeTold": "OSRA bu mesajı size daha önce bildirmiş olabilir.",
   "p15PreviewLoadFailed": "Önizleme yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "p15ActionsHeader": "Yapabilecekleriniz",
   "p15TalkWithChild": "{child} ile konuşun",
