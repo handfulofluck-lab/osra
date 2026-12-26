@@ -223,8 +223,8 @@ Read the output, do not skim it:
 |---|---|---|
 | Signer DN | not `CN=Android Debug` | stop: the build is not shippable (see below) |
 | `versionCode` / `versionName` | equal to the bump in R2 | the artifact is stale, or the bump missed a carrier (§3) |
-| `targetSdkVersion` | `35` | `apps/child-android/app/build.gradle.kts:43` regressed (CI's step fails on it since #361) |
-| Signature scheme | v2 **and** v3 verified (Play requires at least v2 for `targetSdk` 35) | the APK is signed with a scheme Play will reject — a debug-key fallback is *not* caught here, which is why the signer row comes first |
+| `targetSdkVersion` | `36` | `apps/child-android/app/build.gradle.kts` regressed (CI's step fails on it since #361) |
+| Signature scheme | v2 **and** v3 verified (Play requires at least v2 for `targetSdk` 36) | the APK is signed with a scheme Play will reject — a debug-key fallback is *not* caught here, which is why the signer row comes first |
 | AAB manifest | carries `android.permission.INTERNET` (`.github/workflows/parent-app.yml:74-78`) | the parent build is broken in the way Phase 0 already fixed once |
 
 The debug-key case is the one that costs a release: both Android builds silently fall back to the debug

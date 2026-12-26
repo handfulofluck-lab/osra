@@ -192,7 +192,7 @@ jobs:
       # Each guard ends in `|| { …; exit 1; }`. Until #361 they were `grep -q … && echo …`, and bash exempts every
       # command of an `&&` list but the last from `-e`, so a release APK targeting 34 passed this step; so did a
       # path that no longer existed after the flavours landed (1.8), which is why it read no APK at all.
-      - name: Release manifest is HTTPS-only and targets 35
+      - name: Release manifest is HTTPS-only and targets 36
         run: |
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           # Both release flavours (1.8): Gradle writes <flavour>/release/app-<flavour>-release.apk.
@@ -201,8 +201,8 @@ jobs:
             [ -f "$APK" ] || { echo "::error::$APK is missing, so the release checks cannot run"; exit 1; }
             # Captured, not piped: `grep -q` stops at the first match, and with pipefail on, aapt2 would then die of SIGPIPE.
             BADGING=$("$AAPT" dump badging "$APK")
-            grep -q "targetSdkVersion:'35'" <<<"$BADGING" || { echo "::error::$APK does not target 35"; exit 1; }
-            echo "$FLAVOUR release: targetSdk 35"
+            grep -q "targetSdkVersion:'36'" <<<"$BADGING" || { echo "::error::$APK does not target 36"; exit 1; }
+            echo "$FLAVOUR release: targetSdk 36"
             # ADR-0039 R1: each flavour must carry its own application id. A Full APK with the Play id would be
             # refused by the store, and a Play APK with the Full id would install beside it on a child's phone.
             if [ "$FLAVOUR" = "full" ]; then WANT_PKG="com.osratech.child.full"; else WANT_PKG="com.osratech.child"; fi

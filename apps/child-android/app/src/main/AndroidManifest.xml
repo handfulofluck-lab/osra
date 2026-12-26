@@ -61,6 +61,13 @@
         android:localeConfig="@xml/locales_config"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules">
+        <!-- Android 16 ignores resizeableActivity=false on screens of 600 dp and wider for an app that targets
+             API 36. The PIN gate, block, lock, ring and SOS screens below must never share the screen with
+             the app they cover (#175, #533, osra-security#7), so this keeps the old rule. Google removes the
+             opt-out with API 37: the screens need another answer before that. -->
+        <property
+            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+            android:value="true" />
         <!-- ADR-0021 / Play "Monitoring apps": required declaration, value child_monitoring. -->
         <meta-data android:name="isMonitoringTool" android:value="child_monitoring" />
         <service android:name=".services.AccessibilityMonitorService"
