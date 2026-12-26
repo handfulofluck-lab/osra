@@ -1704,12 +1704,25 @@ class PairingActivity : ComponentActivity() {
                         val deviceId = settings.deviceIdSync()
                         val tellParents = !pairedInThisVisit
                         val note = if (tellParents) ParentPinSetReport.prepare(this@PairingActivity, deviceId) else null
-                        val saved = (!tellParents || note != null) &&
-                            pinStore.set(p, deviceId)
-                        if (!saved) {
-                            if (tellParents) ParentPinSetReport.discard(this@PairingActivity)
+                        val result = if (tellParents && note == null) {
+                            ParentPinStore.SetFirstResult.WRITE_FAILED
+                        } else {
+                            pinStore.setFirst(p, deviceId, SetupCompletionStore.isCompletedForDevice(this@PairingActivity, deviceId))
+                        }
+                        if (result != ParentPinStore.SetFirstResult.SAVED && tellParents) {
+                            ParentPinSetReport.discard(this@PairingActivity)
+                        }
+                        if (result == ParentPinStore.SetFirstResult.UNREADABLE) {
+                            showTemporarilyUnavailableRetry()
+                            return@setOnClickListener
+                        }
+                        if (result == ParentPinStore.SetFirstResult.WRITE_FAILED) {
                             error.text = getString(R.string.pairing_secure_store_failed)
                             error.visibility = View.VISIBLE
+                            return@setOnClickListener
+                        }
+                        if (result == ParentPinStore.SetFirstResult.ALREADY_SET) {
+                            requirePin(TamperGuardActivity.REASON_ALREADY_SET) { showProtectionSetup() }
                             return@setOnClickListener
                         }
                         note?.let { ParentPinSetReport.saved(this@PairingActivity, it) }

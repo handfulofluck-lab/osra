@@ -169,7 +169,7 @@ class ParentPinSetReportTest {
             openerFactory = {
                 SecureStoreOpener<SharedPreferences>(
                     openEncrypted = { prefs },
-                    openPlain = { throw AssertionError("the encrypted store opens") },
+                    openPlain = { context.getSharedPreferences("pin_row_plain", Context.MODE_PRIVATE) },
                     empty = { throw AssertionError("the encrypted store opens") },
                     deleteFile = { },
                     entries = { emptyMap() },
@@ -187,12 +187,16 @@ class ParentPinSetReportTest {
         val root = File("src/main/java/com/familyshield/agent").takeIf { it.isDirectory } ?: File("app/src/main/java/com/familyshield/agent")
         val page = File(root, "setup/PairingActivity.kt").readText()
         assertTrue(page.contains("val tellParents = !pairedInThisVisit"))
-        assertTrue("without the note there is no PIN", page.contains("(!tellParents || note != null) &&"))
+        assertTrue("without the note there is no PIN", page.contains("val result = if (tellParents && note == null) {"))
+        assertTrue(
+            "a PIN that a parent has set already gives no alert",
+            page.substringAfter("SetFirstResult.ALREADY_SET) {").substringBefore("ParentPinSetReport.saved(").contains("return@setOnClickListener"),
+        )
         assertTrue("the same note goes back", page.contains("note?.let { ParentPinSetReport.saved(this@PairingActivity, it) }"))
-        val order = listOf("ParentPinSetReport.prepare(", "pinStore.set(p, deviceId)", "ParentPinSetReport.discard(", "ParentPinSetReport.saved(")
+        val order = listOf("ParentPinSetReport.prepare(", "pinStore.setFirst(p, deviceId", "ParentPinSetReport.discard(", "ParentPinSetReport.saved(")
         val at = order.map { page.indexOf(it) }
         assertTrue(at.toString(), at.all { it > 0 } && at == at.sorted())
-        assertEquals("one place saves a PIN", 1, Regex("""pinStore\.set\(""").findAll(page).count())
+        assertEquals("one place saves a PIN", 1, Regex("""pinStore\.set(First)?\(""").findAll(page).count())
 
         val stop = page.substringAfter("override fun onStop()").substringBefore("override fun onSaveInstanceState")
         assertTrue("leaving the page ends the visit", stop.contains("pairedInThisVisit = false"))

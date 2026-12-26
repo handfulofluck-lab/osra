@@ -255,6 +255,7 @@
     <string name="pin_gate_reason_ring">Le code parental est nécessaire pour arrêter la sonnerie.</string>
     <string name="pin_gate_reason_settings">Le code parental est nécessaire pour modifier ce paramètre.\nVotre parent a été prévenu.</string>
     <string name="pin_gate_reason_parent_settings">Le code parental est nécessaire pour ouvrir les paramètres parent.</string>
+    <string name="pin_gate_reason_already_set">Un code parental a déjà été défini dans l’application OSRA. Saisissez ce code.</string>
     <string name="ring_title">🔔 Votre parent fait sonner ce téléphone</string>
     <string name="ring_body">Le téléphone sonne jusqu’à ce qu’un parent l’arrête.</string>
     <string name="ring_stop">Arrêter la sonnerie (code parental)</string>

@@ -291,7 +291,9 @@ class CommandDispatcher @Inject constructor(
                 issuedAtIso = issuedAtIso,
                 expiresAtIso = expiresAtIso,
                 now = Instant.now(),
-                store = parentPin::setPrehashed,
+                store = { hash, id, issuedAtMs ->
+                    parentPin.setPrehashed(hash, id, issuedAtMs) { !settings.deviceIdSync().isNullOrBlank() }
+                },
                 onStored = ::postPinResetNotification,
             )
             // Issue #231 review: a type this agent does not know must not stay `delivered` forever.
