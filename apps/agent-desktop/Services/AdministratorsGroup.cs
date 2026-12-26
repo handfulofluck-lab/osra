@@ -1,14 +1,40 @@
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using System.Text;
 
 namespace FamilyShield.Agent.Services;
 
+/// <summary>What the service knows about one Windows account's administrator state (osra-security#241).</summary>
+public enum AccountAdministratorState
+{
+    /// <summary>Not known: no account named, the account no longer exists, or the local group could not be read.</summary>
+    Unknown,
+    Standard,
+    Administrator,
+}
+
+/// <summary>How the service reads the local Administrators group; replaced in tests.</summary>
+public interface ILocalAccountReader
+{
+    /// <summary>The localised name of the built-in Administrators group on this Windows installation.</summary>
+    string? AdministratorsGroupName();
+
+    /// <summary>The account name for a SID, or nil when no such account exists (deleted) or it cannot be resolved.</summary>
+    string? AccountName(string sid);
+
+    /// <summary>The SIDs that are direct members of the named local group; nil when it cannot be read.</summary>
+    IReadOnlySet<string>? DirectMemberSids(string administratorsGroupName);
+
+    /// <summary>Local groups the named account belongs to, directly or through another group; nil when it cannot be read.</summary>
+    IReadOnlyList<string>? LocalGroupsOf(string accountName);
+}
+
 /// <summary>
 /// Who is an administrator on this Windows computer (osra-security#241, finding 8056833308).
-/// <see cref="WindowsPrincipal.IsInRole(WindowsBuiltInRole.Administrator)"/> answers false for an administrator whose
-/// process runs with the filtered (standard-user) token that UAC gives every interactive logon. The Administrators
-/// group is still in that token's group list as a deny-only entry, so membership is read from the token's groups
-/// here, or from the local group's own members, and never from IsInRole.
+/// Membership is read from the token's group list (a filtered token still names the group as a deny-only entry),
+/// or for a named account from its account name and local groups, never from IsInRole(Administrator). The service's
+/// read is tri-state: a failed read or an account that no longer exists is <see cref="AccountAdministratorState.Unknown"/>,
+/// never Standard.
 /// </summary>
 public static class AdministratorsGroup
 {
@@ -32,39 +58,147 @@ public static class AdministratorsGroup
         Contains((tokenGroups ?? CurrentTokenGroupSids)());
 
     /// <summary>
-    /// The SIDs of the local Administrators group's members, read by the service (LocalSystem) through the local
-    /// group API — the service's own answer, not the tray's word. Nil when the group cannot be read.
+    /// The service's own answer for one account by SID: Administrator when the account belongs to the local
+    /// Administrators group directly or through another group, Standard when it does not, and Unknown when the
+    /// account does not exist any more or anything cannot be read.
     /// </summary>
-    public static IReadOnlySet<string>? LocalMemberSids() => ReadLocalMemberSids();
-
-    /// <summary>True when the service's own read of the local Administrators group names this account.</summary>
-    public static bool LocalGroupContains(string? accountSid, Func<IReadOnlySet<string>?>? readers = null) =>
-        accountSid is not null && (readers ?? LocalMemberSids)() is { } members && members.Contains(accountSid);
-
-    private static IReadOnlySet<string>? ReadLocalMemberSids()
+    public static AccountAdministratorState LocalState(string? accountSid, ILocalAccountReader? reader = null)
     {
-        if (!OperatingSystem.IsWindows()) return null;
-        var members = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        IntPtr buffer = IntPtr.Zero;
+        if (string.IsNullOrWhiteSpace(accountSid)) return AccountAdministratorState.Unknown;
+        if (!IsValidSid(accountSid)) return AccountAdministratorState.Unknown;
+        reader ??= new WindowsLocalAccountReader();
+        var groupName = reader.AdministratorsGroupName();
+        if (string.IsNullOrEmpty(groupName)) return AccountAdministratorState.Unknown;
+        var accountName = reader.AccountName(accountSid);
+        if (string.IsNullOrEmpty(accountName)) return AccountAdministratorState.Unknown;
+        var direct = reader.DirectMemberSids(groupName);
+        if (direct is null) return AccountAdministratorState.Unknown;
+        if (direct.Contains(accountSid)) return AccountAdministratorState.Administrator;
+        var groups = reader.LocalGroupsOf(accountName);
+        if (groups is null) return AccountAdministratorState.Unknown;
+        return groups.Any(name => string.Equals(name, groupName, StringComparison.OrdinalIgnoreCase))
+            ? AccountAdministratorState.Administrator
+            : AccountAdministratorState.Standard;
+    }
+
+    private static bool IsValidSid(string sid)
+    {
         try
         {
-            var result = NetLocalGroupGetMembers(null, "Administrators", 0, out buffer, -1, out var entriesRead, out _, IntPtr.Zero);
-            if (result != 0 || buffer == IntPtr.Zero) return null;
-            var size = Marshal.SizeOf<LocalGroupMembersInfo0>();
-            for (var i = 0; i < entriesRead; i++)
+            _ = new SecurityIdentifier(sid);
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or SystemException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The real Windows reader: LookupAccountSid, NetLocalGroupGetMembers and NetUserGetLocalGroups (indirect).</summary>
+    private sealed class WindowsLocalAccountReader : ILocalAccountReader
+    {
+        private const int LgIncludeIndirect = 1;
+
+        public string? AdministratorsGroupName()
+        {
+            if (!OperatingSystem.IsWindows()) return null;
+            try
             {
-                var entry = Marshal.PtrToStructure<LocalGroupMembersInfo0>(buffer + i * size);
-                if (entry.Sid != IntPtr.Zero) members.Add(SidString(entry.Sid));
+                var binary = new byte[68];
+                new SecurityIdentifier(Sid).GetBinaryForm(binary, 0);
+                return LookupAccountSidName(binary, out _);
             }
-            return members;
+            catch (Exception ex) when (ex is SystemException or ArgumentException)
+            {
+                return null;
+            }
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or ArgumentException or SEHException)
+
+        public string? AccountName(string sid)
         {
-            return null;
+            if (!OperatingSystem.IsWindows()) return null;
+            try
+            {
+                var identifier = new SecurityIdentifier(sid);
+                var binary = new byte[68];
+                identifier.GetBinaryForm(binary, 0);
+                var name = LookupAccountSidName(binary, out var domain);
+                if (string.IsNullOrEmpty(name)) return null;
+                return string.IsNullOrEmpty(domain) ||
+                       string.Equals(domain, Environment.MachineName, StringComparison.OrdinalIgnoreCase)
+                    ? name
+                    : $"{domain}\\{name}";
+            }
+            catch (Exception ex) when (ex is SystemException or ArgumentException)
+            {
+                return null;
+            }
         }
-        finally
+
+        public IReadOnlySet<string>? DirectMemberSids(string administratorsGroupName)
         {
-            if (buffer != IntPtr.Zero) NetApiBufferFree(buffer);
+            if (!OperatingSystem.IsWindows()) return null;
+            var members = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            IntPtr buffer = IntPtr.Zero;
+            try
+            {
+                var result = NetLocalGroupGetMembers(null, administratorsGroupName, 0, out buffer, -1, out var entriesRead, out _, IntPtr.Zero);
+                if (result != 0 || buffer == IntPtr.Zero) return null;
+                var size = Marshal.SizeOf<LocalGroupMembersInfo0>();
+                for (var i = 0; i < entriesRead; i++)
+                {
+                    var entry = Marshal.PtrToStructure<LocalGroupMembersInfo0>(buffer + i * size);
+                    if (entry.Sid != IntPtr.Zero) members.Add(SidString(entry.Sid));
+                }
+                return members;
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or ArgumentException or SEHException)
+            {
+                return null;
+            }
+            finally
+            {
+                if (buffer != IntPtr.Zero) NetApiBufferFree(buffer);
+            }
+        }
+
+        public IReadOnlyList<string>? LocalGroupsOf(string accountName)
+        {
+            if (!OperatingSystem.IsWindows()) return null;
+            IntPtr buffer = IntPtr.Zero;
+            try
+            {
+                var result = NetUserGetLocalGroups(null, accountName, 0, LgIncludeIndirect, out buffer, -1, out var entriesRead, out _);
+                if (result != 0 || buffer == IntPtr.Zero) return entriesRead == 0 ? [] : null;
+                var names = new List<string>(entriesRead);
+                var size = Marshal.SizeOf<LocalGroupUsersInfo0>();
+                for (var i = 0; i < entriesRead; i++)
+                {
+                    var entry = Marshal.PtrToStructure<LocalGroupUsersInfo0>(buffer + i * size);
+                    if (!string.IsNullOrEmpty(entry.Name)) names.Add(entry.Name!);
+                }
+                return names;
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or ArgumentException or SEHException)
+            {
+                return null;
+            }
+            finally
+            {
+                if (buffer != IntPtr.Zero) NetApiBufferFree(buffer);
+            }
+        }
+
+        private static string? LookupAccountSidName(byte[] sid, out string? domain)
+        {
+            domain = null;
+            var nameLength = 256u;
+            var domainLength = 256u;
+            var name = new StringBuilder((int)nameLength);
+            var domainName = new StringBuilder((int)domainLength);
+            if (!LookupAccountSid(null, sid, name, ref nameLength, domainName, ref domainLength, out _)) return null;
+            domain = domainName.ToString();
+            return name.ToString();
         }
     }
 
@@ -83,10 +217,24 @@ public static class AdministratorsGroup
         public IntPtr Sid;
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct LocalGroupUsersInfo0
+    {
+        [MarshalAs(UnmanagedType.LPWStr)] public string? Name;
+    }
+
     [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
     private static extern int NetLocalGroupGetMembers(string? servername, string localgroupname, int level,
         out IntPtr bufptr, int prefmaxlen, out int entriesread, out int totalentries, IntPtr resumehandle);
 
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern int NetUserGetLocalGroups(string? servername, string username, int level, int flags,
+        out IntPtr bufptr, int prefmaxlen, out int entriesread, out int totalentries);
+
     [DllImport("netapi32.dll")]
     private static extern int NetApiBufferFree(IntPtr buffer);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool LookupAccountSid(string? systemName, byte[] sid, StringBuilder name, ref uint nameLength,
+        StringBuilder referencedDomainName, ref uint referencedDomainLength, out int sidType);
 }

@@ -45,7 +45,7 @@ public static class DesktopRuntime
                 {
                     // osra-security#241: the service decides from its own read of the local Administrators group.
                     var child = serviceProvider.GetRequiredService<IChildAccountSource>();
-                    serviceProvider.GetRequiredService<DesktopCapabilitiesStore>().Update(report, userSid, child.ChildSid, sid => AdministratorsGroup.LocalGroupContains(sid));
+                    serviceProvider.GetRequiredService<DesktopCapabilitiesStore>().Update(report, child.ChildSid, sid => AdministratorsGroup.LocalState(sid));
                     return Task.CompletedTask;
                 },
             });

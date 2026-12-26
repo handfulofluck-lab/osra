@@ -1,14 +1,14 @@
 using System.Security.Principal;
-using System.Text.Json;
 using FamilyShield.Agent.Services;
 using Xunit;
 
 namespace FamilyShield.Agent.Tests;
 
 /// <summary>
-/// osra-security#241 (finding 8056833308): the account report follows the child's account. Membership in the local
-/// Administrators group is read from the token's groups (a UAC-filtered admin token still names the group, as a
-/// deny-only entry) or from the local group's own members, never from IsInRole. Each row names its mutant.
+/// osra-security#241: the account report follows the child's account. Membership in the local Administrators group
+/// is read from the account's group memberships (every interactive token names the group whether or not the process
+/// is elevated) or, for a named account, from the account name and its local groups. The service's answer is
+/// tri-state: a failed read or an account that no longer exists is Unknown ("not known"), never ready.
 /// </summary>
 public sealed class AccountReport241Tests
 {
@@ -22,22 +22,24 @@ public sealed class AccountReport241Tests
         return report.GetProperty("features").GetProperty("child_account_admin").GetString()!;
     }
 
+    private static string StoredChildAccountAdmin(DesktopCapabilitiesStore store) =>
+        store.Current()!.Value.GetProperty("features").GetProperty("child_account_admin").GetString()!;
+
+    private static System.Text.Json.JsonElement TrayReport(bool administrator) =>
+        DesktopCapabilities.Create(new TestAccountIdentity(administrator),
+            new RuntimeFacts(HasParentPin: true, TrayConnected: true, ProcessBlocking: true, WebFiltering: true));
+
     [Fact]
-    public void AnUnelevatedAdministratorIsDegradedWhileTheOldIsInRoleCheckWouldSayReady()
+    public void AnAdministratorWhoseProcessIsNotElevatedIsDegraded()
     {
-        // A UAC-filtered administrator token: the Administrators SID is present (deny-only), IsInRole is false.
+        // A filtered admin token still names the Administrators group (as a deny-only entry).
         var filteredAdminToken = new[] { "S-1-5-18", AdministratorsGroup.Sid, "S-1-5-32-545" };
         Assert.True(AdministratorsGroup.Contains(filteredAdminToken));
         Assert.True(AdministratorsGroup.CurrentUserIsAdministrator(() => filteredAdminToken));
 
-        // Mutant: keep IsInRole as the source of IsAdministrator → this row says ready instead of degraded.
-        var fromTokenGroups = new TestAccountIdentity(false) { UserSidOverride = ChildSid, IsAdministratorOverride = AdministratorsGroup.Contains(filteredAdminToken) };
-        Assert.Equal("degraded", Feature(fromTokenGroups));
-
-        // Control: the old check (IsInRole = false on that same account) is wrong on this row.
-        var oldIsInRole = new TestAccountIdentity(false) { UserSidOverride = ChildSid };
-        Assert.Equal("ready", Feature(oldIsInRole));
-        Assert.NotEqual(Feature(oldIsInRole), Feature(fromTokenGroups));
+        // Mutant: an identity that ignores the token's group list → this row says ready instead of degraded.
+        var account = new TestAccountIdentity(false) { UserSidOverride = ChildSid, IsAdministratorOverride = AdministratorsGroup.Contains(filteredAdminToken) };
+        Assert.Equal("degraded", Feature(account));
     }
 
     [Fact]
@@ -51,17 +53,6 @@ public sealed class AccountReport241Tests
     }
 
     [Fact]
-    public void TheServiceReadsTheLocalAdministratorsGroupItself()
-    {
-        // Mutant: taking the tray's word, or matching group names case-sensitively / partially.
-        IReadOnlySet<string> members = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ParentSid, "S-1-5-32-544" };
-        Assert.True(AdministratorsGroup.LocalGroupContains(ParentSid, () => members));
-        Assert.False(AdministratorsGroup.LocalGroupContains(ChildSid, () => members));
-        Assert.False(AdministratorsGroup.LocalGroupContains(null, () => members));
-        Assert.False(AdministratorsGroup.LocalGroupContains(ChildSid, () => null));
-    }
-
-    [Fact]
     public void ContainsIsTheWellKnownAdministratorsSidOnly()
     {
         // Mutant: substring or case-sensitive SID match.
@@ -72,64 +63,104 @@ public sealed class AccountReport241Tests
     }
 
     [Fact]
-    public void TheRealLocalGroupReadWorksOnWindows()
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        // Mutant: a broken local-group interop read (wrong struct, wrong SID size) would return null here.
-        var members = AdministratorsGroup.LocalMemberSids();
-        Assert.NotNull(members);
-        Assert.NotEmpty(members!);
-        Assert.All(members!, sid => Assert.StartsWith("S-1-", sid));
-    }
-
-    [Fact]
-    public void TheServiceDecidesFromItsOwnReadNotTheTraysWord()
+    public void TheServiceAnswerIsUsedNotTheTraysWord()
     {
         // Mutant: storing the tray's child_account_admin value → both rows below come out as the tray said.
-        var trayReport = DesktopCapabilities.Create(new TestAccountIdentity(false) { UserSidOverride = ParentSid },
-            new RuntimeFacts(HasParentPin: true, TrayConnected: true, ProcessBlocking: true, WebFiltering: true));
         var store = new DesktopCapabilitiesStore();
+        store.Update(TrayReport(administrator: false), ChildSid, _ => AccountAdministratorState.Administrator);
+        Assert.Equal("degraded", StoredChildAccountAdmin(store));
 
-        // Tray says ready (its IsInRole-style answer), but the service's own read says ParentSid is an administrator.
-        store.Update(trayReport, reporterSid: ParentSid, childSid: null, isAdministrator: sid => sid == ParentSid);
-        Assert.Equal("degraded", store.Current()!.Value.GetProperty("features").GetProperty("child_account_admin").GetString());
-
-        // The other way round: a tray claim of degraded for a standard account is corrected to ready by the service.
-        var degradedReport = DesktopCapabilities.Create(new TestAccountIdentity(true) { UserSidOverride = ChildSid },
-            new RuntimeFacts(HasParentPin: true, TrayConnected: true, ProcessBlocking: true, WebFiltering: true));
-        store.Update(degradedReport, reporterSid: ChildSid, childSid: null, isAdministrator: _ => false);
-        Assert.Equal("ready", store.Current()!.Value.GetProperty("features").GetProperty("child_account_admin").GetString());
-
-        // No SID and no reader (old callers): the report is stored as given.
-        store.Update(trayReport);
-        Assert.Equal("ready", store.Current()!.Value.GetProperty("features").GetProperty("child_account_admin").GetString());
-        // Everything else in the report is kept as sent.
+        store.Update(TrayReport(administrator: true), ChildSid, _ => AccountAdministratorState.Standard);
+        Assert.Equal("ready", StoredChildAccountAdmin(store));
         Assert.Equal("tray", store.Current()!.Value.GetProperty("source").GetString());
         Assert.Equal("ready", store.Current()!.Value.GetProperty("features").GetProperty("lock_screen").GetString());
+
+        // No state reader (old callers): the report is stored as given.
+        store.Update(TrayReport(administrator: false));
+        Assert.Equal("ready", StoredChildAccountAdmin(store));
     }
 
     [Fact]
-    public void AParentsSessionAfterAChildsKeepsTheChildsAnswer()
+    public void NotKnownUntilAnAccountIsNamedNeverReady()
     {
-        // Mutant: answering from the session that reported last → the parent's (administrator) session flips the child's ready to degraded.
+        // Mutant: fall back to the reporting session's account, or to the tray's word → ready (or degraded) instead of unavailable.
         var store = new DesktopCapabilitiesStore();
-        var childReport = DesktopCapabilities.Create(new TestAccountIdentity(false) { UserSidOverride = ChildSid },
-            new RuntimeFacts(HasParentPin: true, TrayConnected: true, ProcessBlocking: true, WebFiltering: true));
-        var parentReport = DesktopCapabilities.Create(new TestAccountIdentity(true) { UserSidOverride = ParentSid },
-            new RuntimeFacts(HasParentPin: true, TrayConnected: true, ProcessBlocking: true, WebFiltering: true));
-        // The child's account is standard; the parent's account is in the Administrators group.
-        bool IsAdmin(string sid) => sid == ParentSid;
+        store.Update(TrayReport(administrator: false), childSid: null, _ => AccountAdministratorState.Standard);
+        Assert.Equal("unavailable", StoredChildAccountAdmin(store));
+        store.Update(TrayReport(administrator: true), childSid: null, _ => AccountAdministratorState.Administrator);
+        Assert.Equal("unavailable", StoredChildAccountAdmin(store));
+    }
 
-        store.Update(childReport, reporterSid: ChildSid, childSid: ChildSid, isAdministrator: IsAdmin);
-        Assert.Equal("ready", store.Current()!.Value.GetProperty("features").GetProperty("child_account_admin").GetString());
+    [Fact]
+    public void AnAccountThatBecomesAnAdministratorLaterTurnsDegradedWithoutANewPairing()
+    {
+        // Mutant: caching the verdict at pairing → the second report stays ready.
+        var store = new DesktopCapabilitiesStore();
+        var state = AccountAdministratorState.Standard;
+        store.Update(TrayReport(administrator: false), ChildSid, _ => state);
+        Assert.Equal("ready", StoredChildAccountAdmin(store));
 
-        store.Update(parentReport, reporterSid: ParentSid, childSid: ChildSid, isAdministrator: IsAdmin);
-        Assert.Equal("ready", store.Current()!.Value.GetProperty("features").GetProperty("child_account_admin").GetString());
+        state = AccountAdministratorState.Administrator;
+        store.Update(TrayReport(administrator: false), ChildSid, _ => state);
+        Assert.Equal("degraded", StoredChildAccountAdmin(store));
+    }
 
-        // And when the child's account is the administrator, a standard parent session does not clear the warning.
-        store.Update(childReport, reporterSid: ChildSid, childSid: ChildSid, isAdministrator: sid => sid == ChildSid);
-        store.Update(parentReport, reporterSid: ParentSid, childSid: ChildSid, isAdministrator: sid => sid == ChildSid);
-        Assert.Equal("degraded", store.Current()!.Value.GetProperty("features").GetProperty("child_account_admin").GetString());
+    [Fact]
+    public void ADeletedAccountOrAFailedReadIsNotKnownNeverReady()
+    {
+        // Mutant: treating Unknown as Standard → ready on a deleted account or on a failed read of the local group.
+        var store = new DesktopCapabilitiesStore();
+        store.Update(TrayReport(administrator: false), ChildSid, _ => AccountAdministratorState.Unknown);
+        Assert.Equal("unavailable", StoredChildAccountAdmin(store));
+
+        store.Update(TrayReport(administrator: true), ChildSid, _ => AccountAdministratorState.Unknown);
+        Assert.Equal("unavailable", StoredChildAccountAdmin(store));
+    }
+
+    [Fact]
+    public void LocalStateReadsTheGroupNameAccountAndIndirectGroups()
+    {
+        // Mutant: hard-coded English group name, direct members only, or Standard on a failed read / deleted account.
+        const string localized = "Administratoren";
+        Assert.Equal(AccountAdministratorState.Administrator,
+            AdministratorsGroup.LocalState(ChildSid, new FakeReader { GroupName = localized, Name = "child", Direct = [ChildSid], Groups = ["Users"] }));
+        Assert.Equal(AccountAdministratorState.Administrator,
+            AdministratorsGroup.LocalState(ChildSid, new FakeReader { GroupName = localized, Name = "child", Direct = ["S-1-5-21-1-500"], Groups = ["Users", "administratoren"] }));
+        Assert.Equal(AccountAdministratorState.Administrator,
+            AdministratorsGroup.LocalState(ChildSid, new FakeReader { GroupName = localized, Name = "child", Direct = [], Groups = [localized] }));
+        Assert.Equal(AccountAdministratorState.Standard,
+            AdministratorsGroup.LocalState(ChildSid, new FakeReader { GroupName = localized, Name = "child", Direct = ["S-1-5-21-1-500"], Groups = ["Users"] }));
+        Assert.Equal(AccountAdministratorState.Unknown,
+            AdministratorsGroup.LocalState(ChildSid, new FakeReader { GroupName = null, Name = "child" }));
+        Assert.Equal(AccountAdministratorState.Unknown,
+            AdministratorsGroup.LocalState(ChildSid, new FakeReader { GroupName = localized, Name = null }));
+        Assert.Equal(AccountAdministratorState.Unknown,
+            AdministratorsGroup.LocalState(ChildSid, new FakeReader { GroupName = localized, Name = "child", Direct = null }));
+        Assert.Equal(AccountAdministratorState.Unknown,
+            AdministratorsGroup.LocalState(ChildSid, new FakeReader { GroupName = localized, Name = "child", Direct = [], Groups = null }));
+        Assert.Equal(AccountAdministratorState.Unknown, AdministratorsGroup.LocalState(null, new FakeReader()));
+        Assert.Equal(AccountAdministratorState.Unknown, AdministratorsGroup.LocalState("not-a-sid", new FakeReader()));
+    }
+
+    [Fact]
+    public void ARenamedAccountStaysTheSameAccount()
+    {
+        // The account is kept by its SID: a rename changes the name only, so the answer is the same.
+        var reader = new FakeReader { GroupName = "Administrators", Name = "child-old", Direct = [ChildSid], Groups = [] };
+        Assert.Equal(AccountAdministratorState.Administrator, AdministratorsGroup.LocalState(ChildSid, reader));
+        reader.Name = "child-new";
+        Assert.Equal(AccountAdministratorState.Administrator, AdministratorsGroup.LocalState(ChildSid, reader));
+    }
+
+    [Fact]
+    public void TheRealLocalReadWorksOnWindows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        // Mutant: a broken interop read (localized group name, account name, local groups) returns Unknown here.
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var current = AdministratorsGroup.LocalState(identity.User!.Value);
+        Assert.NotEqual(AccountAdministratorState.Unknown, current);
+        Assert.Equal(AccountAdministratorState.Unknown, AdministratorsGroup.LocalState("S-1-5-21-0-0-0-9999"));
     }
 
     [Fact]
@@ -165,5 +196,17 @@ public sealed class AccountReport241Tests
         public bool? IsAdministratorOverride { get; init; }
         public string UserSid => UserSidOverride;
         public bool IsAdministrator => IsAdministratorOverride ?? administrator;
+    }
+
+    private sealed class FakeReader : ILocalAccountReader
+    {
+        public string? GroupName { get; init; } = "Administrators";
+        public string? Name { get; set; } = "child";
+        public string[]? Direct { get; init; } = [];
+        public string[]? Groups { get; init; } = [];
+        public string? AdministratorsGroupName() => GroupName;
+        public string? AccountName(string sid) => sid == ChildSid ? Name : null;
+        public IReadOnlySet<string>? DirectMemberSids(string administratorsGroupName) => Direct is null ? null : new HashSet<string>(Direct);
+        public IReadOnlyList<string>? LocalGroupsOf(string accountName) => Groups;
     }
 }

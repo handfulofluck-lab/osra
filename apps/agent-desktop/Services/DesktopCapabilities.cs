@@ -70,15 +70,16 @@ public sealed class DesktopCapabilitiesStore
 
     public JsonElement? Current() => _current?.Clone();
 
-    public void Update(JsonElement report) => Update(report, reporterSid: null, childSid: null, isAdministrator: null);
+    public void Update(JsonElement report) => Update(report, childSid: null, accountState: null);
 
     /// <summary>
-    /// Validates the tray's report and stores it. When the service knows whose account it speaks about — the named
-    /// child's SID, else the SID of the session that sent the report — and can read the local Administrators group
-    /// itself, <c>child_account_admin</c> is the service's own answer for that account, never the tray's word
-    /// (osra-security#241). A parent's later session therefore cannot change the child's answer.
+    /// Validates the tray's report and stores it. When the service can read the local Administrators group, the
+    /// <c>child_account_admin</c> value is the service's own answer for the named child's account, never the tray's
+    /// word: <c>degraded</c> for an administrator, <c>ready</c> for a standard account, <c>unavailable</c> ("not
+    /// known") when no account is named, the account no longer exists, or the group cannot be read. A different
+    /// user's later session cannot change the child's answer (osra-security#241).
     /// </summary>
-    public void Update(JsonElement report, string? reporterSid, string? childSid, Func<string, bool>? isAdministrator)
+    public void Update(JsonElement report, string? childSid, Func<string, AccountAdministratorState>? accountState)
     {
         if (report.ValueKind != JsonValueKind.Object ||
             report.EnumerateObject().Select(p => p.Name).ToHashSet() is not { Count: 4 } top ||
@@ -97,15 +98,19 @@ public sealed class DesktopCapabilitiesStore
         if (!report.GetProperty("features").TryGetProperty("child_account_admin", out var adminProp) ||
             adminProp.GetString() is not ("ready" or "degraded"))
             throw new InvalidDataException("Missing or invalid desktop account state.");
-        var subject = childSid ?? reporterSid;
-        if (subject is null || isAdministrator is null)
+        if (accountState is null)
         {
             _current = report.Clone();
             return;
         }
-        var administrator = isAdministrator(subject);
+        var verdict = childSid is null ? AccountAdministratorState.Unknown : accountState(childSid);
         var node = System.Text.Json.Nodes.JsonNode.Parse(report.GetRawText())!.AsObject();
-        node["features"]!["child_account_admin"] = administrator ? "degraded" : "ready";
+        node["features"]!["child_account_admin"] = verdict switch
+        {
+            AccountAdministratorState.Administrator => "degraded",
+            AccountAdministratorState.Standard => "ready",
+            _ => "unavailable",
+        };
         _current = JsonSerializer.SerializeToElement(node);
     }
 }
