@@ -50,7 +50,8 @@ public sealed class PageInFrontTests : IDisposable
     {
         var server = new Server { Commands = """[{"id":"one","type":"lock","ts":"2026-12-26T10:00:00Z"},{"id":"two","type":"unlock","ts":"2026-12-26T10:00:01Z"}]""" };
         var sync = Sync(server, new Tray());
-        sync.ConfirmDelay = (_, _) => Task.CompletedTask;
+        // A real wait: the Lock looks for its page until the Unlock behind it is read.
+        sync.ConfirmDelay = (_, stop) => Task.Delay(1, stop);
         await sync.Tick(CancellationToken.None);
         await sync.Confirming.WaitAsync(Limit);
         Assert.Equal(["/v1/devices/device-1/commands/two/ack"], server.Receipts);
@@ -193,6 +194,8 @@ public sealed class PageInFrontTests : IDisposable
     public async Task WindowsOwnPageIsNotAway()
     {
         await using var pipe = await Pipe.Open(this);
+        var windowsIsThere = true;
+        pipe.Worker.WindowsShowsItsOwnPage = _ => windowsIsThere;
         async Task Says(bool windowsOwn) => await TrayProtocol.WriteAsync(pipe.Tray, new TrayMessage(TrayMessageKind.page,
             JsonSerializer.SerializeToElement(new { open = true, inFront = false, windowsOwn })), TrayDirection.ToService);
         await Says(true);
@@ -204,6 +207,23 @@ public sealed class PageInFrontTests : IDisposable
         Assert.True(await Until(() => pipe.Worker.LockPageHolds is null));
         await Task.Delay(3500);
         Assert.False(pipe.Worker.LockPageHolds);
+        // Mutant: go by the tray's word alone. Another program's desktop can be closed to it too.
+        await Says(true);
+        Assert.True(await Until(() => pipe.Worker.LockPageHolds is null));
+        Assert.Null(pipe.Worker.TrayPageCovered(7));
+        windowsIsThere = false;
+        await Says(true);
+        Assert.True(await Until(() => pipe.Worker.LockPageHolds == false));
+        Assert.True(pipe.Worker.TrayPageCovered(7));
+    }
+
+    // Mutants: count a program with that name that a person has started; find it in every session.
+    [Fact]
+    public void OnlyWindowsOwnProgramStandsForItsPage()
+    {
+        // Nobody is signed in to session 0, and a session with this number doesn't exist.
+        Assert.False(ProcessIdentityQuery.WindowsShowsItsOwnPage(0));
+        Assert.False(ProcessIdentityQuery.WindowsShowsItsOwnPage(987654));
     }
 
     // Mutants: take the lock back that a parent has opened with the PIN; go on so with a wrong PIN, or after the next Lock.

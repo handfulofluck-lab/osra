@@ -24,6 +24,9 @@ internal static class LockPageProgram
 
     public static int Run(string desktop, string input, string output)
     {
+        // The service starts it with .NET's own entry for debuggers closed. .NET has no setting in a file for that, so
+        // without the variable there is no page here.
+        if (Environment.GetEnvironmentVariable("DOTNET_EnableDiagnostics") != "0") return 5;
         // Our own words lie in a library of ours, so they are read before the next step.
         _ = AgentStrings.AppName();
         _ = AgentStrings.Get("OverlayUnlockButton");
@@ -60,7 +63,7 @@ internal static class LockPageProgram
                         LockOverlay.Post(() => SosHotkey.ShowAnswer(message.Accepted));
                         break;
                     case ScreenMessageKind.away:
-                        LockOverlay.Post(LockOverlay.TypeAgain);
+                        LockOverlay.Post(() => LockOverlay.TypeAgain(byWindows: message.WindowsOwn));
                         break;
                     case ScreenMessageKind.aids:
                         LockOverlay.Post(() => LockOverlay.ShowAids(message.Running ?? []));

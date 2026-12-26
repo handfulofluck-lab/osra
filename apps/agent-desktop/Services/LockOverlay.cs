@@ -52,7 +52,7 @@ internal static class LockOverlay
     internal static void Post(Action action) => Instance.Post(action);
 
     /// <summary>Another desktop was in front for a moment. What was typed may be incomplete, so the PIN starts anew.</summary>
-    internal static void TypeAgain() => Instance.Main?.TypeAgain();
+    internal static void TypeAgain(bool byWindows) => Instance.Main?.TypeAgain(byWindows);
 
     /// <summary>Which of Windows' own programs run for this page.</summary>
     internal static void ShowAids(IReadOnlyCollection<Aid> running) => Instance.ShowAids(running);
@@ -83,7 +83,7 @@ internal static class LockOverlay
         public bool IsOpen => _open;
         private SynchronizationContext? _context;
         private bool _started;
-        private IReadOnlyCollection<Aid> _aids = [];
+        private IReadOnlyCollection<Aid>? _aids; // null: they are not possible here
 
         public OverlayForm? Main => _forms.FirstOrDefault(f => !f.IsDisposed);
 
@@ -203,7 +203,7 @@ internal static class LockOverlay
             {
                 foreach (var area in areas) Add(page, area);
                 _forms[0].Typed = typed;
-                _forms[0].ShowAids(_aids);
+                if (_aids is not null) _forms[0].ShowAids(_aids);
                 _lost = 0;
                 Watch();
             }
@@ -335,6 +335,7 @@ internal static class LockOverlay
         private static readonly TimeSpan Quiet = AwayTime.Quiet;
 
         private readonly Dictionary<Aid, CheckBox> _aids = [];
+        private Button? _aidsButton;
         private TextBox? _pinBox;
         private Button? _unlock;
         private Label? _note;
@@ -447,8 +448,9 @@ internal static class LockOverlay
         /// </summary>
         private void AddAids(Control panel, OwnScreen own)
         {
-            var open = new Button { Text = AgentStrings.Accessibility(), AutoSize = true, BackColor = SystemColors.Control };
+            var open = new Button { Text = AgentStrings.Accessibility(), AutoSize = true, BackColor = SystemColors.Control, Visible = false };
             panel.Controls.Add(open);
+            _aidsButton = open;
             foreach (var (aid, name) in new[]
                      {
                          (Aid.narrator, AgentStrings.AidNarrator()), (Aid.magnifier, AgentStrings.AidMagnifier()),
@@ -473,6 +475,7 @@ internal static class LockOverlay
 
         public void ShowAids(IReadOnlyCollection<Aid> running)
         {
+            if (_aidsButton is not null) _aidsButton.Visible = true;
             foreach (var (aid, choice) in _aids)
             {
                 choice.Checked = running.Contains(aid);
@@ -488,12 +491,12 @@ internal static class LockOverlay
         }
 
         /// <summary>Empties the PIN field and keeps it shut until no other desktop has come for two seconds.</summary>
-        public void TypeAgain()
+        public void TypeAgain(bool byWindows)
         {
             if (_pinBox is null || _note is null) return;
             _pinBox.Clear();
             _pinBox.ReadOnly = true;
-            _note.Text = AgentStrings.PinTypeAgain();
+            if (!byWindows) _note.Text = AgentStrings.PinTypeAgain();
             if (_quiet is null)
             {
                 var (quiet, field, note) = (new System.Windows.Forms.Timer { Interval = (int)Quiet.TotalMilliseconds }, _pinBox, _note);

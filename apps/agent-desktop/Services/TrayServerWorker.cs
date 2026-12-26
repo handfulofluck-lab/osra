@@ -85,6 +85,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         TimeSpan.FromSeconds(60),
     ];
     private DateTime? _lastSosUtc;
+    private readonly SemaphoreSlim _oneSos = new(1, 1); // the page and the tray may both hear the keys, at the same moment
     private bool _openedWithPin;
     private static readonly TimeSpan FirstRestartPause = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan LastRestartPause = TimeSpan.FromMinutes(2);
@@ -181,6 +182,21 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             lock (_gate) if (_slots.TryGetValue(sessionId, out var slot)) slot.Enqueue(new TrayMessage(TrayMessageKind.unlock));
         return answer;
     }
+
+    /// <summary>What the parent's phone goes by: true, false, or null for a page of Windows itself.</summary>
+    internal bool? PageInFrontIn(int sessionId)
+    {
+        lock (_gate) return InFrontFor(sessionId);
+    }
+
+    /// <summary>Whether something lies over the tray's own page; null when there is nothing to say.</summary>
+    internal bool? TrayPageCovered(int sessionId)
+    {
+        lock (_gate) return _slots.TryGetValue(sessionId, out var slot) ? slot.PageCovered : null;
+    }
+
+    /// <summary>The tray can't tell whose desktop is in front, so its word for a page of Windows counts only together with this.</summary>
+    internal Func<int, bool> WindowsShowsItsOwnPage = ProcessIdentityQuery.WindowsShowsItsOwnPage;
 
     /// <summary>Known words, and at most once an hour: another program keeps taking the lock page away.</summary>
     internal void ReportDisturbance()
@@ -327,7 +343,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                         _slots.Remove(session.SessionId);
                     }
                     var slot = new SessionSlot(session, server, HandleMessage, _log, _restrictions, _clock,
-                        _events.Pairing is { } pairing ? () => Greeting(pairing) : null);
+                        _events.Pairing is { } pairing ? () => Greeting(pairing) : null, () => WindowsShowsItsOwnPage(session.SessionId));
                     if (pending is not null)
                     {
                         foreach (var message in pending) slot.Enqueue(message);
@@ -505,6 +521,23 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             _activity.AddSample(sessionId, processName, utcNow);
     }
 
+    private async Task<TrayMessage> SendSos(int sessionId, CancellationToken cancellationToken)
+    {
+        var now = _clock();
+        if (_lastSosUtc is { } lastSos && now - lastSos < TimeSpan.FromSeconds(60))
+        {
+            _log.LogInformation("SOS ignored inside the per-device 60-second window");
+            Screens?.SosResult(sessionId, true);
+            return new TrayMessage(TrayMessageKind.sos_result,
+                JsonSerializer.SerializeToElement(new { accepted = true }));
+        }
+        var accepted = await _api.PostAlert(SosHotkey.BuildAlert(_config), cancellationToken);
+        if (accepted) _lastSosUtc = now;
+        Screens?.SosResult(sessionId, accepted);
+        return new TrayMessage(TrayMessageKind.sos_result,
+            JsonSerializer.SerializeToElement(new { accepted }));
+    }
+
     private async Task<TrayMessage?> HandleMessage(int sessionId, TrayMessage message, CancellationToken cancellationToken)
     {
         switch (message.Kind)
@@ -513,19 +546,15 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 CountSample(sessionId, message.Payload!.Value.GetProperty("processName").GetString()!, DateTime.UtcNow);
                 break;
             case TrayMessageKind.sos:
-                var now = _clock();
-                if (_lastSosUtc is { } lastSos && now - lastSos < TimeSpan.FromSeconds(60))
+                await _oneSos.WaitAsync(cancellationToken);
+                try
                 {
-                    _log.LogInformation("SOS ignored inside the per-device 60-second window");
-                    Screens?.SosResult(sessionId, true);
-                    return new TrayMessage(TrayMessageKind.sos_result,
-                        JsonSerializer.SerializeToElement(new { accepted = true }));
+                    return await SendSos(sessionId, cancellationToken);
                 }
-                var accepted = await _api.PostAlert(SosHotkey.BuildAlert(_config), cancellationToken);
-                if (accepted) _lastSosUtc = now;
-                Screens?.SosResult(sessionId, accepted);
-                return new TrayMessage(TrayMessageKind.sos_result,
-                    JsonSerializer.SerializeToElement(new { accepted }));
+                finally
+                {
+                    _oneSos.Release();
+                }
             case TrayMessageKind.pin_check:
                 var check = TrayMessages.Read<TrayMessages.PinCheckPayload>(message);
                 var reply = _events.Pairing?.CheckPin(check.Entered!) ?? PinAnswer.Wrong;
@@ -634,6 +663,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         private int _silentLooks;
         private bool _inFront;
         private bool _windowsOwn;
+        private bool _covered;
+        private readonly Func<bool> _windowsShowsItsOwnPage;
         private bool _skipReport;
         private long _reportedAt;
 
@@ -642,8 +673,10 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
         public SessionSlot(InteractiveSession session, ITrayServer server,
             Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
-            DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null, Func<IReadOnlyList<TrayMessage>?>? greeting = null)
+            DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null, Func<IReadOnlyList<TrayMessage>?>? greeting = null,
+            Func<bool>? windowsShowsItsOwnPage = null)
         {
+            _windowsShowsItsOwnPage = windowsShowsItsOwnPage ?? (() => false);
             _greeting = greeting;
             _session = session;
             _server = server;
@@ -668,6 +701,19 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             get
             {
                 lock (_gate) return _connected && !_completed && _windowsOwn && Environment.TickCount64 - _reportedAt < 3000;
+            }
+        }
+
+        /// <summary>True when the page is open and something lies over it. Null: no page, no news, or a page of Windows itself.</summary>
+        public bool? PageCovered
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    if (!_connected || _completed || _windowsOwn || Environment.TickCount64 - _reportedAt >= 3000) return null;
+                    return _inFront ? false : _covered ? true : null;
+                }
             }
         }
 
@@ -696,12 +742,14 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
         private void NotePage(JsonElement report)
         {
+            var windowsOwn = report.TryGetProperty("windowsOwn", out var own) && own.GetBoolean() && _windowsShowsItsOwnPage();
             lock (_gate)
             {
                 _heard = true;
                 _reportedAt = Environment.TickCount64;
                 _inFront = !_skipReport && report.GetProperty("open").GetBoolean() && report.GetProperty("inFront").GetBoolean();
-                _windowsOwn = report.TryGetProperty("windowsOwn", out var own) && own.GetBoolean();
+                _windowsOwn = windowsOwn;
+                _covered = !_skipReport && !_inFront && report.GetProperty("open").GetBoolean();
                 _skipReport = false;
             }
         }

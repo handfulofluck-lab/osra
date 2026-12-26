@@ -38,7 +38,10 @@ internal enum ScreenMessageKind
     /// <summary>Up, from the page. Start this program of Windows, or end it.</summary>
     aid,
 
-    /// <summary>Down, to the page. Which of them run.</summary>
+    /// <summary>
+    /// Down, to the page: which of them run. Up, from the helper: which ran before the lock. Down, to a new helper after a
+    /// crash: start those again, and nothing else.
+    /// </summary>
     aids,
 
     /// <summary>Up, from the helper. Something that did not work, for the service's log.</summary>

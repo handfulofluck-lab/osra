@@ -119,7 +119,11 @@ public sealed class LockPageTests
             {
                 now = next;
                 var watch = System.Diagnostics.Stopwatch.StartNew();
-                while (!Covered().SequenceEqual(next)) Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), string.Join(" ", Covered()));
+                while (!Covered().SequenceEqual(next))
+                {
+                    Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), string.Join(" ", Covered()));
+                    Thread.Sleep(50); // questions without a pause leave the page's own clock no time
+                }
                 Assert.Equal("48", LockOverlay.OnPages(pages => pages[0].Typed));
                 Assert.Equal(1, LockOverlay.OnPages(pages => pages.SelectMany(All).OfType<TextBox>().Count()));
             }
