@@ -7152,6 +7152,30 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get alertTitleComputerZone =>
+      'Le fuseau horaire de cet ordinateur a été modifié';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'L’ordinateur indique maintenant $newZone. L’heure du coucher et les limites de temps suivent toujours $oldZone. Si vous avez déménagé ou si vous êtes en voyage, utilisez le nouveau fuseau horaire. Sinon, gardez l’ancien.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return 'Utiliser $zone';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return 'Garder $zone';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'L’horloge de cet ordinateur indique $newZone. L’heure du coucher et les limites de temps suivent $oldZone.';
+  }
+
+  @override
   String get alertTitlePinPaused =>
       'Le code parental est en pause sur cet ordinateur';
 

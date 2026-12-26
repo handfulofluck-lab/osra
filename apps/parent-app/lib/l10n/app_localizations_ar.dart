@@ -7388,6 +7388,30 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get alertTitleComputerZone =>
+      'تم تغيير المنطقة الزمنية على هذا الكمبيوتر';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'يعرض الكمبيوتر الآن توقيت $newZone. ما زال وقت النوم والحدود الزمنية حسب توقيت $oldZone. إذا انتقلت عائلتك إلى مكان آخر أو كانت في سفر، فاستخدم المنطقة الزمنية الجديدة. وإلا فاحتفظ بالقديمة.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return 'استخدام توقيت $zone';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return 'الاحتفاظ بتوقيت $zone';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'تعرض ساعة هذا الكمبيوتر توقيت $newZone. أما وقت النوم والحدود الزمنية فتتبع توقيت $oldZone.';
+  }
+
+  @override
   String get alertTitlePinPaused =>
       'رمز PIN للوالدين متوقف مؤقتًا على هذا الكمبيوتر';
 
