@@ -26,14 +26,23 @@ vi.mock("../src/db.js", async () => {
   u.searchParams.set("schema", "computer_zone_1133");
   return { prisma: new PrismaClient({ datasources: { db: { url: u.toString() } } }) };
 });
-vi.mock("../src/redis.js", () => ({ publishJson: vi.fn(async () => undefined) }));
+vi.mock("../src/redis.js", () => ({
+  publishJson: vi.fn(async () => undefined),
+  getRedis: () => ({ get: async () => null, set: async () => "OK", del: async () => 0, smembers: async () => [] }),
+}));
+vi.mock("../src/lib/sessions.js", async (original) => ({
+  ...(await original<typeof import("../src/lib/sessions.js")>()),
+  invalidateSessionsBefore: vi.fn(async () => null), tombstoneParentSessions: vi.fn(async () => undefined),
+}));
 vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
-vi.mock("../src/lib/push/notify.js", () => ({ wakeDeviceDetached: vi.fn(), notifyParentsOfAlert: vi.fn(async () => undefined) }));
+vi.mock("../src/lib/push/notify.js", () => ({ wakeDeviceDetached: vi.fn(), wakeRevokedDeviceDetached: vi.fn(), notifyParentsOfAlert: vi.fn(async () => undefined) }));
 
 const { prisma } = await import("../src/db.js");
 const { notifyParentsOfAlert } = await import("../src/lib/push/notify.js");
 const { answerComputerZone, computerZoneForRules, computerZoneQuestion, recordComputerZone } = await import("../src/lib/computerZone.js");
 const { expireEndedCommands } = await import("../src/lib/deviceCommands.js");
+const { eraseFamilyData, eraseParentAccount } = await import("../src/lib/accountDeletion.js");
+const { eraseChildData } = await import("../src/lib/usageModel.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 const FAMILY = { timezone: "Asia/Dubai", timezoneSource: "parent" };
@@ -52,10 +61,17 @@ type Computer = Awaited<ReturnType<typeof computer>>;
 /** A check-in at this minute: what the clock says, and what the rules follow. */
 const says = (d: Computer, now: string, minute = 0, follows = "Asia/Dubai") => recordComputerZone(d, { now, follows }, at(minute));
 const row = (d: Computer) => prisma.computerZone.findUnique({ where: { deviceId: d.id } });
-const question = async (d: Computer) => computerZoneQuestion(await row(d), FAMILY);
+/** The question as the Parent app gets it, without the quiet line after "keep". */
+const question = async (d: Computer) => {
+  const read = computerZoneQuestion(await row(d), FAMILY);
+  return read?.kept ? null : read;
+};
+const answersOf = (d: Computer) => prisma.computerZoneAnswer.findMany({ where: { deviceId: d.id }, orderBy: { answeredAt: "asc" } });
 const alerts = (d: Computer) => prisma.alert.findMany({ where: { deviceId: d.id }, orderBy: { createdAt: "asc" } });
 const SARA = { id: "parent-sara", name: "Sara" };
 const OMAR = { id: "parent-omar", name: "Omar" };
+
+const eraseChildDataOf = (d: Computer): Promise<unknown> => eraseChildData(d.childId, 60);
 
 describeDatabase("a computer's time zone and the parents' answer (#1133)", () => {
   beforeAll(async () => {
@@ -92,7 +108,7 @@ describeDatabase("a computer's time zone and the parents' answer (#1133)", () =>
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({
       category: "tamper", title: "The time zone on this computer was changed",
-      body: "The computer now says Tokyo. Bedtime and time limits still follow Dubai. If you've moved or are traveling, switch to the new one.",
+      body: "The computer now says Tokyo. Bedtime and time limits still follow Dubai. If you've moved or are traveling, use the new time zone. If not, keep the old one.",
       metadata: { type: "computer_zone_changed", bodyKey: "alertBodyComputerZone", bodyParams: { newZone: "Asia/Tokyo", oldZone: "Asia/Dubai" } },
     });
     await vi.waitFor(() => expect(notifyParentsOfAlert).toHaveBeenCalledTimes(1));
@@ -175,6 +191,57 @@ describeDatabase("a computer's time zone and the parents' answer (#1133)", () =>
     expect(await computerZoneForRules(d.id)).toEqual({ computerTimeZone: "Asia/Tokyo" });
     const written = await prisma.computerZoneAnswer.findMany({ where: { deviceId: d.id }, orderBy: { answeredAt: "asc" } });
     expect(written.map((a) => `${a.actorName} ${a.answer} ${a.followsZone}`)).toEqual(["Sara use Asia/Tokyo", "Omar keep Asia/Dubai", "Sara use Asia/Tokyo"]);
+  });
+
+  // Mutant: refuse "use" while no question is open.
+  it("keep is no dead end: later the same zone can be taken, without an alert or a question in between", async () => {
+    const d = await computer();
+    await says(d, "Asia/Tokyo");
+    await answerComputerZone(d, SARA, "keep", "Asia/Tokyo", at(1));
+    await says(d, "Asia/Tokyo", 5000);
+    expect(computerZoneQuestion(await row(d), FAMILY)).toEqual({ asked: "Asia/Tokyo", now: "Asia/Tokyo", follows: "Asia/Dubai", kept: true });
+    expect(await alerts(d)).toHaveLength(1);
+    expect(await answerComputerZone(d, OMAR, "use", "Europe/London", at(5001))).toEqual({ ok: false });
+    expect(await answerComputerZone(d, OMAR, "use", "Asia/Tokyo", at(5002))).toEqual({ ok: true, follows: "Asia/Tokyo" });
+    expect(await computerZoneForRules(d.id)).toEqual({ computerTimeZone: "Asia/Tokyo" });
+    expect(computerZoneQuestion(await row(d), FAMILY)).toBeNull();
+  });
+
+  // Mutants: answer without the lock; write down the time from before the lock.
+  it("two answers at the same moment: both are written down in their order, and the computer gets the last one", async () => {
+    for (let round = 0; round < 5; round++) {
+      const d = await computer();
+      await says(d, "Asia/Tokyo");
+      const both = await Promise.all([
+        answerComputerZone(d, SARA, "use", "Asia/Tokyo", at(1)), answerComputerZone(d, OMAR, "keep", "Asia/Tokyo", at(1)),
+      ]);
+      expect(both.every((outcome) => outcome.ok)).toBe(true);
+      const written = await answersOf(d);
+      expect(written.map((a) => a.answer).sort()).toEqual(["keep", "use"]);
+      expect(written[0].answeredAt.getTime()).toBeLessThan(written[1].answeredAt.getTime());
+      expect(written[1].followsZone).toBe(written[1].answer === "use" ? "Asia/Tokyo" : "Asia/Dubai");
+      expect(await computerZoneForRules(d.id)).toEqual({ computerTimeZone: written[1].followsZone });
+    }
+  });
+
+  // The rule of `KEPT_ON_PARENT_DELETION` for the child's records, such as who allowed a phone.
+  it("a parent's name in an answer: it stays when that parent leaves, and goes with the child and with the family", async () => {
+    for (const erase of [eraseChildDataOf, (d: Computer) => eraseFamilyData(d.child.familyId)]) {
+      const d = await computer();
+      const parent = (name: string, role: string) => prisma.parent.create({
+        data: { familyId: d.child.familyId, email: `${name.toLowerCase()}-${d.id}@example.com`, passwordHash: "made-up", displayName: name, role },
+      });
+      await parent("Omar", "owner");
+      const sara = await parent("Sara", "guardian");
+      await says(d, "Asia/Tokyo");
+      await answerComputerZone(d, { id: sara.id, name: "Sara" }, "use", "Asia/Tokyo");
+      await eraseParentAccount(sara);
+      expect(await prisma.parent.count({ where: { id: sara.id } })).toBe(0);
+      expect(await answersOf(d)).toMatchObject([{ actorName: "Sara", actorParentId: sara.id }]);
+      expect(await computerZoneForRules(d.id)).toEqual({ computerTimeZone: "Asia/Tokyo" });
+      await erase(d);
+      expect(await answersOf(d)).toHaveLength(0);
+    }
   });
 
   it("nothing from a phone, and nothing for a name that is in no list", async () => {

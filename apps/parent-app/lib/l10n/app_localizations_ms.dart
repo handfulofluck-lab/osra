@@ -6940,7 +6940,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String alertBodyComputerZone(String newZone, String oldZone) {
-    return 'Komputer ini kini menunjukkan $newZone. Waktu tidur dan had masa masih mengikuti $oldZone. Jika anda telah berpindah atau sedang dalam perjalanan, tukar kepada yang baharu.';
+    return 'Komputer ini kini menunjukkan $newZone. Waktu tidur dan had masa masih mengikut $oldZone. Jika anda telah berpindah atau sedang dalam perjalanan, tukar kepada zon masa baharu. Jika tidak, kekalkan yang lama.';
   }
 
   @override
@@ -6951,5 +6951,10 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String computerZoneKeep(String zone) {
     return 'Kekalkan $zone';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'Jam komputer ini menunjukkan $newZone. Waktu tidur dan had masa mengikut $oldZone.';
   }
 }

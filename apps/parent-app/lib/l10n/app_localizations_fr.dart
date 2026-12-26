@@ -7005,7 +7005,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertBodyComputerZone(String newZone, String oldZone) {
-    return 'L’ordinateur indique maintenant $newZone. L’heure du coucher et les limites de temps suivent toujours $oldZone. Si vous avez déménagé ou si vous êtes en voyage, passez au nouveau fuseau.';
+    return 'L’ordinateur indique maintenant $newZone. L’heure du coucher et les limites de temps suivent toujours $oldZone. Si vous avez déménagé ou si vous êtes en voyage, utilisez le nouveau fuseau horaire. Sinon, gardez l’ancien.';
   }
 
   @override
@@ -7016,5 +7016,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String computerZoneKeep(String zone) {
     return 'Garder $zone';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'L’horloge de cet ordinateur indique $newZone. L’heure du coucher et les limites de temps suivent $oldZone.';
   }
 }

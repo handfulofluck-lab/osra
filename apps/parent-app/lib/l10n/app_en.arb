@@ -4667,10 +4667,12 @@
   },
   "alertTitleComputerZone": "The time zone on this computer was changed",
   "@alertTitleComputerZone": {"description": "Tamper alert metadata.type 'computer_zone_changed' (Windows), and the title of the question on the child's page (#1133)."},
-  "alertBodyComputerZone": "The computer now says {newZone}. Bedtime and time limits still follow {oldZone}. If you've moved or are traveling, switch to the new one.",
+  "alertBodyComputerZone": "The computer now says {newZone}. Bedtime and time limits still follow {oldZone}. If you've moved or are traveling, use the new time zone. If not, keep the old one.",
   "@alertBodyComputerZone": {"description": "The sentence below alertTitleComputerZone. {newZone} is what the computer says now, {oldZone} what its rules follow, both as in settingsTimeZone (#1133).", "placeholders": {"newZone": {"type": "String"}, "oldZone": {"type": "String"}}},
   "computerZoneUse": "Use {zone}",
   "@computerZoneUse": {"description": "Button: the computer's bedtime and time limits follow this new zone (#1133).", "placeholders": {"zone": {"type": "String"}}},
   "computerZoneKeep": "Keep {zone}",
-  "@computerZoneKeep": {"description": "Button: they go on following this old zone (#1133).", "placeholders": {"zone": {"type": "String"}}}
+  "@computerZoneKeep": {"description": "Button: they go on following this old zone (#1133).", "placeholders": {"zone": {"type": "String"}}},
+  "computerZoneKept": "This computer's clock says {newZone}. Bedtime and time limits follow {oldZone}.",
+  "@computerZoneKept": {"description": "A quiet line on the child's page after a parent chose computerZoneKeep, while the two clocks differ. Below it computerZoneUse (#1133).", "placeholders": {"newZone": {"type": "String"}, "oldZone": {"type": "String"}}}
 }

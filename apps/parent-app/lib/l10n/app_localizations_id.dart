@@ -6940,7 +6940,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String alertBodyComputerZone(String newZone, String oldZone) {
-    return 'Komputer ini sekarang menunjukkan $newZone. Waktu tidur dan batas waktu masih mengikuti $oldZone. Jika Anda pindah atau sedang bepergian, beralihlah ke yang baru.';
+    return 'Komputer ini sekarang menunjukkan $newZone. Waktu tidur dan batas waktu masih mengikuti $oldZone. Jika Anda pindah atau sedang bepergian, beralihlah ke zona waktu baru. Jika tidak, tetap gunakan yang lama.';
   }
 
   @override
@@ -6950,6 +6950,11 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String computerZoneKeep(String zone) {
-    return 'Tetap $zone';
+    return 'Tetap gunakan $zone';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'Jam komputer ini menunjukkan $newZone. Waktu tidur dan batas waktu mengikuti $oldZone.';
   }
 }

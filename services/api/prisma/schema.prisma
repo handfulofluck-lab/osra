@@ -589,6 +589,7 @@ model ComputerZone {
 }
 
 /// #1133: who answered the question about a computer's time zone, when, and what the computer follows since then.
+/// The child's record, like `PairingDecision`: it stays when that parent leaves, and goes with the computer or the child.
 model ComputerZoneAnswer {
   id String @id @default(uuid())
   deviceId String

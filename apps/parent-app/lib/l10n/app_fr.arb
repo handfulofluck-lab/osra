@@ -3983,7 +3983,8 @@
   "pinLockedAgainAt": "Verrouillé de nouveau à {time}",
   "pinLockNotConfirmed": "Devrait être verrouillé de nouveau depuis {time}. Pas encore confirmé.",
   "alertTitleComputerZone": "Le fuseau horaire de cet ordinateur a été modifié",
-  "alertBodyComputerZone": "L’ordinateur indique maintenant {newZone}. L’heure du coucher et les limites de temps suivent toujours {oldZone}. Si vous avez déménagé ou si vous êtes en voyage, passez au nouveau fuseau.",
+  "alertBodyComputerZone": "L’ordinateur indique maintenant {newZone}. L’heure du coucher et les limites de temps suivent toujours {oldZone}. Si vous avez déménagé ou si vous êtes en voyage, utilisez le nouveau fuseau horaire. Sinon, gardez l’ancien.",
   "computerZoneUse": "Utiliser {zone}",
-  "computerZoneKeep": "Garder {zone}"
+  "computerZoneKeep": "Garder {zone}",
+  "computerZoneKept": "L’horloge de cet ordinateur indique {newZone}. L’heure du coucher et les limites de temps suivent {oldZone}."
 }

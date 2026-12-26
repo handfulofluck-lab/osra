@@ -7224,16 +7224,21 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertBodyComputerZone(String newZone, String oldZone) {
-    return 'يعرض الكمبيوتر الآن توقيت $newZone. ما زال وقت النوم وحدود الوقت يتبعان $oldZone. إذا انتقلتم أو كنتم مسافرين، فبدّلوا إلى المنطقة الجديدة.';
+    return 'يعرض الكمبيوتر الآن توقيت $newZone. ما زال وقت النوم والحدود الزمنية حسب توقيت $oldZone. إذا انتقلت عائلتك إلى مكان آخر أو كانت في سفر، فاستخدم المنطقة الزمنية الجديدة. وإلا فاحتفظ بالقديمة.';
   }
 
   @override
   String computerZoneUse(String zone) {
-    return 'استخدام $zone';
+    return 'استخدام توقيت $zone';
   }
 
   @override
   String computerZoneKeep(String zone) {
-    return 'الإبقاء على $zone';
+    return 'الاحتفاظ بتوقيت $zone';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'تعرض ساعة هذا الكمبيوتر توقيت $newZone. وقت النوم والحدود الزمنية حسب توقيت $oldZone.';
   }
 }

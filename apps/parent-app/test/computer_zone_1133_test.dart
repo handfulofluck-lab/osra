@@ -25,8 +25,9 @@ void main() {
   final en = lookupAppLocalizations(const Locale('en'));
 
   // Windows has one zone for Riyadh and Kuwait: the server shows the family's own city, and asks about the reported one.
-  Map<String, dynamic> question({String asked = 'Asia/Riyadh', String now = 'Asia/Kuwait', String follows = 'Asia/Dubai'}) =>
-      {'asked': asked, 'now': now, 'follows': follows};
+  Map<String, dynamic> question(
+          {String asked = 'Asia/Riyadh', String now = 'Asia/Kuwait', String follows = 'Asia/Dubai', bool kept = false}) =>
+      {'asked': asked, 'now': now, 'follows': follows, if (kept) 'kept': true};
 
   Map<String, dynamic> me(Map<String, dynamic>? asked, {String role = 'owner', List<String>? permissions}) {
     final base = familyMeTwoChildren(alexPlatform: 'windows', alexModel: 'Home laptop');
@@ -143,6 +144,42 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     });
   }
+
+  // Mutants: "Use" first or filled; a narrower button for one of the answers.
+  testWidgets('neither answer is pushed: the same look and width, and "Keep" first', (tester) async {
+    await pump(tester, childPage, () => me(question()));
+    expect(tester.widget(find.byKey(use)), isA<OutlinedButton>());
+    expect(tester.widget(find.byKey(keep)), isA<OutlinedButton>());
+    expect(tester.getSize(find.byKey(use)), tester.getSize(find.byKey(keep)));
+    expect(tester.getTopLeft(find.byKey(keep)).dy, lessThan(tester.getTopLeft(find.byKey(use)).dy));
+  });
+
+  // Mutants: a dead end after "Keep"; the line also in the alert, for a parent without the right, or with the coloured box.
+  testWidgets('after "Keep" the page of the child has a quiet line with one way to change it', (tester) async {
+    const line = ValueKey('computerZoneKept-dev-1'), box = ValueKey('computerZone-dev-1');
+    Map<String, dynamic>? asked = question(kept: true);
+    final api = await pump(tester, childPage, () => me(asked), answer: (_) {
+      asked = null;
+      return {'follows': 'Asia/Riyadh'};
+    });
+    expect(find.text(en.computerZoneKept(computerZoneName('Asia/Kuwait', 'en'), computerZoneName('Asia/Dubai', 'en'))), findsOneWidget);
+    expect(find.byKey(line), findsOneWidget);
+    expect(find.byKey(box), findsNothing);
+    expect(find.byKey(keep), findsNothing);
+    await tester.ensureVisible(find.byKey(use));
+    await tester.tap(find.byKey(use));
+    await tester.pumpAndSettle();
+    expect(answers(api), [{'answer': 'use', 'zone': 'Asia/Riyadh'}]);
+    expect(find.byKey(line), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, childPage, () => me(question(kept: true), role: 'guardian', permissions: ['alerts']));
+    expect(find.byKey(line), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, alertPage(), () => me(question(kept: true)));
+    expect(find.byKey(line), findsNothing);
+    expect(find.byKey(use), findsNothing);
+  });
 
   testWidgets('no connection: the question stays, and the app says so', (tester) async {
     await pump(tester, childPage, () => me(question()), answer: (_) => FakeHttpError(500, {'error': 'x'}));

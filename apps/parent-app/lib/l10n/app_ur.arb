@@ -1922,7 +1922,8 @@
   "pinLockedAgainAt": "{time} پر دوبارہ لاک ہو گیا",
   "pinLockNotConfirmed": "{time} سے دوبارہ لاک ہونا چاہیے۔ ابھی تصدیق نہیں ہوئی۔",
   "alertTitleComputerZone": "اس کمپیوٹر کا ٹائم زون بدل دیا گیا",
-  "alertBodyComputerZone": "کمپیوٹر اب {newZone} دکھا رہا ہے۔ سونے کا وقت اور وقت کی حدیں اب بھی {oldZone} کے مطابق ہیں۔ اگر آپ منتقل ہو گئے ہیں یا سفر میں ہیں تو نیا ٹائم زون استعمال کریں۔",
+  "alertBodyComputerZone": "کمپیوٹر اب {newZone} دکھا رہا ہے۔ سونے کا وقت اور وقت کی حدیں اب بھی {oldZone} کے مطابق ہیں۔ اگر آپ منتقل ہو گئے ہیں یا سفر میں ہیں تو نیا ٹائم زون استعمال کریں۔ ورنہ پرانا برقرار رکھیں۔",
   "computerZoneUse": "{zone} استعمال کریں",
-  "computerZoneKeep": "{zone} برقرار رکھیں"
+  "computerZoneKeep": "{zone} برقرار رکھیں",
+  "computerZoneKept": "اس کمپیوٹر کی گھڑی {newZone} دکھا رہی ہے۔ سونے کا وقت اور وقت کی حدیں {oldZone} کے مطابق ہیں۔"
 }

@@ -24,7 +24,8 @@ String computerZoneName(String zone, String languageCode) {
 }
 
 /// #1133: the time zone on this computer was changed. A parent who may change this child's rules says which one its
-/// bedtime and time limits follow. Shows nothing while there is no question, and to a parent who may not answer.
+/// bedtime and time limits follow. After "keep", the child's page has a quiet line with the way to change it while the two
+/// clocks differ. Shows nothing while they agree, and to a parent who may not answer.
 class ComputerZoneQuestion extends ConsumerStatefulWidget {
   const ComputerZoneQuestion({super.key, required this.device, this.shownAbove, this.padding = EdgeInsets.zero});
 
@@ -78,7 +79,7 @@ class _ComputerZoneQuestionState extends ConsumerState<ComputerZoneQuestion> {
     final question = widget.device.timeZoneQuestion;
     final parent = ref.watch(familyProvider).valueOrNull?.parent;
     final mayAnswer = parent != null && (parent.role == 'owner' || parent.permissions.contains('rules'));
-    if (question == null || !mayAnswer) return const SizedBox.shrink();
+    if (question == null || !mayAnswer || (question.kept && widget.shownAbove != null)) return const SizedBox.shrink();
 
     final l10n = context.l10n;
     final tokens = context.tokens;
@@ -88,21 +89,40 @@ class _ComputerZoneQuestionState extends ConsumerState<ComputerZoneQuestion> {
     final params = widget.shownAbove?.metadata['bodyParams'];
     final said = params is Map && params['newZone'] == question.now && params['oldZone'] == question.follows;
     const buttonSize = ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48)));
-    final buttons = Wrap(
-      spacing: AppSpace.sm,
-      runSpacing: AppSpace.sm,
-      children: [
-        FilledButton(
-          key: ValueKey('computerZoneUse-${widget.device.id}'),
-          style: buttonSize,
-          onPressed: _busy ? null : () => _answer('use', question.asked),
-          child: Text(l10n.computerZoneUse(now), textAlign: TextAlign.center),
+    if (question.kept) {
+      return Padding(
+        padding: widget.padding,
+        child: Column(
+          key: ValueKey('computerZoneKept-${widget.device.id}'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.computerZoneKept(now, follows), style: text.bodyMedium?.copyWith(color: tokens.onSurfaceVariant)),
+            TextButton(
+              key: ValueKey('computerZoneUse-${widget.device.id}'),
+              style: buttonSize,
+              onPressed: _busy ? null : () => _answer('use', question.asked),
+              child: Text(l10n.computerZoneUse(now)),
+            ),
+          ],
         ),
+      );
+    }
+    // The child may have changed the clock, so neither answer is pushed: the same look, the same width, "Keep" first.
+    final buttons = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         OutlinedButton(
           key: ValueKey('computerZoneKeep-${widget.device.id}'),
           style: buttonSize,
           onPressed: _busy ? null : () => _answer('keep', question.asked),
           child: Text(l10n.computerZoneKeep(follows), textAlign: TextAlign.center),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        OutlinedButton(
+          key: ValueKey('computerZoneUse-${widget.device.id}'),
+          style: buttonSize,
+          onPressed: _busy ? null : () => _answer('use', question.asked),
+          child: Text(l10n.computerZoneUse(now), textAlign: TextAlign.center),
         ),
       ],
     );

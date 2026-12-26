@@ -60,10 +60,13 @@ function sameClock(a: string, b: string, now: Date): boolean {
 
 export const zoneToFollow = (state: ComputerZoneState): string => state.chosenZone ?? state.followedZone;
 
+/** The zone of the computer's clock while it isn't the clock its rules follow, or null while the two agree. */
+const otherZone = (state: ComputerZoneState, now: Date): string | null =>
+  sameClock(state.currentZone, zoneToFollow(state), now) ? null : state.currentZone;
+
 /** The zone a parent is asked about, or null when there is nothing to ask. */
 export function askedZone(state: ComputerZoneState, now: Date = new Date()): string | null {
-  const { currentZone } = state;
-  return state.keptAgainst.includes(currentZone) || sameClock(currentZone, zoneToFollow(state), now) ? null : currentZone;
+  return state.keptAgainst.includes(state.currentZone) ? null : otherZone(state, now);
 }
 
 /**
@@ -75,15 +78,23 @@ function shownZone(zone: string, family: { timezone: string; timezoneSource: str
   return own && sameClock(own, zone, now) ? own : zone;
 }
 
-/** What the Parent app reads: the zone to answer about, and the two names it shows. Null: no question. */
+export interface ComputerZoneQuestion { asked: string; now: string; follows: string; kept?: true }
+
+/**
+ * What the Parent app reads: the zone to answer about, and the two names it shows. `kept`: a parent has said "keep", so
+ * nothing is asked, but the way to the new zone stays open while the clocks differ. Null: the clocks agree.
+ */
 export function computerZoneQuestion(
   state: ComputerZoneState | null | undefined,
   family: { timezone: string; timezoneSource: string },
   now: Date = new Date(),
-): { asked: string; now: string; follows: string } | null {
-  const asked = state ? askedZone(state, now) : null;
+): ComputerZoneQuestion | null {
+  const asked = state ? otherZone(state, now) : null;
   if (!state || !asked) return null;
-  return { asked, now: shownZone(asked, family, now), follows: shownZone(zoneToFollow(state), family, now) };
+  return {
+    asked, now: shownZone(asked, family, now), follows: shownZone(zoneToFollow(state), family, now),
+    ...(state.keptAgainst.includes(asked) ? { kept: true as const } : {}),
+  };
 }
 
 export interface ZoneDevice { id: string; childId: string; platform: string }
@@ -145,7 +156,7 @@ export async function recordComputerZone(device: ZoneDevice, report: unknown, no
       category: "tamper",
       title: "The time zone on this computer was changed",
       body: `The computer now says ${city(shown.now)}. Bedtime and time limits still follow ${city(shown.follows)}. ` +
-        "If you've moved or are traveling, switch to the new one.",
+        "If you've moved or are traveling, use the new time zone. If not, keep the old one.",
       bodyKey: "alertBodyComputerZone",
       params: { newZone: shown.now, oldZone: shown.follows },
       metadata: { type: COMPUTER_ZONE_CHANGED },
@@ -184,10 +195,15 @@ export async function answerComputerZone(
       ? { chosenZone: asked, previousZone: before === asked ? row.previousZone : before, keptAgainst: [] }
       : { chosenZone: follows, keptAgainst: [...row.keptAgainst.filter((kept) => kept !== asked), asked] };
     await tx.computerZone.update({ where: { deviceId: device.id }, data: { ...data, alertedZone: null } });
+    // Two answers in one moment are written down in the order in which they counted.
+    const last = await tx.computerZoneAnswer.findFirst({
+      where: { deviceId: device.id }, orderBy: { answeredAt: "desc" }, select: { answeredAt: true },
+    });
+    const answeredAt = last && last.answeredAt >= now ? new Date(last.answeredAt.getTime() + 1) : now;
     await tx.computerZoneAnswer.create({
       data: {
         deviceId: device.id, askedZone: asked, answer, followsZone: follows,
-        actorName: parent.name ?? "", actorParentId: parent.id, answeredAt: now,
+        actorName: parent.name ?? "", actorParentId: parent.id, answeredAt,
       },
     });
     // The question is answered for every parent.
@@ -219,7 +235,7 @@ export async function computerZoneForRules(deviceId: string | undefined): Promis
 /** [computerZoneQuestion] as a field of the device a parent reads. */
 export function withComputerZoneQuestion(
   state: ComputerZoneState | null | undefined, family: { timezone: string; timezoneSource: string },
-): { timeZoneQuestion?: { asked: string; now: string; follows: string } } {
+): { timeZoneQuestion?: ComputerZoneQuestion } {
   const question = computerZoneQuestion(state, family);
   return question ? { timeZoneQuestion: question } : {};
 }

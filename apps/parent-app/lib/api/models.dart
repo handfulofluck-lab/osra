@@ -623,14 +623,17 @@ class ComputerTimeZoneQuestion {
   final String now;
   final String follows;
 
-  const ComputerTimeZoneQuestion({required this.asked, required this.now, required this.follows});
+  /// A parent has said "keep". Nothing is asked, but the two clocks still differ.
+  final bool kept;
+
+  const ComputerTimeZoneQuestion({required this.asked, required this.now, required this.follows, this.kept = false});
 
   static ComputerTimeZoneQuestion? fromJson(Object? json) {
     if (json is! Map) return null;
     final asked = _str(json['asked']), now = _str(json['now']), follows = _str(json['follows']);
     return asked.isEmpty || now.isEmpty || follows.isEmpty
         ? null
-        : ComputerTimeZoneQuestion(asked: asked, now: now, follows: follows);
+        : ComputerTimeZoneQuestion(asked: asked, now: now, follows: follows, kept: json['kept'] == true);
   }
 }
 

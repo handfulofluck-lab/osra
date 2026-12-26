@@ -6924,7 +6924,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertBodyComputerZone(String newZone, String oldZone) {
-    return 'Bilgisayar artık $newZone saat dilimini gösteriyor. Uyku vakti ve süre sınırları hâlâ $oldZone saat dilimine göre. Taşındıysanız veya seyahatteyseniz yenisine geçin.';
+    return 'Bilgisayar artık $newZone saat dilimini gösteriyor. Uyku vakti ve süre sınırları hâlâ $oldZone saat dilimine göre. Taşındıysanız veya seyahatteyseniz yeni saat dilimini kullanın. Değilse eskisi kalsın.';
   }
 
   @override
@@ -6935,5 +6935,10 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String computerZoneKeep(String zone) {
     return '$zone kalsın';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'Bu bilgisayarın saati $newZone saat dilimini gösteriyor. Uyku vakti ve süre sınırları $oldZone saat dilimine göre.';
   }
 }

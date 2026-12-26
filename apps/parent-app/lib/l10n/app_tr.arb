@@ -1922,7 +1922,8 @@
   "pinLockedAgainAt": "{time} saatinde yeniden kilitlendi",
   "pinLockNotConfirmed": "{time} saatinden beri yeniden kilitli olmalı. Henüz onaylanmadı.",
   "alertTitleComputerZone": "Bu bilgisayarın saat dilimi değiştirildi",
-  "alertBodyComputerZone": "Bilgisayar artık {newZone} saat dilimini gösteriyor. Uyku vakti ve süre sınırları hâlâ {oldZone} saat dilimine göre. Taşındıysanız veya seyahatteyseniz yenisine geçin.",
+  "alertBodyComputerZone": "Bilgisayar artık {newZone} saat dilimini gösteriyor. Uyku vakti ve süre sınırları hâlâ {oldZone} saat dilimine göre. Taşındıysanız veya seyahatteyseniz yeni saat dilimini kullanın. Değilse eskisi kalsın.",
   "computerZoneUse": "{zone} kullanın",
-  "computerZoneKeep": "{zone} kalsın"
+  "computerZoneKeep": "{zone} kalsın",
+  "computerZoneKept": "Bu bilgisayarın saati {newZone} saat dilimini gösteriyor. Uyku vakti ve süre sınırları {oldZone} saat dilimine göre."
 }

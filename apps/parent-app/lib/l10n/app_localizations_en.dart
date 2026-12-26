@@ -6877,7 +6877,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertBodyComputerZone(String newZone, String oldZone) {
-    return 'The computer now says $newZone. Bedtime and time limits still follow $oldZone. If you\'ve moved or are traveling, switch to the new one.';
+    return 'The computer now says $newZone. Bedtime and time limits still follow $oldZone. If you\'ve moved or are traveling, use the new time zone. If not, keep the old one.';
   }
 
   @override
@@ -6888,5 +6888,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String computerZoneKeep(String zone) {
     return 'Keep $zone';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'This computer\'s clock says $newZone. Bedtime and time limits follow $oldZone.';
   }
 }

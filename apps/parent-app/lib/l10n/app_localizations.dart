@@ -10967,7 +10967,7 @@ abstract class AppLocalizations {
   /// The sentence below alertTitleComputerZone. {newZone} is what the computer says now, {oldZone} what its rules follow, both as in settingsTimeZone (#1133).
   ///
   /// In en, this message translates to:
-  /// **'The computer now says {newZone}. Bedtime and time limits still follow {oldZone}. If you\'ve moved or are traveling, switch to the new one.'**
+  /// **'The computer now says {newZone}. Bedtime and time limits still follow {oldZone}. If you\'ve moved or are traveling, use the new time zone. If not, keep the old one.'**
   String alertBodyComputerZone(String newZone, String oldZone);
 
   /// Button: the computer's bedtime and time limits follow this new zone (#1133).
@@ -10981,6 +10981,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keep {zone}'**
   String computerZoneKeep(String zone);
+
+  /// A quiet line on the child's page after a parent chose computerZoneKeep, while the two clocks differ. Below it computerZoneUse (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'This computer\'s clock says {newZone}. Bedtime and time limits follow {oldZone}.'**
+  String computerZoneKept(String newZone, String oldZone);
 }
 
 class _AppLocalizationsDelegate

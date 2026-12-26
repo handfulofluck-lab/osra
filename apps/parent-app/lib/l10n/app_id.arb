@@ -1873,7 +1873,8 @@
   "pinLockedAgainAt": "Terkunci lagi pukul {time}",
   "pinLockNotConfirmed": "Seharusnya sudah terkunci lagi sejak {time}. Belum dikonfirmasi.",
   "alertTitleComputerZone": "Zona waktu di komputer ini diubah",
-  "alertBodyComputerZone": "Komputer ini sekarang menunjukkan {newZone}. Waktu tidur dan batas waktu masih mengikuti {oldZone}. Jika Anda pindah atau sedang bepergian, beralihlah ke yang baru.",
+  "alertBodyComputerZone": "Komputer ini sekarang menunjukkan {newZone}. Waktu tidur dan batas waktu masih mengikuti {oldZone}. Jika Anda pindah atau sedang bepergian, beralihlah ke zona waktu baru. Jika tidak, tetap gunakan yang lama.",
   "computerZoneUse": "Gunakan {zone}",
-  "computerZoneKeep": "Tetap {zone}"
+  "computerZoneKeep": "Tetap gunakan {zone}",
+  "computerZoneKept": "Jam komputer ini menunjukkan {newZone}. Waktu tidur dan batas waktu mengikuti {oldZone}."
 }
