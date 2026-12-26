@@ -139,12 +139,13 @@ test("the signing job runs on main only, after the build, and runs nothing but o
   }
 });
 
+const step = (file, name) => {
+  const body = read(file).split(`      - name: ${name}\n`)[1].split(/^      - /m)[0];
+  return body.split("        run: |\n")[1].replace(/^          /gm, "");
+};
+
 test("main refuses to build a store bundle without Firebase or, for the Parent app, without its server address", () => {
   // Mutants: warn instead of stopping, or stop pull requests too.
-  const step = (file, name) => {
-    const body = read(file).split(`      - name: ${name}\n`)[1].split(/^      - /m)[0];
-    return body.split("        run: |\n")[1].replace(/^          /gm, "");
-  };
   const status = (script, ref, env = {}) => run("bash", ["-e", "-c", script], { cwd: TEMP, env: { PATH: process.env.PATH, GITHUB_REF: ref, ...env } }).status;
   for (const { file } of APPS) {
     const firebase = step(file, "Materialise Firebase config (if configured)");
@@ -156,6 +157,22 @@ test("main refuses to build a store bundle without Firebase or, for the Parent a
   assert.equal(status(address, "refs/pull/1/merge"), 0);
   assert.equal(status(address, "refs/heads/main", { OSRA_API_BASE: "https://example.test" }), 0);
   assert.equal(status(address, "refs/pull/1/merge", { OSRA_API_BASE: "http://example.test" }), 1);
+});
+
+test("the Parent bundle that main builds without the key is still checked as a store build", () => {
+  // Mutants: no mark on main, a mark on pull requests or on the debug APK, or Gradle asks for the key only.
+  const script = step("parent-app.yml", "Release build (AAB)").match(/^STORE_BUNDLE=""\n[\s\S]*$/m)[0]
+    .replaceAll(/\$\{\{.*?\}\}/g, "7");
+  const bin = fs.mkdtempSync(path.join(TEMP, "flutter-"));
+  fs.writeFileSync(path.join(bin, "flutter"), '#!/bin/sh\necho "$2 store=$OSRA_STORE_BUNDLE"\n', { mode: 0o755 });
+  const marks = (ref) => run("bash", ["-e", "-c", script], {
+    cwd: TEMP, env: { PATH: `${bin}:${process.env.PATH}`, GITHUB_REF: ref, OSRA_API_BASE: "https://example.test", MAPS_DEFINE: "" },
+  }).text.trim();
+  assert.equal(marks("refs/heads/main"), "appbundle store=true\napk store=");
+  assert.equal(marks("refs/pull/1/merge"), "appbundle store=\napk store=");
+  const gradle = fs.readFileSync(path.join(DIR, "../../apps/parent-app/android/app/build.gradle.kts"), "utf8");
+  assert.match(gradle, /^val storeBuild = releaseStoreFile != null \|\| System\.getenv\("OSRA_STORE_BUNDLE"\) == "true"$/m);
+  assert.equal(gradle.match(/if \(storeBuild\)/g)?.length, 2, "the map rule and the Firebase rule");
 });
 
 test("the signed bundle carries the upload key alone, and the app's own files are untouched", () => {

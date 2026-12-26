@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -15,6 +16,9 @@ val localProps = Properties().apply {
 fun secret(name: String): String? = (localProps.getProperty(name) ?: System.getenv(name))?.takeIf { it.isNotBlank() }
 val mapsApiKey = secret("MAPS_API_KEY") ?: ""
 val releaseStoreFile = secret("OSRA_UPLOAD_KEYSTORE")
+// main builds the store bundle without the upload key, and a job of its own signs it (#741). The rules for a store
+// build still count for it, so the workflow says what it is.
+val storeBuild = releaseStoreFile != null || System.getenv("OSRA_STORE_BUNDLE") == "true"
 val ciTestKeystore = secret("OSRA_CI_TEST_KEYSTORE")
 val ciTestKeystorePassword = secret("OSRA_CI_TEST_KEYSTORE_PASSWORD")
 val ciTestKeyAlias = secret("OSRA_CI_TEST_KEY_ALIAS")
@@ -35,18 +39,47 @@ if (anyCiTestEnv && !hasCiTestKey) {
     throw GradleException("CI test signing is half configured; missing or unusable: ${missing.joinToString()}")
 }
 
+// The signed privacy text names Google Maps only. A build for the store therefore needs Google's
+// map key, and may not carry the OpenStreetMap switch of the test builds (lib/features/map/map_engine.dart).
+// Flutter hands its --dart-define values over as a comma-separated list of base64 "NAME=value" entries.
+if (storeBuild) {
+    val dartDefines = (findProperty("dart-defines") as String?).orEmpty().split(",")
+        .filter { it.isNotBlank() }
+        .map { String(Base64.getDecoder().decode(it)) }
+    if (dartDefines.any { it.startsWith("OSRA_TEST_OSM_MAPS=") && it != "OSRA_TEST_OSM_MAPS=false" }) {
+        throw GradleException(
+            "OSRA_TEST_OSM_MAPS is for test builds only; this is a store build.",
+        )
+    }
+    // "Install anyway" help for OSRA Kids Full (lib/widgets/play_protect_update_card.dart). Our own staging APK is
+    // signed through the same OSRA_UPLOAD_KEYSTORE with the lab key and may carry it, so only an APK build passes.
+    val onlyApks = gradle.startParameter.taskNames
+        .let { tasks -> tasks.isNotEmpty() && tasks.all { it.substringAfterLast(':').startsWith("assemble") } }
+    if (!onlyApks && dartDefines.any { it.startsWith("OSRA_FULL_CHILD_HELP=") && it != "OSRA_FULL_CHILD_HELP=false" }) {
+        throw GradleException(
+            "OSRA_FULL_CHILD_HELP is for test APKs only; this is a store build.",
+        )
+    }
+    if (mapsApiKey.isBlank() || "MAPS_API_KEY_CONFIGURED=true" !in dartDefines) {
+        throw GradleException(
+            "A store build needs Google's map: set MAPS_API_KEY and pass " +
+                "--dart-define=MAPS_API_KEY_CONFIGURED=true.",
+        )
+    }
+}
+
 // #400 / #317: Firebase config is never committed. Without google-services.json the plugin must not be
 // applied — applying it unconditionally makes `:app:processDebugGoogleServices` fail the build — so the
 // build stays green and push is simply absent, which is what `FcmPushTokenSource` reports.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
-} else if (releaseStoreFile != null) {
+} else if (storeBuild) {
     // A signed release without Firebase config would ship with no push token at all, silently — the
     // false-green pattern from #361 applied to push (#400). CI without the upload keystore keeps the
     // debug key and is allowed to build; anything that produces an uploadable artefact is not.
     throw GradleException(
-        "google-services.json is missing for a signed release build (OSRA_UPLOAD_KEYSTORE is set). " +
-            "Add android/app/google-services.json, or unset OSRA_UPLOAD_KEYSTORE for a config-less build.",
+        "google-services.json is missing for a store build. " +
+            "Add android/app/google-services.json, or unset OSRA_UPLOAD_KEYSTORE and OSRA_STORE_BUNDLE for a config-less build.",
     )
 }
 

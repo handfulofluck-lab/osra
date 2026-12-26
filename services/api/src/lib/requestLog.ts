@@ -26,6 +26,7 @@ export const ROUTINE_DEVICE_ROUTES: ReadonlySet<string> = new Set([
   "GET /v1/devices/:id/commands",
   "POST /v1/devices/:id/telemetry",
   "POST /v1/devices/:id/activity",
+  "POST /v2/devices/:id/activity",
   "POST /v1/devices/:id/apps",
   "POST /v1/location/ping",
   "POST /v1/social/scan",

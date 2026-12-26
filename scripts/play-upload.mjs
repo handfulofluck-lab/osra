@@ -1,20 +1,20 @@
 #!/usr/bin/env node
 // Uploads an Android App Bundle to a Google Play track through the Play Developer API (roadmap 5.2/5.7).
 //
-// No dependencies: the service-account JWT is signed with node:crypto and the API is called with fetch,
-// so no third-party action ever holds the key. The key arrives only through the PLAY_SERVICE_ACCOUNT_JSON
-// environment variable (a GitHub Actions secret); it is never printed or written to disk.
+// No dependencies: everything goes through fetch, so no third-party action ever holds the access.
+// There is no stored key. GitHub signs a short proof of who runs this job, Google checks it against the rules of
+// our identity pool (this repository, `main`, the `play-publish` environment, this workflow) and lends the
+// service account for 15 minutes. PLAY_IDENTITY_PROVIDER and PLAY_SERVICE_ACCOUNT are names, not secrets.
 //
 // Usage:
 //   node scripts/play-upload.mjs --package com.osratech.child --check
-//       Opens an edit and deletes it again: proves the key and the Play Console link work, changes nothing.
+//       Opens an edit and deletes it again: proves the sign-in and the Play Console link work, changes nothing.
 //   node scripts/play-upload.mjs --package com.osratech.child --aab app.aab [--track internal]
 //                                [--status draft|completed] [--validate-only]
 //
 // Play refuses API uploads for an app that has never had a bundle uploaded in Play Console, so the first
 // bundle of each app goes in by hand; every later one can come from here. While an app has never been
 // published, a release must stay "draft" (the default).
-import { createSign } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 
 const API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications";
@@ -40,33 +40,58 @@ function args(argv) {
   return out;
 }
 
-function b64url(s) {
-  return Buffer.from(s).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+const ACCESS_SECONDS = 900;
+const PROVIDER = /^projects\/\d+\/locations\/global\/workloadIdentityPools\/[a-z0-9-]+\/providers\/[a-z0-9-]+$/;
+const ACCOUNT = /^[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/;
+
+/** One step of the sign-in. An error names the step and Google's reason, never a request or a token. */
+async function signInStep(step, url, init, field) {
+  const res = await fetch(url, init);
+  const answer = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const reason = answer.error_description ?? answer.error?.message ?? answer.message ?? "no reason given";
+    throw new Error(`${step} failed: HTTP ${res.status}: ${String(reason).slice(0, 300)}`);
+  }
+  if (typeof answer[field] !== "string" || !answer[field]) throw new Error(`${step} failed: the answer has no ${field}`);
+  // Hides the value in the log, should any later line print it.
+  if (process.env.GITHUB_ACTIONS === "true") console.log(`::add-mask::${answer[field]}`);
+  return answer[field];
 }
 
-async function accessToken() {
-  const raw = process.env.PLAY_SERVICE_ACCOUNT_JSON;
-  if (!raw) throw new Error("PLAY_SERVICE_ACCOUNT_JSON is not set");
-  const key = JSON.parse(raw);
-  const now = Math.floor(Date.now() / 1000);
-  const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const claims = b64url(
-    JSON.stringify({ iss: key.client_email, scope: SCOPE, aud: key.token_uri, iat: now, exp: now + 3600 }),
-  );
-  const signer = createSign("RSA-SHA256");
-  signer.update(`${head}.${claims}`);
-  const sig = signer.sign(key.private_key).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-  const res = await fetch(key.token_uri, {
+async function accessToken(env = process.env) {
+  const provider = env.PLAY_IDENTITY_PROVIDER ?? "";
+  const account = env.PLAY_SERVICE_ACCOUNT ?? "";
+  if (!PROVIDER.test(provider)) throw new Error("PLAY_IDENTITY_PROVIDER is missing or malformed");
+  if (!ACCOUNT.test(account)) throw new Error("PLAY_SERVICE_ACCOUNT is missing or malformed");
+  if (!env.ACTIONS_ID_TOKEN_REQUEST_URL || !env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) {
+    throw new Error("GitHub offers this job no identity: `id-token: write` is missing, or it doesn't run on GitHub");
+  }
+  const post = (body, headers = {}) => ({
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: `${head}.${claims}.${sig}`,
-    }),
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`token request failed: HTTP ${res.status}`);
-  console.log(`signed in as ${key.client_email}`);
-  return (await res.json()).access_token;
+  const ask = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
+  ask.searchParams.set("audience", `https://iam.googleapis.com/${provider}`);
+  const proof = await signInStep("GitHub's proof", ask, {
+    headers: { authorization: `Bearer ${env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` },
+  }, "value");
+  const federated = await signInStep("Google's check of the proof", "https://sts.googleapis.com/v1/token", post({
+    grantType: "urn:ietf:params:oauth:grant-type:token-exchange",
+    audience: `//iam.googleapis.com/${provider}`,
+    scope: "https://www.googleapis.com/auth/cloud-platform",
+    requestedTokenType: "urn:ietf:params:oauth:token-type:access_token",
+    subjectTokenType: "urn:ietf:params:oauth:token-type:jwt",
+    subjectToken: proof,
+  }), "access_token");
+  const token = await signInStep(
+    "Borrowing the service account",
+    `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${account}:generateAccessToken`,
+    post({ scope: [SCOPE], lifetime: `${ACCESS_SECONDS}s` }, { authorization: `Bearer ${federated}` }),
+    "accessToken",
+  );
+  console.log(`signed in as ${account}`);
+  return token;
 }
 
 async function call(token, method, url, body, contentType = "application/json") {
@@ -91,7 +116,7 @@ async function main() {
     const tracks = await call(token, "GET", `${base}/${edit.id}/tracks`);
     console.log(`tracks: ${(tracks.tracks || []).map((t) => t.track).join(", ") || "(none yet)"}`);
     await call(token, "DELETE", `${base}/${edit.id}`);
-    console.log("check passed: the key works and nothing was changed");
+    console.log("check passed: the sign-in works and nothing was changed");
     return;
   }
 

@@ -95,7 +95,7 @@ jobs:
       - uses: pnpm/action-setup@v4   # version comes from package.json "packageManager" — do NOT also pass `with: version:` (the action fails with "Multiple versions of pnpm specified"; this broke the API + AI jobs on main)
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: pnpm
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile

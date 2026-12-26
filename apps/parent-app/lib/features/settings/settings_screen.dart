@@ -15,6 +15,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import 'timezone_catalog.dart';
 import 'timezone_picker_sheet.dart';
+import 'timezone_question.dart';
 
 /// Feature switch for UX Final Decisions **P-22 Settings** (#1179).
 ///
@@ -190,8 +191,9 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
     // `ref` is gone, but the app-scoped family state must still refresh to the accepted zone (Codex, #1313).
     final container = ProviderScope.containerOf(context, listen: false);
     try {
-      await container.read(apiClientProvider).raw.patch('/v1/family/me', data: {'timezone': id});
-      container.invalidate(familyProvider);
+      if (await saveFamilyTimeZone(context, container.read(apiClientProvider), id)) {
+        container.invalidate(familyProvider);
+      }
     } catch (e) {
       if (mounted) {
         showErrorSnackBar(

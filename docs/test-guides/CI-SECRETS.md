@@ -11,7 +11,7 @@ that appears in a commit is considered leaked and must be rotated.
 | `OSRA_UPLOAD_KEYSTORE_B64` | `sign-store-bundle` in `parent-app.yml` and `child-android.yml`, on `main` | Base64 of the Play upload keystore (`upload.jks`). It lives only in the `store-signing` environment, which accepts only `main`. Never a repository secret |
 | `OSRA_UPLOAD_KEYSTORE_PASSWORD`, `OSRA_UPLOAD_KEY_ALIAS`, `OSRA_UPLOAD_KEY_PASSWORD` | same job, same environment | Keystore credentials |
 | `OSRA_UPLOAD_CERT_SHA256` (an environment **variable**, not a secret) | same job, same environment | SHA-256 of the upload certificate, as `keytool -list -v` prints it. The job signs only when the keystore holds this key |
-| `PLAY_SERVICE_ACCOUNT_JSON` | `play-upload.yml`, started by hand on `main` | Google Play Developer API key for testing tracks. It lives only in the `play-publish` environment, which accepts only `main`, so an older branch gets no key. Never a repository secret |
+| none: `PLAY_IDENTITY_PROVIDER`, `PLAY_SERVICE_ACCOUNT` are names, not secrets | `play-upload.yml`, started by hand on `main` | There is no stored Google Play key. GitHub proves to Google who runs the job, and Google lends the service account for 15 minutes. Google accepts only this repository, `main`, the `play-publish` environment and that workflow file. Both names are variables of the environment. Nobody creates a new key file for this service account |
 | `GOOGLE_SERVICES_JSON_B64` | child-android, parent-app | Firebase config for FCM (Phase 1-C / 2) |
 | `FCM_SERVICE_ACCOUNT_JSON` | services/api | FCM HTTP v1 sender credentials (push to parents) |
 | `APNS_KEY_P8`, `APNS_KEY_ID`, `APNS_TEAM_ID` | services/api | APNs token auth (iOS parent app; with `APNS_DEVICE_BUNDLE_ID`, also the iOS child agent's wake, 5.5 PR D) |
@@ -60,4 +60,28 @@ before any APK upload. Pull requests and forks do not select `ci-test`; they kee
 debug key and cannot be used for cross-run update tests.
 
 How CI treats other missing secrets: builds still run (debug key, blank Maps key, no push) so the *compile*
-gate stays meaningful; only the publish steps require the real values.
+gate stays meaningful; only the publish steps require the real values. One exception: the Parent
+bundle for the store, on `main` or with the upload key, stops without `MAPS_API_KEY`, because the store app may show
+Google's map only.
+
+## Google Play uploads: a sign-in instead of a key (#741)
+
+`play-upload.yml` holds no key. GitHub signs a proof of who runs the job, and Google accepts it only when all of this is
+true (attribute condition of the provider, in the Google Cloud project of the service account):
+
+```
+assertion.repository_id == "1389037772" && assertion.repository_owner_id == "329687611"
+  && assertion.ref == "refs/heads/main" && assertion.environment == "play-publish"
+  && assertion.event_name == "workflow_dispatch"
+  && assertion.job_workflow_ref == "handfulofluck-lab/osra/.github/workflows/play-upload.yml@refs/heads/main"
+```
+
+- The numbers stay the same when a name changes, and nobody else can take them over.
+- The identity pool holds this one provider only. Only the subject
+  `repo:handfulofluck-lab/osra:environment:play-publish` may borrow the service account (`roles/iam.workloadIdentityUser`
+  on that account, nothing on the project).
+- The environment `play-publish` accepts only `main` and holds two variables: `PLAY_IDENTITY_PROVIDER`
+  (`projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`) and `PLAY_SERVICE_ACCOUNT`.
+- Google's record of sign-ins (Security Token Service, data access) is on, so every exchange can be read afterwards.
+- The proof: `check` from `main` works for both apps; a run from another branch, and a run from `main` without the
+  environment, are refused.

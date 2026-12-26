@@ -7,7 +7,7 @@
     <string name="lock_emergency_note">ہنگامی کالز اب بھی کام کرتی ہیں۔</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">OSRA Kids رسائی کی سہولت</string>
-    <string name="accessibility_description">OSRA Kids ایپس بلاک کرنے، اسکرین ٹائم کی حدیں لاگو کرنے، اپنی سیٹنگز محفوظ رکھنے، اور آپ کے والدین کی آن کی ہوئی پیغامات اور تلاش کی جانچ کے لیے رسائی کی سہولت استعمال کرتی ہے۔</string>
+    <string name="accessibility_description">OSRA Kids ایپس بلاک کرنے، اسکرین ٹائم کی حدیں لاگو کرنے، اپنی سیٹنگز محفوظ رکھنے، اور تلاش اور چیٹ، سوشل اور ویڈیو ایپس میں اسکرین پر موجود متن چیک کرنے کے لیے رسائی کی سہولت استعمال کرتی ہے، جب تک آپ کے والدین نے یہ جانچ بند نہ کی ہو۔</string>
     <string name="device_admin_label">OSRA Kids والدین کا کنٹرول</string>
     <string name="device_admin_description">OSRA کو ڈیوائس لاک کرنے کی اجازت دیتا ہے اور والدین کے پِن کے بغیر ایپ ہٹانے سے روکتا ہے۔</string>
 
@@ -106,10 +106,10 @@
     <string name="c05_checks_screen_time_subtitle">جیسے آپ کی روزانہ حد اور سونے کا وقت</string>
     <string name="c05_checks_location_title">آپ کا فون کہاں ہے</string>
     <string name="c05_checks_location_subtitle">تاکہ والدین آپ کو ڈھونڈ سکیں</string>
-    <string name="c05_checks_messages_title">صرف خطرناک پیغامات</string>
-    <string name="c05_checks_messages_subtitle">والدین صرف وہی پیغامات دیکھتے ہیں جو خطرناک لگیں</string>
+    <string name="c05_checks_messages_title">چیٹ، سوشل اور ویڈیو ایپس کا متن</string>
+    <string name="c05_checks_messages_subtitle">OSRA نئے پیغامات اور اسکرین پر موجود دوسرا متن چیک کرتا ہے، جب تک آپ کے والدین نے اسے بند نہ کیا ہو۔ اگر کچھ خطرناک لگے تو آپ کے والدین اس متن کا شروع کا حصہ دیکھ سکتے ہیں۔</string>
     <string name="c05_checks_searches_title">تلاش</string>
-    <string name="c05_checks_searches_subtitle">براؤزرز میں، اور اگر آپ کے والدین آن کریں تو دوسری ایپس میں بھی۔ نقشے، بینکنگ، صحت اور ہیلپ لائنز کبھی نہیں۔</string>
+    <string name="c05_checks_searches_subtitle">OSRA براؤزرز اور کچھ ایپس میں تلاش چیک کر سکتا ہے، اور اگر آپ کے والدین نے یہ آن رکھا ہو تو دوسری ایپس میں بھی۔ OSRA نقشوں، بینکنگ، صحت یا ہیلپ لائن ایپس کے اندر کی گئی تلاش کبھی نہیں پڑھتا۔</string>
     <string name="c05_roadmap_heading">اگلا</string>
     <string name="c05_roadmap_step_1">1 · ایک ایک کر کے چند اجازتیں دیں۔ ہر ایک کی وجہ بتائی جاتی ہے۔</string>
     <string name="c05_roadmap_step_2">2 · اپنے والدین کے کوڈ سے اپنا فون منسلک کریں۔</string>
@@ -151,7 +151,7 @@
 
     <!-- C-05 (#1208 B7): child-facing per-step permission titles, explanations, and buttons. -->
     <string name="c05_grant_accessibility_title">رسائی کی سہولت</string>
-    <string name="c05_grant_accessibility_why">OSRA Kids کو ایپس بلاک کرنے، حدیں برقرار رکھنے، اور آپ کے والدین کی آن کی ہوئی پیغامات اور تلاش کی جانچ کرنے دیتی ہے۔ OSRA Kids اس کے بغیر کام نہیں کر سکتی۔</string>
+    <string name="c05_grant_accessibility_why">OSRA Kids کو ایپس بلاک کرنے، حدیں برقرار رکھنے، اور تلاش اور چیٹ، سوشل اور ویڈیو ایپس میں اسکرین پر موجود متن چیک کرنے دیتی ہے، جب تک آپ کے والدین نے یہ جانچ بند نہ کی ہو۔ OSRA Kids اس کے بغیر کام نہیں کر سکتی۔</string>
     <string name="c05_grant_accessibility_button">رسائی کی سہولت کی اجازت دیں</string>
     <string name="setup_accessibility_settings_unavailable">رسائی کی سہولت کی ترتیبات کھل نہیں سکیں۔ ترتیبات ← رسائی کی سہولت ← ڈاؤن لوڈ کردہ ایپس ← OSRA Kids کھولیں اور OSRA Kids کو آن کریں۔</string>
     <string name="c05_grant_usage_title">استعمال تک رسائی</string>
@@ -231,7 +231,7 @@
 
     <!-- OnboardingPolicy: the ten rows of the setup checklist. -->
     <string name="onboarding_grant_accessibility_title">رسائی کی سہولت</string>
-    <string name="onboarding_grant_accessibility_why">ایپس بلاک کرتی ہے، حدیں برقرار رکھتی ہے، اَن انسٹال اسکرینز کی حفاظت کرتی ہے، اور آپ کے والدین کی آن کی ہوئی پیغامات اور تلاش کو چیک کرتی ہے۔ اس کے بغیر کچھ کام نہیں کرتا۔</string>
+    <string name="onboarding_grant_accessibility_why">ایپس بلاک کرتی ہے، حدیں برقرار رکھتی ہے، اَن انسٹال اسکرینز کی حفاظت کرتی ہے، اور تلاش اور چیٹ، سوشل اور ویڈیو ایپس میں اسکرین پر موجود متن چیک کرتی ہے، جب تک آپ کے والدین نے یہ جانچ بند نہ کی ہو۔ اس کے بغیر کچھ کام نہیں کرتا۔</string>
     <string name="restricted_settings_step_1">%1$s پر ایک بار ٹیپ کریں۔ Android \"محدود ترتیب\" (Restricted setting) دکھائے گا۔ ٹھیک ہے پر ٹیپ کریں۔</string>
     <string name="restricted_settings_open_app_info">ایپ کی معلومات کھولیں</string>
     <string name="restricted_settings_step_2">اوپر ⋮ پر ٹیپ کریں، پھر \"محدود ترتیبات کی اجازت دیں\" پر ٹیپ کریں اور تصدیق کریں۔</string>
@@ -258,9 +258,7 @@
 
     <string name="onboarding_progress">%2$s میں سے %1$s مراحل مکمل</string>
     <string name="onboarding_progress_complete">سب مکمل ہو گیا۔ آپ کا فون محفوظ ہے۔</string>
-    <string name="onboarding_capture_notifications">یہ ورژن صرف اسکرین سے پیغامات چیک کرتا ہے۔ سائیڈ لوڈ کردہ Full ورژن میں اطلاعات چیک کرنے کی سہولت بھی شامل ہے۔</string>
-    <string name="onboarding_capture_call_sms">یہ ورژن صرف اسکرین سے پیغامات چیک کرتا ہے۔ سائیڈ لوڈ کردہ Full ورژن میں کالز اور SMS چیک کرنے کی سہولت بھی شامل ہے۔</string>
-    <string name="onboarding_capture_both">یہ ورژن صرف اسکرین سے پیغامات چیک کرتا ہے۔ سائیڈ لوڈ کردہ Full ورژن میں اطلاعات اور کالز و SMS چیک کرنے کی سہولت بھی شامل ہے۔</string>
+    <string name="onboarding_capture_screen_only">یہ ورژن صرف اسکرین سے پیغامات چیک کرتا ہے۔</string>
 
     <!-- AdminEnrolmentMessages: stale-Knox dead end and parent-PIN removal note. -->
     <string name="admin_parent_removal_note">والدین کے پِن سے تحفظ ہٹا دیا گیا تھا۔ اسے دوبارہ آن کرنے کے لیے \"ڈیوائس ایڈمن فعال کریں\" پر ٹیپ کریں۔</string>
@@ -551,4 +549,30 @@
     <string name="oem_hint_coloros_battery">ColorOS: «OSRA Kids» کے لیے بیٹری اور ایپ کی ترتیبات کھولیں اور پس منظر کی سرگرمی اور خودکار آغاز کی اجازت دیں۔</string>
     <string name="device_admin_add_explanation">اس ایپ کو ان انسٹال ہونے سے روکنے اور آپ کے والدین کے کہنے پر ڈیوائس لاک کرنے کے لیے OSRA کو ڈیوائس ایڈمن کی اجازت درکار ہے۔</string>
     <string name="device_admin_disable_warning">OSRA ایڈمن ہٹانے سے اس ڈیوائس پر والدین کے کنٹرول کا تحفظ بند ہو جاتا ہے۔ آپ کے والدین کو اطلاع دی جائے گی۔</string>
+    <!-- #442: the disclosure before Accessibility, location and the web filter. Draft from the Bureau (#442); Kimi-Mac checks it. -->
+    <string name="disclosure_agree">اتفاق کریں اور جاری رکھیں</string>
+    <string name="disclosure_who_agrees">اگر آپ والدین میں سے ہیں تو یہ فون سیٹ اپ کرتے ہوئے اسے پڑھ کر منظوری دے سکتے ہیں۔ اگر یہ فون آپ کا ہے تو جو بات واضح نہ ہو، اپنے والدین سے پوچھیں۔</string>
+    <string name="disclosure_not_now">ابھی نہیں</string>
+    <string name="disclosure_app_info_title">OSRA Kids ایپ کی معلومات کیسے استعمال کرتی ہے</string>
+    <string name="disclosure_app_info_intro">OSRA Kids اس فون پر موجود ایپس کے بارے میں معلومات جمع کرتی ہے، چاہے OSRA Kids بند ہو یا استعمال میں نہ ہو۔ آپ کے والدین کو یہ دیکھنے کے لیے اس کی ضرورت ہوتی ہے کہ کون سی ایپس انسٹال ہیں، ان کے لیے قواعد منتخب کر سکیں اور اسکرین ٹائم دیکھ سکیں۔ OSRA Kids، OSRA کے سرورز کو یہ بھیجتی ہے:</string>
+    <string name="disclosure_app_info_point_list">انسٹال شدہ ایپس کی فہرست، ان کے ناموں اور آئیکنز کے ساتھ</string>
+    <string name="disclosure_app_info_point_use">اسکرین ٹائم: ابھی کون سی ایپ کھلی ہے، کون سی ایپس استعمال ہوتی ہیں، کتنی دیر کے لیے، اور کھلی ہوئی ایپ کتنی بار بدلتی ہے</string>
+    <string name="disclosure_app_info_point_new">جب کوئی نئی ایپ انسٹال ہو یا پہلی بار کھولی جائے</string>
+    <string name="disclosure_app_info_closing">آپ کے والدین یہ OSRA ایپ میں دیکھ سکتے ہیں۔ OSRA اسے اشتہارات کے لیے استعمال نہیں کرتا اور نہ ہی فروخت کرتا ہے۔ آپ کی منظوری کے بغیر سیٹ اپ مکمل نہیں ہو سکتا۔ اگر آپ «ابھی نہیں» منتخب کریں تو ان میں سے کچھ بھی نہیں بھیجا جاتا، اور آپ کسی بھی وقت اس مرحلے پر واپس آ سکتے ہیں۔ اگر یہ فون پہلے سے سیٹ اپ تھا تو آپ کے والدین کے مقرر کردہ قواعد کام کرتے رہیں گے، اور کسی بلاک شدہ ایپ کے کھلنے پر آپ کے والدین کو پھر بھی الرٹ ملے گا۔</string>
+    <string name="privacy_policy_link">رازداری کی پالیسی: %1$s</string>
+    <string name="disclosure_accessibility_title">OSRA Kids رسائی کی سہولت کیسے استعمال کرتی ہے</string>
+    <string name="disclosure_accessibility_intro">OSRA Kids آپ کے والدین کے مقرر کردہ قواعد لاگو کرنے کے لیے Android کی رسائی کی سہولت استعمال کرتی ہے۔ اس سے OSRA Kids یہ کام کر سکتی ہے:</string>
+    <string name="disclosure_accessibility_point_apps">یہ دیکھنا کہ کون سی ایپ کھلی ہے، تاکہ ایپس بلاک کی جا سکیں اور وقت کی حدیں اور سونے کا وقت لاگو رہیں۔ استعمال ہونے والی ایپس اور ان پر گزرا وقت آپ کے والدین کے لیے OSRA کے سرورز کو بھیجا جاتا ہے</string>
+    <string name="disclosure_accessibility_point_settings">ان ترتیبات کی حفاظت کرنا جن سے OSRA Kids بند ہو سکتی ہے</string>
+    <string name="disclosure_accessibility_point_web">غیر محفوظ صفحات بلاک کرنے کے لیے براؤزر میں ویب پتہ پڑھنا</string>
+    <string name="disclosure_accessibility_point_text">چیٹ، سوشل اور ویڈیو ایپس میں اسکرین پر موجود پیغامات اور دوسرا متن پڑھنا، جب تک آپ کے والدین نے اسے بند نہ کیا ہو۔ اس میں پوسٹس، تبصرے اور ویڈیو کے عنوان شامل ہو سکتے ہیں۔ اس متن کے حصے OSRA کے سرورز کو بھیجے جاتے ہیں اور خطرے کی علامات کے لیے چیک کیے جاتے ہیں، جیسے ہراسانی، آن لائن ورغلانا یا خود کو نقصان پہنچانا</string>
+    <string name="disclosure_accessibility_point_search">براؤزرز، YouTube، Google ایپ اور کچھ چیٹ اور سوشل ایپس میں کی گئی تلاش پڑھنا، جب تک آپ کے والدین نے اسے بند نہ کیا ہو، اور اگر آپ کے والدین نے یہ آن رکھا ہو تو دوسری ایپس میں بھی۔ تلاش OSRA کے سرورز کو بھیجی جاتی ہے اور خطرے کی علامات کے لیے چیک کی جاتی ہے</string>
+    <string name="disclosure_accessibility_closing">کچھ بھی بھیجنے سے پہلے متن اور تلاش میں موجود وہ فون نمبر اور ای میل پتے چھپا دیے جاتے ہیں جن کی شکل OSRA Kids پہچانتی ہے۔ اگر چیٹ میں دوسرے شخص کا نام یا نمبر نظر آئے تو وہ بھی بھیجا جاتا ہے اور اسے چھپایا نہیں جاتا۔ اگر کچھ خطرناک لگے تو آپ کے والدین اس متن کا شروع کا حصہ دیکھ سکتے ہیں۔ وہ OSRA کی جمع کی ہوئی ہر تلاش کا پیش نظارہ بھی دیکھ سکتے ہیں، چاہے وہ بے ضرر ہو۔ OSRA اسے اشتہارات کے لیے استعمال نہیں کرتا اور نہ ہی فروخت کرتا ہے۔</string>
+    <string name="disclosure_location_title">OSRA Kids مقام کیسے استعمال کرتی ہے</string>
+    <string name="disclosure_location_intro">OSRA Kids اس فون کا مقام جمع کرتی ہے تاکہ آپ کے والدین دیکھ سکیں کہ یہ کہاں ہے، اور محفوظ کی گئی جگہوں پر پہنچنے یا وہاں سے نکلنے پر انہیں الرٹ ملے، چاہے ایپ بند ہو یا استعمال میں نہ ہو۔ مقام OSRA کے سرورز کو بھیجا جاتا ہے۔ OSRA اسے اشتہارات کے لیے استعمال نہیں کرتا اور نہ ہی فروخت کرتا ہے۔</string>
+    <string name="disclosure_web_filter_title">OSRA Kids ویب فلٹر کیسے استعمال کرتی ہے</string>
+    <string name="disclosure_web_filter_intro">OSRA Kids ویب سائٹس کے نام چیک کرنے اور غیر محفوظ سائٹس بلاک کرنے کے لیے اس فون پر VPN سیٹ اپ کرتی ہے۔ یہ جانچ اسی فون پر ہوتی ہے۔ آپ کا ویب ٹریفک OSRA کے سرورز سے نہیں گزرتا۔ جب یہ فون کسی بلاک شدہ سائٹ یا مدد یا بحران کی کسی سروس تک پہنچنے کی کوشش کرے تو OSRA آپ کے والدین کو بتا سکتا ہے۔ مدد یا بحران کی سروس کے الرٹ میں اس سروس کا نام شامل ہوتا ہے۔</string>
+    <string name="pin_gate_unverifiable_title">OSRA Kids ابھی والدین کے پِن کی جانچ نہیں کر سکتی</string>
+    <string name="pin_gate_unverifiable_message">آپ ابھی آگے نہیں بڑھ سکتے۔ دوبارہ کوشش کریں یا والدین کو کال کریں۔</string>
+    <string name="setup_retry_temporarily_unavailable">OSRA Kids ابھی اس فون پر آگے نہیں بڑھ سکتی۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔ اگر یہ مسئلہ بار بار آئے تو support@osratech.com پر لکھیں۔</string>
 </resources>
