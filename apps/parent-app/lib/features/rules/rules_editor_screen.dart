@@ -1153,7 +1153,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
               leading: isTightForWords(context) ? null : const Icon(Icons.schedule),
               title: Text(r.name),
               subtitle: Text('${l10n.rulesTimeRange(_onPhoneClock(r.startTime), _onPhoneClock(r.endTime))}'
-                  ' · ${r.days.map(l10n.weekdayShort).join(' ')}'),
+                  ' · ${ruleDaysText(context, r.days)}'),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline),
                 tooltip: l10n.removeNamedItem(r.name),

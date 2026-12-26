@@ -6235,7 +6235,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.';
 
   @override
-  String get alertCategoryUpdateDeclined => 'تحديث أسرة';
+  String get alertCategoryUpdateDeclined => 'تحديث تطبيق أسرة للأطفال';
 
   @override
   String get alertTitleUpdateDeclined => 'لم يُثبَّت تحديث تطبيق أسرة للأطفال';
