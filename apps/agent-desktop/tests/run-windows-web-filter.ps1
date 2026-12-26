@@ -859,6 +859,7 @@ try {
         $said = Get-Said $log; Write-Host "What the removal wrote ($What):`n$said"
         if (-not $said) { Get-Content $log | Select-String 'CheckService|SFXCA|CLR|RUNDLL32' | Select-Object -First 25 | ForEach-Object { Write-Host "  $_" } }
         Assert-Ok "${What}: the removal says whether the service can run, and why" ($said -match "Can the service run: $CanRun(\r|\n|$)" -and $said -match $Reason)
+        Assert-Ok "${What}: no address of ours is in any DNS list" ((Get-OurLists).Count -eq 0)
         Assert-Ok "${What}: removed, no rule of ours is left and both sites resolve" ($null -eq (Get-Service4) -and (Get-HoldRules) -eq 0 -and (Get-PortRules) -eq 0 -and (Test-Unfiltered))
     }
     function Assert-NoAnswers([string]$What) {
@@ -874,11 +875,16 @@ try {
     Remove-Again 'program missing' 'No' 'is missing'
     Assert-Ok 'program missing: the removal says that some settings stay' ((Get-Said "$LogDir\way-$turn-out.log") -match 'Some settings stay')
 
+    # After a crash, so nobody has put the DNS lists back. Mutant: leave them.
     Install-Again $msi
-    Stop-Service $serviceName; Start-Hold
-    [IO.File]::WriteAllText($serviceFile, 'This is not a program.')
+    Start-Hold
+    & taskkill.exe /F /PID (Get-Service4).ProcessId | Out-Null
+    $null = Wait-Until 10 { try { [IO.File]::WriteAllText($serviceFile, 'This is not a program.'); $true } catch { $false } }
+    Assert-Ok 'the check itself, crashed and damaged: our DNS lists are still there' ((Get-OurLists).Count -gt 0 -and [IO.File]::ReadAllText($serviceFile) -eq 'This is not a program.')
     Assert-NoAnswers 'program damaged'
     Remove-Again 'program damaged' 'No' "can't start the program"
+    function Get-DnsLines([string]$Settings) { return (@($Settings -split "`n" | Where-Object { $_ -match '^Tcpip' }) -join "`n") }
+    Assert-Ok 'crashed and damaged: every DNS list is as before OSRA' ((Get-DnsLines (Get-Settings)) -eq (Get-DnsLines $normal))
 
     # A later step fails and Windows puts everything back. The internet has to be there all the same.
     $failing = "$away\failing.msi"; Copy-Item $msi $failing -Force

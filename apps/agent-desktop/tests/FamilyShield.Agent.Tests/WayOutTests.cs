@@ -120,6 +120,25 @@ public sealed class WayOutTests
         Assert.Equal(WfpFirewall.HoldProvider, new Guid(OurFirewallRules.Mark + OurFirewallRules.Provider));
     }
 
+    // Mutants: take every list that starts with this computer, also one of another DNS program; know other servers than the service.
+    [Theory]
+    [InlineData("127.0.0.1,192.168.1.1,1.1.1.1,8.8.8.8", false, true)]
+    [InlineData("127.0.0.1,1.1.1.1,8.8.8.8", false, true)]
+    [InlineData("::1,2606:4700:4700::1111,2001:4860:4860::8888", true, true)]
+    [InlineData("127.0.0.1", false, false)]
+    [InlineData("127.0.0.1,1.1.1.1", false, false)]
+    [InlineData("1.1.1.1,8.8.8.8,127.0.0.1", false, false)]
+    [InlineData("::1,2606:4700:4700::1111,2001:4860:4860::8888", false, false)]
+    [InlineData("9.9.9.9,149.112.112.112", false, false)]
+    [InlineData("", false, false)]
+    [InlineData(null, true, false)]
+    public void OnlyOurOwnDnsListIsTakenAway(string? servers, bool v6, bool ours)
+    {
+        Assert.Equal(ours, OurDnsLists.IsOurs(servers, v6));
+        Assert.Equal(AdapterDns.IsOurs(servers, v6), OurDnsLists.IsOurs(servers, v6));
+        Assert.Equal(AdapterDns.JournalPath, @"HKLM\" + OurDnsLists.Journal);
+    }
+
     // Mutants: another word on one of the two sides; hang up before the other side has read it.
     [Fact]
     public async Task TheServiceAnswersWhatTheRemovalExpects()

@@ -1033,8 +1033,8 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
   the list for the check by hand;
 - the same rules with no service at all: no name is answered, and the removal takes them away;
 - a removal when OSRA itself is broken. The steps for it lie in the installer file (`installer/WayOut`), so they need neither the
-  service nor its folder. With the rules for an update in place, the service's program is missing, damaged, stopped by hand or
-  switched off by hand; another program answers in its place; the service's entry in Windows names another program, which must not
+  service nor its folder. With the rules for an update in place, the service's program is missing, damaged after a crash (then the
+  DNS lists go back too), stopped by hand or switched off by hand; another program answers in its place; the service's entry in Windows names another program, which must not
   be started; and a later step of the removal fails, so that Windows puts OSRA back. Each time names are answered again, and the
   installer's log says whether the service can run. An update must not use these steps. **Not tested here:** a removal in Windows'
   safe mode, where services don't start. Only a unit test covers it, and it is on the list for the check by hand;
