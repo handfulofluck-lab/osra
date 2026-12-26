@@ -7085,6 +7085,29 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get alertTitleComputerZone => 'اس کمپیوٹر کا ٹائم زون بدل دیا گیا';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'کمپیوٹر اب $newZone دکھا رہا ہے۔ سونے کا وقت اور وقت کی حدیں اب بھی $oldZone کے مطابق ہیں۔ اگر آپ منتقل ہو گئے ہیں یا سفر میں ہیں تو نیا ٹائم زون استعمال کریں۔ ورنہ پرانا برقرار رکھیں۔';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return '$zone استعمال کریں';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return '$zone برقرار رکھیں';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'اس کمپیوٹر کی گھڑی $newZone دکھا رہی ہے۔ سونے کا وقت اور وقت کی حدیں $oldZone کے مطابق ہیں۔';
+  }
+
+  @override
   String get alertTitlePinPaused => 'اس کمپیوٹر پر والدین کا PIN موقوف ہے';
 
   @override

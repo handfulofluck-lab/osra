@@ -219,6 +219,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             'tray_pipe_create_failed' => alertTitleComputerPartNotStarted,
             'tray_offline_fallback' => alertTitleComputerLocked,
             'restriction_store_write_failed' => alertTitleRestrictionNotSaved,
+            'computer_zone_changed' => alertTitleComputerZone,
             'location_disabled' => alertTitleLocationDisabled,
             'location_restored' => alertTitleLocationRestored,
             'accessibility_restored' => alertTitleAccessibilityRestored,
