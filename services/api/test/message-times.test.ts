@@ -24,8 +24,8 @@ describe("messageTimes", () => {
 
   // Mutants: no limit on this side; compared with now instead of the reading.
   it.each([
-    ["a minute after the reading", -29 * minute, true],
-    ["later than that", -29 * minute + 1, false],
+    ["equal to the reading", -30 * minute, true],
+    ["1 ms after the reading", -30 * minute + 1, false],
     ["7 days before the reading", -30 * minute - 7 * day, true],
     ["older than that", -30 * minute - 7 * day - 1, false],
   ])("believes a time %s: %s", (_name, offset, believed) => {
