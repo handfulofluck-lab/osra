@@ -85,8 +85,9 @@ The parent app (`apps/parent-app`) has its own Play listing and form. These rows
 
 | Switch | What it would collect | Default | Production |
 |---|---|---|---|
-| `SITE_NAMES_ENABLED` | host names of sites visited, and the host in blocked-site alerts | off (`api/src/lib/siteNames.ts:12-14`) | refused (`scripts/check-production-taskdef.mjs:104`) |
-| `BLOCKED_SITE_NAMES_ENABLED` | bare domain names of **blocked** sites only (visited sites stay off; 90-day retention including alert copies) | off (`api/src/lib/siteNames.ts:16-24`) | refused (`scripts/check-production-taskdef.mjs:106`) |
+| `SITE_NAMES_ENABLED` | host names of sites visited, and the host in blocked-site alerts | off (`api/src/lib/siteNames.ts:12-14`) | refused (`scripts/check-production-taskdef.mjs:106`) |
+| `BLOCKED_SITE_NAMES_ENABLED` | bare domain names of **blocked** sites only (visited sites stay off; 90-day retention including alert copies) | off (`api/src/lib/siteNames.ts:16-24`) | refused (`scripts/check-production-taskdef.mjs:108`) |
+| `INCOMING_PREVIEWS_ENABLED` | incoming message previews on phones with OSRA Kids from Google Play (ADR-0090) | off (`api/src/lib/incomingPreviews.ts`, `incomingPreviewsReleased`); no Play build reads them yet | refused (`scripts/check-production-taskdef.mjs:110`) |
 | `SOCIAL_MESSAGE_CONTEXT_ENABLED` | 3 messages before and after a flagged one | off in the app (`apps/child-android/app/build.gradle.kts:151`) and the API (`api/src/lib/socialMessageContext.ts:59-61`) | refused (`check-production-taskdef.mjs:114`) |
 | `SUMMARY_SKIPS_SEEN_LINES_ENABLED` | which flagged messages were on a parent's screen, and that this parent's summary was skipped (ADR-0088) | off (`api/src/lib/seenLines.ts`), also in staging | refused (`check-production-taskdef.mjs`) |
 | `CONSENT_AI_IMPROVEMENT_VISIBLE` | the AI-training opt-in, and with it `TrainingFeedbackSample` | off (`api/src/lib/consentCopy.ts:202-204`) | refused (`check-production-taskdef.mjs:106`) |
