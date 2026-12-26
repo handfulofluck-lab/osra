@@ -992,7 +992,8 @@ try {
     $want = '$mine = @{}; $said = @{}; $until = (Get-Date).AddMinutes(10); while ((Get-Date) -lt $until) { try { $names = [IO.Directory]::GetFiles(''\\.\pipe\'') } catch { $names = @() }; ' +
         'foreach ($path in @($names) + @($said.Keys)) { if ($path -notmatch ''OSRA\.Removal\.\w+$'' -or $mine[$path]) { continue }; ' +
         'try { $mine[$path] = New-Object IO.Pipes.NamedPipeServerStream($Matches[0], ''InOut'', 254); [Console]::WriteLine(''taken'') } catch { if (-not $said[$path]) { [Console]::WriteLine(''refused''); $said[$path] = 1 } } } }'
-    $wanting = Start-AsChild "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" @('-NoProfile', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($want))) 'pipe-wanted'
+    [IO.File]::WriteAllText("$share\pipe-wanted.txt", $want) # Windows takes only 1,024 letters for a program in another account
+    $wanting = Start-AsChild "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" @('-NoProfile', '-Command', "`"Invoke-Expression ([IO.File]::ReadAllText('$share\pipe-wanted.txt'))`"") 'pipe-wanted'
     function Get-Wanted([string]$Word) { return @(Get-Content "$LogDir\pipe-wanted.out.txt" | Where-Object { $_ -eq $Word }).Count }
     $took = Wait-Until 60 { (Get-Wanted 'refused') -gt 0 }
     Assert-Ok 'child: it sees the name and is refused while the service runs' ($took -gt 0 -and (Get-Wanted 'taken') -eq 0)
