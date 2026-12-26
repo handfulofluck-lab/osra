@@ -265,6 +265,21 @@ run "ahmed_controls_fit_and_reach_production" {
     error_message = "the SCP must retain exactly eight original deny conditions plus the exact Mac-only literal-deadline condition"
   }
   assert {
+    # Written out here on purpose, not read from the locals: a wider path in the locals must fail this row.
+    condition = alltrue([for st in jsondecode(aws_organizations_policy.agent_cannot_erase_evidence.content).Statement :
+      jsonencode(st.Condition) == jsonencode({ ArnNotLike = { "aws:PrincipalArn" = concat(
+        ["arn:aws:iam::111111111111:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_OsraAdministrator_????????????????"],
+        st.Sid == "Backups" ? ["arn:aws:iam::111111111111:role/osra-production-backup"] : []
+      ) } })
+      if st.Sid != "MacAuthorizationExpired"
+    ])
+    error_message = "all eight rules must except exactly the one administrator role in production (and AWS Backup's role for backups), never a whole path"
+  }
+  assert {
+    condition     = aws_ssoadmin_permission_set.admin.name == "OsraAdministrator"
+    error_message = "the exception in the evidence SCP follows this permission set's name; change both together"
+  }
+  assert {
     condition = anytrue([for st in jsondecode(aws_organizations_policy.agent_cannot_erase_evidence.content).Statement :
       st.Sid == "ReservedAndBackupRolesStay" && contains(st.Action, "iam:CreateRole") && contains(st.Action, "iam:UpdateAssumeRolePolicy")
       && jsonencode(st.Resource) == jsonencode(["arn:aws:iam::*:role/aws-reserved/*", "arn:aws:iam::111111111111:role/osra-production-backup"])

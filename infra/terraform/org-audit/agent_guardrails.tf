@@ -3,8 +3,9 @@
 # signing against it: that key, and any role it assumes, cannot erase the evidence of what it did or the
 # backups. In this account the user policy in access.tf does that. The agents reach osra-production through
 # OrganizationAccountAccessRole, which an IAM user policy does not bind, and that role can create further
-# roles there. So this service control policy binds EVERY principal in production except Karim's Identity
-# Center roles (aws-reserved/sso.amazonaws.com/*), not one role name (Fable B1 on #793, osra-security#27).
+# roles there. So this service control policy binds EVERY principal in production except Karim's
+# administrator role from Identity Center. The exception names that one role: another role under
+# aws-reserved/sso.amazonaws.com/, or the same name in another account, is bound like everyone else.
 # Service-linked roles are never bound by an SCP, and log, object and automated-backup expiry is done by the
 # services themselves. The one exception is AWS Backup's own role, which deletes expired recovery points:
 # it may still do that, and no one but Karim may change that role or create a role under aws-reserved/.
@@ -20,10 +21,13 @@
 # applies write those; the organisation trail and GuardDuty record every such call.
 
 locals {
-  karim_sso_roles     = "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*"
+  # Identity Center names the role after the permission set in identity_center.tf plus 16 characters of its own choice,
+  # which change when the assignment is made again. Its path has no region part, because the instance is in us-east-1.
+  # Renaming that permission set takes Karim's exception away: change this line first.
+  karim_admin_role    = "arn:aws:iam::${var.production_account_id}:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_OsraAdministrator_????????????????"
   production_backup   = "arn:aws:iam::${var.production_account_id}:role/osra-production-backup"
-  not_karim           = { ArnNotLike = { "aws:PrincipalArn" = [local.karim_sso_roles] } }
-  not_karim_or_backup = { ArnNotLike = { "aws:PrincipalArn" = [local.karim_sso_roles, local.production_backup] } }
+  not_karim           = { ArnNotLike = { "aws:PrincipalArn" = [local.karim_admin_role] } }
+  not_karim_or_backup = { ArnNotLike = { "aws:PrincipalArn" = [local.karim_admin_role, local.production_backup] } }
 }
 
 # With the Mac agent off (the default) the policy has its eight statements and nothing about the Mac, as it is live today.
