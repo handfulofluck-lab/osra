@@ -1,5 +1,6 @@
 package com.familyshield.agent.setup
 
+import android.app.AppOpsManager
 import android.app.Application
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -8,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.PowerManager
+import android.os.Process
 import android.provider.Settings
 import com.familyshield.agent.R
 import com.familyshield.agent.capabilities.CapabilitiesPolicy
@@ -27,6 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
 
 /** ADR-0098: which battery screen a phone has, and that one without any still gets through the setup. */
 @RunWith(RobolectricTestRunner::class)
@@ -109,14 +112,19 @@ class BatterySwitchPolicyTest {
         }
     }
 
-    // Mutants: give the hint for the one-tap question too; leave Samsung or Xiaomi out; keep both hints at large text.
+    // Mutants: give the hint for the one-tap question too; leave Samsung out; keep both hints at large text.
     @Test
     fun `the way through the list is told only when the button opens the list`() {
-        assertEquals(R.string.battery_list_hint, OnboardingPolicy.batteryListHintRes(LIST, "Google"))
-        assertEquals(R.string.battery_list_hint, OnboardingPolicy.batteryListHintRes(LIST, null))
-        assertEquals(R.string.battery_list_hint_samsung, OnboardingPolicy.batteryListHintRes(LIST, "samsung"))
-        listOf("Xiaomi", "Redmi", "POCO").forEach { assertNull(OnboardingPolicy.batteryListHintRes(LIST, it)) }
-        listOf(ONE_TAP, NONE).forEach { assertNull(OnboardingPolicy.batteryListHintRes(it, "samsung")) }
+        listOf("Google", "Xiaomi", null).forEach {
+            assertEquals(R.string.battery_list_hint, OnboardingPolicy.batteryListHintRes(true, it))
+        }
+        assertEquals(R.string.battery_list_hint_samsung, OnboardingPolicy.batteryListHintRes(true, "samsung"))
+        assertNull(OnboardingPolicy.batteryListHintRes(false, "samsung"))
+
+        installScreens()
+        assertEquals("only the build without the one-tap question", !mayAskOneTap, grants.batteryButtonOpensList())
+        setExempt(true)
+        assertFalse("the setting is given", grants.batteryButtonOpensList())
 
         assertEquals("list\n\nmaker", hintText("list", "maker", fontScale = 1f))
         assertEquals("list", hintText("list", "maker", fontScale = 2f))
@@ -124,26 +132,51 @@ class BatterySwitchPolicyTest {
         assertNull(hintText(null, null, fontScale = 1f))
     }
 
+    // Mutants: tell it on the Autostart part, or where the maker's own battery screen opens.
+    @Test
+    fun `on a Xiaomi phone the way is told on the second part, and only without the maker's own screen`() {
+        ShadowBuild.setManufacturer("Xiaomi")
+        installScreens()
+        setAutostart(AppOpsManager.MODE_IGNORED)
+        assertEquals(NextBatteryStep.OPEN_MIUI_AUTOSTART, grants.planBatteryLaunch().evaluation.nextStep)
+        assertFalse(grants.batteryButtonOpensList())
+
+        setAutostart(AppOpsManager.MODE_ALLOWED)
+        assertEquals(NextBatteryStep.OPEN_BATTERY_SAVER, grants.planBatteryLaunch().evaluation.nextStep)
+        assertEquals(!mayAskOneTap, grants.batteryButtonOpensList())
+
+        val own = ComponentName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
+        install(own, Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package")
+        assertTrue(grants.planBatteryLaunch().isMiuiOemBatteryScreen)
+        assertFalse(grants.batteryButtonOpensList())
+    }
+
     private fun rows() = OnboardingPolicy.rows(batterySwitchAvailable = grants.batterySwitchAvailable()) { grants.isGranted(it) }
+
+    private fun setAutostart(mode: Int) {
+        AppOpsManager::class.java
+            .getMethod("setMode", Int::class.java, Int::class.java, String::class.java, Int::class.java)
+            .invoke(context.getSystemService(AppOpsManager::class.java), MiuiAutostartPolicy.OP_AUTO_START, Process.myUid(), context.packageName, mode)
+    }
 
     private fun setExempt(exempt: Boolean) =
         shadowOf(context.getSystemService(PowerManager::class.java)).setIgnoringBatteryOptimizations(context.packageName, exempt)
 
     private fun installScreens() {
+        val settings = "com.android.settings"
+        install(ComponentName(settings, "$settings.List"), Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, null)
+        install(ComponentName(settings, "$settings.Question"), Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package")
+    }
+
+    private fun install(screen: ComponentName, action: String, scheme: String?) {
         val packages = shadowOf(context.packageManager)
-        for ((name, action, scheme) in listOf(
-            Triple("List", Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, null),
-            Triple("Question", Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package"),
-        )) {
-            val screen = ComponentName("com.android.settings", "com.android.settings.$name")
-            packages.addActivityIfNotPresent(screen)
-            packages.addIntentFilterForActivity(
-                screen,
-                IntentFilter(action).apply {
-                    addCategory(Intent.CATEGORY_DEFAULT)
-                    scheme?.let(::addDataScheme)
-                },
-            )
-        }
+        packages.addActivityIfNotPresent(screen)
+        packages.addIntentFilterForActivity(
+            screen,
+            IntentFilter(action).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                scheme?.let(::addDataScheme)
+            },
+        )
     }
 }

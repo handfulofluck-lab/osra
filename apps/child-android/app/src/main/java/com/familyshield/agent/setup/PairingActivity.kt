@@ -2028,19 +2028,23 @@ class PairingActivity : ComponentActivity() {
         // ("Background pop-ups") and, if the OS still reads the switch as off, say why.
         val miuiStillOff = overlayPart2 &&
             MiuiBackgroundPopupPolicy.currentState(this) == MiuiPopupState.DENIED
+        // On a Xiaomi phone without the maker's own battery screen the second part opens Android's list, which has no
+        // "No restrictions". The page then keeps the usual words, and the hint names the list's.
+        val listHint = listHint(g)
+        val miuiSaverNext = miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT && listHint == null
         val copy = PermissionStepCopy(
             brandLabel = brand,
             progressLine = progressLine(rows),
             title = when {
                 overlayPart2 -> getString(R.string.overlay_part2_title)
-                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                miuiSaverNext ->
                     getString(R.string.miui_battery_saver_title)
                 c05 -> getString(g.c05TitleRes)
                 else -> getString(g.titleRes)
             },
             whyOneSentence = when {
                 overlayPart2 -> getString(R.string.overlay_part2_why)
-                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                miuiSaverNext ->
                     getString(R.string.miui_battery_saver_why)
                 miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
                     getString(R.string.miui_battery_confirm_why)
@@ -2063,7 +2067,7 @@ class PairingActivity : ComponentActivity() {
                 !row.required -> getString(R.string.setup_recommended)
                 else -> null
             },
-            listHint = listHint(g),
+            listHint = listHint,
             oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) },
             restrictedSettingsGuide = restrictedGuide,
             confirmHint = when {
@@ -2267,7 +2271,7 @@ class PairingActivity : ComponentActivity() {
 
     private fun listHint(g: OnboardingPolicy.Grant): String? =
         if (g != OnboardingPolicy.Grant.BATTERY) null
-        else OnboardingPolicy.batteryListHintRes(grants.batterySwitchRoute(), Build.MANUFACTURER)?.let { getString(it) }
+        else OnboardingPolicy.batteryListHintRes(grants.batteryButtonOpensList(), Build.MANUFACTURER)?.let { getString(it) }
 
     private fun addGrantRow(container: LinearLayout, row: OnboardingPolicy.Row) {
         val g = row.grant

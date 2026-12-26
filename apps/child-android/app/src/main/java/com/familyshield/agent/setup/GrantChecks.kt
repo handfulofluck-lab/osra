@@ -107,8 +107,12 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
         MiuiAutostartPolicy.hasBatterySaverScreen(context) ||
         batterySwitchRoute() != BatterySwitchRoute.NONE
 
-    /** What the battery button opens, for the hint on the step's page. */
-    fun batterySwitchRoute(): BatterySwitchRoute = BatterySwitchPolicy.routeFor(context, deviceAdmin.isAdminActive())
+    private fun batterySwitchRoute(): BatterySwitchRoute = BatterySwitchPolicy.routeFor(context, deviceAdmin.isAdminActive())
+
+    /** True when the battery button opens Android's list now: not Autostart, not the maker's own screen, not the question. */
+    fun batteryButtonOpensList(): Boolean = batterySwitchRoute() == BatterySwitchRoute.LIST && planBatteryLaunch().let {
+        it.evaluation.nextStep == NextBatteryStep.OPEN_BATTERY_SAVER && !it.isMiuiOemBatteryScreen
+    }
 
     private fun batteryIgnoringOptimizations(): Boolean =
         context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) ?: true
