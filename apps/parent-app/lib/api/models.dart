@@ -1323,6 +1323,19 @@ class SocialContextLine {
   }
 }
 
+/// When a message was written by its app's own time, or, when only that is known, when the phone read it (ADR-0096).
+class MessageTime {
+  final DateTime at;
+  final bool written;
+
+  const MessageTime(this.at, {required this.written});
+
+  static MessageTime? tryParse(Object? at, {required bool written}) {
+    final time = at is String ? DateTime.tryParse(at) : null;
+    return time == null ? null : MessageTime(time, written: written);
+  }
+}
+
 /// A flagged social-monitoring event from the encrypted vault (features #2/#24).
 /// `severity` is info/warning/critical; `concernTypes` are free-form tags.
 @immutable
@@ -1337,8 +1350,11 @@ class SocialConcernEvent {
   final List<SocialContextLine> contextBefore;
   final List<SocialContextLine> contextAfter;
   final List<String> concernTypes;
-  /// When the phone read the message, or when the server got it if the phone didn't say (ADR-0096).
+  /// The time of the message ([messageTime]), or when the server got it if the phone gave none.
   final DateTime? createdAt;
+  final MessageTime? messageTime;
+  /// When the phone read the message, also when it knows when it was written.
+  final DateTime? readAt;
   final String? latestFeedbackVerdict;
   final String? latestFeedbackParentDisplayName;
   final DateTime? latestFeedbackFirstVotedAt;
@@ -1361,6 +1377,8 @@ class SocialConcernEvent {
     this.contextAfter = const [],
     this.concernTypes = const [],
     this.createdAt,
+    this.messageTime,
+    this.readAt,
     this.latestFeedbackVerdict,
     this.latestFeedbackParentDisplayName,
     this.latestFeedbackFirstVotedAt,
@@ -1384,6 +1402,9 @@ class SocialConcernEvent {
         .toLowerCase();
     final flaggedDirection =
         (rawDir == 'inbound' || rawDir == 'outbound') ? rawDir : null;
+    final read = MessageTime.tryParse(json['capturedAt'], written: false);
+    final messageTime =
+        MessageTime.tryParse(json['writtenAt'], written: true) ?? read;
     return SocialConcernEvent(
       id: _str(json['id']),
       app: _str(json['app']),
@@ -1395,8 +1416,9 @@ class SocialConcernEvent {
       contextBefore: SocialContextLine.listFromJson(json['contextBefore']),
       contextAfter: SocialContextLine.listFromJson(json['contextAfter']),
       concernTypes: _strList(json['concernTypes']),
-      createdAt: DateTime.tryParse(_str(json['capturedAt'])) ??
-          DateTime.tryParse(_str(json['createdAt'])),
+      createdAt: messageTime?.at ?? DateTime.tryParse(_str(json['createdAt'])),
+      messageTime: messageTime,
+      readAt: read?.at,
       latestFeedbackVerdict: verdict.isEmpty ? null : verdict,
       latestFeedbackParentDisplayName:
           parentDisplayName.isEmpty ? null : parentDisplayName,
@@ -1960,6 +1982,13 @@ class Alert {
     addId(metadata['primarySocialEventId']);
     addId(metadata['latestSourceEventId']);
     return ordered;
+  }
+
+  /// The time of the alert's newest message. Null when the server doesn't know the time of every message in it.
+  MessageTime? get newestMessage {
+    final raw = metadata['newestMessage'];
+    if (raw is! Map || (raw['kind'] != 'written' && raw['kind'] != 'read')) return null;
+    return MessageTime.tryParse(raw['at'], written: raw['kind'] == 'written');
   }
 
   /// ADR-0096: true when the server says that this line may be a message the alert already has. The child opened the

@@ -37,6 +37,7 @@ import 'alert_acknowledge_button.dart';
 import 'alert_review.dart';
 import 'alert_detail_p15.dart';
 import 'alerts_screen.dart' show formatAlertDetailTime;
+import 'message_time.dart';
 import 'app_alert_presentation.dart';
 import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
@@ -1014,8 +1015,16 @@ class _SocialAlertDetailBodyState
     final contactDisplay = contactName != null
         ? firstStrongIsolate(contactName)
         : l10n.socialAlertUnknownContact;
-    final countLatestLine =
-        alert.hasSocialCountSummary && latestClock.isNotEmpty
+    final newestMessage = alert.newestMessage;
+    String? countLatestLine =
+        newestMessage != null
+            ? formatMessageTime(
+                newestMessage,
+                l10n: l10n,
+                localeName: context.localeName,
+                now: nowProvider?.call(),
+              )
+            : alert.hasSocialCountSummary && latestClock.isNotEmpty
             ? l10n.socialAlertLatestAtFor(alert, latestClock)
             : null;
 
@@ -1038,6 +1047,21 @@ class _SocialAlertDetailBodyState
     final availability = resolveSocialPreviewAvailability(alert, eventsAsync,
         exactConcernId: concernId);
     final voteEventId = answerableEventId(alert, eventsAsync);
+    final newestEvent = eventsAsync.valueOrNull
+        ?.where((event) => event.id == concernId)
+        .firstOrNull;
+    // Only when the header is about this message.
+    if (newestMessage != null && newestEvent?.messageTime?.at == newestMessage.at) {
+      countLatestLine = [
+        countLatestLine,
+        messageReadLine(
+          newestEvent,
+          l10n: l10n,
+          localeName: context.localeName,
+          now: nowProvider?.call(),
+        ),
+      ].nonNulls.join('\n');
+    }
     // #1735: the header and the card follow who wrote the flagged line; not loaded or not known is neutral.
     // This screen loads one message. For an alert that groups several it cannot see whether they all
     // agree, so it uses only what the alert itself carries.

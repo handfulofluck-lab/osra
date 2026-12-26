@@ -895,7 +895,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                 const SizedBox(height: AppSpace.sm),
               ],
               Text(
-                  '${searchEngine != null ? formatSearchEngineLabel(searchEngine, l10n) : socialAppLabel(e.app, l10n)} · ${e.createdAt == null ? l10n.timeUnknown : l10n.alertDetailRecorded(formatRelativeTime(e.createdAt, l10n))}'),
+                  '${searchEngine != null ? formatSearchEngineLabel(searchEngine, l10n) : socialAppLabel(e.app, l10n)} · ${e.createdAt == null ? l10n.timeUnknown : switch (e.messageTime?.written) { true => l10n.alertMessageWritten, false => l10n.alertMessageRead, null => l10n.alertDetailRecorded }(formatRelativeTime(e.createdAt, l10n))}'),
               if (e.concernTypes.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.xs),

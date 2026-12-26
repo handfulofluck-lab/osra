@@ -2133,6 +2133,22 @@
       }
     }
   },
+  "alertMessageWritten": "Écrit {when}",
+  "@alertMessageWritten": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "alertMessageRead": "Lu par OSRA {when}",
+  "@alertMessageRead": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
   "alertDetailRecorded": "Enregistré par OSRA {when}",
   "@alertDetailRecorded": {
     "placeholders": {

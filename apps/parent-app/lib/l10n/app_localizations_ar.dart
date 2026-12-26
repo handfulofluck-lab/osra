@@ -4116,6 +4116,16 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertMessageWritten(String when) {
+    return 'كُتبت $when';
+  }
+
+  @override
+  String alertMessageRead(String when) {
+    return 'قرأها تطبيق أسرة $when';
+  }
+
+  @override
   String alertDetailRecorded(String when) {
     return 'سجّله تطبيق أسرة $when';
   }

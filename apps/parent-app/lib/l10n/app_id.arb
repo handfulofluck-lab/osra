@@ -1049,6 +1049,8 @@
   "alertYesterdayAtTime": "kemarin pukul {time}",
   "alertOnDateAtTime": "pada {date} pukul {time}",
   "alertDetailSent": "Dikirim {when}",
+  "alertMessageWritten": "Ditulis {when}",
+  "alertMessageRead": "Dibaca oleh OSRA {when}",
   "alertDetailRecorded": "Dicatat oleh OSRA {when}",
   "alertDeviceRestartedBodyMinutes": "{device} dimulai ulang {when} dan aktif kembali {minutes, plural, =0{dalam kurang dari satu menit} =1{setelah 1 menit} other{setelah {minutes} menit}}.",
   "alertDeviceRestartedBodyHours": "{device} dimulai ulang {when} dan aktif kembali setelah sekitar {hours, plural, =1{1 jam} other{{hours} jam}}.",

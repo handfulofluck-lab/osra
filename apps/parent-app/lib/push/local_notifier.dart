@@ -179,7 +179,15 @@ String? lateAlertLine(
   DateTime? now,
 }) {
   final alert = delivery.alert;
-  final at = delivery.createdAt ?? alert.createdAt;
+  // The parent wants to know when the message was written, not when the alert was made. A message that is newer than this
+  // notification belongs to a later one.
+  final raised = delivery.createdAt ?? alert.createdAt;
+  final newest = alert.newestMessage;
+  final message = newest != null &&
+          (raised == null || newest.at.difference(raised) <= const Duration(minutes: 1))
+      ? newest
+      : null;
+  final at = message?.at ?? raised;
   if (at == null ||
       alert.category == 'sos' ||
       alert.category == 'device_restarted') {
@@ -193,6 +201,11 @@ String? lateAlertLine(
     localeName: l10n.localeName,
     now: reference,
   );
+  if (message != null) {
+    return message.written
+        ? l10n.alertMessageWritten(when)
+        : l10n.alertMessageRead(when);
+  }
   return isAccessRequestAlert(alert) || alert.requestedScreenTimeMinutes != null
       ? l10n.alertDetailSent(when)
       : l10n.alertDetailRecorded(when);

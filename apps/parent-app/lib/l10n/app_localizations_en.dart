@@ -3908,6 +3908,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertMessageWritten(String when) {
+    return 'Written $when';
+  }
+
+  @override
+  String alertMessageRead(String when) {
+    return 'Read by OSRA $when';
+  }
+
+  @override
   String alertDetailRecorded(String when) {
     return 'Recorded by OSRA $when';
   }

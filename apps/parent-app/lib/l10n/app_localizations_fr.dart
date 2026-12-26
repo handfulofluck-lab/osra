@@ -3977,6 +3977,16 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String alertMessageWritten(String when) {
+    return 'Écrit $when';
+  }
+
+  @override
+  String alertMessageRead(String when) {
+    return 'Lu par OSRA $when';
+  }
+
+  @override
   String alertDetailRecorded(String when) {
     return 'Enregistré par OSRA $when';
   }

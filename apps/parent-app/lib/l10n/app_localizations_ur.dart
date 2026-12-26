@@ -3944,6 +3944,16 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String alertMessageWritten(String when) {
+    return 'لکھا گیا: $when';
+  }
+
+  @override
+  String alertMessageRead(String when) {
+    return 'OSRA نے پڑھا: $when';
+  }
+
+  @override
   String alertDetailRecorded(String when) {
     return 'OSRA نے ریکارڈ کیا: $when';
   }
