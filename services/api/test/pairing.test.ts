@@ -321,7 +321,7 @@ describe("device pairing (spec §14.1)", () => {
     const include = prismaMock.family.findUnique.mock.calls.at(-1)?.[0]?.include as {
       children: { include: { devices: unknown } };
     };
-    expect(include.children.include.devices).toEqual({ where: { pairedAt: { not: null } }, include: { pinOpening: true } });
+    expect(include.children.include.devices).toEqual({ where: { pairedAt: { not: null } }, include: { pinOpening: true, computerZone: true } });
     await app.close();
   });
 

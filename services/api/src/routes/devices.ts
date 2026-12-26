@@ -59,6 +59,7 @@ import { AUTH_RATE_LIMIT, PAIR_CLAIM_RATE_LIMIT, PAIR_POLL_RATE_LIMIT } from "..
 import { checkReauth, ReauthSchema } from "../lib/accountDeletion.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
+import { answerComputerZone, recordComputerZone, type ZoneDevice } from "../lib/computerZone.js";
 import { recordPinRelock, recordPinUnlock, type PinUnlockDevice } from "../lib/pinUnlock.js";
 import { bootReportBody, decideBootReport, zonedUtcOffsetMinutes } from "../lib/bootReport.js";
 import { deviceDisplayName, validateDeviceDisplayName } from "../lib/deviceDisplayName.js";
@@ -215,6 +216,8 @@ const TelemetrySchema = z
     // #442: false while nobody has agreed on the phone that its app list and screen time are sent. Typed
     // `unknown` like `osVersion`: a bad value is ignored and never costs the check-in beside it.
     appInfoShared: z.unknown().optional(),
+    // #1133: what a computer's clock says and what its rules follow, `{ now, follows }`. Typed `unknown` like the two above.
+    computerZone: z.unknown().optional(),
     usageWindows: z
       .array(
         z.object({
@@ -789,6 +792,7 @@ export async function deviceRoutes(app: FastifyInstance) {
       },
     });
     await prisma.pinOpening.deleteMany({ where: { deviceId: id } });
+    await prisma.computerZone.deleteMany({ where: { deviceId: id } });
     return reply.code(204).send();
   });
 
@@ -877,6 +881,30 @@ export async function deviceRoutes(app: FastifyInstance) {
         data: { displayName: checked.value },
       });
       return sanitizeDevice(updated);
+    },
+  );
+
+  /**
+   * #1133: the answer to "the time zone on this computer was changed". Every parent who may change this child's rules
+   * may answer. `zone` is the one the question was about: when the computer says another one by now, this answers 409
+   * and that zone asks its own question.
+   */
+  const ComputerZoneAnswerSchema = z.object({ answer: z.enum(["use", "keep"]), zone: z.string().max(64) }).strict();
+
+  app.post(
+    "/:id/time-zone-answer",
+    { preHandler: [requireParent, requirePermission("rules"), requireFamily({ model: "device", hidePending: true })] },
+    async (req, reply) => {
+      const parsed = ComputerZoneAnswerSchema.safeParse(req.body);
+      if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+      const device = (req as unknown as { device: ZoneDevice & { child: { familyId: string } } }).device;
+      const outcome = await answerComputerZone(
+        device,
+        { id: (req.user as AuthedUser).sub, name: await actingAdultName(req) },
+        parsed.data.answer,
+        parsed.data.zone,
+      );
+      return outcome.ok ? { follows: outcome.follows } : reply.code(409).send({ error: "computer_zone_changed" });
     },
   );
 
@@ -1512,6 +1540,10 @@ export async function deviceRoutes(app: FastifyInstance) {
         where: { id, protectionRemovedAt: null },
         data: { status: "online" },
       });
+    }
+    if (device?.childId && parsed.data.computerZone !== undefined) {
+      await recordComputerZone({ id, childId: device.childId, platform: device.platform ?? "" }, parsed.data.computerZone, now)
+        .catch((err) => req.log.warn({ err, deviceId: id }, "computer time zone report failed (telemetry)"));
     }
     // ADR-0047: only this authenticated telemetry report may complete setup. Pair-claim and stored
     // reports are deliberately excluded; a failed protected-alert write rolls back this attempt, and

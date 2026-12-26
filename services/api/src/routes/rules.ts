@@ -22,6 +22,7 @@ import {
   type PreviewSaveRefusal,
 } from "../lib/incomingPreviews.js";
 import { filterAgentRules, toApiRuleSet } from "../lib/ruleSync.js";
+import { computerZoneForRules } from "../lib/computerZone.js";
 import { actingAdultName, withByName } from "../lib/actingAdult.js";
 import { reconcileAccessRequests } from "../lib/accessRequests.js";
 import { touchAgentLastSeen } from "../lib/pollCadence.js";
@@ -360,7 +361,10 @@ export async function rulesRoutes(app: FastifyInstance) {
     const rules = row
       ? toApiRuleSet(row as unknown as Record<string, unknown>)
       : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
-    return user?.role === "device" ? filterAgentRules(childId, rules) : rules;
+    if (user?.role !== "device") return rules;
+    // #1133: a computer also gets the time zone a parent chose for it. A failed look-up leaves it out: it keeps its own.
+    const zone = await computerZoneForRules(user.deviceId ?? user.sub).catch(() => ({}));
+    return { ...(await filterAgentRules(childId, rules)), ...zone };
   });
 
   /** Full validated upsert of a child's ruleset; publishes the ruleset to Redis. */
