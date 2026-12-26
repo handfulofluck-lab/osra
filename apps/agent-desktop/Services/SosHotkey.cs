@@ -108,6 +108,11 @@ public sealed class SosHotkey : BackgroundService
         }
     }
 
+    /// <summary>The answer to an SOS, on the thread of the lock page's own program.</summary>
+    internal static void ShowAnswer(bool? accepted) => SosToast.Show(accepted);
+
+    internal static bool TakeKeys(IntPtr window, int id) => HotkeyLoop.Take(window, id);
+
     private void ShowFeedback(bool? accepted) =>
         _loop?.Post(() => SosToast.Show(accepted));
 
@@ -160,6 +165,8 @@ public sealed class SosHotkey : BackgroundService
             }
         }
 
+        public static bool Take(IntPtr window, int id) => RegisterHotKey(window, id, ModShift, VkF11);
+
         public void Post(Action action) => _context?.Post(_ => action(), null);
 
         private void Run()
@@ -193,6 +200,8 @@ public sealed class SosHotkey : BackgroundService
                             _log.LogError(ex, "SOS hotkey callback failed");
                         }
                     }
+                    // Everything else belongs to a window of this thread: the answer to the SOS, and the call that opens it.
+                    else DispatchMessage(ref msg);
                 }
             }
             catch (Exception ex)
@@ -242,6 +251,9 @@ public sealed class SosHotkey : BackgroundService
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetMessage(out NativeMessage lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
 
+        [DllImport("user32.dll", EntryPoint = "DispatchMessageW")]
+        private static extern IntPtr DispatchMessage(ref NativeMessage lpMsg);
+
         [StructLayout(LayoutKind.Sequential)]
         private struct NativeMessage
         {
@@ -269,8 +281,13 @@ public sealed class SosHotkey : BackgroundService
             {
                 _open?.Close();
                 _open = new SosToastForm(accepted);
-                _open.FormClosed += (_, __) => _open = null;
+                _open.FormClosed += (_, __) =>
+                {
+                    _open = null;
+                    LockOverlay.Above = IntPtr.Zero;
+                };
                 _open.Show();
+                LockOverlay.Above = _open.Handle;
             }
             catch (Exception)
             {
@@ -281,6 +298,9 @@ public sealed class SosHotkey : BackgroundService
 
     private sealed class SosToastForm : Form
     {
+        // Over the lock page it must not take the keys from somebody who types the PIN.
+        protected override bool ShowWithoutActivation => LockOverlay.IsOpen;
+
         public SosToastForm(bool? accepted)
         {
             Text = AgentStrings.SosToastTitle();

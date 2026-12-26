@@ -45,6 +45,8 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
    and so does protection that starts again after it has ended.
    When Windows says another zone later, the parents are asked which one counts, and their answer comes with the rules.
 11. **A removal deletes the file and its copy, an update keeps them.** Windows Installer deletes it itself, so a removal that fails puts it back.
+12. **The tray program reports once a second whether its page is in front.** The service confirms a Lock or a Pause to the server
+    after that. A tray program that stops reporting is started again.
 
 ## Alternatives
 
