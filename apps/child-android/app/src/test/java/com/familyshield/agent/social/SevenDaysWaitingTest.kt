@@ -2,13 +2,11 @@ package com.familyshield.agent.social
 
 import android.app.Application
 import android.content.Context
-import androidx.room.Room
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.WaitingClock
 import com.familyshield.agent.data.WaitingData
-import com.familyshield.agent.data.db.FamilyShieldDatabase
 import com.familyshield.agent.data.db.PendingScanEntity
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.RuleSetDto
@@ -40,7 +38,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class SevenDaysWaitingTest {
     private val app: Application = RuntimeEnvironment.getApplication()
-    private var db = open()
+    private var file = QueueDatabase("seven.db")
+    private val db get() = file.db
     private var delivered = CopyOnWriteArrayList<String>()
     private var online = false
     private var paused = false
@@ -85,8 +84,7 @@ class SevenDaysWaitingTest {
             date += offMs + dateMovedBy
             elapsed = 0
             boot = boot?.plus(1)
-            closeDatabase()
-            db = open()
+            file.reopen()
             clock = clock()
             clock.now() // the app does this in its first moment, see FamilyShieldApp
             marks = marks()
@@ -94,21 +92,9 @@ class SevenDaysWaitingTest {
         }
     }
 
-    private fun open() = Room.databaseBuilder(app, FamilyShieldDatabase::class.java, "seven.db").allowMainThreadQueries().build()
-
-    private val queues = mutableListOf<SocialScanQueue>()
-
-    /** The app ends first: a timer of a queue that is still alive would use the closed database, and both wait for ever. */
-    private fun closeDatabase() {
-        runBlocking { queues.forEach { it.shutDown() } }
-        queues.clear()
-        db.close()
-    }
-
     @After
     fun close() {
-        closeDatabase()
-        app.deleteDatabase("seven.db")
+        file.delete()
         for (name in listOf("test_clock", "test_marks")) app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
@@ -135,7 +121,7 @@ class SevenDaysWaitingTest {
 
     private fun check(name: String, way: Phone.(Long) -> Unit, age: Long, expected: List<String>) = runBlocking {
         close()
-        db = open()
+        file = QueueDatabase("seven.db")
         delivered.clear()
         online = false
         val phone = Phone()
@@ -403,7 +389,7 @@ class SevenDaysWaitingTest {
     fun `off and on, then a restart before the clean-up, also with another date`() = runBlocking {
         for (moved in listOf(0L, 30 * DAY, -30 * DAY)) {
             close()
-            db = open()
+            file = QueueDatabase("seven.db")
             delivered.clear()
             online = false
             val phone = Phone()
@@ -612,7 +598,7 @@ class SevenDaysWaitingTest {
         val consent = Mockito.mock(ConsentState::class.java)
         Mockito.`when`(consent.isPaused()).thenAnswer { paused }
         return SocialScanQueue(api, settings, rules, db.pendingScanDao(), app, consent, phone.marks).also {
-            queues += it
+            file.uses(it)
             it.retryScheduler = {}
             it.reconnectWatcher = {}
             it.elapsedClock = { phone.elapsed }
