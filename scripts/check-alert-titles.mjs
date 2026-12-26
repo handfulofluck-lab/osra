@@ -35,7 +35,7 @@ export const NOT_AN_ALERT = new Set([
   "device_pin_reset_refused", "device_restarted", "device_revoked", "live_activity", "pin_opening_changed", "reset_pin", "rules_applied", "sos_dismissed", "update_blocked", "update_declined", "vpn_interface",
 ]);
 
-const CATEGORY = /\bcategory\s*[:=]\s*"tamper"/i;
+const CATEGORY = /\bcategory"?\s*[:=]\s*"tamper"/i; // category: "tamper", Category = "tamper", "category": "tamper"
 const VALUE = String.raw`(?:"([a-z][a-z0-9_]*)"|((?:[A-Za-z]+\.)*[A-Z][A-Z0-9_]*)\b)`;
 const TYPE_GIVEN = [
   new RegExp(String.raw`(?<![\w"])type\s*[:=]\s*${VALUE}`, "g"), // type: "x", type = X
@@ -128,6 +128,7 @@ function selftest() {
     ["an Android put fails", run("A.kt", 'category = "tamper"; put("type", Policy.TYPE)', titles, [{ file: "Policy.kt", text: 'const val TYPE = "fresh"' }]), 1],
     ["a Windows dictionary fails", run("A.cs", 'Category = "tamper", Metadata = new() { ["type"] = "fresh" }'), 1],
     ["a Windows helper call fails", run("A.cs", 'Category = "tamper"; PostTamperAlert("fresh", "body")'), 1],
+    ["a Swift dictionary fails", run("A.swift", '["category": "tamper", "metadata": ["type": "fresh"]]', titles, [{ file: "b.ts", text: 'category: "tamper", { type: "known" }' }]), 1],
     ["another category is left alone", run("a.ts", 'category: "sos", { type: "fresh" }', titles, [{ file: "b.ts", text: 'category: "tamper", { type: "known" }' }]), 0],
     ["a comment is not a sender", run("a.ts", '// { type: "fresh" }\ncategory: "tamper", { type: "known" }'), 0],
     ["no sender at all fails", run("a.ts", "nothing"), 1],
