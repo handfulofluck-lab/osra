@@ -159,12 +159,20 @@ function Assert-InFront([string]$When, [int]$Seconds = 5, [Diagnostics.Stopwatch
 }
 $opened = [Collections.Generic.List[object]]::new()
 # A window of another program, as $Code makes it, and its console. Hidden, Windows would hide the window as well. It has said that it is there before the row looks.
-function Open-Window([string]$Code) {
+function Open-Window([string]$Code, [string]$Program = 'pwsh.exe') {
     $ready = "$other\ready-$([Guid]::NewGuid().ToString('N'))"
     $script = "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); $Code; `$f.Add_Shown({ `$f.Activate(); [IO.File]::WriteAllText('$ready', '') }); [Windows.Forms.Application]::Run(`$f)"
-    $p = Start-Process pwsh.exe -PassThru -ArgumentList '-NoProfile', '-STA', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script)))
+    $p = Start-Process $Program -PassThru -ArgumentList '-NoProfile', '-STA', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script)))
     $opened.Add($p)
     Assert-Ok 'the check itself: the other window has opened' (Wait-Until 30 { Test-Path $ready })
+}
+function Test-Sos([string]$When) {
+    $before = @(Get-Trays | ForEach-Object { [Ui]::Windows([uint32]$_.ProcessId) })
+    Send-Keys Shift, F11
+    $script:answer = @()
+    $null = Wait-Until 5 { $script:answer = @(Get-Trays | ForEach-Object { [Ui]::Windows([uint32]$_.ProcessId) } | Where-Object { $_ -notin $before }); $script:answer.Count -gt 0 }
+    Assert-Ok "the SOS key works ${When} ($($script:answer.Count) new window)" ($script:answer.Count -eq 1)
+    Assert-InFront "${When}, with the answer to the SOS"
 }
 function Close-Windows { foreach ($p in $opened) { if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() } }; $opened.Clear() }
 # Shift, Control, Windows and the arrow and function keys, by Windows' own numbers.
@@ -293,6 +301,10 @@ try {
     Assert-InFront 'after a window that is always in front'
     Open-Window "`$f.TopMost = `$true; `$f.FormBorderStyle = 'None'; `$f.WindowState = 'Maximized'"
     Assert-InFront 'after a program that fills the screen'
+    # Windows' on-screen keyboard may lie over the page. Mutant: go by the name of the program.
+    $twin = Join-Path $PSHOME 'osk.exe'; Copy-Item (Join-Path $PSHOME 'pwsh.exe') $twin
+    Open-Window "`$f.TopMost = `$true; `$f.FormBorderStyle = 'None'; `$f.WindowState = 'Maximized'" $twin
+    Assert-InFront 'after another program with the name of the on-screen keyboard'
     Close-Windows
 
     # Mutant: read the list of screens only when the reason changes.
@@ -316,12 +328,7 @@ try {
     Assert-InFront 'back on the first virtual desktop'
 
     # SOS. Its answer lies over the page and doesn't take the keys. Mutants: cover it; let it take the keys.
-    $windowsBefore = @(Get-Trays | ForEach-Object { [Ui]::Windows([uint32]$_.ProcessId) })
-    Send-Keys Shift, F11
-    $answer = @()
-    $null = Wait-Until 5 { $script:answer = @(Get-Trays | ForEach-Object { [Ui]::Windows([uint32]$_.ProcessId) } | Where-Object { $_ -notin $windowsBefore }); $script:answer.Count -gt 0 }
-    Assert-Ok "the SOS key works on the lock page ($($script:answer.Count) new window)" ($script:answer.Count -eq 1)
-    Assert-InFront 'with the answer to the SOS'
+    Test-Sos 'on the lock page'
 
     # The program ends, and the program hangs. The second one is for the service to notice.
     foreach ($how in 'was ended', 'hangs') {
@@ -333,6 +340,17 @@ try {
         $null = Wait-Until $most { @(Get-Trays | Where-Object ProcessId -eq $old).Count -eq 0 -and @(Get-TypingWindows).Count -ge 1 }
         Assert-InFront "the program ${how}, and the page is back" $most $watch
         Show-Look "the program ${how}"
+    }
+    # It hangs again and again. The second new start comes as soon as the first; then there is a pause of a minute, in which
+    # a slow program can be used. Mutant: start it again every 20 seconds.
+    foreach ($time in 2, 3) {
+        $old = @(Get-Trays)[0].ProcessId
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        Assert-Ok "the check itself: the program stands still, time $time" ([Ui]::Freeze((Get-Process -Id $old).Handle) -eq 0)
+        if ($time -eq 3) { Start-Sleep 30; Assert-Ok 'the third time, the service waits before it starts the program again' (@(Get-Trays | Where-Object ProcessId -eq $old).Count -eq 1) }
+        $null = Wait-Until 110 { @(Get-Trays | Where-Object ProcessId -eq $old).Count -eq 0 -and @(Get-TypingWindows).Count -ge 1 }
+        Assert-InFront "the program hangs, time $time, and the page is back" $(if ($time -eq 3) { 110 } else { 60 }) $watch
+        if ($time -eq 2) { Test-Sos 'between two new starts' }
     }
 
     # The PIN with real keys, at the speed of a person, while another program wants the front all the time.

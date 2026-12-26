@@ -12,7 +12,8 @@ internal static class ScreenFront
     private static readonly IntPtr Topmost = new(-1);
 
     // A parent may need them to type the PIN or to read the page. They lie over every page and never take the front.
-    private static readonly string[] Helpers = ["osk.exe", "TextInputHost.exe", "Narrator.exe", "Magnify.exe"];
+    private static readonly string[] Helpers = ["osk.exe", "Narrator.exe", "Magnify.exe"];
+    private const string TouchKeyboard = "TextInputHost.exe";
 
     /// <summary>Every screen, the main one first. Asked anew each time: a screen may be connected, turned or changed at any moment.</summary>
     public static IReadOnlyList<Rectangle> Areas()
@@ -87,11 +88,21 @@ internal static class ScreenFront
 
     private static bool IsHelper(int process)
     {
-        if (process == 0 || ProcessIdentityQuery.TryReadImagePath(process) is not { } path) return false;
-        // Only Windows' own: another program may have the same name.
-        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + Path.DirectorySeparatorChar;
-        return path.StartsWith(windows, StringComparison.OrdinalIgnoreCase) &&
-               Helpers.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase);
+        return process != 0 && ProcessIdentityQuery.TryReadImagePath(process) is { } path && IsHelper(path);
+    }
+
+    /// <summary>
+    /// Only Windows' own, by the whole path: another program may have the same name, and a person may write to some folders
+    /// below Windows' own. Three lie in System32 itself. The touch keyboard has a folder of its own below SystemApps, whose
+    /// name isn't the same in every Windows.
+    /// </summary>
+    internal static bool IsHelper(string path)
+    {
+        var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        if (Helpers.Any(name => path.Equals(Path.Combine(system, name), StringComparison.OrdinalIgnoreCase))) return true;
+        var apps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "SystemApps") + Path.DirectorySeparatorChar;
+        return path.StartsWith(apps, StringComparison.OrdinalIgnoreCase) && !path.Contains("..") &&
+               Path.GetFileName(path).Equals(TouchKeyboard, StringComparison.OrdinalIgnoreCase);
     }
 
     private static int ProcessOf(IntPtr window)

@@ -125,6 +125,46 @@ public sealed class PageInFrontTests : IDisposable
         Assert.Equal([7], pipe.Registry.Restarted);
     }
 
+    // Mutants: no pause, so the page only flickers; a pause that doesn't grow; one without an end; remember an old day for ever.
+    [Fact]
+    public async Task ATrayThatStaysSilentIsStartedAgainLessAndLessOften()
+    {
+        await using var pipe = await Pipe.Open(this);
+        var now = TimeSpan.FromHours(1);
+        pipe.Worker.Uptime = () => now;
+        var at = new List<double>();
+        for (var second = 0; second < 2600; second += 5, now += TimeSpan.FromSeconds(5))
+        {
+            pipe.Worker.RestartSilentTrays();
+            if (pipe.Registry.Restarted.Count > at.Count) at.Add(second);
+        }
+        Assert.Equal([15, 20, 80, 200, 440, 920, 1520, 2120], at);
+
+        now += TimeSpan.FromMinutes(31);
+        pipe.Worker.RestartSilentTrays();
+        pipe.Worker.RestartSilentTrays();
+        Assert.Equal(at.Count + 2, pipe.Registry.Restarted.Count);
+    }
+
+    // Mutants: go by the name alone; take any folder below Windows' own, where a person may write to some.
+    [Fact]
+    public void OnlyWindowsOwnHelpersMayLieOverThePage()
+    {
+        var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        foreach (var name in new[] { "osk.exe", "Narrator.exe", "MAGNIFY.EXE" })
+        {
+            Assert.True(ScreenFront.IsHelper(Path.Combine(system, name)));
+            Assert.False(ScreenFront.IsHelper(Path.Combine(windows, "Temp", name)));
+            Assert.False(ScreenFront.IsHelper(Path.Combine(system, "Tasks", name)));
+            Assert.False(ScreenFront.IsHelper(Path.Combine(Path.GetTempPath(), name)));
+        }
+        Assert.True(ScreenFront.IsHelper(Path.Combine(windows, "SystemApps", "MicrosoftWindows.Client.CBS_cw5n1h2txyewy", "TextInputHost.exe")));
+        Assert.False(ScreenFront.IsHelper(Path.Combine(windows, "Temp", "TextInputHost.exe")));
+        Assert.False(ScreenFront.IsHelper(Path.Combine(windows, "SystemApps", "x", "other.exe")));
+        Assert.False(ScreenFront.IsHelper(Path.Combine(system, "notepad.exe")));
+    }
+
     // Mutant: take the time that an SOS needs on a slow network for a tray that hangs.
     [Fact]
     public async Task ASlowSosDoesNotCountAsSilence()

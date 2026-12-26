@@ -82,6 +82,14 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         TimeSpan.FromSeconds(60),
     ];
     private DateTime? _lastSosUtc;
+    private static readonly TimeSpan FirstRestartPause = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan LastRestartPause = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan RestartsForgotten = TimeSpan.FromMinutes(30);
+    private readonly Dictionary<int, RestartState> _restarts = new();
+    private sealed record RestartState(int Count, TimeSpan At, TimeSpan Pause);
+
+    /// <summary>Time since the computer was started; a changed date doesn't touch it.</summary>
+    internal Func<TimeSpan> Uptime = () => TimeSpan.FromMilliseconds(Environment.TickCount64);
     private readonly Dictionary<int, SessionSlot> _slots = new();
     private readonly Dictionary<int, PipeFailureState> _pipeFailures = new();
     private readonly object _gate = new();
@@ -139,14 +147,26 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         }
     }
 
-    /// <summary>A tray whose page's thread says nothing in four looks, so for 15 to 20 seconds, is ended and started again.</summary>
+    /// <summary>
+    /// A tray whose page's thread says nothing in four looks, so for 15 to 20 seconds, is ended and started again. After the
+    /// second time there is a pause that grows from one minute to ten: on a slow computer the page would only flicker, and
+    /// nobody could reach SOS.
+    /// </summary>
     internal void RestartSilentTrays()
     {
         int[] silent;
         lock (_gate) silent = _slots.Where(slot => slot.Value.IsSilent()).Select(slot => slot.Key).ToArray();
         foreach (var sessionId in silent)
         {
-            _log.LogWarning("The tray in session {SessionId} does not answer; starting it again", sessionId);
+            var now = Uptime();
+            if (!_restarts.TryGetValue(sessionId, out var last) || now - last.At > RestartsForgotten)
+                last = new RestartState(0, now, TimeSpan.Zero);
+            if (now - last.At < last.Pause) continue;
+            var pause = last.Count == 0 ? TimeSpan.Zero : last.Pause == TimeSpan.Zero ? FirstRestartPause : last.Pause * 2;
+            if (pause > LastRestartPause) pause = LastRestartPause;
+            _restarts[sessionId] = new RestartState(last.Count + 1, now, pause);
+            _log.LogWarning("The tray in session {SessionId} does not answer; starting it again (restart {Count}, the next one not before {Pause} seconds)",
+                sessionId, last.Count + 1, (int)pause.TotalSeconds);
             try
             {
                 _processRegistry?.Restart(sessionId);
