@@ -211,6 +211,11 @@ public sealed class WebFilterSettingsTests
         waits = 0;
         filter.Controller.Release();
         Assert.Equal(0, waits);
+
+        // The removal comes after the service has put everything back. Mutant: look only where something was saved.
+        filter.Controller.ReleaseForGood();
+        Assert.True(waits >= 6);
+        Assert.Equal("", filter.Computer.Dns());
     }
 
     // Mutants: go on with the firewall closed although the connection that carries the internet was not moved;
