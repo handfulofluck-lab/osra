@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using FamilyShield.Agent.Services;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -39,14 +40,14 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         var hosts = new List<FakeHost>();
         var commitResults = new List<(string EnrollmentId, EnrollmentBoundaryKind Kind)>();
         var retryDelays = new DeterministicDelayController();
-        var aStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var aStarted = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
         var bRecovered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var loadEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loadEntered = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
         var bHostAttempts = 0;
         var log = new RecordingLogger();
 
         using var coordinator = CreateCoordinator(
-            () => { loadEntered.TrySetResult(); return stored; },
+            () => { loadEntered.TrySetResult(Stopwatch.GetTimestamp()); return stored; },
             hosts,
             activity,
             (config, carry) =>
@@ -61,7 +62,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
             {
                 if (host.Config.LocalEnrollmentId == "enroll-a")
                 {
-                    host.OnStartSucceeded = () => aStarted.TrySetResult();
+                    host.OnStartSucceeded = () => aStarted.TrySetResult(Stopwatch.GetTimestamp());
                 }
                 else if (host.Config.LocalEnrollmentId == "enroll-b")
                 {
@@ -1230,20 +1231,26 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
     }
 
     /// <summary>
-    /// #626 (run 51930398172; Codex 8090253666/8090684702; lead 8090800210): a first-start timeout, cause not confirmed.
-    /// Up to <see cref="FirstAttemptWatchdog"/> until the background attempt enters the injected load callback, then the
-    /// original <see cref="TestWatchdog"/> from that entry to host A's start signal, so a slow load or commit still
-    /// turns the row red. A timeout says what became of the coordinator: its log holds a fault or a backoff, and the
-    /// host start counts say whether a host was made at all.
+    /// #626 (run 51930398172; Codex 8090253666/8090684702/8091603024; lead 8090800210): a first-start timeout, cause not
+    /// confirmed. Up to <see cref="FirstAttemptWatchdog"/> until the background attempt enters the injected load
+    /// callback, then the original <see cref="TestWatchdog"/> from that entry to host A's start signal, so a slow load
+    /// or commit still turns the row red. The interval is read from the instants the two signals recorded (a monotonic
+    /// timestamp each), not from when a late observer wakes up: a delayed continuation cannot hide a slow start. A
+    /// timeout says what became of the coordinator: its log holds a fault or a backoff, and the host start counts say
+    /// whether a host was made at all.
     /// </summary>
     private static readonly TimeSpan FirstAttemptWatchdog = TimeSpan.FromSeconds(30);
 
-    private static async Task WaitForFirstHostAsync(Task loadEntered, Task started, RuntimeCoordinator coordinator,
+    internal static bool StartedWithin(long loadEnteredTimestamp, long hostStartedTimestamp, TimeSpan limit) =>
+        Stopwatch.GetElapsedTime(loadEnteredTimestamp, hostStartedTimestamp) <= limit;
+
+    private static async Task WaitForFirstHostAsync(Task<long> loadEntered, Task<long> started, RuntimeCoordinator coordinator,
         List<FakeHost> hosts, RecordingLogger log)
     {
+        long enteredAt;
         try
         {
-            await loadEntered.WaitAsync(FirstAttemptWatchdog);
+            enteredAt = await loadEntered.WaitAsync(FirstAttemptWatchdog);
         }
         catch (TimeoutException)
         {
@@ -1251,9 +1258,10 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
                 $"the background attempt did not enter its first load within {FirstAttemptWatchdog.TotalSeconds:0} s " +
                 $"(a first-start timeout, cause not confirmed): {CoordinatorState(coordinator, hosts, log)}");
         }
+        long startedAt;
         try
         {
-            await started.WaitAsync(TestWatchdog);
+            startedAt = await started.WaitAsync(TestWatchdog);
         }
         catch (TimeoutException)
         {
@@ -1261,6 +1269,31 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
                 $"host A did not start within {TestWatchdog.TotalSeconds:0} s of the load entry " +
                 $"(a first-start timeout, cause not confirmed): {CoordinatorState(coordinator, hosts, log)}");
         }
+        Assert.True(StartedWithin(enteredAt, startedAt, TestWatchdog),
+            $"host A started {Stopwatch.GetElapsedTime(enteredAt, startedAt).TotalMilliseconds:0} ms after the load entry " +
+            $"(limit {TestWatchdog.TotalSeconds:0} s of recorded instants; a first-start timeout, cause not confirmed): " +
+            CoordinatorState(coordinator, hosts, log));
+    }
+
+    // #626 (Codex 8091603024): the two-second boundary read from the recorded instants, never from when the observer
+    // wakes. No sleeps: the load is entered at 0 ms, host A starts at 2,000 or 2,001 ms, and the observer only looks at
+    // 3,000 ms, when both signals are long complete. A fast start (500 ms) with the same late observer passes.
+    [Theory]
+    [InlineData(2_000, true)]
+    [InlineData(2_001, false)]
+    public void TheTwoSecondBoundaryIsReadFromTheRecordedInstantsNotFromWhenTheObserverWakes(int milliseconds, bool within)
+    {
+        var frequency = Stopwatch.Frequency;
+        long Ticks(int ms) => (long)ms * frequency / 1000;
+        var loadEntered = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
+        loadEntered.SetResult(Ticks(0));
+        started.SetResult(Ticks(milliseconds));
+        var observedAt = Ticks(3_000); // the late observer: both tasks were complete before it looked
+        Assert.True(observedAt > Ticks(milliseconds));
+
+        Assert.Equal(within, StartedWithin(loadEntered.Task.Result, started.Task.Result, TestWatchdog));
+        Assert.True(StartedWithin(Ticks(0), Ticks(500), TestWatchdog), "a fast start with a late observer passes");
     }
 
     private static string CoordinatorState(RuntimeCoordinator coordinator, List<FakeHost> hosts, RecordingLogger log)
