@@ -3895,6 +3895,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get grantNotificationListener => 'الوصول إلى الإشعارات';
 
   @override
+  String get grantNotifications => 'إشعارات تطبيق أسرة للأطفال';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return 'متوقفة منذ $time';
+  }
+
+  @override
   String get grantFullScreenIntent => 'تنبيهات ملء الشاشة';
 
   @override
@@ -4804,6 +4812,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String homeTimeRequestDeclinedSnack(String child) {
     return 'تم رفض طلب $child';
   }
+
+  @override
+  String get alertExcerptLimit => 'ترى مقتطفًا قصيرًا، وليس المحادثة كاملة.';
 
   @override
   String get p15CanBeWrong => 'مصدر قلق محتمل — قد تخطئ الفحوصات التلقائية.';
@@ -6502,6 +6513,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aboutDeviceAppKids => 'أسرة للأطفال';
 
   @override
+  String get alertTitleNotificationsOff => 'إشعارات تطبيق أسرة للأطفال متوقفة';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'لا يمكن لتطبيق أسرة للأطفال عرض إشعاره على هاتف طفلك، لأن إشعاراته متوقفة. افتح التطبيق على ذلك الهاتف وفعّل الإشعارات.';
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'إعداد البطارية يحتاج إلى متابعة';
 
@@ -7346,4 +7364,26 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get quotedMaskEmail => '[بريد إلكتروني]';
+
+  @override
+  String pinOpenUntil(String time) {
+    return 'مفتوح حتى $time';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks =>
+      'مفتوح إلى أن يقفله أحد الوالدين من جديد';
+
+  @override
+  String get pinOpenedWithPin => 'فُتح برمز PIN للوالدين';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return 'قُفل من جديد عند $time';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return 'يُفترض أنه مقفل من جديد منذ $time. لم يتأكد ذلك بعد.';
+  }
 }

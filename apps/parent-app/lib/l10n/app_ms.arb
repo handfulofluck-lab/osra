@@ -997,6 +997,8 @@
   "phoneSetupUpdateStale": "Telefon ini tidak dapat menyemak kemas kini OSRA Kids terkini.",
   "phoneSetupRulesNotActive": "Peraturan terbaharu anda belum aktif pada iPhone ini. Buka OSRA Kids pada iPhone itu semasa ia dalam talian, dan apl akan mencuba lagi.",
   "grantNotificationListener": "Akses pemberitahuan",
+  "grantNotifications": "Pemberitahuan OSRA Kids",
+  "phoneSetupOffSince": "Dimatikan sejak {time}",
   "grantFullScreenIntent": "Amaran skrin penuh",
   "grantMiuiPopup": "Tetingkap timbul di latar belakang",
   "grantFamilyControls": "Masa Skrin (Kawalan Keluarga)",
@@ -1169,6 +1171,7 @@
   "timeRequestDecidedAt": "Diputuskan {time}",
   "homeTimeRequestGrantedSnack": "Memberikan {child} tambahan {minutes} minit",
   "homeTimeRequestDeclinedSnack": "Permintaan {child} ditolak",
+  "alertExcerptLimit": "Anda melihat petikan ringkas, bukan keseluruhan perbualan.",
   "p15CanBeWrong": "Kemungkinan kebimbangan — semakan automatik mungkin tersilap.",
   "p15PreviewLoadFailed": "Tidak dapat memuatkan pratonton. Semak sambungan anda dan cuba lagi.",
   "p15ActionsHeader": "Perkara yang boleh anda lakukan",
@@ -1637,6 +1640,8 @@
   "aboutDeviceAppUpdated": "Aplikasi dikemas kini {date}",
   "aboutDeviceNotReported": "Belum dilaporkan. Ia akan dipaparkan selepas peranti ini bersambung semula.",
   "aboutDeviceAppKids": "OSRA Kids",
+  "alertTitleNotificationsOff": "Pemberitahuan OSRA Kids dimatikan",
+  "alertBodyNotificationsOff": "OSRA Kids tidak dapat memaparkan notisnya pada telefon anak anda kerana pemberitahuannya dimatikan. Pada telefon itu, buka OSRA Kids dan hidupkannya.",
   "screenTimeOpenDesc": "Had, masa tambahan dan penggunaan hari ini",
   "stAddTimeHeader": "Tambah masa · hari ini sahaja",
   "stEveryWeekHeader": "Setiap minggu",
@@ -1887,5 +1892,10 @@
   "quotedMaskDate": "[tarikh]",
   "quotedMaskNumber": "[nombor]",
   "quotedMaskPhone": "[nombor telefon]",
-  "quotedMaskEmail": "[alamat e-mel]"
+  "quotedMaskEmail": "[alamat e-mel]",
+  "pinOpenUntil": "Terbuka hingga {time}",
+  "pinOpenUntilParentLocks": "Terbuka hingga ibu bapa menguncinya semula",
+  "pinOpenedWithPin": "Dibuka dengan PIN ibu bapa",
+  "pinLockedAgainAt": "Dikunci semula pada {time}",
+  "pinLockNotConfirmed": "Sepatutnya sudah dikunci semula sejak {time}. Belum disahkan."
 }

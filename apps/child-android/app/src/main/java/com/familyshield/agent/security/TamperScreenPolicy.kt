@@ -450,6 +450,14 @@ object TamperScreenPolicy {
     fun shouldGuard(screen: TamperScreen, pinConfigured: Boolean, graceUntilMs: Long, nowMs: Long): Boolean =
         screen != TamperScreen.NONE && pinConfigured && nowMs >= graceUntilMs
 
+    /**
+     * Three-way PIN status variant: keeps the guard armed on BOTH
+     * [ParentPinStatus.SET] and [ParentPinStatus.UNVERIFIABLE], standing down ONLY on
+     * [ParentPinStatus.CONFIRMED_ABSENT] (or inside an active parent-granted grace window).
+     */
+    fun shouldGuard(screen: TamperScreen, pinStatus: ParentPinStatus, graceUntilMs: Long, nowMs: Long): Boolean =
+        shouldGuard(screen, pinStatus.guardsArmed, graceUntilMs, nowMs)
+
     /** Length of the window during which a verified PIN lets the parent finish what they opened. */
     const val GRACE_MS: Long = 2 * 60 * 1000
 }
