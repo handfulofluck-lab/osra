@@ -1037,6 +1037,38 @@ public sealed class WindowsUpdate626Tests
         Assert.Contains("event=update_held_signed_in build=5", world.Log);
     }
 
+    // #241 (lead 8099220451): a date set back must not hold the three-day count in the future. Held for two days, the
+    // computer's date goes back 30 days: HeldBySignInSince is corrected to the new now and saved (Same compares it);
+    // three days after the date went back the report is waiting_for_restart.
+    // Mutant: Correct without the HeldBySignInSince line, or Same not comparing it -> the count stays 30 days ahead and
+    // the report stays `downloaded` (planted fault: the row then fails at the last two asserts).
+    [Fact]
+    public async Task ADateSetBackDuringTheHoldDoesNotHoldTheThreeDaysInTheFuture()
+    {
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.SignedInThrows = () => true;
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+        Assert.Equal(world.Now, world.Store.Memory.HeldBySignInSince);
+
+        world.Now += TimeSpan.FromDays(2);
+        await updater.LookAsync();
+        Assert.Equal("downloaded", updater.Report()!.Result);
+
+        world.Now -= TimeSpan.FromDays(30); // the computer's date is set back
+        await updater.LookAsync();
+        Assert.Equal(world.Now, world.Store.Memory.HeldBySignInSince); // corrected to the new now and saved
+        Assert.Equal(5, world.Store.Memory.HeldBySignInBuild);
+        Assert.Equal("downloaded", updater.Report()!.Result);
+
+        world.Now += TimeSpan.FromDays(3); // three days after the date went back
+        await updater.LookAsync();
+        Assert.Equal("waiting_for_restart", updater.Report()!.Result);
+        Assert.Equal(5, updater.Report()!.Build);
+        Assert.Contains("event=update_held_signed_in build=5", world.Log);
+    }
+
     // #626/#241 (Codex 8094849353; lead 8094892012 points 1-3): after a late refusal the InstallingNow mark is cleared;
     // if that write fails, the disk still says an installation is under way. The updater reports the storage problem,
     // tries the clearance again at every look BEFORE anything else, and if the service restarts before a save
@@ -1083,6 +1115,62 @@ public sealed class WindowsUpdate626Tests
         await updater.LookAsync();
         Assert.Null(world.Store.Memory.InstallingNow);
         Assert.Equal(1, world.Installs);
+    }
+
+    // #626/#241 (Codex 8099293099): the clearance of InstallingNow and a late sign-in hold are one pending write. A
+    // sign-in between the two questions starts the hold; when that write fails, `storage` stays the report (not
+    // overwritten by `downloaded` the same turn), the hold start stays in the memory the retry writes, and the retry
+    // before anything else writes clearance and the original hold start together.
+    // Mutants: clearing with one save and the hold with a second unchecked save that sets `downloaded` (storage lost
+    // while the disk still says InstallingNow); starting the hold afresh at the retry.
+    [Fact]
+    public async Task ALateSignInHoldAndTheClearanceAreOnePendingWrite()
+    {
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.SignedInAnswers.Enqueue(false); // question 1 (before anything starts): nobody signed in
+        world.SignedInAnswers.Enqueue(true);  // question 2 (right before msiexec): somebody signed in
+        // Saves in this look: 1 accept the manifest, 2 the downloaded report, 3 the InstallingNow mark, 4 the clearance and hold (fails).
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(false);
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+        var heldAt = world.Now;
+
+        Assert.Empty(world.Installed);
+        Assert.Equal(1, world.Installs);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.NotNull(world.Store.Memory.InstallingNow); // the disk still has the mark: the clearance did not save
+        Assert.Null(world.Store.Memory.HeldBySignInSince); // nor the hold
+        Assert.Equal("storage", updater.Report()!.Problem!.Value.Code()); // not overwritten by `downloaded` the same turn
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_save_failed reason=storage"));
+        Assert.Contains("event=update_waiting reason=somebody_signed_in", world.Log);
+        var fetches = world.Fetches;
+
+        // Next look: the one pending write is tried again before anything else; it fails again -> storage again, one log line.
+        world.Store.SaveAnswers.Enqueue(false);
+        world.Now += TimeSpan.FromMinutes(1);
+        await updater.LookAsync();
+        Assert.Equal(fetches, world.Fetches);
+        Assert.Equal(1, world.Installs);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Equal("storage", updater.Report()!.Problem!.Value.Code());
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_save_failed reason=storage"));
+        Assert.NotNull(world.Store.Memory.InstallingNow);
+
+        // The retry works: clearance and the original hold start are on the disk together; the look goes on (still
+        // signed in, so nothing more is installed).
+        world.SignedInAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Now += TimeSpan.FromMinutes(1);
+        await updater.LookAsync();
+        Assert.Null(world.Store.Memory.InstallingNow);
+        Assert.Equal(heldAt, world.Store.Memory.HeldBySignInSince);
+        Assert.Equal(5, world.Store.Memory.HeldBySignInBuild);
+        Assert.Equal(1, world.Installs);
+        Assert.Equal(0, world.Store.Memory.Tries);
     }
 
     [Fact]

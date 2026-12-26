@@ -296,18 +296,27 @@ public sealed class WindowsUpdater
         {
             // #241 and #626: between the two questions the computer can be closed (a Lock can arrive) or somebody can
             // sign in: nothing was started, no try used, the report stays as it was, and it is asked again at the next look.
+            var now = _env.Now();
+            var blockedBy = _blockedBy ?? "computer_closed";
             _memory.InstallingNow = null;
-            // #626/#241 (Codex 8094849353; lead 8094892012 points 1-3): if the clearance cannot be saved, the disk still
-            // says an installation is under way although none started. Report the storage problem, and try the
-            // clearance again at every look before anything else (a restart before a save succeeds stays the safe
-            // side: the old build then counts the marker as an interrupted attempt).
+            // #626/#241 (Codex 8094849353, 8099293099; lead 8094892012 points 1-3): the clearance of InstallingNow and
+            // a late sign-in hold are one pending write. If it cannot be saved, the disk still says an installation is
+            // under way although none started: the storage problem is reported (never overwritten by `downloaded` the
+            // same turn), and the write is tried again at every look before anything else (a restart before a save
+            // succeeds stays the safe side: the old build then counts the marker as an interrupted attempt). The hold
+            // start stays in the memory the retry writes, so recovery keeps the original start.
+            if (blockedBy == "somebody_signed_in" &&
+                (_memory.HeldBySignInBuild != manifest.Build || _memory.HeldBySignInSince is null))
+            {
+                _memory.HeldBySignInSince = now;
+                _memory.HeldBySignInBuild = manifest.Build;
+                _memory.Last = UpdateReport.Downloaded(now, manifest.Build);
+            }
             if (!Save())
             {
                 _savePending = true;
-                ReportSaveProblem(_env.Now());
+                ReportSaveProblem(now);
             }
-            var blockedBy = _blockedBy ?? "computer_closed";
-            if (blockedBy == "somebody_signed_in") HoldForSignIn(_env.Now(), manifest.Build);
             WaitWhileNotAllowed(blockedBy);
             return;
         }
@@ -485,7 +494,7 @@ public sealed class WindowsUpdater
     }
 
     private static bool Same(UpdateMemory a, UpdateMemory b) =>
-        a.FirstSeen == b.FirstSeen && a.LastTry == b.LastTry;
+        a.FirstSeen == b.FirstSeen && a.LastTry == b.LastTry && a.HeldBySignInSince == b.HeldBySignInSince;
 
     private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
 }

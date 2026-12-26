@@ -322,6 +322,9 @@ public sealed class UpdateMemory
     {
         if (FirstSeen > now) FirstSeen = now;
         if (LastTry > now) LastTry = now;
+        // #241 (lead 8099220451): a date set back must not hold the three-day count in the future; a count in the future
+        // would keep the parent from ever hearing about it.
+        if (HeldBySignInSince > now) HeldBySignInSince = now;
     }
 
     public void Failed(UpdateProblem problem, DateTimeOffset now)
