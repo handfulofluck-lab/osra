@@ -102,8 +102,15 @@ internal static class Screen
     {
         var front = GetForegroundWindow();
         var windows = new List<object>();
-        EnumDesktopWindows(IntPtr.Zero, (window, _) =>
+        var listed = false;
+        EnumDesktopWindows(IntPtr.Zero, Add, IntPtr.Zero);
+        // Windows leaves an app that fills the screen out of its list, also while it is the one in front.
+        if (front != IntPtr.Zero && !listed) Add(front, IntPtr.Zero);
+        return new { input = InputName(), front = ProgramOf(PidOf(front)), windows };
+
+        bool Add(IntPtr window, IntPtr _)
         {
+            listed |= window == front;
             GetWindowRect(window, out var box);
             if (!IsWindowVisible(window) || box.Right - box.Left < 20 || box.Bottom - box.Top < 20) return true;
             GetWindowThreadProcessId(window, out var pid);
@@ -123,8 +130,7 @@ internal static class Screen
                 fields = Of("EDIT", true), words = string.Join(" | ", Of("STATIC", true)), buttons = Of("BUTTON", true),
             });
             return true;
-        }, IntPtr.Zero);
-        return new { input = InputName(), front = ProgramOf(PidOf(front)), windows };
+        }
     }
 
     private static object PressButton(string name)
