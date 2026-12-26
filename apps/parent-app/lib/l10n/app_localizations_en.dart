@@ -4505,6 +4505,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get alertExcerptLimit =>
+      'You see a short excerpt, not the whole conversation.';
+
+  @override
   String get p15CanBeWrong =>
       'Possible concern — automatic checks can be wrong.';
 

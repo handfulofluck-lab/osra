@@ -4578,6 +4578,10 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get alertExcerptLimit =>
+      'Vous voyez un court extrait, pas toute la conversation.';
+
+  @override
   String get p15CanBeWrong =>
       'Problème possible : les contrôles automatiques peuvent être erronés.';
 

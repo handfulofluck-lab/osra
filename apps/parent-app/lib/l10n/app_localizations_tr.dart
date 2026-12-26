@@ -4530,6 +4530,10 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get alertExcerptLimit =>
+      'Konuşmanın tamamını değil, kısa bir alıntıyı görüyorsunuz.';
+
+  @override
   String get p15CanBeWrong => 'Olası endişe — otomatik kontroller yanılabilir.';
 
   @override

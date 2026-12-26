@@ -4814,6 +4814,9 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get alertExcerptLimit => 'ترى مقتطفًا قصيرًا، وليس المحادثة كاملة.';
+
+  @override
   String get p15CanBeWrong => 'مصدر قلق محتمل — قد تخطئ الفحوصات التلقائية.';
 
   @override
