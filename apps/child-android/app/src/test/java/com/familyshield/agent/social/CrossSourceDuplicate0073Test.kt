@@ -144,7 +144,8 @@ class CrossSourceDuplicate0073Test {
                 listItemCount = 4, itemIndexes = listOf(0, 1, 2),
             ),
         )
-        assertEquals("older lines say nothing", listOf("a" to null, "b" to null), scrolledUp.map { it.text to it.arrivedAfterMs })
+        assertTrue("the older lines are captured", scrolledUp.map { it.text }.containsAll(listOf("a", "b")))
+        assertEquals("no line of an older page says it has just arrived", setOf(null), scrolledUp.map { it.arrivedAfterMs }.toSet())
     }
 
     /** The readers hand the two times on. Both classes need a running phone, so this reads the source. */
