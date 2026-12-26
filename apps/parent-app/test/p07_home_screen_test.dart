@@ -2005,7 +2005,9 @@ void main() {
                 scrollable: homeVerticalScrollable(),
               );
               await tester.pumpAndSettle();
-              expect(find.text('قفل كل الأجهزة'), findsWidgets);
+              // One word, as on the child's page and in the other languages (Arabic Bureau, 26 Dec).
+              expect(find.descendant(of: lockAction, matching: find.text('قفل')), findsOneWidget);
+              expect(AppLocalizations.of(ctx).homeUnlockAllDevices, 'فتح القفل');
               expect(find.text('إيقاف الإنترنت مؤقتًا'), findsWidgets);
               for (final t in tester.widgetList<Text>(find.byType(Text))) {
                 final s = t.data ?? '';
