@@ -7239,6 +7239,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String computerZoneKept(String newZone, String oldZone) {
-    return 'تعرض ساعة هذا الكمبيوتر توقيت $newZone. وقت النوم والحدود الزمنية حسب توقيت $oldZone.';
+    return 'تعرض ساعة هذا الكمبيوتر توقيت $newZone. أما وقت النوم والحدود الزمنية فتتبع توقيت $oldZone.';
   }
 }
