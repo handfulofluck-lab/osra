@@ -226,6 +226,13 @@ public sealed record UpdateReport(DateTimeOffset At, string Result, UpdateProble
     public static UpdateReport UpToDate(DateTimeOffset at) => new(at, "up_to_date", null, null);
     public static UpdateReport Downloaded(DateTimeOffset at, int build) => new(at, "downloaded", null, build);
     public static UpdateReport Installed(DateTimeOffset at, int build) => new(at, "installed", null, build);
+
+    /// <summary>
+    /// #626 follow-up 3 (Ahmed 8089783458 point 3): msiexec answered 3010, so the update waits for the restart of
+    /// Windows. Its own result, not `downloaded` and not `installed`; <c>build</c> is the build it waits on.
+    /// </summary>
+    public static UpdateReport WaitingForRestart(DateTimeOffset at, int build) => new(at, "waiting_for_restart", null, build);
+
     public static UpdateReport Failed(DateTimeOffset at, UpdateProblem problem, int? build) => new(at, "failed", problem, build);
 
     public Dictionary<string, object?> Json(string channel)

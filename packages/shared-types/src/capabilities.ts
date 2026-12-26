@@ -175,9 +175,10 @@ export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
  * ADR-0060 (#1683): the outcome of the self-updater's last check, one meaning each (agreed with K31-Mac on #1683):
  * `up_to_date` (verified manifest, nothing newer), `downloaded` (APK staged, verified, installer session committed,
  * not yet installed), `prompted` (the system install prompt was shown), `installed` (sent after the update, from the
- * new build), `failed` (with a `failureCode`).
+ * new build), `failed` (with a `failureCode`), `waiting_for_restart` (Windows, #626 follow-up 3: msiexec answered
+ * 3010, so the update waits for a restart of Windows; `build` is the build it waits on).
  */
-export const UPDATE_RESULTS = ["up_to_date", "downloaded", "prompted", "installed", "failed"] as const;
+export const UPDATE_RESULTS = ["up_to_date", "downloaded", "prompted", "installed", "failed", "waiting_for_restart"] as const;
 export type UpdateResult = (typeof UPDATE_RESULTS)[number];
 
 /** `UpdateRefusal` names lower-cased, plus the download/install failures. Anything else is sent and stored as `other`. */

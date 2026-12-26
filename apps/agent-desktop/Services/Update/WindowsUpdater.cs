@@ -112,9 +112,27 @@ public sealed class WindowsUpdater
             return;
         }
 
-        // #626 (lead 8086921417): waiting for a restart after 3010 — not downloaded or started again while it waits; the
-        // restart's Started() compares the two programs and decides installed or a failed try.
-        if (_memory.RebootPending is not null) return;
+        // #626 follow-up 3 (Ahmed 8089783458 point 3; lead 8086921417): msiexec answered 3010, so the update waits for a
+        // restart of Windows. The report says so — `waiting_for_restart`, with the build it waits on — not `downloaded`
+        // and not `installed`. The server is still asked on the normal cadence, so a newer manifest (urgent or not) is
+        // seen and remembered in the freeze memory; nothing is downloaded or installed before the restart (the pending
+        // update's files are in use and the restart is the next step). After the restart Started() compares the three
+        // programs and decides installed or a failed try; the normal look then installs a newer manifest.
+        if (_memory.RebootPending is { } rebootWaiting)
+        {
+            var at = _env.Now();
+            if (_memory.Last is not { Result: "waiting_for_restart" } waitingReport || waitingReport.Build != rebootWaiting.Build)
+            {
+                _memory.Last = UpdateReport.WaitingForRestart(at, rebootWaiting.Build);
+                Save();
+            }
+            if (at >= _nextQuestion)
+            {
+                _nextQuestion = at + UpdatePolicy.AskEvery;
+                await AskAsync(cancellationToken, keepReport: true);
+            }
+            return;
+        }
 
         var now = _env.Now();
         var before = _memory.Clone();
@@ -188,7 +206,8 @@ public sealed class WindowsUpdater
         await InstallAsync(wanted, path, cancellationToken);
     }
 
-    private async Task AskAsync(CancellationToken cancellationToken)
+    /// <param name="keepReport">#626 follow-up 3: an ask while the update waits for a restart leaves the report as `waiting_for_restart`; it still records what the server says (the freeze memory, the log).</param>
+    private async Task AskAsync(CancellationToken cancellationToken, bool keepReport = false)
     {
         var answer = await _env.Fetch(cancellationToken);
         if (answer is null) return;
@@ -198,7 +217,7 @@ public sealed class WindowsUpdater
         {
             var manifest = UpdateManifest.Read(answer.Value.Json, answer.Value.Signature, _env.Channel, now);
             _memory.Take(manifest, now);
-            if (manifest.Build <= _env.RunningBuild) _memory.Last = UpdateReport.UpToDate(now);
+            if (!keepReport && manifest.Build <= _env.RunningBuild) _memory.Last = UpdateReport.UpToDate(now);
             // What cannot be remembered is not used: an older manifest could follow it.
             if (!Save())
             {
@@ -210,7 +229,7 @@ public sealed class WindowsUpdater
         }
         catch (UpdateProblemException ex)
         {
-            _memory.Last = UpdateReport.Failed(now, ex.Problem, _memory.NewestBuild > 0 ? _memory.NewestBuild : null);
+            if (!keepReport) _memory.Last = UpdateReport.Failed(now, ex.Problem, _memory.NewestBuild > 0 ? _memory.NewestBuild : null);
             Save();
             _env.Log($"event=update_refused reason={ex.Problem.Code()}");
         }
@@ -235,9 +254,11 @@ public sealed class WindowsUpdater
         if (outcome == InstallOutcome.Installed) return;
         if (outcome == InstallOutcome.RebootRequired)
         {
-            // 3010: the update waits for the restart. No "installed" to the parent, no try used, one log line.
+            // 3010: the update waits for the restart. Its own report state, no "installed" to the parent, no try used,
+            // one log line.
             _memory.InstallingNow = null;
             _memory.RebootPending = new UpdateMemory.RebootWaiting { Build = manifest.Build, Sha256 = manifest.Sha256 };
+            _memory.Last = UpdateReport.WaitingForRestart(_env.Now(), manifest.Build);
             _env.Store.DeletePackage(manifest.Sha256);
             _heldSha = null;
             Save();

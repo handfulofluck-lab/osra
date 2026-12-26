@@ -38,4 +38,10 @@ internal static class WindowsUpdate626Vectors
 
     internal static readonly byte[] BuildTooBigJson = System.Text.Encoding.UTF8.GetBytes("{\"schema\":1,\"platform\":\"windows\",\"keyId\":\"m1\",\"version\":\"0.2.10000\",\"build\":10000,\"url\":\"https://osratech.com/windows/OSRA-Kids-0.2.5-win-x64-signed.msi\",\"size\":123456,\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"urgent\":false,\"releasedAt\":\"2026-12-25T00:00:00.000Z\",\"expiresAt\":\"2027-01-24T00:00:00.000Z\"}");
     internal static readonly byte[] BuildTooBigSig = Convert.FromHexString("0d820a9b07dfce8fa121281dfae34fbc0e7b62dd540ebb51d5f9321c0eb2fb32a63e4b5945d58d0bd90250162953fc0fbcb3bc700883635a5815766e778df101");
+
+    // #626 follow-up 3: a newer manifest marked urgent (build 6), signed with its own test-only key (generated with Node
+    // crypto; no secret here).
+    internal const string UrgentKey = "9b7c75c639e4341f3dd27b115f6ed07afc73a15aba7c82be76b067109f8cb132";
+    internal static readonly byte[] UrgentJson = System.Text.Encoding.UTF8.GetBytes("{\"schema\":1,\"platform\":\"windows\",\"keyId\":\"m2\",\"version\":\"0.2.6\",\"build\":6,\"url\":\"https://osratech.com/windows/OSRA-Kids-0.2.6-win-x64-signed.msi\",\"size\":123456,\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"urgent\":true,\"releasedAt\":\"2026-12-26T00:00:00.000Z\",\"expiresAt\":\"2027-01-24T00:00:00.000Z\"}");
+    internal static readonly byte[] UrgentSig = Convert.FromHexString("62399900178ade78e43e382babd84d0d17df7783e6193c71df242415095510acf79ea86c940611fac2ed486f809b523f9894853aa91a8fa3eb67cd8de1a1c908");
 }

@@ -698,9 +698,12 @@ public sealed class WindowsUpdate626Tests
     [Fact]
     public async Task ARebootRequiredUpdateWaitsForTheRestartAndDoesNotCountATry()
     {
-        // #626 (lead 8086921417): msiexec 3010 is "waiting for a restart": not installed to the parent, no try used,
-        // one log line update_reboot_required, and nothing downloaded or started again while it waits.
-        // Mutants: calling 3010 installed; counting a try; downloading or installing again before the restart.
+        // #626 (lead 8086921417) and follow-up 3 (Ahmed 8089783458 point 3): msiexec 3010 is "waiting for a restart":
+        // its own reported state `waiting_for_restart` with the waiting build (not `installed`, not `downloaded`), no
+        // try used, one log line update_reboot_required, and nothing downloaded or installed again while it waits — the
+        // server is still asked on its cadence.
+        // Mutants: calling 3010 installed or downloaded; counting a try; downloading or installing before the restart;
+        // not saying waiting_for_restart; stopping the asks while it waits.
         var world = new World
         {
             RunningBuild = 4,
@@ -715,7 +718,13 @@ public sealed class WindowsUpdate626Tests
         Assert.Equal(0, world.Store.Memory.Tries);
         var waiting = world.Store.Memory.RebootPending!;
         Assert.Equal(5, waiting.Build);
-        Assert.Equal("downloaded", updater.Report()!.Result); // not "installed"
+        Assert.Equal("waiting_for_restart", updater.Report()!.Result);
+        Assert.Equal(5, updater.Report()!.Build);
+        Assert.Null(updater.Report()!.Problem);
+        var json = updater.Report()!.Json("production");
+        Assert.Equal("waiting_for_restart", json["lastResult"]);
+        Assert.Equal(5, json["build"]);
+        Assert.False(json.ContainsKey("failureCode"));
         Assert.Equal(1, world.Log.Count(entry => entry == "event=update_reboot_required build=5"));
         Assert.DoesNotContain(world.Log, entry => entry.StartsWith("event=updated", StringComparison.Ordinal));
 
@@ -726,11 +735,94 @@ public sealed class WindowsUpdate626Tests
             world.Now += TimeSpan.FromDays(1);
             await updater.LookAsync();
         }
-        Assert.Equal(fetches, world.Fetches);
+        Assert.True(world.Fetches > fetches, "the server is still asked while the update waits for the restart");
         Assert.Equal(downloads, world.Downloads);
         Assert.Equal(1, world.Installs);
         Assert.Equal(0, world.Store.Memory.Tries);
         Assert.NotNull(world.Store.Memory.RebootPending);
+        Assert.Equal("waiting_for_restart", updater.Report()!.Result); // the asks do not overwrite the waiting state
+        Assert.Equal(5, updater.Report()!.Build);
+    }
+
+    [Fact]
+    public void TheUrgentVectorIsAReadableManifestMarkedUrgent()
+    {
+        // #626 follow-up 3: the test-only urgent manifest (build 6) reads with Urgent true.
+        var channel = new UpdateChannel(new Dictionary<string, string> { ["m2"] = WindowsUpdate626Vectors.UrgentKey },
+            "/windows/", "production", [SignerA]);
+        var manifest = UpdateManifest.Read(WindowsUpdate626Vectors.UrgentJson, WindowsUpdate626Vectors.UrgentSig, channel, Now);
+        Assert.True(manifest.Urgent);
+        Assert.Equal(6, manifest.Build);
+    }
+
+    [Fact]
+    public async Task ANewerUrgentManifestWhileWaitingForTheRestartIsRememberedButNothingIsDownloadedOrInstalledBeforeIt()
+    {
+        // #626 follow-up 3 (Ahmed 8089783458 point 3): while msiexec 3010 waits for the restart the updater still asks
+        // the server on the normal cadence, so a newer manifest — urgent or not — is seen and remembered in the freeze
+        // memory; nothing is downloaded or installed before the restart, the report stays `waiting_for_restart` for the
+        // build it waits on, and after the restart (installed) the normal look installs the newer build.
+        // Mutants: not asking while waiting (the newer manifest is never seen); overwriting waiting_for_restart with
+        // up_to_date or a failure; downloading or installing before the restart; forgetting the newer manifest.
+        var world = new World
+        {
+            RunningBuild = 4,
+            Channel = new UpdateChannel(new Dictionary<string, string>
+            {
+                ["m1"] = WindowsUpdate626Vectors.M1,
+                ["m2"] = WindowsUpdate626Vectors.UrgentKey,
+            }, "/windows/", "production", [SignerA]),
+            Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig),
+        };
+        world.InstallAnswers.Enqueue(InstallOutcome.RebootRequired);
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync(); // build 5: downloaded, installed -> msiexec 3010
+        Assert.Equal("waiting_for_restart", updater.Report()!.Result);
+        Assert.Equal(5, updater.Report()!.Build);
+        Assert.Equal(1, world.Installs);
+        Assert.Equal(1, world.Downloads);
+
+        // The publisher now offers a newer, urgent build 6; the next ask is six hours later.
+        world.Answer = (WindowsUpdate626Vectors.UrgentJson, WindowsUpdate626Vectors.UrgentSig);
+        world.Now += UpdatePolicy.AskEvery + TimeSpan.FromMinutes(1);
+        await updater.LookAsync();
+
+        Assert.Equal(2, world.Fetches);
+        Assert.Equal(6, world.Store.Memory.NewestBuild); // remembered in the freeze memory
+        Assert.Equal(1, world.Downloads);                // nothing downloaded before the restart
+        Assert.Equal(1, world.Installs);                 // nothing installed before the restart
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.NotNull(world.Store.Memory.RebootPending);
+        Assert.Equal("waiting_for_restart", updater.Report()!.Result); // the ask does not overwrite the waiting state
+        Assert.Equal(5, updater.Report()!.Build);
+        Assert.DoesNotContain(world.Log, entry => entry.StartsWith("event=updated", StringComparison.Ordinal));
+
+        world.Now += TimeSpan.FromMinutes(1); // not due for another ask: nothing happens, the state holds
+        await updater.LookAsync();
+        Assert.Equal(2, world.Fetches);
+        Assert.Equal(1, world.Installs);
+        Assert.Equal("waiting_for_restart", updater.Report()!.Result);
+
+        // The restart: build 5 is the running build and both programs beside it are build 5 -> installed.
+        world.RunningBuild = 5;
+        world.TrayExeBuild = 5;
+        world.ServiceExeBuild = 5;
+        var afterRestart = world.Build();
+        afterRestart.Started();
+        Assert.Equal("installed", afterRestart.Report()!.Result);
+        Assert.Equal(5, afterRestart.Report()!.Build);
+
+        // The normal look after the restart sees the remembered urgent manifest and installs build 6.
+        world.Now += TimeSpan.FromMinutes(11);
+        await afterRestart.LookAsync();
+        Assert.Equal(3, world.Fetches);
+        Assert.Equal(2, world.Downloads);
+        Assert.Equal(2, world.Installs);
+        Assert.Equal(6, world.Store.Memory.NewestBuild);
+        Assert.Equal("downloaded", afterRestart.Report()!.Result);
+        Assert.Equal(6, afterRestart.Report()!.Build);
+        Assert.Equal(0, world.Store.Memory.Tries);
     }
 
     [Fact]
@@ -943,7 +1035,7 @@ public sealed class WindowsUpdate626Tests
         public int RunningBuild { get; set; }
         public FakeStore Store { get; init; } = new();
         public DateTimeOffset Now { get; set; } = WindowsUpdate626Tests.Now;
-        public (byte[] Json, byte[] Signature)? Answer { get; init; }
+        public (byte[] Json, byte[] Signature)? Answer { get; set; }
         public UpdateProblem? DownloadProblem { get; init; }
         public UpdateProblem? InspectProblem { get; init; }
         public Queue<UpdateProblem?> InspectAnswers { get; init; } = new();
