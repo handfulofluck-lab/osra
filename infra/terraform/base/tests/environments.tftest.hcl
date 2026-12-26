@@ -788,12 +788,12 @@ run "roles_take_the_upper_limit" {
     github_owner_id                       = "1"
     github_repo_id                        = "2"
     staging_qa_analyzer_publisher_enabled = true
-    permissions_boundary_arn              = "arn:aws:iam::000000000000:policy/test-limit"
+    permissions_boundary_arn              = "arn:aws:iam::000000000000:policy/team/test-limit"
   }
 
   assert {
     condition = alltrue([for role in [aws_iam_role.execution, aws_iam_role.publish[0], aws_iam_role.bedrock_eval[0], aws_iam_role.staging_qa_analyzer_publish[0]] :
-      role.permissions_boundary == "arn:aws:iam::000000000000:policy/test-limit"
+      role.permissions_boundary == "arn:aws:iam::000000000000:policy/team/test-limit"
     ])
     error_message = "every role of the staging base stack carries the upper limit"
   }
@@ -812,6 +812,15 @@ run "role_upper_limit_must_be_a_policy_arn" {
 
   variables {
     permissions_boundary_arn = "osra-limit"
+  }
+  expect_failures = [var.permissions_boundary_arn]
+}
+
+run "role_upper_limit_needs_a_policy_name" {
+  command = plan
+
+  variables {
+    permissions_boundary_arn = "arn:aws:iam::000000000000:policy/team/"
   }
   expect_failures = [var.permissions_boundary_arn]
 }

@@ -3339,12 +3339,12 @@ run "roles_take_the_upper_limit" {
     allowed_cidrs            = ["203.0.113.7/32"]
     base_state_key           = "loadtest/base/terraform.tfstate"
     loadtest_deadline_utc    = "2026-12-01T05:00:00"
-    permissions_boundary_arn = "arn:aws:iam::000000000000:policy/test-limit"
+    permissions_boundary_arn = "arn:aws:iam::000000000000:policy/team/test-limit"
   }
 
   assert {
     condition = alltrue([for role in [aws_iam_role.loadtest_runner[0], aws_iam_role.loadtest_guard[0]] :
-      role.permissions_boundary == "arn:aws:iam::000000000000:policy/test-limit"
+      role.permissions_boundary == "arn:aws:iam::000000000000:policy/team/test-limit"
     ])
     error_message = "the load test's roles carry the upper limit"
   }
@@ -3364,6 +3364,16 @@ run "role_upper_limit_must_be_a_policy_arn" {
   variables {
     api_image                = "example/api:test"
     permissions_boundary_arn = "osra-limit"
+  }
+  expect_failures = [var.permissions_boundary_arn]
+}
+
+run "role_upper_limit_needs_a_policy_name" {
+  command = plan
+
+  variables {
+    api_image                = "example/api:test"
+    permissions_boundary_arn = "arn:aws:iam::000000000000:policy/team/"
   }
   expect_failures = [var.permissions_boundary_arn]
 }
