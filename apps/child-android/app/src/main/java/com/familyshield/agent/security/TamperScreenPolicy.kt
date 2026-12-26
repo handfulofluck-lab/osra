@@ -216,10 +216,15 @@ object TamperScreenPolicy {
      * app list (which clones an app into the clone profile) and Secure Folder's setup. Package **and** class,
      * both from the Flip4 capture (`topResumedActivity`, One UI, SDK 36). They never name the agent, so this
      * is the one place the class alone decides; the package pins it to the one system app that hosts it.
+     *
+     * Xiaomi's two screens (Dual apps and Second space) come from the front activity on a Redmi with MIUI V140,
+     * Android 13. Other MIUI or HyperOS versions are not checked.
      */
     internal val SPACE_SETUP_SCREENS = setOf(
         "com.samsung.android.da.daagent" to "DualAppActivity",
         "com.samsung.knox.securefolder" to "WelcomeActivity",
+        "com.miui.securitycore" to "XSpaceSettingActivity",
+        "com.miui.securitycore" to "PrivateSpaceMainActivity",
     )
 
     /** The simple name of a window class (`com.android.settings.DeviceAdminAdd` → `DeviceAdminAdd`, `Settings$X` → `X`). */

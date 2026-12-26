@@ -340,6 +340,17 @@ class MiuiGuardAndRevivalSec78Test {
     }
 
     @Test
+    fun `UnboundTamperPolicy gates Xiaomi's own second-space screens and leaves its other screens free`() {
+        fun classify(cls: String) = UnboundTamperPolicy.classifyUnboundTop(
+            UnboundTamperPolicy.TopActivity("com.miui.securitycore", cls, 1_270L),
+            ownPackage = "com.osratech.child.full",
+        )
+        assertEquals(TamperScreen.SPACE_SETUP, classify("com.miui.xspace.ui.activity.XSpaceSettingActivity"))
+        assertEquals(TamperScreen.SPACE_SETUP, classify("com.miui.securityspace.ui.activity.PrivateSpaceMainActivity"))
+        assertEquals(TamperScreen.NONE, classify("com.miui.securitycore.OtherActivity"))
+    }
+
+    @Test
     fun `UnboundTamperPolicy tracks latest ACTIVITY_RESUMED across lookback and gate transitions`() {
         assertNull(UnboundTamperPolicy.latestResumedActivity(null, emptyList()))
 
