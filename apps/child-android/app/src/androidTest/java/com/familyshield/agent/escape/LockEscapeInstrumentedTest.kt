@@ -598,12 +598,28 @@ class LockEscapeInstrumentedTest {
             ?: throw AssertionError("No clickable non-exempt app icon found on launcher home screen")
         touchedTargetPackages += targetPkg
         runCatching { EscapeTestSupport.runShell(instrumentation, "am force-stop $targetPkg") }
+        device.waitForIdle()
         EscapeTestSupport.runShell(instrumentation, "input tap $x $y")
-        val opened = device.wait(Until.hasObject(By.pkg(targetPkg)), 6_000L)
-        assertTrue(
-            "Positive control failed: tapping ($x,$y) on unlocked launcher must open $targetPkg",
-            opened,
-        )
+        val opened = device.wait(Until.hasObject(By.pkg(targetPkg)), 10_000L)
+        if (!opened) {
+            val curPkg = runCatching { device.currentPackageName }.getOrNull().orEmpty()
+            val focusWin = runCatching {
+                EscapeTestSupport.runShell(instrumentation, "dumpsys window windows")
+                    .lineSequence()
+                    .firstOrNull { it.contains("mCurrentFocus=") }
+                    ?.trim()
+                    .orEmpty()
+            }.getOrDefault("")
+            android.util.Log.i(
+                "OSRA_E06_ROWS",
+                "OSRA_E06_TAP_CONTROL verified=false targetPkg=$targetPkg x=$x y=$y currentPkg=$curPkg focusWin=$focusWin",
+            )
+            assertTrue(
+                "Positive control failed: tapping ($x,$y) on unlocked launcher must open $targetPkg " +
+                    "(currentPkg=$curPkg focusWin=$focusWin)",
+                false,
+            )
+        }
         runCatching { EscapeTestSupport.runShell(instrumentation, "am force-stop $targetPkg") }
         device.pressHome()
         device.waitForIdle()
@@ -938,12 +954,15 @@ class LockEscapeInstrumentedTest {
                     failed += 1
                     runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
                 }
+                val homeOffsetMs = if (homeAt > 0L) homeAt - lastSwipeEndMs else -1L
+                val lockOffsetMs = if (regainedAt > 0L) regainedAt - lastSwipeEndMs else -1L
                 android.util.Log.i(
                     "OSRA_E06_ROWS",
                     "OSRA_E06_QUICK100_ROUND attempt=$attempt round=$roundIdx outcome=${if (roundOk) "PASS" else "FAIL"} " +
                         "ok1s=$ok1s ok3s=$ok3s ok10s=$ok10s panel3s=$panel3s panel10s=$panel10s " +
                         "homeCount=$homeCount launcherSeen=${launcherAt > 0L} launcherMs=$effectiveLauncherMs " +
-                        "homeToLockMs=$homeToLockMs limitMs=$ceilingMs isEmulator=$isEmulator",
+                        "homeToLockMs=$homeToLockMs limitMs=$ceilingMs isEmulator=$isEmulator " +
+                        "homeOffsetMs=$homeOffsetMs lockOffsetMs=$lockOffsetMs",
                 )
             } finally {
                 runCatching {

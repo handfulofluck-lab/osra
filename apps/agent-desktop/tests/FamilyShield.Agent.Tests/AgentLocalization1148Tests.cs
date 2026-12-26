@@ -50,7 +50,7 @@ public sealed class AgentLocalization1148Tests
     {
         var resDir = Path.Combine(LocateDesktopRoot(), "Resources");
         var en = ReadResx(Path.Combine(resDir, "AgentStrings.resx"));
-        Assert.Equal(32, en.Count);
+        Assert.Equal(37, en.Count);
 
         foreach (var (key, value) in en)
         {
@@ -196,6 +196,9 @@ public sealed class AgentLocalization1148Tests
             ("TrayCommandRouter.cs", ["\"OSRA — Locked\"", "\"OSRA — Paused\"", "\"This PC was locked", "\"This PC was paused", "\"Wind-down: screen locked.\""]),
             ("SosHotkey.cs", ["\"SOS sent to your parent\"", "\"Couldn't send the SOS. Trying again.\"", "\"Sending SOS to your parent…\"", "\"OSRA SOS\""]),
             ("WebFilterProxy.cs", ["Blocked by OSRA"]),
+            ("ChildAccountDialog.cs", ["\"Your child's account\"", "\"Choose the Windows account your child uses on this computer.\"",
+                "\"Administrator. Your child needs a standard account.\"",
+                "\"No account for your child yet? Add a standard account in Windows Settings, then come back.\"", "\"Continue\""]),
         };
 
         foreach (var (file, forbidden) in checks)
