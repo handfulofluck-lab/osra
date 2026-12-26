@@ -123,6 +123,38 @@ class LocationServiceCadenceWiringTest {
         assertTrue("a failed batch in Room is retried", rule.contains("hasStoredBatch = stored"))
     }
 
+    /**
+     * #2335: the rules are in [PositionUploadsTest]; this pins the moments. Mutants, each caught here: drop the call at an
+     * arriving position, at the fix the service asked for, or at the end of the poll; put it before the commands, or wait
+     * for it there, and a Lock waits for a position.
+     */
+    @Test
+    fun `an upload is also decided when a position arrives and when a contact ends`() {
+        assertTrue(source.contains("updates.check()\n            uploadWhileAwake()\n"))
+        assertTrue(body("private fun askForFreshFixIfStale()").contains("onLocation(askedIn, fix)\n                uploadWhileAwake()\n"))
+        val poll = body("private suspend fun pollCommandsOnce()")
+        val upload = poll.indexOf("uploadWhileAwake()")
+        assertTrue(upload > poll.indexOf("CommandBatchRunner.dispatchAll("))
+        assertTrue("only when the server answered", upload in 0 until poll.indexOf("catch (e: CancellationException)"))
+        assertTrue(body("private fun uploadWhileAwake()").contains("serviceScope.launch { runCatching { noting { positions.flushIfDue() } } }"))
+    }
+
+    /** #2335, the same for the two contacts outside the service. Mutants: upload before the poll; after one that failed. */
+    @Test
+    fun `a push and the poll worker decide on an upload after the poll`() {
+        val main = "app/src/main/java/com/familyshield/agent"
+        val push = sourceFile("$main/services/FirebaseMessagingSvc.kt").readText().substringAfter("override fun onMessageReceived(")
+        assertTrue(push.contains("poller.pollOnce()\n                    reachedServer = true\n"))
+        assertTrue(push.contains("WorkScheduler.syncNow(applicationContext)"))
+        val after = push.substringAfter("WorkScheduler.syncNow(applicationContext)")
+        assertTrue(after.contains("if (reachedServer) {"))
+        assertTrue("inside FCM's window", after.contains("withTimeoutOrNull(UPLOAD_BUDGET_MS)"))
+        assertTrue(after.contains("PositionUploads.afterContact(positions)"))
+        val worker = sourceFile("$main/commands/CommandPollWorker.kt").readText()
+        val poll = worker.indexOf("entryPoint.commandPoller().pollOnce()\n")
+        assertTrue(poll in 0 until worker.indexOf("PositionUploads.afterContact(entryPoint.positionUploads())"))
+    }
+
     /** locate_now is a parent waiting on a map: it must not wait for the 10-minute batch. */
     @Test
     fun `locate_now still flushes at once`() {

@@ -106,6 +106,9 @@ class PositionUploads internal constructor(
         /** A position at least this new is on the server. */
         var uploadedThroughMs: Long? = null
         var lastUploadMs: Long? = null
+
+        /** When the last upload started, whether it worked or not. */
+        var lastTryMs: Long? = null
     }
 
     private val lock = Any()
@@ -159,15 +162,44 @@ class PositionUploads internal constructor(
     suspend fun hasStored(): Boolean = dao.all().isNotEmpty()
 
     /** Uploads everything that waits, newest first, in parts the server accepts ([PingUpload]). */
-    suspend fun flush(): Outcome = flushMutex.withLock {
+    suspend fun flush(): Outcome = flushMutex.withLock { flushLocked() }
+
+    /**
+     * #2335: for the moments when something else has the phone awake. Uploads when [IdleCadence.shouldFlushWhileAwake]
+     * says so and no upload is running, else returns null. The decision is made under [flushMutex], so two causes at
+     * once send once, also when the upload fails.
+     */
+    suspend fun flushIfDue(): Outcome? {
+        if (!flushMutex.tryLock()) return null
+        return try {
+            val stored = hasStored()
+            val due = withMemory {
+                IdleCadence.shouldFlushWhileAwake(
+                    moving = it.motion.moving,
+                    paused = paused(),
+                    bufferedSinceMs = it.bufferedSinceMs,
+                    hasStoredBatch = stored,
+                    lastUploadMs = it.lastUploadMs,
+                    lastTryMs = it.lastTryMs,
+                    nowMs = nowMs(),
+                )
+            }
+            if (due) flushLocked() else null
+        } finally {
+            flushMutex.unlock()
+        }
+    }
+
+    private suspend fun flushLocked(): Outcome {
         val started = period()
-        if (paused()) return@withLock discard()
-        val owner = ownerName() ?: return@withLock Outcome.FAILED // not paired, or the keys can't be read right now
+        if (paused()) return discard()
+        val owner = ownerName() ?: return Outcome.FAILED // not paired, or the keys can't be read right now
         val waiting = withMemory { ArrayList(it.pings) }
         val unsent = ArrayList(waiting)
         val all = waiting.map(PingUpload::fromMemory) + storedFor(owner).map(PingUpload::fromStore)
-        if (all.isEmpty()) return@withLock Outcome.NOTHING
-        try {
+        if (all.isEmpty()) return Outcome.NOTHING
+        withMemory { it.lastTryMs = nowMs() }
+        return try {
             PingUpload.send(
                 items = all,
                 mayGoOn = { isStill(started) },
@@ -185,7 +217,7 @@ class PositionUploads internal constructor(
         } catch (e: CancellationException) {
             throw e // NOTE: never swallow coroutine cancellation
         } catch (e: Exception) {
-            if (!isStill(started)) return@withLock discard()
+            if (!isStill(started)) return discard()
             storedOwner.name = owner // before the rows: a pause from here on makes them someone else's
             dao.insertAll(
                 unsent.map {
@@ -245,8 +277,22 @@ class PositionUploads internal constructor(
             }
     }
 
-    private companion object {
+    companion object {
+        /**
+         * #2335: the end of a contact with the server outside the service, for a push and for the worker behind it.
+         * Never throws: a failed upload must not make a good contact look failed.
+         */
+        suspend fun afterContact(positions: PositionUploads, recordUpload: suspend () -> Unit) {
+            try {
+                if (positions.flushIfDue() == Outcome.UPLOADED) recordUpload()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "upload after a contact failed error=${e.javaClass.simpleName}")
+            }
+        }
+
         /** The same tag as the service, so one filter shows every upload. */
-        const val TAG = "LocationService"
+        private const val TAG = "LocationService"
     }
 }

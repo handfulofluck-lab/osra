@@ -64,7 +64,8 @@ import retrofit2.HttpException
 /**
  * Foreground location service: FusedLocationProviderClient with PRIORITY_BALANCED_POWER_ACCURACY
  * and an adaptive interval (30 s while moving, walking included, 5 min stationary). Pings are batched in
- * memory and flushed to POST /v1/location/ping from a 60 s loop; on failure they are persisted in
+ * memory and flushed to POST /v1/location/ping from a 60 s loop, and while the phone rests also when a
+ * position arrives or a contact with the server ends (#2335), because that loop then stands still; on failure they are persisted in
  * Room and re-uploaded by PendingPingWorker when the network is back. The same 60 s loop posts the
  * Feature #29 live-activity snapshot (foreground app + today's total minutes) and runs the
  * Feature #19/#20 tamper checks (accessibility-disabled, VPN routing).
@@ -150,6 +151,7 @@ class LocationService : Service() {
         override fun onLocationResult(result: LocationResult) {
             for (location in result.locations) onLocation(askedIn, location)
             updates.check()
+            uploadWhileAwake()
         }
     }
 
@@ -478,6 +480,7 @@ class LocationService : Service() {
             try {
                 val fix = freshBalancedFix()
                 val newer = fix != null && onLocation(askedIn, fix)
+                uploadWhileAwake()
                 failedFreshAsks = if (newer) 0 else failedFreshAsks + 1
                 if (!newer) Log.i(TAG, "fix: asked for a fresh one, none came (attempt $failedFreshAsks)")
             } finally {
@@ -531,9 +534,20 @@ class LocationService : Service() {
      * to upload, and when the upload failed (the rest waits in Room). `locateNowOnce` uses this to withhold the `ok`
      * ack; the periodic flush ignores it, because Room is the durable retry for that path.
      */
-    suspend fun flushPings(): Boolean {
+    suspend fun flushPings(): Boolean = noting { positions.flush() }
+
+    /**
+     * #2335: a position has just arrived or a contact with the server has just ended, so the phone is awake. The 60 s
+     * loop is not enough: its wait stands still while the processor sleeps. In its own coroutine, because neither the
+     * callback nor the command poll may wait for an upload.
+     */
+    private fun uploadWhileAwake() {
+        serviceScope.launch { runCatching { noting { positions.flushIfDue() } } }
+    }
+
+    private suspend fun noting(upload: suspend () -> PositionUploads.Outcome?): Boolean {
         val before = positions.lastUploadMs()
-        val outcome = positions.flush()
+        val outcome = upload()
         val last = positions.lastUploadMs()
         if (last != null && last != before) lastSuccessfulHttpElapsedMs = last
         if (outcome != PositionUploads.Outcome.UPLOADED) return false
@@ -650,6 +664,7 @@ class LocationService : Service() {
                     Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
                 },
             )
+            uploadWhileAwake() // after the commands: a Lock never waits for a position
         } catch (e: CancellationException) {
             throw e // #1305 Item 27 review: never swallow coroutine cancellation during poll or inline ack
         } catch (e: Exception) {

@@ -344,6 +344,130 @@ class PositionUploadsTest {
         assertFalse(add(now - 1).queued)
     }
 
+    private fun flushIfDue(): Outcome? = runBlocking { uploads.flushIfDue() }
+
+    /**
+     * #2335, the night on the Redmi: the loop stands still, so nothing here calls [flush]. A position every 10 minutes, a
+     * few seconds early or late. Mutant: drop the early minute, and one that comes 9:58 after the last upload waits
+     * until the next, 20 minutes in all.
+     */
+    @Test
+    fun `with the loop standing still every position that is due goes up when it arrives`() {
+        add()
+        assertEquals(Outcome.UPLOADED, flushIfDue())
+        for (gap in listOf(598_000L, 602_000L, 595_000L, 1_002_000L)) {
+            now += gap
+            add()
+            assertEquals(Outcome.UPLOADED, flushIfDue())
+            assertTrue(uploads.isOnServer(now))
+        }
+        assertEquals(5, sent.size)
+    }
+
+    /** #2335, #353. Mutant: upload at every position, and a phone at rest sends twice as often. */
+    @Test
+    fun `at rest a position that comes after five minutes waits for the next`() {
+        add()
+        flushIfDue()
+        now += 300_000L
+        add()
+        assertNull(flushIfDue())
+        now += 300_000L
+        add()
+        assertEquals(Outcome.UPLOADED, flushIfDue())
+        assertEquals(listOf(1, 2), sent.map { it.size })
+    }
+
+    /** #2335. Mutant: decide only for a position that was just queued. */
+    @Test
+    fun `a contact without a new position sends what waits, and nothing when nothing waits`() {
+        add()
+        flushIfDue()
+        now += 300_000L
+        add()
+        assertNull(flushIfDue())
+        now += 300_000L
+        assertEquals(Outcome.UPLOADED, flushIfDue())
+        now += 3_600_000L
+        assertNull(flushIfDue())
+        assertEquals(2, sent.size)
+    }
+
+    /**
+     * #2335. The second cause comes while the first upload is under way, the third right after it. Mutants: wait for the
+     * running upload instead of leaving (this test then ends in its timeout); forget when the last try was, and a failed
+     * upload is tried again at once.
+     */
+    @Test(timeout = 10_000L)
+    fun `two causes at once send once, also when the upload fails`() {
+        for (fails in listOf(false, true)) {
+            var posts = 0
+            now += 600_000L
+            add()
+            onPost = {
+                posts++
+                assertNull(flushIfDue())
+                if (fails) throw IOException("offline")
+            }
+            assertEquals(if (fails) Outcome.FAILED else Outcome.UPLOADED, flushIfDue())
+            assertNull(flushIfDue())
+            assertEquals(1, posts)
+        }
+        onPost = {}
+        now += 60_000L
+        assertEquals("the failed one goes with the next chance", Outcome.UPLOADED, flushIfDue())
+    }
+
+    /** #2335. Mutant: leave out the gap, and a walk sends every 30 seconds instead of once a minute. */
+    @Test
+    fun `on the move the arriving positions still go up once a minute`() {
+        repeat(20) { step ->
+            now += 30_000L
+            add(lat = 1.0 + step * 0.001)
+            flushIfDue()
+        }
+        assertEquals(10, sent.size)
+        assertEquals(19, sent.sumOf { it.size })
+    }
+
+    /** #2335, ADR-0008. Mutants: send what waited; hold it until after the pause. */
+    @Test
+    fun `during a pause a contact sends nothing and deletes what waits`() {
+        store(2)
+        now += 600_000L
+        add()
+        sent.clear()
+        pause()
+        assertEquals(Outcome.DISCARDED, flushIfDue())
+        assertEquals(0, rows.rows.size)
+        grant()
+        now += 600_000L
+        assertNull(flushIfDue())
+        assertEquals(0, sent.size)
+    }
+
+    /** #2335. Mutants: let the failure out, and a good poll is repeated; note an upload that did not happen. */
+    @Test
+    fun `after a contact a failing store or upload stays quiet, and only an upload is noted`() {
+        var noted = 0
+        fun contact() = runBlocking { PositionUploads.afterContact(uploads) { noted++ } }
+        add()
+        onPost = { throw IOException("offline") }
+        contact()
+        assertEquals(0, noted)
+        onPost = {}
+        now += 60_000L
+        owner.name = "someone else"
+        rows.failClear = true
+        contact()
+        assertEquals(0, noted)
+        rows.failClear = false
+        now += 60_000L
+        add()
+        contact()
+        assertEquals(1, noted)
+    }
+
     private companion object {
         const val BOOT_WALL_MS = 1_800_000_000_000L
     }

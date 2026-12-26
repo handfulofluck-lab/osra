@@ -238,6 +238,21 @@ class IdleCadenceTest {
     }
 
     /**
+     * #2335, ADR-0008 §3: a contact during a pause must reach the flush, which deletes, also with an empty buffer. Mutant:
+     * leave `paused` out. The second half is the early minute; mutant: make it two.
+     */
+    @Test
+    fun `a chance while awake keeps the pause rule and is at most one minute early`() {
+        fun due(paused: Boolean, sinceUploadMs: Long) = IdleCadence.shouldFlushWhileAwake(
+            moving = false, paused = paused, bufferedSinceMs = if (paused) null else 5_000_000L, hasStoredBatch = false,
+            lastUploadMs = 5_000_000L, lastTryMs = null, nowMs = 5_000_000L + sinceUploadMs,
+        )
+        assertTrue(due(paused = true, sinceUploadMs = 0L))
+        assertFalse(due(paused = false, sinceUploadMs = 539_999L))
+        assertTrue(due(paused = false, sinceUploadMs = 540_000L))
+    }
+
+    /**
      * ADR-0008 §3: withdrawal stops collection, and `flushPings` is where buffered pings are discarded.
      * Mutant: drop the `paused` branch and a paused phone holds up to 10 minutes of pings.
      */
