@@ -502,6 +502,17 @@ try {
             $null = Wait-Until 10 { (Get-Front).program -ne $app }
         }
         Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop; $null = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
+        # The same app 3 against the page on its own desktop. Mutant: end the app, or show the page behind it.
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\full-screen-app.ps1" "$env:TEMP\full-screen-app"
+        $there = Wait-Until 30 { $front = Get-Front; $front.program -eq 'ApplicationFrameHost' -and $front.height -ge 768 }
+        Assert-Ok 'own desktop, app 3: check, large enough' $there
+        $lock = Send-Command 'lock'; $null = Wait-Until 90 { (Get-Record).page -ne '(none)' }
+        Assert-Page 'own desktop, app 3' 10
+        Assert-Ok 'own desktop, app 3: report' ((Wait-Until 5 { (Get-Record).inFront -eq $true }) -and (Wait-Receipt $lock 'ok' 40))
+        $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'; $null = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
+        Assert-Ok 'own desktop, app 3: it still runs after the unlock' (@(Get-Programs 'WWAHost.exe' '-ServerName:App.wwa').Count -ge 1)
+        Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        $null = Wait-Until 10 { (Get-Front).program -ne 'ApplicationFrameHost' }
         $quiet = $false
     }
 
