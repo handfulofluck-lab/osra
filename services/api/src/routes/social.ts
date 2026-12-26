@@ -702,7 +702,12 @@ export async function socialRoutes(app: FastifyInstance) {
     const state = passedDisclosureId === undefined || notificationAccess === undefined
       ? await loadPreviewPermission(childId)
       : await recordPreviewReport(childId, deviceId, { passedDisclosureId, notificationAccess });
-    return { tokens: previewTokens(state, deviceId), disclosureId: previewDisclosureId(state, deviceId) };
+    return {
+      tokens: previewTokens(state, deviceId),
+      disclosureId: previewDisclosureId(state, deviceId),
+      // A phone that isn't sure whether it checked a message before a restart may send it again: `replayKey` stops a second alert.
+      repeatsKnown: true,
+    };
   });
 
   /** HMAC-signed social message scan from child agents (Accessibility/social capture). */

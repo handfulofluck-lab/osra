@@ -147,13 +147,19 @@ describe("the permission check", () => {
     await agree();
     expect(Object.keys((await ask()).tokens)).toHaveLength(14);
     arrange();
-    expect(await ask()).toEqual({ tokens: {}, disclosureId: null });
+    expect(await ask()).toEqual({ tokens: {}, disclosureId: null, repeatsKnown: true });
+  });
+
+  it("says that a message sent a second time raises no second alert, so a phone may send one again after a restart", async () => {
+    const res = await signed("/v1/social/preview-permission", { deviceId: "dev-1" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().repeatsKnown).toBe(true);
   });
 
   it("gives a connected phone nothing until the notice was passed on it", async () => {
     // Point 3 of the decision. Mutant: treating "never said" as agreed switches every connected child on.
     const first = await ask();
-    expect(first).toEqual({ tokens: {}, disclosureId: expect.any(String) });
+    expect(first).toEqual({ tokens: {}, disclosureId: expect.any(String), repeatsKnown: true });
     expect((await ask({ passedDisclosureId: null, notificationAccess: true })).tokens).toEqual({});
     expect((await ask({ passedDisclosureId: "from-another-pairing", notificationAccess: true })).tokens).toEqual({});
     expect((await ask({ passedDisclosureId: first.disclosureId, notificationAccess: false })).tokens).toEqual({});
