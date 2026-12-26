@@ -3640,6 +3640,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get phoneSetupTitle => 'Configuration du téléphone';
 
   @override
+  String get computerSetupTitle => 'Configuration de l’ordinateur';
+
+  @override
   String get phoneSetupNeverReported =>
       'Ce téléphone n’a pas encore indiqué ce qu’il peut faire.';
 
@@ -3750,6 +3753,17 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get phoneSetupRulesNotActive =>
       'Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.';
+
+  @override
+  String get phoneSetupChildAccountTitle => 'Le compte de votre enfant';
+
+  @override
+  String get phoneSetupChildAccountChoose =>
+      'Choisissez le compte Windows que votre enfant utilise sur cet ordinateur.';
+
+  @override
+  String get phoneSetupChildAccountNoAnswer =>
+      'OSRA Kids ne peut pas vérifier le compte de votre enfant sur cet ordinateur. Redémarrez l’ordinateur.';
 
   @override
   String get grantNotificationListener => 'Accès aux notifications';

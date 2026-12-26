@@ -3577,6 +3577,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get phoneSetupTitle => 'Phone setup';
 
   @override
+  String get computerSetupTitle => 'Computer setup';
+
+  @override
   String get phoneSetupNeverReported =>
       'This phone has not reported what it can do yet.';
 
@@ -3684,6 +3687,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get phoneSetupRulesNotActive =>
       'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.';
+
+  @override
+  String get phoneSetupChildAccountTitle => 'Your child\'s account';
+
+  @override
+  String get phoneSetupChildAccountChoose =>
+      'Choose the Windows account your child uses on this computer.';
+
+  @override
+  String get phoneSetupChildAccountNoAnswer =>
+      'OSRA Kids can\'t check your child\'s account on this computer. Restart the computer.';
 
   @override
   String get grantNotificationListener => 'Notification access';

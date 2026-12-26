@@ -485,6 +485,10 @@ class DeviceSetup {
   /// When OSRA Kids' own notifications went off; null while they are on or when the phone did not say.
   final DateTime? notificationsOffSince;
 
+  /// What is open about the child's account on a Windows computer: `not_named` or `no_answer`; null when nothing is,
+  /// or when the computer does not say. The server decides it, by its own clock.
+  final String? childAccount;
+
   const DeviceSetup({
     this.reportedAt,
     this.stale = false,
@@ -496,11 +500,15 @@ class DeviceSetup {
     this.updateStale = false,
     this.pendingUpdate,
     this.notificationsOffSince,
+    this.childAccount,
   });
 
   factory DeviceSetup.fromJson(Map<String, dynamic> json) => DeviceSetup(
         notificationsOffSince:
             DateTime.tryParse(_str(json['notificationsOffSince'])),
+        childAccount: json['childAccount'] is String
+            ? json['childAccount'] as String
+            : null,
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',

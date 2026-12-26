@@ -1957,6 +1957,7 @@
     "description": "Phone setup row (osra-security#6): profiles.kinds holds other or secure_folder. Arabic approved by Karim."
   },
   "phoneSetupTitle": "Configuration du téléphone",
+  "computerSetupTitle": "Configuration de l’ordinateur",
   "phoneSetupNeverReported": "Ce téléphone n’a pas encore indiqué ce qu’il peut faire.",
   "phoneSetupReported": "Mis à jour : {age}",
   "phoneSetupStale": "Dernière mise à jour : {age}. Le téléphone n’a peut-être pas encore pris en compte les changements.",
@@ -1990,6 +1991,9 @@
   "grantInstallUpdates": "Autoriser OSRA Kids à installer ses mises à jour",
   "phoneSetupUpdateStale": "Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.",
   "phoneSetupRulesNotActive": "Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.",
+  "phoneSetupChildAccountTitle": "Le compte de votre enfant",
+  "phoneSetupChildAccountChoose": "Choisissez le compte Windows que votre enfant utilise sur cet ordinateur.",
+  "phoneSetupChildAccountNoAnswer": "OSRA Kids ne peut pas vérifier le compte de votre enfant sur cet ordinateur. Redémarrez l’ordinateur.",
   "grantNotificationListener": "Accès aux notifications",
   "grantNotifications": "Notifications OSRA Kids",
   "phoneSetupOffSince": "Désactivées depuis {time}",

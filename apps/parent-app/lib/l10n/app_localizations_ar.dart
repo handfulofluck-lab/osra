@@ -3784,6 +3784,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get phoneSetupTitle => 'إعداد الهاتف';
 
   @override
+  String get computerSetupTitle => 'إعداد الكمبيوتر';
+
+  @override
   String get phoneSetupNeverReported => 'لم يرسل هذا الهاتف بيانات إعداده بعد.';
 
   @override
@@ -3890,6 +3893,17 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get phoneSetupRulesNotActive =>
       'لم تُفعَّل أحدث قواعدك على هذا الآيفون بعد. افتح تطبيق أسرة للأطفال عليه وهو متصل بالإنترنت، وسيحاول مرة أخرى.';
+
+  @override
+  String get phoneSetupChildAccountTitle => 'حساب طفلك';
+
+  @override
+  String get phoneSetupChildAccountChoose =>
+      'اختر حساب Windows الذي يستخدمه طفلك على هذا الكمبيوتر.';
+
+  @override
+  String get phoneSetupChildAccountNoAnswer =>
+      'يتعذّر على تطبيق أسرة للأطفال التحقّق من حساب طفلك على هذا الكمبيوتر. أعد تشغيل الكمبيوتر.';
 
   @override
   String get grantNotificationListener => 'الوصول إلى الإشعارات';

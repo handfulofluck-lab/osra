@@ -35,6 +35,7 @@ void main() {
     bool includeSetupCompletedAt = true,
     String platform = 'android',
     String? notificationsOffSince,
+    String? childAccount,
   }) =>
       Device.fromJson({
         'id': 'dev-1',
@@ -54,6 +55,7 @@ void main() {
             'missing': missing,
             if (notificationsOffSince != null)
               'notificationsOffSince': notificationsOffSince,
+            if (childAccount != null) 'childAccount': childAccount,
             'profiles':
                 others == null ? null : {'others': others, 'kinds': kinds},
           },
@@ -154,6 +156,122 @@ void main() {
             findsOneWidget,
             reason: '$locale');
         expect(tester.takeException(), isNull, reason: '$locale');
+      }
+    });
+  });
+
+  // Mutants: drop the "all in place" guard, keep the red chip beside the open step, use the warning colour for it.
+  group("the child's account on a Windows computer", () {
+    const title = "Your child's account";
+    const choose =
+        'Choose the Windows account your child uses on this computer.';
+    const noAnswer =
+        "OSRA Kids can't check your child's account on this computer. Restart the computer.";
+    const allInPlace = 'Every permission this phone needs is in place.';
+    const unavailable = {'child_account_admin': 'unavailable'};
+
+    testWidgets('none chosen: an open step without a warning, and no chip',
+        (tester) async {
+      await pump(
+          tester,
+          device(
+              platform: 'windows',
+              features: {'web_filter': 'ready', ...unavailable},
+              childAccount: 'not_named'));
+      expect(find.text(title), findsOneWidget);
+      expect(find.text(choose), findsOneWidget);
+      expect(find.byIcon(Icons.priority_high), findsNothing);
+      expect(find.text('Web filter · Ready'), findsOneWidget);
+      expect(find.textContaining('Standard account'), findsNothing);
+      expect(find.text(allInPlace), findsNothing);
+      expect(find.text(noAnswer), findsNothing);
+    });
+
+    testWidgets('chosen without an answer: the sentence, and never "ready"',
+        (tester) async {
+      await pump(
+          tester,
+          device(
+              platform: 'windows',
+              features: unavailable,
+              childAccount: 'no_answer'));
+      expect(find.text(noAnswer), findsOneWidget);
+      expect(find.byIcon(Icons.priority_high), findsOneWidget);
+      expect(find.textContaining('Standard account'), findsNothing);
+      expect(find.text(title), findsNothing);
+      expect(find.text(allInPlace), findsNothing);
+    });
+
+    testWidgets('the first day without an answer is not "all in place" either',
+        (tester) async {
+      await pump(tester, device(platform: 'windows', features: unavailable));
+      expect(find.text(allInPlace), findsNothing);
+      expect(find.textContaining('Standard account'), findsNothing);
+      expect(find.text(noAnswer), findsNothing);
+    });
+
+    testWidgets('gone with the answer, and nothing new when nothing is said',
+        (tester) async {
+      for (final state in ['ready', 'degraded']) {
+        await pump(
+            tester,
+            device(
+                platform: 'windows', features: {'child_account_admin': state}));
+        expect(find.text(title), findsNothing);
+        expect(find.text(noAnswer), findsNothing);
+        expect(find.text(allInPlace), findsOneWidget);
+      }
+      // A value this build does not know is no reason to say something false.
+      await pump(tester,
+          device(platform: 'windows', childAccount: 'something_new'));
+      expect(find.text(title), findsNothing);
+      expect(find.text(noAnswer), findsNothing);
+    });
+
+    testWidgets('the block is called "Computer setup" on a computer only',
+        (tester) async {
+      for (final (platform, heading, other) in [
+        ('windows', 'Computer setup', 'Phone setup'),
+        ('macos', 'Computer setup', 'Phone setup'),
+        ('android', 'Phone setup', 'Computer setup'),
+        ('ios', 'Phone setup', 'Computer setup'),
+      ]) {
+        await pump(tester, device(platform: platform));
+        expect(find.text(heading), findsOneWidget, reason: platform);
+        expect(find.text(other), findsNothing, reason: platform);
+      }
+    });
+
+    testWidgets('a missing permission is still listed beside it',
+        (tester) async {
+      await pump(
+          tester,
+          device(
+              platform: 'windows',
+              missing: ['web_filter'],
+              childAccount: 'not_named'));
+      expect(find.text(title), findsOneWidget);
+      expect(find.textContaining('• '), findsOneWidget);
+    });
+
+    testWidgets('fits in every language with large text', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final locale in AppLocalizations.supportedLocales) {
+        final l10n = lookupAppLocalizations(locale);
+        for (final (state, text) in [
+          ('not_named', l10n.phoneSetupChildAccountChoose),
+          ('no_answer', l10n.phoneSetupChildAccountNoAnswer),
+        ]) {
+          await pump(tester,
+              device(platform: 'windows', childAccount: state),
+              locale: locale);
+          expect(find.text(text), findsOneWidget, reason: '$locale $state');
+          expect(tester.takeException(), isNull, reason: '$locale $state');
+        }
       }
     });
   });

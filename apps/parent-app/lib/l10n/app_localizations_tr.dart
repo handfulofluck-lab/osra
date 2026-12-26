@@ -3595,6 +3595,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get phoneSetupTitle => 'Telefon kurulumu';
 
   @override
+  String get computerSetupTitle => 'Bilgisayar kurulumu';
+
+  @override
   String get phoneSetupNeverReported =>
       'Bu telefon henüz neler yapabildiğini bildirmedi.';
 
@@ -3703,6 +3706,17 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get phoneSetupRulesNotActive =>
       'Son kurallarınız bu iPhone\'da henüz etkin değil. İnternete bağlıyken bu iPhone\'da OSRA Kids\'i açın; uygulama yeniden deneyecektir.';
+
+  @override
+  String get phoneSetupChildAccountTitle => 'Çocuğunuzun hesabı';
+
+  @override
+  String get phoneSetupChildAccountChoose =>
+      'Çocuğunuzun bu bilgisayarda kullandığı Windows hesabını seçin.';
+
+  @override
+  String get phoneSetupChildAccountNoAnswer =>
+      'OSRA Kids, çocuğunuzun bu bilgisayardaki hesabını kontrol edemiyor. Bilgisayarı yeniden başlatın.';
 
   @override
   String get grantNotificationListener => 'Bildirim erişimi';

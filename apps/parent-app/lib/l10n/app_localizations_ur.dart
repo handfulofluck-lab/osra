@@ -3611,6 +3611,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get phoneSetupTitle => 'فون کا سیٹ اپ';
 
   @override
+  String get computerSetupTitle => 'کمپیوٹر کا سیٹ اپ';
+
+  @override
   String get phoneSetupNeverReported =>
       'اس فون نے ابھی تک اپنی صلاحیتوں کی رپورٹ نہیں بھیجی۔';
 
@@ -3719,6 +3722,17 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get phoneSetupRulesNotActive =>
       'آپ کے تازہ ترین قواعد اس iPhone پر ابھی فعال نہیں ہیں۔ جب یہ آن لائن ہو تو اس پر OSRA Kids کھولیں، اور ایپ دوبارہ کوشش کرے گی۔';
+
+  @override
+  String get phoneSetupChildAccountTitle => 'آپ کے بچے کا اکاؤنٹ';
+
+  @override
+  String get phoneSetupChildAccountChoose =>
+      'وہ Windows اکاؤنٹ منتخب کریں جو آپ کا بچہ اس کمپیوٹر پر استعمال کرتا ہے۔';
+
+  @override
+  String get phoneSetupChildAccountNoAnswer =>
+      'OSRA Kids اس کمپیوٹر پر آپ کے بچے کے اکاؤنٹ کی جانچ نہیں کر سکتی۔ کمپیوٹر دوبارہ شروع کریں۔';
 
   @override
   String get grantNotificationListener => 'اطلاعات تک رسائی';
