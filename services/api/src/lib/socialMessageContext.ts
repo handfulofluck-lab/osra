@@ -44,8 +44,6 @@ export const SocialContextUploadSchema = z
   .object({
     deviceId: z.string().min(1),
     receipt: z.string().min(16).max(1024),
-    /** ADR-0076 (#1981): needed only when the flagged event is a Play preview. */
-    previewToken: z.string().max(128).optional(),
     before: z.array(ContextLineSchema).max(MAX_CONTEXT_BEFORE).optional(),
     after: z.array(ContextLineSchema).max(MAX_CONTEXT_AFTER).optional(),
     /** The settings period the lines were captured in, as the phone got it with its rules. */

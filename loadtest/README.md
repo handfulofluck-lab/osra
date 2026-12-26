@@ -17,7 +17,7 @@ next to a staging `terraform.tfvars`.
 | `services/api/scripts/loadtest-seed.ts` | Writes N synthetic families straight into Postgres (refuses outside the load-test stack) |
 | `services/api/src/lib/rateLimits.ts` | `RATE_LIMIT_GLOBAL_MAX`, honoured only with `OSRA_DEPLOYMENT_SCOPE=loadtest` |
 | `loadtest/ai-stub/server.mjs` | `/analyze` stand-in: fixed safe verdict after 300 ms, no model, no spend |
-| `loadtest/k6/family-mix.js` | Scenarios: `smoke`, `steady`, `push_outage`, `storm`, `parent_rush`, `signup`, `sockets` |
+| `loadtest/k6/family-mix.js` | Scenarios: `smoke`, `steady`, `push_outage`, `storm`, `parent_rush`, `signup`, `sockets`, `same_phone` |
 | `loadtest/k6/lib/` | `ids.js` (the id rule shared with the seed), `calls.js` (the request mix), `auth.js` (tokens and device signatures minted in k6) |
 | `loadtest/smoke/` | Node versions of one pass of the mix and of the parent-rush WebSocket check, to try everything locally first |
 
@@ -54,6 +54,13 @@ Plan steps: `indexes`, `seed:N`, `run:SCENARIO:FAMILIES:GENERATORS[:K=V,K=V]` (K
 running), `sleep:SECONDS`, `failover` (forced Multi-AZ DB failover, chaos B), `wait` (collect the background run),
 `redeploy` (force a new API deployment and wait). Failover drill: `run:steady:10000:3:DURATION=30m,BG=1 sleep:600 failover wait`
 (the first five minutes are the ramp-up; no `redeploy`, because the API must come back by itself).
+
+One phone against everybody (Ahmed, osra#2321): `run:same_phone:10000:3:DURATION=5m`, before the failover drill. The
+steady mix runs, and about every 10 seconds one phone sends the same upload 30 times at once. Passed means
+`outcome` `ok` **and** `thresholds_crossed` 0 in this step's `OUTCOME` line: every other phone and parent got a 2xx, and
+the phone itself only 2xx or 503 (try again). When a threshold is crossed, k6's last line names it: `dropped_iterations`
+or `same_upload_answers{kind:stored,...}` means the test was incomplete (too few generators, or a server too slow to take
+it all), any other one that it failed. Response times don't count here, they are in the summary as numbers. The drill then follows after `sleep:120`.
 
 Every step except `sleep` ends with a line `OUTCOME {json}`: `ok`, `failed`, `refused`, `skipped`, `timed_out` or
 `inconclusive`. The last line and the exit code give the whole plan: 0 passed, 1 not passed, 3 inconclusive. The
