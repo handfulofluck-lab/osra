@@ -21,7 +21,7 @@ import {
   UNPAIRED_BY_PARENT_PIN_STICKY_MS,
 } from "../lib/deviceSetup.js";
 import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
-import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
+import { childAccountSinceUpdate, commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
   PUSH_TOKEN_HEADER,
@@ -670,9 +670,10 @@ export async function deviceRoutes(app: FastifyInstance) {
     // ADR-0060 decision 2 (#1683): the build the claim's report named becomes the device's build and its first
     // history row, so a freshly paired device is never "unknown". Read through the same strict parser as at
     // claim time; a claim without a report (an older client) leaves both empty until its first request.
-    const claimedClient =
+    const claimedReport =
       record.capabilities !== undefined ? parseCapabilities(record.capabilities, record.platform) : null;
-    const firstBuild = claimedClient?.ok ? claimedClient.value.client : null;
+    const firstBuild = claimedReport?.ok ? claimedReport.value.client : null;
+    const claimReportedAt = new Date(record.capabilitiesReportedAt ?? Date.now());
     const device = await prisma.device.create({
       data: {
         ...(firstBuild
@@ -706,8 +707,9 @@ export async function deviceRoutes(app: FastifyInstance) {
         internalSecret: encryptSecret(internalSecret),
         // ADR-0034: the report the phone sent with its claim, and the time the server received it.
         ...(record.capabilities !== undefined
-          ? { capabilities: record.capabilities as Prisma.InputJsonValue, capabilitiesReportedAt: new Date(record.capabilitiesReportedAt ?? Date.now()) }
+          ? { capabilities: record.capabilities as Prisma.InputJsonValue, capabilitiesReportedAt: claimReportedAt }
           : {}),
+        ...(claimedReport?.ok ? childAccountSinceUpdate(claimedReport.value, null, claimReportedAt) : {}),
       },
     });
     await markPaired(record, device.id);
@@ -719,7 +721,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     // parent typed, for the child this claim was approved for; null when it cannot be read.
     const child = await prisma.child.findUnique({ where: { id: record.childId }, select: { displayName: true } });
     // The phone gets its key once, as `hmacSecret`; the stored (encrypted) column and fingerprint are not echoed back.
-    const { internalSecret: _stored, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, ...shownDevice } = device;
+    const { internalSecret: _stored, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, childAccountSince: _accountSince, ...shownDevice } = device;
     return reply.code(201).send({
       device: shownDevice,
       token,
@@ -746,7 +748,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     // judgement (A4) and `not_supported` is recomputed from the build table (A1), so the screen cannot be
     // talked into greying out a fault by a modified agent.
     return {
-      devices: devices.map((d) => ({ ...sanitizeDevice(d), setup: setupFor({ capabilities: d.capabilities, capabilitiesReportedAt: d.capabilitiesReportedAt }) })),
+      devices: devices.map((d) => ({ ...sanitizeDevice(d), setup: setupFor(d) })),
     };
   });
 
@@ -843,8 +845,8 @@ export async function deviceRoutes(app: FastifyInstance) {
           )
         : stored;
     // ADR-0034 decision 3: the same setup projection as the list, on the device the parent opened.
-    const storedDevice = await prisma.device.findUnique({ where: { id: device.id }, select: { capabilities: true, capabilitiesReportedAt: true } });
-    const setup = setupFor({ capabilities: storedDevice?.capabilities ?? null, capabilitiesReportedAt: storedDevice?.capabilitiesReportedAt ?? null });
+    const storedDevice = await prisma.device.findUnique({ where: { id: device.id }, select: { capabilities: true, capabilitiesReportedAt: true, childAccountSince: true } });
+    const setup = setupFor(storedDevice ?? { capabilities: null, capabilitiesReportedAt: null });
     const sanitized = sanitizeDevice(device);
     if (user.role === "device" && "displayName" in sanitized) {
       const { displayName: _hiddenFromChild, ...forChild } = sanitized as Record<string, unknown>;
@@ -1278,10 +1280,13 @@ export async function deviceRoutes(app: FastifyInstance) {
     const capabilityParse = parsed.data.capabilities === undefined ? null : parseCapabilities(parsed.data.capabilities, device?.platform);
     const capabilitiesOk = capabilityParse?.ok ?? false;
     let capabilitiesParsed = capabilityParse?.ok ? capabilityParse.value : undefined;
+    let childAccountSince: ReturnType<typeof childAccountSinceUpdate> = {};
     // osra-security#6 item 2: a report without `profiles` keeps the stored value (decision 2, one level down).
-    // ADR-0037: and a report without `groups` keeps the stored groups. One read serves both.
+    // ADR-0037: and a report without `groups` keeps the stored groups. One read serves both, and the
+    // child-account time: no app sends both `profiles` and `groups`, so a computer's report always comes through here.
     if (capabilitiesParsed && (capabilitiesParsed.profiles === undefined || capabilitiesParsed.groups === undefined)) {
-      const stored = await prisma.device.findUnique({ where: { id }, select: { capabilities: true } });
+      const stored = await prisma.device.findUnique({ where: { id }, select: { capabilities: true, childAccountSince: true } });
+      childAccountSince = childAccountSinceUpdate(capabilitiesParsed, stored, now);
       capabilitiesParsed = withStoredGroups(withStoredProfiles(capabilitiesParsed, stored?.capabilities ?? null), stored?.capabilities ?? null);
     }
     const capabilitiesIssue = capabilityParse && !capabilityParse.ok ? capabilityParse.issue : undefined;
@@ -1461,6 +1466,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         ...(capabilitiesOk
           ? { capabilities: capabilitiesParsed as Prisma.InputJsonValue, capabilitiesReportedAt: new Date() }
           : {}),
+        ...childAccountSince,
         // Issue #867: a new boot and a first report both write the baseline that the next tick compares
         // against, in the same update that refreshes `lastSeen`. A tick that repeats the same boot writes
         // nothing — not even a moved instant, which here means the clock moved rather than the phone.

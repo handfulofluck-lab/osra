@@ -408,3 +408,19 @@ only**: a phone cannot be an administrator of a Windows or Mac account, so `pars
 from any `client.app` other than `agent-desktop` or `agent-macos` — a phone's report carrying it is a bug in that
 agent, and the refusal names the app that sent it. That is also why no phone row of A1's `not_supported` table
 names the key, and why it can never reach the parent's "what to fix" list, which carries grants only.
+
+## Amendment 2026-12-26 — the account report follows the child's account, Windows only
+
+A Windows computer may add one optional field to its report, `childAccountNamed`: whether a parent has chosen the
+child's Windows account there. It is **yes or no, never the account's name or its Windows ID**, and any other value or
+any other `client.app` costs the report as A2 says. It is a field of its own and not a fourth value of
+`child_account_admin`, because an older server or app could refuse or misread that. A server before this amendment
+refuses the unknown field, so the order is: the server, then the Parent app, then the first Windows build that sends it.
+
+- **Three states.** No account chosen; chosen, but `child_account_admin` is `unavailable` or absent; chosen and answered.
+- **`Device.childAccountSince` (migration 0103)** is the server's time of the last change between them. A repeated
+  report does not move it, a new pairing starts it again, a report without the field clears it. It never leaves the
+  server.
+- **`setup.childAccount`** tells the parent what is open: `not_named` at once; `no_answer` when the latest report came
+  more than 24 hours after the change and is not stale. The day runs to the latest report and not to now, so a
+  computer that was switched off does not count as one that could not answer. Without the field there is no `childAccount`.

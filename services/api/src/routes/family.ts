@@ -202,7 +202,7 @@ export async function familyRoutes(app: FastifyInstance) {
           // `reportedAt: null` inside it, which is the app's "has not reported yet".
           devices: c.devices.map((d) => ({
             ...sanitizeDevice(d),
-            setup: setupFor({ capabilities: d.capabilities, capabilitiesReportedAt: d.capabilitiesReportedAt }),
+            setup: setupFor(d),
             ...(running?.has(c.id) && awaitingRestart(d, c.protectionRestartedAt) ? { awaitingRestart: true } : {}),
           })),
         };
