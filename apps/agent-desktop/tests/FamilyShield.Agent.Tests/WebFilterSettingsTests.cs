@@ -188,6 +188,31 @@ public sealed class WebFilterSettingsTests
         Assert.Equal("", filter.Computer.Dns(FakeComputer.Cable));
     }
 
+    // Mutants: don't look again; look only once; put back the saved list over one that somebody chose meanwhile.
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("9.9.9.9", "9.9.9.9")]
+    public void AListOfOursThatComesBackIsTakenAwayAgain(string chosen, string expected)
+    {
+        var filter = new FakeFilter();
+        filter.Controller.Enforce(Rules);
+        var ours = filter.Computer.Dns();
+        if (chosen.Length > 0) filter.Computer.SetServers(FakeComputer.Wifi, new DnsSlot(false, false), chosen);
+        var waits = 0;
+        filter.Waited = () =>
+        {
+            if (++waits is 3 or 6) filter.Computer.SetServers(FakeComputer.Wifi, new DnsSlot(false, false), ours);
+        };
+        filter.Controller.Suspend();
+        Assert.True(waits >= 6);
+        Assert.Equal(expected, filter.Computer.Dns());
+
+        // Every check of a paused plan comes here too. Mutant: wait each time.
+        waits = 0;
+        filter.Controller.Release();
+        Assert.Equal(0, waits);
+    }
+
     // Mutants: go on with the firewall closed although the connection that carries the internet was not moved;
     // stop for an idle one; report the idle one as tampering at the next check.
     [Fact]
