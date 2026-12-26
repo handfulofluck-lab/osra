@@ -111,6 +111,11 @@ interface EmailCatalog {
   accountDeletionBody1: string;
   accountDeletionBody2: string;
   accountDeletionCta: string;
+  accountDeletedSubject: string;
+  accountDeletedTitle: string;
+  accountDeletedFamilyBody: string;
+  accountDeletedSelfBody: string;
+  accountDeletedNotYou: string;
   sosSubjectNamed: string;
   sosSubjectGeneric: string;
   sosTitleNamed: string;
@@ -599,6 +604,30 @@ export function accountDeletionEmail(to: string, opts: { link: string }, locale:
     html,
     text,
   };
+}
+
+/**
+ * #2379: the account was deleted from the web page. It goes to the address the account had, says what was
+ * deleted and when, and where to write if it was somebody else. No name and no phone number in it.
+ */
+export function accountDeletedEmail(
+  to: string,
+  opts: { family: boolean; deletedAt: Date; timeZone?: string | null; supportEmail: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const timeZone = resolveValidTimeZone(opts.timeZone);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const when = `${formatSosTimestamp(lang, opts.deletedAt, timeZone)} (${timeZone})`;
+    return {
+      title: c.accountDeletedTitle,
+      body: [
+        interpolatePart(opts.family ? c.accountDeletedFamilyBody : c.accountDeletedSelfBody, { when }),
+        interpolatePart(c.accountDeletedNotYou, { support: ltrIsolatedPart(opts.supportEmail) }),
+      ],
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).accountDeletedSubject), html, text };
 }
 
 function resolveValidTimeZone(tz: string | null | undefined): string {

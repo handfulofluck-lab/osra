@@ -1,4 +1,4 @@
-import type { FastifyBaseLogger, FastifyInstance } from "fastify";
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import {
@@ -14,11 +14,21 @@ import {
   dropDeletionLink,
   findLiveDeletionLink,
   issueDeletionLink,
+  type LiveDeletionLink,
 } from "../lib/accountDeletionLink.js";
+import {
+  checkDeletionCode,
+  checkDeletionRecoveryCode,
+  needsDeletionCode,
+  openDeletionCodePhone,
+  passwordMatches,
+  sendDeletionCode,
+} from "../lib/accountDeletionCode.js";
 import { appPublicUrl, getEmailSender } from "../lib/email/index.js";
-import { CODE_PATTERN } from "../lib/digits.js";
-import { accountDeletionEmail } from "../lib/email/templates.js";
+import { CODE_PATTERN, digitsSchema } from "../lib/digits.js";
+import { accountDeletedEmail, accountDeletionEmail } from "../lib/email/templates.js";
 import { BUTTON, DANGER, INPUT, PRIMARY, err, esc, h, p, page, sendPage } from "../lib/htmlPage.js";
+import { safeMaskedPhone } from "../lib/phoneMfa.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 
 /**
@@ -37,10 +47,17 @@ import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
  *  - `POST /v1/account/delete/confirm` — checks the password with `checkReauth`, spends the link, and
  *    runs the same erase as the app: the owner deletes the whole family (`eraseFamilyData`, as
  *    `DELETE /v1/family`), anyone else only their own account (`eraseParentAccount`, as `DELETE /v1/me`).
+ *  - #2379: a parent with two steps but no authenticator has a second page after the password. It takes a
+ *    code sent to the phone they sign in with (`step=code`), or the password and one recovery code
+ *    (`step=recovery`). Rules and reasons are in `lib/accountDeletionCode.ts`.
+ *  - After any deletion here the account's address gets one mail saying what was deleted and when.
  *
  * No route takes a session. The two POSTs carry `AUTH_RATE_LIMIT` (fails closed), the same brake as
  * `/login` and the in-app deletion, so the confirm page is no faster a password oracle than `/login`.
  */
+
+/** Where a parent writes to us: the address in the privacy policy and on the website. */
+const SUPPORT_EMAIL = "support@osratech.com";
 
 const RequestSchema = z.object({
   // `/login`'s normalisation (routes/auth.ts LoginSchema): validated, then trimmed and lower-cased.
@@ -101,7 +118,7 @@ function publicPage(error?: Copy): string {
     p("<strong>In the app:</strong> open OSRA and, on the dashboard, tap the <strong>⋮</strong> menu at the top right, then <strong>Delete account</strong>. Enter your password, and your authenticator code if two-step verification is on, and confirm."),
     p("<strong>If you created the family</strong> (the owner), this deletes the whole family: every child's activity, locations, alerts, rules and linked phones, and every other parent's and guardian's access. <strong>If you joined someone else's family</strong>, it deletes only your own account; the family and the children stay."),
     p("<strong>What is kept:</strong> the IDs of signed-out sessions until those sessions would have expired (at most 8 days), encrypted database backups until they rotate out, and server logs, which hold IDs but no messages or content, until their retention ends. Everything else is deleted at once. There is no undo."),
-    p("<strong>Without the app:</strong> enter your account's email. If an account uses it, we send a link that works once, for 30 minutes. The link asks for your password (and authenticator code) before anything is deleted."),
+    p("<strong>Without the app:</strong> enter your account's email. If an account uses it, we send a link that works once, for 30 minutes. The link asks for your password (and a code, if two-step verification is on) before anything is deleted."),
     form("en"),
   ].join("");
   const ar = [
@@ -110,7 +127,7 @@ function publicPage(error?: Copy): string {
     p("<strong>من التطبيق:</strong> افتح تطبيق أسرة، ثم اضغط على قائمة ⋮ أعلى اليسار في لوحة التحكم، ثم اختر «حذف الحساب». أدخل كلمة المرور، ورمز تطبيق المصادقة إذا كان التحقق بخطوتين مفعّلًا، ثم أكّد الحذف."),
     p("<strong>إن كنت أنت من أنشأ العائلة</strong> (مدير العائلة)، فسيُحذف كل شيء في العائلة: نشاط كل طفل ومواقعه وتنبيهاته وقواعده والهواتف المقترنة، ووصول كل والد أو وليّ أمر آخر. <strong>وإن كنت قد انضممت إلى عائلة غيرك</strong>، فسيُحذف حسابك أنت فقط، وتبقى العائلة والأطفال."),
     p("<strong>ما يُحتفظ به:</strong> معرّفات الجلسات التي سُجّل الخروج منها حتى ينتهي وقتها (8 أيام على الأكثر)، والنسخ الاحتياطية المشفّرة لقاعدة البيانات حتى تُستبدل، وسجلات الخادم التي تحوي معرّفات دون أي رسائل أو محتوى حتى تنتهي مدة حفظها. ويُحذف كل ما عدا ذلك فورًا، ولا يمكن التراجع عن ذلك."),
-    p("<strong>من دون التطبيق:</strong> أدخل البريد الإلكتروني لحسابك. إن كان هناك حساب يستخدمه، فسنرسل إليه رابطًا صالحًا لمرة واحدة ولمدة 30 دقيقة. ستُطلب منك كلمة المرور (ورمز تطبيق المصادقة) قبل حذف أي شيء."),
+    p("<strong>من دون التطبيق:</strong> أدخل البريد الإلكتروني لحسابك. إن كان هناك حساب يستخدمه، فسنرسل إليه رابطًا صالحًا لمرة واحدة ولمدة 30 دقيقة. ستُطلب منك كلمة المرور (ورمز إذا كان التحقق بخطوتين مفعّلًا) قبل حذف أي شيء."),
     form("ar"),
   ].join("");
   return page(en, ar);
@@ -145,6 +162,42 @@ const CONFIRM_ERRORS = {
     en: "Two-step verification is on for this account, but no authenticator is set up. Sign in to the app and set one up first. Nothing was deleted.",
     ar: "التحقق بخطوتين مفعّل في هذا الحساب، لكن لم يتم إعداد تطبيق مصادقة. سجّل الدخول إلى تطبيق أسرة أولًا لإعداد تطبيق مصادقة. لم يُحذف شيء.",
   },
+  password_wrong: {
+    en: "That password is not right. Nothing was deleted.",
+    ar: "كلمة المرور غير صحيحة. لم يُحذف شيء.",
+  },
+  recovery_wrong: {
+    en: "That password or recovery code is not right. Nothing was deleted.",
+    ar: "كلمة المرور أو رمز الاسترداد غير صحيح. لم يُحذف شيء.",
+  },
+  wrong_code: {
+    en: "That code is not right. Nothing was deleted.",
+    ar: "الرمز غير صحيح. لم يُحذف شيء.",
+  },
+  code_ended: {
+    en: "That code no longer works. Enter your password to get a new one. Nothing was deleted.",
+    ar: "لم يعد هذا الرمز صالحًا. أدخل كلمة المرور للحصول على رمز جديد. لم يُحذف شيء.",
+  },
+  too_many_attempts: {
+    en: "Too many wrong codes. Wait 15 minutes, then try again. Nothing was deleted.",
+    ar: "أُدخلت رموز غير صحيحة مرات كثيرة. انتظر 15 دقيقة ثم حاول مرة أخرى. لم يُحذف شيء.",
+  },
+  wait_a_minute: {
+    en: "We sent a code less than a minute ago. Wait a minute before you ask for a new one.",
+    ar: "أرسلنا رمزًا قبل أقل من دقيقة. انتظر دقيقة قبل طلب رمز جديد.",
+  },
+  not_sent: {
+    en: "We could not send a code to your phone right now. Try again later, or use a recovery code. Nothing was deleted.",
+    ar: "تعذّر إرسال رمز إلى هاتفك الآن. حاول لاحقًا، أو استخدم رمز استرداد. لم يُحذف شيء.",
+  },
+  new_phone: {
+    en: "Your phone number was added less than 24 hours ago, so we can't send a code to it yet. Use a recovery code, or try again after 24 hours. Nothing was deleted.",
+    ar: "أُضيف رقم هاتفك قبل أقل من 24 ساعة، لذلك لا يمكننا إرسال رمز إليه بعد. استخدم رمز استرداد، أو حاول مرة أخرى بعد مرور 24 ساعة. لم يُحذف شيء.",
+  },
+  no_phone: {
+    en: "This account has no phone number we can send a code to. Use a recovery code. Nothing was deleted.",
+    ar: "لا يوجد في هذا الحساب رقم هاتف يمكننا إرسال رمز إليه. استخدم رمز استرداد. لم يُحذف شيء.",
+  },
   password_required: { en: "Enter your password.", ar: "أدخل كلمة المرور." },
   consent_records_held: {
     en: "This account still holds a parental consent record for a child in another family. Withdraw it in the app first. Nothing was deleted.",
@@ -154,13 +207,131 @@ const CONFIRM_ERRORS = {
 
 type ConfirmError = keyof typeof CONFIRM_ERRORS;
 
-function confirmPage(token: string, who: { owner: boolean; mfa: boolean }, error?: ConfirmError): string {
+/** `proof`: what the page asks for besides the password (nothing, the authenticator, or a code: #2379). */
+type Who = { owner: boolean; proof: "none" | "authenticator" | "code" };
+
+type Lang = "en" | "ar";
+
+const title = (who: Who, lang: Lang) =>
+  lang === "en"
+    ? h(who.owner ? "Delete the family and all its data" : "Delete your OSRA account")
+    : h(who.owner ? "حذف العائلة وكل بياناتها" : "حذف حسابك في تطبيق أسرة");
+
+const deleteLabel = (who: Who, lang: Lang) =>
+  who.owner
+    ? lang === "en" ? "Delete the family and all its data" : "حذف العائلة وكل بياناتها"
+    : lang === "en" ? "Delete my account" : "حذف حسابي";
+
+const whatGoes = (who: Who, lang: Lang) =>
+  lang === "en"
+    ? p(
+        who.owner
+          ? "You own this family, so this deletes all of it: every child's activity, locations, alerts, rules and linked phones, and every other parent's and guardian's access. Every linked phone is unlinked."
+          : "This deletes only your own account. The family, its children and the other parents stay.",
+      )
+    : p(
+        who.owner
+          ? "أنت مدير هذه العائلة، لذا سيُحذف كل شيء فيها: نشاط كل طفل ومواقعه وتنبيهاته وقواعده والهواتف المقترنة، ووصول كل والد أو وليّ أمر آخر. ويُلغى إقران كل هاتف مقترن."
+          : "سيُحذف حسابك أنت فقط. تبقى العائلة وأطفالها وبقية أفرادها.",
+      );
+
+const confirmUrl = (token: string, recovery = false) =>
+  `/v1/account/delete/confirm?token=${esc(token)}${recovery ? "&amp;way=recovery" : ""}`;
+
+/** One form of the steps below. Every field is required, and the token travels in the body. */
+function stepForm(token: string, step: "password" | "code" | "recovery", fields: string, label: string, color: string): string {
+  return `<form method="post" action="/v1/account/delete/confirm" style="margin:0 0 16px">
+      <input type="hidden" name="token" value="${esc(token)}">
+      <input type="hidden" name="step" value="${step}">
+      ${fields}
+      <button type="submit" style="${BUTTON};background:${color}">${label}</button>
+    </form>`;
+}
+
+const passwordField = (lang: Lang) =>
+  `<label style="display:block">${lang === "en" ? "Password" : "كلمة المرور"}<input type="password" name="password" required maxlength="256" autocomplete="current-password" style="${INPUT}"></label>`;
+
+/** #2379, first page: the password. It says the same for every account without an authenticator. */
+function codeStartPage(token: string, who: Who, error?: ConfirmError): string {
+  const copy = error ? CONFIRM_ERRORS[error] : undefined;
+  const en = [
+    title(who, "en"),
+    err(copy?.en),
+    whatGoes(who, "en"),
+    p("This cannot be undone. Enter your password first. Then we send a code to the phone you sign in with. Nothing is deleted before you enter that code."),
+    stepForm(token, "password", passwordField("en"), "Continue", PRIMARY),
+    p(`No access to that phone? <a href="${confirmUrl(token, true)}">Use a recovery code</a>.`),
+  ].join("");
+  const ar = [
+    title(who, "ar"),
+    err(copy?.ar),
+    whatGoes(who, "ar"),
+    p("لا يمكن التراجع عن ذلك. أدخل كلمة المرور أولًا، ثم نرسل رمزًا إلى الهاتف الذي تسجّل الدخول به. لن يُحذف شيء قبل إدخال الرمز."),
+    stepForm(token, "password", passwordField("ar"), "متابعة", PRIMARY),
+    p(`لا يمكنك الوصول إلى هذا الهاتف؟ <a href="${confirmUrl(token, true)}">استخدم رمز استرداد</a>.`),
+  ].join("");
+  return page(en, ar);
+}
+
+/** #2379, second page: the code. Shown only after the password was right, so it may name the number's ending. */
+function codePage(token: string, who: Who, phone: string | null, error?: ConfirmError): string {
+  const copy = error ? CONFIRM_ERRORS[error] : undefined;
+  const masked = phone ? safeMaskedPhone(phone) : null;
+  const number = masked ? ` <bdi dir="ltr">${esc(masked)}</bdi>` : "";
+  const field = (lang: Lang) =>
+    `<label style="display:block">${lang === "en" ? "Code from the message" : "الرمز الوارد في الرسالة"}<input name="smsCode" required inputmode="numeric" pattern="${CODE_PATTERN}" maxlength="7" autocomplete="one-time-code" style="${INPUT}"></label>`;
+  const en = [
+    title(who, "en"),
+    err(copy?.en),
+    whatGoes(who, "en"),
+    p(`We sent a code to your phone${number}. It works for 10 minutes at most. Entering it deletes at once and cannot be undone.`),
+    stepForm(token, "code", field("en"), deleteLabel(who, "en"), DANGER),
+    p(`No code? <a href="${confirmUrl(token)}">Send a new one</a> or <a href="${confirmUrl(token, true)}">use a recovery code</a>.`),
+  ].join("");
+  const ar = [
+    title(who, "ar"),
+    err(copy?.ar),
+    whatGoes(who, "ar"),
+    p(`أرسلنا رمزًا إلى هاتفك${number}. الرمز صالح لمدة 10 دقائق على الأكثر. عند إدخاله يبدأ الحذف فورًا، ولا يمكن التراجع عنه.`),
+    stepForm(token, "code", field("ar"), deleteLabel(who, "ar"), DANGER),
+    p(`لم يصلك الرمز؟ <a href="${confirmUrl(token)}">أرسل رمزًا جديدًا</a> أو <a href="${confirmUrl(token, true)}">استخدم رمز استرداد</a>.`),
+  ].join("");
+  return page(en, ar);
+}
+
+/** #2379: the password and one recovery code, for a parent whose phone can't get the code. */
+function recoveryPage(token: string, who: Who, error?: ConfirmError): string {
+  const copy = error ? CONFIRM_ERRORS[error] : undefined;
+  // No way back to the phone for an account we just said has no phone we can use.
+  const phoneLink = (text: string) =>
+    error === "no_phone" || error === "new_phone" ? "" : `<a href="${confirmUrl(token)}">${text}</a>. `;
+  const field = (lang: Lang) =>
+    `<label style="display:block">${lang === "en" ? "Recovery code" : "رمز الاسترداد"}<input name="recoveryCode" required maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr" style="${INPUT}"></label>`;
+  const en = [
+    title(who, "en"),
+    err(copy?.en),
+    whatGoes(who, "en"),
+    p("This cannot be undone. Enter your password and one of the recovery codes you saved when you turned on two-step verification."),
+    stepForm(token, "recovery", passwordField("en") + field("en"), deleteLabel(who, "en"), DANGER),
+    p(`${phoneLink("Get a code on your phone instead")}No recovery code? Write to <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.`),
+  ].join("");
+  const ar = [
+    title(who, "ar"),
+    err(copy?.ar),
+    whatGoes(who, "ar"),
+    p("لا يمكن التراجع عن ذلك. أدخل كلمة المرور وأحد رموز الاسترداد التي حفظتها عند تفعيل التحقق بخطوتين."),
+    stepForm(token, "recovery", passwordField("ar") + field("ar"), deleteLabel(who, "ar"), DANGER),
+    p(`${phoneLink("احصل على رمز على هاتفك بدلًا من ذلك")}ليس لديك رمز استرداد؟ راسلنا على <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.`),
+  ].join("");
+  return page(en, ar);
+}
+
+function confirmPage(token: string, who: Who, error?: ConfirmError): string {
+  if (who.proof === "code") return codeStartPage(token, who, error);
   const form = (lang: "en" | "ar") => {
     const en = lang === "en";
-    const button = who.owner
-      ? en ? "Delete the family and all its data" : "حذف العائلة وكل بياناتها"
-      : en ? "Delete my account" : "حذف حسابي";
-    const mfa = who.mfa
+    const button = deleteLabel(who, lang);
+    const mfa = who.proof === "authenticator"
       ? `<label style="display:block">${en ? "Authenticator code" : "رمز تطبيق المصادقة"}<input name="mfaCode" required inputmode="numeric" pattern="${CODE_PATTERN}" maxlength="7" autocomplete="one-time-code" style="${INPUT}"></label>`
       : "";
     return `<form method="post" action="/v1/account/delete/confirm">
@@ -172,24 +343,16 @@ function confirmPage(token: string, who: { owner: boolean; mfa: boolean }, error
   };
   const copy = error ? CONFIRM_ERRORS[error] : undefined;
   const en = [
-    h(who.owner ? "Delete the family and all its data" : "Delete your OSRA account"),
+    title(who, "en"),
     err(copy?.en),
-    p(
-      who.owner
-        ? "You own this family, so this deletes all of it: every child's activity, locations, alerts, rules and linked phones, and every other parent's and guardian's access. Every linked phone is unlinked."
-        : "This deletes only your own account. The family, its children and the other parents stay.",
-    ),
+    whatGoes(who, "en"),
     p("This cannot be undone. Enter your password to confirm."),
     form("en"),
   ].join("");
   const ar = [
-    h(who.owner ? "حذف العائلة وكل بياناتها" : "حذف حسابك في تطبيق أسرة"),
+    title(who, "ar"),
     err(copy?.ar),
-    p(
-      who.owner
-        ? "أنت مدير هذه العائلة، لذا سيُحذف كل شيء فيها: نشاط كل طفل ومواقعه وتنبيهاته وقواعده والهواتف المقترنة، ووصول كل والد أو وليّ أمر آخر. ويُلغى إقران كل هاتف مقترن."
-        : "سيُحذف حسابك أنت فقط. تبقى العائلة وأطفالها وبقية أفرادها.",
-    ),
+    whatGoes(who, "ar"),
     p("لا يمكن التراجع عن ذلك. أدخل كلمة المرور للتأكيد."),
     form("ar"),
   ].join("");
@@ -219,6 +382,95 @@ function failedPage(): string {
     h("لم يكتمل الحذف") +
       p('حدث خطأ من جهتنا. <a href="/v1/account/delete">اطلب رابطًا جديدًا</a> وحاول مرة أخرى، وسيُستكمل الحذف من حيث توقّف.'),
   );
+}
+
+type ParentRow = NonNullable<Awaited<ReturnType<typeof prisma.parent.findUnique>>>;
+type Confirmation = { token: string; link: LiveDeletionLink; parent: ParentRow; who: Who };
+
+const whoFor = (parent: ParentRow): Who => ({
+  owner: parent.role === "owner",
+  proof: !parent.mfaEnabled ? "none" : needsDeletionCode(parent) ? "code" : "authenticator",
+});
+
+async function holdsConsentElsewhere({ parent, who }: Confirmation): Promise<boolean> {
+  const parentIds = who.owner
+    ? (await prisma.parent.findMany({ where: { familyId: parent.familyId }, select: { id: true } })).map((row) => row.id)
+    : [parent.id];
+  return (await consentHeldElsewhere(parentIds, parent.familyId)) > 0;
+}
+
+/** Steps 3 to 5 of the delete route, once every proof is in. */
+async function finishDeletion(req: FastifyRequest, reply: FastifyReply, c: Confirmation): Promise<FastifyReply> {
+  const { token, link, parent, who } = c;
+  if (await holdsConsentElsewhere(c)) return sendPage(reply, 409, confirmPage(token, who, "consent_records_held"));
+  // Read before the erase: afterwards there is no family to ask for its time zone.
+  const family = await prisma.family
+    .findUnique({ where: { id: parent.familyId }, select: { timezone: true } })
+    .catch(() => null);
+
+  if (!(await consumeDeletionLink(link.id))) return sendPage(reply, 404, expiredPage());
+  try {
+    if (who.owner) await eraseFamilyData(parent.familyId);
+    else await eraseParentAccount(parent);
+  } catch (e) {
+    req.log.error({ err: e }, "account deletion from the web link failed after the link was spent");
+    return sendPage(reply, 500, failedPage());
+  }
+  // The deletion is done either way: a mail that fails is logged without the address.
+  await getEmailSender()
+    .send(accountDeletedEmail(parent.email, {
+      family: who.owner, deletedAt: new Date(), timeZone: family?.timezone, supportEmail: SUPPORT_EMAIL,
+    }))
+    .then((r) => { if (!r.ok) req.log.error("account deleted email failed"); })
+    .catch(() => req.log.error("account deleted email failed"));
+  return sendPage(reply, 200, deletedPage(who.owner));
+}
+
+/**
+ * #2379: the steps for a parent with two steps and no authenticator. Until the password is right, every
+ * such account gets the same answers, with or without a phone.
+ */
+async function deleteWithCode(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  c: Confirmation & { body: Record<string, unknown> },
+): Promise<FastifyReply> {
+  const { token, link, parent, who, body } = c;
+
+  if (str(body.step) === "code") {
+    const code = digitsSchema(6).safeParse(str(body.smsCode)?.replace(/\s+/g, "") ?? "");
+    const refusal = code.success ? await checkDeletionCode(parent.id, link, code.data) : "wrong_code";
+    if (refusal === "wrong_code") {
+      return sendPage(reply, 401, codePage(token, who, await openDeletionCodePhone(parent.id), refusal));
+    }
+    if (refusal) return sendPage(reply, refusal === "too_many_attempts" ? 429 : 401, codeStartPage(token, who, refusal));
+    return finishDeletion(req, reply, c);
+  }
+
+  const recovery = str(body.step) === "recovery";
+  const show = (status: number, error: ConfirmError) =>
+    sendPage(reply, status, recovery ? recoveryPage(token, who, error) : codeStartPage(token, who, error));
+  const password = str(body.password) ?? "";
+  if (!password || password.length > 256) return show(400, "password_required");
+  if (!(await passwordMatches(parent, password))) return show(401, recovery ? "recovery_wrong" : "password_wrong");
+  // Before a code is sent or spent for a deletion that would be refused anyway.
+  if (await holdsConsentElsewhere(c)) return show(409, "consent_records_held");
+
+  if (recovery) {
+    const refusal = await checkDeletionRecoveryCode(parent.id, (str(body.recoveryCode) ?? "").slice(0, 64));
+    if (refusal === "too_many_attempts") return show(429, refusal);
+    if (refusal) return show(401, "recovery_wrong");
+    return finishDeletion(req, reply, c);
+  }
+
+  const sent = await sendDeletionCode(req, parent, link);
+  if (sent.ok) return sendPage(reply, 200, codePage(token, who, sent.phone));
+  if (sent.reason === "wait_a_minute") {
+    const phone = await openDeletionCodePhone(parent.id);
+    return sendPage(reply, 429, phone ? codePage(token, who, phone, sent.reason) : codeStartPage(token, who, sent.reason));
+  }
+  if (sent.reason === "too_many_attempts") return show(429, sent.reason);
+  return sendPage(reply, sent.reason === "not_sent" ? 503 : 409, recoveryPage(token, who, sent.reason));
 }
 
 const isForm = (contentType: string | undefined) => (contentType ?? "").startsWith("application/x-www-form-urlencoded");
@@ -266,7 +518,9 @@ export async function accountRoutes(app: FastifyInstance) {
     const link = await findLiveDeletionLink(token);
     const parent = link ? await prisma.parent.findUnique({ where: { id: link.parentId } }) : null;
     if (!link || !parent) return sendPage(reply, 404, expiredPage());
-    return sendPage(reply, 200, confirmPage(token, { owner: parent.role === "owner", mfa: parent.mfaEnabled }));
+    const who = whoFor(parent);
+    const recovery = who.proof === "code" && str((req.query as { way?: unknown }).way) === "recovery";
+    return sendPage(reply, 200, recovery ? recoveryPage(token, who) : confirmPage(token, who));
   });
 
   /**
@@ -276,6 +530,7 @@ export async function accountRoutes(app: FastifyInstance) {
    *    again and **leaves the link usable**, while the route's rate limit counts the attempt;
    * 3. the same `409 consent_records_held` refusal as the app, before anything is spent;
    * 4. the link is spent by one conditional update, so of two racing submits only one continues;
+   *    (A parent without an authenticator goes through `deleteWithCode` instead of step 2.)
    * 5. the erase PR 1's routes run, chosen by the role read now, not when the link was mailed.
    */
   app.post("/delete/confirm", { config: { rateLimit: AUTH_RATE_LIMIT } }, async (req, reply) => {
@@ -286,7 +541,8 @@ export async function accountRoutes(app: FastifyInstance) {
     const parent = link ? await prisma.parent.findUnique({ where: { id: link.parentId } }) : null;
     if (!link || !parent) return sendPage(reply, 404, expiredPage());
 
-    const who = { owner: parent.role === "owner", mfa: parent.mfaEnabled };
+    const who = whoFor(parent);
+    if (who.proof === "code") return deleteWithCode(req, reply, { token, link, parent, who, body });
     // A browser sends an empty field for an unused input, and people type a code as "123 456".
     const mfaCode = str(body.mfaCode)?.replace(/\s+/g, "") || undefined;
     const reauth = ReauthSchema.safeParse({ password: str(body.password) ?? "", mfaCode });
@@ -297,21 +553,6 @@ export async function accountRoutes(app: FastifyInstance) {
     const refusal = await checkReauth(parent, reauth.data);
     if (refusal) return sendPage(reply, 401, confirmPage(token, who, refusal));
 
-    const parentIds = who.owner
-      ? (await prisma.parent.findMany({ where: { familyId: parent.familyId }, select: { id: true } })).map((row) => row.id)
-      : [parent.id];
-    if ((await consentHeldElsewhere(parentIds, parent.familyId)) > 0) {
-      return sendPage(reply, 409, confirmPage(token, who, "consent_records_held"));
-    }
-
-    if (!(await consumeDeletionLink(link.id))) return sendPage(reply, 404, expiredPage());
-    try {
-      if (who.owner) await eraseFamilyData(parent.familyId);
-      else await eraseParentAccount(parent);
-    } catch (e) {
-      req.log.error({ err: e }, "account deletion from the web link failed after the link was spent");
-      return sendPage(reply, 500, failedPage());
-    }
-    return sendPage(reply, 200, deletedPage(who.owner));
+    return finishDeletion(req, reply, { token, link, parent, who });
   });
 }
