@@ -114,6 +114,8 @@ class ScanQueueHoldTest {
         override suspend fun oldest(limit: Int): List<PendingScanEntity> = synchronized(rows) {
             rows.sortedBy { it.createdAt }.take(limit)
         }
+        override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
+            rows.filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()
         override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> = synchronized(rows) {
             rows.filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
         }
@@ -234,6 +236,7 @@ class ScanQueueHoldTest {
         dao: FakeDao,
         posts: CopyOnWriteArrayList<SocialScanBatchDto> = CopyOnWriteArrayList(),
         consentPaused: AtomicBoolean = AtomicBoolean(false),
+        protectionEnded: AtomicBoolean = AtomicBoolean(false),
         appEnabled: AtomicBoolean = AtomicBoolean(true),
         pauses: AtomicLong = AtomicLong(0),
     ): SocialScanQueue {
@@ -246,6 +249,7 @@ class ScanQueueHoldTest {
         val consent = Mockito.mock(ConsentState::class.java)
         Mockito.`when`(consent.isPaused()).thenAnswer { consentPaused.get() }
         Mockito.`when`(consent.pauseEpoch()).thenAnswer { pauses.get() }
+        Mockito.`when`(consent.removalReleased()).thenAnswer { protectionEnded.get() }
         val rules = Mockito.mock(RuleRepository::class.java)
         Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenAnswer { appEnabled.get() }
         return SocialScanQueue(api, settings, rules, dao, Mockito.mock(Context::class.java), consent)
@@ -421,7 +425,8 @@ class ScanQueueHoldTest {
         assertTrue(settings.savePairing("https://example.test", "jwt-A", "dev-A", "child-A", "hmac-A"))
         val dao = FakeDao()
         val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
-        val queue = newQueue(settings, dao, posts, consentPaused = consentPaused)
+        val protectionEnded = AtomicBoolean(false)
+        val queue = newQueue(settings, dao, posts, consentPaused = consentPaused, protectionEnded = protectionEnded)
 
         // S2 after verified S1 in-process + active consent -> admits locally under A scope, 0 upload
         disk.unreadable.set(true)
@@ -431,10 +436,16 @@ class ScanQueueHoldTest {
         queue.flush()
         assertTrue("No upload in S2", posts.isEmpty())
 
-        // Consent withdrawn in S2 -> pauses collection and deletes held rows per A20
+        // Paused in S2 -> stops collection and keeps the held row (rule of #2307: a pause alone deletes nothing)
         consentPaused.set(true)
+        assertFalse(queue.enqueueDurable("whatsapp", "c", "paused", nowMs = now + 1, source = "notification"))
+        assertEquals(1, dao.count())
+
+        // Consent withdrawn, the server's word "final", in S2 -> deletes the held row per A20
+        protectionEnded.set(true)
         assertFalse(queue.enqueueDurable("whatsapp", "c", "consent-off", nowMs = now + 1, source = "notification"))
         assertEquals(0, dao.count())
+        protectionEnded.set(false)
 
         // Cold restart in S2 (inProcessVerifiedScope == null) -> pauses new collection even when consent active
         consentPaused.set(false)

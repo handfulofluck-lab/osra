@@ -1117,30 +1117,53 @@ export async function webHistory(childId: string, days: number, limit: number, o
  * Nightly reconciliation of one UTC day: recompute every child's per-app minutes for `day` from
  * `ActivityEvent` and overwrite the rollup rows (idempotent). Device totals (`*`) come from telemetry
  * and are left alone. Returns the number of rows written.
+ *
+ * #2297: child by child, on the index over child and time, so the job never holds the day of every family
+ * at once. A child that fails doesn't stop the others; the first error is thrown at the end.
  */
 export async function rollupDay(day: Date): Promise<number> {
   const from = utcDay(day);
+  return cleanInPages(
+    (after) => prisma.child.findMany({
+      where: { id: { gt: after } }, select: { id: true }, orderBy: { id: "asc" }, take: RETENTION_PAGE_SIZE,
+    }),
+    ({ id }) => rollupChildDay(id, from),
+  );
+}
+
+/** One child's day, `RETENTION_PAGE_SIZE` events at a time: only the minutes per device and app are kept. */
+async function rollupChildDay(childId: string, from: Date): Promise<number> {
   const to = new Date(from.getTime() + MS_PER_DAY);
-  const events = await prisma.activityEvent.findMany({
-    where: { type: "app_usage", usageLocalDay: null, ts: { gte: from, lt: to } },
-    select: { childId: true, deviceId: true, ts: true, type: true, payload: true },
-  });
-  // (child, device) → bucket
-  const groups = new Map<string, { childId: string; deviceId: string; events: IncomingEvent[] }>();
-  for (const e of events) {
-    const deviceId = e.deviceId ?? "";
-    const key = `${e.childId}|${deviceId}`;
-    const g = groups.get(key) ?? { childId: e.childId, deviceId, events: [] };
-    g.events.push({ ts: e.ts.toISOString(), type: e.type, payload: (e.payload ?? {}) as Record<string, unknown> });
-    groups.set(key, g);
+  const totals = new Map<string, Map<string, number>>();
+  let last: { ts: Date; id: string } | undefined;
+  for (;;) {
+    const events = await prisma.activityEvent.findMany({
+      where: {
+        childId, type: "app_usage", usageLocalDay: null, ts: { gte: from, lt: to },
+        ...(last ? { OR: [{ ts: { gt: last.ts } }, { ts: last.ts, id: { gt: last.id } }] } : {}),
+      },
+      select: { id: true, deviceId: true, ts: true, type: true, payload: true },
+      orderBy: [{ ts: "asc" }, { id: "asc" }],
+      take: RETENTION_PAGE_SIZE,
+    });
+    for (const e of events) {
+      const deviceId = e.deviceId ?? "";
+      const { usage } = bucketEvents([{ ts: e.ts.toISOString(), type: e.type, payload: (e.payload ?? {}) as Record<string, unknown> }]);
+      for (const { app, minutes } of usage.values()) {
+        const apps = totals.get(deviceId) ?? new Map<string, number>();
+        apps.set(app, (apps.get(app) ?? 0) + minutes);
+        totals.set(deviceId, apps);
+      }
+    }
+    if (events.length < RETENTION_PAGE_SIZE) break;
+    last = events[events.length - 1];
   }
   let written = 0;
-  for (const g of groups.values()) {
-    const { usage } = bucketEvents(g.events);
-    for (const { app, minutes } of usage.values()) {
+  for (const [deviceId, apps] of totals) {
+    for (const [app, minutes] of apps) {
       await prisma.appUsageDaily.upsert({
-        where: { childId_deviceId_day_app: { childId: g.childId, deviceId: g.deviceId, day: from, app } },
-        create: { childId: g.childId, deviceId: g.deviceId, day: from, app, minutes },
+        where: { childId_deviceId_day_app: { childId, deviceId, day: from, app } },
+        create: { childId, deviceId, day: from, app, minutes },
         update: { minutes },
       });
       written += 1;
@@ -1199,7 +1222,7 @@ export class RetentionError extends Error {
   }
 }
 
-/** How many expired rows the nightly job holds at once (#2297). */
+/** How many rows the nightly job reads at once (#2297). */
 export const RETENTION_PAGE_SIZE = 500;
 
 /**

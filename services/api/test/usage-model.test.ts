@@ -126,6 +126,7 @@ describe("usage model — reads and rollup", () => {
   });
 
   it("rollupDay recomputes a day's per-app rows from ActivityEvent and OVERWRITES (idempotent)", async () => {
+    prismaMock.child.findMany.mockResolvedValue([{ id: "c1" }]);
     prismaMock.activityEvent.findMany.mockResolvedValue([
       { childId: "c1", deviceId: "d1", ts: new Date("2026-10-15T09:00:00Z"), type: "app_usage", payload: { app: "YouTube", minutes: 10 } },
       { childId: "c1", deviceId: "d1", ts: new Date("2026-10-15T10:00:00Z"), type: "app_usage", payload: { app: "YouTube", minutes: 7 } },
@@ -135,7 +136,7 @@ describe("usage model — reads and rollup", () => {
     const written = await rollupDay(DAY);
     expect(written).toBe(2);
     const where = prismaMock.activityEvent.findMany.mock.calls[0][0].where;
-    expect(where).toEqual({ type: "app_usage", usageLocalDay: null, ts: { gte: DAY, lt: new Date("2026-10-16T00:00:00.000Z") } });
+    expect(where).toEqual({ childId: "c1", type: "app_usage", usageLocalDay: null, ts: { gte: DAY, lt: new Date("2026-10-16T00:00:00.000Z") } });
     const calls = prismaMock.appUsageDaily.upsert.mock.calls.map((c) => c[0]);
     expect(calls).toContainEqual({
       where: { childId_deviceId_day_app: { childId: "c1", deviceId: "d1", day: DAY, app: "YouTube" } },
@@ -372,6 +373,7 @@ describe("usage rollup scheduler", () => {
 
   it("runs only at the configured UTC hour, claims the day once via SET NX, rolls up YESTERDAY", async () => {
     const redis = getRedis() as unknown as MockRedis;
+    prismaMock.child.findMany.mockResolvedValue([{ id: "c1" }]);
     prismaMock.activityEvent.findMany.mockResolvedValue([]);
     for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });

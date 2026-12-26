@@ -31,6 +31,7 @@ const read = (relative: string) => readFileSync(fileURLToPath(new URL(relative, 
 function emptyTables() {
   resetPrismaMock();
   for (const table of TABLES) prismaMock[table].deleteMany.mockResolvedValue({ count: 0 });
+  prismaMock.child.findMany.mockResolvedValue([{ id: "c1" }]);
   prismaMock.activityEvent.findMany.mockResolvedValue([]);
   prismaMock.alert.findMany.mockResolvedValue([]);
 }
