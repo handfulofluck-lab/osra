@@ -22,6 +22,7 @@ public sealed class WindowsUpdateSignedPackage626Tests
     private static UpdateManifest ManifestFor(string path)
     {
         var file = new FileInfo(path);
+        Assert.True(Path.IsPathRooted(path), "the script passes absolute paths: the rows run from the test's bin folder");
         using var stream = File.OpenRead(path);
         var sha = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
         var version = Env("OSRA_TEST_VERSION")!;
