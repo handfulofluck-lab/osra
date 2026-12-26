@@ -77,7 +77,10 @@ class AgentSettings internal constructor(
         putStringCommitted = { key, value -> secure.putStringCommitted(key, value) },
     )
 
-    /** Single non-reentrant lock guarding savePairing, clearPairing, legacy adoption, and S4 settlement. */
+    /**
+     * Single non-reentrant lock guarding savePairing, clearPairing, legacy adoption, and S4 settlement. Whoever needs
+     * [PairingGeneration.changes] too takes that one first, and never asks for it while holding this one.
+     */
     private val transitionMutex = Mutex()
     private val decisionLock = Any()
 
@@ -817,7 +820,8 @@ class AgentSettings internal constructor(
         if (deviceJwt.isBlank() || deviceId.isBlank() || childId.isBlank() || hmacSecret.isNullOrBlank()) {
             return false
         }
-        return transitionMutex.withLock {
+        // The outer lock keeps answers from the server out while the pairing changes; see [PairingGeneration.changes].
+        return PairingGeneration.changes.withLock changes@{ transitionMutex.withLock {
             secure.reopenIfUnreadable()
             val entryDecision = runCatching { classifyReadOnly(saveLockHeld = false) }.getOrNull()
                 ?: return@withLock false
@@ -932,7 +936,7 @@ class AgentSettings internal constructor(
             publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
             pairingGeneration.advance()
             true
-        }
+        } }
     }
 
     /**
@@ -964,7 +968,10 @@ class AgentSettings internal constructor(
         }
 
     /** Clears pairing state (confirmed unlink / re-pair); rules/HMAC stay. */
-    suspend fun clearPairing() {
+    suspend fun clearPairing(): Unit = PairingGeneration.changes.withLock { clearPairingHeld() }
+
+    /** [clearPairing] for a caller that already holds [PairingGeneration.changes]. */
+    internal suspend fun clearPairingHeld() {
         transitionMutex.withLock {
             // #1647 follow-up (osra-security#139): run idempotent enrolment cleanup BEFORE removing
             // the durable pairing identifiers (`KEY_DEVICE_ID` / `SECURE_DEVICE_TOKEN`) so an
@@ -1406,11 +1413,15 @@ class AgentSettings internal constructor(
     /** How protection ended, or null while it runs or is only paused. Read once per process by [ConsentState]. */
     fun protectionEndSync(): String? = runBlocking { read(KEY_PROTECTION_END) }
 
-    /** Stores the end together with the pause, so a restart can never find one without the other. */
-    suspend fun saveProtectionEnd(kind: String) {
+    /**
+     * Stores the end together with the pause and its counter, so a restart can never find one without the others. An old
+     * counter would hide this pause from the upload after it, and screen time from the pause would be sent.
+     */
+    suspend fun saveProtectionEnd(kind: String, pauseEpoch: Long) {
         store.edit {
             it[KEY_PROTECTION_END] = kind
             it[KEY_CONSENT_PAUSED] = "1"
+            it[KEY_CONSENT_PAUSE_EPOCH] = pauseEpoch.toString()
         }
     }
 

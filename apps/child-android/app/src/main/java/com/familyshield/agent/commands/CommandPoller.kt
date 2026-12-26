@@ -8,6 +8,7 @@ import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.WorkScheduler
+import com.familyshield.agent.data.whilePairedAs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.familyshield.agent.network.DeviceRevoked
 import com.familyshield.agent.network.dto.DeviceCommandDto
@@ -62,6 +63,7 @@ class CommandPoller @Inject constructor(
 
     /** Fetches and dispatches pending commands; per-command failures are swallowed and logged. */
     suspend fun pollOnce() {
+        val asked = settings.pairingGenerationSync()
         if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId()
             ?: return // NOTE: not paired yet — nothing to poll
@@ -71,7 +73,7 @@ class CommandPoller @Inject constructor(
         val response = fetchCommands(deviceId)
         // Issue #465: a revoked device is not a transient failure to retry forever. The answer is read in
         // one place so both polls — this one and LocationService's — reach the same decision.
-        if (onPollAnswer(response)) return
+        if (onPollAnswer(response, asked)) return
         if (!response.isSuccessful) throw retrofit2.HttpException(response)
         // Issue #319: the poll is also the retry path for a token minted before pairing. Never throws,
         // so a failed token upload does not turn a good poll red.
@@ -80,7 +82,7 @@ class CommandPoller @Inject constructor(
         if (commands.isNotEmpty()) {
             Log.i(TAG, CommandLogFormat.fetchLine("poller", response.code(), commands.map { it.type }))
         }
-        dispatchAll(commands)
+        dispatchAll(commands, asked)
     }
 
     /**
@@ -93,13 +95,13 @@ class CommandPoller @Inject constructor(
         return if (consent.isPaused()) commands.filter { it.type in ProtectionEnd.SAFE_COMMANDS } else commands
     }
 
-    private suspend fun dispatchAll(commands: List<DeviceCommandDto>) {
+    private suspend fun dispatchAll(commands: List<DeviceCommandDto>, asked: String?) {
         CommandBatchRunner.dispatchAll(
             commands = commands,
             dispatchOne = { command ->
                 // NOTE: server payload values are untyped JSON; dispatcher takes strings.
                 val payload = command.payload?.mapValues { (_, v) -> v.toString() } ?: emptyMap()
-                dispatcher.dispatchAndAck(command.type, payload, command.id, issuedAtIso = command.ts)
+                dispatcher.dispatchAndAck(command.type, payload, command.id, issuedAtIso = command.ts, askedWith = asked)
             },
             onFailure = { command, error ->
                 Log.w(TAG, CommandLogFormat.dispatchFailureLine(command.type, error))
@@ -119,30 +121,36 @@ class CommandPoller @Inject constructor(
      * and the phone stayed locked — the bug this whole change exists to fix. Both callers now go through
      * this method.
      *
-     * Returns true when the poll must stop because the phone is no longer linked.
+     * Returns true when the poll must stop because the phone is no longer linked, or because it was paired again since
+     * [asked] was read: an answer to the earlier pairing changes nothing on this one.
      */
-    suspend fun onPollAnswer(response: retrofit2.Response<List<DeviceCommandDto>>): Boolean {
+    suspend fun onPollAnswer(response: retrofit2.Response<List<DeviceCommandDto>>, asked: String?): Boolean {
         if (response.isSuccessful) {
             // A good answer proves the phone is still linked, so a half-confirmation is dropped.
-            unlinkPolicy.onLinked()
+            settings.whilePairedAs(asked) { unlinkPolicy.onLinked() } ?: return true
             return false
         }
         // One definite signal, and only one: a network error, a 5xx or a plain 401 a refresh could fix
         // must never unlink a phone, so the decision reads the status and the body's error code.
         val body = runCatching { response.errorBody()?.string() }.getOrNull()
-        val refused = consent.onReadRefused(response.code(), body)
+        var answer: ProtectionEnd.Answer? = null
+        settings.whilePairedAs(asked) { answer = consent.onReadRefused(response.code(), body) } ?: return true
+        val refused = answer
         if (refused != null) {
             // While protection is off the parent's Unlock travels in the refusal itself. Each is acked as usual. The
             // caller still sees the 428, so its own pause handling and poll cadence stay as they are.
-            dispatchAll(refused.releaseCommands)
+            dispatchAll(refused.releaseCommands, asked)
             return false
         }
         val code = DeviceRevoked.codeFromBody(body)
         if (!DeviceRevoked.isRevoked(response.code(), code)) return false
         val previousRevokedAtMs = unlinkPolicy.pendingSinceMs()
-        if (unlinkPolicy.onDeviceRevoked(System.currentTimeMillis())) {
-            unlinker.unlink()
-            if (settings.deviceId().isNullOrBlank()) unlinkPolicy.onUnlinkFinished()
+        val confirmed = settings.whilePairedAs(asked) { unlinkPolicy.onDeviceRevoked(System.currentTimeMillis()) } ?: return true
+        if (confirmed) {
+            unlinker.unlink(asked)
+            // Removed, or paired again since: the next pairing needs two answers of its own. A pairing that could not be
+            // cleared is still the one asked with, and stays confirmed for the next try.
+            if (settings.pairingGenerationSync() != asked) unlinkPolicy.onUnlinkFinished()
             return true
         }
         // Issue #1073: the first answer is not a confirmation, so ask again shortly. Without this the second

@@ -30,6 +30,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -118,7 +119,13 @@ class RemovedAndPairedAgainTest {
         ).apply { showNotice = { notices++ } }
 
         /** What FamilyShieldApp does. */
-        suspend fun start() = apply { if (settings.unlinkPending()) unlinker.unlink() }
+        suspend fun start() = apply {
+            val asked = settings.pairingGenerationSync()
+            if (settings.unlinkPending()) unlinker.unlink(asked)
+        }
+
+        /** The server says that the pairing of this moment was removed. */
+        suspend fun remove() = unlinker.unlink(settings.pairingGenerationSync())
 
         suspend fun pair(id: String) = settings.savePairing("https://example.test", "jwt-$id", id, "child-$id", "hmac-$id")
 
@@ -192,11 +199,51 @@ class RemovedAndPairedAgainTest {
     fun `removed, then paired again without a restart, then a restart`() = runBlocking {
         val phone = pairedWithPin()
         assertFalse(phone.settings.removedFromFamily())
-        phone.unlinker.unlink()
+        phone.remove()
         assertTrue("the page says it", phone.settings.removedFromFamily())
         assertEquals(1, notices)
         assertCleanNewPairing(phone)
         assertEquals("no second notice", 1, notices)
+    }
+
+    /** Mutants: compare nothing in `whilePairedAs`; skip the lock in `savePairing`. */
+    @Test
+    fun `a removal of the old pairing leaves the new pairing alone`() = runBlocking {
+        val phone = pairedWithPin()
+        val old = phone.settings.pairingGenerationSync()
+        assertTrue(phone.unlinker.unlink(old))
+        assertCleanNewPairing(phone)
+        assertFalse("the second reader of the same answer comes late", phone.unlinker.unlink(old))
+        assertEquals("dev-B", phone.settings.deviceId())
+        assertTrue(phone.pin.verify("7351"))
+        assertEquals(1, notices)
+    }
+
+    @Test
+    fun `a new pairing begun during a removal waits for it, then starts clean`() = runBlocking {
+        val phone = pairedWithPin()
+        val pairing = CompletableDeferred<Boolean>()
+        phone.duringClear = { launch(Dispatchers.IO) { pairing.complete(phone.pair("dev-B")) }; Thread.sleep(300) }
+        assertTrue(phone.remove())
+        assertTrue(pairing.await())
+        assertEquals("dev-B", phone.settings.deviceId())
+        assertFalse(phone.settings.unlinkPendingSync())
+        assertFalse(phone.settings.removedFromFamily())
+        assertEquals("a new PIN is asked for", ParentPinStatus.CONFIRMED_ABSENT, phone.pinStatus("dev-B"))
+        assertTrue("messages may be sent", phone.settings.isSignAndUploadAllowed())
+    }
+
+    @Test
+    fun `a pairing that could not be cleared is still the one the server removed`() = runBlocking {
+        val phone = pairedWithPin()
+        val asked = phone.settings.pairingGenerationSync()
+        phone.duringClear = { error("the disk is full") }
+        phone.unlinker.unlink(asked)
+        assertEquals("dev-A", phone.settings.deviceId())
+        assertEquals("so the removal stays confirmed", asked, phone.settings.pairingGenerationSync())
+        phone.duringClear = {}
+        phone.unlinker.unlink(asked)
+        assertTrue("and the next answer finishes it", phone.settings.removedFromFamily())
     }
 
     @Test
@@ -204,7 +251,7 @@ class RemovedAndPairedAgainTest {
         pairedWithPin()
         damaged = true
         val phone = Phone()
-        phone.unlinker.unlink()
+        phone.remove()
         assertFalse(phone.settings.unlinkPending())
         Phone().start()
         Phone().start()
@@ -217,7 +264,7 @@ class RemovedAndPairedAgainTest {
         pairedWithPin()
         attempts.write(com.familyshield.agent.security.PinLockout.State(failures = 5))
         keystoreBroken = true
-        Phone().unlinker.unlink()
+        Phone().remove()
         repeat(3) { Phone().start() }
         assertEquals(1, notices)
         keystoreBroken = false
@@ -228,7 +275,7 @@ class RemovedAndPairedAgainTest {
     fun `the admin stays on - no sentence, one notice, and the next pairing still starts clean`() = runBlocking {
         val phone = pairedWithPin()
         adminActive = true
-        phone.unlinker.unlink()
+        phone.remove()
         assertTrue(phone.settings.unlinkPendingSync())
         assertFalse("it cannot be uninstalled yet", phone.settings.removedFromFamily())
         Phone().start()
@@ -259,14 +306,14 @@ class RemovedAndPairedAgainTest {
             assertTrue(phone.pair("dev-A"))
             give()
             assertEquals(answer, AppInfoSharing.choice(context))
-            phone.unlinker.unlink()
+            phone.remove()
             assertNull("the removal is through", Phone().settings.deviceId())
             assertEquals("$answer, then removed", AppInfoSharing.Choice.UNDECIDED, AppInfoSharing.choice(context))
 
             assertTrue(Phone(realClear = true).start().pair("dev-B"))
             assertEquals("asked again after pairing", AppInfoSharing.Choice.UNDECIDED, AppInfoSharing.choice(context))
             assertFalse("nothing is sent before the new yes", AppInfoSharing.isShared(context))
-            Phone(realClear = true).start().unlinker.unlink()
+            Phone(realClear = true).start().remove()
         }
     }
 
@@ -281,7 +328,7 @@ class RemovedAndPairedAgainTest {
         assertNull("gone with the old pairing", Phone().start().settings.protectionEndSync())
 
         // Stored once more by a late answer, after the pairing was cleared.
-        phone.settings.saveProtectionEnd("FINAL")
+        phone.settings.saveProtectionEnd("FINAL", 1L)
         assertTrue(phone.pair("dev-B"))
         val next = ConsentState(Phone().start().settings, context)
         assertNull(next.protectionEnd())
@@ -312,7 +359,7 @@ class RemovedAndPairedAgainTest {
         )
         assertTrue("the web filter comes back", plan.restartFilter)
         assertTrue("and the location", plan.restartLocation)
-        next.unlinker.unlink()
+        next.remove()
         assertTrue("the server's next two answers remove it properly", next.settings.removedFromFamily())
         assertEquals(1, notices)
     }
@@ -354,7 +401,7 @@ class RemovedAndPairedAgainTest {
             val phone = Phone().start()
             assertTrue(phone.pair("dev-A"))
             adminActive = adminStaysOn
-            phone.unlinker.unlink()
+            phone.remove()
             assertFalse("$case, removed", startsLocation(phone.settings))
             assertFalse("$case, removed", takesAMessage(phone.settings))
             adminActive = false
@@ -367,7 +414,7 @@ class RemovedAndPairedAgainTest {
                 assertTrue("$case, $moment: the service may collect", now.settings.mayCollectSync(true, !now.settings.unlinkPendingSync()))
                 assertTrue("$case, $moment: a message is checked", takesAMessage(now.settings))
             }
-            Phone().start().unlinker.unlink()
+            Phone().start().remove()
         }
     }
 

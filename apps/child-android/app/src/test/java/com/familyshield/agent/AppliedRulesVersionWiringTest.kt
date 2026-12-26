@@ -34,7 +34,7 @@ class AppliedRulesVersionWiringTest {
         assertTrue(
             "and only when the rules were actually written",
             repository.contains("if (!persisted) return@withLock cached") &&
-                repository.indexOf("\n            cached = updated") > repository.indexOf("if (!persisted) return@withLock cached"),
+                repository.indexOf("\n                cached = updated") > repository.indexOf("if (!persisted) return@withLock cached"),
         )
         assertEquals(
             "one writer, so there is no second path to drift",

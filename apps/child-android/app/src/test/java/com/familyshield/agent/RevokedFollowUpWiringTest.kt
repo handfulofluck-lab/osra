@@ -28,7 +28,7 @@ class RevokedFollowUpWiringTest {
     fun `a first revoked answer schedules the follow-up poll and a confirmed one does not`() {
         val body = poller.substring(poller.indexOf("suspend fun onPollAnswer"))
         val revoked = body.indexOf("unlinkPolicy.onDeviceRevoked(")
-        val confirmed = body.indexOf("unlinker.unlink()")
+        val confirmed = body.indexOf("unlinker.unlink(asked)")
         val schedule = body.indexOf("WorkScheduler.pollCommandsSoon(context)")
 
         assertTrue("the answer path exists", revoked >= 0 && confirmed >= 0)

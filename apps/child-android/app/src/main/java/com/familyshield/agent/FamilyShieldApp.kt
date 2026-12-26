@@ -64,10 +64,11 @@ class FamilyShieldApp : Application() {
             )
         }
         appScope.launch {
+            val asked = entry.agentSettings().pairingGenerationSync()
             val unlinkPending = entry.agentSettings().unlinkPending()
             if (unlinkPending) {
                 com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(this@FamilyShieldApp)
-                entry.deviceUnlinker().unlink()
+                entry.deviceUnlinker().unlink(asked)
             } else if (com.familyshield.agent.recovery.ServiceRevivalPolicy.shouldRunStartupRecovery(unlinkPending)) {
                 val paired = entry.agentSettings().isManagedToStartNew()
                 // #1658 Part B: belt-and-braces one-time migration for MIUI/force-stopped updates where

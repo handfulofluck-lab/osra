@@ -35,6 +35,7 @@ class SecondRemovalTest {
     private var cleared = 0
     private var pending = false
     private var adminActive = false
+    private var generation = 1
 
     private val pin by lazy {
         val prefs = context.getSharedPreferences("test_secure", Context.MODE_PRIVATE)
@@ -56,9 +57,10 @@ class SecondRemovalTest {
 
     private fun unlinker(): DeviceUnlinker {
         val settings = Mockito.mock(AgentSettings::class.java) { call ->
-            when (call.method.name) {
+            when (call.method.name.substringBefore('$')) { // the name of an internal function ends in the module's name
                 "deviceId" -> deviceId
-                "clearPairing" -> { cleared++; deviceId = null; Unit }
+                "pairingGenerationSync" -> "pairing-$generation"
+                "clearPairingHeld" -> { cleared++; deviceId = null; generation++; Unit }
                 "setUnlinkPending" -> { pending = call.getArgument(0); Unit }
                 "finishUnlink" -> { pending = false; Unit }
                 "removalNoticeDue" -> true
@@ -71,6 +73,8 @@ class SecondRemovalTest {
         Mockito.`when`(admin.isAdminActive()).thenAnswer { adminActive }
         return DeviceUnlinker(context, settings, Mockito.mock(RuleRepository::class.java), admin, pin).apply { showNotice = {} }
     }
+
+    private suspend fun DeviceUnlinker.unlink() = unlink("pairing-$generation")
 
     @Test
     fun `remove, pair, remove in one run of the app`() = runBlocking {
@@ -89,7 +93,8 @@ class SecondRemovalTest {
     fun `two polls that see the same removal run it once`() = runBlocking {
         val unlinker = unlinker()
         deviceId = "dev-1"
-        listOf(async { unlinker.unlink() }, async { unlinker.unlink() }).awaitAll()
+        val both = listOf(async { unlinker.unlink("pairing-1") }, async { unlinker.unlink("pairing-1") }).awaitAll()
+        assertEquals("neither says that the phone was paired again", listOf(true, true), both)
         unlinker.unlink()
         assertEquals(1, cleared)
     }
@@ -128,7 +133,7 @@ class SecondRemovalTest {
     @Test
     fun `only the confirmed removal deletes the PIN`() {
         val poller = source("commands/CommandPoller.kt")
-        assertTrue(poller.indexOf("unlinkPolicy.onDeviceRevoked(") in 0 until poller.indexOf("unlinker.unlink()"))
+        assertTrue(poller.indexOf("unlinkPolicy.onDeviceRevoked(") in 0 until poller.indexOf("unlinker.unlink(asked)"))
         val clearPairing = source("data/AgentSettings.kt").substringAfter("suspend fun clearPairing()").substringBefore("fun baseUrlSync")
         assertFalse("Pair again keeps the PIN", Regex("KEY_PARENT_PIN|ParentPinStore\\(|parent_pin_hash").containsMatchIn(clearPairing))
     }
@@ -155,7 +160,7 @@ class SecondRemovalTest {
     fun `an unfinished removal stays confirmed`() {
         val poller = source("commands/CommandPoller.kt")
         assertTrue(
-            Regex("""unlinker\.unlink\(\)\s+if \(settings\.deviceId\(\)\.isNullOrBlank\(\)\) unlinkPolicy\.onUnlinkFinished\(\)""")
+            Regex("""unlinker\.unlink\(asked\)\s+(//.*\s+)*if \(settings\.pairingGenerationSync\(\) != asked\) unlinkPolicy\.onUnlinkFinished\(\)""")
                 .containsMatchIn(poller),
         )
     }

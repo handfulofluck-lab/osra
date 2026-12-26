@@ -5,6 +5,7 @@ import android.content.Intent
 import android.util.Log
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.data.whilePairedAs
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.security.ParentPinStore
@@ -13,8 +14,6 @@ import com.familyshield.agent.vpn.FilterVpnService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -141,14 +140,24 @@ class DeviceUnlinker @Inject constructor(
     /** Replaceable in tests, which have no app resources. */
     internal var showNotice: (Context) -> Unit = { UnlinkedNotice.show(it) }
 
-    private val running = Mutex()
-
     /**
+     * Removes the pairing that the server's answer was [asked] with. If the phone was paired again since, nothing is
+     * touched and the result is false. A pairing that is saved meanwhile waits until the last step is done, so no step
+     * reaches it. The wait for the lock can't be cancelled either: whoever started an unlink, it finishes.
+     *
      * Runs once per pairing, not once per process: a phone that was paired again since the last unlink has a device id
      * again, and its next removal has to run too. A second caller waits for the first and then finds nothing to do.
      */
-    suspend fun unlink() = running.withLock {
-        if (unlinked && settings.deviceId().isNullOrBlank()) return@withLock
+    suspend fun unlink(asked: String?): Boolean = withContext(NonCancellable) {
+        settings.whilePairedAs(asked) {
+            if (!alreadyRemoved()) unlinkHeld()
+            true
+        } ?: alreadyRemoved()
+    }
+
+    private suspend fun alreadyRemoved(): Boolean = unlinked && settings.deviceId().isNullOrBlank()
+
+    private suspend fun unlinkHeld() {
         runUnlinkSteps(
             steps = buildUnlinkSteps(
                 stopVpn = { FilterVpnService.stop(context) },
@@ -161,7 +170,7 @@ class DeviceUnlinker @Inject constructor(
                     com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
                 },
                 stopLocation = { LocationService.stop(context) },
-                clearPairing = { settings.clearPairing() },
+                clearPairing = { settings.clearPairingHeld() },
                 forgetRules = { rules.forgetRules() },
                 removeAdmin = { admin.removeAdmin() },
                 notify = {
@@ -188,7 +197,6 @@ class DeviceUnlinker @Inject constructor(
         // opposite of what this sequence just did. The broadcast is package-scoped and carries no data:
         // the screen re-reads the state it already trusts instead of being told what it is.
         runCatching { context.sendBroadcast(Intent(ACTION_UNLINKED).setPackage(context.packageName)) }
-        Unit
     }
 
     companion object {

@@ -62,8 +62,9 @@ class UnlinkPolicy(
     }
 
     /**
-     * The confirmed unlink has finished and the pairing is gone. The next pairing starts clean: one late answer to the
-     * old pairing must not count as a confirmed removal of the new one, so it needs two answers again.
+     * The confirmed unlink has finished and the pairing is gone, or the phone was paired again before it ran. The next
+     * pairing starts clean: one late answer to the old pairing must not count as a confirmed removal of the new one, so
+     * it needs two answers again.
      */
     fun onUnlinkFinished() {
         unlinked = false

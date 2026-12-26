@@ -1,6 +1,7 @@
 package com.familyshield.agent.data
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,6 +17,18 @@ class PairingSettingsWiringTest {
         assertTrue(save.indexOf("pairingGeneration.advance()") > save.indexOf("tokenLoaded = true"))
         assertTrue(clear.contains("pairingGeneration.advance()"))
         assertTrue(clear.indexOf("pairingGeneration.advance()") > clear.indexOf("tokenLoaded = true"))
+    }
+
+    /** Mutant: save or clear without the lock, and an old answer can take effect in the middle of a new pairing. */
+    @Test
+    fun `a pairing is saved and cleared while no answer takes effect`() {
+        val source = File("src/main/java/com/familyshield/agent/data/AgentSettings.kt").readText()
+        fun signature(name: String) = source.substringAfter("suspend fun $name(").substringBefore("\n")
+        val save = source.substringAfter("suspend fun savePairing(").substringBefore("suspend fun clearPairing()")
+        assertTrue("this lock first, then the other one", save.contains("PairingGeneration.changes.withLock changes@{ transitionMutex.withLock {"))
+        assertTrue(signature("clearPairing").endsWith("= PairingGeneration.changes.withLock { clearPairingHeld() }"))
+        val callers = File("src/main/java").walk().filter { it.extension == "kt" && "clearPairingHeld()" in it.readText() }
+        assertEquals("only the removal holds the lock itself", setOf("AgentSettings.kt", "DeviceUnlinker.kt"), callers.map { it.name }.toSet())
     }
 
     @Test
