@@ -16,6 +16,9 @@ that only ever admit more:
   the other apps, whose lists give no positions.
 - **A notification shown again** renews its unit and never adds a second one.
 
+The memory belongs to one pairing and one stretch without a pause. A new pairing, the end of protection and every pause
+empty it, also when the queue did not run in between.
+
 A chat first opened more than 30 minutes after the notification is still checked again. A longer time needs a new
 decision from Karim.
 
