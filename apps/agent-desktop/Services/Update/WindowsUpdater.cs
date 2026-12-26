@@ -19,6 +19,14 @@ public interface IUpdateStore
     /// `storage`, uses no try, and tries to use the store again at the next look.
     /// </summary>
     bool Unusable { get; }
+
+    /// <summary>
+    /// #626 follow-up 4 (lead 8092406238): true when the last Load could not read the memory (the folder could not be
+    /// used or the file could not be read, for example because another program held it). The memory in use may then be
+    /// empty while the good file is still there, so the updater reads again before it saves anything. A Load that worked
+    /// — the file read, or gone, or damaged and replaced by a fresh memory — clears it.
+    /// </summary>
+    bool LoadFailed { get; }
 }
 
 /// <summary>Everything outside the updater's own decisions, so tests run it with their own clock, server and disk.</summary>
@@ -125,19 +133,35 @@ public sealed class WindowsUpdater
         if (_memory.RebootPending is not null) return;
 
         var now = _env.Now();
-        // #626 follow-up 4 (Ahmed 8089783458 point 4): a store that cannot be used (untrusted or unwritable folder) is
-        // reported as a failed check with reason `storage`; no try is used, nothing is fetched, downloaded or installed,
-        // and the next look asks again. A save that works again (the folder was put right) clears the error.
-        if (_env.Store.Unusable && !Save())
+        // #626 follow-up 4 (Ahmed 8089783458 point 4; lead 8092406238): a store that cannot be used (untrusted or
+        // unwritable folder, or a state file that cannot be read) is reported as a failed check with reason `storage`;
+        // no try is used, nothing is fetched, downloaded or installed, and the next look asks again.
+        if (_env.Store.Unusable)
         {
-            var failedBuild = _memory.NewestBuild > 0 ? _memory.NewestBuild : (int?)null;
-            _memory.Last = UpdateReport.Failed(now, UpdateProblem.Storage, failedBuild);
-            if (!_storageLogged)
+            if (_env.Store.LoadFailed)
             {
-                _storageLogged = true;
-                _env.Log($"event=update_failed reason={UpdateProblem.Storage.Code()}");
+                // The read in the constructor failed, so the memory in use may be empty while the good file is still
+                // there (another program held it for a moment). Read again first: only a read that works — the file
+                // read, gone, or damaged and replaced by a fresh memory — may be followed by a save. The empty memory
+                // never overwrites the good one (tries, the newest build, a waiting restart).
+                var loaded = _env.Store.Load();
+                if (_env.Store.Unusable)
+                {
+                    ReportStorage(now);
+                    return;
+                }
+                Restore(loaded);
+                _storageLogged = false;
+                // The restored memory may be waiting for a restart: the rule above applies to it as if it had been
+                // read at the start, so nothing is started on top of a half-finished update.
+                if (_memory.RebootPending is not null) return;
             }
-            return;
+            else if (!Save())
+            {
+                // A save that failed before: try it again; a save that works clears the error and the look goes on.
+                ReportStorage(now);
+                return;
+            }
         }
         _storageLogged = false;
 
@@ -274,6 +298,18 @@ public sealed class WindowsUpdater
         Fail(UpdateProblem.InstallerFailed, _env.Now());
     }
 
+    /// <summary>#626 follow-up 4: the store cannot be used — a failed check with reason `storage`, no try, one log line.</summary>
+    private void ReportStorage(DateTimeOffset now)
+    {
+        var failedBuild = _memory.NewestBuild > 0 ? _memory.NewestBuild : (int?)null;
+        _memory.Last = UpdateReport.Failed(now, UpdateProblem.Storage, failedBuild);
+        if (!_storageLogged)
+        {
+            _storageLogged = true;
+            _env.Log($"event=update_failed reason={UpdateProblem.Storage.Code()}");
+        }
+    }
+
     private void DownloadFailed(UpdateProblem problem, DateTimeOffset now)
     {
         _env.Store.DeletePackage(_wanted?.Sha256 ?? "");
@@ -353,6 +389,12 @@ public sealed class FileUpdateStore : IUpdateStore
     /// <summary>#626 follow-up 4: true while the last Load or Save could not use the store (folder untrusted, unreadable or unwritable).</summary>
     public bool Unusable => LastError is not null;
 
+    /// <summary>
+    /// #626 follow-up 4 (lead 8092406238): true when the last Load could not read the memory. A Load that worked — the
+    /// file read, gone, or damaged (a fresh memory) — or a Save that worked clears it.
+    /// </summary>
+    public bool LoadFailed { get; private set; }
+
     public UpdateMemory Load()
     {
         string text;
@@ -362,15 +404,18 @@ public sealed class FileUpdateStore : IUpdateStore
             var path = StatePath;
             if (!File.Exists(path))
             {
+                LoadFailed = false;
                 LastError = null;
                 return new UpdateMemory();
             }
             text = File.ReadAllText(path);
+            LoadFailed = false;
             LastError = null;
         }
         catch (Exception ex) when (ex is IOException or SystemException or UnauthorizedAccessException)
         {
             LastError = ex;
+            LoadFailed = true;
             return new UpdateMemory();
         }
         try
@@ -409,6 +454,7 @@ public sealed class FileUpdateStore : IUpdateStore
             }
             else File.Move(temporary, StatePath);
             LastError = null;
+            LoadFailed = false;
             return true;
         }
         catch (Exception ex) when (ex is IOException or SystemException or UnauthorizedAccessException)

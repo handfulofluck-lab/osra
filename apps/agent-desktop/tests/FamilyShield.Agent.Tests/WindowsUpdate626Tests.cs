@@ -648,6 +648,82 @@ public sealed class WindowsUpdate626Tests
         Assert.Equal(0, world.Store.Memory.Tries);
     }
 
+    // #626 follow-up 4 (lead 8092406238): a state file that cannot be read for a moment must not be overwritten with an
+    // empty memory. Load() runs once in the constructor; if another program holds the file, the memory starts empty and
+    // the store is unusable. The updater then reads again first; only a read that works — the file read, gone or
+    // damaged — is followed by a save. Meanwhile: storage, no try, nothing fetched or started. When the file is free
+    // again the old memory is back on its own: the two tries, the newest build and the waiting restart.
+    // Mutants: saving the empty memory over the good one after a failed read; not reading again; starting an install
+    // from the restored waiting memory.
+    [Fact]
+    public async Task AStateFileThatCouldNotBeReadIsNotOverwrittenAndItsWaitingRestartAndTriesComeBack()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "osra-update-read-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var store = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+        var statePath = Path.Combine(dir, "state.json");
+        try
+        {
+            var good = new UpdateMemory
+            {
+                NewestBuild = 5,
+                NewestRelease = new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+                FirstSeen = Now - TimeSpan.FromDays(2),
+                Tries = 2,
+                LastTry = Now - TimeSpan.FromDays(1),
+                RebootPending = new UpdateMemory.RebootWaiting { Build = 5, Sha256 = new string('a', 64) },
+            };
+            Assert.True(store.Save(good), store.LastError?.ToString());
+
+            // Another program holds the state file: the read in the constructor fails and the memory starts empty.
+            var world = new World
+            {
+                RunningBuild = 4,
+                StoreOverride = store,
+                Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig),
+            };
+            var updater = (WindowsUpdater?)null;
+            using (new FileStream(statePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                updater = world.Build();
+                Assert.True(store.LoadFailed);
+                world.Now += TimeSpan.FromMinutes(11);
+                await updater.LookAsync(); // reads again first: still held -> storage, nothing fetched or started
+                Assert.Equal("storage", updater.Report()!.Problem!.Value.Code());
+                Assert.Equal(0, world.Fetches);
+                Assert.Equal(0, world.Downloads);
+                Assert.Equal(0, world.Installs);
+                Assert.Equal(1, world.Log.Count(entry => entry == "event=update_failed reason=storage"));
+            }
+
+            // The file was never overwritten: the good memory is still on disk (read with a separate reader, so the
+            // updater's own store keeps its unusable state until its next look).
+            var disk = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+            var onDisk = disk.Load();
+            Assert.Equal(5, onDisk.NewestBuild);
+            Assert.Equal(2, onDisk.Tries);
+            Assert.Equal(5, onDisk.RebootPending!.Build);
+
+            // The next look reads again first: the memory is back — two tries and the waiting restart — and nothing is
+            // started on top of the half-finished update.
+            world.Now += TimeSpan.FromMinutes(1);
+            await updater!.LookAsync();
+            Assert.Equal(0, world.Fetches);
+            Assert.Equal(0, world.Downloads);
+            Assert.Equal(0, world.Installs);
+            Assert.False(store.Unusable);
+            var back = disk.Load();
+            Assert.Equal(2, back.Tries);
+            Assert.Equal(5, back.RebootPending!.Build);
+            Assert.Equal(5, back.NewestBuild);
+            Assert.DoesNotContain(world.Log, entry => entry.StartsWith("event=update_installing", StringComparison.Ordinal));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
     // MARK: #2287 / #624 — Windows too old, and closing the tray before an update
 
     [Fact]
@@ -1020,6 +1096,9 @@ public sealed class WindowsUpdate626Tests
         public UpdateChannel Channel { get; init; } = Production();
         public int RunningBuild { get; set; }
         public FakeStore Store { get; init; } = new();
+
+        /// <summary>#626 follow-up 4 (lead 8092406238): a real FileUpdateStore for the row that locks the state file; the World's download bookkeeping still uses <see cref="Store"/>.</summary>
+        public IUpdateStore? StoreOverride { get; init; }
         public DateTimeOffset Now { get; set; } = WindowsUpdate626Tests.Now;
         public (byte[] Json, byte[] Signature)? Answer { get; init; }
         public UpdateProblem? DownloadProblem { get; init; }
@@ -1040,7 +1119,7 @@ public sealed class WindowsUpdate626Tests
         public WindowsUpdater Build(int? runningBuild = null) => new(new UpdateEnvironment(
             Channel,
             runningBuild ?? RunningBuild,
-            Store,
+            StoreOverride ?? Store,
             () => Now,
             _ =>
             {
@@ -1085,7 +1164,15 @@ public sealed class WindowsUpdate626Tests
         /// <summary>#626 follow-up 4: the store cannot be used; a Save that works clears it, as FileUpdateStore.LastError.</summary>
         public bool Unusable { get; set; }
 
-        public UpdateMemory Load() => Memory.Clone();
+        /// <summary>#626 follow-up 4 (lead 8092406238): when set, Load cannot read the memory (an empty one comes back, store unusable).</summary>
+        public bool LoadFailed { get; set; }
+
+        public UpdateMemory Load()
+        {
+            if (!LoadFailed) return Memory.Clone();
+            Unusable = true;
+            return new UpdateMemory();
+        }
 
         public bool Save(UpdateMemory memory)
         {
@@ -1096,6 +1183,7 @@ public sealed class WindowsUpdate626Tests
             }
             Memory = memory.Clone();
             Unusable = false;
+            LoadFailed = false;
             return true;
         }
 
