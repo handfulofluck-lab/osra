@@ -1,8 +1,11 @@
 package com.familyshield.agent.escape
 
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -11,6 +14,7 @@ import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.enforcement.LockState
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1289,6 +1293,29 @@ class LockEscapeInstrumentedTest {
      */
     @Test
     fun al01_parentUnlockClearsLockAndRestoresAppAccess() {
+        val pages = unlockAndWatch()
+        assertTrue("the lock page must stop after parent Unlock (AL01): ${pages.log}", pages.stopped)
+        assertEquals("LockActivity must not return after parent Unlock: ${pages.log}", 0, pages.startedAfterStop)
+        assertTrue("the other app must stay in front after parent Unlock: ${pages.log}", pages.otherAppStayed)
+        assertFalse("LockActivity must not return after parent Unlock: ${pages.log}", LockActivity.isShowing)
+    }
+
+    /** The row above sees a lock page that comes back late: one planted a second after the stop is counted. */
+    @Test
+    fun al01_aLockPageThatComesBackAfterUnlockIsSeen() {
+        val pages = unlockAndWatch(plantAfterMs = 1_000L)
+        assertTrue("the lock page must stop after parent Unlock: ${pages.log}", pages.stopped)
+        assertTrue("the planted lock page must be counted: ${pages.log}", pages.startedAfterStop > 0)
+        assertFalse("the other app isn't in front any more: ${pages.log}", pages.otherAppStayed)
+    }
+
+    private class LockPages(val stopped: Boolean, val startedAfterStop: Int, val otherAppStayed: Boolean, val log: String)
+
+    /**
+     * Unlocks as the parent does, opens another app and watches every start and stop of the lock page. The old page may
+     * stop only after the other app is on the screen, so it gets the time of the other waits. After that no page may start.
+     */
+    private fun unlockAndWatch(plantAfterMs: Long? = null): LockPages {
         val lockTitle = targetContext.getString(R.string.lock_locked_title)
         val pkg = targetContext.packageName
         val otherApp = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
@@ -1297,26 +1324,71 @@ class LockEscapeInstrumentedTest {
         lockDeviceAndAwaitOverlay()
         assertTrue(LockState.isActive(app))
 
-        // Parent Unlock path (matching CommandDispatcher.clearManualOverlay).
-        LockState.clear(app)
-        app.startActivity(
-            Intent(app, LockActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
-        )
-        assertFalse("LockState must be inactive after parent Unlock", LockState.isActive(app))
-        assertTrue(
-            "LockActivity must be dismissed after parent Unlock (AL01)",
-            device.wait(Until.gone(By.pkg(pkg).text(lockTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
-        )
+        val unlockedAt = SystemClock.elapsedRealtime()
+        val events = CopyOnWriteArrayList<Pair<Boolean, Long>>()
+        val watcher = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) = note(activity, started = true)
+            override fun onActivityStopped(activity: Activity) = note(activity, started = false)
+            private fun note(activity: Activity, started: Boolean) {
+                if (activity !is LockActivity) return
+                val at = SystemClock.elapsedRealtime() - unlockedAt
+                events += started to at
+                android.util.Log.i("OSRA_AL01_ROWS", "lock page ${if (started) "started" else "stopped"} at=${at}ms id=${System.identityHashCode(activity)}")
+            }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        }
+        app.registerActivityLifecycleCallbacks(watcher)
+        try {
+            // Parent Unlock path (matching CommandDispatcher.clearManualOverlay).
+            LockState.clear(app)
+            app.startActivity(
+                Intent(app, LockActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
+            )
+            assertFalse("LockState must be inactive after parent Unlock", LockState.isActive(app))
+            assertTrue(
+                "LockActivity must be dismissed after parent Unlock (AL01)",
+                device.wait(Until.gone(By.pkg(pkg).text(lockTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+            )
 
-        // Verify another app now opens and stays usable without LockActivity returning.
-        app.startActivity(otherApp.intent)
-        assertTrue(
-            "App ${otherApp.packageName} must open after parent Unlock (AL01)",
-            device.wait(Until.hasObject(By.pkg(otherApp.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
-        )
-        assertFalse("LockActivity must not return after parent Unlock", LockActivity.isShowing)
+            // Verify another app now opens and stays usable without LockActivity returning.
+            app.startActivity(otherApp.intent)
+            assertTrue(
+                "App ${otherApp.packageName} must open after parent Unlock (AL01)",
+                device.wait(Until.hasObject(By.pkg(otherApp.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+            )
+            val stopped = device.wait({ !LockActivity.isShowing }, EscapeTestSupport.DEFAULT_TIMEOUT_MS) == true
+            val seen = events.size
+            val stoppedAt = SystemClock.elapsedRealtime()
+            android.util.Log.i("OSRA_AL01_ROWS", "watch starts at=${stoppedAt - unlockedAt}ms stopped=$stopped")
+
+            var planted = plantAfterMs == null
+            // Runs its full time: the condition only plants the second page and never ends the wait.
+            device.wait({
+                if (!planted && SystemClock.elapsedRealtime() - stoppedAt >= plantAfterMs!!) {
+                    planted = true
+                    LockState.set(app, LockActivity.MODE_LOCKED)
+                    app.startActivity(
+                        Intent(app, LockActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
+                    )
+                }
+                false
+            }, NO_LOCK_PAGE_WATCH_MS)
+            val started = events.drop(seen).count { (start, _) -> start }
+            val stayed = started == 0 && device.hasObject(By.pkg(otherApp.packageName))
+            val log = events.joinToString { (start, at) -> "${if (start) "started" else "stopped"} at $at ms" }
+            android.util.Log.i("OSRA_AL01_ROWS", "watch over: startedAfterStop=$started otherAppStayed=$stayed planted=${plantAfterMs != null}")
+            return LockPages(stopped, started, stayed, log)
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(watcher)
+        }
     }
 
     /**
@@ -1506,6 +1578,9 @@ class LockEscapeInstrumentedTest {
     }
 
     companion object {
+        /** How long no lock page may start after an unlock. */
+        const val NO_LOCK_PAGE_WATCH_MS = 3_000L
+
         internal const val REAL_PHONE_LAUNCHER_CEILING_MS = 1_000L
         internal const val EMULATOR_LAUNCHER_CEILING_MS = 2_000L
 
