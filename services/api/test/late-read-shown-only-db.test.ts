@@ -252,6 +252,29 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     expect((await send({ maybeReadSince: 0 })).notified).toBe(1);
   });
 
+  // Codex's pair (osra-security#201 8088066776). The phone sends the same for both, so the rule can't tell them apart:
+  // Karim chose "only show it". What the parent then sees is written down here.
+  it.each([
+    ["the line of ten o'clock again", 1],
+    ["a second line with the same words, never seen as a notification", 1],
+  ])("after a restart of the app: %s", async (_label, hours) => {
+    await told(hours);
+    expect((await send({ maybeReadSince: 0 })).notified).toBe(0);
+    const [alert, ...others] = await alerts();
+    expect(others).toEqual([]);
+    expect(alert).toMatchObject({ acknowledged: false, attemptCount: 2 });
+    expect(meta(alert!).maybeRepeatEventIds).toHaveLength(1);
+  });
+
+  it("two identical lines together: both are in the alert, none notifies", async () => {
+    await told();
+    await send({ maybeReadSince: 0, eventId: crypto.randomUUID() });
+    expect((await send({ maybeReadSince: 0, eventId: crypto.randomUUID() })).notified).toBe(0);
+    const [alert] = await alerts();
+    expect(meta(alert!).flaggedCount).toBe(3);
+    expect(meta(alert!).maybeRepeatEventIds).toHaveLength(2);
+  });
+
   it("the same upload again adds nothing", async () => {
     await told();
     const eventId = crypto.randomUUID();
