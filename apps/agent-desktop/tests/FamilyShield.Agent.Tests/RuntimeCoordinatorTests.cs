@@ -154,6 +154,31 @@ public sealed class RuntimeCoordinatorTests
         }
     }
 
+    // As the service composes itself, in the build that this test runs in. Mutant: read the address from outside in Release.
+    [Fact]
+    public void AReleaseBuildPairsOnlyWithTheLiveServer()
+    {
+        var saved = Environment.GetEnvironmentVariable("API_BASE");
+        try
+        {
+            Environment.SetEnvironmentVariable("API_BASE", "https://api.staging.osratech.com");
+            var services = new ServiceCollection();
+            services.AddLogging();
+            ServiceHostComposition.ConfigureServices(services);
+            using var provider = services.BuildServiceProvider();
+#if DEBUG
+            const string expected = "https://api.staging.osratech.com";
+#else
+            const string expected = AgentConfig.ProductionApiBase;
+#endif
+            Assert.Equal(expected, provider.GetRequiredService<ServicePairing>().ApiBase);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("API_BASE", saved);
+        }
+    }
+
     [Theory]
     [InlineData(true, "https://api.staging.osratech.com", false)]
     [InlineData(false, AgentConfig.ProductionApiBase, true)]

@@ -322,9 +322,13 @@ public sealed class ChildAccountPage241Tests
 
     // Ahmed (osra-security#241, 26 Dec): a paired service ignores child_account. Since #1133 the service pairs the computer
     // itself, so there is one exception: the window that has just paired it, on the same connection, once. Mutants: take it
-    // before a pairing; from another session; from another connection of the same session; a second time.
-    [Fact]
-    public async Task OnlyTheWindowThatHasJustPairedNamesTheAccountAndOnlyOnce()
+    // before a pairing; from another session; from another connection of the same session; a second time; after 30 minutes;
+    // after the page was closed without a choice.
+    [Theory]
+    [InlineData(29.9, false, true)]
+    [InlineData(30.0, false, false)]
+    [InlineData(0.0, true, false)]
+    public async Task OnlyTheWindowThatHasJustPairedNamesTheAccountAndOnlyOnce(double minutes, bool closed, bool named)
     {
         var directory = Path.Combine(Path.GetTempPath(), "osra-child-account-page-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -355,6 +359,8 @@ public sealed class ChildAccountPage241Tests
                 NullLogger<TrayServerWorker>.Instance, new ForegroundActivityAccumulator(store),
                 new ApiClient(new HttpClient(), config), config, events, new FakeProcessRegistry(),
                 new DesktopRestrictionState(), new FakeSessionFallback());
+            var time = TimeSpan.FromHours(5);
+            worker.Uptime = () => time;
             var handle = typeof(TrayServerWorker).GetMethod("HandleMessage", BindingFlags.Instance | BindingFlags.NonPublic)!;
             Task Say(int session, TrayMessage message, CancellationTokenSource from) =>
                 (Task<TrayMessage?>)handle.Invoke(worker, [session, "user", message, from.Token])!;
@@ -367,10 +373,13 @@ public sealed class ChildAccountPage241Tests
             await started.Task.WaitAsync(TimeSpan.FromSeconds(15));
             await Say(8, name, connection);
             await Say(7, name, later);
+            await Say(8, new TrayMessage(TrayMessageKind.child_account_skipped), connection);
             Assert.Equal(new[] { "7: new" }, seen);
+            if (closed) await Say(7, new TrayMessage(TrayMessageKind.child_account_skipped), connection);
+            time += TimeSpan.FromMinutes(minutes);
             await Say(7, name, connection);
             await Say(7, TrayMessages.ChildAccount(AdminSid), connection);
-            Assert.Equal(new[] { "7: new", $"7: {ChildSid}" }, seen);
+            Assert.Equal(named ? ["7: new", $"7: {ChildSid}"] : new[] { "7: new" }, seen);
         }
         finally
         {

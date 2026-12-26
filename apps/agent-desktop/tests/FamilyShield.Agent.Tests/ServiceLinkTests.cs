@@ -107,7 +107,7 @@ public sealed class ServiceLinkTests
         return (shown, lifetime.Stopped);
     }
 
-    // osra-security#241. Mutants: don't ask; send a choice that nobody made; end the tray after the page.
+    // osra-security#241. Mutants: don't ask; stay silent when the page is closed; end the tray after the page.
     [Theory]
     [InlineData("S-1-5-21-1-2-3-1001")]
     [InlineData(null)]
@@ -125,13 +125,9 @@ public sealed class ServiceLinkTests
         await worker.StartAsync(CancellationToken.None);
         await worker.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.False(lifetime.Stopped);
-        if (chosen is null) Assert.Empty(sent);
-        else
-        {
-            var message = Assert.Single(sent);
-            Assert.Equal(TrayMessageKind.child_account, message.Kind);
-            Assert.Equal(chosen, message.Payload!.Value.GetProperty("sid").GetString());
-        }
+        var message = Assert.Single(sent);
+        Assert.Equal(chosen is null ? TrayMessageKind.child_account_skipped : TrayMessageKind.child_account, message.Kind);
+        Assert.Equal(chosen, message.Payload?.GetProperty("sid").GetString());
     }
 
     // Mutant: report before the service has spoken. The parent would read "unavailable" for five minutes.

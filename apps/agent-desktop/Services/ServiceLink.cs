@@ -122,7 +122,9 @@ public sealed class ServiceLink
     /// osra-security#241: the Windows account that the parent has chosen, right after the pairing in this window. Without a
     /// connection it isn't named, and the parent's app doesn't say that it is.
     /// </summary>
-    internal bool NameChildAccount(string sid) => Send(TrayMessages.ChildAccount(sid));
+    /// <param name="sid">Null when the page was closed without a choice. The service then takes no name from here any more.</param>
+    internal bool NameChildAccount(string? sid) =>
+        Send(sid is null ? new TrayMessage(TrayMessageKind.child_account_skipped) : TrayMessages.ChildAccount(sid));
 
     /// <summary>True when the message was an answer or the state, and nobody else needs it.</summary>
     internal bool Handle(TrayMessage message)

@@ -91,6 +91,8 @@ internal static class Screen
         ["with", var pid, var mark, var desktop] => WithRightsOf(int.Parse(pid), mark, desktop),
         ["watch", var group] => WatchFor(group),
         ["watched"] => Watched(),
+        ["count"] => CountStarts(),
+        ["counted"] => Counted(),
         // Several at once, as near to each other as it goes.
         ["end", .. var pids] => End([.. pids.Select(int.Parse)]),
         _ => throw new ArgumentException($"unknown: {words[0]}"),
@@ -240,6 +242,63 @@ internal static class Screen
         _watching = false;
         _watcher?.Join(10_000);
         lock (Carriers) return new { programs = Carriers.Order().ToArray() };
+    }
+
+    private static readonly Dictionary<(int, DateTime), bool> Starts = [];
+
+    /// <summary>
+    /// From now on: every one of Windows' three programs that was started on the lock page's desktop, and whether Windows says
+    /// that it may start no other one. Asked here from outside, so it doesn't rest on the helper's own check.
+    /// </summary>
+    private static object CountStarts()
+    {
+        new Thread(() =>
+        {
+            while (true)
+            {
+                foreach (var process in new[] { "osk", "Narrator", "Magnify" }.SelectMany(Process.GetProcessesByName))
+                    using (process)
+                    {
+                        try
+                        {
+                            var key = (process.Id, process.StartTime);
+                            lock (Starts) if (Starts.ContainsKey(key)) continue;
+                            if (!DesktopOf(process.Handle).Contains("osra-", StringComparison.OrdinalIgnoreCase)) continue;
+                            var alone = GetProcessMitigationPolicy(process.Handle, 13, out var rule, 4) && (rule & 1) != 0;
+                            lock (Starts) Starts[key] = alone;
+                        }
+                        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                        {
+                            // It has just ended.
+                        }
+                    }
+                Thread.Sleep(20);
+            }
+        }) { IsBackground = true }.Start();
+        return new { done = true };
+    }
+
+    private static object Counted()
+    {
+        lock (Starts) return new { starts = Starts.Count, alone = Starts.Values.Count(alone => alone) };
+    }
+
+    /// <summary>On which desktop it was started.</summary>
+    private static string DesktopOf(IntPtr process)
+    {
+        var buffer = Marshal.AllocHGlobal(48);
+        try
+        {
+            Check(NtQueryInformationProcess(process, 0, buffer, 48, out _) == 0, "NtQueryInformationProcess");
+            var parameters = ReadPointer(process, Marshal.ReadIntPtr(buffer, 8) + 0x20);
+            var bytes = new byte[(ushort)ReadPointer(process, parameters + 0xC0)];
+            Check(ReadProcessMemory(process, ReadPointer(process, parameters + 0xC8), bytes, bytes.Length, out _), "its desktop");
+            return Encoding.Unicode.GetString(bytes);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
     }
 
     private static object Type(int pause, string[] keys)
