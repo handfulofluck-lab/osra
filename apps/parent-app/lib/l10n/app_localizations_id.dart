@@ -3469,6 +3469,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleAppUninstalled => 'OSRA Kids dicopot pemasangannya';
 
   @override
+  String get alertTitleLockScreenMissing => 'Layar kunci tidak muncul';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'Perlindungan OSRA dinonaktifkan';
 
@@ -4302,6 +4305,11 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return 'Pemasangan OSRA Kids dicopot dari $model milik $childName.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA saat ini tidak dapat menampilkan layar kunci di $model dan terus mencoba. Kesalahan teknis juga dapat menyebabkan hal ini. Harap periksa sendiri komputer tersebut.';
   }
 
   @override
@@ -6020,6 +6028,14 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String get alertTitleParentPinSet => 'PIN orang tua telah dibuat';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'PIN orang tua telah dibuat di OSRA Kids pada ponsel $childName. Jika bukan orang tua yang melakukannya, ganti PIN-nya.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Ponsel terputus';
 
   @override
@@ -7131,6 +7147,10 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get noConnectionStaysSignedIn =>
       'Ponsel ini tetap masuk. OSRA terus mencoba terhubung.';
+
+  @override
+  String get signOutFailed =>
+      'Tidak dapat keluar. Periksa koneksi Anda dan coba lagi.';
 
   @override
   String get insightsTimeByAppTitle => 'Waktu menurut aplikasi dan kategori';

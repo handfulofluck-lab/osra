@@ -3477,6 +3477,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleAppUninstalled => 'OSRA Kids کو اَن انسٹال کر دیا گیا';
 
   @override
+  String get alertTitleLockScreenMissing => 'لاک اسکرین نظر نہیں آ رہی';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'OSRA تحفظ بند کر دیا گیا';
 
@@ -4312,6 +4315,11 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return '$childName کے $model سے OSRA Kids اَن انسٹال کر دیا گیا۔';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA اس وقت $model پر لاک اسکرین نہیں دکھا پا رہا اور کوشش جاری رکھے ہوئے ہے۔ اس کی وجہ کوئی خرابی بھی ہو سکتی ہے۔ براہ کرم کمپیوٹر خود چیک کر لیں۔';
   }
 
   @override
@@ -6029,6 +6037,14 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get alertTitleParentPinSet => 'والدین کا PIN مقرر کیا گیا';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return '$childName کے فون پر OSRA Kids میں والدین کا PIN مقرر کیا گیا ہے۔ اگر یہ والدین میں سے کسی نے نہیں کیا تو PIN تبدیل کریں۔';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'فون منقطع ہو گیا';
 
   @override
@@ -7135,6 +7151,10 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get noConnectionStaysSignedIn =>
       'یہ فون سائن ان رہے گا۔ OSRA رابطہ کرنے کی کوشش جاری رکھے ہوئے ہے۔';
+
+  @override
+  String get signOutFailed =>
+      'سائن آؤٹ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
 
   @override
   String get insightsTimeByAppTitle => 'ایپ اور زمرے کے لحاظ سے وقت';

@@ -5724,6 +5724,12 @@ abstract class AppLocalizations {
   /// **'OSRA Kids was uninstalled'**
   String get alertTitleAppUninstalled;
 
+  /// No description provided for @alertTitleLockScreenMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The lock screen isn\'t showing'**
+  String get alertTitleLockScreenMissing;
+
   /// No description provided for @alertTitleProtectionRemovedForUninstall.
   ///
   /// In en, this message translates to:
@@ -6882,6 +6888,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA Kids was uninstalled from {childName}\'s {model}.'**
   String alertBodyAppUninstalled(String childName, String model);
+
+  /// No description provided for @alertBodyLockScreenMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA can\'t show the lock screen on {model} right now and keeps trying. An error can cause this too. Please check the computer yourself.'**
+  String alertBodyLockScreenMissing(String model);
 
   /// No description provided for @alertBodyProtectionRemovedForUninstall.
   ///
@@ -9500,6 +9512,18 @@ abstract class AppLocalizations {
   /// **'{device} was unlocked with the parent PIN. If no parent did this, change the PIN.'**
   String alertBodyUnlockedByParentPin(String device);
 
+  /// No description provided for @alertTitleParentPinSet.
+  ///
+  /// In en, this message translates to:
+  /// **'A parent PIN was set'**
+  String get alertTitleParentPinSet;
+
+  /// Alert body when the first parent PIN was set on a child phone that was connected before. Every parent reads it, also the one who did it.
+  ///
+  /// In en, this message translates to:
+  /// **'A parent PIN was set in OSRA Kids on {childName}\'s phone. If no parent did this, change the PIN.'**
+  String alertBodyParentPinSet(String childName);
+
   /// No description provided for @alertTitleUnpairedByParentPin.
   ///
   /// In en, this message translates to:
@@ -11221,6 +11245,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This phone stays signed in. OSRA keeps trying to connect.'**
   String get noConnectionStaysSignedIn;
+
+  /// Shown for a moment when the parent taps Sign out and the server cannot be reached. The parent is still signed in.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t sign out. Check your connection and try again.'**
+  String get signOutFailed;
 
   /// Insights: name of the row that opens the time per app and per category.
   ///

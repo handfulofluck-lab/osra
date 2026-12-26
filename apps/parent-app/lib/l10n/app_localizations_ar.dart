@@ -3638,6 +3638,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleAppUninstalled => 'أُزيل تطبيق أسرة';
 
   @override
+  String get alertTitleLockScreenMissing => 'شاشة القفل لا تظهر';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'أُوقفت حماية تطبيق أسرة';
 
@@ -4518,6 +4521,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return 'أُزيل تطبيق أسرة من جهاز $model الخاص بـ $childName.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'يتعذّر على تطبيق أسرة الآن إظهار شاشة القفل على $model، وهو يواصل المحاولة. وقد يكون السبب أيضًا خطأ تقنيًا. يُرجى التحقّق من الكمبيوتر بنفسك.';
   }
 
   @override
@@ -6328,6 +6336,14 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get alertTitleParentPinSet => 'تم تعيين رمز PIN للوالدين';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'تم تعيين رمز PIN للوالدين في تطبيق أسرة للأطفال على هاتف $childName. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'تم فصل الهاتف';
 
   @override
@@ -7430,6 +7446,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get noConnectionStaysSignedIn =>
       'لن يُسجَّل خروجك من هذا الهاتف. يواصل تطبيق أسرة محاولة الاتصال.';
+
+  @override
+  String get signOutFailed =>
+      'تعذّر تسجيل الخروج. تحقّق من اتصالك وحاول مرة أخرى.';
 
   @override
   String get insightsTimeByAppTitle => 'الوقت حسب التطبيق والفئة';

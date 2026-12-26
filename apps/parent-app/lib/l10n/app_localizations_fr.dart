@@ -3500,6 +3500,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleAppUninstalled => 'OSRA Kids a été désinstallé';
 
   @override
+  String get alertTitleLockScreenMissing =>
+      'L’écran de verrouillage ne s’affiche pas';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'Protection OSRA désactivée';
 
@@ -4342,6 +4346,11 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return 'OSRA Kids a été désinstallé de l’appareil $model de $childName.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA ne peut pas afficher l’écran de verrouillage sur $model pour le moment et continue d’essayer. Une erreur peut aussi en être la cause. Veuillez vérifier l’ordinateur vous-même.';
   }
 
   @override
@@ -6075,6 +6084,14 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get alertTitleParentPinSet => 'Un code parental a été défini';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'Un code parental a été défini dans OSRA Kids sur le téléphone de $childName. Si aucun parent ne l’a fait, changez le code.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Téléphone déconnecté';
 
   @override
@@ -7205,6 +7222,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get noConnectionStaysSignedIn =>
       'Votre session reste ouverte sur ce téléphone. OSRA essaie toujours de se connecter.';
+
+  @override
+  String get signOutFailed =>
+      'Impossible de vous déconnecter. Vérifiez votre connexion et réessayez.';
 
   @override
   String get insightsTimeByAppTitle => 'Temps par appli et catégorie';

@@ -3460,6 +3460,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleAppUninstalled => 'OSRA Kids kaldırıldı';
 
   @override
+  String get alertTitleLockScreenMissing => 'Kilit ekranı gösterilmiyor';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'OSRA koruması kapatıldı';
 
@@ -4294,6 +4297,11 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return '$childName için kullanılan $model cihazından OSRA Kids kaldırıldı.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA şu anda $model cihazında kilit ekranını gösteremiyor ve denemeyi sürdürüyor. Buna bir hata da neden olabilir. Lütfen bilgisayarı kendiniz kontrol edin.';
   }
 
   @override
@@ -6006,6 +6014,14 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get alertTitleParentPinSet => 'Bir ebeveyn PIN\'i belirlendi';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return '$childName adlı çocuğun telefonundaki OSRA Kids uygulamasında bir ebeveyn PIN\'i belirlendi. Bunu bir ebeveyn yapmadıysa PIN\'i değiştirin.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Telefon bağlantısı kesildi';
 
   @override
@@ -7112,6 +7128,10 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get noConnectionStaysSignedIn =>
       'Bu telefonda oturumunuz açık kalır. OSRA tekrar bağlanmaya çalışıyor.';
+
+  @override
+  String get signOutFailed =>
+      'Çıkış yapılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
 
   @override
   String get insightsTimeByAppTitle => 'Uygulama ve kategoriye göre süre';
