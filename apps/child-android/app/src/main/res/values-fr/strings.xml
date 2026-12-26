@@ -20,6 +20,7 @@
     <string name="reset_code_instruction">Montrez-lui le code en personne. Ne l’envoyez pas et ne le lisez pas pendant un appel.</string>
     <string name="reset_code_safety">Si quelqu’un d’autre vous demande le code, dites non et parlez à un adulte de confiance. OSRA ne vous le demandera jamais.</string>
     <string name="reset_code_notification_text">Touchez pour voir le code. Montrez-le uniquement à votre parent, en personne.</string>
+    <string name="pin_reset_notice">Votre parent a réinitialisé le code parental</string>
     <string name="reset_code_close">Fermer</string>
     <string name="pair_intro">Associez cet appareil à votre serveur OSRA.</string>
     <string name="pair_server_label">Adresse du serveur</string>
