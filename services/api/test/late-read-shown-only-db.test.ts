@@ -259,10 +259,13 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     ["a second line with the same words, never seen as a notification", 1],
   ])("after a restart of the app: %s", async (_label, hours) => {
     await told(hours);
+    await prisma.alert.updateMany({ data: { acknowledged: true } });
     expect((await send({ maybeReadSince: 0 })).notified).toBe(0);
     const [alert, ...others] = await alerts();
     expect(others).toEqual([]);
+    // Ahmed's condition: it isn't silent for ever. The alert is unread again and carries the time of this line.
     expect(alert).toMatchObject({ acknowledged: false, attemptCount: 2 });
+    expect(alert!.lastActivityAt.getTime()).toBeGreaterThan(Date.now() - 60_000);
     expect(meta(alert!).maybeRepeatEventIds).toHaveLength(1);
   });
 
