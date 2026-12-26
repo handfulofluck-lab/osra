@@ -109,7 +109,7 @@ test("only the signing job can read the upload key, in both apps", () => {
 });
 
 test("the signing job runs on main only, after the build, and runs nothing but our script", () => {
-  // Mutants: another branch, no build before it, a third-party action, or Gradle next to the key.
+  // Mutants: another branch, no build before it, a third-party action, an action at a tag, a login left behind, or Gradle next to the key.
   for (const { file, build, artifact, app } of APPS) {
     const all = jobs(read(file));
     const body = all["sign-store-bundle"];
@@ -117,7 +117,11 @@ test("the signing job runs on main only, after the build, and runs nothing but o
     assert.match(body, /^    environment: store-signing$/m);
     assert.match(body, new RegExp(`^    needs: ${build}$`, "m"));
     assert.match(body, /^    permissions:\n      contents: read\n    runs-on/m);
-    const uses = [...body.matchAll(/uses: (\S+)/g)].map((m) => m[1].split("@")[0]);
+    const used = [...body.matchAll(/uses: (\S+)/g)].map((m) => m[1].split("@"));
+    // A tag can move to other code. This job holds the key, so every action is a fixed commit.
+    for (const [action, at] of used) assert.match(at ?? "", /^[0-9a-f]{40}$/, `${file}: ${action}`);
+    assert.match(body, /uses: actions\/checkout@\S+[^\n]*\n {8}with:\n {10}persist-credentials: false\n/);
+    const uses = used.map(([action]) => action);
     assert.deepEqual(uses, ["actions/checkout", "actions/download-artifact", "actions/upload-artifact"]);
     const runs = [...body.matchAll(/^\s+run: (.*)$/gm)].map((m) => m[1]);
     assert.equal(runs.length, 1);

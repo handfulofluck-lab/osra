@@ -75,7 +75,7 @@ jobs:
   sign-store-bundle:
     # The only job that holds the store upload key (#741). The `store-signing` environment accepts only main. It
     # must exist, with that rule, before this file is merged: GitHub creates a missing one without the rule.
-    # No Gradle, no third-party action and no build output is run here. It stands first because
+    # No Gradle, no third-party action and no build output is run here, and every action is fixed to a commit. It stands first because
     # `check-child-staging-build.mjs` refuses any upload written after the staging APK step.
     needs: child-android
     if: github.ref == 'refs/heads/main'
@@ -85,8 +85,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: child-android-play-release-aab-unsigned
           path: built
@@ -99,7 +101,7 @@ jobs:
           OSRA_UPLOAD_CERT_SHA256: ${{ vars.OSRA_UPLOAD_CERT_SHA256 }}
           BUILT_SHA256: ${{ needs.child-android.outputs.bundle-sha256 }}
         run: mkdir signed && bash scripts/sign-store-bundle.sh built/app-play-release.aab signed/app-play-release.aab com.osratech.child "$GITHUB_RUN_NUMBER" "$BUILT_SHA256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: child-android-play-release-aab
           path: signed/app-play-release.aab

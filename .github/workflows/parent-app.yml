@@ -274,7 +274,7 @@ jobs:
   sign-store-bundle:
     # The only job that holds the store upload key (#741). The `store-signing` environment accepts only main. It
     # must exist, with that rule, before this file is merged: GitHub creates a missing one without the rule.
-    # No Gradle, no third-party action and no build output is run here.
+    # No Gradle, no third-party action and no build output is run here, and every action is fixed to a commit.
     needs: parent-app
     if: github.ref == 'refs/heads/main'
     environment: store-signing
@@ -283,8 +283,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: parent-app-release-aab-unsigned
           path: built
@@ -297,7 +299,7 @@ jobs:
           OSRA_UPLOAD_CERT_SHA256: ${{ vars.OSRA_UPLOAD_CERT_SHA256 }}
           BUILT_SHA256: ${{ needs.parent-app.outputs.bundle-sha256 }}
         run: mkdir signed && bash scripts/sign-store-bundle.sh built/app-release.aab signed/app-release.aab com.osratech.parent "$GITHUB_RUN_NUMBER" "$BUILT_SHA256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: parent-app-release-aab
           path: signed/app-release.aab
