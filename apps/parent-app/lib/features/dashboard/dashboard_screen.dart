@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../children/awaiting_restart_notice.dart';
+import '../children/pin_opening_notice.dart';
 import '../../core/ltr_isolate.dart';
 import '../../api/permission_errors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +24,7 @@ import '../../push/notification_permission_service.dart';
 import '../../widgets/alerts_off_banner.dart';
 import '../settings/timezone_question.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
 import '../children/add_child_p04_screen.dart';
@@ -409,6 +411,12 @@ class ChildCard extends ConsumerWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: AppSpace.sm),
                       child: AwaitingRestartNotice(device: d, deviceName: d.effectiveName),
+                    ),
+                  for (final d in devices)
+                    PinOpeningNotice(
+                      device: d,
+                      deviceName: d.effectiveName,
+                      padding: const EdgeInsets.only(top: AppSpace.sm),
                     ),
                   const SizedBox(height: AppSpace.sm),
                   Wrap(
@@ -975,6 +983,7 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
               const SizedBox(height: AppSpace.md),
               BirthDateField(
                 key: const ValueKey('addChildBirthDate'),
+                width: FittingLabel.dialogFieldWidth(context),
                 value: _birthDate,
                 enabled: !_busy,
                 errorText: _birthDateError,

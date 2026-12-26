@@ -806,6 +806,9 @@ class AppLocalizationsMs extends AppLocalizations {
   String get mapPreview => 'Pratonton peta';
 
   @override
+  String get mapLoadFailed => 'Tidak dapat memuatkan peta.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Tidak dapat memuatkan sejarah lokasi. Semak sambungan anda dan cuba lagi.';
 
@@ -1540,6 +1543,17 @@ class AppLocalizationsMs extends AppLocalizations {
       'Senarai akan muncul selepas semakan masuk seterusnya daripada peranti anak (sehingga 15 minit).';
 
   @override
+  String get appInfoOffTitle => 'Tidak menerima apl dan masa skrin';
+
+  @override
+  String get appInfoOffBody =>
+      'Telefon anak anda tidak menghantarnya. Untuk menghidupkannya, buka OSRA Kids pada telefon itu dan selesaikan persediaan. Anda memerlukan PIN ibu bapa. Peraturan yang anda tetapkan masih berfungsi.';
+
+  @override
+  String get appInfoOffOlderList =>
+      'Apl yang dipaparkan di sini adalah daripada kali terakhir senarai dihantar, jadi mungkin sudah tidak terkini.';
+
+  @override
   String get appPickerIosEmptyTitle => 'Tiada apl dipilih lagi';
 
   @override
@@ -1898,7 +1912,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device ingin digandingkan. Benarkan hanya jika telefon tersebut berada di hadapan anda.';
+    return '$device ingin digandingkan. Benarkan hanya jika peranti tersebut berada di hadapan anda.';
   }
 
   @override
@@ -3391,7 +3405,7 @@ class AppLocalizationsMs extends AppLocalizations {
   String get alertTitleSos => 'SOS ditekan';
 
   @override
-  String get alertTitleBlockedSite => 'Cubaan mengakses laman disekat';
+  String get alertTitleBlockedSite => 'Laman disekat';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3413,11 +3427,6 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'Tidak dapat menyekat laman ini. Cuba lagi.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'Laman: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -3703,7 +3712,19 @@ class AppLocalizationsMs extends AppLocalizations {
       'Telefon ini tidak dapat menyemak kemas kini OSRA Kids terkini.';
 
   @override
+  String get phoneSetupRulesNotActive =>
+      'Peraturan terbaharu anda belum aktif pada iPhone ini. Buka OSRA Kids pada iPhone itu semasa ia dalam talian, dan apl akan mencuba lagi.';
+
+  @override
   String get grantNotificationListener => 'Akses pemberitahuan';
+
+  @override
+  String get grantNotifications => 'Pemberitahuan OSRA Kids';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return 'Dimatikan sejak $time';
+  }
 
   @override
   String get grantFullScreenIntent => 'Amaran skrin penuh';
@@ -4423,20 +4444,6 @@ class AppLocalizationsMs extends AppLocalizations {
   String get pairP05WaitingGeneric => 'Menunggu telefon anak…';
 
   @override
-  String get pairP05ConfirmDeviceTitle => 'Sahkan peranti ini?';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model ingin menyambung. Sahkan untuk memautkannya.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'Sahkan dan pautkan';
-
-  @override
-  String get pairP05Decline => 'Tolak';
-
-  @override
   String get pairP05Connected => 'Telefon disambungkan.';
 
   @override
@@ -4532,6 +4539,10 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String get alertExcerptLimit =>
+      'Anda melihat petikan ringkas, bukan keseluruhan perbualan.';
+
+  @override
   String get p15CanBeWrong =>
       'Kemungkinan kebimbangan — semakan automatik mungkin tersilap.';
 
@@ -4567,9 +4578,6 @@ class AppLocalizationsMs extends AppLocalizations {
   String get p15IphoneNotYet => 'Belum tersedia pada iPhone';
 
   @override
-  String get p14SegmentRequests => 'Permintaan';
-
-  @override
   String get p14LevelUrgent => 'Segera';
 
   @override
@@ -4580,9 +4588,6 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'Semua';
-
-  @override
-  String get p14NoRequestsYet => 'Belum ada permintaan';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -5026,12 +5031,6 @@ class AppLocalizationsMs extends AppLocalizations {
   String hoursMinutesShort(int hours, int minutes) {
     return '$hours jam $minutes min';
   }
-
-  @override
-  String get insightsLimitRingsTitle => 'Had hari ini';
-
-  @override
-  String get insightsDailyBudgetLabel => 'Peruntukan harian';
 
   @override
   String get insightsNoDailyLimit => 'Tiada had harian';
@@ -5757,7 +5756,12 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertBodyWebThreat =>
-      'Anak anda cuba membuka laman web yang disekat.';
+      'Peranti ini cuba menyambung ke laman yang disekat, dan OSRA menghentikannya. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'Peranti ini cuba menyambung ke $site, dan OSRA menghentikannya. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu.';
+  }
 
   @override
   String get alertBodyAppBlocked =>
@@ -5800,8 +5804,8 @@ class AppLocalizationsMs extends AppLocalizations {
       'OSRA Kids telah dikemas kini pada sebuah telefon.';
 
   @override
-  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
-    return '$newModel yang baru digandingkan menggantikan pendaftaran $replacedModel sebelumnya dan membatalkan aksesnya. Jika anda tidak menggandingkan semula telefon ini, semak peranti anak anda.';
+  String alertBodyDeviceReplaced(String newModel) {
+    return '$newModel telah disambungkan semula ke OSRA, dan entri lamanya telah dialih keluar. Jika bukan anda yang melakukannya, semak peranti anak anda.';
   }
 
   @override
@@ -6009,6 +6013,14 @@ class AppLocalizationsMs extends AppLocalizations {
   String get playProtectAnimDone => 'Dikemas kini';
 
   @override
+  String get alertTitleUnlockedByParentPin => 'Dibuka dengan PIN ibu bapa';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device telah dibuka dengan PIN ibu bapa. Jika bukan ibu bapa yang melakukannya, tukar PIN itu.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Telefon terputus sambungan';
 
   @override
@@ -6193,12 +6205,61 @@ class AppLocalizationsMs extends AppLocalizations {
   String get aboutDeviceAppKids => 'OSRA Kids';
 
   @override
+  String get alertTitleNotificationsOff => 'Pemberitahuan OSRA Kids dimatikan';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'OSRA Kids tidak dapat memaparkan notisnya pada telefon anak anda kerana pemberitahuannya dimatikan. Pada telefon itu, buka OSRA Kids dan hidupkannya.';
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'Tetapan bateri memerlukan perhatian';
 
   @override
   String get alertBodyBatteryExemptionLost =>
       'Telefon ini tidak membenarkan OSRA Kids berjalan di latar belakang, jadi perlindungan mungkin terhenti. Pada telefon itu, buka OSRA Kids dan tetapkan bateri kepada \"Tiada sekatan\".';
+
+  @override
+  String get alertTitlePermissionMissing =>
+      'Ada kebenaran yang belum diberikan';
+
+  @override
+  String alertBodyPermissionMissing(String childName, String steps) {
+    return 'OSRA memerlukan ini pada telefon $childName: $steps. Buka OSRA Kids pada telefon tersebut untuk membenarkannya.';
+  }
+
+  @override
+  String get alertTitlePhoneBlockedScreen => 'Telefon menyekat skrin OSRA';
+
+  @override
+  String get alertBodyPhoneBlockedScreen =>
+      'Telefon anak anda menghalang skrin OSRA daripada dibuka, jadi OSRA menutupi skrin dengan cara lain. Pada telefon tersebut, buka tetapan OSRA Kids dan benarkan \"Papar tetingkap timbul semasa berjalan di latar belakang\".';
+
+  @override
+  String get alertTitleDeviceReplaced => 'Sebuah peranti disambungkan semula';
+
+  @override
+  String get alertTitleComputerPartNotStarted =>
+      'Sebahagian OSRA tidak dapat dimulakan pada komputer';
+
+  @override
+  String get alertBodyComputerPartNotStarted =>
+      'Sebahagian OSRA tidak dapat dimulakan pada komputer. Jika kunci atau had sedang aktif dan keadaan ini berterusan, OSRA akan mengunci komputer supaya kekal dilindungi.';
+
+  @override
+  String get alertTitleComputerLocked => 'OSRA telah mengunci komputer';
+
+  @override
+  String get alertBodyComputerLocked =>
+      'Sebahagian OSRA berhenti berjalan pada komputer semasa kunci atau had sedang aktif, jadi OSRA mengunci komputer. Ini boleh berlaku dengan sendirinya atau jika seseorang menutupnya.';
+
+  @override
+  String get alertTitleRestrictionNotSaved =>
+      'Kunci atau had tidak dapat disimpan pada komputer';
+
+  @override
+  String get alertBodyRestrictionNotSaved =>
+      'OSRA tidak dapat menyimpan kunci atau had semasa pada komputer. Kunci atau had itu masih digunakan, dan OSRA terus cuba menyimpannya.';
 
   @override
   String get changePasswordMenu => 'Tukar kata laluan';
@@ -6776,16 +6837,16 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertTitleHelplineVisit =>
-      'Perkhidmatan bantuan atau krisis dilawati';
+      'Sambungan ke perkhidmatan bantuan atau krisis';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
+    return 'Peranti ini cuba menyambung ke $service. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu. Perkhidmatan ini sentiasa boleh diakses.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Satu perkhidmatan bantuan atau krisis telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
+      'Peranti ini cuba menyambung ke perkhidmatan bantuan atau krisis. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu. Perkhidmatan ini sentiasa boleh diakses.';
 
   @override
   String get usageArchiveTailLabel => 'Sebelum kemas kini zon masa';
@@ -6934,4 +6995,245 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get childNoLongerAvailable =>
       'OSRA tidak lagi tersedia untuk anak ini.';
+
+  @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return '$start hingga $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name, $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'Tiada hari sekolah dipilih';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kategori disekat',
+      zero: 'Tiada kategori disekat',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'SafeSearch dihidupkan';
+
+  @override
+  String get rulesSafeSearchOff => 'SafeSearch dimatikan';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apl disekat',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apl dengan had masa',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apl sentiasa dibenarkan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'Tiada apl disekat atau dihadkan';
+
+  @override
+  String get rulesRoutinesNone => 'Belum ada rutin';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count lagi',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'Perlu perhatian anda';
+
+  @override
+  String get alertsNothingNeedsYou =>
+      'Tiada apa yang perlu perhatian anda sekarang';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day, $time';
+  }
+
+  @override
+  String get alertReviewPending => 'Menanda sebagai disemak…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'Satu lagi mesej telah ditandai. Semak mesej itu untuk menyelesaikan amaran ini.';
+
+  @override
+  String get alertReviewSeeMessage => 'Lihat mesej';
+
+  @override
+  String get alertReviewUpdated =>
+      'Amaran ini telah dikemas kini. Semak semula sebelum menandakannya sebagai disemak.';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'Jawapan anda telah disimpan. Minta pemilik keluarga membenarkan anda menanda amaran sebagai disemak.';
+
+  @override
+  String get alertReviewOffline =>
+      'Tidak dapat menanda sebagai disemak. Semak sambungan anda dan cuba lagi.';
+
+  @override
+  String get alertReviewRateLimited =>
+      'Terlalu banyak permintaan buat masa ini. Tunggu sebentar dan cuba lagi.';
+
+  @override
+  String get alertReviewFailed =>
+      'Tidak dapat menanda sebagai disemak. Cuba lagi.';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi.';
+
+  @override
+  String get insightsTimeByAppTitle => 'Masa mengikut apl dan kategori';
+
+  @override
+  String insightsLatest(String item) {
+    return 'Terkini: $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'Paling lama digunakan: $app, $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls, $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote =>
+      'Hari demi hari, serta laman yang dilawati';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'Alih keluar $name';
+  }
+
+  @override
+  String insightsLastDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hari lepas',
+      one: 'Sehari lepas',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get quotedMaskDate => '[tarikh]';
+
+  @override
+  String get quotedMaskNumber => '[nombor]';
+
+  @override
+  String get quotedMaskPhone => '[nombor telefon]';
+
+  @override
+  String get quotedMaskEmail => '[alamat e-mel]';
+
+  @override
+  String pinOpenUntil(String time) {
+    return 'Terbuka hingga $time';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks =>
+      'Terbuka hingga ibu bapa menguncinya semula';
+
+  @override
+  String get pinOpenedWithPin => 'Dibuka dengan PIN ibu bapa';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return 'Dikunci semula pada $time';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return 'Sepatutnya sudah dikunci semula sejak $time. Belum disahkan.';
+  }
+
+  @override
+  String get alertTitleComputerZone =>
+      'Zon masa pada komputer ini telah diubah';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'Komputer ini kini menunjukkan $newZone. Waktu tidur dan had masa masih mengikut $oldZone. Jika anda telah berpindah atau sedang dalam perjalanan, tukar kepada zon masa baharu. Jika tidak, kekalkan yang lama.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return 'Guna $zone';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return 'Kekalkan $zone';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'Jam komputer ini menunjukkan $newZone. Waktu tidur dan had masa mengikut $oldZone.';
+  }
+
+  @override
+  String get alertTitlePinPaused =>
+      'PIN ibu bapa dihentikan sementara pada komputer ini';
+
+  @override
+  String get alertBodyPinPaused =>
+      'OSRA Kids tidak dapat membaca bilangan cubaan PIN. Demi keselamatan, PIN ibu bapa akan berfungsi semula dalam 1 jam. Anda boleh membuka kunci komputer daripada telefon anda pada bila-bila masa.';
 }

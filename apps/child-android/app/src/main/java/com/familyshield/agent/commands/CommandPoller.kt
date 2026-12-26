@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Log
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.ProtectionEnd
+import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.WorkScheduler
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.familyshield.agent.network.DeviceRevoked
@@ -39,6 +42,8 @@ class CommandPoller @Inject constructor(
     private val dispatcher: CommandDispatcher,
     private val unlinkPolicy: UnlinkPolicy,
     private val unlinker: DeviceUnlinker,
+    private val consent: ConsentState,
+    private val rules: RuleRepository,
 ) {
     private val updateChannelPoll = Mutex()
 
@@ -57,6 +62,7 @@ class CommandPoller @Inject constructor(
 
     /** Fetches and dispatches pending commands; per-command failures are swallowed and logged. */
     suspend fun pollOnce() {
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId()
             ?: return // NOTE: not paired yet — nothing to poll
         // Issue #383: the poll is where the server says whether it still holds this phone's token, so
@@ -70,10 +76,24 @@ class CommandPoller @Inject constructor(
         // Issue #319: the poll is also the retry path for a token minted before pairing. Never throws,
         // so a failed token upload does not turn a good poll red.
         syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
-        val commands = response.body().orEmpty()
+        val commands = runnable(response.body().orEmpty())
         if (commands.isNotEmpty()) {
             Log.i(TAG, CommandLogFormat.fetchLine("poller", response.code(), commands.map { it.type }))
         }
+        dispatchAll(commands)
+    }
+
+    /**
+     * A good read of the commands does not say that protection is back; only the rules do. So a paused phone reads the
+     * rules first. If they do not arrive, only the safe commands run: an Unlock must never wait. The others stay without
+     * an ack, and the server offers them again.
+     */
+    suspend fun runnable(commands: List<DeviceCommandDto>): List<DeviceCommandDto> {
+        if (consent.isPaused()) rules.refresh()
+        return if (consent.isPaused()) commands.filter { it.type in ProtectionEnd.SAFE_COMMANDS } else commands
+    }
+
+    private suspend fun dispatchAll(commands: List<DeviceCommandDto>) {
         CommandBatchRunner.dispatchAll(
             commands = commands,
             dispatchOne = { command ->
@@ -109,11 +129,20 @@ class CommandPoller @Inject constructor(
         }
         // One definite signal, and only one: a network error, a 5xx or a plain 401 a refresh could fix
         // must never unlink a phone, so the decision reads the status and the body's error code.
-        val code = DeviceRevoked.codeFromBody(runCatching { response.errorBody()?.string() }.getOrNull())
+        val body = runCatching { response.errorBody()?.string() }.getOrNull()
+        val refused = consent.onReadRefused(response.code(), body)
+        if (refused != null) {
+            // While protection is off the parent's Unlock travels in the refusal itself. Each is acked as usual. The
+            // caller still sees the 428, so its own pause handling and poll cadence stay as they are.
+            dispatchAll(refused.releaseCommands)
+            return false
+        }
+        val code = DeviceRevoked.codeFromBody(body)
         if (!DeviceRevoked.isRevoked(response.code(), code)) return false
         val previousRevokedAtMs = unlinkPolicy.pendingSinceMs()
         if (unlinkPolicy.onDeviceRevoked(System.currentTimeMillis())) {
             unlinker.unlink()
+            if (settings.deviceId().isNullOrBlank()) unlinkPolicy.onUnlinkFinished()
             return true
         }
         // Issue #1073: the first answer is not a confirmation, so ask again shortly. Without this the second

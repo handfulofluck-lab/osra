@@ -65,6 +65,13 @@ export const MOCKED_MODELS = [
   "appUsageLocalDaily",
   "usageTelemetryWindow",
   "webVisit",
+  "activityEventReceipt",
+  "activityGapCounter",
+  "pinOpening",
+  "computerZone",
+  "computerZoneAnswer",
+  "socialLineSeen",
+  "alertSummarySkip",
   "accountDeletionToken",
   "emailVerificationToken",
   // Issue #890: per-family, per-day scan counters.
@@ -335,6 +342,12 @@ export function resetPrismaMock(): void {
   // Child-scoped fan-outs (rules_updated, consent_revoked) iterate the child's devices.
   prismaMock.device.findMany.mockResolvedValue([]);
   prismaMock.childInternetOperation.findUnique.mockResolvedValue(null);
+  // An upload writes its positions in one statement and gets the rows back.
+  // Nothing of this upload is stored yet, so no item counts as sent again.
+  prismaMock.locationPing.findMany.mockResolvedValue([]);
+  prismaMock.activityEvent.findMany.mockResolvedValue([]);
+  prismaMock.locationPing.createManyAndReturn.mockImplementation(async ({ data }: { data: unknown[] }) =>
+    data.map((row, index) => ({ id: `ping-${index + 1}`, ...(row as object) })));
   prismaMock.deviceCommand.createManyAndReturn.mockResolvedValue([]);
   // Phase 2a: alert push fan-out reads parents + tokens; default to none so route tests stay quiet.
   prismaMock.parent.findMany.mockResolvedValue([]);

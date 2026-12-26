@@ -110,7 +110,7 @@ class ParentPinStoreClearsAttemptsTest {
                     deleteFile = { },
                     entries = { emptyMap() },
                     contains = { _, _ -> false },
-                    putAll = { _, _ -> },
+                    putAll = { _, _ -> true },
                     log = { _, _ -> },
                 )
             },
@@ -172,6 +172,56 @@ class ParentPinStoreClearsAttemptsTest {
         pins.setPrehashed(ParentPin.hash("4729"), "c2", 2_000L)
         pins.clear()
         assertEquals(ParentPinStore.SetPrehashedResult.STORED, pins.setPrehashed(ParentPin.hash("583921"), "c1", 1_000L))
+    }
+
+    @Test
+    fun `a PIN set from the parent app leaves the same note as one set on the phone`() {
+        val marker = InMemoryParentPinMarkerStore()
+        val prefs = MapPrefs()
+        val pins = ParentPinStore(secureStore(prefs), marker) { true }
+
+        assertEquals(ParentPinStore.SetPrehashedResult.STORED, pins.setPrehashed(ParentPin.hash("4729"), "c1", 1_000L))
+
+        assertEquals(true, marker.readMarker().present)
+        assertEquals(ParentPinStatus.SET, pins.resolveStatus())
+        // With the note, a PIN that disappears later reads as lost, never as "no PIN was ever set".
+        prefs.edit().remove(SecureStore.KEY_PARENT_PIN).commit()
+        assertEquals(ParentPinStatus.UNVERIFIABLE, pins.resolveStatus())
+    }
+
+    @Test
+    fun `a write that fails leaves no note of a PIN`() {
+        val marker = InMemoryParentPinMarkerStore()
+        val pins = ParentPinStore(secureStore(MapPrefs().apply { commitReports = false }), marker) { false }
+
+        assertEquals(ParentPinStore.SetPrehashedResult.WRITE_FAILED, pins.setPrehashed(ParentPin.hash("4729"), "c1", 1_000L))
+
+        assertEquals(false, marker.readMarker().present)
+    }
+
+    @Test
+    fun `a store that cannot be read takes no PIN from the parent app`() {
+        val broken = SecureStore(
+            openerFactory = {
+                SecureStoreOpener<SharedPreferences>(
+                    openEncrypted = { throw IllegalStateException("keystore") },
+                    openPlain = { MapPrefs() },
+                    empty = { NoopPrefs() },
+                    deleteFile = { },
+                    entries = { emptyMap() },
+                    contains = { _, _ -> false },
+                    putAll = { _, _ -> true },
+                    log = { _, _ -> },
+                )
+            },
+        )
+        val marker = InMemoryParentPinMarkerStore()
+
+        assertEquals(
+            ParentPinStore.SetPrehashedResult.WRITE_FAILED,
+            ParentPinStore(broken, marker) { false }.setPrehashed(ParentPin.hash("4729"), "c1", 1_000L),
+        )
+        assertEquals(false, marker.readMarker().present)
     }
 
     /** [PinAttemptStore] over the same store, exactly as `StorageModule.providePinAttemptStorage` wires it. */

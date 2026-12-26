@@ -28,8 +28,9 @@ holding a parent's unlocked phone, or a parent's stolen password, would use.
    and on expiry whatever the row's status. It never appears in a response, the history, pub/sub, a push or a
    log. No route, support tool or admin tool reads a PIN or its hash back.
 4. **Three limits.** A request lives 15 minutes. A device takes at most 5 resets an hour, besides the ordinary limit on
-   password checks. An account whose password or second factor changed in the last 24 hours is refused. Karim agreed
-   to these numbers on 24 December (#2022 comment 8032009907).
+   password checks. An account whose password or second factor changed in the last 24 hours is refused. With
+   two-step verification on, a new authenticator is such a change; a first set-up is not. Karim agreed to these numbers
+   on 24 December (#2022 comment 8032009907).
 5. **Every parent is told, the sender included,** when a reset is sent and when one is refused under the 24-hour rule. No
    notification setting can silence it.
 6. **The phone decides last.** It refuses a command without an id or dates, one that has expired, one older than the last
@@ -61,7 +62,7 @@ holding a parent's unlocked phone, or a parent's stolen password, would use.
 
 - A phone that has been offline for more than 15 minutes cannot be reset until it is online again.
 - A parent whose only second factor is SMS, or who has none left after a factor reset, has to set up an authenticator
-  first when the account requires one.
+  first when the account requires one, and then wait 24 hours, because that changes the account's second factor.
 - A child's phone whose clock is wrong by more than 15 minutes refuses the reset. The parent is told to check the clock.
 - The alert goes out when the reset is sent, not when the phone applies it, so it can describe a PIN that never changed.
 - A PIN hash with 4 to 8 digits can be searched offline by whoever holds it. That is why it is short-lived and unread.

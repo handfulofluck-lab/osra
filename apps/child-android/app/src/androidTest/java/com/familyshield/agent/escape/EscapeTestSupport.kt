@@ -24,6 +24,7 @@ import com.familyshield.agent.enforcement.LockEnforcementPolicy
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.AccessibilityMonitorService
+import com.familyshield.agent.setup.AppInfoSharing
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -154,6 +155,8 @@ internal object EscapeTestSupport {
         val app = targetContext.applicationContext
         val store = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java).parentPinStore()
         store.set(code)
+        // #442: a finished setup has this answer; without it the disclosure would open over the screen under test.
+        AppInfoSharing.agree(app, minutesToday = 0)
         TamperState.grantGrace(app, 0L)
     }
 
@@ -378,6 +381,14 @@ internal class LocalRulesServer : Closeable {
         """{"id":"rules-741","rulesVersion":1,"childId":"test-child-741",""" +
             """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[]}"""
 
+    /** When set, the signed-in reads of the rules and commands get this status and body instead of their own answer. */
+    @Volatile
+    var refusal: Pair<Int, String>? = null
+
+    /** When true, the server closes the connection without an answer, as a phone without a working network sees it. */
+    @Volatile
+    var silent: Boolean = false
+
     val alertPostCount: AtomicInteger = AtomicInteger(0)
 
     /** The body of every pairing request. The parent's Allow follows at once. */
@@ -423,13 +434,24 @@ internal class LocalRulesServer : Closeable {
                     if (requestLine.contains("/v1/alerts")) {
                         alertPostCount.incrementAndGet()
                     }
+                    if (silent) return@use
+                    val isRead = requestLine.startsWith("GET") &&
+                        (requestLine.contains("/v1/rules/") || requestLine.contains("/commands"))
+                    val refused = refusal?.takeIf { isRead }
                     val body = when {
+                        refused != null -> refused.second
                         claim -> """{"claimId":"$PAIRING_CLAIM_ID","pollSecret":"test-poll-secret"}"""
-                        poll -> """{"token":"test-jwt-paired","device":{"id":"$PAIRED_DEVICE_ID"},"childId":"test-child-paired"}"""
+                        poll -> """{"token":"test-jwt-paired","device":{"id":"$PAIRED_DEVICE_ID"},"childId":"test-child-paired","hmacSecret":"test-hmac"}"""
                         requestLine.contains("/v1/rules/") -> rulesJsonBody
+                        isRead -> "[]"
                         else -> """{"ok":true}"""
                     }
-                    val status = if (claim) "202 Accepted" else if (poll) "201 Created" else "200 OK"
+                    val status = when {
+                        refused != null -> "${refused.first} Test"
+                        claim -> "202 Accepted"
+                        poll -> "201 Created"
+                        else -> "200 OK"
+                    }
                     val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)
                     val response = buildString {
                         append("HTTP/1.1 $status\r\n")

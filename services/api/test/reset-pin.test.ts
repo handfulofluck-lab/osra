@@ -3,7 +3,7 @@ import { Writable } from "node:stream";
 import Fastify from "fastify";
 import fastifyJwt from "@fastify/jwt";
 import argon2 from "argon2";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prismaMock, resetPrismaMock, buildApp, authHeader, deviceHeader } from "./helpers.js";
 
 vi.mock("../src/db.js", () => ({ prisma: prismaMock }));
@@ -24,6 +24,7 @@ vi.mock("argon2", () => ({
 vi.mock("../src/lib/mfaVerify.js", () => ({ verifyTotpFresh: vi.fn(async () => false) }));
 vi.mock("../src/lib/alerts.js", () => ({ raiseAlertOnce: vi.fn(async () => ({ alert: { id: "al-1" }, deduplicated: false })) }));
 
+import { authRoutes } from "../src/routes/auth.js";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { publishJson } from "../src/redis.js";
 import { raiseAlertOnce } from "../src/lib/alerts.js";
@@ -42,6 +43,7 @@ import {
 import { CAPABILITIES_MAX_AGE_MS, parseCapabilities, resetPinRefusal, setupFor } from "../src/lib/capabilities.js";
 import { runMfaResetExpiry } from "../src/jobs/mfaResetExpiry.js";
 import { registerErrorHandler } from "../src/lib/errorHandler.js";
+import { encryptSecret } from "../src/lib/secretVault.js";
 import { LOGGER_SERIALIZERS } from "../src/lib/logRedaction.js";
 import { REDACT_PATHS } from "../src/lib/requestLog.js";
 import { SECURITY_CHANGE_COOLDOWN_MS, recentSecurityChange } from "../src/lib/securityChange.js";
@@ -385,6 +387,85 @@ describe("re-auth, the account cooldown and the hourly limit (P2, P6, finding 3)
     const mustStamp = blocks.filter((b) => /data: \{ passwordHash|mfaSecret: null|mfaSmsEnabled: false/.test(b));
     expect(mustStamp.length).toBe(5);
     for (const b of mustStamp) expect(b).toContain("lastSecurityChangeAt");
+  });
+
+  // The wait after a new authenticator, through the real set-up and reset routes on one account.
+  // Mutant: drop `lastSecurityChangeAt` from /mfa/enroll, or stamp it on a first set-up too.
+  describe("a new authenticator", () => {
+    const NOW = new Date("2026-12-26T10:00:00Z");
+    let account: Record<string, unknown>;
+    let app: App;
+
+    const start = async (over: Record<string, unknown>) => {
+      account = { ...PARENT, email: "parent@example.com", mfaSmsEnabled: false, ...over };
+      prime();
+      prismaMock.parent.findUnique.mockImplementation(async () => ({ ...account }));
+      prismaMock.parent.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+        account = { ...account, ...data };
+        return { ...account };
+      });
+      app = await buildApp(async (root) => {
+        await root.register(authRoutes, { prefix: "/v1/auth" });
+        await root.register(deviceRoutes, { prefix: "/v1/devices" });
+      }, "");
+    };
+    const enroll = (payload: Record<string, unknown> = {}) =>
+      app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: authHeader(app), payload });
+    const reset = () => post(app, { pin: PIN, password: PASSWORD, mfaCode: "123456" });
+    const expectRefused = async () => {
+      const res = await reset();
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ error: "recent_account_change", retryAt: new Date(NOW.getTime() + SECURITY_CHANGE_COOLDOWN_MS).toISOString() });
+      expect(created()).toHaveLength(0);
+      const input = vi.mocked(raiseAlertOnce).mock.calls[0][0];
+      expect(input).toMatchObject({ category: "device_pin_reset", bodyKey: "alertBodyDevicePinResetRefused" });
+      expect(input.excludeParentId).toBeUndefined();
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(NOW);
+      vi.mocked(verifyTotpFresh).mockResolvedValue(true);
+    });
+    afterEach(async () => {
+      vi.useRealTimers();
+      await app.close();
+    });
+
+    it("(a) that replaces the old one refuses a reset, queues nothing and tells every parent", async () => {
+      await start({ mfaEnabled: true, mfaSecret: encryptSecret("JBSWY3DPEHPK3PXP") });
+      expect((await enroll({ password: PASSWORD })).statusCode).toBe(200);
+      const write = (prismaMock.parent.update.mock.calls as unknown as Call[])[0][0];
+      expect(write.data, "the secret and the time go in one write").toMatchObject({ mfaSecret: expect.any(String), lastSecurityChangeAt: NOW });
+      await expectRefused();
+    });
+
+    it("(b) on an account that had only text messages does the same", async () => {
+      await start({ mfaEnabled: true, mfaSmsEnabled: true });
+      expect((await enroll()).statusCode).toBe(200);
+      await expectRefused();
+    });
+
+    it("(c) as the first second factor changes nothing, and neither does repeating it after a bad scan", async () => {
+      await start({});
+      expect((await enroll()).statusCode).toBe(200);
+      expect((await enroll({ password: PASSWORD })).statusCode).toBe(200);
+      expect(account.lastSecurityChangeAt).toBeNull();
+      expect((await reset()).statusCode).toBe(202);
+      expect(created()).toHaveLength(1);
+    });
+
+    it("(d) lets a reset through again 24 hours later", async () => {
+      await start({ mfaEnabled: true, mfaSecret: encryptSecret("JBSWY3DPEHPK3PXP") });
+      expect((await enroll({ password: PASSWORD })).statusCode).toBe(200);
+      vi.setSystemTime(NOW.getTime() + SECURITY_CHANGE_COOLDOWN_MS - 1);
+      // The phone has reported since, so only the wait can refuse.
+      prismaMock.device.findUnique.mockResolvedValue(deviceRow());
+      expect((await reset()).json()).toMatchObject({ error: "recent_account_change" });
+      vi.setSystemTime(NOW.getTime() + SECURITY_CHANGE_COOLDOWN_MS);
+      expect((await reset()).statusCode).toBe(202);
+      expect(created()).toHaveLength(1);
+    });
   });
 
   it("the sixth reset inside an hour is 429, says when to retry, and replaces nothing", async () => {

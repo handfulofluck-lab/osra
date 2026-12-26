@@ -1019,7 +1019,9 @@ const lockBlocked = dJ.deviceId ? await call("POST", `/v1/devices/${dJ.deviceId}
 const unlockOpen = dJ.deviceId ? await call("POST", `/v1/devices/${dJ.deviceId}/command`, { token: tokenA, body: { command: "unlock" } }) : { status: 0 };
 const regrant = await call("POST", `/v1/family/children/${kidA}/consent`, { token: tokenA, body: { method: "credit_card", jurisdiction: "US" } });
 const unblockedWrite = await call("PUT", `/v1/rules/${kidA}`, { token: tokenA, body: rulesBody });
-const unblockedPing = dJ.token ? await call("POST", "/v1/location/ping", { token: dJ.token, body: pingBody }) : { status: 0 };
+// The position taken while consent was withdrawn stays out for good; one taken after the new consent is stored.
+const latePing = dJ.token ? await call("POST", "/v1/location/ping", { token: dJ.token, body: pingBody }) : { status: 0 };
+const unblockedPing = dJ.token ? await call("POST", "/v1/location/ping", { token: dJ.token, body: { ...pingBody, timestamp: new Date().toISOString() } }) : { status: 0 };
 const drainAfter = dJ.token ? await call("GET", `/v1/devices/${dJ.deviceId}/commands`, { token: dJ.token }) : { status: 0, data: [] };
 const drainTypes = Array.isArray(drainAfter.data) ? drainAfter.data.map((c) => c.type) : [];
 
@@ -1030,8 +1032,9 @@ check(
 );
 check(
   "J3b consent revocation stops device processing (ping/rules/commands -> 428; parent read stays 200)",
-  blockedPing.status === 428 && blockedRules.status === 428 && blockedDrain.status === 428 && parentRules.status === 200 && unblockedPing.status === 201,
-  `ping=${blockedPing.status} rules=${blockedRules.status} drain=${blockedDrain.status} parentRules=${parentRules.status} pingAfterRegrant=${unblockedPing.status}`,
+  blockedPing.status === 428 && blockedRules.status === 428 && blockedDrain.status === 428 && parentRules.status === 200 &&
+    latePing.status === 200 && latePing.data?.count === 0 && latePing.data?.refusedReasons?.consent_period_ended === 1 && unblockedPing.status === 201,
+  `ping=${blockedPing.status} rules=${blockedRules.status} drain=${blockedDrain.status} parentRules=${parentRules.status} oldPing=${latePing.status}/${latePing.data?.count} pingAfterRegrant=${unblockedPing.status}`,
 );
 check(
   "J3c safe-direction actions stay open while revoked (resume/unlock 200, lock 428)",
@@ -1782,6 +1785,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     ["GET", `/v1/devices/${dev}/commands/history`],
     ["POST", `/v1/devices/${Z}/push-token`, { token: "q".repeat(24) }],
     ["POST", `/v1/devices/${Z}/telemetry`, { batteryPct: 50 }], ["POST", `/v1/devices/${Z}/activity`, { events: [] }],
+    ["POST", `/v2/devices/${Z}/activity`, { events: [] }],
     ["DELETE", `/v1/devices/${Z}`],
     ["GET", "/v1/family/me"], ["PATCH", "/v1/family/me", { timezone: "UTC" }],
     ["POST", "/v1/family/children", { displayName: "q", birthDate: "2015-06-15" }],
@@ -1893,6 +1897,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     ...(mrDeviceId ? [
       ["POST", `/v1/devices/${mrDeviceId}/telemetry`, { batteryPct: 50 }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/activity`, { events: [] }, 403, "device_role_required"],
+      ["POST", `/v2/devices/${mrDeviceId}/activity`, { events: [] }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/apps`, { version: 1, apps: [] }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/push-token`, { token: "q".repeat(24) }, 403, "device_role_required"],
       ["GET", `/v1/devices/${mrDeviceId}/commands`, undefined, 403, "device_role_required"],
@@ -2112,7 +2117,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     const deviceAllowed = new Set([
       `GET /v1/devices/${dev}`, `POST /v1/devices/${Z}/apps`, `GET /v1/devices/${dev}/commands`,
       `POST /v1/devices/${Z}/commands/${Z}/ack`, `POST /v1/devices/${Z}/push-token`,
-      `POST /v1/devices/${Z}/telemetry`, `POST /v1/devices/${Z}/activity`,
+      `POST /v1/devices/${Z}/telemetry`, `POST /v1/devices/${Z}/activity`, `POST /v2/devices/${Z}/activity`,
       `POST /v1/family/invites/${Z}/accept`,
       "POST /v1/location/ping", `GET /v1/location/${kid}/latest`, `GET /v1/location/${kid}/history`,
       `GET /v1/location/geofences/${kid}`, `GET /v1/rules/${kid}`,

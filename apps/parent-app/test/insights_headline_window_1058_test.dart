@@ -13,6 +13,7 @@ import 'package:familyshield_parent/l10n/app_localizations_ar.dart';
 import 'package:familyshield_parent/l10n/app_localizations_ur.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
+import 'day_choice.dart';
 import 'fake_api_client.dart';
 
 /// #1058 headline window accessibility: the recorded-time headline must expose
@@ -199,8 +200,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(target);
     await tester.pumpAndSettle();
-    final segmented = tester.widget<SegmentedButton<int>>(control);
-    expect(segmented.selected, {days},
+    expect(chosenDays(tester, control), {days},
         reason: 'existing chip must stay selected for $days');
   }
 
@@ -241,8 +241,8 @@ void main() {
     expect(visible[0], l10n.insightsRecordedScreenTime, reason: tag);
     expect(visible[1], formatInsightsDuration(l10n, 100), reason: tag);
     expect(visible[2], l10n.insightsRecordedMayBeIncomplete, reason: tag);
-    expect(visible[3], l10n.daysShort(days),
-        reason: '$tag visible short text must stay unchanged');
+    expect(visible[3], l10n.insightsLastDays(days),
+        reason: '$tag the headline shows the same full window that it speaks');
 
     final node = headlineNode(tester, l10n);
     final data = node.getSemanticsData();
@@ -267,7 +267,7 @@ void main() {
           reason: '$tag stale previous window "$previous" must be gone');
     }
 
-    expect(selectedChipCount(tester, expectedSpoken, find.byKey(const ValueKey('insightsWindowControl'))), 1,
+    expect(selectedChipCount(tester, l10n.reportWindowDays(days), find.byKey(const ValueKey('insightsWindowControl'))), 1,
         reason: '$tag exactly one selected chip exposes the window label');
   }
 
@@ -282,9 +282,8 @@ void main() {
         .descendant(of: headlineColumn(l10n), matching: find.byType(Text))
         .at(3);
     final widget = tester.widget<Text>(windowText);
-    expect(widget.data, l10n.daysShort(days), reason: '$tag visible short text');
-    expect(widget.semanticsLabel, l10n.reportWindowDays(days),
-        reason: '$tag spoken full label');
+    expect(widget.data, l10n.insightsLastDays(days), reason: '$tag visible full window');
+    expect(widget.semanticsLabel, isNull, reason: '$tag speaks what it shows');
     expect(
       MediaQuery.textScalerOf(tester.element(windowText)).scale(16),
       closeTo(16.0 * scale, 0.01),
@@ -311,7 +310,7 @@ void main() {
       final handle = tester.ensureSemantics();
       try {
         await pumpInsights(tester);
-        final spoken = [for (final d in [7, 14, 30]) l10n.reportWindowDays(d)];
+        final spoken = [for (final d in [7, 14, 30]) l10n.insightsLastDays(d)];
         expect(spoken.toSet(), hasLength(3),
             reason: 'EN full labels differ from the short chips');
         for (final d in [7, 14, 30]) {
@@ -320,10 +319,10 @@ void main() {
             tester,
             l10n,
             days: d,
-            expectedSpoken: l10n.reportWindowDays(d),
+            expectedSpoken: l10n.insightsLastDays(d),
             previousSpoken: [
               for (final p in [7, 14, 30])
-                if (p != d) l10n.reportWindowDays(p),
+                if (p != d) l10n.insightsLastDays(p),
             ],
             tag: 'en $d',
           );
@@ -356,10 +355,10 @@ void main() {
               tester,
               l10n,
               days: d,
-              expectedSpoken: l10n.reportWindowDays(d),
+              expectedSpoken: l10n.insightsLastDays(d),
               previousSpoken: [
                 for (final p in [7, 14, 30])
-                  if (p != d) l10n.reportWindowDays(p),
+                  if (p != d) l10n.insightsLastDays(p),
               ],
               tag: '${locale.languageCode} $d',
             );
@@ -371,7 +370,7 @@ void main() {
       });
 
       testWidgets(
-          '${locale.languageCode} probe marker: headline label comes from reportWindowDays, not daysShort, and clears stale value on 7 → 14 → 30',
+          '${locale.languageCode} probe marker: headline label comes from insightsLastDays, not daysShort, and clears stale value on 7 → 14 → 30',
           (tester) async {
         final real = await AppLocalizations.delegate.load(locale);
         final handle = tester.ensureSemantics();
@@ -384,18 +383,17 @@ void main() {
           for (final d in [7, 14, 30]) {
             if (d != 7) await selectWindow(tester, d, real);
             final probe = _WindowProbeDelegate.labelFor(d);
-            expect(probe, isNot(real.reportWindowDays(d)),
+            expect(probe, isNot(real.insightsLastDays(d)),
                 reason: 'test-only marker must be distinct from real strings');
-            // The visible headline short text stays real.
             final visible = headlineVisibleTexts(tester, real);
-            expect(visible.last, real.daysShort(d),
-                reason: '${locale.languageCode} $d visible short text unchanged');
+            expect(visible.last, probe,
+                reason: '${locale.languageCode} $d the headline shows the window that it speaks');
             final lines = nodeLines(headlineNode(tester, real));
             expect(lines, hasLength(4),
                 reason: '${locale.languageCode} $d one plain line per row');
             expect(lines.last, probe,
                 reason:
-                    '${locale.languageCode} $d headline label must be supplied by reportWindowDays');
+                    '${locale.languageCode} $d headline label must be supplied by insightsLastDays');
             expect(lines.contains(real.daysShort(d)), isFalse,
                 reason: '${locale.languageCode} $d bare daysShort must not be spoken');
             for (final p in [7, 14, 30]) {
@@ -432,10 +430,10 @@ void main() {
               tester,
               l10n,
               days: d,
-              expectedSpoken: l10n.reportWindowDays(d),
+              expectedSpoken: l10n.insightsLastDays(d),
               previousSpoken: [
                 for (final p in [7, 14, 30])
-                  if (p != d) l10n.reportWindowDays(p),
+                  if (p != d) l10n.insightsLastDays(p),
               ],
               tag: '${locale.languageCode} 320/200 $d',
             );
@@ -499,23 +497,23 @@ void main() {
               l10n.insightsRecordedScreenTime,
               formatInsightsDuration(l10n, 100),
               l10n.insightsRecordedMayBeIncomplete,
-              l10n.reportWindowDays(d),
+              l10n.insightsLastDays(d),
             ], reason: 'iOS ${locale.languageCode} $d card spoken lines');
             expect(
-              lines.where((l) => l == l10n.reportWindowDays(d)),
+              lines.where((l) => l == l10n.insightsLastDays(d)),
               hasLength(1),
               reason: 'iOS ${locale.languageCode} $d one full window line',
             );
             for (final p in [7, 14, 30]) {
               if (p != d) {
-                expect(lines.contains(l10n.reportWindowDays(p)), isFalse,
+                expect(lines.contains(l10n.insightsLastDays(p)), isFalse,
                     reason: 'iOS ${locale.languageCode} $d no stale $p line');
               }
             }
             expect(
               headlineVisibleTexts(tester, l10n).last,
-              l10n.daysShort(d),
-              reason: 'iOS ${locale.languageCode} $d visible short text stays',
+              l10n.insightsLastDays(d),
+              reason: 'iOS ${locale.languageCode} $d the headline shows the full window',
             );
             expect(tester.takeException(), isNull);
           }
@@ -550,10 +548,10 @@ class _WindowProbeDelegate extends LocalizationsDelegate<AppLocalizations> {
 
 class _ProbeAr extends AppLocalizationsAr {
   @override
-  String reportWindowDays(int count) => _WindowProbeDelegate.labelFor(count);
+  String insightsLastDays(int count) => _WindowProbeDelegate.labelFor(count);
 }
 
 class _ProbeUr extends AppLocalizationsUr {
   @override
-  String reportWindowDays(int count) => _WindowProbeDelegate.labelFor(count);
+  String insightsLastDays(int count) => _WindowProbeDelegate.labelFor(count);
 }

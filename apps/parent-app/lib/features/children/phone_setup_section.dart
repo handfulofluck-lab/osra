@@ -20,7 +20,15 @@ import 'awaiting_restart_notice.dart';
 class PhoneSetupSection extends StatelessWidget {
   final Device device;
   final String? childName;
-  const PhoneSetupSection({super.key, required this.device, this.childName});
+
+  /// The time the rules wait is measured against; tests set it.
+  final DateTime? now;
+  const PhoneSetupSection(
+      {super.key, required this.device, this.childName, this.now});
+
+  /// An iPhone sends this again as soon as its rules are in force, so a report that has stood this long is not the
+  /// short moment after pairing or a restart.
+  static const rulesNotActiveAfter = Duration(minutes: 15);
 
   /// The server's `GRANT_KEYS`, verbatim (`packages/shared-types/src/capabilities.ts`).
   ///
@@ -42,6 +50,7 @@ class PhoneSetupSection extends StatelessWidget {
     'family_controls',
     'background_refresh',
     'install_updates',
+    'notifications',
   ];
 
   /// The order the ADR lists features in; anything else the phone reports is appended after them.
@@ -93,6 +102,14 @@ class PhoneSetupSection extends StatelessWidget {
       ),
     ];
 
+    // An iPhone sends this pair only while its stored rules are not in force (osra#2149).
+    final rulesNotInForce = device.platform.toLowerCase() == 'ios' &&
+        setup.features['app_blocking'] == 'degraded' &&
+        setup.features['screen_time'] == 'degraded';
+    final rulesNotActive = rulesNotInForce &&
+        (now ?? DateTime.now()).difference(setup.reportedAt!) >=
+            rulesNotActiveAfter;
+
     return Padding(
       key: const ValueKey('phoneSetupSection'),
       padding: const EdgeInsetsDirectional.fromSTEB(
@@ -111,12 +128,17 @@ class PhoneSetupSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.xs),
           // The "what to fix" list first: it is the only part a parent can act on.
+          if (rulesNotActive)
+            _line(context, Icons.priority_high, context.tokens.warn,
+                l10n.phoneSetupRulesNotActive),
           if (setup.missing.isEmpty)
             _line(
               context,
               Icons.check_circle_outline,
               context.tokens.ok,
-              device.tracksSetupCompletion && device.setupCompletedAt != null
+              device.tracksSetupCompletion &&
+                      device.setupCompletedAt != null &&
+                      !rulesNotInForce
                   ? l10n.phoneSetupProtected
                   : l10n.phoneSetupNothingMissing,
             )
@@ -136,13 +158,17 @@ class PhoneSetupSection extends StatelessWidget {
               Padding(
                 padding: const EdgeInsetsDirectional.only(
                     start: AppSpace.lg, top: AppSpace.xxs),
-                child: Text('• ${grantLabel(l10n, grant)}',
+                child: Text(
+                    grant == 'notifications' &&
+                            setup.notificationsOffSince != null
+                        ? '• ${grantLabel(l10n, grant)}\n${l10n.phoneSetupOffSince(formatLastSeen(context, setup.notificationsOffSince))}'
+                        : '• ${grantLabel(l10n, grant)}',
                     style: Theme.of(context).textTheme.bodySmall),
               ),
           ],
           if (setup.updateStale)
             _line(context, Icons.update, context.tokens.warn, l10n.phoneSetupUpdateStale),
-          if (setup.pendingUpdate case final pending?) ...[
+          if (setup.pendingUpdate case final pending? when showsFullChildHelp) ...[
             const SizedBox(height: AppSpace.sm),
             PlayProtectUpdateCard.updateWaiting(
               childName: childName,
@@ -279,6 +305,7 @@ class PhoneSetupSection extends StatelessWidget {
         'usb_debugging' => l10n.grantUsbDebugging,
         'notification_listener' => l10n.grantNotificationListener,
         'install_updates' => l10n.grantInstallUpdates,
+        'notifications' => l10n.grantNotifications,
         'full_screen_intent' => l10n.grantFullScreenIntent,
         'miui_popup' => l10n.grantMiuiPopup,
         'family_controls' => l10n.grantFamilyControls,

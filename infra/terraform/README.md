@@ -639,6 +639,18 @@ without backups.
    connects as `osra_api` with `DATABASE_TLS_VERIFY=required` and Prisma's verifying TLS form.
 8. **Service phase:** `OSRA_PROD_PHASE=service`, plan, read, apply: creates the service or rolls it onto the new task
    definition.
+   Plan and apply first compare the **dates** of the stored values with `lib/secret-dates.sh` and refuse when a value is
+   older than the rule it must follow. No value is read. A change that alters the form of a stored value updates the
+   date there in the same pull request, and the value is written again before the next start.
+   **Before the first start, and after any stored value was written again,** prove it with two one-off tasks of the
+   service's own task definition (private subnets, API security group, not behind the load balancer):
+   - `node scripts/check-db-tls.mjs`: every row as expected, exit code 0;
+   - the server itself (`node dist/server.js`), asked from inside the same task for `/health`, `/health/deep` and
+     `/health/ready`: all 200, then the task is ended.
+
+   On 26 December 2026 the first start was refused because `database-url` was three days older than its rule: the task
+   exited at `assertDatabaseTls`, and the circuit breaker stopped after three tries. A failed first creation leaves the
+   service marked `tainted` in the state, so the next plan shows it **replaced** (1 destroy, 1 add).
 
 ### E-mail (production, `base/email.tf`)
 
@@ -679,6 +691,22 @@ role, and only after the parent wrote to support from another address or confirm
 3. Remove: `aws sesv2 delete-suppressed-destination --region eu-central-1 --email-address <address>`, then ask the
    parent to request the message again. If it bounces again, do not repeat this: change the account's address.
 4. Record the date, reason and who did it in the support case. Never put the address on GitHub.
+
+### Who may create an account (`signup_allowed`)
+
+Until families may join, production accepts sign-ups only from the addresses whose digests are in `signup_allowed`
+(`env/production.tfvars`); the guard refuses to plan without it. Keep the addresses themselves in the team's private
+list of test accounts, never on GitHub. A digest of a guessable address can be guessed, so treat the value as private too.
+
+- Digest of one address, in lower case: `printf '%s' "$ADDRESS" | sha256sum | cut -d' ' -f1`.
+- Adding or removing one is an ordinary service-phase plan and apply. Removing one stops a new account only. An
+  account that exists keeps working until it is deleted.
+- An invited second parent registers too, so that address must be listed as well.
+- Proof after each apply: a listed address can register; another one gets `403 signup_closed`.
+- `"open"` lets everyone sign up. It needs Ahmed's `Security-signoff:` on #637 and Karim's separate go.
+
+`allowed_cidrs` is the second lock, in front of the whole API. The list still holds when that one has to be wide,
+for example for store reviewers.
 
 ### Names production may look up (`env/dns_allow_list.tf`)
 
@@ -791,7 +819,8 @@ Owner decision, rationale and runbook: osra-security#27 (private).
 - **Ahmed's six conditions for the access exception** (#637 comment 6881460052; Karim's OK 14 Nov 23:54 UAE):
   1. *No erasing evidence or backups:* the user's three managed deny policies here, and in osra-production the
      service control policy `osra-agent-cannot-erase-evidence` (`org-audit/agent_guardrails.tf`), which binds
-     every principal there except Karim's Identity Center roles, so a role the agents create there is bound too.
+     every principal there except the one role behind Karim's `OsraAdministrator` permission set, so a role the
+     agents create there is bound too. Renaming that permission set needs a change of the policy first.
      AWS Backup's own role may still expire recovery points, and no one but Karim may change it or create a role
      under `aws-reserved/`. The policy type must be enabled on the organisation root (checked 15 Nov: enabled).
      RDS deletion protection has no IAM condition key, so deleting the instance, snapshots, automated backups
@@ -856,8 +885,13 @@ and [date-condition variable restrictions](https://docs.aws.amazon.com/IAM/lates
 The approved operating procedure and private evidence must address the applicable timing and session
 requirements; these source files and unit tests do not establish live readiness.
 
-Supply the reviewed `mac_phase1_regions` and `mac_phase1_entry_role_names` alias mapping explicitly;
-neither has a default. The mapping resolves only into the existing configured production account.
+**Off by default.** `mac_agent_enabled` is false, and with it off the stack creates nothing for the Mac agent:
+no user, role, function, alarm or policy, as it is live today. The denies still protect the name. Don't apply
+the whole org-audit stack from a head without this switch; it would create the draft. Turning it on is a
+change of its own, with the owner's written approval.
+
+When it is on, supply the reviewed `mac_phase1_regions` and `mac_phase1_entry_role_names` alias mapping
+explicitly; an empty value is refused. The mapping resolves only into the existing configured production account.
 The policy grants literal metadata actions for ECS/ECR, RDS infrastructure, ELB/VPC, CloudWatch,
 Backup and selected Config/CloudTrail status APIs. Content-returning APIs and broad managed read-only
 policies are excluded. No download-bucket grant or general data-read grant is included.
