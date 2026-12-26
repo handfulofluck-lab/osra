@@ -9,8 +9,9 @@ publish files before packaging, then signs the MSI and renames it to drop "-unsi
 The MSI is unsigned by design in CI. Signing is a release step on the maintainer's PC (ADR-0041 D6): both
 -SignHelperPath (the helper outside this repository) and -Publisher (the name our certificate must carry,
 set on the release PC and never stored here) are required together; the publisher value is never a default.
-Version defaults to the first three parts of AssemblyVersion in FamilyShield.Agent.csproj (MSI ProductVersion
-accepts at most three numeric fields).
+Version defaults to the first three parts of the build carried by the published OSRA.exe, OSRA.Service.exe and
+OSRA.Agent.dll (apps/agent-desktop/Directory.Build.props; MSI ProductVersion accepts at most three numeric fields).
+The script stops when the three files do not carry the same build (#626, lead 8087955081).
 
 .EXAMPLE
 ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64
@@ -45,7 +46,6 @@ $ErrorActionPreference = 'Stop'
 
 $agentDesktopRoot = Split-Path -Parent $PSScriptRoot
 $installerDir = $PSScriptRoot
-$sharedProject = Join-Path $agentDesktopRoot 'FamilyShield.Agent.csproj'
 $serviceProject = Join-Path $agentDesktopRoot 'src/OSRA.Service/OSRA.Service.csproj'
 $trayProject = Join-Path $agentDesktopRoot 'src/OSRA/OSRA.csproj'
 $wxsPath = Join-Path $installerDir 'OSRA.wxs'
@@ -53,15 +53,6 @@ $signScript = (Resolve-Path -Path (Join-Path $agentDesktopRoot '..\..\scripts\wi
 $signing = -not [string]::IsNullOrWhiteSpace($SignHelperPath) -or -not [string]::IsNullOrWhiteSpace($Publisher)
 if ($signing -and ([string]::IsNullOrWhiteSpace($SignHelperPath) -or [string]::IsNullOrWhiteSpace($Publisher))) {
     throw 'Release signing needs both -SignHelperPath and -Publisher.'
-}
-
-if ([string]::IsNullOrWhiteSpace($Version)) {
-    [xml]$csproj = Get-Content -Path $sharedProject -Raw
-    $assemblyVersion = ($csproj.Project.PropertyGroup | ForEach-Object { $_.AssemblyVersion } | Where-Object { $_ } | Select-Object -First 1)
-    if ([string]::IsNullOrWhiteSpace($assemblyVersion)) {
-        throw "Could not read AssemblyVersion from $sharedProject"
-    }
-    $Version = (@($assemblyVersion -split '\.') | Select-Object -First 3) -join '.'
 }
 
 $arch = if ($RuntimeIdentifier -eq 'win-arm64') { 'arm64' } else { 'x64' }
@@ -99,6 +90,24 @@ foreach ($required in @('OSRA.Service.exe', 'OSRA.exe', 'OSRA.Agent.dll')) {
     if (-not (Test-Path -Path $candidate -PathType Leaf)) {
         throw "Missing required publish payload: $candidate"
     }
+}
+
+# #626 (lead 8087955081): the updater compares the builds of the running service and, on disk, OSRA.exe and
+# OSRA.Service.exe (their FileVersion; OSRA.Agent.dll carries the same AssemblyVersion from Directory.Build.props).
+# Stop when the three published files do not carry the same build; take the default -Version from them.
+function Get-PayloadVersion {
+    param([string]$Name, [string]$Raw)
+    try { return [version]$Raw } catch { throw "$Name does not carry a readable version ('$Raw') in $PublishDir" }
+}
+$agentVersion = Get-PayloadVersion -Name 'OSRA.Agent.dll' -Raw ([System.Reflection.AssemblyName]::GetAssemblyName((Join-Path $PublishDir 'OSRA.Agent.dll')).Version.ToString())
+$trayVersion = Get-PayloadVersion -Name 'OSRA.exe' -Raw ([System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $PublishDir 'OSRA.exe')).FileVersion)
+$serviceVersion = Get-PayloadVersion -Name 'OSRA.Service.exe' -Raw ([System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $PublishDir 'OSRA.Service.exe')).FileVersion)
+if ($agentVersion -ne $trayVersion -or $agentVersion -ne $serviceVersion) {
+    throw "The three published files do not carry the same build: OSRA.Agent.dll $agentVersion, OSRA.exe $trayVersion, OSRA.Service.exe $serviceVersion (Directory.Build.props). Not packaging."
+}
+Write-Host "Published programs carry build $agentVersion (OSRA.exe, OSRA.Service.exe, OSRA.Agent.dll)"
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $Version = "$($agentVersion.Major).$($agentVersion.Minor).$($agentVersion.Build)"
 }
 
 # #2210: the package brings its own .NET, so Windows Update does not repair it on the family's computer. The SDK that

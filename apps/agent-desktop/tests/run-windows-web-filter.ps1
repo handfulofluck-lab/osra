@@ -195,6 +195,9 @@ function Open-Browser($Browser) {
         if ((Wait-Until 30 { try { Invoke-Driver $Browser 'Get' '/status' | Out-Null; $true } catch { $false } }) -eq 0) { throw 'its driver does not answer' }
         $created = Invoke-Driver $Browser 'Post' '/session' @{ capabilities = @{ alwaysMatch = (Get-Capabilities $Browser.Name) } }
         $Browser['Session'] = $created.sessionId
+        # #626 (Codex 8091603024): the browser's version comes from the session creation response, so a diagnostic
+        # after a failure needs no extra driver call for it.
+        $Browser['Version'] = [string]$created.capabilities.browserVersion
         Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/timeouts" @{ pageLoad = 15000 } | Out-Null
         $page = Get-Page $Browser $open
         if ($page -ne "$open|$($titles[$open])") { throw "the allowed site shows '$page'" }
@@ -219,8 +222,9 @@ function Close-Browser($Browser) {
 }
 # The page's address and title. A browser's error page has another title.
 function Get-Page($Browser, [string]$Site) {
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
     try {
-        Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "http://$Site/" } | Out-Null
+        $navigation = Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "http://$Site/" }
         $page = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
                 script = 'return location.hostname + "|" + document.title;'; args = @() })
         if ($page -notlike 'chromewebdata|*') { return $page }
@@ -232,10 +236,35 @@ function Get-Page($Browser, [string]$Site) {
         }
         $code = [regex]::Match($script:text, '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b').Value
         if ($code) { return "error page: $code" }
+        # #626 (Codex 8090974675, lead 8091105770, Codex 8091603024): the reason is empty, so the row stays red and the
+        # log says why it could be. The time is taken here, on entering this branch, before any diagnostic request.
+        $elapsedSeconds = $clock.Elapsed.TotalSeconds
+        Write-EmptyBrowserReason $Browser $Site $elapsedSeconds $navigation $script:text
         return "error page without a code: $($script:text.Substring(0, [math]::Min(300, $script:text.Length)))"
     } catch {
         return 'error: ' + (Get-Reason $_ 300)
     }
+}
+function Write-EmptyBrowserReason($Browser, [string]$Site, [double]$ElapsedSeconds, $Navigation, $Text) {
+    # Windows is asked about the name first, before any more driver call, so the reading is close to the failure: was
+    # the filter up and only the page's text came late, or did the browser go another way?
+    $windows = 'no answer'
+    try {
+        Clear-DnsClientCache
+        $found = @([Net.Dns]::GetHostAddresses($Site) | ForEach-Object { [string]$_ })
+        $windows = if ($found.Count -eq 0) { 'no address' } else { ($found -join ', ') }
+    } catch { $windows = 'no address (' + (Get-Reason $_ 160) + ')' }
+    $driverAnswer = if ($null -eq $Navigation) { 'none (the driver answered null for the navigation)' } else { ($Navigation | ConvertTo-Json -Depth 6 -Compress) }
+    $errorCode = ''
+    try {
+        $errorCode = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
+                script = 'const e = document.querySelector(".error-code"); return (e && e.textContent.trim()) || "";'; args = @() })
+    } catch { $errorCode = 'ask failed: ' + (Get-Reason $_ 200) }
+    $driverVersion = 'unknown'
+    try { $driverVersion = [string](Invoke-Driver $Browser 'Get' '/status').build.version } catch { $driverVersion = 'ask failed: ' + (Get-Reason $_ 200) }
+    $browserVersion = if ($Browser.ContainsKey('Version') -and $Browser.Version) { $Browser.Version } else { 'unknown (not in the session creation response)' }
+    Write-Host ("BROWSER ERROR PAGE WITHOUT CODE: {0} on {1} after {2} s; Windows for {1} at the same moment: {3}; driver answer for the navigation: {4}; page error code: '{5}'; page text '{6}'; browser version {7}; driver version {8}" -f `
+        $Browser.Name, $Site, [math]::Round($ElapsedSeconds, 1), $windows, $driverAnswer, $errorCode, $Text, $browserVersion, $driverVersion)
 }
 function Get-Reason($Failure, [int]$Length) {
     $message = if ($Failure.ErrorDetails) { $Failure.ErrorDetails.Message } else { $Failure.Exception.Message }

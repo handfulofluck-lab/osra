@@ -17,7 +17,7 @@ public sealed class DesktopCapabilitiesTests
         Assert.Empty(report.GetProperty("grants").EnumerateObject());
         Assert.Equal(expected, report.GetProperty("features").GetProperty("child_account_admin").GetString());
         Assert.Equal("agent-desktop", report.GetProperty("client").GetProperty("app").GetString());
-        Assert.Equal("0.1.0", report.GetProperty("client").GetProperty("version").GetString());
+        Assert.Equal("0.1.1", report.GetProperty("client").GetProperty("version").GetString()); // scheme: major.minor.<build> = 0.1.1
         Assert.Equal(1, report.GetProperty("client").GetProperty("build").GetInt32());
         Assert.Equal("dev", report.GetProperty("client").GetProperty("flavour").GetString());
         Assert.Equal("ready", report.GetProperty("features").GetProperty("lock_screen").GetString());
