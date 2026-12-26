@@ -70,7 +70,7 @@ class LocationFallbackWorker(
         // ADR-0008 §3: no collection on withdrawal, and nothing to do before pairing.
         if (deps.consentState().isPaused()) return Outcome.PAUSED
         val settings = deps.agentSettings()
-        if (!settings.isPairedSync()) return Outcome.UNPAIRED
+        if (!settings.isSignAndUploadAllowedSync()) return Outcome.UNPAIRED
         if (!LocationCadencePolicy.isDue(settings.lastLocationFixMs(), System.currentTimeMillis())) {
             return Outcome.NOT_DUE
         }

@@ -218,6 +218,67 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
         l10n.mfaResetRoleOwner;
     final resolved = widget.alert.acknowledged || _resolution != null;
 
+    // Side by side, enlarged labels don't fit in half a row and their end was cut.
+    final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final allowButton = FilledButton(
+      key: const ValueKey('access-allow'),
+      style: FilledButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        minimumSize: const Size(48, 52),
+        textStyle: actionTextStyle,
+      ),
+      onPressed: _saving ? null : _allow,
+      child: _saving && _pendingAction == _AccessAction.allow
+          ? Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child:
+                      CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  l10n.accessRequestAllowing,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            )
+          : Semantics(
+              label: accessAllowSemantics(
+                l10n: l10n,
+                identity: widget.identity,
+              ),
+              child: Text(
+                l10n.accessRequestAllow,
+                maxLines: stacked ? null : 2,
+                textAlign: TextAlign.center,
+              ),
+            ),
+    );
+    final keepBlockedButton = OutlinedButton(
+      key: const ValueKey('access-keep-blocked'),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        minimumSize: const Size(48, 52),
+        textStyle: actionTextStyle,
+      ),
+      onPressed: _saving ? null : _keepBlocked,
+      child: Semantics(
+        label: accessDenySemantics(
+          l10n: l10n,
+          identity: widget.identity,
+        ),
+        child: Text(
+          l10n.accessRequestKeepBlocked,
+          maxLines: stacked ? null : 2,
+          textAlign: TextAlign.center,
+        ),
+      ),
+    );
+
     return Column(
       key: const ValueKey('access-request-actions'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -253,81 +314,22 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
             ),
             const SizedBox(height: AppSpace.sm),
           ],
-          Row(
-            children: [
-              if (canAllow) ...[
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: FilledButton(
-                      key: const ValueKey('access-allow'),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        minimumSize: const Size(48, 52),
-                        textStyle: actionTextStyle,
-                      ),
-                      onPressed: _saving ? null : _allow,
-                      child: _saving && _pendingAction == _AccessAction.allow
-                          ? Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  l10n.accessRequestAllowing,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            )
-                          : Semantics(
-                              label: accessAllowSemantics(
-                                l10n: l10n,
-                                identity: widget.identity,
-                              ),
-                              child: Text(
-                                l10n.accessRequestAllow,
-                                maxLines: 2,
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpace.sm),
-              ],
-              Expanded(
-                child: SizedBox(
-                  height: 52,
-                  child: OutlinedButton(
-                    key: const ValueKey('access-keep-blocked'),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      minimumSize: const Size(48, 52),
-                      textStyle: actionTextStyle,
-                    ),
-                    onPressed: _saving ? null : _keepBlocked,
-                    child: Semantics(
-                      label: accessDenySemantics(
-                        l10n: l10n,
-                        identity: widget.identity,
-                      ),
-                      child: Text(
-                        l10n.accessRequestKeepBlocked,
-                        maxLines: 2,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+          if (stacked) ...[
+            if (canAllow) ...[
+              SizedBox(width: double.infinity, child: allowButton),
+              const SizedBox(height: AppSpace.sm),
             ],
-          ),
+            SizedBox(width: double.infinity, child: keepBlockedButton),
+          ] else
+            Row(
+              children: [
+                if (canAllow) ...[
+                  Expanded(child: SizedBox(height: 52, child: allowButton)),
+                  const SizedBox(width: AppSpace.sm),
+                ],
+                Expanded(child: SizedBox(height: 52, child: keepBlockedButton)),
+              ],
+            ),
         ],
         if (!resolved) ...[
           const SizedBox(height: AppSpace.sm),

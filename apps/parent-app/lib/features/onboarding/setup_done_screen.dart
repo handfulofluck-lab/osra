@@ -36,6 +36,9 @@ class SetupDoneScreen extends ConsumerStatefulWidget {
   static List<String> _requiredGrantsFor(Device device) => [
         ..._androidRequiredGrants,
         if (device.capabilityFlavour == 'full') 'notification_listener',
+        // Only a phone that reports it: older child builds never send this key and must still finish.
+        if (device.capabilityGrants.containsKey('notifications'))
+          'notifications',
       ];
 
   @override

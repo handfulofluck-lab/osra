@@ -13,6 +13,14 @@ export function siteNamesEnabled(env: NodeJS.ProcessEnv = process.env): boolean 
   return String(env.SITE_NAMES_ENABLED ?? "").trim().toLowerCase() === "true";
 }
 
+/**
+ * The server's own words for a blocked site. The filter sees that the device asked for the address, never
+ * whether a person opened the page: an app or an advert can ask for it alone.
+ */
+export const GENERIC_WEB_THREAT_TITLE = "Blocked site";
+export const GENERIC_WEB_THREAT_BODY =
+  "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.";
+
 export const SUGGESTIVE_SITE_CATEGORY = "suggestive_site";
 
 /** A second default-off gate for collecting names for suggestive-site alerts (#1817). */
