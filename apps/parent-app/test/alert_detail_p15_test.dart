@@ -266,7 +266,7 @@ void main() {
         );
         final feed = alertsProvider(const AlertFilter());
         int tabCount() =>
-            computeP14BadgeCount(scope.read(feed).requireValue.items);
+            scope.read(feed).requireValue.items.where(p14NeedsParent).length;
         scope.read(unacknowledgedAlertsProvider);
         await tester.pump(const Duration(milliseconds: 50));
         await tester.pumpAndSettle();

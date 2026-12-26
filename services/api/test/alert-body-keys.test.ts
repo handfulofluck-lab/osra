@@ -316,6 +316,7 @@ describe("alert localization defaults (#1148)", () => {
     ["tamper", { type: "location_restored" }, "alertBodyLocationRestored"],
     ["tamper", { type: "accessibility_restored" }, "alertBodyAccessibilityRestored"],
     ["tamper", { type: "battery_exemption_lost" }, "alertBodyBatteryExemptionLost"],
+    ["tamper", { type: "notifications_off" }, "alertBodyNotificationsOff"],
     // #2167: these four come from a phone or a computer in English only. Mutant: without their keys the parent reads
     // the general "OSRA's protection needs attention" sentence.
     ["tamper", { type: "miui_launch_blocked" }, "alertBodyPhoneBlockedScreen"],

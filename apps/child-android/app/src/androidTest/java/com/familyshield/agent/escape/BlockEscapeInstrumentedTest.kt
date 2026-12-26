@@ -319,8 +319,9 @@ class BlockEscapeInstrumentedTest {
     }
 
     /**
-     * The app is gone within a second of having the focus, and the block screen follows. Returns how long the child had
-     * the app in front. How long the block screen took is written down next to it.
+     * The app has the focus for a second at most, and the block screen follows. Returns how long the child had the app
+     * in front. A slow emulator can give the focus only after the pause, so the time ends when the focus is lost. How
+     * long the block screen took is written down next to it.
      */
     private fun assertBlockedAtOnce(target: EscapeTestSupport.TargetAppIntent, recents: Boolean): Long {
         val from = System.currentTimeMillis()
@@ -336,12 +337,12 @@ class BlockEscapeInstrumentedTest {
         val app = "${target.packageName}/"
         val opened = first("wm_resume_activity", app) ?: first("wm_restart_activity", app)
         assertTrue("the blocked app was opened", opened != null)
-        val focused = first("Focus entering", app, opened!!)
-        val gone = first("wm_pause_activity", app, focused ?: opened)
-        val inFront = if (focused == null) 0L else gone?.minus(focused)
+        val sinceOpened = log.filter { it.first >= opened!! }
+        val inFront = FocusTimes.focusedMs(sinceOpened, app)
+        val focusLines = FocusTimes.describe(sinceOpened, opened!!, app, BlockActivity::class.java.name)
         val covered = first("Focus entering", BlockActivity::class.java.name, opened)?.minus(opened)
         instrumentation.sendStatus(2, Bundle().apply { putString("againCovered", "recents=$recents inFront=$inFront blockScreen=$covered") })
-        assertTrue("the app was in front for $inFront ms (recents=$recents)", inFront != null && inFront <= 1_000L)
+        assertTrue("the app was in front for $inFront ms (recents=$recents) $focusLines", inFront != null && inFront <= 1_000L)
         return inFront!!
     }
 

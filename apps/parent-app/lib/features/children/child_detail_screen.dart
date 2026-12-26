@@ -15,6 +15,7 @@ import '../../core/command_in_flight.dart';
 import '../../core/digits.dart';
 import '../../core/limit_duration.dart';
 import '../../core/ltr_isolate.dart';
+import '../../widgets/time_entry.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/play_protect_update_card.dart';
 import '../../l10n/l10n.dart';
@@ -2019,8 +2020,10 @@ class AlertTile extends ConsumerWidget {
     final theme = Theme.of(context);
     final isAppBlocked = alert.category == 'app_blocked';
     final isTimeRequest = alert.requestedScreenTimeMinutes != null;
-    final overview =
-        isAppBlocked ? ref.watch(familyProvider).valueOrNull : null;
+    final isInstallRequest = alert.category == 'install_request';
+    final overview = isAppBlocked || isInstallRequest
+        ? ref.watch(familyProvider).valueOrNull
+        : null;
     final child =
         overview?.children.where((c) => c.id == alert.childId).firstOrNull;
     final installed = isAppBlocked && !isTimeRequest
@@ -2060,7 +2063,7 @@ class AlertTile extends ConsumerWidget {
       final latestAt = alert.effectiveTimestamp;
       final latestClock = latestAt == null
           ? ''
-          : ltrIsolate(normalizeDigits(DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
+          : phoneClockLabel(context, latestAt);
       socialLatestLine = latestClock.isEmpty
           ? null
           : l10n.socialAlertLatestAtFor(alert, latestClock);
@@ -2076,11 +2079,8 @@ class AlertTile extends ConsumerWidget {
                   forceDate: alert.timeRequestExpired,
                 )
               : firstStrongIsolate(
-                  normalizeDigits(
-                    DateFormat.MMMd(context.localeName)
-                        .add_Hm()
-                        .format(alert.createdAt!.toLocal()),
-                  ),
+                  '${normalizeDigits(DateFormat.MMMd(context.localeName).format(alert.createdAt!.toLocal()))} '
+                  '${phoneClockLabel(context, alert.createdAt!)}',
                 );
       final isChildDeleted = alert.category == 'child_deleted';
       titleText = isAppBlocked
@@ -2106,9 +2106,22 @@ class AlertTile extends ConsumerWidget {
                           ?.toString(),
                 );
       socialLatestLine = null;
+      // An install request is named by its title already, so its second line says which app and whose phone.
+      final installedApp = isInstallRequest
+          ? ((alert.metadata['bodyParams'] as Map?)?['app'] ??
+                  alert.metadata['appName'])
+              ?.toString()
+              .trim()
+          : null;
       final category = isTimeRequest
           ? l10n.alertCategoryScreenTime
-          : l10n.alertCategory(alert.category);
+          : isInstallRequest
+              ? [
+                  if (installedApp != null && installedApp.isNotEmpty)
+                    firstStrongIsolate(installedApp),
+                  firstStrongIsolate(child?.displayName ?? l10n.childFallback),
+                ].join(' · ')
+              : l10n.alertCategory(alert.category);
       final detail = switch (alert.category) {
         'ring' => alertBodyFor(alert, l10n),
         suggestiveSiteCategory =>
@@ -2183,40 +2196,41 @@ class AlertTile extends ConsumerWidget {
       );
     }
 
-    final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    // On a narrow phone with large text a picture beside the title leaves too little room for whole
+    // words, so it goes above the title.
+    final tight = isTightForWords(context);
+    final Widget picture = isAppBlocked
+        ? AppAlertLeading(alert: alert, identity: identity)
+        : alert.category == 'child_deleted'
+            ? Icon(
+                Icons.person_remove,
+                key: ValueKey('alert-child-deleted-icon-${alert.id}'),
+                color: severityColor(alert.severity, context),
+              )
+            : Icon(Icons.circle, color: severityColor(alert.severity, context), size: 14);
     return Card(
       key: ValueKey('alert-card-${alert.id}'),
       child: InkWell(
         onTap: onTap,
+        // The tile below carries the name and the action; a screen reader should not meet a second,
+        // nameless area.
+        excludeFromSemantics: true,
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ListTile(
-              // With large text the title gets the room around the icon, so that a long word stays whole.
-              minLeadingWidth: largeText ? 0 : null,
-              horizontalTitleGap: largeText ? AppSpace.sm : null,
-              contentPadding: largeText
-                  ? const EdgeInsets.symmetric(horizontal: AppSpace.md)
-                  : null,
-              leading: isAppBlocked
-                  ? AppAlertLeading(alert: alert, identity: identity)
-                  : alert.category == 'child_deleted'
-                      ? Icon(
-                          Icons.person_remove,
-                          key: ValueKey('alert-child-deleted-icon-${alert.id}'),
-                          color: severityColor(alert.severity, context),
-                        )
-                      : Icon(Icons.circle,
-                          color: severityColor(alert.severity, context), size: 14),
-              // The title is all this card says about most alerts, so it wraps instead of being cut.
-              // A chat summary and an app request hold a name of any length, so they keep their limit.
-              title: !isTimeRequest &&
-                      (alert.hasSocialCountSummary || isAppBlocked)
-                  ? Text(
-                      titleText,
-                      maxLines: alert.hasSocialCountSummary ? 3 : 2,
-                      overflow: TextOverflow.ellipsis,
+              leading: tight ? null : picture,
+              // Whole in every language and text size: the end of the sentence often carries the point.
+              title: tight
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        picture,
+                        const SizedBox(height: AppSpace.sm),
+                        Text(titleText),
+                      ],
                     )
                   : Text(titleText),
               subtitle: subtitleContent,
