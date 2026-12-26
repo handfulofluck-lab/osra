@@ -150,6 +150,19 @@ export default {
     safe: { h2: "Only download OSRA from here", text: "Genuine OSRA apps come only from Google Play, the App Store and osratech.com. Never install OSRA from a link someone sends you." },
   },
 
+  install: {
+    title: "Install OSRA Kids",
+    description: "Install OSRA Kids on the phone or tablet your child uses, and pair it with your phone.",
+    h1: "Install OSRA Kids",
+    lede: "Open this page on the phone or tablet your child uses.",
+    steps: [
+      { title: "Install the app", text: "Get OSRA Kids from the store below." },
+      { title: "Scan the code", text: 'Open OSRA Kids, tap "Scan QR code" and point the camera at the code in the OSRA app on the parent\'s phone. Then tap "Confirm and pair".' },
+      { title: "Allow the device", text: 'On the parent\'s phone, check that it names this device and tap "Allow".' },
+    ],
+    link: "Read the full guide",
+  },
+
   guide: {
     title: "OSRA guide",
     description: "How to set up OSRA: install the apps, pair your child's devices, set rules, and use location, alerts and SOS.",
