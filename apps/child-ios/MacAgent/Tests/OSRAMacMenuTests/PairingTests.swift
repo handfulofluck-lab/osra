@@ -99,7 +99,7 @@ final class PairingTests: XCTestCase {
     // Mutant: a reason without words, the administrator's name missing, or a waiting line drawn as its key.
     func testEveryLanguageHasTheWords() {
         // Their two new lines are still with the Bureaus.
-        let waiting = ["ar", "id", "ms"]
+        let waiting = ["id", "ms"]
         for language in MenuText.languages {
             let text = MenuText(language: language)
             for key in ["pair_title", "pair_code_field", "pair_button", "pair_button_busy", "pair_parent_hint", "pair_parent_waiting", "status_paired"] {
