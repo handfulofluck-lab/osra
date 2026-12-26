@@ -25,7 +25,7 @@ description = "Reviewed test fixture: the test-only Ed25519 public key of the ur
 condition = "AND"
 targetRules = ["generic-api-key"]
 paths = [
-  '''^apps/agent-desktop/tests/FamilyShield\.Agent\.Tests/WindowsUpdate626Vectors\.cs$''',
+  '''^apps/agent-desktop/tests/FamilyShield[.]Agent[.]Tests/WindowsUpdate626Vectors[.]cs$''',
 ]
 regexTarget = "line"
 regexes = [
