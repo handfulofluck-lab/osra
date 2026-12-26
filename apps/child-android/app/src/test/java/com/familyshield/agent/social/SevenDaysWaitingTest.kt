@@ -132,13 +132,27 @@ class SevenDaysWaitingTest {
         val phone = Phone()
         phone.queue.message("Peer", "hello")
         paused = true
-        phone.passes(7 * DAY - HOUR)
+        phone.passes(7 * DAY - 1_000)
         phone.queue.flush()
         assertEquals(1, db.pendingScanDao().count())
-        phone.passes(2 * HOUR)
+        phone.passes(1_000)
         phone.queue.flush()
         assertEquals(0, db.pendingScanDao().count())
         assertTrue(delivered.isEmpty())
+    }
+
+    @Test
+    fun `protection that is back a second after the seven days sends nothing old`() = runBlocking {
+        val phone = Phone()
+        phone.queue.message("Peer", "too old")
+        paused = true
+        online = true
+        phone.passes(1_000)
+        phone.passes(7 * DAY)
+        paused = false
+        phone.queue.message("Peer", "new")
+        phone.queue.flush()
+        assertEquals(listOf("new"), delivered.toList())
     }
 
     @Test
