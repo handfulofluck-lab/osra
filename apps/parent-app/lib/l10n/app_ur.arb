@@ -1567,6 +1567,7 @@
   "alertBodyUnknownContact": "کسی نامعلوم شخص نے آپ کے بچے سے رابطہ کیا۔",
   "alertBodyRingGeneric": "فون کی گھنٹی کے بارے میں ایک اپ ڈیٹ ہے۔",
   "alertBodyGeneric": "اس الرٹ کا جائزہ لینے کے لیے OSRA کھولیں۔",
+  "alertOnlyInEnglish": "یہ الرٹ ابھی آپ کی زبان میں دستیاب نہیں ہے، اس لیے یہ انگریزی میں دکھایا جا رہا ہے۔ OSRA ایپ کی اپ ڈیٹ سے یہ بدل سکتا ہے۔",
   "alertBodyDeviceSilent": "{model} نے {minutes} منٹ سے رپورٹ نہیں بھیجی۔",
   "alertBodyGeofenceEnter": "آپ کا بچہ {label} میں داخل ہوا۔",
   "alertBodyGeofenceExit": "آپ کا بچہ {label} سے نکل گیا۔",

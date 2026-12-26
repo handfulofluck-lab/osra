@@ -3628,6 +3628,7 @@
   "alertBodyUnknownContact": "Votre enfant a été contacté par une personne inconnue.",
   "alertBodyRingGeneric": "Une mise à jour concerne la sonnerie du téléphone.",
   "alertBodyGeneric": "Ouvrez OSRA pour consulter cette alerte.",
+  "alertOnlyInEnglish": "Cette alerte n’est pas encore disponible dans votre langue ; elle s’affiche donc en anglais. Une mise à jour de l’application OSRA pourrait changer cela.",
   "alertBodyDeviceSilent": "{model} n’a pas envoyé de nouvelles depuis {minutes} minutes.",
   "alertBodyGeofenceEnter": "Votre enfant est arrivé à {label}.",
   "alertBodyGeofenceExit": "Votre enfant a quitté {label}.",
