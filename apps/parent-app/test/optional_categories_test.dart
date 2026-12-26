@@ -1,5 +1,6 @@
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:familyshield_parent/features/rules/web_filter_p12_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/widgets/play_protect_update_card.dart';
@@ -44,7 +45,7 @@ void main() {
             p12WebFilterEnabledProvider.overrideWithValue(p12),
           ],
           child: localizedTestApp(
-            const RulesEditorScreen(childId: 'child-1', initialTab: RulesEditorScreen.webFilterTab),
+            const RulesEditorScreen(childId: 'child-1', initialSection: RulesSection.webFilter),
           ),
         ));
         await tester.pumpAndSettle();
