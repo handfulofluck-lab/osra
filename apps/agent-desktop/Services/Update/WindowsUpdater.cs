@@ -24,7 +24,14 @@ public sealed record UpdateEnvironment(
     Func<UpdateManifest, string, CancellationToken, Task<UpdateProblem?>> Download,
     Func<UpdateManifest, string, CancellationToken, Task<UpdateProblem?>> Inspect,
     Func<UpdateManifest, string, CancellationToken, Task<bool>> Install,
-    Action<string> Log);
+    Action<string> Log)
+{
+    /// <summary>
+    /// True when this Windows is below the installer's limit (#2287): the update is held with its own reason, uses no
+    /// try, and is asked again at every check so it goes on by itself once Windows is updated.
+    /// </summary>
+    public Func<bool> WindowsTooOld { get; init; } = static () => false;
+}
 
 /// <summary>
 /// The Windows app updates itself (ADR-0041 D4, #626). Only a signed manifest starts an update: no command from the
@@ -99,6 +106,18 @@ public sealed class WindowsUpdater
         }
         if (_wanted is not { } wanted || wanted.Build <= _env.RunningBuild || now >= wanted.ExpiresAt ||
             !UpdatePolicy.MayTry(_memory, now)) return;
+
+        // #2287: the same limit the installer asks. Below it nothing is downloaded; the reason is its own
+        // ("windows_too_old"), no try is used (Tries and LastTry stay), and the next check asks again.
+        if (_env.WindowsTooOld())
+        {
+            var already = _memory.Last is { Result: "failed", Problem: UpdateProblem.WindowsTooOld } last &&
+                          last.Build == wanted.Build;
+            _memory.Last = UpdateReport.Failed(now, UpdateProblem.WindowsTooOld, wanted.Build);
+            Save();
+            if (!already) _env.Log($"event=update_failed reason={UpdateProblem.WindowsTooOld.Code()}");
+            return;
+        }
 
         var path = _env.Store.PackagePath(wanted.Sha256);
         if (_heldSha != wanted.Sha256)

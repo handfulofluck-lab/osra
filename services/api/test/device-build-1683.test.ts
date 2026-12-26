@@ -155,7 +155,7 @@ describe("#626: the Windows updater's `update` block", () => {
   it("knows every word the Windows updater sends", () => {
     for (const failureCode of [
       "bad_signature", "bad_manifest", "wrong_platform", "expired_manifest", "stale_manifest", "bad_url", "download",
-      "bad_hash", "wrong_signer", "wrong_package", "installer_failed", "interrupted", "other",
+      "bad_hash", "wrong_signer", "wrong_package", "installer_failed", "windows_too_old", "interrupted", "other",
     ]) {
       const parsed = parseCapabilities(windows({ source: "tray", update: { ...failed, failureCode } }), "windows");
       expect(parsed.ok && parsed.value.update?.failureCode).toBe(failureCode);

@@ -25,7 +25,10 @@ public static class UpdateInstaller
             (manifest, path, ct) => DownloadAsync(http, manifest, path, ct),
             (manifest, path, _) => Task.FromResult(Inspect(channel, manifest, path)),
             (_, path, _) => InstallAsync(path),
-            log);
+            log)
+        {
+            WindowsTooOld = WindowsSupport.ThisComputerIsTooOld,
+        };
     }
 
     public static HttpClient CreateHttpClient()
@@ -153,7 +156,41 @@ public static class UpdateInstaller
         }
     }
 
-    public static async Task<bool> InstallAsync(string path)
+    public static Task<bool> InstallAsync(string path) =>
+        InstallAsync(path, serviceExe: Environment.ProcessPath, closeTray: CloseTrayAsync, runMsi: RunMsiAsync);
+
+    /// <summary>
+    /// One update (#626, #624): asks the installed service program to close the tray for everybody signed in — the same
+    /// way the installer and a removal do (<c>OSRA.Service.exe --close-tray</c>, #2304), no closing step of its own —
+    /// then runs the MSI quietly.
+    /// </summary>
+    internal static async Task<bool> InstallAsync(string path, string? serviceExe, Func<string, Task> closeTray,
+        Func<string, Task<bool>> runMsi)
+    {
+        if (!string.IsNullOrEmpty(serviceExe)) await closeTray(serviceExe);
+        return await runMsi(path);
+    }
+
+    /// <summary>The command the installer also runs to close the tray (#2304): <c>OSRA.Service.exe --close-tray</c>.</summary>
+    internal static ProcessStartInfo CloseTrayStartInfo(string serviceExe) =>
+        new(serviceExe, "--close-tray") { UseShellExecute = false, CreateNoWindow = true };
+
+    internal static async Task CloseTrayAsync(string serviceExe)
+    {
+        try
+        {
+            using var process = Process.Start(CloseTrayStartInfo(serviceExe));
+            if (process is null) return;
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await process.WaitForExitAsync(cts.Token);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException)
+        {
+            // The installer closes the tray itself during the upgrade (#2304); no answer here does not stop the update.
+        }
+    }
+
+    private static async Task<bool> RunMsiAsync(string path)
     {
         try
         {
@@ -362,7 +399,10 @@ public sealed class WindowsUpdateRunner : BackgroundService, IUpdateReporter
             (manifest, path, ct) => UpdateInstaller.DownloadAsync(SharedHttp.Value, manifest, path, ct),
             (manifest, path, _) => Task.FromResult(UpdateInstaller.Inspect(UpdateChannel.BuiltIn, manifest, path)),
             (_, path, _) => UpdateInstaller.InstallAsync(path),
-            message => log.LogInformation("Update: {Message}", message)), log)
+            message => log.LogInformation("Update: {Message}", message))
+        {
+            WindowsTooOld = WindowsSupport.ThisComputerIsTooOld,
+        }, log)
     {
     }
 

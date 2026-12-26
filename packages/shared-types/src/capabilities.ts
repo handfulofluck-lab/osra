@@ -204,6 +204,8 @@ export const UPDATE_FAILURE_CODES = [
   "gatekeeper_off",
   "wrong_contents",
   "installer_failed",
+  // Windows below the installer's own limit (#2287, #626): asked again at every check, uses no try.
+  "windows_too_old",
   "not_started",
   "interrupted",
   "other",

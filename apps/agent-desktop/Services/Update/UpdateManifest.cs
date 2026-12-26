@@ -16,6 +16,7 @@ public enum UpdateProblem
     WrongSigner,
     WrongPackage,
     InstallerFailed,
+    WindowsTooOld,
     Interrupted,
     Other,
 }
@@ -35,6 +36,7 @@ public static class UpdateProblemNames
         UpdateProblem.WrongSigner => "wrong_signer",
         UpdateProblem.WrongPackage => "wrong_package",
         UpdateProblem.InstallerFailed => "installer_failed",
+        UpdateProblem.WindowsTooOld => "windows_too_old",
         UpdateProblem.Interrupted => "interrupted",
         _ => "other",
     };

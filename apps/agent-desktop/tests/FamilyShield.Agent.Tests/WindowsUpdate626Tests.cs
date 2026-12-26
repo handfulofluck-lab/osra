@@ -569,6 +569,139 @@ public sealed class WindowsUpdate626Tests
         Assert.Contains(rules, rule => rule.IdentityReference.Value == "S-1-5-32-544" && rule.FileSystemRights == System.Security.AccessControl.FileSystemRights.FullControl);
     }
 
+    // MARK: #2287 / #624 — Windows too old, and closing the tray before an update
+
+    [Fact]
+    public async Task AWindowsBelowTheInstallersLimitHoldsTheUpdateWithItsOwnReasonAndUsesNoTry()
+    {
+        // #2287/#626 (lead 8072730505): too old is windows_too_old, asked again at every check, uses none of the three
+        // tries, and the same unchanged manifest goes on by itself once Windows is up to date.
+        // Mutants: counting it as installer_failed (one try a day, stops after three); not asking again while too old.
+        var world = new World
+        {
+            RunningBuild = 4,
+            Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig),
+            TooOld = true,
+        };
+        var updater = world.Build();
+        for (var i = 0; i < 4; i++)
+        {
+            world.Now += i == 0 ? TimeSpan.FromMinutes(11) : TimeSpan.FromMinutes(1);
+            await updater.LookAsync();
+        }
+        Assert.Equal(0, world.Downloads);
+        Assert.Equal(0, world.Installs);
+        var memory = world.Store.Memory;
+        Assert.Equal(0, memory.Tries);
+        Assert.Equal(DateTimeOffset.MinValue, memory.LastTry);
+        Assert.Equal("failed", memory.Last!.Result);
+        Assert.Equal("windows_too_old", memory.Last.Problem!.Value.Code());
+        Assert.True(UpdatePolicy.MayTry(memory, world.Now));
+        Assert.Single(world.Log, entry => entry == "event=update_failed reason=windows_too_old");
+
+        // Windows is updated: the same manifest, unchanged, is downloaded and installed without a new fetch.
+        world.TooOld = false;
+        var fetches = world.Fetches;
+        world.Now += TimeSpan.FromMinutes(1);
+        await updater.LookAsync();
+        Assert.Equal(fetches, world.Fetches);
+        Assert.Equal(1, world.Downloads);
+        Assert.Equal(1, world.Installs);
+        Assert.Single(world.Installed);
+    }
+
+    [Fact]
+    public async Task AnotherInstallerErrorKeepsTheLimitOfThreeTries()
+    {
+        // #2287 point 3: only windows_too_old is free; any other failed install still stops after three tries.
+        var world = new World
+        {
+            RunningBuild = 4,
+            Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig),
+            InstallResult = false,
+        };
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+        world.TooOld = true;
+        world.Now += TimeSpan.FromDays(1);
+        await updater.LookAsync();
+        Assert.Equal(1, world.Store.Memory.Tries);
+        world.TooOld = false;
+        world.Now += TimeSpan.FromDays(1);
+        await updater.LookAsync();
+        world.Now += TimeSpan.FromDays(1);
+        await updater.LookAsync();
+        Assert.Equal(3, world.Installs);
+        Assert.Equal(3, world.Store.Memory.Tries);
+        Assert.False(UpdatePolicy.MayTry(world.Store.Memory, world.Now));
+    }
+
+    [Theory]
+    [InlineData(22000, 1, true)]
+    [InlineData(22631, 0, true)]
+    [InlineData(21999, 6456, false)]
+    [InlineData(19045, 6456, true)]
+    [InlineData(19045, 10000, true)]
+    [InlineData(19045, 6455, false)]
+    [InlineData(19044, 6456, false)]
+    [InlineData(19045, -1, false)]
+    [InlineData(20348, 6456, false)]
+    [InlineData(-1, -1, false)]
+    public void WindowsSupportLimitsAreExactAtTheNumberAndOneBelow(int build, int update, bool supported)
+    {
+        // #2287/#626 point 3: both limits exactly at the number and one below; a missing number is below.
+        Assert.Equal(supported, WindowsSupport.IsSupported(build, update));
+    }
+
+    [Fact]
+    public void TheMinimumWindowsIsTheSameRuleAsTheInstallersOwnCondition()
+    {
+        // #2287/#626 point 1: the installer keeps its own check; a test compares it with the updater's constants.
+        // Mutant: changing one side's numbers without the other.
+        var wxs = File.ReadAllText(DesktopPath("installer", "OSRA.wxs"));
+        var condition = System.Xml.Linq.XDocument.Parse(wxs).Descendants()
+            .Single(element => element.Name.LocalName == "Launch").Attribute("Condition")!.Value;
+        Assert.Contains($"OSRAWINDOWSBUILD >= {WindowsSupport.MinimumWindows11Build}", condition);
+        Assert.Contains($"OSRAWINDOWSBUILD = {WindowsSupport.LastWindows10Build} AND OSRAWINDOWSUPDATE AND", condition);
+        Assert.Contains($"\"#{WindowsSupport.MinimumWindows10Update}\"", condition);
+        Assert.Equal(22000, WindowsSupport.MinimumWindows11Build);
+        Assert.Equal(19045, WindowsSupport.LastWindows10Build);
+        Assert.Equal(6456, WindowsSupport.MinimumWindows10Update);
+    }
+
+    [Fact]
+    public async Task AnUpdateClosesTheTrayTheSameWayAsTheInstallerBeforeTheMsiRuns()
+    {
+        // #624/#626 (lead 8075260067): before an update the updater runs OSRA.Service.exe --close-tray, the one way the
+        // installer (#2304) and a removal use, and builds no closing step of its own. Mutant: an own closing step, or
+        // the MSI started before the tray is closed.
+        var calls = new List<string>();
+        var ok = await UpdateInstaller.InstallAsync(@"C:\ProgramData\OSRA\updates\pkg.msi",
+            @"C:\Program Files\OSRA Kids\OSRA.Service.exe",
+            exe => { calls.Add("close:" + exe); return Task.CompletedTask; },
+            path => { calls.Add("msi:" + path); return Task.FromResult(true); });
+        Assert.True(ok);
+        Assert.Equal(new[]
+        {
+            @"close:C:\Program Files\OSRA Kids\OSRA.Service.exe",
+            @"msi:C:\ProgramData\OSRA\updates\pkg.msi",
+        }, calls);
+
+        var start = UpdateInstaller.CloseTrayStartInfo(@"C:\Program Files\OSRA Kids\OSRA.Service.exe");
+        Assert.Equal(@"C:\Program Files\OSRA Kids\OSRA.Service.exe", start.FileName);
+        Assert.Equal("--close-tray", start.Arguments);
+        Assert.Contains("--close-tray", File.ReadAllText(DesktopPath("installer", "OSRA.wxs")));
+    }
+
+    private static string DesktopPath(params string[] parts)
+    {
+        var directory = Path.GetDirectoryName(SourceFile())!;
+        return Path.Combine(Path.GetFullPath(Path.Combine(directory, "..", "..")), Path.Combine(parts));
+    }
+
+    private static string SourceFile([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
+
     // MARK: Fakes
 
     private static UpdateManifest Manifest(int build, string version, string releasedAt) => new(
@@ -593,6 +726,7 @@ public sealed class WindowsUpdate626Tests
         public int Installs { get; private set; }
         public List<string> Log { get; } = [];
         public List<string> Installed { get; } = [];
+        public bool TooOld { get; set; }
 
         public WindowsUpdater Build(int? runningBuild = null) => new(new UpdateEnvironment(
             Channel,
@@ -623,7 +757,10 @@ public sealed class WindowsUpdate626Tests
                 if (InstallResult) Installed.Add(path);
                 return Task.FromResult(InstallResult);
             },
-            Log.Add));
+            Log.Add)
+        {
+            WindowsTooOld = () => TooOld,
+        });
     }
 
     private sealed class FakeStore : IUpdateStore

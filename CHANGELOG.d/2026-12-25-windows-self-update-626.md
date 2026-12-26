@@ -10,6 +10,18 @@ list, and the MSI's own `ProductName`/`ProductVersion` equal to `OSRA Kids` and 
 `major.minor.<build>` version. Then `msiexec /i <file> /qn /norestart`; the service comes back as the
 new build and reports `installed`.
 
+
+- **Windows too old (#2287, lead 8072730505/8072845483):** before downloading, the updater asks the same limit the
+  installer asks: Windows 11 (build 22000 or later), or Windows 10 22H2 (19045) with update revision 6456 or later; a
+  missing or unreadable number counts as below it. `Services/Update/WindowsSupport.cs` holds the numbers and a test
+  compares them with the installer's own Launch condition in `installer/OSRA.wxs` (the installer keeps its own check).
+  Below the limit the update is held with its own reason `windows_too_old` (added to `UPDATE_FAILURE_CODES`), uses none
+  of the three tries, and is asked again at every check, so the same unchanged manifest goes on by itself once Windows
+  is updated; another installer error still stops after three tries.
+- **The tray is closed the installer's way (#624, lead 8074235832/8075260067):** before `msiexec` the updater runs
+  `OSRA.Service.exe --close-tray` — the same command the installer and a removal use (#2304) — and builds no closing
+  step of its own; the installer also closes the tray during the upgrade.
+
 - Version scheme (agreed with Claude lead, 2026-12-25): Windows version `major.minor.<build>`,
   `AssemblyVersion` `major.minor.<build>.<build>`, the build counter never resets.
 - The last check rides the normal capability report as the `update` block; the server accepts it from
