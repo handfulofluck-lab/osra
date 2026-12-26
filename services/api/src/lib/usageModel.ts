@@ -1199,6 +1199,8 @@ export interface RetentionResult {
   expiredSenderMutes: number;
   /** Older search alerts whose `url` was removed. The rows stay. */
   alertSearchUrls: number;
+  /** Alerts of any age whose `windowTitle` was removed. The rows stay. */
+  alertWindowTitles: number;
 }
 
 export type RetentionCategory =
@@ -1216,7 +1218,8 @@ export type RetentionCategory =
   | "alert_locations"
   | "alert_sender_names"
   | "expired_sender_mutes"
-  | "alert_search_urls";
+  | "alert_search_urls"
+  | "alert_window_titles";
 
 /** The database error's short code (`P2024`, `ECONNRESET`), never its text, which can carry query values. */
 export function safeErrorCode(err: unknown): string {
@@ -1364,7 +1367,20 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
       ORDER BY id LIMIT ${RETENTION_PAGE_SIZE}`,
     ({ id }) => prisma.$executeRaw`
       UPDATE "Alert" SET metadata = metadata - 'url'
-      WHERE id = ${id} AND jsonb_typeof(metadata) = 'object' AND metadata ? 'url'`,
+      WHERE id = ${id}
+        AND "lastActivityAt" < (${messageCutoff}::timestamptz AT TIME ZONE 'UTC')
+        AND jsonb_typeof(metadata) = 'object' AND metadata ? 'url'
+        AND (metadata->>'bodyKey' = 'alertBodySearchFlagged' OR jsonb_typeof(metadata->'engine') = 'string')`,
+  ));
+  // `routes/alerts.ts` drops this field on arrival, so a row that still has it loses it at any age.
+  const alertWindowTitles = await attempt("alert_window_titles", cleanInPages(
+    (after) => prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Alert"
+      WHERE id > ${after} AND jsonb_typeof(metadata) = 'object' AND metadata ? 'windowTitle'
+      ORDER BY id LIMIT ${RETENTION_PAGE_SIZE}`,
+    ({ id }) => prisma.$executeRaw`
+      UPDATE "Alert" SET metadata = metadata - 'windowTitle'
+      WHERE id = ${id} AND jsonb_typeof(metadata) = 'object' AND metadata ? 'windowTitle'`,
   ));
   if (failed.length > 0) throw new RetentionError(failed, reasons);
   return {
@@ -1379,6 +1395,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     alertSenderNames: alertSenderNames ?? 0,
     expiredSenderMutes: mutes?.count ?? 0,
     alertSearchUrls: alertSearchUrls ?? 0,
+    alertWindowTitles: alertWindowTitles ?? 0,
   };
 }
 
