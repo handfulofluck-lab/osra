@@ -192,6 +192,22 @@ describeDatabase("a computer's question waits for a command", () => {
     elsewhere!.close();
   });
 
+  it("of many questions in the same millisecond the last one stays", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+    try {
+      for (let round = 0; round < 10; round++) {
+        await commandWaits.open("hasty");
+        const last = await commandWaits.open("hasty");
+        await getRedis().publish("device:other:commands", "{}"); // Redis has told everything before this
+        await sleep(20);
+        expect(commandWaits.openCount()).toBe(1);
+        last!.close();
+      }
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("a removed computer hears it at once, and its key opens nothing any more", async () => {
     const c = await computer();
     const { answer } = await waiting(c);

@@ -82,6 +82,7 @@ export class CommandWaits {
   private listening = false;
   private counts: Record<string, number> = {};
   private peak = 0;
+  private last = 0;
 
   constructor(
     private readonly max = maxOpenFromEnv(process.env.COMMAND_WAIT_MAX_OPEN),
@@ -171,7 +172,7 @@ export class CommandWaits {
     };
     const wait: OpenWait = {
       id: randomUUID(),
-      since: Date.now(),
+      since: this.now(),
       over,
       answerNow: () => answer,
       end: (reason) => {
@@ -189,6 +190,12 @@ export class CommandWaits {
     this.waits.set(deviceId, wait);
     this.peak = Math.max(this.peak, this.waits.size);
     return wait;
+  }
+
+  /** Later than every wait before it on this task: the late word of an older one must not end a newer one. */
+  private now(): number {
+    this.last = Math.max(Date.now(), this.last + 0.001);
+    return this.last;
   }
 
   private heard(channel: string, message: string): void {
