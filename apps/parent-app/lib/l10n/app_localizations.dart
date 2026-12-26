@@ -5916,6 +5916,12 @@ abstract class AppLocalizations {
   /// **'Phone setup'**
   String get phoneSetupTitle;
 
+  /// phoneSetupTitle, for a Windows computer or a Mac.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer setup'**
+  String get computerSetupTitle;
+
   /// No description provided for @phoneSetupNeverReported.
   ///
   /// In en, this message translates to:

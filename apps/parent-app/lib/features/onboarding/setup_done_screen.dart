@@ -205,7 +205,7 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                                 : l10n.onboardingGoToDashboard),
                           ),
                           ExpansionTile(
-                            title: Text(l10n.phoneSetupTitle),
+                            title: Text(PhoneSetupSection.title(l10n, device)),
                             children: [
                               PhoneSetupSection(
                                   device: device, childName: childName)

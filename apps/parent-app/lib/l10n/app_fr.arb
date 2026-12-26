@@ -1957,6 +1957,7 @@
     "description": "Phone setup row (osra-security#6): profiles.kinds holds other or secure_folder. Arabic approved by Karim."
   },
   "phoneSetupTitle": "Configuration du téléphone",
+  "computerSetupTitle": "Configuration de l’ordinateur",
   "phoneSetupNeverReported": "Ce téléphone n’a pas encore indiqué ce qu’il peut faire.",
   "phoneSetupReported": "Mis à jour : {age}",
   "phoneSetupStale": "Dernière mise à jour : {age}. Le téléphone n’a peut-être pas encore pris en compte les changements.",

@@ -2043,6 +2043,10 @@
     "description": "Phone setup row (osra-security#6): profiles.kinds holds other or secure_folder. Arabic approved by Karim."
   },
   "phoneSetupTitle": "Phone setup",
+  "computerSetupTitle": "Computer setup",
+  "@computerSetupTitle": {
+    "description": "phoneSetupTitle, for a Windows computer or a Mac."
+  },
   "phoneSetupNeverReported": "This phone has not reported what it can do yet.",
   "phoneSetupReported": "Reported {age}",
   "phoneSetupStale": "Last reported {age} — the phone may not have caught up yet.",

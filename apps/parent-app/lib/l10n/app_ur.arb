@@ -963,6 +963,7 @@
   "phoneSetupOtherSpaceWork": "اس فون میں ورک پروفائل موجود ہے۔",
   "phoneSetupOtherSpaceOther": "اس فون میں ایک اور اسپیس موجود ہے۔ ہو سکتا ہے OSRA اس کے اندر موجود ایپس تک نہ پہنچ سکے۔",
   "phoneSetupTitle": "فون کا سیٹ اپ",
+  "computerSetupTitle": "کمپیوٹر کا سیٹ اپ",
   "phoneSetupNeverReported": "اس فون نے ابھی تک اپنی صلاحیتوں کی رپورٹ نہیں بھیجی۔",
   "phoneSetupReported": "رپورٹ: {age}",
   "phoneSetupStale": "آخری رپورٹ {age} — ہو سکتا ہے فون ابھی تک اپ ڈیٹ نہ ہوا ہو۔",

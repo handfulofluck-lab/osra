@@ -69,6 +69,12 @@ class PhoneSetupSection extends StatelessWidget {
   /// #1454 item 5: retired feature keys hidden even when still reported by older child APKs.
   static const _retiredFeatureKeys = {'pause_screen'};
 
+  static bool _isComputer(Device device) =>
+      const {'windows', 'macos'}.contains(device.platform.toLowerCase());
+
+  static String title(AppLocalizations l10n, Device device) =>
+      _isComputer(device) ? l10n.computerSetupTitle : l10n.phoneSetupTitle;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -107,8 +113,8 @@ class PhoneSetupSection extends StatelessWidget {
         (k) =>
             !featureOrder.contains(k) &&
             !_retiredFeatureKeys.contains(k) &&
-            // No account chosen is an open step, not a fault: the step below says it, a red "Not available" would not.
-            !(accountNotNamed && k == 'child_account_admin'),
+            // "Standard account · Not available" would read as if the child had no standard account.
+            !(accountOpen && k == 'child_account_admin'),
       ),
     ];
 
@@ -127,7 +133,7 @@ class PhoneSetupSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.phoneSetupTitle,
+          Text(title(l10n, device),
               style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: AppSpace.xxs),
           Text(
@@ -189,8 +195,7 @@ class PhoneSetupSection extends StatelessWidget {
               pendingUpdate: pending,
             ),
           ],
-          if (const {'windows', 'macos'}
-                  .contains(device.platform.toLowerCase()) &&
+          if (_isComputer(device) &&
               setup.features['child_account_admin'] == 'degraded')
             _line(
               context,

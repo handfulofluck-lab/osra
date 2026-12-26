@@ -3611,6 +3611,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get phoneSetupTitle => 'فون کا سیٹ اپ';
 
   @override
+  String get computerSetupTitle => 'کمپیوٹر کا سیٹ اپ';
+
+  @override
   String get phoneSetupNeverReported =>
       'اس فون نے ابھی تک اپنی صلاحیتوں کی رپورٹ نہیں بھیجی۔';
 

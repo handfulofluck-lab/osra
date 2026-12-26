@@ -3606,6 +3606,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get phoneSetupTitle => 'Penyiapan ponsel';
 
   @override
+  String get computerSetupTitle => 'Penyiapan komputer';
+
+  @override
   String get phoneSetupNeverReported =>
       'Ponsel ini belum melaporkan kemampuannya.';
 

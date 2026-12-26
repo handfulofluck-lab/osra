@@ -3577,6 +3577,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get phoneSetupTitle => 'Phone setup';
 
   @override
+  String get computerSetupTitle => 'Computer setup';
+
+  @override
   String get phoneSetupNeverReported =>
       'This phone has not reported what it can do yet.';
 

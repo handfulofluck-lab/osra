@@ -3595,6 +3595,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get phoneSetupTitle => 'Telefon kurulumu';
 
   @override
+  String get computerSetupTitle => 'Bilgisayar kurulumu';
+
+  @override
   String get phoneSetupNeverReported =>
       'Bu telefon henüz neler yapabildiğini bildirmedi.';
 

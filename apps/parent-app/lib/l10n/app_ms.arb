@@ -963,6 +963,7 @@
   "phoneSetupOtherSpaceWork": "Telefon ini mempunyai profil kerja.",
   "phoneSetupOtherSpaceOther": "Telefon ini mempunyai ruang lain. OSRA mungkin tidak dapat mencapai apl di dalamnya.",
   "phoneSetupTitle": "Persediaan telefon",
+  "computerSetupTitle": "Persediaan komputer",
   "phoneSetupNeverReported": "Telefon ini belum melaporkan keupayaannya lagi.",
   "phoneSetupReported": "Dilaporkan {age}",
   "phoneSetupStale": "Terakhir dilaporkan {age} — telefon mungkin belum sempat mengemas kini.",

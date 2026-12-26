@@ -197,7 +197,7 @@ void main() {
               childAccount: 'no_answer'));
       expect(find.text(noAnswer), findsOneWidget);
       expect(find.byIcon(Icons.priority_high), findsOneWidget);
-      expect(find.text('Standard account · Not available'), findsOneWidget);
+      expect(find.textContaining('Standard account'), findsNothing);
       expect(find.text(title), findsNothing);
       expect(find.text(allInPlace), findsNothing);
     });
@@ -206,6 +206,7 @@ void main() {
         (tester) async {
       await pump(tester, device(platform: 'windows', features: unavailable));
       expect(find.text(allInPlace), findsNothing);
+      expect(find.textContaining('Standard account'), findsNothing);
       expect(find.text(noAnswer), findsNothing);
     });
 
@@ -225,6 +226,20 @@ void main() {
           device(platform: 'windows', childAccount: 'something_new'));
       expect(find.text(title), findsNothing);
       expect(find.text(noAnswer), findsNothing);
+    });
+
+    testWidgets('the block is called "Computer setup" on a computer only',
+        (tester) async {
+      for (final (platform, heading, other) in [
+        ('windows', 'Computer setup', 'Phone setup'),
+        ('macos', 'Computer setup', 'Phone setup'),
+        ('android', 'Phone setup', 'Computer setup'),
+        ('ios', 'Phone setup', 'Computer setup'),
+      ]) {
+        await pump(tester, device(platform: platform));
+        expect(find.text(heading), findsOneWidget, reason: platform);
+        expect(find.text(other), findsNothing, reason: platform);
+      }
     });
 
     testWidgets('a missing permission is still listed beside it',

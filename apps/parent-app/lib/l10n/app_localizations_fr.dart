@@ -3640,6 +3640,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get phoneSetupTitle => 'Configuration du téléphone';
 
   @override
+  String get computerSetupTitle => 'Configuration de l’ordinateur';
+
+  @override
   String get phoneSetupNeverReported =>
       'Ce téléphone n’a pas encore indiqué ce qu’il peut faire.';
 

@@ -3607,6 +3607,9 @@ class AppLocalizationsMs extends AppLocalizations {
   String get phoneSetupTitle => 'Persediaan telefon';
 
   @override
+  String get computerSetupTitle => 'Persediaan komputer';
+
+  @override
   String get phoneSetupNeverReported =>
       'Telefon ini belum melaporkan keupayaannya lagi.';
 

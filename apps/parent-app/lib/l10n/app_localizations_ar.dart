@@ -3784,6 +3784,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get phoneSetupTitle => 'إعداد الهاتف';
 
   @override
+  String get computerSetupTitle => 'إعداد الكمبيوتر';
+
+  @override
   String get phoneSetupNeverReported => 'لم يرسل هذا الهاتف بيانات إعداده بعد.';
 
   @override

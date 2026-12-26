@@ -963,6 +963,7 @@
   "phoneSetupOtherSpaceWork": "Bu telefonda bir iş profili bulunuyor.",
   "phoneSetupOtherSpaceOther": "Bu telefonda başka bir alan bulunuyor. OSRA bunun içindeki uygulamalara ulaşamayabilir.",
   "phoneSetupTitle": "Telefon kurulumu",
+  "computerSetupTitle": "Bilgisayar kurulumu",
   "phoneSetupNeverReported": "Bu telefon henüz neler yapabildiğini bildirmedi.",
   "phoneSetupReported": "Son bildirim: {age}",
   "phoneSetupStale": "Son bildirim: {age} — telefon henüz güncellenmemiş olabilir.",
