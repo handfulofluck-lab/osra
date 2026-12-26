@@ -588,7 +588,8 @@ Run from a **separate worktree** that has only `production.tfvars` files: `up.sh
 
 0. **Organisation trail (once, from the management account).** `aws organizations enable-aws-service-access
    --service-principal cloudtrail.amazonaws.com`, then `org-audit/` with `backend/org-audit.hcl` and
-   `org-audit/org-audit.tfvars` (copied from the examples): plan to a file, read it, apply it.
+   `org-audit/org-audit.tfvars` (copied from the examples): plan to a file, read it, apply it. This was done in
+   November 2026. From then on, see "The organisation stack is applied in named steps" below.
 1. **State bucket.** `cp bootstrap-state/production.tfvars.example bootstrap-state/production.tfvars`, fill it, then
    `terraform -chdir=bootstrap-state init` and `plan -var-file=production.tfvars`. Apply creates the versioned,
    encrypted, TLS-only bucket `osra-terraform-state-<prod-account-id>-eu-central-1`.
@@ -819,7 +820,8 @@ Owner decision, rationale and runbook: osra-security#27 (private).
 - **Ahmed's six conditions for the access exception** (#637 comment 6881460052; Karim's OK 14 Nov 23:54 UAE):
   1. *No erasing evidence or backups:* the user's three managed deny policies here, and in osra-production the
      service control policy `osra-agent-cannot-erase-evidence` (`org-audit/agent_guardrails.tf`), which binds
-     every principal there except Karim's Identity Center roles, so a role the agents create there is bound too.
+     every principal there except the one role behind Karim's `OsraAdministrator` permission set, so a role the
+     agents create there is bound too. Renaming that permission set needs a change of the policy first.
      AWS Backup's own role may still expire recovery points, and no one but Karim may change it or create a role
      under `aws-reserved/`. The policy type must be enabled on the organisation root (checked 15 Nov: enabled).
      RDS deletion protection has no IAM condition key, so deleting the instance, snapshots, automated backups
@@ -842,6 +844,15 @@ Owner decision, rationale and runbook: osra-security#27 (private).
   **Apply order:** org-audit is applied once, at the head that carries all of this (not batch E first: its deny
   would stop this apply adding the boundary to the roles E created). The RDS replacement in batch D is applied
   before, because the policy forbids deleting the old instance afterwards.
+  **The organisation stack is applied in named steps.** Nobody applies it whole: a plan of everything stops at
+  `whole_stack_reviewed`, which is false. For a change, plan the approved resources with `-target`, check that the
+  plan holds only them, get the yes to that file's hash, and apply that file in the owner's session. For a read-only
+  trial plan of everything, add `-var whole_stack_reviewed=true` and don't apply it. A whole apply needs its
+  full change list approved first.
+  The switch stops an ordinary plan or apply of the whole stack, and that is all its test covers. It doesn't
+  promise to stop a plan that removes everything (`-destroy`), only refreshes (`-refresh-only`) or names targets.
+  Role names that the deployer user manages under other rules (`agent_role_exceptions`) stand only in the private
+  tfvars, each with its reason. The default is none.
 - `rotate-agent-key.sh` replaces the key without a gap: new key, written to the credentials file, proved,
   then the old one deleted; on any failure before that, the new key is deleted and the file restored.
 
@@ -884,8 +895,12 @@ and [date-condition variable restrictions](https://docs.aws.amazon.com/IAM/lates
 The approved operating procedure and private evidence must address the applicable timing and session
 requirements; these source files and unit tests do not establish live readiness.
 
-Supply the reviewed `mac_phase1_regions` and `mac_phase1_entry_role_names` alias mapping explicitly;
-neither has a default. The mapping resolves only into the existing configured production account.
+**Off by default.** `mac_agent_enabled` is false, and with it off the stack creates nothing for the Mac agent:
+no user, role, function, alarm or policy, and the guards leave out the statements that came with it, as they are
+live today. Turning it on is a change of its own, with the owner's written approval.
+
+When it is on, supply the reviewed `mac_phase1_regions` and `mac_phase1_entry_role_names` alias mapping
+explicitly; an empty value is refused. The mapping resolves only into the existing configured production account.
 The policy grants literal metadata actions for ECS/ECR, RDS infrastructure, ELB/VPC, CloudWatch,
 Backup and selected Config/CloudTrail status APIs. Content-returning APIs and broad managed read-only
 policies are excluded. No download-bucket grant or general data-read grant is included.

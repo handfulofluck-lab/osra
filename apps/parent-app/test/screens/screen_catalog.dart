@@ -64,6 +64,10 @@ Future<void> _submitLogin(ScreenDriver d) async {
 
 final _signIn = [
   const ScreenCase('starting', route: '/starting', auth: _signedOut),
+  ScreenCase('no-connection',
+      route: '/no-connection', auth: (_) => const AuthState(waiting: SessionWait.noConnection)),
+  ScreenCase('no-connection.server-unavailable',
+      route: '/no-connection', auth: (_) => const AuthState(waiting: SessionWait.serverUnavailable)),
   const ScreenCase('verify-email', route: '/verify-email', auth: _unverified),
   const ScreenCase('welcome', route: '/welcome', auth: _signedOut),
   // A debug build also shows the server address; parents get the store build, which does not.
