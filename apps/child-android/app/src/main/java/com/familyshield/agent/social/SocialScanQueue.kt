@@ -12,6 +12,7 @@ import com.familyshield.agent.data.WaitingClock
 import com.familyshield.agent.data.WaitingData
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
+import com.familyshield.agent.network.dto.RuleSetDto
 import com.familyshield.agent.network.dto.SocialContextLineDto
 import com.familyshield.agent.network.dto.SocialContextUploadDto
 import com.familyshield.agent.network.dto.SocialScanBatchDto
@@ -79,12 +80,12 @@ class SocialScanQueue @Inject constructor(
     @Volatile
     private var deleteWaiting = false
 
-    /** Set when new rules arrive: a flush under way stops, and the lines of a switched-off app go before anything is sent. */
+    /**
+     * The newest rules whose switches still have to be applied to the waiting lines. Only rules that arrive while
+     * protection runs get here: during a pause the server may show every switch as off, and that is no parent's choice.
+     */
     @Volatile
-    private var switchesChanged = false
-
-    /** False until the switches were looked at once in this process: the app may have stopped between hearing and deleting. */
-    private var switchesRead = false
+    private var switchesToApply: RuleSetDto? = null
 
     /** Test seams: the WorkManager retry and the "online again" watch need a real Android context. */
     internal var retryScheduler: () -> Unit = { ScanFlushWorker.scheduleRetry(context) }
@@ -157,8 +158,10 @@ class SocialScanQueue @Inject constructor(
         // Learned before a restart, and perhaps not finished then.
         if (consent.removalReleased()) deleteWaitingRows()
         rules.addRulesAppliedListener {
-            switchesChanged = true
-            scope.launch { flush() }
+            if (!consent.isPaused()) {
+                switchesToApply = rules.cachedRules()
+                scope.launch { flush() }
+            }
             synchronized(contextLock) {
                 contextBuffer.retainOnlyPackages { pkg ->
                     val appKey = MonitoredApps.appKeyFor(pkg) ?: return@retainOnlyPackages false
@@ -418,7 +421,7 @@ class SocialScanQueue @Inject constructor(
             runCatching { dao.purge(now - WaitingData.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
                 .onFailure { if (it is CancellationException) throw it }
             deleteSwitchedOffLocked()
-            if (switchesChanged) return@withLock
+            if (switchesToApply != null) return@withLock
             if (consent.isPaused()) return@withLock // the lines wait, but they keep getting older
 
             val decision = resolveDecisionLocked(app = null)
@@ -486,8 +489,8 @@ class SocialScanQueue @Inject constructor(
                 isImmediateDropReason = { reason -> reason in IMMEDIATE_DROP_REASONS },
                 isPauseReason = { reason -> reason in ScanQueuePolicy.PAUSE_REASONS },
                 isServerFault = { e -> e is retrofit2.HttpException && e.code() >= 500 },
-                mayContinue = { !deleteWaiting && !switchesChanged && !consent.isPaused() },
-                mayGo = { row -> waitingClock() - row.createdAt < WaitingData.MAX_AGE_MS },
+                mayContinue = { !deleteWaiting && switchesToApply == null && !consent.isPaused() },
+                mayGo = ::mayGo,
             ).send(batch, alone = { row -> retry.isAside(row.id) })
             val nowElapsed = elapsedClock()
             for ((row, result) in outcome.sentResults) {
@@ -608,16 +611,19 @@ class SocialScanQueue @Inject constructor(
         }
     }
 
-    /** ADR-0094 §5. Only after rules have arrived: before that a switch isn't off, it is unknown. */
+    /** ADR-0094 §5: a parent switched an app off, so what waits of it goes, before anything else is sent. */
     private suspend fun deleteSwitchedOffLocked() {
-        if (!switchesChanged && (switchesRead || rules.cachedRules() == null)) return
-        switchesChanged = false
-        switchesRead = true
-        runCatching { dao.apps().filterNot(rules::socialMonitoringEnabled).forEach { dao.deleteForApp(it) } }.onFailure {
-            switchesChanged = true
-            if (it is CancellationException) throw it
-        }
+        val newest = switchesToApply ?: return
+        runCatching { dao.apps().filterNot { isOn(newest, it) }.forEach { dao.deleteForApp(it) } }
+            .onSuccess { if (switchesToApply === newest) switchesToApply = null }
+            .onFailure { if (it is CancellationException) throw it }
     }
+
+    private fun isOn(rules: RuleSetDto, app: String) = RuleRepository.socialMonitoringEnabled(rules.socialMonitoring, app)
+
+    /** Too old, or its app is off in the rules on the phone: the row stays out of the request. Unknown rules are not off. */
+    private fun mayGo(row: com.familyshield.agent.data.db.PendingScanEntity): Boolean =
+        waitingClock() - row.createdAt < WaitingData.MAX_AGE_MS && rules.cachedRules()?.let { isOn(it, row.app) } != false
 
     /** A20: deletes queued rows for an app whose monitoring was explicitly turned off. */
     suspend fun clearForMonitoringDisabled(app: String) {

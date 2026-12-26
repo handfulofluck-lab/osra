@@ -45,9 +45,8 @@ class SevenDaysWaitingTest {
     private var online = false
     private var paused = false
     private var duringRequest: () -> Unit = {}
-    private var switchedOff = setOf<String>()
     private var rulesArrive: () -> Unit = {}
-    private var rulesKnown = false
+    private var ruleSet: RuleSetDto? = null
 
     /** A phone whose real time, running clock, date and start counter move the way the test says. */
     private inner class Phone {
@@ -286,10 +285,7 @@ class SevenDaysWaitingTest {
         val phone = Phone()
         phone.queue.message("Peer", "stays")
         assertTrue(phone.queue.enqueueDurable("telegram", "Peer", "goes", occurrenceId = "goes"))
-        // Before any rules have arrived nothing is deleted: an unknown switch is not off.
-        switchedOff = setOf("telegram")
-        phone.queue.flush()
-        assertEquals(2, db.pendingScanDao().count())
+        ruleSet = rulesWithout("telegram")
         rulesArrive()
         withTimeout(5_000) { while (db.pendingScanDao().count() != 1) delay(5) }
         online = true
@@ -302,12 +298,55 @@ class SevenDaysWaitingTest {
         val phone = Phone()
         assertTrue(phone.queue.enqueueDurable("telegram", "Peer", "goes", occurrenceId = "goes"))
         phone.queue.message("Peer", "stays")
-        switchedOff = setOf("telegram")
-        rulesKnown = true
+        ruleSet = rulesWithout("telegram")
         online = true
         phone.restart(offMs = 0)
         phone.queue.flush()
         assertEquals(listOf("stays"), delivered.toList())
+    }
+
+    @Test
+    fun `a pause that shows every switch as off deletes nothing, also after a restart`() = runBlocking {
+        val phone = Phone()
+        phone.queue.message("Peer", "one")
+        assertTrue(phone.queue.enqueueDurable("telegram", "Peer", "two", occurrenceId = "two"))
+        // osra#2069: while the family's plan is paused the server answers with everything off.
+        ruleSet = rulesWithout("whatsapp", "telegram")
+        // The new rules are there a moment before the pause is, and a flush may run in between.
+        online = true
+        phone.queue.flush()
+        paused = true
+        rulesArrive()
+        phone.passes(DAY)
+        phone.restart(offMs = HOUR)
+        phone.queue.flush()
+        assertTrue(delivered.isEmpty())
+        assertEquals(2, db.pendingScanDao().count())
+        // Protection is back, and with it the parent's own switches: only what they switched off goes.
+        ruleSet = rulesWithout("telegram")
+        paused = false
+        rulesArrive()
+        withTimeout(5_000) { while (db.pendingScanDao().count() != 0) delay(5) }
+        assertEquals(listOf("one"), delivered.toList())
+    }
+
+    @Test
+    fun `a switch that could not be applied stops the sending until it is`() = runBlocking {
+        val phone = Phone()
+        assertTrue(phone.queue.enqueueDurable("telegram", "Peer", "goes", occurrenceId = "goes"))
+        phone.queue.message("Peer", "stays")
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER stuck BEFORE DELETE ON pending_scans BEGIN SELECT RAISE(ABORT, 'synthetic'); END",
+        )
+        ruleSet = rulesWithout("telegram")
+        online = true
+        rulesArrive()
+        phone.queue.flush()
+        assertTrue(delivered.isEmpty())
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER stuck")
+        phone.queue.flush()
+        assertEquals(listOf("stays"), delivered.toList())
+        assertEquals(0, db.pendingScanDao().count())
     }
 
     @Test
@@ -319,6 +358,8 @@ class SevenDaysWaitingTest {
         assertTrue("already done, so the reader may go on", sms())
         assertEquals(0, db.pendingScanDao().count())
     }
+
+    private fun rulesWithout(vararg apps: String) = RuleSetDto(childId = "child", socialMonitoring = apps.associateWith { false })
 
     private suspend fun SocialScanQueue.message(contact: String?, text: String) =
         assertTrue(enqueueDurable("whatsapp", contact, text, occurrenceId = text))
@@ -357,8 +398,8 @@ class SevenDaysWaitingTest {
             },
         )
         val rules = Mockito.mock(RuleRepository::class.java)
-        Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenAnswer { it.getArgument<String>(0) !in switchedOff }
-        Mockito.`when`(rules.cachedRules()).thenAnswer { if (rulesKnown) Mockito.mock(RuleSetDto::class.java) else null }
+        Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
+        Mockito.`when`(rules.cachedRules()).thenAnswer { ruleSet }
         Mockito.doAnswer { rulesArrive = it.getArgument(0); null }.`when`(rules).addRulesAppliedListener(any())
         val consent = Mockito.mock(ConsentState::class.java)
         Mockito.`when`(consent.isPaused()).thenAnswer { paused }
