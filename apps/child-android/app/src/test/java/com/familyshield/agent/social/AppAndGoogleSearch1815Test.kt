@@ -52,6 +52,7 @@ class AppAndGoogleSearch1815Test {
         Mockito.`when`(rules.socialMonitoringEnabled("web_search")).thenAnswer { webSearchEnabled() }
         Mockito.`when`(rules.socialMonitoringEnabled("youtube")).thenAnswer { youtubeEnabled() }
         kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.isSignAndUploadAllowed()).thenReturn(true)
             Mockito.`when`(settings.childId()).thenReturn("child-1")
             Mockito.`when`(settings.deviceId()).thenReturn("device-1")
         }

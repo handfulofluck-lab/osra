@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../alerts/seen_lines.dart';
+import 'quoted_message_text.dart';
 
 /// #1305 item 7 (ADR-0053): renders up to 3 surrounding messages before and 3 after
 /// a flagged message inside the encrypted Social concerns vault.
@@ -13,6 +15,9 @@ import '../../theme/app_tokens.dart';
 /// and Arabic RTL. #1735: a line whose sender is not known sits on neither side: it takes the
 /// full row width, in the neutral surface, and says "Sender not confirmed".
 class SocialContextThread extends StatelessWidget {
+  /// ADR-0088: set where the parent's app reports which flagged lines were on the screen. Only the flagged text is
+  /// watched, never the messages around it.
+  final String? flaggedEventId;
   final String flaggedText;
   final String severity;
   final String? flaggedDirection;
@@ -26,6 +31,7 @@ class SocialContextThread extends StatelessWidget {
 
   const SocialContextThread({
     super.key,
+    this.flaggedEventId,
     required this.flaggedText,
     required this.severity,
     this.flaggedDirection,
@@ -122,35 +128,34 @@ class SocialContextThread extends StatelessWidget {
                       width: 1.5,
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        flaggedHeading,
-                        key: const ValueKey('socialContextFlaggedHeader'),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: sevText,
-                          fontWeight: FontWeight.w700,
+                  child: IntrinsicWidth(
+                    child: Column(
+                      // The bubble stays as wide as its longest line; the message then reaches the edge it starts from.
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          flaggedHeading,
+                          key: const ValueKey('socialContextFlaggedHeader'),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: sevText,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpace.xxs),
-                      selectable
-                          ? SelectableText(
-                              flaggedText,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: flaggedBodyColor,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            )
-                          : Text(
-                              flaggedText,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: flaggedBodyColor,
-                                fontWeight: FontWeight.w600,
-                              ),
+                        const SizedBox(height: AppSpace.xxs),
+                        _watched(
+                          context,
+                          QuotedMessageText(
+                            flaggedText,
+                            selectable: selectable,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: flaggedBodyColor,
+                              fontWeight: FontWeight.w600,
                             ),
-                    ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -181,6 +186,15 @@ class SocialContextThread extends StatelessWidget {
         );
       },
     );
+  }
+
+  /// Wraps the flagged message alone, and only where it is not selectable, as in the alert's details.
+  Widget _watched(BuildContext context, QuotedMessageText text) {
+    final id = flaggedEventId;
+    if (id == null || text.selectable) return text;
+    // Twice the letter size is more than a row of any of the app's seven languages needs.
+    final rowHeight = MediaQuery.textScalerOf(context).scale(text.style?.fontSize ?? 16) * 2;
+    return SeenLine(eventId: id, rowHeight: rowHeight, child: text);
   }
 }
 
@@ -238,40 +252,34 @@ class _ContextBubble extends StatelessWidget {
                 ? null
                 : Border.all(color: scheme.outlineVariant, width: 1),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ...[
-                Text(
-                  directionLabel,
-                  style: theme.textTheme.labelSmall?.copyWith(
+          child: IntrinsicWidth(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ...[
+                  Text(
+                    directionLabel,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: isOutbound
+                          ? scheme.onPrimaryContainer.withValues(alpha: 0.85)
+                          : tokens.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                ],
+                QuotedMessageText(
+                  line.text,
+                  selectable: selectable,
+                  style: theme.textTheme.bodyMedium?.copyWith(
                     color: isOutbound
-                        ? scheme.onPrimaryContainer.withValues(alpha: 0.85)
-                        : tokens.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
+                        ? scheme.onPrimaryContainer
+                        : tokens.onSurface,
                   ),
                 ),
-                const SizedBox(height: 2),
               ],
-              selectable
-                  ? SelectableText(
-                      line.text,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: isOutbound
-                            ? scheme.onPrimaryContainer
-                            : tokens.onSurface,
-                      ),
-                    )
-                  : Text(
-                      line.text,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: isOutbound
-                            ? scheme.onPrimaryContainer
-                            : tokens.onSurface,
-                      ),
-                    ),
-            ],
+            ),
           ),
         ),
       ),

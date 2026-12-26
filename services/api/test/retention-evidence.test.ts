@@ -100,7 +100,7 @@ describe("Schedule 5.3: the deletion job leaves evidence and does not lose a day
     expect((error as RetentionError).message).not.toContain("canary");
     for (const table of TABLES) expect(prismaMock[table].deleteMany, table).toHaveBeenCalled();
     // The step after the deletes still runs: a coordinate must not outlive 30 days because a visit row failed.
-    expect(prismaMock.alert.findMany).toHaveBeenCalled();
+    expect(prismaMock.$queryRaw).toHaveBeenCalled();
   });
 
   it("deletion still runs when the usage rollup fails, and the run counts as failed", async () => {

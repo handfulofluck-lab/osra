@@ -62,6 +62,7 @@ class SosEscapeInstrumentedTest {
                 deviceJwt = "test-jwt-741-aq01",
                 deviceId = TEST_DEVICE_ID,
                 childId = TEST_CHILD_ID,
+                hmacSecret = "test-hmac",
             )
             assertTrue("Synthetic test pairing must persist in AgentSettings", saved)
         }

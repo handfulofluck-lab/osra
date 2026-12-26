@@ -1,10 +1,11 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
+import { SEEN_LINES_RETENTION_MS } from "./seenLines.js";
 import { blockedHistoryDomainFilter, isAutoBlockedAppDomainHidden } from "./appDomains.js";
 import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
-import { stripAlertLocation } from "./alertLocation.js";
+import { ALERT_LOCATION_KEYS } from "./alertLocation.js";
 import { hostOf, isExcludedSiteHost, siteVisitRetentionDays, SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
 import {
@@ -1170,6 +1171,7 @@ export type RetentionCategory =
   | "activity_urls"
   | "web_visits"
   | "social_events"
+  | "social_lines_seen"
   | "location_pings"
   | "usage_days"
   | "usage_local_days"
@@ -1195,6 +1197,38 @@ export class RetentionError extends Error {
     super(`retention failed for ${failed.join(", ")}`);
     this.name = "RetentionError";
   }
+}
+
+/** How many expired rows the nightly job holds at once (#2297). */
+export const RETENTION_PAGE_SIZE = 500;
+
+/**
+ * Cleans rows page by page, in the order of `id`, so the job's memory does not grow with the number of
+ * families (#2297). `read` returns at most `RETENTION_PAGE_SIZE` rows after the given id that still need
+ * work; `clean` returns how many rows it changed. A row that fails is passed over, the others are cleaned,
+ * and the first error is thrown at the end, so the run counts as failed and is repeated.
+ */
+async function cleanInPages<T extends { id: string }>(
+  read: (after: string) => PromiseLike<T[]>,
+  clean: (row: T) => PromiseLike<number>,
+): Promise<number> {
+  let cleaned = 0;
+  const errors: unknown[] = [];
+  let after = "";
+  for (;;) {
+    const page = await read(after);
+    for (const row of page) {
+      try {
+        cleaned += await clean(row);
+      } catch (err) {
+        if (errors.length === 0) errors.push(err);
+      }
+    }
+    if (page.length < RETENTION_PAGE_SIZE) break;
+    after = page[page.length - 1].id;
+  }
+  if (errors.length > 0) throw errors[0];
+  return cleaned;
 }
 
 /**
@@ -1228,13 +1262,15 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
       return undefined;
     }
   };
-  const [a, url, w, s, l, u, localUsage, tw, al] = await Promise.all([
+  const [a, url, w, s, , l, u, localUsage, tw, al] = await Promise.all([
     attempt("activity_events", prisma.activityEvent.deleteMany({ where: { ts: { lt: rawCutoff } } })),
     // #830: `url` rows in the raw log are site names too, so they leave at the 90-day window rather
     // than the raw one. Gating at ingestion stops new ones; this removes the older rows.
     attempt("activity_urls", prisma.activityEvent.deleteMany({ where: { type: "url", ts: { lt: visitCutoff } } })),
     attempt("web_visits", prisma.webVisit.deleteMany({ where: { ts: { lt: visitCutoff } } })),
     attempt("social_events", prisma.socialEvent.deleteMany({ where: { createdAt: { lt: rawCutoff } } })),
+    // ADR-0088: only the ten-minute summary reads these marks, for alerts of the last day.
+    attempt("social_lines_seen", prisma.socialLineSeen.deleteMany({ where: { createdAt: { lt: new Date(at.getTime() - SEEN_LINES_RETENTION_MS) } } })),
     attempt("location_pings", prisma.locationPing.deleteMany({ where: { timestamp: { lt: locationCutoff } } })),
     attempt("usage_days", prisma.appUsageDaily.deleteMany({ where: { day: { lt: rollupCutoff } } })),
     attempt("usage_local_days", prisma.appUsageLocalDaily.deleteMany({ where: { day: { lt: rollupCutoff } } })),
@@ -1254,25 +1290,20 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
   // Issue #672 review (Fable B2, ADR-0028 decision 5): a child's coordinates must not outlive the 30-day
   // location window by riding inside an alert kept for up to a year — the privacy notice and the store
   // data-safety answers both say 30 days. The alert stays (a parent must not lose the record of an SOS);
-  // the five keys come off. The scan is bounded by the alert year and costs one read per row that still
-  // has a location, on a nightly job.
-  let alertLocations = 0;
-  await attempt("alert_locations", (async () => {
-    const stale = (await prisma.alert.findMany({
-      where: { createdAt: { lt: locationCutoff } },
-      select: { id: true, metadata: true },
-    })) ?? [];
-    for (const alert of stale) {
-      const stripped = stripAlertLocation((alert as { metadata?: unknown }).metadata);
-      if (stripped === null) continue;
-      // Prisma types a JSON column as InputJsonValue; the value is the same bag with five keys removed.
-      await prisma.alert.update({
-        where: { id: (alert as { id: string }).id },
-        data: { metadata: stripped as Prisma.InputJsonValue },
-      });
-      alertLocations += 1;
-    }
-  })());
+  // the five keys come off. #2297: the database picks the rows that still have one of them and removes the
+  // keys itself, so no metadata is read here and a change made meanwhile to another key is kept.
+  const locationKeys = [...ALERT_LOCATION_KEYS];
+  const alertLocations = await attempt("alert_locations", cleanInPages(
+    (after) => prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Alert"
+      WHERE id > ${after}
+        AND "createdAt" < (${locationCutoff}::timestamptz AT TIME ZONE 'UTC')
+        AND jsonb_typeof(metadata) = 'object' AND metadata ?| ${locationKeys}::text[]
+      ORDER BY id LIMIT ${RETENTION_PAGE_SIZE}`,
+    ({ id }) => prisma.$executeRaw`
+      UPDATE "Alert" SET metadata = metadata - ${locationKeys}::text[]
+      WHERE id = ${id} AND jsonb_typeof(metadata) = 'object' AND metadata ?| ${locationKeys}::text[]`,
+  ));
   if (failed.length > 0) throw new RetentionError(failed, reasons);
   return {
     activityEvents: (a?.count ?? 0) + (url?.count ?? 0),
@@ -1282,7 +1313,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     usageDays: (u?.count ?? 0) + (localUsage?.count ?? 0),
     usageTelemetryWindows: tw?.count ?? 0,
     alerts: al?.count ?? 0,
-    alertLocations,
+    alertLocations: alertLocations ?? 0,
   };
 }
 

@@ -51,6 +51,7 @@ import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
 import 'about_device_sheet.dart';
 import 'awaiting_restart_notice.dart';
+import 'pin_opening_notice.dart';
 import 'rename_device_sheet.dart';
 import '../social/social_direction.dart';
 import 'birth_date_field.dart';
@@ -389,6 +390,10 @@ class _OverviewTab extends ConsumerWidget {
                           padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
                           child: AwaitingRestartNotice(device: d),
                         ),
+                      PinOpeningNotice(
+                        device: d,
+                        padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+                      ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
                             AppSpace.lg, 0, AppSpace.lg, AppSpace.xs),
@@ -552,8 +557,10 @@ class _OverviewTab extends ConsumerWidget {
             Card(
               child: ListTile(
                 leading: isLargeText(context) ? null : const Icon(Icons.forum_outlined),
+                contentPadding: isLargeText(context) ? const EdgeInsets.symmetric(horizontal: AppSpace.md) : null,
+                horizontalTitleGap: isLargeText(context) ? AppSpace.sm : null,
                 title: Text(l10n.socialMonitoringTitle),
-                trailing: isLargeText(context) ? null : const Icon(Icons.chevron_right),
+                trailing: const Icon(Icons.chevron_right),
                 onTap: () => DefaultTabController.of(context).animateTo(2),
               ),
             ),
@@ -568,9 +575,11 @@ class _OverviewTab extends ConsumerWidget {
               child: ListTile(
                 key: const ValueKey('consentScreenTile'),
                 leading: isLargeText(context) ? null : const Icon(Icons.verified_user_outlined),
+                contentPadding: isLargeText(context) ? const EdgeInsets.symmetric(horizontal: AppSpace.md) : null,
+                horizontalTitleGap: isLargeText(context) ? AppSpace.sm : null,
                 title: Text(l10n.parentalConsent),
                 subtitle: Text(l10n.consentRecordSummary),
-                trailing: isLargeText(context) ? null : const Icon(Icons.arrow_forward, size: 18),
+                trailing: const Icon(Icons.arrow_forward, size: 18),
                 onTap: () => context.push('/child/$childId/consent'),
               ),
             ),
@@ -2174,6 +2183,7 @@ class AlertTile extends ConsumerWidget {
       );
     }
 
+    final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
     return Card(
       key: ValueKey('alert-card-${alert.id}'),
       child: InkWell(
@@ -2183,6 +2193,12 @@ class AlertTile extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              // With large text the title gets the room around the icon, so that a long word stays whole.
+              minLeadingWidth: largeText ? 0 : null,
+              horizontalTitleGap: largeText ? AppSpace.sm : null,
+              contentPadding: largeText
+                  ? const EdgeInsets.symmetric(horizontal: AppSpace.md)
+                  : null,
               leading: isAppBlocked
                   ? AppAlertLeading(alert: alert, identity: identity)
                   : alert.category == 'child_deleted'
@@ -2193,14 +2209,16 @@ class AlertTile extends ConsumerWidget {
                         )
                       : Icon(Icons.circle,
                           color: severityColor(alert.severity, context), size: 14),
-              title: isTimeRequest
-                  ? Text(titleText,
-                      softWrap: true, overflow: TextOverflow.visible)
-                  : Text(
+              // The title is all this card says about most alerts, so it wraps instead of being cut.
+              // A chat summary and an app request hold a name of any length, so they keep their limit.
+              title: !isTimeRequest &&
+                      (alert.hasSocialCountSummary || isAppBlocked)
+                  ? Text(
                       titleText,
                       maxLines: alert.hasSocialCountSummary ? 3 : 2,
                       overflow: TextOverflow.ellipsis,
-                    ),
+                    )
+                  : Text(titleText),
               subtitle: subtitleContent,
               onTap: onTap,
             ),

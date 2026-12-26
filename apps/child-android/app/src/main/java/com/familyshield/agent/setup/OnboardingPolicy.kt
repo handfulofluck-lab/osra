@@ -155,6 +155,18 @@ object OnboardingPolicy {
             .filter { it != Grant.INSTALL_UPDATES }
             .map { Row(it, granted(it), required = isGrantRequired(it, manufacturer)) }
 
+    /**
+     * #442: usage access counts as done only once app information was agreed to, so a phone that has the grant already
+     * is still asked. After Not now the row stays open in the setup list and can ask again.
+     */
+    fun withAppInfoChoice(rows: List<Row>, choice: AppInfoSharing.Choice): List<Row> = rows.map { row ->
+        if (row.grant != Grant.USAGE_ACCESS) row
+        else row.copy(
+            granted = row.granted && choice == AppInfoSharing.Choice.AGREED,
+            required = row.required && !AppInfoSharing.setupMayFinishWithout(choice),
+        )
+    }
+
     /** Grants still missing among the required ones; empty means pairing may be called complete. */
     fun missingRequired(rows: List<Row>): List<Grant> = rows.filter { it.required && !it.granted }.map { it.grant }
 
@@ -330,34 +342,17 @@ object OnboardingPolicy {
      * ADR-0021 B3 (and #95's sibling rule): a build that cannot capture something must **say so**, next to
      * the grants, instead of leaving the parent to discover a silent gap. Returns null when this build has
      * every capture path, so the caller renders nothing.
+     *
+     * The line says what this app does and stops there (#442). Google Play lets neither a monitoring app nor
+     * its listing point to a version outside the store, so it never names one.
      */
-    fun captureNotice(notificationCaptureAvailable: Boolean, callSmsCaptureAvailable: Boolean): String? {
-        val missing = missingCaptures(notificationCaptureAvailable, callSmsCaptureAvailable)
-        if (!missing.notifications && !missing.callSms) return null
-        val what = buildList {
-            if (missing.notifications) add("notification")
-            if (missing.callSms) add("call and SMS")
-        }.joinToString(" and ")
-        return "This build captures messages from the screen only. The sideloaded Full build adds $what capture."
-    }
+    fun captureNotice(notificationCaptureAvailable: Boolean, callSmsCaptureAvailable: Boolean): String? =
+        if (notificationCaptureAvailable && callSmsCaptureAvailable) null else CAPTURE_SCREEN_ONLY
 
-    /**
-     * The same notice as a resource, one whole line per case. The sweep forbids joining "notification",
-     * "call and SMS" and "and" in code: an Arabic sentence cannot be assembled from English pieces.
-     */
+    /** The same notice as a resource. */
     @StringRes
-    fun captureNoticeRes(notificationCaptureAvailable: Boolean, callSmsCaptureAvailable: Boolean): Int? {
-        val missing = missingCaptures(notificationCaptureAvailable, callSmsCaptureAvailable)
-        return when {
-            missing.notifications && missing.callSms -> R.string.onboarding_capture_both
-            missing.notifications -> R.string.onboarding_capture_notifications
-            missing.callSms -> R.string.onboarding_capture_call_sms
-            else -> null
-        }
-    }
+    fun captureNoticeRes(notificationCaptureAvailable: Boolean, callSmsCaptureAvailable: Boolean): Int? =
+        if (notificationCaptureAvailable && callSmsCaptureAvailable) null else R.string.onboarding_capture_screen_only
 
-    private data class MissingCaptures(val notifications: Boolean, val callSms: Boolean)
-
-    private fun missingCaptures(notificationCaptureAvailable: Boolean, callSmsCaptureAvailable: Boolean) =
-        MissingCaptures(notifications = !notificationCaptureAvailable, callSms = !callSmsCaptureAvailable)
+    private const val CAPTURE_SCREEN_ONLY = "This version captures messages from the screen only."
 }

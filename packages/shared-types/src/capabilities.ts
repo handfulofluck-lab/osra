@@ -44,6 +44,8 @@ export const GRANT_KEYS = [
   "family_controls",
   "background_refresh",
   "install_updates",
+  // Android child: OSRA's own notices can be shown. Not `notification_listener`, which reads other apps' notifications.
+  "notifications",
 ] as const;
 export type GrantKey = (typeof GRANT_KEYS)[number];
 
@@ -268,4 +270,6 @@ export interface DeviceSetup {
   alwaysOpen?: { apps: number; changedAt: string | null };
   updateStatus?: DeviceCapabilitiesV1["updateStatus"];
   pendingUpdate?: PendingUpdateReport;
+  /** When OSRA's own notifications went off, by the phone's clock. Present only while `notifications` is missing. */
+  notificationsOffSince?: string;
 }

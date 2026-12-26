@@ -174,6 +174,8 @@ export const CapabilitiesSchema = z
     // Windows: the interactive tray supplied this report; it is not a service attestation.
     source: z.literal("tray").optional(),
     updateStatus: z.literal("update_stale").optional(),
+    // Android child only: when OSRA's own notifications went off, so the parent sees the real start after an offline spell.
+    notificationsOffSince: z.string().datetime().optional(),
     pendingUpdate: PendingUpdateSchema.optional(),
     // ADR-0060: Full Android and the Mac (#628), see below.
     update: SelfUpdateSchema.optional(),
@@ -194,6 +196,9 @@ export const CapabilitiesSchema = z
     }
     if (value.alwaysOpen !== undefined && value.client.app !== "child-ios") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["alwaysOpen"], message: "always-open apps are an iPhone report" });
+    }
+    if (value.notificationsOffSince !== undefined && value.client.app !== "child-android") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["notificationsOffSince"], message: "the notification state is an Android child report" });
     }
     if (value.client.app !== "child-android" || value.client.flavour !== "full") {
       if (
@@ -426,7 +431,7 @@ export function setupFor(
   if (!parsed.success || at == null) {
     return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null };
   }
-  const { client, grants, features, profiles, groups, alwaysOpen, updateStatus } = parsed.data;
+  const { client, grants, features, profiles, groups, alwaysOpen, updateStatus, notificationsOffSince } = parsed.data;
   const shownFeatures: Partial<Record<FeatureKey, string>> = {};
   for (const [feature, state] of Object.entries(features)) {
     const shown = shownFeatureState(client.app, client.flavour, feature as FeatureKey, state);
@@ -449,6 +454,8 @@ export function setupFor(
     ...(alwaysOpen === undefined ? {} : { alwaysOpen: { apps: alwaysOpen.apps, changedAt: alwaysOpen.changedAt ?? null } }),
     ...(updateStatus === undefined ? {} : { updateStatus }),
     ...(pendingUpdate === undefined ? {} : { pendingUpdate }),
+    // Shown only with the missing permission it explains; a leftover time beside a granted one says nothing.
+    ...(notificationsOffSince !== undefined && grants.notifications === "missing" ? { notificationsOffSince } : {}),
   };
 }
 
