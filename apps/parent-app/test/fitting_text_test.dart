@@ -382,6 +382,32 @@ void main() {
     }
   });
 
+  for (final selected in [false, true]) {
+    testWidgets('a FittingChoiceChip holds its whole name at 200 %, selected: $selected', (tester) async {
+      for (var width = 130.0; width <= 260; width += 10) {
+        await show(
+          tester,
+          (c) => Scaffold(
+            body: Align(
+              child: SizedBox(
+                width: width,
+                child: Wrap(children: [FittingChoiceChip('Two words', selected: selected, onSelected: (_) {})]),
+              ),
+            ),
+          ),
+          width: 320,
+          scale: 2,
+        );
+        // Breaks when the check mark or the margins go back to the chip: the second line is then cut off.
+        expect(cut(tester), isEmpty, reason: 'width $width');
+      }
+      // Breaks when the chosen chip differs from the others by its colour only.
+      expect(find.byIcon(Icons.check), selected ? findsOneWidget : findsNothing);
+      // Breaks when a screen reader no longer hears which one is chosen.
+      expect(tester.getSemantics(find.byType(ChoiceChip)).flagsCollection.isSelected.toBoolOrNull(), selected);
+    });
+  }
+
   for (final (scale, above) in [(1.0, false), (2.0, true)]) {
     testWidgets('FittingSwitchTile at $scale× text: one switch for a screen reader, that works', (tester) async {
       var on = false;

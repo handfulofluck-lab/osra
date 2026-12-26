@@ -618,7 +618,7 @@ class GalleryFamily {
             'packageId': '${req.query['packageId'] ?? 'com.roblox.client'}',
             'appName': 'Roblox',
             'ageRating': '9+',
-            'risks': ['chat_with_strangers', 'in_app_purchases'],
+            'risks': ['in-game chat', 'user-generated content'],
             'alternatives': ['Minecraft Education'],
           },
       'GET /v1/me/notification-levels': (_) => {

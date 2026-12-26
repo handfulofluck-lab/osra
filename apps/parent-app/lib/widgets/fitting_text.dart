@@ -31,7 +31,7 @@ bool fitsOnOneLine(BuildContext context, String text, TextStyle? style, double w
 /// Whether the reader's text is large enough that things side by side need to go below each other.
 bool isLargeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(16) >= 16 * 1.3;
 
-/// A title that keeps every word whole: when its longest word is wider than the room, all of it gets smaller.
+/// A title or name that keeps every word whole: when its longest word is wider than the room, all of it gets smaller.
 ///
 /// Flutter breaks such a word in the middle ("Kemungkina-n"). The title never gets smaller than 60 % of its size,
 /// so a word without an end, such as an app's technical name, still breaks.
@@ -312,6 +312,38 @@ class FittingChip extends StatelessWidget {
               child: text,
             )
           : text,
+    );
+  }
+}
+
+/// A [ChoiceChip] whose name may take two lines at large text, where Flutter's own chip cuts it.
+class FittingChoiceChip extends StatelessWidget {
+  const FittingChoiceChip(this.name, {super.key, required this.selected, required this.onSelected});
+
+  final String name;
+  final bool selected;
+  final ValueChanged<bool>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isLargeText(context)) return ChoiceChip(label: Text(name), selected: selected, onSelected: onSelected);
+    // Flutter measures the name without the check mark and the chip's own margins, so here they are part of it.
+    return ChoiceChip(
+      showCheckmark: false,
+      padding: EdgeInsets.zero,
+      labelPadding: EdgeInsets.zero,
+      label: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: AppSpace.sm),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (selected) const Padding(padding: EdgeInsetsDirectional.only(end: AppSpace.sm), child: Icon(Icons.check, size: 18)),
+            Flexible(child: Text(name, softWrap: true, maxLines: 4)),
+          ],
+        ),
+      ),
+      selected: selected,
+      onSelected: onSelected,
     );
   }
 }
