@@ -170,6 +170,7 @@ class NotificationCaptureService : NotificationListenerService() {
                 contactUncertain = true,
                 userId = capture.userId,
                 direction = capture.direction,
+                admittedAtMs = System.currentTimeMillis(),
             )
         }
     }

@@ -55,6 +55,9 @@ class SocialScanQueue @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val dedupe = ScanDedupeTracker()
+
+    /** The pairing and the count of pauses that [dedupe] belongs to (ADR-0073). */
+    private var dedupeOwner: Pair<String, Long>? = null
     private val sendTimestamps = ArrayDeque<Long>()
     private val lastAlertAt = HashMap<String, Long>()
     private var flushJob: Job? = null
@@ -207,6 +210,8 @@ class SocialScanQueue @Inject constructor(
      * applied before the row is written. [source] is where the text came from (screen / notification);
      * [occurrenceId] distinguishes a genuinely new line from a redraw with the same text; null keeps
      * the legacy text-only same-source cooldown for callers without stable occurrence ids.
+     * [admittedAtMs] is when the phone handled the copy, [nowMs] the time the row carries. They differ for a
+     * notification, which carries the time it was posted. [arrivedAfterMs]: see [ScanDedupeTracker.canEnqueue].
      */
     fun enqueue(
         app: String,
@@ -218,6 +223,7 @@ class SocialScanQueue @Inject constructor(
         contactUncertain: Boolean = false,
         userId: Int = 0,
         direction: Direction? = null,
+        admittedAtMs: Long = nowMs,
     ) {
         if (text.isBlank()) return
         scope.launch {
@@ -231,6 +237,7 @@ class SocialScanQueue @Inject constructor(
                 contactUncertain,
                 userId = userId,
                 direction = direction,
+                admittedAtMs = admittedAtMs,
             )
         }
     }
@@ -252,6 +259,8 @@ class SocialScanQueue @Inject constructor(
         markerTimestampMs: Long = nowMs,
         userId: Int = 0,
         direction: Direction? = null,
+        admittedAtMs: Long = nowMs,
+        arrivedAfterMs: Long? = null,
         isValid: () -> Boolean = { true },
     ): Boolean {
         if (text.isBlank()) return true
@@ -266,11 +275,15 @@ class SocialScanQueue @Inject constructor(
                 resetTransientQueueStateLocked()
                 return@withLock false
             }
-            if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId)) return@withLock true
+            // The queue may not have run during a pause or between two pairings, so nothing emptied the memory then.
+            val owner = activeCollectScope to consent.pauseEpoch()
+            if (dedupeOwner != owner) dedupe.clear()
+            dedupeOwner = owner
+            if (!dedupe.canEnqueue(app, contact, text, admittedAtMs, source, occurrenceId, userId, arrivedAfterMs)) return@withLock true
             if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
                 return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
             }
-            pruneLocked(nowMs)
+            pruneLocked(nowMs, admittedAtMs)
             val entity = com.familyshield.agent.data.db.PendingScanEntity(
                 app = app,
                 contact = contact,
@@ -295,7 +308,7 @@ class SocialScanQueue @Inject constructor(
                 return@withLock false
             }
             val (newlyInserted, insertedRowId) = insertionResult.getOrDefault(false to null)
-            dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId)
+            dedupe.record(app, contact, text, admittedAtMs, source, occurrenceId, userId = userId)
             if (newlyInserted && decision.canSignAndUpload) {
                 if (contextEnabled && insertedRowId != null && !occurrenceId.isNullOrBlank()) {
                     synchronized(contextLock) {
@@ -623,8 +636,8 @@ class SocialScanQueue @Inject constructor(
         }
     }
 
-    private fun pruneLocked(nowMs: Long) {
-        dedupe.prune(nowMs)
+    private fun pruneLocked(nowMs: Long, admittedAtMs: Long) {
+        dedupe.prune(admittedAtMs)
         while (sendTimestamps.isNotEmpty() && nowMs - sendTimestamps.first() > RATE_WINDOW_MS) {
             sendTimestamps.removeFirst()
         }
