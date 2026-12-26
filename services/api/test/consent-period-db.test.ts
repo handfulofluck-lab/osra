@@ -317,6 +317,92 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
     expect(await prisma.activityEvent.count({ where: { childId } })).toBe(5);
   });
 
+  describe("two uploads at the same moment", () => {
+    const waiting = async () => {
+      const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE wait_event_type = 'Lock' AND datname = current_database()`;
+      return n;
+    };
+
+    /** Nothing can be written to the table until every request waits, for the table or for the other one. Reads go on. */
+    async function together<R>(table: "LocationPing" | "ActivityEvent", ...sends: Array<() => PromiseLike<R>>): Promise<R[]> {
+      let answers!: Promise<R[]>;
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe(`LOCK TABLE "${table}" IN SHARE MODE`);
+        answers = Promise.all(sends.map((send) => send()));
+        await vi.waitFor(async () => expect(await waiting()).toBeGreaterThanOrEqual(sends.length), { timeout: 4_000, interval: 20 });
+      }, { timeout: 6_000 });
+      return answers;
+    }
+
+    it("stores equal positions once and announces the arrival once", async () => {
+      await prisma.geofence.create({ data: { childId, label: "Test place", lat: 25, lng: 55, radiusM: 200 } });
+      await sendPings(ping(ago(2), undefined, 26));
+      const pings = [ping(ago(1.1), undefined, 26), ping(ago(1))];
+      const answers = await together("LocationPing", () => sendPings(...pings), () => sendPings(...pings));
+      expect(answers.map((a) => [a.statusCode, a.json().count]).sort()).toEqual([[200, 0], [201, 2]]);
+      expect(await prisma.locationPing.count({ where: { childId } })).toBe(3);
+      expect(await prisma.alert.count({ where: { childId } })).toBe(1);
+    });
+
+    it.each(["default", "parent"])("stores equal calls, texts and used minutes once (time zone: %s)", async (timezoneSource) => {
+      await prisma.family.update({ where: { id: familyId }, data: { timezoneSource } });
+      const ts = new Date().toISOString();
+      const events = [
+        call(ago(1), undefined, 30),
+        { type: "sms", ts, payload: { number: "+971500000000", bodyPreview: "first" } },
+        { type: "app_usage", ts, payload: { app: "com.example.game", minutes: 7 } },
+      ];
+      const answers = await together("ActivityEvent", () => sendEvents(...events), () => sendEvents(...events));
+      expect(answers.map((a) => [a.statusCode, a.json()])).toEqual([[202, { accepted: 3 }], [202, { accepted: 3 }]]);
+      expect(await prisma.activityEvent.count({ where: { childId } })).toBe(3);
+      const daily = await prisma.appUsageDaily.findMany({ where: { childId } });
+      const local = await prisma.appUsageLocalDaily.findMany({ where: { childId } });
+      expect([daily.map((d) => d.minutes), local.map((d) => d.activityMinutes)])
+        .toEqual(timezoneSource === "default" ? [[7], []] : [[], [7]]);
+    });
+
+    it("stores both when they differ, and judges the second one against the first", async () => {
+      await prisma.geofence.create({ data: { childId, label: "Test place", lat: 25, lng: 55, radiusM: 200 } });
+      await sendPings(ping(ago(3), undefined, 26));
+      await together("LocationPing", () => sendPings(ping(ago(2))), () => sendPings(ping(ago(1))));
+      expect(await prisma.locationPing.count({ where: { childId } })).toBe(3);
+      expect(await prisma.alert.count({ where: { childId } })).toBe(1);
+      await together("ActivityEvent", () => sendEvents(call(ago(2))), () => sendEvents(call(ago(1))));
+      expect(await prisma.activityEvent.count({ where: { childId } })).toBe(2);
+    });
+
+    it("doesn't let one phone wait for another", async () => {
+      const mine = deviceId;
+      const other = await prisma.device.create({
+        data: { childId, platform: "android", model: "Second", osVersion: "15", internalSecret: "other-key", pairedAt: ago(72) },
+      });
+      let slow!: Promise<{ statusCode: number }[]>;
+      await prisma.$transaction(async (tx) => {
+        // The second phone's upload stops in the middle: its rows point to a device that is being changed.
+        await tx.$executeRaw`SELECT 1 FROM "Device" WHERE id = ${other.id} FOR UPDATE`;
+        deviceId = other.id;
+        slow = Promise.all([sendPings(ping(ago(1)))]);
+        deviceId = mine;
+        await vi.waitFor(async () => expect(await waiting()).toBeGreaterThanOrEqual(1), { timeout: 4_000, interval: 20 });
+        expect((await sendPings(ping(ago(1)))).statusCode).toBe(201);
+        expect((await sendEvents(call(ago(1)))).statusCode).toBe(202);
+      }, { timeout: 12_000 });
+      expect((await slow)[0].statusCode).toBe(201);
+    });
+
+    it("asks the phone to send again when the other upload takes too long", async () => {
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`device-upload:${deviceId}`}))`;
+        const answers = await Promise.all([sendPings(ping(ago(1))), sendEvents(call(ago(1)))]);
+        // Mutant: without the database's own limit both wait for as long as the other upload takes.
+        expect(answers.map((a) => a.statusCode)).toEqual([503, 503]);
+      }, { timeout: 15_000 });
+      expect((await sendPings(ping(ago(1)))).statusCode).toBe(201);
+    }, 20_000);
+  });
+
   it("keeps every event without a time of its own", async () => {
     await sendEvents(call(undefined), call(undefined));
     await sendEvents(call(undefined));

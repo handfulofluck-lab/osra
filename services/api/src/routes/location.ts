@@ -1,4 +1,4 @@
-import type { Geofence, LocationPing } from "@prisma/client";
+import type { Geofence, LocationPing, Prisma } from "@prisma/client";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
@@ -10,7 +10,7 @@ import { registerRawBodyParser, authenticateInternalRequest } from "../lib/inter
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
-import { withoutStoredPings } from "../lib/repeatedUpload.js";
+import { storeOneUploadAtATime, withoutStoredPings } from "../lib/repeatedUpload.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { deviceVerdict } from "../lib/deviceRevocation.js";
 import { isTransientDbError } from "../lib/errorHandler.js";
@@ -117,12 +117,12 @@ function formatStaleGap(minutes: number): string {
 type GeofenceContext = { fences: Geofence[]; previous: LocationPing | null };
 
 /** What a crossing is judged against. Read before the upload is saved: afterwards the newest row is the upload itself. */
-async function loadGeofenceContext(childId: string, deviceId: string): Promise<GeofenceContext | null> {
-  const fences = await prisma.geofence.findMany({ where: { childId } });
+async function loadGeofenceContext(tx: Prisma.TransactionClient, childId: string, deviceId: string): Promise<GeofenceContext | null> {
+  const fences = await tx.geofence.findMany({ where: { childId } });
   if (fences.length === 0) return null;
   // Review API-9: scope the previous ping to THIS device — with multiple devices a
   // cross-device latest ping would misfire enter/exit transitions.
-  const previous = await prisma.locationPing.findFirst({
+  const previous = await tx.locationPing.findFirst({
     where: { childId, deviceId },
     orderBy: { timestamp: "desc" },
   });
@@ -316,19 +316,23 @@ export async function locationRoutes(app: FastifyInstance) {
     let geofences: GeofenceContext | null;
     let createdPings: LocationPing[];
     try {
-      pingsList = await withoutStoredPings(effectiveChildId, effectiveDeviceId, pingsList);
-      geofences = await loadGeofenceContext(effectiveChildId, effectiveDeviceId);
-      // One statement, so the upload is saved whole or not at all: after a 503 the phone sends all of it again.
-      createdPings = await prisma.locationPing.createManyAndReturn({
-        data: pingsList.map((p) => ({
-          childId: effectiveChildId,
-          deviceId: effectiveDeviceId,
-          lat: p.lat,
-          lng: p.lng,
-          accuracyM: p.accuracyM,
-          timestamp: p.timestamp ? new Date(p.timestamp) : undefined,
-        })),
-      });
+      ({ pingsList, geofences, createdPings } = await storeOneUploadAtATime(effectiveDeviceId, async (tx) => {
+        const fresh = await withoutStoredPings(tx, effectiveChildId, effectiveDeviceId, pingsList);
+        if (fresh.length === 0) return { pingsList: fresh, geofences: null, createdPings: [] };
+        const context = await loadGeofenceContext(tx, effectiveChildId, effectiveDeviceId);
+        // One statement, so the upload is saved whole or not at all: after a 503 the phone sends all of it again.
+        const created = await tx.locationPing.createManyAndReturn({
+          data: fresh.map((p) => ({
+            childId: effectiveChildId,
+            deviceId: effectiveDeviceId,
+            lat: p.lat,
+            lng: p.lng,
+            accuracyM: p.accuracyM,
+            timestamp: p.timestamp ? new Date(p.timestamp) : undefined,
+          })),
+        });
+        return { pingsList: fresh, geofences: context, createdPings: created };
+      }));
     } catch (error) {
       return replyToFailedSave(req, reply, error, effectiveDeviceId, effectiveChildId);
     }
