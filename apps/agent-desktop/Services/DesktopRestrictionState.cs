@@ -79,6 +79,10 @@ public sealed class DesktopRestrictionState
             if (sessionId == 0 && sessions.Length > 0 && sessions.All(session => session.Opened)) StartAnew(entry);
             foreach (var opened in sessionId == 0 ? sessions : [entry])
                 if (opened.Opened) StartAnew(opened);
+            // Nothing was locked, so an end of the tray from before this lock doesn't count: it has its 20 seconds again.
+            foreach (var open in sessionId == 0 ? sessions.Append(entry) : [entry])
+                if (!open.Locked && !open.Paused && open.WindDownAt is null)
+                    (open.ObservedAt, open.DisconnectedAt, open.FallbackAt) = (utcNow, null, null);
             switch (message.Kind)
             {
                 case TrayMessageKind.@lock:

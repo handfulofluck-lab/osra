@@ -116,10 +116,10 @@ jobs:
           if-no-files-found: ignore
 
   # #624. Each part on its own machine, because it changes DNS, the firewall, accounts and browser policies. The tray's
-  # rows wait minutes on purpose, so they have a machine to themselves. The lock page's own part takes about 35 minutes.
+  # rows wait minutes on purpose, so they have a machine to themselves. The lock page's own part takes about 45 minutes.
   web-filter:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -183,7 +183,7 @@ jobs:
   # Windows 11 is a hand check (docs/TESTING.md).
   windows-11:
     runs-on: windows-11-arm
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -278,7 +278,7 @@ jobs:
   # of Windows 10, which is done by hand. The installer refuses this server, as it should; the registry says Windows 10 here.
   oldest-windows:
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

@@ -48,6 +48,7 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
     private const string Interfaces6 = @"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\";
     private const int NetworkServersInList = 3;
     private const long IgnoredForMilliseconds = 8000;
+    private static readonly TimeSpan BeforeSecondTry = TimeSpan.FromMilliseconds(300);
 
     /// <summary>The same two as Android's filter uses when the network names none.</summary>
     internal static readonly string[] Fallback4 = ["1.1.1.1", "8.8.8.8"];
@@ -197,15 +198,39 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
 
     private void Write(string id, DnsSlot slot, string servers)
     {
+        for (var attempt = 1; ; attempt++)
+        {
+            string trouble;
+            try
+            {
+                backend.SetServers(id, slot, servers);
+                if (!IsOurs(Fixed(id, slot), slot.V6)) return;
+                trouble = "Windows said yes, but the list is still there";
+            }
+            catch (Exception ex)
+            {
+                trouble = ex.Message;
+            }
+            var inUse = InUse(id);
+            log.LogWarning("Windows did not put the DNS list back (try {Attempt}, {Kind}, connection {State}): {Error}",
+                attempt, slot.Code, inUse ? "in use" : "not in use", trouble);
+            // One that is unplugged now: Windows reads the value below when it comes back. One in use would keep our list.
+            if (!inUse || attempt == 2) break;
+            Thread.Sleep(BeforeSecondTry);
+        }
+        if (IsOurs(Fixed(id, slot), slot.V6)) registry.Set(Key(id, slot.V6), slot.ValueName, servers);
+    }
+
+    private bool InUse(string id)
+    {
         try
         {
-            backend.SetServers(id, slot, servers);
+            return backend.List().Any(a => a.Up && string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception)
         {
-            // A connection that is unplugged now: Windows reads this value when it comes back.
+            return true; // a second try does no harm
         }
-        if (IsOurs(Fixed(id, slot), slot.V6)) registry.Set(Key(id, slot.V6), slot.ValueName, servers);
     }
 
     /// <summary>Ours starts at the local resolver and ends with the two public servers.</summary>

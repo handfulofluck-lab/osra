@@ -1041,7 +1041,9 @@ as the phone does and reads the receipts and alerts. A helper that runs as SYSTE
 Its rows: with which rights, variables and libraries the page runs; the PIN, SOS and Windows' three programs for
 accessibility on it; a program that keeps switching desktops; the end of the page, its helper and the service, one by one
 and together, each with a time until the ordinary desktop is back; Windows' keyboard after such a crash, and that none of the three
-programs that the page had started comes back later; a second Lock after an Unlock, for longer than 35 seconds; Windows' own page for Ctrl+Alt+Del; all seven languages,
+programs that the page had started comes back later; a second Lock after an Unlock, for longer than 35 seconds; a tray that hangs during a second lock;
+on Windows 11 the page "Choose privacy settings for your device", which Windows shows at the first sign-in, and an ordinary app over the
+whole screen; Windows' own page for Ctrl+Alt+Del; all seven languages,
 also the answer to an SOS, with pictures in the run's artifacts for the look at the layout (the test sets the language with a
 small library that .NET runs before the page, because Windows takes only an installed one); an account that Windows refuses to sign in a second time; an
 account without a password; and a removal during a lock. The service writes down which page it shows and whether that one is
@@ -1098,6 +1100,9 @@ Commands are for PowerShell, opened as administrator.
 | 11 | Port taken: `Stop-Service 'OSRA Service'`, then `$u = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback, 53))`, then `Start-Service 'OSRA Service'` | Both sites open. On the phone: the alert "The web filter was disconnected", and "Not available" for the web filter on the computer's page | `$u.Close()`. Within 2 minutes the sites are right, and about 5 minutes later the phone says "Limited" |
 | 12 | `taskkill /F /IM OSRA.Service.exe` four times, each time after `Get-Service 'OSRA Service'` says Running again (after about 15 seconds, 1 minute and 5 minutes). Write down the time of the fourth | It stays stopped. Both sites open. 30 to 35 minutes later the phone gets "Device stopped reporting" | Restart the computer: within 2 minutes the sites are right |
 | 13 | As administrator: Settings, Apps, Installed apps, OSRA Kids, Uninstall | Both sites open at once, and again after a restart. `Get-DnsClientServerAddress` shows the same as `C:\dns-before.txt`, on the same Wi-Fi | None needed |
+
+At the first sign-in of the child's new account Windows 11 may show a page of its own, "Choose privacy settings for your
+device". Write down whether it came and what OSRA did then. OSRA doesn't cover it, and its own page comes after "Next".
 
 The waiting in step 12 is the longest part. Write the results down meanwhile: date, name, Windows version (`winver`), the
 workflow run, and for each step "as expected" or what happened instead. They go into #624.

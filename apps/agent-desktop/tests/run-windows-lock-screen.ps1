@@ -104,6 +104,30 @@ function Get-AidList {
     if (-not $key) { return '' }
     return @(([string]$key.GetValue('Configuration')).Split(',') | ForEach-Object Trim | Where-Object { $_ } | Sort-Object) -join ','
 }
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -Namespace Lock -Name Native -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+'@
+# The buttons and links in the window in front, also in a page of Windows itself, which has none of the old kind.
+function Get-Links {
+    try {
+        $window = [Windows.Automation.AutomationElement]::FromHandle([Lock.Native]::GetForegroundWindow())
+        $kinds = [Windows.Automation.OrCondition]::new(@('Button', 'Hyperlink' | ForEach-Object {
+                    [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::$_) }))
+        return @($window.FindAll([Windows.Automation.TreeScope]::Descendants, $kinds) | ForEach-Object { $_ })
+    } catch { Write-Host "  the parts of the window can't be read: $_"; return @() }
+}
+function Push-Link([string[]]$Names) {
+    foreach ($link in Get-Links) {
+        try {
+            if ($link.Current.Name -notin $Names -or -not $link.Current.IsEnabled) { continue }
+            $name = $link.Current.Name; $link.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); return $name
+        } catch { Write-Host "  not pressed: $_" }
+    }
+    return ''
+}
+# Our page on the ordinary desktop is the one in front.
+function Test-TrayPage { $front = Get-Front; return $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }
 # As a person ends it, so Windows takes it off the list.
 function Stop-Keyboard {
     Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object { $null = $_.CloseMainWindow() }
@@ -420,6 +444,59 @@ try {
     $back = @(Get-Process Narrator, Magnify, osk -ErrorAction SilentlyContinue | ForEach-Object ProcessName)
     Assert-Ok "none of the three has come back by itself ($($back -join ', '); $(Get-AidList))" ($back.Count -eq 0 -and (Get-AidList) -eq '')
 
+    # --- 6b. Windows' own first page, and other full-screen apps, on Windows 11 ----------------------------------------
+    # Windows shows "Choose privacy settings for your device" at the first sign-in of a new account, and it stays until
+    # somebody answers it. Nothing in the app may take it for harmless by its name: ordinary apps run in the same program.
+    if ((Get-CimInstance Win32_OperatingSystem).ProductType -eq 1) {
+        if (-not (Test-Path HKLM:\SOFTWARE\OSRA)) { New-Item HKLM:\SOFTWARE\OSRA | Out-Null }
+        $first = Wait-Until 10 { (Ask 'look').front -eq 'WWAHost' }
+        Assert-Ok "the check itself: Windows' own first page is there ($(@(Get-Links | ForEach-Object { $_.Current.Name }) -join ' | '))" $first
+        $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page "over Windows' own first page" 10
+        Set-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop 0 -Type DWord
+        # Mutants: say "in front" for a page that lies behind; let the phone go on calling the lock done.
+        Assert-Ok "behind Windows' own first page: the service says that our page is not in front" (Wait-Until 20 { $record = Get-Record; $record.page -eq 'tray' -and $record.inFront -eq $false })
+        Assert-Ok 'and the phone does not call the lock done any more' (Wait-Until 40 { $all = @(Get-Receipts $lock); $all.Count -eq 0 -or $all[-1] -notlike '*"ok"*' })
+        # Does something lead from it to another program? Every way is tried once.
+        $before = @(Get-Process | Where-Object MainWindowHandle -ne 0 | ForEach-Object Id)
+        $harmless = 'WWAHost', 'OSRA', 'Idle', '' # Idle: no window at all, for a moment
+        foreach ($way in 'Learn more', '5B', '12+09', '11+1B', '5B+45') {
+            $done = $true
+            if ($way -eq 'Learn more') { $done = (Push-Link @('Learn more')) -ne '' } else { $null = Ask "type 500 $way" }
+            Start-Sleep 3; $front = (Ask 'look').front
+            $new = @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Id -notin $before } | ForEach-Object ProcessName)
+            Assert-Ok "Windows' own first page: '$way' leads to no other program (pressed: $done; in front: $front; new windows: $($new -join ', '))" ($done -and $front -in $harmless -and $new.Count -eq 0)
+            if ($front -notin $harmless) { $null = Ask 'type 1000 1B' } # so that the next way starts from the same place
+            Write-Host "  its buttons now: $(@(Get-Links | ForEach-Object { $_.Current.Name }) -join ' | ')"
+        }
+        # Now as a person answers it. What is in front in between is written down, with the time.
+        $watch = [Diagnostics.Stopwatch]::StartNew(); $seen = [Collections.Generic.List[string]]::new(); $last = ''; $pressed = @(); $ours = $false
+        $since = [TimeSpan]::Zero
+        while ($watch.Elapsed.TotalSeconds -lt 60 -and -not $ours) {
+            $front = (Ask 'look').front
+            if ($front -ne $last) { $seen.Add("$([Math]::Round($watch.Elapsed.TotalSeconds, 1)) s $front"); $last = $front }
+            if ($front -eq 'WWAHost') {
+                $name = Push-Link @('Next', 'Accept'); if (-not $name) { $name = Push-Link @('Close', 'Back', 'OK') }
+                if ($name) { $pressed += $name; $since = $watch.Elapsed }
+                Start-Sleep -Milliseconds 300
+            }
+            $ours = Test-TrayPage
+        }
+        $took = [Math]::Round(($watch.Elapsed - $since).TotalSeconds, 1)
+        Assert-Ok "after Windows' own first page ours is in front within ten seconds ($took s after the last button; pressed: $($pressed -join ', '); in front: $($seen -join ', '))" ($ours -and $took -le 10)
+        Assert-Ok 'and no other program was in front in between' (@($seen | Where-Object { ($_ -split ' s ')[1] -notin $harmless }).Count -eq 0)
+        $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
+        # An ordinary app of the same kind, over the whole screen. Mutant: leave our page behind it.
+        Start-Process 'ms-settings:display'; $null = Wait-Until 20 { (Ask 'look').front -eq 'ApplicationFrameHost' }
+        $null = Ask 'type 1500 5B+10+0D'; $look = Ask 'look'; $app = $look.windows | Where-Object front | Select-Object -First 1
+        Assert-Ok "the check itself: an app covers the whole screen ($($look.front), $(if ($app) { "$($app.width) x $($app.height)" }))" ($app -and $look.front -eq 'ApplicationFrameHost' -and $app.width -ge 1024 -and $app.height -ge 768)
+        $lock = Send-Command 'lock'; $null = Wait-Until 90 { (Get-Record).page -ne '(none)' }
+        Assert-Ok "our page on the ordinary desktop comes in front of an app over the whole screen" (Wait-Until 10 { Test-TrayPage })
+        Assert-Ok 'and the phone calls the lock done with it there' (Wait-Receipt $lock 'ok' 40)
+        Get-Process SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop
+        $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'; $null = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
+    }
+
     # --- 7. Windows refuses to sign the person in a second time, as it may for an account of a school or a company -------
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     Set-Refused "*$sid"
@@ -460,14 +537,25 @@ try {
     Set-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop 0 -Type DWord
     Assert-Ok "switched off: the tray's page is the one in front, and it is written down so" ((Wait-Until 20 { (Get-Record).page -eq 'tray' }) -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }))
     # Something covers it for longer than ten seconds. Mutants: say nothing; take another program's desktop for Windows' own.
+    # Counted from before the restart: something may cover it already then, and the next alert would wait for an hour.
+    $alerts = Get-Alerts 'lock_page_disturbed'
     Restart-Service $service; $null = Wait-Until 60 { (Get-Record).page -eq 'tray' }
-    $lock = Send-Command 'lock'; $confirmed = Wait-Receipt $lock 'ok' 40; $alerts = Get-Alerts 'lock_page_disturbed'
+    $lock = Send-Command 'lock'; $confirmed = Wait-Receipt $lock 'ok' 40
     Write-Host "  confirmed before that: $confirmed"
     $closed = Start-Other @('closed', '45')
     Assert-Ok 'covered by another program: the service knows that its page is not in front' (Wait-Until 15 { $record = Get-Record; $record.page -eq 'tray' -and $record.inFront -eq $false })
     Assert-Ok 'the parent is told of it' (Wait-Until 40 { (Get-Alerts 'lock_page_disturbed') -gt $alerts })
     Assert-Ok 'and the phone does not call the lock confirmed any more' (Wait-Until 30 { $all = @(Get-Receipts $lock); $all.Count -eq 0 -or $all[-1] -notlike '*"ok"*' })
     $null = $closed.WaitForExit(60000); Assert-Ok 'the check itself: that desktop was in front' ($closed.ExitCode -eq 0)
+    # The tray hangs during a second lock. It is still connected, so only its silence tells. Mutant: look at the connection only.
+    $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
+    $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'
+    Assert-Ok "a second lock: the tray's page is in front" (Wait-Until 10 { Test-TrayPage })
+    $old = @(Get-CimInstance Win32_Process -Filter "Name='OSRA.exe'" | ForEach-Object ProcessId)
+    Assert-Ok 'the check itself: the tray stands still' ($old.Count -eq 1 -and (Ask "freeze $($old[0])").done)
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $again = Wait-Until 60 { @(Get-CimInstance Win32_Process -Filter "Name='OSRA.exe'" | Where-Object ProcessId -in $old).Count -eq 0 -and (Test-TrayPage) }
+    Assert-Ok "the tray hangs during a second lock: a new one shows the page ($([Math]::Round($watch.Elapsed.TotalSeconds, 1)) seconds)" $again
     Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop
     Assert-Page 'switched on again'
     while ($waits.Elapsed.TotalSeconds -lt 75) { Start-Sleep 1 } # the wait after the wrong PINs
