@@ -240,7 +240,10 @@ public sealed class WindowsUpdate626Tests
         Assert.Contains("event=update_downloaded build=5", world.Log);
         Assert.Contains("event=update_installing build=5", world.Log);
 
-        // The service restarts as the new build: it learns it runs and clears the installing mark.
+        // The service restarts as the new build: it learns it runs and clears the installing mark. Both installed
+        // programs beside it are the new build too (#626, lead 8094927024: installed only when all three are new).
+        world.TrayExeBuild = 5;
+        world.ServiceExeBuild = 5;
         var restarted = world.Build(runningBuild: 5);
         restarted.Started();
         Assert.Equal("installed", restarted.Report()!.Result);
@@ -894,6 +897,174 @@ public sealed class WindowsUpdate626Tests
         Assert.Contains("event=update_waiting reason=somebody_signed_in", world.Log);
     }
 
+    // #626/#241 (Codex 8094849353; lead 8094892012 points 1-3): after a late refusal the InstallingNow mark is cleared;
+    // if that write fails, the disk still says an installation is under way. The updater reports the storage problem,
+    // tries the clearance again at every look BEFORE anything else, and if the service restarts before a save
+    // succeeds, the old build starts again: one interrupted attempt, one try, a day's wait — the safe side; "no try
+    // used" is not promised for that case.
+    // Mutants: ignoring the failed clear; asking or downloading before the retry succeeds; claiming zero tries across
+    // a restart.
+    [Fact]
+    public async Task AClearingWriteThatFailsIsReportedAndRetriedBeforeAnythingElse()
+    {
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.ClosedAnswers.Enqueue(false); // question 1 (before anything starts): open
+        world.ClosedAnswers.Enqueue(true);  // question 2 (right before msiexec): a Lock arrived
+        // Saves in this look: 1 accept the manifest, 2 the downloaded report, 3 the InstallingNow mark, 4 the clearance (fails).
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(false);
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+
+        Assert.Empty(world.Installed);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.NotNull(world.Store.Memory.InstallingNow); // on the disk: the mark of an installation that never started
+        Assert.Equal("storage", updater.Report()!.Problem!.Value.Code());
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_save_failed reason=storage"));
+        Assert.Contains("event=update_waiting reason=computer_closed", world.Log);
+        var fetches = world.Fetches;
+
+        // Next look: the clearance is tried again first; it fails again -> storage reported, one log line, nothing
+        // asked, downloaded or installed.
+        world.Store.SaveAnswers.Enqueue(false);
+        world.Now += TimeSpan.FromMinutes(1);
+        await updater.LookAsync();
+        Assert.Equal(fetches, world.Fetches);
+        Assert.Equal(1, world.Installs);
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_save_failed reason=storage"));
+
+        // The retry works: the clearance is on the disk, and the look goes on as usual (still closed: the question asks again).
+        world.ClosedAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Now += TimeSpan.FromMinutes(1);
+        await updater.LookAsync();
+        Assert.Null(world.Store.Memory.InstallingNow);
+        Assert.Equal(1, world.Installs);
+    }
+
+    [Fact]
+    public async Task ARestartBeforeAFailedClearanceWasSavedCountsAnInterruptedAttempt()
+    {
+        // The safe side of the same case (lead 8094892012 point 3): the service restarts before the clearance ever
+        // saved, so the disk still holds the InstallingNow mark. The old build (4) starts 21 minutes later: the mark
+        // ages into one interrupted attempt, one try, a day's wait — no "no try used" here.
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.ClosedAnswers.Enqueue(false);
+        world.ClosedAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(false);
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+        Assert.NotNull(world.Store.Memory.InstallingNow);
+        Assert.Equal(0, world.Store.Memory.Tries);
+
+        world.Now += TimeSpan.FromMinutes(21);
+        var restarted = world.Build(runningBuild: 4);
+        restarted.Started(); // running service older than the mark: the interrupted attempt stays
+        Assert.NotNull(world.Store.Memory.InstallingNow);
+        await restarted.LookAsync(); // the mark has aged: interrupted, one try
+        Assert.Equal(1, world.Store.Memory.Tries);
+        Assert.Equal(world.Now, world.Store.Memory.LastTry);
+        Assert.Equal("failed", restarted.Report()!.Result);
+        Assert.Equal("interrupted", restarted.Report()!.Problem!.Value.Code());
+        Assert.Equal(1, world.Installs);
+    }
+
+    // #626 (Codex 8094906836; lead 8094892012 point 4, 8094927024): when the write of the RebootPending mark after
+    // 3010 fails, the disk still holds the earlier InstallingNow mark. On the next start that mark alone must never
+    // say "installed": installed is reported only when the running service, the tray's file and the service's file all
+    // carry the build; an unreadable version (0) counts as old; running service new with a file old or unreadable is a
+    // failed try; running service still old stays the interrupted attempt. All three new is the positive control.
+    // Mutants: trusting the InstallingNow mark's build alone; treating an unreadable version as new.
+    [Theory]
+    [InlineData(5, 5, 5, "installed")]
+    [InlineData(5, 4, 5, "failed")]
+    [InlineData(5, 5, 4, "failed")]
+    [InlineData(5, 0, 5, "failed")]
+    [InlineData(5, 5, 0, "failed")]
+    [InlineData(4, 5, 5, "interrupted")]
+    public async Task AFailedWriteOfTheRestartMarkNeverReportsInstalledUnlessAllThreeBuildsAreNew(
+        int serviceBuild, int trayBuild, int serviceFileBuild, string expected)
+    {
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.InstallAnswers.Enqueue(InstallOutcome.RebootRequired);
+        // Saves: 1 accept the manifest, 2 downloaded report, 3 InstallingNow mark, 4 the RebootPending mark (fails).
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(false);
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+
+        Assert.Equal(1, world.Installs);
+        Assert.Null(world.Store.Memory.RebootPending);    // the write failed
+        Assert.NotNull(world.Store.Memory.InstallingNow); // the disk still says 3010 / installing for build 5
+        Assert.Equal("storage", updater.Report()!.Problem!.Value.Code());
+        Assert.Contains("event=update_save_failed reason=storage", world.Log);
+        Assert.Contains("event=update_reboot_required build=5", world.Log);
+
+        world.RunningBuild = serviceBuild;
+        world.TrayExeBuild = trayBuild;
+        world.ServiceExeBuild = serviceFileBuild;
+        var restarted = world.Build(runningBuild: serviceBuild);
+        restarted.Started();
+        if (expected == "installed")
+        {
+            Assert.Equal("installed", restarted.Report()!.Result);
+            Assert.Equal(serviceBuild, restarted.Report()!.Build);
+            Assert.Equal(0, world.Store.Memory.Tries);
+        }
+        else if (expected == "failed")
+        {
+            Assert.Equal("failed", restarted.Report()!.Result);
+            Assert.Equal(UpdateProblem.InstallerFailed, restarted.Report()!.Problem);
+            Assert.Equal(1, world.Store.Memory.Tries);
+        }
+        else
+        {
+            // running service still old: the mark stays; 21 minutes on it is an interrupted attempt
+            Assert.NotNull(world.Store.Memory.InstallingNow);
+            world.Now += TimeSpan.FromMinutes(21);
+            await restarted.LookAsync();
+            Assert.Equal(1, world.Store.Memory.Tries);
+            Assert.Equal("interrupted", restarted.Report()!.Problem!.Value.Code());
+        }
+    }
+
+    [Fact]
+    public async Task AFailedRestartMarkWriteIsRetriedBeforeTheEarlyWaitingReturnAndNothingIsFetched()
+    {
+        // #626 (Codex 8094906836; lead 8094927024): a failed RebootPending write is tried again at the next look before
+        // the early return that waits for the restart; nothing is fetched or installed meanwhile.
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.InstallAnswers.Enqueue(InstallOutcome.RebootRequired);
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(true);
+        world.Store.SaveAnswers.Enqueue(false);
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+        Assert.Equal(1, world.Fetches);
+        Assert.Equal(1, world.Installs);
+        Assert.Null(world.Store.Memory.RebootPending);
+
+        world.Store.SaveAnswers.Enqueue(true); // the retried write works
+        world.Now += TimeSpan.FromMinutes(1);
+        await updater.LookAsync();
+        Assert.Equal(1, world.Fetches);
+        Assert.Equal(1, world.Installs);
+        Assert.Equal(5, world.Store.Memory.RebootPending!.Build);
+        Assert.Null(world.Store.Memory.InstallingNow);
+    }
+
     [Fact]
     public async Task TheInstallerAsksOnceMoreDirectlyBeforeMsiexecRuns()
     {
@@ -1217,11 +1388,15 @@ public sealed class WindowsUpdate626Tests
         public Dictionary<string, long> Packages { get; } = new();
         public bool SaveResult { get; set; } = true;
 
+        /// <summary>#626/#241: per-call answers for Save (empty: <see cref="SaveResult"/>); false leaves the disk as it was.</summary>
+        public Queue<bool> SaveAnswers { get; } = new();
+
         public UpdateMemory Load() => Memory.Clone();
 
         public bool Save(UpdateMemory memory)
         {
-            if (!SaveResult) return false;
+            var allowed = SaveAnswers.Count > 0 ? SaveAnswers.Dequeue() : SaveResult;
+            if (!allowed) return false;
             Memory = memory.Clone();
             return true;
         }

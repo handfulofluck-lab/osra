@@ -72,6 +72,8 @@ public sealed class WindowsUpdater
     private bool _announcedOff;
     private string? _waitingReason;
     private string? _blockedBy;
+    private bool _savePending;
+    private bool _saveProblemLogged;
 
     public WindowsUpdater(UpdateEnvironment environment)
     {
@@ -111,9 +113,24 @@ public sealed class WindowsUpdater
         }
         if (_memory.InstallingNow is not { } installing || installing.Build > _env.RunningBuild) return;
         _memory.InstallingNow = null;
-        _memory.Last = UpdateReport.Installed(now, _env.RunningBuild);
-        if (Save()) _env.Log($"event=updated build={_env.RunningBuild}");
-        else _env.Log("event=update_save_failed");
+        // #626 (Codex 8094906836; lead 8094927024): "installed" is reported only when the service that runs, the
+        // tray's file and the service's file all have the new build, whichever mark is on the disk (an InstallingNow
+        // marker left on the disk by a failed write looks the same as a real one); an unreadable version counts as
+        // old. Running service new with a file old or unreadable: a failed try, never installed. Running service
+        // still old (the line above): the interrupted attempt stays, as today.
+        var (trayFile, serviceFile) = _env.InstalledProgramBuilds();
+        if (_env.RunningBuild >= installing.Build && trayFile >= installing.Build && serviceFile >= installing.Build)
+        {
+            _memory.Last = UpdateReport.Installed(now, _env.RunningBuild);
+            if (Save()) _env.Log($"event=updated build={_env.RunningBuild}");
+            else _env.Log("event=update_save_failed");
+        }
+        else
+        {
+            _memory.Failed(UpdateProblem.InstallerFailed, now);
+            Save();
+            _env.Log($"event=update_failed reason={UpdateProblem.InstallerFailed.Code()}");
+        }
     }
 
     /// <summary>One turn of the loop: read the manifest when due, then download, check and install a newer one.</summary>
@@ -129,11 +146,21 @@ public sealed class WindowsUpdater
             return;
         }
 
+        // #626/#241 (Codex 8094849353, 8094906836; lead 8094892012 point 1, 8094927024): a marker write that failed —
+        // the clearance of InstallingNow after a late refusal, or the RebootPending mark after 3010 — is tried again
+        // at every look, before anything else is asked or downloaded and before the early return while a restart
+        // waits. While it still cannot be written: the storage problem is reported, and nothing else happens.
+        var now = _env.Now();
+        if (_savePending && !RetryPendingSave())
+        {
+            ReportSaveProblem(now);
+            return;
+        }
+
         // #626 (lead 8086921417): waiting for a restart after 3010 — not downloaded or started again while it waits; the
         // restart's Started() compares the two programs and decides installed or a failed try.
         if (_memory.RebootPending is not null) return;
 
-        var now = _env.Now();
         var before = _memory.Clone();
         _memory.Correct(now);
         if (!Same(before, _memory)) Save();
@@ -266,7 +293,15 @@ public sealed class WindowsUpdater
             // #241 and #626: between the two questions the computer can be closed (a Lock can arrive) or somebody can
             // sign in: nothing was started, no try used, the report stays as it was, and it is asked again at the next look.
             _memory.InstallingNow = null;
-            Save();
+            // #626/#241 (Codex 8094849353; lead 8094892012 points 1-3): if the clearance cannot be saved, the disk still
+            // says an installation is under way although none started. Report the storage problem, and try the
+            // clearance again at every look before anything else (a restart before a save succeeds stays the safe
+            // side: the old build then counts the marker as an interrupted attempt).
+            if (!Save())
+            {
+                _savePending = true;
+                ReportSaveProblem(_env.Now());
+            }
             WaitWhileNotAllowed(_blockedBy ?? "computer_closed");
             return;
         }
@@ -277,7 +312,14 @@ public sealed class WindowsUpdater
             _memory.RebootPending = new UpdateMemory.RebootWaiting { Build = manifest.Build, Sha256 = manifest.Sha256 };
             _env.Store.DeletePackage(manifest.Sha256);
             _heldSha = null;
-            Save();
+            // #626 (Codex 8094906836; lead 8094927024): the RebootPending mark may not be written. The Failed mark is
+            // retried at every look before the early return; should the disk keep the older InstallingNow mark
+            // instead, Started() now requires all three builds before it reports installed from it.
+            if (!Save())
+            {
+                _savePending = true;
+                ReportSaveProblem(_env.Now());
+            }
             _env.Log($"event=update_reboot_required build={manifest.Build}");
             return;
         }
@@ -285,6 +327,28 @@ public sealed class WindowsUpdater
         _env.Store.DeletePackage(manifest.Sha256);
         _heldSha = null;
         Fail(UpdateProblem.InstallerFailed, _env.Now());
+    }
+
+    /// <summary>
+    /// #626/#241 (Codex 8094849353, 8094906836; lead 8094892012 point 1, 8094927024): a marker write that failed is
+    /// tried again before anything else is asked, downloaded or returned on. False while it still cannot be written.
+    /// </summary>
+    private bool RetryPendingSave()
+    {
+        if (!Save()) return false;
+        _savePending = false;
+        _saveProblemLogged = false;
+        return true;
+    }
+
+    /// <summary>The storage problem while a marker still cannot be written: reported as `storage`, one log line per streak.</summary>
+    private void ReportSaveProblem(DateTimeOffset now)
+    {
+        var failedBuild = _memory.NewestBuild > 0 ? _memory.NewestBuild : (int?)null;
+        _memory.Last = UpdateReport.Failed(now, UpdateProblem.Storage, failedBuild);
+        if (_saveProblemLogged) return;
+        _saveProblemLogged = true;
+        _env.Log("event=update_save_failed reason=storage");
     }
 
     /// <summary>#241: the one answer; an answer that cannot be read counts as closed.</summary>
