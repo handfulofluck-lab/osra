@@ -11,6 +11,7 @@ import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/widgets/error_retry_view.dart';
 
+import 'day_choice.dart';
 import 'fake_api_client.dart';
 
 /// #1932: a fallback Reports window must keep a usable date selector, and
@@ -167,7 +168,11 @@ void main() {
 
   int? selectedDays(WidgetTester tester) {
     final buttons = tester.widgetList<SegmentedButton<int>>(selector());
-    if (buttons.isEmpty) return null;
+    if (buttons.isEmpty) {
+      // Where the three don't fit in a row they are chips.
+      final chips = find.byKey(const ValueKey('reportsWindowControl'));
+      return chips.evaluate().isEmpty ? null : chosenDays(tester, chips).firstOrNull;
+    }
     return buttons.first.selected.firstOrNull;
   }
 
@@ -565,8 +570,6 @@ void main() {
           textScale: 2.0,
         );
 
-        // The pre-existing Insights selector is outside this PR's scope; bring
-        // the 14-day segment into view before tapping it.
         await tester.ensureVisible(find.text(ar.daysShort(14)));
         await tester.pumpAndSettle();
         await tester.tap(find.text(ar.daysShort(14)));

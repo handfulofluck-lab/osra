@@ -34,6 +34,10 @@ jobs:
       - name: secret generators
         run: bash tests/secret-gen.sh
 
+      # A stored production value older than its rule is found by date, before a start. No AWS call.
+      - name: stored value dates
+        run: bash tests/secret-dates.sh
+
       # move-agent-key-to-store.sh's repoint keeps the same identity or restores the old line (#821). Stubs only.
       - name: agent key repoint
         run: bash tests/move-agent-key.sh

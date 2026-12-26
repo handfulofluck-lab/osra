@@ -21,14 +21,14 @@ variable "agent_trusted_ip_prefixes" {
   type        = map(list(string))
 
   validation {
-    condition = toset(keys(var.agent_trusted_ip_prefixes)) == toset(var.agent_user_names) && alltrue([
+    condition = toset(keys(var.agent_trusted_ip_prefixes)) == toset([for user in var.agent_user_names : user if user != "osra-codex-mac" || var.mac_agent_enabled]) && alltrue([
       for prefixes in values(var.agent_trusted_ip_prefixes) : length(prefixes) > 0 && alltrue([
         for p in prefixes : can(regex("^[0-9]{1,3}\\.([0-9]{1,3}\\.){0,2}$", p)) && alltrue([
           for octet in split(".", trimsuffix(p, ".")) : try(tonumber(octet) <= 255, false)
         ])
       ])
     ])
-    error_message = "Give every agent its own nonempty list of valid IPv4 prefixes ending in a dot."
+    error_message = "Give every agent this stack manages (the Mac agent only while it is enabled) its own nonempty list of valid IPv4 prefixes ending in a dot."
   }
 }
 
@@ -54,6 +54,9 @@ variable "access_log_retention_days" {
 }
 
 locals {
+  # Who gets filters, alarms and policy attachments. agent_user_arns below keeps every name, so the denies protect the
+  # Mac agent's name also while that user does not exist.
+  active_agents   = toset([for user in var.agent_user_names : user if user != "osra-codex-mac" || var.mac_agent_enabled])
   agent_user_arns = { for user in toset(var.agent_user_names) : user => "arn:aws:iam::${local.account_id}:user/${user}" }
   # Explicit current account, root user path, and IAM's caller variable: never a shared key exemption.
   agent_own_key_arn = "arn:aws:iam::${local.account_id}:user/$${aws:username}"
@@ -74,7 +77,7 @@ locals {
     for user, arn in local.agent_user_arns : user => "(($.userIdentity.arn = \"${arn}\") || (($.userIdentity.type = \"AssumedRole\") && ($.userIdentity.sessionContext.sourceIdentity = \"${user}\")))"
   }
   agent_ip_clauses_by_user = {
-    for user in toset(var.agent_user_names) : user => join(" && ", concat(
+    for user in local.active_agents : user => join(" && ", concat(
       [for p in lookup(var.agent_trusted_ip_prefixes, user, []) : "($.sourceIPAddress != \"${p}*\")"],
       ["($.sourceIPAddress != \"*.amazonaws.com\")", "($.sourceIPAddress != \"AWS Internal\")"],
     ))
@@ -208,7 +211,7 @@ resource "aws_cloudwatch_metric_alarm" "agent_key_unexpected_source" {
 }
 
 resource "aws_cloudwatch_log_metric_filter" "agent_key_changed" {
-  for_each       = toset(var.agent_user_names)
+  for_each       = local.active_agents
   name           = each.key == local.legacy_agent ? "osra-agent-key-changed" : "osra-agent-key-changed-${each.key}"
   log_group_name = aws_cloudwatch_log_group.trail.name
   pattern        = "{ ${local.agent_key_changes[each.key]} }"
@@ -222,7 +225,7 @@ resource "aws_cloudwatch_log_metric_filter" "agent_key_changed" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "agent_key_changed" {
-  for_each            = toset(var.agent_user_names)
+  for_each            = local.active_agents
   alarm_name          = each.key == local.legacy_agent ? "osra-agent-key-changed" : "osra-agent-key-changed-${each.key}"
   alarm_description   = "A key of ${each.key} was created, disabled or deleted. Expected during approved rotation; otherwise investigate."
   namespace           = "OSRA/Access"
@@ -237,7 +240,7 @@ resource "aws_cloudwatch_metric_alarm" "agent_key_changed" {
 }
 
 resource "aws_cloudwatch_log_metric_filter" "agent_new_principals" {
-  for_each       = toset(var.agent_user_names)
+  for_each       = local.active_agents
   name           = each.key == local.legacy_agent ? "osra-agent-new-principals" : "osra-agent-new-principals-${each.key}"
   log_group_name = aws_cloudwatch_log_group.trail.name
   pattern        = "{ ${local.agent_new_principals[each.key]} }"
@@ -251,7 +254,7 @@ resource "aws_cloudwatch_log_metric_filter" "agent_new_principals" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "agent_new_principals" {
-  for_each            = toset(var.agent_user_names)
+  for_each            = local.active_agents
   alarm_name          = each.key == local.legacy_agent ? "osra-agent-new-principals" : "osra-agent-new-principals-${each.key}"
   alarm_description   = "${each.key} or a SourceIdentity-attributed session changed an IAM principal or trust; inspect the private runbook."
   namespace           = "OSRA/Access"
@@ -274,19 +277,18 @@ locals {
     [for alarm in aws_cloudwatch_metric_alarm.agent_key_unexpected_source_by_user : alarm.arn],
     [for alarm in aws_cloudwatch_metric_alarm.agent_key_changed : alarm.arn],
     [for alarm in aws_cloudwatch_metric_alarm.agent_new_principals : alarm.arn],
-    [aws_cloudwatch_metric_alarm.mac_expiry_failure.arn],
+    [for alarm in aws_cloudwatch_metric_alarm.mac_expiry_failure : alarm.arn],
     [for alarm in aws_cloudwatch_metric_alarm.mac_expiry_health : alarm.arn],
   )
   watched_detector_arns = [
     aws_guardduty_detector.management.arn, "${aws_guardduty_detector.management.arn}/*",
     aws_guardduty_detector.management_us_east_1.arn, "${aws_guardduty_detector.management_us_east_1.arn}/*",
   ]
-  watched_rule_arns = [
+  watched_rule_arns = concat([
     aws_cloudwatch_event_rule.management_guardduty_high.arn,
     aws_cloudwatch_event_rule.management_guardduty_forward.arn,
     aws_cloudwatch_event_rule.access_key_too_old.arn,
-    aws_cloudwatch_event_rule.mac_expiry.arn,
-  ]
+  ], aws_cloudwatch_event_rule.mac_expiry[*].arn)
 }
 
 # Three customer-managed policies, not one inline policy: an IAM user's inline policies are limited to 2,048
@@ -432,7 +434,7 @@ resource "aws_iam_policy" "agent_no_escalation" {
         Sid      = "KeepTheServiceControlPolicy"
         Effect   = "Deny"
         Action   = ["organizations:DetachPolicy", "organizations:DeletePolicy", "organizations:UpdatePolicy"]
-        Resource = [aws_organizations_policy.agent_cannot_erase_evidence.arn, aws_organizations_policy.mac_phase1_ceiling.arn]
+        Resource = concat([aws_organizations_policy.agent_cannot_erase_evidence.arn], aws_organizations_policy.mac_phase1_ceiling[*].arn)
       },
       {
         Sid      = "KeepServiceControlPoliciesOn"
@@ -552,20 +554,20 @@ resource "aws_iam_policy" "agent_no_escalation" {
 }
 
 resource "aws_iam_user_policy_attachment" "agent_keep_watchers" {
-  for_each   = toset(var.agent_user_names)
-  user       = each.key == "osra-codex-mac" ? aws_iam_user.codex_mac.name : each.key
+  for_each   = local.active_agents
+  user       = each.key == "osra-codex-mac" ? aws_iam_user.codex_mac[0].name : each.key
   policy_arn = aws_iam_policy.agent_keep_watchers.arn
 }
 
 resource "aws_iam_user_policy_attachment" "agent_keep_backups" {
-  for_each   = toset(var.agent_user_names)
-  user       = each.key == "osra-codex-mac" ? aws_iam_user.codex_mac.name : each.key
+  for_each   = local.active_agents
+  user       = each.key == "osra-codex-mac" ? aws_iam_user.codex_mac[0].name : each.key
   policy_arn = aws_iam_policy.agent_keep_backups.arn
 }
 
 resource "aws_iam_user_policy_attachment" "agent_no_escalation" {
-  for_each   = toset(var.agent_user_names)
-  user       = each.key == "osra-codex-mac" ? aws_iam_user.codex_mac.name : each.key
+  for_each   = local.active_agents
+  user       = each.key == "osra-codex-mac" ? aws_iam_user.codex_mac[0].name : each.key
   policy_arn = aws_iam_policy.agent_no_escalation.arn
 
   # Identity Center is set up by this same apply, before this policy takes it away (IdentityCenterStays).
