@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
@@ -28,6 +29,10 @@ class ProtectionRemovedWorker(
     context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
+
+    /** The same as [com.familyshield.agent.commands.CommandPollWorker], also for a job that is already stored. */
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        com.familyshield.agent.commands.CommandPollWorker.jobNotice(applicationContext)
 
     override suspend fun doWork(): Result {
         return try {
@@ -145,7 +150,11 @@ class ProtectionRemovedWorker(
             }
             TamperState.setPendingProtectionRemoved(appContext, pending)
             val request = OneTimeWorkRequestBuilder<ProtectionRemovedWorker>()
-                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .apply {
+                    if (AccessibilityRecoveryPolicy.shouldUseExpeditedWork(0L)) {
+                        setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                    }
+                }
                 // #1658: no network constraint (it could stall for hours with OSRA's VPN up). RETRY never gives up,
                 // and linear backoff keeps the next try within minutes of a reconnect.
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 60, TimeUnit.SECONDS)
