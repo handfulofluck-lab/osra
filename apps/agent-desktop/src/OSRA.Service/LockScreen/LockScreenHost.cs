@@ -67,6 +67,11 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
         /// <summary>Windows' programs that ran before the lock, as long as their helper hasn't started them again.</summary>
         public Aid[] RanBefore = [];
 
+        /// <summary>What the helper itself has started and not ended yet. After a crash they are still on Windows' list.</summary>
+        public Aid[] Ours = [];
+
+        public void Forget() => (RanBefore, Ours) = ([], []);
+
         /// <summary>How long something has been lying over the tray's page, without the time of Windows' own pages.</summary>
         public TimeSpan Covered;
         public TimeSpan LastLook;
@@ -206,7 +211,7 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
             place.Wanted = true;
             if (place.Screen is { Ended: { } code })
             {
-                if (EndedInOrder(code)) place.RanBefore = [];
+                if (EndedInOrder(code)) place.Forget();
                 Close(place);
                 place.NeverHere |= code == LockScreenHelper.NotPossible;
                 place.GivenUp |= code == LockScreenHelper.PageFailed;
@@ -226,13 +231,13 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
                 place.GivenUp = true;
                 // Its first step is to go to the ordinary desktop, and without words for a page it opens none.
                 Start(sessionId, place, StartAgain(place));
-                place.RanBefore = [];
+                place.Forget();
                 Close(place);
                 return;
             }
             place.Starts.Add(now);
             place.Reason = reason;
-            Start(sessionId, place, Words(reason.Value, place.RanBefore));
+            Start(sessionId, place, Words(reason.Value, place.RanBefore, place.Ours));
         }
     }
 
@@ -251,7 +256,9 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
     private static bool EndedInOrder(int code) => code is 0 or LockScreenHelper.NotPossible or LockScreenHelper.PageFailed;
 
     private static ScreenMessage? StartAgain(Place place) =>
-        place.RanBefore.Length == 0 ? null : new ScreenMessage(ScreenMessageKind.aids) { Running = place.RanBefore };
+        place.RanBefore.Length + place.Ours.Length == 0
+            ? null
+            : new ScreenMessage(ScreenMessageKind.aids) { Running = place.RanBefore, Ours = place.Ours };
 
     /// <summary>
     /// The page isn't wanted any more. Its helper starts what ran before the lock again; where it has crashed, a new one does
@@ -259,11 +266,11 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
     /// </summary>
     private void Finish(int sessionId, Place place)
     {
-        if (place.Screen is { } screen && (screen.Ended is not { } code || EndedInOrder(code))) place.RanBefore = [];
+        if (place.Screen is { } screen && (screen.Ended is not { } code || EndedInOrder(code))) place.Forget();
         Close(place);
         if (StartAgain(place) is not { } words) return;
         Start(sessionId, place, words);
-        place.RanBefore = [];
+        place.Forget();
         Close(place);
     }
 
@@ -274,8 +281,8 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
     }
 
     /// <summary>Only the reason: the page chooses the words in the person's language.</summary>
-    internal static ScreenMessage Words(PageReason reason, Aid[] ranBefore) =>
-        new(ScreenMessageKind.show) { Reason = reason, Running = ranBefore.Length == 0 ? null : ranBefore };
+    internal static ScreenMessage Words(PageReason reason, Aid[] ranBefore, Aid[]? ours = null) =>
+        new(ScreenMessageKind.show) { Reason = reason, Running = ranBefore.Length == 0 ? null : ranBefore, Ours = ours is { Length: > 0 } ? ours : null };
 
     private ScreenState StateOf(Place place)
     {
@@ -310,7 +317,7 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
         switch (message.Kind)
         {
             case ScreenMessageKind.aids:
-                lock (_gate) if (_places.TryGetValue(sessionId, out var place)) place.RanBefore = message.Running ?? [];
+                lock (_gate) if (_places.TryGetValue(sessionId, out var place)) (place.RanBefore, place.Ours) = (message.Running ?? [], message.Ours ?? []);
                 break;
             case ScreenMessageKind.pin:
                 _ = Task.Run(() => CheckPin(sessionId, message));

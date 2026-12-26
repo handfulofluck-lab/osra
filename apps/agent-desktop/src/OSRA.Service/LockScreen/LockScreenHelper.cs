@@ -50,6 +50,7 @@ internal sealed class LockScreenHelper : IDisposable
     private bool _aidsStarted;
     private int _openings;
     private readonly HashSet<Aid> _ranBefore = [];
+    private readonly HashSet<Aid> _ours = [];
 
     private sealed class Page(Started program, Stream down, Stream up) : IDisposable
     {
@@ -105,6 +106,8 @@ internal sealed class LockScreenHelper : IDisposable
         if (_words is null) return 0;
         // An earlier helper has crashed. What ran before the lock is still for us to start again.
         if (_words.Running is { } ran) _ranBefore.UnionWith(ran);
+        // Windows has ended its programs together with it.
+        if (_words.Ours is { } ours) TakeOffTheList([.. ours.Where(aid => !Runs(aid))]);
         if (_words.Kind != ScreenMessageKind.show) return 0;
         new Thread(FromService) { IsBackground = true }.Start();
         try
@@ -401,12 +404,34 @@ internal sealed class LockScreenHelper : IDisposable
         {
             using (process)
             {
-                // The service keeps it too, for the case that this helper crashes.
-                if (_ranBefore.Add(aid)) Tell(_toService, new ScreenMessage(ScreenMessageKind.aids) { Running = [.. _ranBefore] });
+                if (_ranBefore.Add(aid)) SayWhatToKeep();
                 process.Kill();
                 process.WaitForExit(3000);
             }
         }
+    }
+
+    /// <summary>The service keeps it too, for the case that this helper crashes.</summary>
+    private void SayWhatToKeep() =>
+        Tell(_toService, new ScreenMessage(ScreenMessageKind.aids) { Running = [.. _ranBefore], Ours = [.. _ours] });
+
+    private void TakeOffTheList(IReadOnlyCollection<Aid> ended)
+    {
+        try
+        {
+            WindowsAidList.TakeOff(_sessionId, ended);
+        }
+        catch (Exception ex)
+        {
+            Trouble("Windows' list of its programs for accessibility did not change", ex);
+        }
+    }
+
+    /// <summary>One of ours has ended, by itself or by us.</summary>
+    private void Forget(Aid aid)
+    {
+        TakeOffTheList([aid]);
+        if (_ours.Remove(aid)) SayWhatToKeep();
     }
 
     private void StartAgain()
@@ -437,10 +462,12 @@ internal sealed class LockScreenHelper : IDisposable
                 {
                     running.End();
                     running.Dispose();
+                    Forget(aid);
                 }
                 else
                 {
                     MakeRoom(aid);
+                    if (_ours.Add(aid)) SayWhatToKeep();
                     SetList(alsoTheMark: true);
                     var opening = ++_openings;
                     var processId = 0;
@@ -520,6 +547,7 @@ internal sealed class LockScreenHelper : IDisposable
             {
                 _aids[aid].Dispose();
                 _aids.Remove(aid);
+                Forget(aid);
             }
             if (ended.Length > 0) SayAids();
         }
@@ -567,6 +595,7 @@ internal sealed class LockScreenHelper : IDisposable
                 aid.End();
                 aid.Dispose();
             }
+            TakeOffTheList(_aids.Keys);
             _aids.Clear();
             StartAgain();
         }

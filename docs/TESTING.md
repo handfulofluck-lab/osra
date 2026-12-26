@@ -1040,7 +1040,8 @@ computer: never run it on a PC that somebody uses.** This runner answers for OSR
 as the phone does and reads the receipts and alerts. A helper that runs as SYSTEM looks at the page, types and presses.
 Its rows: with which rights, variables and libraries the page runs; the PIN, SOS and Windows' three programs for
 accessibility on it; a program that keeps switching desktops; the end of the page, its helper and the service, one by one
-and together, each with a time until the ordinary desktop is back; Windows' keyboard after such a crash; Windows' own page for Ctrl+Alt+Del; all seven languages,
+and together, each with a time until the ordinary desktop is back; Windows' keyboard after such a crash, and that none of the three
+programs that the page had started comes back later; Windows' own page for Ctrl+Alt+Del; all seven languages,
 also the answer to an SOS, with pictures in the run's artifacts for the look at the layout (the test sets the language with a
 small library that .NET runs before the page, because Windows takes only an installed one); an account that Windows refuses to sign in a second time; an
 account without a password; and a removal during a lock. The service writes down which page it shows and whether that one is

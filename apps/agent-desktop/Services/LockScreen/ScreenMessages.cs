@@ -39,8 +39,8 @@ internal enum ScreenMessageKind
     aid,
 
     /// <summary>
-    /// Down, to the page: which of them run. Up, from the helper: which ran before the lock. Down, to a new helper after a
-    /// crash: start those again, and nothing else.
+    /// Down, to the page: which of them run. Up, from the helper: which ran before the lock, and which it has started. Down,
+    /// to a new helper after a crash: start the first ones again, take the others off Windows' list, and nothing else.
     /// </summary>
     aids,
 
@@ -61,6 +61,9 @@ internal sealed record ScreenMessage([property: JsonIgnore(Condition = JsonIgnor
     public bool Accepted { get; init; }
     public Aid? Aid { get; init; }
     public Aid[]? Running { get; init; }
+
+    /// <summary>The ones that the lock page's helper has started itself.</summary>
+    public Aid[]? Ours { get; init; }
 
     public static ScreenMessage Result(string id, PinReply reply) =>
         new(ScreenMessageKind.pin_result) { Id = id, Answer = reply.Answer, Minutes = reply.Minutes };

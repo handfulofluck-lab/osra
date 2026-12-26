@@ -390,6 +390,39 @@ public sealed class LockScreenTests : IDisposable
         Assert.Equal(4, home.Opened.Count);
     }
 
+    // Mutants: forget them with the crash; do nothing after the lock when none ran before it; do it twice.
+    [Fact]
+    public async Task WhatThePageHadStartedIsTakenOffWindowsListAfterACrashOfTheHelper()
+    {
+        using var home = new Home(_dir);
+        await home.Lock();
+        home.Host.Look();
+        home.Host.Heard(7, new ScreenMessage(ScreenMessageKind.aids) { Running = [], Ours = [Aid.narrator] });
+        home.Opened[0].Ended = -1;
+        home.Host.Look();
+        Assert.Equal([Aid.narrator], home.Opened[1].Words!.Ours!);
+        Assert.Null(home.Opened[1].Words!.Running);
+        home.Opened[1].Ended = -1;
+        await home.Worker.SendAsync(new TrayMessage(TrayMessageKind.unlock));
+        home.Host.Look();
+        home.Host.Look();
+        Assert.Equal(3, home.Opened.Count);
+        Assert.Equal(ScreenMessageKind.aids, home.Opened[2].Words!.Kind);
+        Assert.Equal([Aid.narrator], home.Opened[2].Words!.Ours!);
+        Assert.Empty(home.Opened[2].Words!.Running!);
+    }
+
+    // Mutants: empty the whole list, and with it what the person uses; look for a part of a name only.
+    [Theory]
+    [InlineData("narrator,magnifierpane,osk", new[] { Aid.narrator }, "magnifierpane,osk")]
+    [InlineData("narrator,magnifierpane,osk", new[] { Aid.magnifier, Aid.keyboard }, "narrator")]
+    [InlineData("osk", new[] { Aid.keyboard }, "")]
+    [InlineData("oskother, Narrator", new[] { Aid.keyboard, Aid.narrator }, "oskother")]
+    [InlineData(" sticky , osk", new[] { Aid.narrator }, " sticky , osk")]
+    [InlineData("", new[] { Aid.narrator }, "")]
+    public void OnlyWhatThePageHadStartedIsTakenOffWindowsList(string list, Aid[] ended, string rest) =>
+        Assert.Equal(rest, WindowsAidList.Without(list, ended));
+
     // Mutant: let the program take its first step before the question, or in spite of the answer.
     [Fact]
     public void AProgramWithoutTheRuleNeverTakesItsFirstStep()

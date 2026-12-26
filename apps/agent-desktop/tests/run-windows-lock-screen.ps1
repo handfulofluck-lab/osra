@@ -90,6 +90,19 @@ function Get-Word([string]$Language, [string]$Name) {
     $file = if ($Language -eq 'en') { 'AgentStrings.resx' } else { "AgentStrings.$Language.resx" }
     return [string](([xml](Get-Content "$PSScriptRoot/../Resources/$file" -Raw -Encoding utf8)).root.data | Where-Object name -eq $Name).value
 }
+# Windows' own list of its programs for accessibility that are switched on in this session. It brings back what is on it.
+$aidList = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\Session$((Get-Process -Id $PID).SessionId)"
+function Get-AidList {
+    $key = Get-Item $aidList -ErrorAction SilentlyContinue
+    if (-not $key) { return '' }
+    return @(([string]$key.GetValue('Configuration')).Split(',') | ForEach-Object Trim | Where-Object { $_ } | Sort-Object) -join ','
+}
+# As a person ends it, so Windows takes it off the list.
+function Stop-Keyboard {
+    Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object { $null = $_.CloseMainWindow() }
+    if (-not (Wait-Until 10 { @(Get-Process osk -ErrorAction SilentlyContinue).Count -eq 0 })) { Get-Process osk -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+    $null = Wait-Until 5 { (Get-AidList) -notlike '*osk*' }
+}
 # Which kinds of sign-in Windows refuses this account. Only on this runner, and it is taken back.
 function Set-Refused([string]$Account) {
     Set-Content "$LogDir\rights.inf" "[Unicode]`r`nUnicode=yes`r`n[Version]`r`nsignature=`"`$CHICAGO`$`"`r`nRevision=1`r`n[Privilege Rights]`r`nSeDenyNetworkLogonRight = $Account" -Encoding unicode
@@ -142,6 +155,8 @@ try {
     # Windows' keyboard runs already, as for a person who needs it.
     Start-Process "$env:SystemRoot\System32\osk.exe"; $null = Wait-Until 15 { @(Get-Process osk -ErrorAction SilentlyContinue).Count -eq 1 }
     $before = @(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id)
+    $null = Wait-Until 10 { (Get-AidList) -eq 'osk' }; $listBefore = Get-AidList
+    Assert-Ok "the check itself: Windows has the keyboard on its list, and nothing else ($listBefore)" ($listBefore -eq 'osk')
     # Mutants: confirm before the page is in front; confirm never.
     $lock = Send-Command 'lock'
     Assert-Ok 'the phone locks, and gets its confirmation' (Wait-Receipt $lock 'ok')
@@ -220,6 +235,8 @@ try {
         Assert-Ok "$($aid[0]) has only the page's few rights" ($about.onlyMicrosoft -and -not $about.administrator)
         $null = Ask "press $($aid[0])"
         Assert-Ok "a second press ends $($aid[0])" (Wait-Until 10 { @(Get-Process $aid[1] -ErrorAction SilentlyContinue).Count -eq 0 })
+        # Mutant: only end it. Windows starts it again later, on the ordinary desktop.
+        Assert-Ok "and Windows does not keep $($aid[0]) for later" (Wait-Until 5 { (Get-AidList) -eq $listBefore })
     }
     Assert-Page 'after that'
     # Mutant: let the three start programs of their own.
@@ -232,7 +249,9 @@ try {
     # Mutants: leave the page's keyboard running; forget the person's own.
     Assert-Ok 'the keyboard is on the ordinary desktop again, and it is another program' ((Wait-Until 10 { @((Ask 'on Default').windows | Where-Object program -eq 'osk').Count -ge 1 }) -and @(Get-Process osk).Count -eq 1 -and @(Get-Process osk)[0].Id -notin $now)
     Assert-Ok "it has the person's own sign-in there, without the page's" (-not (Ask "program $(@(Get-Process osk)[0].Id)").onlyMicrosoft)
-    Get-Process osk -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    # Mutant: take the person's own off the list, or leave ours on it.
+    Assert-Ok "Windows' list is as before the lock ($(Get-AidList))" (Wait-Until 10 { (Get-AidList) -eq $listBefore })
+    Stop-Keyboard
     $null = Ask 'type 60 37 37 37'; Start-Sleep 1
     Assert-Ok 'the check itself: on the ordinary desktop the listener hears the keys' (@(Get-Content $heard | Where-Object { $_ -eq '37' }).Count -eq 3)
 
@@ -333,9 +352,15 @@ try {
         Assert-Ok "the $what was ended: another one comes" (Wait-Until 30 { (Test-Page) -and $one -notin @(@(Get-Pages) + @(Get-Helpers) | ForEach-Object ProcessId) })
         Assert-Ok "and the keyboard is on it" (Wait-Until 25 { @((Ask 'look').windows | Where-Object program -eq 'osk').Count -ge 1 -and (Ask 'input').input -like 'osra-*' })
     }
+    # Narrator, chosen on the page, and then the helper crashes. Mutant: leave it on Windows' list.
+    $null = Ask 'press Accessibility'; $null = Wait-Until 5 { 'Narrator' -in (Get-Front).buttons }; $null = Ask 'press Narrator'
+    Assert-Ok 'the check itself: Narrator is on Windows'' list' (Wait-Until 20 { (Get-AidList) -like '*narrator*' })
+    $one = @(Get-Helpers)[0].ProcessId; $null = Ask "end $one"
+    Assert-Ok 'the helper was ended while Narrator ran: another one comes' (Wait-Until 30 { (Test-Page) -and $one -notin @(Get-Helpers | ForEach-Object ProcessId) })
     Unlock 'after the crashes'
     Assert-Ok 'and the keyboard is back on the ordinary desktop' ((Wait-Until 15 { @((Ask 'on Default').windows | Where-Object program -eq 'osk').Count -ge 1 }) -and @(Get-Process osk).Count -eq 1)
-    Get-Process osk -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Assert-Ok "and only the keyboard ($(Get-AidList))" ((Wait-Until 10 { (Get-AidList) -eq 'osk' }) -and @(Get-Process Narrator -ErrorAction SilentlyContinue).Count -eq 0)
+    Stop-Keyboard
     New-Item -ItemType Directory -Force "$LogDir\pictures" | Out-Null
     $languages = [ordered]@{ en = 'en-US'; ar = 'ar-SA'; tr = 'tr-TR'; ur = 'ur-PK'; id = 'id-ID'; ms = 'ms-MY'; fr = 'fr-FR' }
     # Language.cs says why this is not a setting of Windows.
@@ -376,6 +401,9 @@ try {
         Assert-Ok "the phone unlocks it" ((Wait-Receipt $unlock 'ok') -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 10 { @(Get-Pages).Count -eq 0 }))
     }
     [IO.File]::WriteAllBytes($program, $programBefore)
+    # In an earlier run all three came back by themselves some minutes later.
+    $back = @(Get-Process Narrator, Magnify, osk -ErrorAction SilentlyContinue | ForEach-Object ProcessName)
+    Assert-Ok "none of the three has come back by itself ($($back -join ', '); $(Get-AidList))" ($back.Count -eq 0 -and (Get-AidList) -eq '')
 
     # --- 7. Windows refuses to sign the person in a second time, as it may for an account of a school or a company -------
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -390,7 +418,7 @@ try {
     $lock = Send-Command 'lock'
     Assert-Ok "with the keyboard running, the tray's page is the one in front, and the keyboard stays" ((Wait-Until 20 { (Get-Record).page -eq 'tray' }) -and (Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 }) -and (Ask 'input').input -eq 'Default' -and @(Get-Pages).Count -eq 0 -and @(Get-Process osk).Count -eq 1)
     Set-Refused ''
-    Get-Process osk -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Stop-Keyboard
     $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
     Set-Lock; Assert-Page 'and it is allowed again' 60
 
