@@ -22,7 +22,8 @@ can be one message or two. The phone can't tell, so it can't decide alone that a
    it can't tell whether a line just arrived, so the line has no mark and notifies. The phone leaves nothing out.
 2. **The server decides, from what it stored itself.** The line is only shown when the server finds the first message (same
    child, app, copy of the app and name, same `templateHash`), not older than 48 hours, with an alert that still
-   exists, and the first message isn't older than the limit the phone named, with one minute of tolerance.
+   exists, and the first message isn't older than the limit the phone named, with one minute of tolerance. When it is known
+   for both who wrote them, the child or somebody else, and it differs, they are two messages.
    **What counts is when the phone read a message, not when it reached the server.** The phone sends with every message
    how long ago it read it (`capturedAgoMs`), and the server keeps that time (`capturedAt`). Without it the time of
    storing counts. When both times are known, a message that was read more than a minute later than the line can't be the
@@ -50,6 +51,9 @@ can be one message or two. The phone can't tell, so it can't decide alone that a
   10:00 from a second line of 10:55 with the same words. If the notification of the second one was read, it notifies as
   always. If not, it makes no sound: it stands in the alert, which is unread again and carries its time. Notifying in every
   unsure case would notify for nearly every chat that is opened late, which is what Karim decided against.
+- **Groups.** A notification names the person who wrote, an open chat shows the phone only the name of the group. The two
+  names differ, so a group that is opened late notifies again, as before. Where both readings carry only the name of the
+  group, two people who wrote the same words count as one: the second line is shown and doesn't notify.
 - A chat in another app than WhatsApp that is opened after more than 30 minutes notifies again, as before.
 - The parent sees each line with the time it was written, when the app gave one (`messageAt`, kept as `writtenAt`), and
   otherwise with the time it was read. A time of writing after the reading, or more than 7 days before it, is not
