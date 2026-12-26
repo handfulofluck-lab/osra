@@ -34,6 +34,8 @@ public sealed class WayOutTests
             if (StartGives == ServiceStart.Started) IsStopped = false;
             return StartGives;
         }
+        public int Ended;
+        public void End(string program) => Ended++;
         public bool Answers(string program) { Asked++; return program == Program && AnswersAt(Now); }
 
         public CanRun Ask(List<string>? log = null) => ServiceCheck.Ask(Folder, this, () => Now, time => Now += time, line => log?.Add(line));
@@ -66,8 +68,71 @@ public sealed class WayOutTests
     {
         Assert.Equal(CanRun.Yes, new FakeService { AnswersAt = now => now >= TimeSpan.FromSeconds(59) }.Ask());
         var silent = new FakeService { AnswersAt = _ => false };
-        Assert.Equal(CanRun.No, silent.Ask());
+        Assert.Equal(CanRun.RunsButDoesNotAnswer, silent.Ask());
         Assert.Equal(TimeSpan.FromSeconds(60), silent.Now);
+        Assert.Equal(1, silent.Ended);
+    }
+
+    // Mutants: count silence as "can't run", so that a service that hangs skips the later question for the PIN; count a program
+    // that ends again and again as one that hangs.
+    [Fact]
+    public void SilenceIsNotCannotRunButEndingAgainAndAgainIs()
+    {
+        var crashes = new FakeService { IsStopped = true, StartGives = ServiceStart.TryAgain };
+        Assert.Equal(CanRun.No, crashes.Ask());
+        Assert.Equal(0, crashes.Ended);
+        Assert.True(crashes.Starts > 10);
+    }
+
+    // The removal believes a record only when nobody else could write or read it. Mutants: look at the rights to write only; pass
+    // over the owner; take "no list of rights" for "no rights".
+    [Theory]
+    [InlineData("O:SYD:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)", true)]
+    [InlineData("O:BAD:AI(A;CIID;KA;;;SY)(A;CIID;KA;;;BA)", true)]
+    [InlineData("O:SYD:P(A;CI;KA;;;SY)(A;CI;KR;;;BU)", false)]
+    [InlineData("O:SYD:P(A;CI;KA;;;SY)(A;;KW;;;S-1-5-21-1-2-3-1001)", false)]
+    [InlineData("O:SYD:P(A;CI;KA;;;SY)(A;CI;KR;;;AC)", false)]
+    [InlineData("O:S-1-5-21-1-2-3-1001D:P(A;CI;KA;;;SY)", false)]
+    [InlineData("O:SY", false)]
+    public void ARecordWithOtherRightsCountsAsNotThere(string rights, bool believed)
+    {
+        Assert.Equal(believed, OurRecord.OnlyForAdministrators(rights));
+        Assert.Equal(ProtectedKey.Rights, OurRecord.Rights);
+        Assert.True(OurRecord.OnlyForAdministrators("O:SY" + ProtectedKey.Rights));
+    }
+
+    // Mutants: take a program that only has the port for one that answers; take an answer with another number.
+    [Fact]
+    public async Task OnlyAProgramThatAnswersCountsAsADnsProgram()
+    {
+        using var program = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+        var port = ((System.Net.IPEndPoint)program.Client.LocalEndPoint!).Port;
+        Assert.False(OurDnsLists.SomebodyAnswers(System.Net.IPAddress.Loopback, port));
+        foreach (var right in new[] { false, true })
+        {
+            var asked = Task.Run(() => OurDnsLists.SomebodyAnswers(System.Net.IPAddress.Loopback, port));
+            while (!asked.IsCompleted)
+            {
+                using var limit = new CancellationTokenSource(200);
+                try
+                {
+                    var question = await program.ReceiveAsync(limit.Token);
+                    var answer = question.Buffer.ToArray();
+                    answer[2] |= 0x80;
+                    if (!right) answer[0]++;
+                    await program.SendAsync(answer, question.RemoteEndPoint);
+                }
+                catch (OperationCanceledException)
+                {
+                    // no more questions
+                }
+                catch (System.Net.Sockets.SocketException)
+                {
+                    // Windows tells that a socket from before is closed
+                }
+            }
+            Assert.Equal(right, await asked);
+        }
     }
 
     // Mutant: wait the full minute for a file that isn't there or isn't a program.
@@ -134,8 +199,6 @@ public sealed class WayOutTests
         var other = $"OSRA.Test.{Guid.NewGuid():N}";
         await using var systems = RemovalPipe.Open(other, first: true); // for the system alone, and this test isn't the system
         Assert.ThrowsAny<UnauthorizedAccessException>(() => RemovalPipe.Open(other, first: false, me.User));
-        Assert.DoesNotContain(";;;BU)", RemovalPipe.OnlyAdministrators);
-        Assert.StartsWith("D:P(", RemovalPipe.OnlyAdministrators);
     }
 
     // Mutants: leave a list because the record is gone; change the order of the others; put OSRA's servers in place of the
@@ -154,11 +217,11 @@ public sealed class WayOutTests
     public void WhatComesInPlaceOfAListThatNamesThisComputer(string? current, string? saved, bool somebodyAnswers, string? instead)
     {
         var log = new List<string>();
-        Assert.Equal(instead, OurDnsLists.Instead(current, saved, v6: false, somebodyAnswers, log.Add));
+        Assert.Equal(instead, OurDnsLists.Instead(current, saved, v6: false, () => somebodyAnswers, log.Add));
         // "No record" is written down.
         Assert.Equal(saved is null && current!.Contains("127.0.0.1"), log.Count == 1);
         string? Six(string? list) => list?.Replace("127.0.0.1", "::1").Replace("1.1.1.1", "2606:4700:4700::1111").Replace("8.8.8.8", "2001:4860:4860::8888");
-        Assert.Equal(Six(instead), OurDnsLists.Instead(Six(current), Six(saved), v6: true, somebodyAnswers, _ => { }));
+        Assert.Equal(Six(instead), OurDnsLists.Instead(Six(current), Six(saved), v6: true, () => somebodyAnswers, _ => { }));
     }
 
     // Mutants: take every list that starts with this computer, also one of another DNS program; know other servers than the service.
@@ -177,7 +240,7 @@ public sealed class WayOutTests
     {
         Assert.Equal(ours, OurDnsLists.IsOurs(servers, v6));
         Assert.Equal(AdapterDns.IsOurs(servers, v6), OurDnsLists.IsOurs(servers, v6));
-        Assert.Equal(AdapterDns.JournalPath, @"HKLM\" + OurDnsLists.Journal);
+        Assert.Equal(AdapterDns.JournalPath, @"HKLM\" + OurRecord.Lists);
     }
 
     // Mutants: another word on one of the two sides; hang up before the other side has read it.

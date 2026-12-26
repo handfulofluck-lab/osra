@@ -963,8 +963,44 @@ try {
     $why = Invoke-AsChild "try { `$p = New-Object IO.Pipes.NamedPipeServerStream('$name', 'InOut', 2); 'taken' } catch { 'refused' }" 'pipe-taken'
     Assert-Ok "child: who knows it all the same can't take its place ($why)" ($name -like 'OSRA.Removal.*' -and $why -match 'refused')
     Set-ItemProperty HKLM:\SOFTWARE\OSRA\Removal Pipe 'osra-pretend'
-    Remove-Again 'another program answers' 'No' 'Another program answers'
+    Remove-Again 'another program answers' 'RunsButDoesNotAnswer' 'Another program answers'
     Assert-Ok 'another program answers: it was asked and got nothing' (@(Get-Content "$LogDir\pretend.out.txt").Count -gt 0 -and @(Get-Content "$LogDir\pretend.out.txt" | Where-Object { $_ -ne 'asked, and got 0 bytes' }).Count -eq 0)
+
+    # Silence is not "can't run". Mutants: count it as "No", which would skip the later question for the PIN; leave the program
+    # that hangs to Windows, which can't stop it, so that the removal fails.
+    Install-Again $msi
+    Add-Type -Namespace OsraTest -Name Native -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr process);'
+    [Diagnostics.Process]::EnterDebugMode()
+    $hanging = [Diagnostics.Process]::GetProcessById((Get-Service4).ProcessId)
+    $code = [OsraTest.Native]::NtSuspendProcess($hanging.Handle)
+    Assert-Ok "the check itself, a service that hangs: it stands still and Windows says that it runs ($code)" ($code -eq 0 -and (Get-Service4).State -eq 'Running')
+    Remove-Again 'a service that hangs' 'RunsButDoesNotAnswer' 'did not answer in 60 seconds'
+    Assert-Ok 'a service that hangs: every DNS and browser setting is as before' ((Get-Settings) -eq $normal)
+
+    # What others could have read or written counts as not there. Mutant: read the name without a look at the rights.
+    Install-Again $msi
+    $why = Invoke-AsChild "try { `$key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\OSRA\WebFilter\Dns'); 'read:' + `$key.ValueCount } catch { 'refused' }" 'record-read'
+    Assert-Ok "child: the record of the DNS lists can't be read ($why)" ($why -match 'refused')
+    $rights = Get-Acl 'HKLM:\SOFTWARE\OSRA\Removal'
+    $rights.AddAccessRule([Security.AccessControl.RegistryAccessRule]::new([Security.Principal.SecurityIdentifier]'S-1-5-32-545', 'ReadKey', 'Allow'))
+    Set-Acl 'HKLM:\SOFTWARE\OSRA\Removal' $rights
+    Remove-Again 'others can read the name' 'RunsButDoesNotAnswer' 'counts as not there'
+
+    # A program of the child that wants the pipe's place all the time, also while the service is stopped and started. It gets the
+    # old name then, and that is worth nothing. Mutants: keep the name for the next start; believe whoever answers.
+    Install-Again $msi
+    $want = '$mine = @{}; $said = @{}; $until = (Get-Date).AddMinutes(10); while ((Get-Date) -lt $until) { try { $names = [IO.Directory]::GetFiles(''\\.\pipe\'') } catch { $names = @() }; ' +
+        'foreach ($path in @($names) + @($said.Keys)) { if ($path -notmatch ''OSRA\.Removal\.\w+$'' -or $mine[$path]) { continue }; ' +
+        'try { $mine[$path] = New-Object IO.Pipes.NamedPipeServerStream($Matches[0], ''InOut'', 254); [Console]::WriteLine(''taken'') } catch { if (-not $said[$path]) { [Console]::WriteLine(''refused''); $said[$path] = 1 } } } }'
+    $wanting = Start-AsChild "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" @('-NoProfile', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($want))) 'pipe-wanted'
+    function Get-Wanted([string]$Word) { return @(Get-Content "$LogDir\pipe-wanted.out.txt" | Where-Object { $_ -eq $Word }).Count }
+    $took = Wait-Until 60 { (Get-Wanted 'refused') -gt 0 }
+    Assert-Ok 'child: it sees the name and is refused while the service runs' ($took -gt 0 -and (Get-Wanted 'taken') -eq 0)
+    Stop-Service $serviceName
+    Assert-Ok 'the check itself: once the service has stopped, the child gets the old name' ((Wait-Until 60 { (Get-Wanted 'taken') -gt 0 }) -gt 0)
+    Remove-Again 'a program of the child wants the place' 'Yes' 'runs and answers'
+    Assert-Ok 'the check itself: that program ran until the end, and was refused at the new name too' (-not $wanting.HasExited -and (Get-Wanted 'refused') -ge 2)
+    & taskkill.exe /F /T /PID $wanting.Id | Out-Null
 
     Install-Again $msi
     Stop-Service $serviceName; Start-Hold
@@ -976,7 +1012,7 @@ try {
     Assert-Ok 'another program in the entry: it was not started' (-not (Test-Path $mark))
 
     Assert-Ok "somebody else's rule in Windows' firewall is still there" (@(Get-NetFirewallRule -Name 'osra-test-foreign' -ErrorAction SilentlyContinue).Count -eq 1)
-    Assert-Ok 'after all removals every DNS and browser setting is as before, and nothing of ours is in the registry' ((Get-Settings) -eq $normal -and -not (Test-Path 'HKLM:\SOFTWARE\OSRA\WebFilter'))
+    Assert-Ok 'after all removals every DNS and browser setting is as before, and nothing of ours is in the registry' ((Get-Settings) -eq $normal -and @('WebFilter', 'Removal', 'RemovalDns' | Where-Object { Test-Path "HKLM:\SOFTWARE\OSRA\$_" }).Count -eq 0)
 }
 finally {
     if ($failures.Count -gt 0 -or $Error.Count -gt 0) {

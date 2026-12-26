@@ -105,7 +105,7 @@ public sealed class Installer625Tests
         var wxs = ReadWxs();
         Assert.Contains("OSRA.Service.exe&quot; --uninstall-cleanup", wxs);
         // Mutant: also when an update removes the old version, and with that every site is open until the new service runs.
-        Assert.Contains("<Custom Action=\"WebFilterCleanup\" After=\"StopServices\" Condition=\"REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE\" />", wxs);
+        Assert.Contains("<Custom Action=\"WebFilterCleanup\" After=\"PutRecordBack\" Condition=\"REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE\" />", wxs);
         var action = wxs[wxs.IndexOf("<CustomAction Id=\"WebFilterCleanup\"", StringComparison.Ordinal)..];
         action = action[..action.IndexOf("/>", StringComparison.Ordinal)];
         Assert.Contains("Execute=\"deferred\"", action);
@@ -125,8 +125,10 @@ public sealed class Installer625Tests
         Assert.Contains("<Content Include=\"CustomAction.config\" />", File.ReadAllText(Path.Combine(LocateDesktopRoot(), "installer", "WayOut", "OSRA.WayOut.csproj")));
         Assert.Contains("<Custom Action=\"CheckService\" After=\"InstallInitialize\" " + removed, wxs);
         Assert.Contains("<Custom Action=\"GiveInternetBack\" After=\"CheckService\" " + removed, wxs);
+        // Mutant: after the service's clean-up, which then has no record of a list that Windows brought back.
+        Assert.Contains("<Custom Action=\"PutRecordBack\" After=\"StopServices\" " + removed, wxs);
         Assert.Contains("<Custom Action=\"SayWhatStays\" After=\"WebFilterCleanup\" " + removed, wxs);
-        foreach (var step in new[] { "CheckService", "GiveInternetBack", "SayWhatStays" })
+        foreach (var step in new[] { "CheckService", "GiveInternetBack", "PutRecordBack", "SayWhatStays" })
             Assert.Contains($"<CustomAction Id=\"{step}\" BinaryRef=\"WayOut\" DllEntry=\"{step}\" Execute=\"deferred\" Impersonate=\"no\" Return=\"ignore\" />", wxs);
     }
 
