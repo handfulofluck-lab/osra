@@ -145,6 +145,7 @@ mock_provider "aws" {
 }
 
 variables {
+  whole_stack_reviewed  = true # its own run shows the refusal
   management_account_id = format("%012d", 0)
   production_account_id = join("", [for _ in range(12) : "1"])
   agent_user_names      = ["osra-staging-deployer", "osra-codex-mac"]
@@ -520,8 +521,7 @@ run "mac_agent_is_off_by_default_and_nothing_of_it_is_created" {
   assert {
     condition = alltrue([for made in [
       keys(aws_iam_user_policy_attachment.agent_keep_watchers), keys(aws_iam_user_policy_attachment.agent_keep_backups),
-      keys(aws_iam_user_policy_attachment.agent_no_escalation), keys(aws_cloudwatch_log_metric_filter.agent_key_unexpected_source_by_user),
-      keys(aws_cloudwatch_metric_alarm.agent_key_unexpected_source_by_user), keys(aws_cloudwatch_log_metric_filter.agent_key_changed),
+      keys(aws_iam_user_policy_attachment.agent_no_escalation), keys(aws_cloudwatch_log_metric_filter.agent_key_changed),
       keys(aws_cloudwatch_metric_alarm.agent_key_changed), keys(aws_cloudwatch_log_metric_filter.agent_new_principals),
       keys(aws_cloudwatch_metric_alarm.agent_new_principals),
     ] : jsonencode(made) == jsonencode(["osra-staging-deployer"])])
@@ -534,11 +534,82 @@ run "mac_agent_is_off_by_default_and_nothing_of_it_is_created" {
     error_message = "with the Mac agent off the live policy keeps exactly its eight statements"
   }
   assert {
-    condition = (toset(one([for st in jsondecode(aws_iam_policy.agent_no_escalation.policy).Statement : st if st.Sid == "OwnPolicies"]).Resource) == toset(values(local.agent_user_arns)) &&
-      contains(values(local.agent_user_arns), "arn:aws:iam::000000000000:user/osra-codex-mac")
-    )
-    error_message = "the denies keep covering the Mac agent's name while that user does not exist"
+    condition     = length(aws_cloudwatch_log_metric_filter.agent_key_unexpected_source_by_user) == 0 && length(aws_cloudwatch_metric_alarm.agent_key_unexpected_source_by_user) == 0
+    error_message = "one agent alone needs no second alarm beside the umbrella"
   }
+  assert {
+    # The guards read as they are live: these statements, in this order, and no word of the Mac agent.
+    condition = (jsonencode([for st in jsondecode(aws_iam_policy.agent_no_escalation.policy).Statement : st.Sid]) == jsonencode([
+      "KeepTheServiceControlPolicy", "KeepServiceControlPoliciesOn", "RolesCarryTheBoundary", "NoOutsideIdentityProviders", "IdentityCenterStays",
+      "NoNewAccountsOrDelegates", "BoundaryStays", "PassRoleOnlyToThisStacksServices", "DrillRoleTrust", "NoManagementRoles", "NoNewSignIns",
+      "NoKeysForOthers", "OrganisationKeepsTheTrail", "OwnPolicies", "OwnManagedPolicies",
+      ]) && jsonencode([for st in jsondecode(aws_iam_policy.agent_keep_backups.policy).Statement : st.Sid]) == jsonencode([
+      "CopyVault", "CopyRecoveryPoints", "ConfigRecorder", "ConfigBucket", "ConfigRole",
+      ]) && jsonencode([for st in jsondecode(aws_iam_policy.role_boundary.policy).Statement : st.Sid]) == jsonencode([
+      "Everything", "NotTheWatchers", "NoUnboundedRoles", "PassRoleOnlyToThisStacksServices", "NoNewWaysIn", "NotTheAuditStores",
+      ]) && alltrue([for policy in [aws_iam_policy.agent_no_escalation.policy, aws_iam_policy.agent_keep_backups.policy, aws_iam_policy.agent_keep_watchers.policy, aws_iam_policy.role_boundary.policy] :
+      !can(regex("mac", policy))
+    ]))
+    error_message = "with the Mac agent off the guards must be exactly the live ones"
+  }
+  assert {
+    condition = (one([for st in jsondecode(aws_iam_policy.agent_no_escalation.policy).Statement : st if st.Sid == "NoKeysForOthers"]).NotResource == "arn:aws:iam::000000000000:user/osra-staging-deployer" &&
+      jsonencode(one([for st in jsondecode(aws_iam_policy.agent_no_escalation.policy).Statement : st if st.Sid == "OwnPolicies"]).Resource) == jsonencode(["arn:aws:iam::000000000000:user/osra-staging-deployer"]) &&
+      contains(jsondecode(aws_iam_policy.role_boundary.policy).Statement[1].Action, "iam:CreateAccessKey")
+    )
+    error_message = "the deployer user's own keys and policies stay protected with the Mac agent off"
+  }
+  assert {
+    condition = alltrue([for st in jsondecode(aws_iam_policy.agent_no_escalation.policy).Statement :
+      st.Resource == "arn:aws:iam::000000000000:role/*" && !can(st.NotResource) if contains(["RolesCarryTheBoundary", "PassRoleOnlyToThisStacksServices"], st.Sid)
+    ]) && contains(one([for st in jsondecode(aws_iam_policy.agent_no_escalation.policy).Statement : st if st.Sid == "RolesCarryTheBoundary"]).Action, "iam:PutRolePolicy")
+    error_message = "without a named exception every role in this account is under the two role rules"
+  }
+}
+
+run "whole_stack_needs_the_switch" {
+  command = plan
+
+  variables {
+    whole_stack_reviewed = null
+  }
+
+  expect_failures = [data.aws_partition.whole_stack]
+}
+
+run "named_role_exceptions_carve_out_only_their_names" {
+  command = plan
+
+  variables {
+    agent_role_exceptions = {
+      "osra-one-*" = { sid = "OneOnly", without_boundary = true, inline_policies = true, pass_only_to = ["ecs-tasks.amazonaws.com"] }
+      "osra-two-*" = { sid = "TwoOnly", inline_policies = true, pass_only_to = ["events.amazonaws.com", "ecs-tasks.amazonaws.com"] }
+    }
+  }
+
+  # Mutants: a wildcard Resource left beside NotResource, a dropped inline rule, or an exception without its own pass rule.
+  assert {
+    condition = jsonencode([for st in jsondecode(aws_iam_policy.agent_no_escalation.policy).Statement :
+      [st.Sid, try(st.Resource, null), try(st.NotResource, null), st.Action, st.Condition.StringNotEquals]
+      if contains(["RolesCarryTheBoundary", "InlineRolePoliciesOnlyOnStagingRoles", "PassRoleOnlyToThisStacksServices", "OneOnly", "TwoOnly"], st.Sid)]) == jsonencode([
+      ["RolesCarryTheBoundary", null, ["arn:aws:iam::000000000000:role/osra-one-*"], ["iam:CreateRole", "iam:AttachRolePolicy", "iam:PutRolePermissionsBoundary"], { "iam:PermissionsBoundary" = local.boundary_arn }],
+      ["InlineRolePoliciesOnlyOnStagingRoles", null, ["arn:aws:iam::000000000000:role/osra-one-*", "arn:aws:iam::000000000000:role/osra-two-*"], "iam:PutRolePolicy", { "iam:PermissionsBoundary" = local.boundary_arn }],
+      ["PassRoleOnlyToThisStacksServices", null, ["arn:aws:iam::000000000000:role/osra-one-*", "arn:aws:iam::000000000000:role/osra-two-*"], "iam:PassRole", { "iam:PassedToService" = local.stack_services }],
+      ["OneOnly", "arn:aws:iam::000000000000:role/osra-one-*", null, "iam:PassRole", { "iam:PassedToService" = ["ecs-tasks.amazonaws.com"] }],
+      ["TwoOnly", "arn:aws:iam::000000000000:role/osra-two-*", null, "iam:PassRole", { "iam:PassedToService" = ["events.amazonaws.com", "ecs-tasks.amazonaws.com"] }],
+    ])
+    error_message = "an exception frees only its named roles, and its own rule says which services they may be passed to"
+  }
+}
+
+run "role_exceptions_are_narrow_names" {
+  command = plan
+
+  variables {
+    agent_role_exceptions = { "*" = { sid = "Everything", pass_only_to = ["ecs-tasks.amazonaws.com"] } }
+  }
+
+  expect_failures = [var.agent_role_exceptions]
 }
 
 run "mac_agent_on_needs_its_reviewed_inputs" {

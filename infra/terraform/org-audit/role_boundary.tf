@@ -13,7 +13,7 @@ resource "aws_iam_policy" "role_boundary" {
   description = "Boundary for every role the deployer user creates in the management account: anything except the watcher denies."
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = [for statement in [
       {
         Sid      = "ExpiryStays"
         Effect   = "Deny"
@@ -107,7 +107,7 @@ resource "aws_iam_policy" "role_boundary" {
         Action   = ["s3:DeleteObject", "s3:DeleteObjectVersion", "s3:DeleteBucket", "s3:PutBucketPolicy", "s3:PutLifecycleConfiguration", "logs:DeleteLogGroup", "logs:PutRetentionPolicy", "logs:DeleteMetricFilter"]
         Resource = [aws_s3_bucket.trail.arn, "${aws_s3_bucket.trail.arn}/*", aws_s3_bucket.config.arn, "${aws_s3_bucket.config.arn}/*", aws_cloudwatch_log_group.trail.arn, "${aws_cloudwatch_log_group.trail.arn}:*"]
       },
-    ]
+    ] : statement if var.mac_agent_enabled || !contains(local.mac_only_statements, statement.Sid)]
   })
 }
 

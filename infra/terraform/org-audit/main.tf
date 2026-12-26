@@ -79,6 +79,25 @@ provider "aws" {
 data "aws_organizations_organization" "this" {}
 data "aws_caller_identity" "current" {}
 
+# Nobody applies this stack whole by accident. A plan of everything stops here unless the switch below is on, while a
+# plan of named resources (-target) doesn't include this check. Today a whole apply would do more than its reader expects
+# (README, "The organisation stack is applied in named steps").
+variable "whole_stack_reviewed" {
+  description = "Set true on the command line only for a read-only trial plan, or for a whole apply whose full change list was approved."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+data "aws_partition" "whole_stack" {
+  lifecycle {
+    precondition {
+      condition     = var.whole_stack_reviewed
+      error_message = "This plans the WHOLE organisation stack. Plan the approved resources with -target, or read the README, 'The organisation stack is applied in named steps'."
+    }
+  }
+}
+
 locals {
   account_id = data.aws_caller_identity.current.account_id
   org_id     = data.aws_organizations_organization.this.id
