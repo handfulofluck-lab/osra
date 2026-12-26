@@ -8,7 +8,7 @@
 //
 // Usage:
 //   node scripts/play-upload.mjs --package com.osratech.child --check
-//       Opens an edit and deletes it again: proves the sign-in and the Play Console link work, changes nothing.
+//       Opens an edit and deletes it again: proves the sign-in and the Play Console link work. No bundle, no release.
 //   node scripts/play-upload.mjs --package com.osratech.child --aab app.aab [--track internal]
 //                                [--status draft|completed] [--validate-only]
 //
@@ -111,38 +111,50 @@ async function main() {
   const base = `${API}/${o.package}/edits`;
   const edit = await call(token, "POST", base, {});
   console.log(`opened edit ${edit.id} on ${o.package}`);
+  let committed = false;
+  try {
+    committed = await useEdit(token, o, `${base}/${edit.id}`, edit.id);
+  } finally {
+    // A temporary edit never stays behind. If throwing it away fails too, the first error is still the one shown.
+    if (!committed) {
+      await call(token, "DELETE", `${base}/${edit.id}`)
+        .catch((e) => console.log(`::warning::the temporary edit is still open: ${e.message}`));
+    }
+  }
+  if (o.check) console.log("check passed: the sign-in works, no bundle was uploaded and no release was committed");
+  else if (o.validateOnly) console.log("validated and discarded (--validate-only)");
+}
 
+/** Works inside one temporary edit. True only when it was committed, which closes it. */
+async function useEdit(token, o, edit, id) {
   if (o.check) {
-    const tracks = await call(token, "GET", `${base}/${edit.id}/tracks`);
+    const tracks = await call(token, "GET", `${edit}/tracks`);
     console.log(`tracks: ${(tracks.tracks || []).map((t) => t.track).join(", ") || "(none yet)"}`);
-    await call(token, "DELETE", `${base}/${edit.id}`);
-    console.log("check passed: the sign-in works and nothing was changed");
-    return;
+    return false;
   }
 
   console.log(`uploading ${o.aab} (${statSync(o.aab).size} bytes)`);
   const bundle = await call(
     token,
     "POST",
-    `${UPLOAD}/${o.package}/edits/${edit.id}/bundles?uploadType=media`,
+    `${UPLOAD}/${o.package}/edits/${id}/bundles?uploadType=media`,
     readFileSync(o.aab),
     "application/octet-stream",
   );
   console.log(`uploaded versionCode ${bundle.versionCode}`);
-  await call(token, "PUT", `${base}/${edit.id}/tracks/${o.track}`, {
+  await call(token, "PUT", `${edit}/tracks/${o.track}`, {
     track: o.track,
     releases: [{ status: o.status, versionCodes: [String(bundle.versionCode)] }],
   });
   console.log(`track ${o.track}: release ${bundle.versionCode} set to ${o.status}`);
 
   if (o.validateOnly) {
-    await call(token, "POST", `${base}/${edit.id}:validate`);
-    await call(token, "DELETE", `${base}/${edit.id}`);
-    console.log("validated and discarded (--validate-only)");
-    return;
+    await call(token, "POST", `${edit}:validate`);
+    return false;
   }
-  await call(token, "POST", `${base}/${edit.id}:commit`);
+  await call(token, "POST", `${edit}:commit`);
   console.log(`committed: ${o.package} versionCode ${bundle.versionCode} on ${o.track} (${o.status})`);
+  return true;
 }
 
 main().catch((e) => {

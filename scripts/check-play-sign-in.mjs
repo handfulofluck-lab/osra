@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { refusal } from "./play-upload-source.mjs";
 
 const PROVIDER = "projects/1/locations/global/workloadIdentityPools/made-up/providers/github";
 const ACCOUNT = "made-up@made-up.iam.gserviceaccount.com";
@@ -20,6 +21,7 @@ const answers = [
   ["sts.googleapis.com", { access_token: "made-up-federated" }],
   ["iamcredentials.googleapis.com", { accessToken: "made-up-access" }],
   ["/tracks", { tracks: [{ track: "internal" }] }],
+  [":commit", {}],
   ["androidpublisher.googleapis.com", { id: "7", versionCode: 5 }],
 ];
 globalThis.fetch = async (url, init = {}) => {
@@ -28,6 +30,7 @@ globalThis.fetch = async (url, init = {}) => {
     url: target, method: init.method ?? "GET", authorization: init.headers?.authorization ?? null,
     body: typeof init.body === "string" ? init.body : null,
   }) + "\\n");
+  if ((init.method ?? "GET") === "DELETE" && process.env.STAND_IN_DELETE_FAILS) return new Response("second fault", { status: 500 });
   const [host, answer] = answers.find(([part]) => target.includes(part));
   if (fail === host) return new Response(JSON.stringify({ error: "x", error_description: ${JSON.stringify(FOREIGN)} }), { status: 403 });
   if (fail === "empty " + host) return new Response("{}", { status: 200 });
@@ -139,7 +142,72 @@ test("only the upload job on main has the environment and the identity, and no w
   assert.match(job, /^    environment: play-publish$/m);
   assert.match(job, /^    permissions:\n      contents: read\n      actions: read\n      id-token: write/m);
   assert.doesNotMatch(job, /\$\{\{\s*secrets\./);
-  // Every action in this job could ask for the identity, so only GitHub's own are allowed here.
+  // Every action in this job could ask for the identity: only GitHub's own, each fixed to a commit, no login left behind.
   const actions = [...job.matchAll(/uses: (\S+)/g)].map((m) => m[1]);
-  assert.ok(actions.length > 0 && actions.every((a) => a.startsWith("actions/")), actions.join(", "));
+  assert.ok(actions.length > 0 && actions.every((a) => /^actions\/[a-z-]+@[0-9a-f]{40}$/.test(a)), actions.join(", "));
+  assert.match(job, /uses: actions\/checkout@\S+ # \S+\n        with:\n          persist-credentials: false\n/);
+  // The origin of the bundle is looked at before it is downloaded, and never skipped for `validate` or `upload`.
+  assert.match(job, /        if: inputs\.mode != 'check'\n        env:\n(?: {10}\S.*\n)+        run: node scripts\/play-upload-source\.mjs\n      - name: Download the bundle\n/);
+});
+
+test("a temporary edit is always thrown away, and the first error is the one shown", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "play-bundle-"));
+  const aab = path.join(dir, "made-up.aab");
+  fs.writeFileSync(aab, "made up");
+  const play = (r) => r.requests.filter((q) => q.url.includes("androidpublisher")).map((q) => q.method);
+
+  for (const extra of [{}, { STAND_IN_DELETE_FAILS: "1" }]) {
+    const read = upload(["--check"], { STAND_IN_FAIL: "/tracks", ...extra });
+    assert.equal(read.status, 1);
+    assert.deepEqual(play(read), ["POST", "GET", "DELETE"]);
+    assert.match(read.output, /::error::GET \S+\/tracks -> HTTP 403/);
+    assert.doesNotMatch(read.output, /check passed/);
+  }
+  const track = upload(["--aab", aab], { STAND_IN_FAIL: "/tracks" });
+  assert.equal(track.status, 1);
+  assert.deepEqual(play(track), ["POST", "POST", "PUT", "DELETE"], "no commit");
+
+  const validated = upload(["--aab", aab, "--validate-only"]);
+  assert.equal(validated.status, 0, validated.output);
+  assert.deepEqual(play(validated), ["POST", "POST", "PUT", "POST", "DELETE"]);
+  const sent = upload(["--aab", aab]);
+  assert.equal(sent.status, 0, sent.output);
+  assert.deepEqual(play(sent), ["POST", "POST", "PUT", "POST"], "a committed edit is closed, nothing is thrown away");
+  assert.ok(sent.requests.at(-1).url.endsWith(":commit"));
+});
+
+test("only a green build that main itself made can be sent", () => {
+  const good = {
+    repository: { id: 1 }, head_repository: { id: 1 }, path: ".github/workflows/child-android.yml", event: "push",
+    head_branch: "main", status: "completed", conclusion: "success",
+  };
+  const ahead = { status: "ahead" };
+  assert.equal(refusal("child", good, ahead, 1), null);
+  assert.equal(refusal("child", good, { status: "identical" }, 1), null);
+  assert.equal(refusal("parent", { ...good, path: ".github/workflows/parent-app.yml" }, ahead, 1), null);
+  for (const [name, change, position = ahead, app = "child"] of [
+    ["another repository", { repository: { id: 2 } }],
+    ["a fork", { head_repository: { id: 2 } }],
+    ["a fork that is gone", { head_repository: null }],
+    ["the other app's build", {}, ahead, "parent"],
+    ["another workflow", { path: ".github/workflows/child-android-copy.yml" }],
+    ["a pull request", { event: "pull_request" }],
+    ["started by hand", { event: "workflow_dispatch" }],
+    ["a branch", { head_branch: "claude/made-up" }],
+    ["still running", { status: "in_progress", conclusion: null }],
+    ["being run again", { status: "in_progress" }],
+    ["red", { conclusion: "failure" }],
+    ["cancelled", { conclusion: "cancelled" }],
+    ["a tag called main", {}, { status: "diverged" }],
+    ["no comparison", {}, null],
+    ["an unknown app", {}, ahead, "toString"],
+  ]) assert.ok(refusal(app, { ...good, ...change }, position, 1), name);
+});
+
+test("a run number that isn't one asks nobody", () => {
+  for (const RUN_ID of ["", "12a", "1/../2"]) {
+    const run = spawnSync(process.execPath, ["scripts/play-upload-source.mjs"], { encoding: "utf8", env: { PATH: process.env.PATH, APP: "child", RUN_ID, GITHUB_API_URL: "http://127.0.0.1:9" } });
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /::error::run_id must be/);
+  }
 });
