@@ -82,6 +82,7 @@ export const ALERT_BODY_KEYS = [
   "alertBodyUnpairedByParentPin",
   "alertBodyUnlockedByParentPin",
   "alertBodyChildDeleted",
+  "alertBodyChildDeletedNoName",
   "alertBodyRingChildDismissed",
   "alertBodyRingPinStopped",
   "alertBodyRingParentStopped",

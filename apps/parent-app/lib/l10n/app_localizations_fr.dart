@@ -5511,6 +5511,11 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String alertBodyChildDeletedNoName(String who) {
+    return '$who removed a child from your family on OSRA. The child\'s data was deleted, and their devices are no longer protected. Your family list shows who is still there. If this was a mistake, $who can add the child again and pair their devices.';
+  }
+
+  @override
   String get alertTitleLocationDisabled => 'Localisation désactivée';
 
   @override

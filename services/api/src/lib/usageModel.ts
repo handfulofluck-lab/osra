@@ -7,6 +7,7 @@ import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
 import { ALERT_LOCATION_KEYS } from "./alertLocation.js";
 import { alertsNamingAHelpline, removeHelplineName } from "./alertHelplineNames.js";
+import { alertsNamingARemovedChild, removeChildName } from "./childRemovedAlert.js";
 import { alertsNamingTheSender, MESSAGE_RETENTION_DAYS, removeSenderName } from "./alertSenderNames.js";
 import { hostOf, isExcludedSiteHost, siteVisitRetentionDays, SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
@@ -1204,6 +1205,8 @@ export interface RetentionResult {
   alertWindowTitles: number;
   /** ADR-0097: alerts that no longer say which help or crisis service it was. The rows stay. */
   alertHelplineNames: number;
+  /** ADR-0097: "Child removed" alerts of any age that no longer name the child. The rows stay. */
+  alertRemovedChildNames: number;
 }
 
 export type RetentionCategory =
@@ -1223,7 +1226,8 @@ export type RetentionCategory =
   | "expired_sender_mutes"
   | "alert_search_urls"
   | "alert_window_titles"
-  | "alert_helpline_names";
+  | "alert_helpline_names"
+  | "alert_removed_child_names";
 
 /** The database error's short code (`P2024`, `ECONNRESET`), never its text, which can carry query values. */
 export function safeErrorCode(err: unknown): string {
@@ -1390,6 +1394,11 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     (after) => alertsNamingAHelpline(messageCutoff, after, RETENTION_PAGE_SIZE),
     ({ id }) => removeHelplineName(messageCutoff, id),
   ));
+  // New alerts never name the child (`childRemovedAlert.ts`), so an older one loses the name at any age.
+  const alertRemovedChildNames = await attempt("alert_removed_child_names", cleanInPages(
+    (after) => alertsNamingARemovedChild(after, RETENTION_PAGE_SIZE),
+    removeChildName,
+  ));
   if (failed.length > 0) throw new RetentionError(failed, reasons);
   return {
     activityEvents: (a?.count ?? 0) + (url?.count ?? 0) + (messages?.count ?? 0),
@@ -1405,6 +1414,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     alertSearchUrls: alertSearchUrls ?? 0,
     alertWindowTitles: alertWindowTitles ?? 0,
     alertHelplineNames: alertHelplineNames ?? 0,
+    alertRemovedChildNames: alertRemovedChildNames ?? 0,
   };
 }
 

@@ -30,7 +30,7 @@ names nobody), alerts about searches, and the notification on the phone.
 3. **The period is fixed.** `RETENTION_DAYS` can shorten it and never extend it. The same now holds for the message
    itself (`SocialEvent`) and for calls and text messages in the activity log. The app's privacy page shows this period.
 4. **The text is written anew, not searched for the name.** It becomes the text that an alert without a name has
-   already, so no older wording can keep a name. No screen gets a new text.
+   already, so no older wording can keep a name. No screen gets a new text, except for point 10.
 5. **The database removes the keys itself**, page by page like the locations (#2297), and checks the date again in the
    same statement. A review made at the same moment is kept, and an alert that gets a new message keeps its name.
 6. **"Not concerning" stays.** `SocialSenderMute` holds only the keyed digest of the sender, and it is the parent's own
@@ -54,6 +54,11 @@ names nobody), alerts about searches, and the notification on the phone.
    | Child's phone and computer | Remember only in memory, for the day, that the alert was sent |
    | Backups | 14 days more |
 
+10. **"A child was removed" never names the child.** The name goes with the child, at once and not after 90 days. The
+    server doesn't write it into the alert, and the nightly run takes it out of older ones at any age. The alert says who
+    removed a child and that the family list shows who is still there. The email to the other parents still names the
+    child, because at that moment they need to know who is no longer protected. The server doesn't store that email.
+
 ## What other alerts keep for 12 months
 
 Read in the code on 26 December 2026, besides kind, app, level, times, count and read state. This change leaves all of
@@ -70,7 +75,7 @@ it. What doesn't fit the signed legal text gets its own issue.
 | Place reached or left | **The parent's name for the place**, its radius, the minutes since the last position. No coordinates |
 | SOS | Phone model, how long it waited. The location goes after 30 days |
 | Protection, setup, restart, PIN, time zone, VPN | Names of the child and of the parent who acted, phone model, times, missing permissions, time zones; the app and screen where protection was bypassed; the name of the VPN connection |
-| Child removed | Names of the parent and of the child, also after the child's data is deleted |
+| Child removed | Name of the parent who did it. Not the child's name (point 10) |
 | Ring | Id and state of the ring |
 
 ## Alternatives

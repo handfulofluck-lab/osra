@@ -27,6 +27,7 @@ import { childDeletedEmail } from "../lib/email/templates.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
 import { privacySummary } from "../lib/privacySummary.js";
+import { CHILD_REMOVED_BODY_KEY, CHILD_REMOVED_TITLE, childRemovedBody } from "../lib/childRemovedAlert.js";
 import { helpRequestCutoff } from "../lib/helpRequests.js";
 import { decryptSnippet } from "../lib/snippetVault.js";
 
@@ -370,8 +371,8 @@ export async function familyRoutes(app: FastifyInstance) {
    * tables and Redis keys lives in `eraseChildData()` so there is one place to extend; each deleted
    * device's token is revoked like an unpair (#56) and woken so the phone unlinks promptly (#1129).
    * Requires owner role + fresh password (and TOTP when MFA is enabled) behind `AUTH_RATE_LIMIT`
-   * (#1129). When the family has other parents, raises a family-level `child_deleted` alert and
-   * emails every other parent (child name + actor name only).
+   * (#1129). When the family has other parents, raises a family-level `child_deleted` alert, which never
+   * names the child (ADR-0097), and emails every other parent (child name + actor name only, not stored).
    */
   app.delete("/children/:id", {
     preHandler: [requireParent, requireOwner, requireFamily({ model: "child" })],
@@ -402,10 +403,10 @@ export async function familyRoutes(app: FastifyInstance) {
         familyId: parent.familyId,
         severity: "warning",
         category: "child_deleted",
-        title: `${childName} was removed`,
-        body: `${actorName} removed ${childName} from your family on OSRA. ${childName}'s data was deleted and their phones are no longer protected. If this was a mistake, ${actorName} can add ${childName} again and pair their phones.`,
-        bodyKey: "alertBodyChildDeleted",
-        params: { who: actorName, child: childName },
+        title: CHILD_REMOVED_TITLE,
+        body: childRemovedBody(actorName),
+        bodyKey: CHILD_REMOVED_BODY_KEY,
+        params: { who: actorName },
         excludeParentId: parent.id,
       }).catch((err) => req.log.warn({ err, childId: id }, "child_deleted family alert failed"));
 

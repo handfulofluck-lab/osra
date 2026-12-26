@@ -36,7 +36,7 @@ vi.mock("../src/db.js", async () => {
       return async (...args: unknown[]) => {
         const rows = await (value as (...a: unknown[]) => Promise<unknown[]>).apply(client, args);
         // The names of ADR-0097 and the fields removed with them have their own test file.
-        if (!/lastActivityAt|windowTitle/.test(String(args[0]))) pages.push(rows.length);
+        if (!/lastActivityAt|windowTitle|child_deleted/.test(String(args[0]))) pages.push(rows.length);
         return rows;
       };
     },

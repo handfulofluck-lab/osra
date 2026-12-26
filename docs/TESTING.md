@@ -1849,7 +1849,7 @@ rows that still need work.
 holds the sender's name, number or the digest of it anywhere in its row, and everything else in it is unchanged. New
 alerts in it are written by the server's own code, so a new place for the name turns the test red.
 It also covers alerts about a flagged video (channel, title, video id) and the deletion of ended "Not concerning" entries,
-and the name of a help service.
+the name of a help service, and the name of a removed child.
 
 `test/rollup-day-pages-2297-db.test.ts` does the same for the nightly summary of app minutes: one very full day gives
 exactly the minutes that one read of the whole day gives, every child is reached, and one that fails doesn't stop the

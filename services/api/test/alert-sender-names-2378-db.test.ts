@@ -55,6 +55,7 @@ const { prisma } = await import("../src/db.js");
 const { recordFlaggedSocialAlert } = await import("../src/lib/socialAlertWindow.js");
 const { raiseAlertOnce } = await import("../src/lib/alerts.js");
 const { HELPLINE_NO_NAME_BODY, resolveHelplineAlert } = await import("../src/lib/helplines.js");
+const { childRemovedBody } = await import("../src/lib/childRemovedAlert.js");
 const { applyVoteMute } = await import("../src/lib/senderMute.js");
 const { applyRetention, RetentionError, RETENTION_PAGE_SIZE } = await import("../src/lib/usageModel.js");
 
@@ -377,9 +378,10 @@ describeDatabase("the sender's name leaves an alert after 90 days (ADR-0097)", (
   });
 
   // Mutants: leave the date, the kind of alert or the field out of a SELECT. The UPDATE would still protect the rows.
-  it("the nightly run reads no search alert and no window title that needs no work", async () => {
+  it("the nightly run reads no search alert, window title or removed child that needs no work", async () => {
     await prisma.alert.createMany({
-      data: [search("recent", { url, engine: "google" }, 89), search("noSearch", { url }), search("clean", { engine: "google" })],
+      data: [search("recent", { url, engine: "google" }, 89), search("noSearch", { url }), search("clean", { engine: "google" }),
+        { ...search("removed", { bodyKey: "alertBodyChildDeletedNoName", bodyParams: { who: "Nadia" } }), category: "child_deleted" }],
     });
     const read = vi.spyOn(prisma, "$queryRaw");
     try {
@@ -462,6 +464,33 @@ describeDatabase("the sender's name leaves an alert after 90 days (ADR-0097)", (
     );
     expect(result.alertHelplineNames).toBe(0);
     expect(await rowOf("h")).toEqual({ ...before, lastActivityAt: NOW });
+  });
+
+  // Mutants: a date condition; leave the title, the text or the params; every kind of alert; read a clean row again.
+  it("an alert about a removed child loses the child's name at any age", async () => {
+    const old = (id: string, days: number, metadata: object) => ({
+      id, familyId: "fam", childId: null, severity: "warning", category: "child_deleted", title: "Mia Canary was removed",
+      body: "Nadia removed Mia Canary from your family on OSRA.", metadata, createdAt: daysAgo(days), lastActivityAt: daysAgo(days),
+    });
+    const named = { bodyKey: "alertBodyChildDeleted", bodyParams: { who: "Nadia", child: "Mia Canary" } };
+    await prisma.alert.createMany({
+      data: [old("new", 0, named), old("old", 200, named), old("noDetails", 3, {}),
+        { ...old("other", 1, named), category: "protection_ended" }],
+    });
+    const [before, other] = [await rowOf("new"), await rowOf("other")];
+    expect((await run()).alertRemovedChildNames).toBe(3);
+    const clean = {
+      title: "Child removed", body: childRemovedBody("Nadia"),
+      metadata: { bodyKey: "alertBodyChildDeletedNoName", bodyParams: { who: "Nadia" } },
+    };
+    expect(await rowOf("new")).toEqual({ ...before, ...clean });
+    expect(await rowOf("old")).toMatchObject(clean);
+    const { title, body, metadata } = await rowOf("noDetails");
+    expect({ title, body, metadata }).toEqual({
+      ...clean, body: childRemovedBody("A parent"), metadata: { ...clean.metadata, bodyParams: {} },
+    });
+    expect(await rowOf("other")).toEqual(other);
+    expect((await run()).alertRemovedChildNames).toBe(0);
   });
 
   // Mutants: keep SocialEvent, or a text message in the activity log, on the raw period; take all activity along.

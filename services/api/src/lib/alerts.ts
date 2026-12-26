@@ -83,6 +83,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyUnpairedByParentPin: ["childName"],
   alertBodyUnlockedByParentPin: ["model"],
   alertBodyChildDeleted: ["who", "child"],
+  alertBodyChildDeletedNoName: ["who"],
   alertBodyRingChildDismissed: ["ringId", "dismissalCount"],
   alertBodyRingPinStopped: ["ringId"],
   alertBodyRingParentStopped: ["ringId"],
