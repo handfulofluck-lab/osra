@@ -228,3 +228,61 @@ describe("A3 / claim 10 — the build is written only by the device it belongs t
     expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
   });
 });
+
+describe("#2027: the language the parent's app shows is kept for the messages an SOS sends", () => {
+  beforeEach(() => resetPrismaMock());
+
+  // Mutant: write on every request, believe a caller that is not the parent app, or store any tag it sends.
+  it("stores a supported language from the parent app only, and only when it changes", async () => {
+    const app = await appWith(undefined);
+    prismaMock.device.findUnique.mockResolvedValue(DEVICE);
+    prismaMock.parentPushToken.updateMany.mockResolvedValue({ count: 0 });
+    prismaMock.parent.updateMany.mockResolvedValue({ count: 1 });
+    const get = (headers: Record<string, string>) =>
+      app.inject({ method: "GET", url: "/v1/devices/dev-1", headers });
+    const client = { "x-osra-client": "parent-app/0.9.0+9 (android)" };
+
+    await get({ ...authHeader(app), ...client, "accept-language": "tr-TR" });
+    expect(prismaMock.parent.updateMany).toHaveBeenCalledTimes(1);
+    const call = prismaMock.parent.updateMany.mock.calls[0][0];
+    expect(call.data).toEqual({ language: "tr" });
+    expect(call.where.OR).toEqual([{ language: null }, { language: { not: "tr" } }]);
+
+    await get({ ...authHeader(app), ...client, "accept-language": "de" });
+    await get({ ...authHeader(app), ...client });
+    await get({ ...authHeader(app), "accept-language": "tr" });
+    await get({ ...deviceHeader(app), "x-osra-client": "child-android/0.2.0+2 (full)", "accept-language": "tr" });
+    expect(prismaMock.parent.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  // Mutants: accept any known app for a parent, or any caller that names the parent app. Each half has its own case.
+  it.each([
+    ["a parent with another app", "parent", "child-android/0.2.0+2 (full)", 0],
+    ["a device that names the parent app", "device", "parent-app/0.9.0+9 (android)", 0],
+    ["a parent with the parent app", "parent", "parent-app/0.9.0+9 (android)", 1],
+  ])("%s", async (_who, caller, client, writes) => {
+    const app = await appWith(undefined);
+    prismaMock.device.findUnique.mockResolvedValue(DEVICE);
+    prismaMock.parentPushToken.updateMany.mockResolvedValue({ count: 0 });
+    prismaMock.parent.updateMany.mockResolvedValue({ count: 1 });
+    const auth = caller === "parent" ? authHeader(app) : deviceHeader(app);
+    await app.inject({
+      method: "GET",
+      url: "/v1/devices/dev-1",
+      headers: { ...auth, "x-osra-client": client, "accept-language": "tr" },
+    });
+    expect(prismaMock.parent.updateMany).toHaveBeenCalledTimes(writes);
+  });
+
+  it("still answers the request when the write fails", async () => {
+    const app = await appWith(undefined);
+    prismaMock.device.findUnique.mockResolvedValue(DEVICE);
+    prismaMock.parent.updateMany.mockRejectedValue(new Error("db down"));
+    const res = await app.inject({
+      method: "GET",
+      url: "/v1/devices/dev-1",
+      headers: { ...authHeader(app), "x-osra-client": "parent-app/0.9.0+9 (android)", "accept-language": "ar" },
+    });
+    expect(res.statusCode).toBe(200);
+  });
+});
