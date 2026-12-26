@@ -120,9 +120,8 @@ void main() {
   final effectsProvider =
       Provider<RealtimeEffects>((ref) => RealtimeEffects.fromRef(ref));
 
-  // Mutant: rendering the ⋮ menu on the Requests segment (or skipping the child name in the labels)
-  // fails the tab and label assertions.
-  testWidgets('the ⋮ menu is on the Alerts tab only and names the selected child',
+  // Mutant: skipping the child name in the labels, or marking a pending request read, fails.
+  testWidgets('the ⋮ menu names the selected child and leaves requests to their own buttons',
       (tester) async {
     final api = FakeApiClient({
       ...standardRoutes(familyMe: _familyJson()),
@@ -161,12 +160,12 @@ void main() {
     expect(find.textContaining('Dismiss all for'), findsNothing);
     expect(find.textContaining('Layla'), findsWidgets);
 
-    await _closeMenu(tester);
-
-    // The Requests tab is the other tab's work: no ⋮ there.
-    await tester.tap(find.byKey(const ValueKey('p14-seg-requests')));
+    // The request still waits for a decision; only the alert is marked.
+    await tester.tap(find.byKey(const ValueKey('alerts-menu-mark-all-read')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('alerts-overflow-menu')), findsNothing);
+    expect(find.text('1 alert marked as read'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('p14-needs-you-count'))).data, '1');
+    expect(find.byKey(const ValueKey('p14-row-r-access')), findsOneWidget);
   });
 
   // Mutant: enabling "Mark all as read" with nothing unread fails the
@@ -199,9 +198,9 @@ void main() {
     expect(_menuItemEnabled(tester, 'alerts-menu-mark-all-read'), isFalse);
   });
 
-  // Mutant: counting locally read rows in the Alerts segment leaves the count
+  // Mutant: counting locally read rows under "Needs you" leaves the count
   // visible after Mark all as read, even though the rows stay in the feed.
-  testWidgets('local read marks clear the Alerts segment count and keep rows',
+  testWidgets('local read marks clear the "Needs you" count and keep rows',
       (tester) async {
     final api = FakeApiClient({
       ...standardRoutes(familyMe: _familyJson()),
@@ -210,8 +209,7 @@ void main() {
     await tester.pumpWidget(_p14Harness(api));
     await tester.pumpAndSettle();
 
-    final segment = find.byKey(const ValueKey('p14-seg-alerts'));
-    final badge = find.descendant(of: segment, matching: find.text('1'));
+    final badge = find.byKey(const ValueKey('p14-needs-you-count'));
     expect(badge, findsOneWidget);
     await _openMenu(tester);
     await tester.tap(find.byKey(const ValueKey('alerts-menu-mark-all-read')));

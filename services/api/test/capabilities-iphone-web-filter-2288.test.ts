@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../src/lib/capabilities.js";
+import { parseCapabilities, setupFor, withStoredAlwaysOpen, withStoredGroups, withStoredProfiles } from "../src/lib/capabilities.js";
 
 /**
  * #2288: an iPhone reports that it blocks adult websites, and how many sites fit. Mutants: another platform accepted;
@@ -54,5 +54,17 @@ describe("the iPhone's web filter report (#2288)", () => {
     if (!next.ok) throw new Error(next.issue);
     const stored = report(FILTER);
     expect(setup(withStoredGroups(withStoredProfiles(next.value, stored), stored))).not.toHaveProperty("webFilter");
+  });
+
+  it("clears on its own: the always-open apps (#1627) of the same report stay", () => {
+    const alwaysOpen = { apps: 3, revision: "0b7f2c1e-5a53-4f0e-9a53-6f4f3a1f7c10" };
+    const both = parseCapabilities(report(FILTER, { alwaysOpen }));
+    const neither = parseCapabilities(report());
+    if (!both.ok || !neither.ok) throw new Error("both reports are valid");
+    const stored = withStoredAlwaysOpen(both.value, null, new Date(NOW));
+    expect(setup(stored)).toMatchObject({ webFilter: FILTER, alwaysOpen: { apps: 3 } });
+    const after = setup(withStoredAlwaysOpen(neither.value, stored, new Date(NOW)));
+    expect(after).toMatchObject({ alwaysOpen: { apps: 3 } });
+    expect(after).not.toHaveProperty("webFilter");
   });
 });

@@ -211,11 +211,20 @@ extension AppLocalizationsLabels on AppLocalizations {
             'setup_incomplete' ||
             'setup_incomplete_permissions' =>
               alertTitleSetupIncomplete,
+            // The server's own type for a permission that goes missing after setup was completed.
+            'permission_missing' => alertTitlePermissionMissing,
+            'miui_launch_blocked' => alertTitlePhoneBlockedScreen,
+            // The same device paired again, not a new one.
+            'device_replaced' => alertTitleDeviceReplaced,
+            'tray_pipe_create_failed' => alertTitleComputerPartNotStarted,
+            'tray_offline_fallback' => alertTitleComputerLocked,
+            'restriction_store_write_failed' => alertTitleRestrictionNotSaved,
             'location_disabled' => alertTitleLocationDisabled,
             'location_restored' => alertTitleLocationRestored,
             'accessibility_restored' => alertTitleAccessibilityRestored,
             // #1707: the child phone is not exempt from battery limits (sent once per episode).
             'battery_exemption_lost' => alertTitleBatteryExemptionLost,
+            'notifications_off' => alertTitleNotificationsOff,
             'replaced' => alertTitleAgentUpdated,
             'device_silent' => alertTitleDeviceSilent,
             // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.
@@ -226,6 +235,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             'unlocked_by_parent_pin' => alertTitleUnlockedByParentPin,
             'protection_screen_opened' => alertTitleRemovalAttempt,
             'parent_pin_locked' => alertTitlePinLocked,
+            'parent_pin_count_reset' => alertTitlePinPaused,
             'content_filter_disconnected' || 'proxy_failed' => alertTitleFilterOff,
             'private_dns_bypass' || 'proxy_disabled' => alertTitleFilterBypassed,
             'overlay_revoked' => alertTitleOverlayRevoked,

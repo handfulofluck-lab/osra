@@ -77,9 +77,13 @@ import { effectiveDeviceStatus } from "../lib/deviceStatus.js";
 
 export function sanitizeDevice<T extends Record<string, any>>(
   device: T,
-): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel" | "legacyFullSeenAt"> {
+): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel" | "legacyFullSeenAt" | "pinOpening"> {
   if (!device) return device;
-  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, ...rest } = device;
+  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, pinOpening, ...others } = device;
+  // #2248: only what a parent reads, and only where the query asked for it.
+  const rest: Record<string, any> = pinOpening && !pinOpening.closedAt
+    ? { ...others, pinOpening: { openedAt: pinOpening.openedAt, openUntil: pinOpening.openUntil, lockedAgainAt: pinOpening.lockedAgainAt } }
+    : others;
   if (typeof rest.status === "string") {
     return { ...rest, status: effectiveDeviceStatus(rest) } as any;
   }
