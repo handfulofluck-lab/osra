@@ -239,6 +239,13 @@ class ChildNoticeInstrumentedTest {
                 device.waitForIdle()
                 letters = addressLetters()
             }
+            // The scroll may stop with the address half under the top edge. Pull it down, so the picture shows all of it.
+            val area = scroll.visibleBounds
+            if (letters.filterNotNull().any { it.top < area.top + area.height() / 10 }) {
+                device.swipe(area.centerX(), area.centerY(), area.centerX(), area.centerY() + area.height() / 5, SCROLL_STEPS)
+                device.waitForIdle()
+                letters = addressLetters()
+            }
             saveFrame("child-notice-$tag-address-320-200")
             assertEquals("$tag: every letter of the address is on screen", ADDRESS.length, letters.filterNotNull().size)
             val placed = letters.filterNotNull()

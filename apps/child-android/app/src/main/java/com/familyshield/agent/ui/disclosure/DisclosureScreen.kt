@@ -47,6 +47,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.familyshield.agent.ui.theme.OsraTheme
@@ -77,7 +78,11 @@ data class DisclosureCopy(
 internal fun disclosureFooterScrolls(footerHeight: Int, screenHeight: Int): Boolean = footerHeight * 3 > screenHeight
 
 /** [text] with line breaks around its e-mail address, which stands at [start] until [end]. */
-internal data class AddressLine(val text: String, val start: Int, val end: Int)
+internal data class AddressLine(val text: String, val start: Int, val end: Int) {
+    /** The text as it is drawn, with the address in [size]. */
+    fun drawn(size: TextUnit) =
+        AnnotatedString(text, listOf(AnnotatedString.Range(SpanStyle(fontSize = size), start, end)))
+}
 
 private val ADDRESS = Regex("[A-Za-z0-9._-]+@[A-Za-z0-9.-]*[A-Za-z0-9][,،.;:]?")
 
@@ -207,14 +212,16 @@ private fun ParagraphWithAddress(words: String, line: AddressLine, style: TextSt
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = constraints.maxWidth
         val addressSize: TextUnit = remember(line, style, width, density) {
-            val address = line.text.substring(line.start, line.end)
+            // Measured as it is drawn. The width of the address alone is not enough: an address that just fits by that
+            // number can still be broken in the paragraph, as the Turkish one was.
             generateSequence(style.fontSize) { it * 0.97f }.take(60).first { size ->
-                size.value < 8f || measurer.measure(address, style.copy(fontSize = size), softWrap = false).size.width <= width
+                size.value < 8f || measurer.measure(line.drawn(size), style, constraints = Constraints(maxWidth = width))
+                    .let { it.getLineForOffset(line.start) == it.getLineForOffset(line.end - 1) }
             }
         }
         var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
         Text(
-            text = AnnotatedString(line.text, listOf(AnnotatedString.Range(SpanStyle(fontSize = addressSize), line.start, line.end))),
+            text = line.drawn(addressSize),
             style = style,
             color = color,
             onTextLayout = { layout = it },
