@@ -9,14 +9,17 @@ import {
   GRANT_STATES,
   APP_GROUP_COUNT_MAX,
   APP_GROUP_LABEL_MAX,
+  ALWAYS_OPEN_APPS_MAX,
   APP_GROUPS_MAX,
   APP_GROUPS_MAX_BYTES,
+  IPHONE_WEB_FILTER_MAX_SITES,
   PROFILE_KINDS,
   PROFILES_MAX_OTHERS,
   UPDATE_CHANNELS,
   UPDATE_FAILURE_CODES,
   UPDATE_RESULTS,
   type CapabilityApp,
+  type ChildAccountStep,
   type DeviceSetup,
   type FeatureKey,
 } from "@familyshield/shared-types";
@@ -91,6 +94,21 @@ export const AppGroupsSchema = z
     }
   });
 
+const siteLimitSchema = z.number().int().min(0).max(IPHONE_WEB_FILTER_MAX_SITES);
+/** #2288: see `IphoneWebFilterReport`. */
+const IphoneWebFilterSchema = z
+  .object({ adultFilter: z.literal(true), maxBlockedSites: siteLimitSchema, maxAllowedSites: siteLimitSchema })
+  .strict();
+
+/** #1627: `changedAt` exists only in the stored value; [parseCapabilities] drops one that a phone sends. */
+const AlwaysOpenSchema = z
+  .object({
+    apps: z.number().int().min(0).max(ALWAYS_OPEN_APPS_MAX),
+    revision: z.string().uuid(),
+    changedAt: z.string().datetime().optional(),
+  })
+  .strict();
+
 /** The report without its groups, which have a cap of their own (`APP_GROUPS_MAX_BYTES`). */
 function withoutGroups(value: unknown): unknown {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
@@ -163,7 +181,11 @@ export const CapabilitiesSchema = z
     features: z.record(z.enum(FEATURE_KEYS), z.enum(FEATURE_STATES)),
     // Windows: the interactive tray supplied this report; it is not a service attestation.
     source: z.literal("tray").optional(),
+    // Windows only: whether a parent has chosen the child's account there. Never its name or its Windows ID.
+    childAccountNamed: z.boolean().optional(),
     updateStatus: z.literal("update_stale").optional(),
+    // Android child only: when OSRA's own notifications went off, so the parent sees the real start after an offline spell.
+    notificationsOffSince: z.string().datetime().optional(),
     pendingUpdate: PendingUpdateSchema.optional(),
     // ADR-0060: Full Android and the Mac (#628), see below.
     update: SelfUpdateSchema.optional(),
@@ -171,14 +193,30 @@ export const CapabilitiesSchema = z
     profiles: ProfilesSchema.optional(),
     // ADR-0037: iPhone only; optional, and a report without it keeps the stored groups ([withStoredGroups]).
     groups: AppGroupsSchema.optional(),
+    // #2288: iPhone only; a report without it clears it.
+    webFilter: IphoneWebFilterSchema.optional(),
+    // #1627: iPhone only; see [withStoredAlwaysOpen].
+    alwaysOpen: AlwaysOpenSchema.optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
     if (value.source !== undefined && value.client.app !== "agent-desktop") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["source"], message: "tray provenance is a Windows desktop report" });
     }
+    if (value.childAccountNamed !== undefined && value.client.app !== "agent-desktop") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["childAccountNamed"], message: "the chosen account is a Windows desktop report" });
+    }
     if (value.groups !== undefined && value.client.app !== "child-ios") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["groups"], message: "app groups are an iPhone report" });
+    }
+    if (value.webFilter !== undefined && value.client.app !== "child-ios") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["webFilter"], message: "this web filter report is an iPhone's" });
+    }
+    if (value.alwaysOpen !== undefined && value.client.app !== "child-ios") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["alwaysOpen"], message: "always-open apps are an iPhone report" });
+    }
+    if (value.notificationsOffSince !== undefined && value.client.app !== "child-android") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["notificationsOffSince"], message: "the notification state is an Android child report" });
     }
     if (value.client.app !== "child-android" || value.client.flavour !== "full") {
       if (
@@ -277,6 +315,7 @@ export function parseCapabilities(
       issue: `features.child_account_admin: ${client.app} cannot report it; only agent-desktop and agent-macos have a Windows or Mac account`,
     };
   }
+  if (parsed.data.alwaysOpen) delete parsed.data.alwaysOpen.changedAt;
   return { ok: true, value: parsed.data };
 }
 
@@ -306,6 +345,19 @@ export function withStoredGroups(next: Capabilities, stored: unknown): Capabilit
 }
 
 /**
+ * #1627: a report without `alwaysOpen` keeps the stored one. A new choice gets the server's time, because the parent
+ * reads "changed on" and the child's phone could have a wrong clock; a repeated report keeps the first time.
+ */
+export function withStoredAlwaysOpen(next: Capabilities, stored: unknown, now: Date = new Date()): Capabilities {
+  const previous = CapabilitiesSchema.safeParse(stored);
+  const before = previous.success ? previous.data.alwaysOpen : undefined;
+  if (next.alwaysOpen === undefined) return before === undefined ? next : { ...next, alwaysOpen: before };
+  const { apps, revision } = next.alwaysOpen;
+  const same = before !== undefined && before.revision === revision && before.apps === apps;
+  return { ...next, alwaysOpen: { apps, revision, changedAt: (same && before.changedAt) || now.toISOString() } };
+}
+
+/**
  * A4: how old a report may be and still describe the phone *now*.
  *
  * One telemetry period plus its flex, the same window issue #221 chose for `locationGrant`. A report
@@ -324,6 +376,49 @@ function reportedAtMs(reportedAt: Date | string | null | undefined): number | nu
 export interface CapabilityReport {
   capabilities: unknown;
   capabilitiesReportedAt: Date | string | null;
+  /** Since when the child-account state in [capabilities] holds, by the server's clock ([childAccountSinceUpdate]). */
+  childAccountSince?: Date | string | null;
+}
+
+/** How long a computer may report without an answer about the chosen account before the parent is told. */
+export const CHILD_ACCOUNT_NO_ANSWER_MS = 24 * 60 * 60 * 1000;
+
+type ChildAccountState = "not_named" | "no_answer" | "answered";
+
+/** Null when the report does not carry `childAccountNamed`: a phone, a Mac or an older Windows build. */
+function childAccountState(report: Pick<Capabilities, "childAccountNamed" | "features">): ChildAccountState | null {
+  if (report.childAccountNamed === undefined) return null;
+  if (!report.childAccountNamed) return "not_named";
+  const answer = report.features.child_account_admin;
+  return answer === "ready" || answer === "degraded" ? "answered" : "no_answer";
+}
+
+/**
+ * What storing [next] does to `Device.childAccountSince`. A repeated report with the same state writes nothing, so
+ * the time stays that of the change; a report without the field clears it. [stored] is null for a new pairing.
+ */
+export function childAccountSinceUpdate(
+  next: Capabilities,
+  stored: { capabilities?: unknown; childAccountSince?: Date | null } | null,
+  now: Date,
+): { childAccountSince?: Date | null } {
+  const since = stored?.childAccountSince ?? null;
+  const state = childAccountState(next);
+  if (state === null) return since === null ? {} : { childAccountSince: null };
+  const previous = CapabilitiesSchema.safeParse(stored?.capabilities);
+  if (since !== null && previous.success && childAccountState(previous.data) === state) return {};
+  return { childAccountSince: now };
+}
+
+/**
+ * The open step about the child's account, if any. The day runs from the change to the **latest report**, not to now:
+ * a computer that was switched off for a weekend has not been failing to answer all that time.
+ */
+function childAccountStep(report: Capabilities, sinceMs: number | null, atMs: number, stale: boolean): ChildAccountStep | null {
+  const state = childAccountState(report);
+  if (state === "not_named") return "not_named";
+  if (state !== "no_answer" || sinceMs === null || stale) return null;
+  return atMs - sinceMs > CHILD_ACCOUNT_NO_ANSWER_MS ? "no_answer" : null;
 }
 
 /**
@@ -397,7 +492,7 @@ export function setupFor(
   if (!parsed.success || at == null) {
     return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null };
   }
-  const { client, grants, features, profiles, groups, updateStatus } = parsed.data;
+  const { client, grants, features, profiles, groups, alwaysOpen, webFilter, updateStatus, notificationsOffSince } = parsed.data;
   const shownFeatures: Partial<Record<FeatureKey, string>> = {};
   for (const [feature, state] of Object.entries(features)) {
     const shown = shownFeatureState(client.app, client.flavour, feature as FeatureKey, state);
@@ -407,9 +502,11 @@ export function setupFor(
     .filter(([, state]) => state === "confirmed_unverified")
     .map(([key]) => key as DeviceSetup["missing"][number]);
   const pendingUpdate = resolvePendingFullUpdate(parsed.data, env);
+  const stale = nowMs - at > CAPABILITIES_MAX_AGE_MS;
+  const childAccount = childAccountStep(parsed.data, reportedAtMs(report.childAccountSince), at, stale);
   return {
     reportedAt: new Date(at).toISOString(),
-    stale: nowMs - at > CAPABILITIES_MAX_AGE_MS,
+    stale,
     features: shownFeatures as DeviceSetup["features"],
     missing: (Object.entries(grants) as Array<[keyof typeof grants, string]>)
       .filter(([, state]) => state === "missing")
@@ -417,8 +514,13 @@ export function setupFor(
     ...(confirmedUnverified.length > 0 ? { confirmedUnverified } : {}),
     profiles: profiles ?? null,
     groups: groups ?? null,
+    ...(webFilter === undefined ? {} : { webFilter }),
+    ...(alwaysOpen === undefined ? {} : { alwaysOpen: { apps: alwaysOpen.apps, changedAt: alwaysOpen.changedAt ?? null } }),
     ...(updateStatus === undefined ? {} : { updateStatus }),
     ...(pendingUpdate === undefined ? {} : { pendingUpdate }),
+    // Shown only with the missing permission it explains; a leftover time beside a granted one says nothing.
+    ...(notificationsOffSince !== undefined && grants.notifications === "missing" ? { notificationsOffSince } : {}),
+    ...(childAccount === null ? {} : { childAccount }),
   };
 }
 
