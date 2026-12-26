@@ -101,3 +101,43 @@ resource "aws_appautoscaling_policy" "requests_command_wait" {
     scale_out_cooldown = 60
   }
 }
+
+# A computer without a place asks once a minute, so a Lock takes up to a minute there and nobody sees why. The API
+# writes once a minute how many it turned away (its "command waits" line), which is about how many are without a place.
+resource "aws_cloudwatch_log_metric_filter" "command_wait_full" {
+  count = local.command_wait_enabled && var.alarms_enabled ? 1 : 0
+
+  name           = "${local.name_prefix}-command-wait-full"
+  log_group_name = data.terraform_remote_state.base.outputs.log_group_name
+  pattern        = "{ $.msg = \"command waits\" && $.ended.full > 0 }"
+
+  metric_transformation {
+    name      = "CommandWaitsFull"
+    namespace = "Osra/${local.name_prefix}"
+    value     = "$.ended.full"
+    unit      = "Count"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "command_wait_full" {
+  count = local.command_wait_enabled && var.alarms_enabled ? 1 : 0
+
+  alarm_name          = "${local.name_prefix}-command-wait-full"
+  alarm_description   = "More than 10 computers a minute found no place to wait for a command, for 10 minutes: a Lock takes up to a minute there. Nothing is lost. Raise api_max_count, or api_command_wait_max_open with Karim's yes."
+  namespace           = "Osra/${local.name_prefix}"
+  metric_name         = "CommandWaitsFull"
+  statistic           = "Sum"
+  period              = 60
+  evaluation_periods  = 10
+  threshold           = 10
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+
+  tags = {
+    Name = "${local.name_prefix}-command-wait-full"
+  }
+
+  depends_on = [aws_cloudwatch_log_metric_filter.command_wait_full]
+}

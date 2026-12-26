@@ -748,7 +748,8 @@ Set, it adds one target group and one rule per load balancer for `GET /v1/device
 wait of 50 s neither rings the answer-time alarm nor counts as ordinary work. A deployment then takes about 30 s
 longer. To stop the waiting at once, without a deployment, run the API image as a one-off task with
 `node dist/scripts/command-wait-switch.js off`; to stop it for good, set the number to 0. The production check
-(`scripts/check-production-taskdef.mjs`) refuses `COMMAND_WAIT_MAX_OPEN` until its range is written there.
+(`scripts/check-production-taskdef.mjs`) allows only 0 until the agreed range is written there. An alarm rings when more than 10 computers a minute find
+no place for 10 minutes.
 
 ### Load balancer to task: plain HTTP inside the VPC (#766 item 4, proposed acceptance)
 

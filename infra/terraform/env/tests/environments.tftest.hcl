@@ -2808,7 +2808,7 @@ run "command_wait_off_by_default" {
   }
 
   assert {
-    condition     = length(aws_lb_target_group.command_wait) == 0 && length(aws_lb_listener_rule.command_wait) == 0 && length(aws_appautoscaling_policy.requests_command_wait) == 0 && length(aws_ecs_service.api[0].load_balancer) == 1
+    condition     = length(aws_lb_target_group.command_wait) == 0 && length(aws_lb_listener_rule.command_wait) == 0 && length(aws_appautoscaling_policy.requests_command_wait) == 0 && length(aws_cloudwatch_metric_alarm.command_wait_full) == 0 && length(aws_ecs_service.api[0].load_balancer) == 1
     error_message = "nothing for waiting questions may exist unless api_command_wait_max_open is set"
   }
   assert {
@@ -2894,6 +2894,10 @@ run "command_wait_is_kept_apart_from_ordinary_work" {
   assert {
     condition     = contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : "${x.name}=${x.value}"], "COMMAND_WAIT_MAX_OPEN=500")
     error_message = "the API must get the number"
+  }
+  assert {
+    condition     = strcontains(aws_cloudwatch_log_metric_filter.command_wait_full[0].pattern, "command waits") && aws_cloudwatch_log_metric_filter.command_wait_full[0].metric_transformation[0].name == aws_cloudwatch_metric_alarm.command_wait_full[0].metric_name && aws_cloudwatch_metric_alarm.command_wait_full[0].threshold == 10
+    error_message = "somebody must notice when computers find no place for a long time"
   }
 }
 
