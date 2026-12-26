@@ -34,10 +34,10 @@ jobs:
         with:
           persist-credentials: false
           ref: claude/2354-try
-          path: apps/agent-desktop/artifacts/other
+          path: other
       - name: Unit tests of the command loop
         if: always()
-        working-directory: apps/agent-desktop/artifacts/other/apps/agent-desktop
+        working-directory: other/apps/agent-desktop
         run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo --blame-hang-timeout 4m --blame-hang-dump-type none --logger "console;verbosity=normal"
       - name: Build the package
         if: always()
