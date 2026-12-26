@@ -1,11 +1,9 @@
 package com.familyshield.agent.social
 
 import android.app.Application
-import androidx.room.Room
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
-import com.familyshield.agent.data.db.FamilyShieldDatabase
 import com.familyshield.agent.data.db.PendingScanEntity
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.SocialScanBatchDto
@@ -37,7 +35,9 @@ import retrofit2.Response
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SendingPaceTest {
-    private var db = open()
+    /** A database file, so that a test can really close it and open it again. */
+    private val file = QueueDatabase("pace.db")
+    private val db get() = file.db
     private val delivered = CopyOnWriteArrayList<String>()
 
     private val requests = CopyOnWriteArrayList<List<String>>()
@@ -50,24 +50,8 @@ class SendingPaceTest {
     @Volatile private var aheadMs = 0L
     private val start = System.currentTimeMillis()
 
-    /** A database file, so that a test can really close it and open it again. */
-    private fun open() = Room.databaseBuilder(RuntimeEnvironment.getApplication(), FamilyShieldDatabase::class.java, "pace.db")
-        .allowMainThreadQueries().build()
-
-    private val queues = CopyOnWriteArrayList<SocialScanQueue>()
-
-    /** The app ends first: a timer of a queue that is still alive would use the closed database, and both wait for ever. */
-    private fun closeDatabase() {
-        runBlocking { queues.forEach { it.shutDown() } }
-        queues.clear()
-        db.close()
-    }
-
     @After
-    fun close() {
-        closeDatabase()
-        RuntimeEnvironment.getApplication().deleteDatabase("pace.db")
-    }
+    fun close() = file.delete()
 
     @Test
     fun `45 messages in one minute all arrive, in order`() = runBlocking {
@@ -264,8 +248,7 @@ class SendingPaceTest {
     }
 
     private fun reopen() {
-        closeDatabase()
-        db = open()
+        file.reopen()
     }
 
     private suspend fun stored() = db.pendingScanDao().count()
@@ -308,7 +291,7 @@ class SendingPaceTest {
         Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
         val context = RuntimeEnvironment.getApplication()
         return SocialScanQueue(api, settings, rules, db.pendingScanDao(), context, Mockito.mock(ConsentState::class.java)).also {
-            queues += it
+            file.uses(it)
             it.retryScheduler = {}
             it.reconnectWatcher = { callback -> reconnected = callback }
             it.elapsedClock = { clock() }
