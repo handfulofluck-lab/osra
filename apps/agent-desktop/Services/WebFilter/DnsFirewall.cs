@@ -78,10 +78,13 @@ internal sealed class WfpFirewall(ILogger log, string? program = null) : IFirewa
     private const uint MatchEqual = 0, MatchAllFlags = 6;
     private const uint IsLoopback = 0x1;
 
-    private static readonly Guid HoldProvider = new("6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a6250");
-    private static readonly Guid HoldLayer = new("6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a6251");
+    internal static readonly Guid HoldProvider = new("6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a6250");
+    internal static readonly Guid HoldLayer = new("6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a6251");
     private static readonly Guid[] HoldRules =
         [.. Enumerable.Range(0x6252, 8).Select(last => new Guid($"6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a{last:x4}"))];
+
+    /// <summary>Every rule that can outlast the service. The removal knows the same numbers (installer/WayOut).</summary>
+    internal static IEnumerable<Guid> LastingRules => Reservations.Select(rule => rule.Key).Concat(HoldRules);
 
     private readonly List<Guid> _filters = [];
     private IntPtr _engine;

@@ -113,6 +113,20 @@ public sealed class Installer625Tests
         Assert.Contains("Return=\"ignore\"", action);
     }
 
+    // #624. Mutants: ask after the service was stopped; give the internet back only after steps that can fail; take the hold away
+    // when an update removes the old version; let one of the steps stop a removal; run them as the person who removes OSRA.
+    [Fact]
+    public void TheRemovalsOwnStepsComeFirstAndNeverStopIt()
+    {
+        var wxs = ReadWxs();
+        const string removed = "Condition=\"REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE\" />";
+        Assert.Contains("<Custom Action=\"CheckService\" After=\"InstallInitialize\" " + removed, wxs);
+        Assert.Contains("<Custom Action=\"GiveInternetBack\" After=\"CheckService\" " + removed, wxs);
+        Assert.Contains("<Custom Action=\"SayWhatStays\" After=\"WebFilterCleanup\" " + removed, wxs);
+        foreach (var step in new[] { "CheckService", "GiveInternetBack", "SayWhatStays" })
+            Assert.Contains($"<CustomAction Id=\"{step}\" BinaryRef=\"WayOut\" DllEntry=\"{step}\" Execute=\"deferred\" Impersonate=\"no\" Return=\"ignore\" />", wxs);
+    }
+
     // #624. Whether the tray ends and comes back is tried on a real installation. Mutants: close it only for the person who
     // removes OSRA; close it after the files; let a failure block the removal; let Windows Installer ask about it.
     [Fact]

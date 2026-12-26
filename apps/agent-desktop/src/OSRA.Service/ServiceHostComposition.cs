@@ -43,6 +43,7 @@ internal static class ServiceHostComposition
         services.AddSingleton(serviceProvider => DesktopRuntime.Events(serviceProvider, serviceProvider.GetRequiredService<ServicePairing>()));
         DesktopRuntime.AddServiceTransport(services, transportConfig);
         DesktopRuntime.AddPinTries(services);
+        services.AddHostedService<RemovalPipe>();
         services.AddSingleton<LockScreenHost>();
         services.AddHostedService(provider => provider.GetRequiredService<LockScreenHost>());
     }

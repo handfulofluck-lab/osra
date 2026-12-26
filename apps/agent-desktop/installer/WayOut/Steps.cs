@@ -1,0 +1,88 @@
+#nullable enable
+using System;
+using System.Diagnostics;
+using System.Threading;
+using Microsoft.Win32;
+using WixToolset.Dtf.WindowsInstaller;
+
+namespace OSRA.WayOut
+{
+    /// <summary>
+    /// #624: Windows Installer runs these as SYSTEM, only when OSRA is removed and not when an update replaces it. They have no
+    /// window and take no words from outside but the folder. None of them ever stops a removal.
+    /// </summary>
+    public static class Steps
+    {
+        private const string OurKey = @"SOFTWARE\OSRA";
+
+        /// <summary>Before anything is stopped. The parent PIN before a removal (#1133) will ask here.</summary>
+        [CustomAction]
+        public static ActionResult CheckService(Session session)
+        {
+            try
+            {
+                var clock = Stopwatch.StartNew();
+                using (var service = new WindowsServiceEntry("OSRA Service", ours => Say(session, ours)))
+                {
+                    var answer = ServiceCheck.Ask(session["CustomActionData"].TrimEnd('\\'), service, () => clock.Elapsed, Thread.Sleep, line => Say(session, line));
+                    Say(session, "Can the service run: " + answer);
+                }
+            }
+            catch (Exception ex)
+            {
+                Say(session, "The service could not be asked: " + ex.Message);
+            }
+            return ActionResult.Success;
+        }
+
+        /// <summary>Early, so that the computer has its internet also when a later step fails.</summary>
+        [CustomAction]
+        public static ActionResult GiveInternetBack(Session session)
+        {
+            try
+            {
+                Say(session, OurFirewallRules.Remove(line => Say(session, line)) + " rules of OSRA taken out of Windows' firewall.");
+            }
+            catch (Exception ex)
+            {
+                Say(session, "The rules in Windows' firewall could not be taken away: " + ex.Message);
+            }
+            return ActionResult.Success;
+        }
+
+        /// <summary>
+        /// After the service has stopped and after its own clean-up, which can't run when its file is damaged. A service that was
+        /// still running at the earlier step can have set its rules again, so they are looked for once more.
+        /// </summary>
+        [CustomAction]
+        public static ActionResult SayWhatStays(Session session)
+        {
+            GiveInternetBack(session);
+            try
+            {
+                using (var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                using (var key = machine.OpenSubKey(OurKey, true))
+                {
+                    if (key == null) return ActionResult.Success;
+                    key.DeleteValue(WindowsServiceEntry.PipeValue, false);
+                    using (var filter = key.OpenSubKey("WebFilter"))
+                        if (filter != null)
+                        {
+                            Say(session, "The clean-up of the OSRA service did not run. Some settings stay: the browsers stay without encrypted DNS, "
+                                + "and Windows goes on to the next DNS server in its list. Neither of them blocks a website.");
+                            return ActionResult.Success;
+                        }
+                    if (key.SubKeyCount > 0 || key.ValueCount > 0) return ActionResult.Success;
+                }
+                using (var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64)) machine.DeleteSubKey(OurKey, false);
+            }
+            catch (Exception ex)
+            {
+                Say(session, "It could not be looked up what stays: " + ex.Message);
+            }
+            return ActionResult.Success;
+        }
+
+        private static void Say(Session session, string line) => session.Log("OSRA: " + line);
+    }
+}

@@ -41,6 +41,25 @@ if (args is ["hold", var service])
     new WfpFirewall(NullLogger.Instance, service).Hold();
     return 0;
 }
+if (args is ["pretend", var name5])
+{
+    // Another program that says what the service says to the removal, for as long as it runs.
+    while (true)
+    {
+        await using var pipe = new System.IO.Pipes.NamedPipeServerStream(name5, System.IO.Pipes.PipeDirection.InOut, 1,
+            System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);
+        await pipe.WaitForConnectionAsync();
+        try
+        {
+            await pipe.WriteAsync("OSRA 1"u8.ToArray());
+            Console.WriteLine($"asked, and got {await pipe.ReadAsync(new byte[64])} bytes");
+        }
+        catch (IOException)
+        {
+            Console.WriteLine("asked, and got 0 bytes");
+        }
+    }
+}
 if (args is ["answers", var name4, var stopFile])
 {
     // Asks Windows for a name until the file is there, and ends with 1 if it ever got a real address.
