@@ -1,7 +1,9 @@
 package com.familyshield.agent.setup
 
+import com.familyshield.agent.security.ParentPinStatus
+
 /** Which screen the pairing activity shows for a paired device. */
-enum class PairedScreen { SET_PIN, STATUS }
+enum class PairedScreen { SET_PIN, STATUS, UNVERIFIABLE_RETRY }
 
 /**
  * Guided post-pairing onboarding stage (`#966` review follow-up).
@@ -54,12 +56,33 @@ object SetupResumePolicy {
         if (pinConfigured) PairedScreen.STATUS else PairedScreen.SET_PIN
 
     /**
+     * Three-way PIN status variant: routes [ParentPinStatus.UNVERIFIABLE]
+     * to [PairedScreen.UNVERIFIABLE_RETRY] — never [PairedScreen.SET_PIN] and never [PairedScreen.STATUS].
+     */
+    fun pairedScreen(pinStatus: ParentPinStatus): PairedScreen = when (pinStatus) {
+        ParentPinStatus.SET -> PairedScreen.STATUS
+        ParentPinStatus.CONFIRMED_ABSENT -> PairedScreen.SET_PIN
+        ParentPinStatus.UNVERIFIABLE -> PairedScreen.UNVERIFIABLE_RETRY
+    }
+
+    /**
      * Resolves the paired stage on launch or recreation: missing PIN forces [GuidedStage.SET_PIN],
      * an in-progress [activeStage] stays active, and an already-completed paired launch opens [GuidedStage.STATUS].
      */
     fun resolvePairedStage(pinConfigured: Boolean, activeStage: GuidedStage?): GuidedStage {
         if (!pinConfigured) return GuidedStage.SET_PIN
         return activeStage ?: GuidedStage.STATUS
+    }
+
+    /**
+     * Three-way PIN status variant: returns `null` when
+     * [pinStatus] is [ParentPinStatus.UNVERIFIABLE] so the caller routes to non-destructive Retry
+     * instead of [GuidedStage.SET_PIN].
+     */
+    fun resolvePairedStage(pinStatus: ParentPinStatus, activeStage: GuidedStage?): GuidedStage? = when (pinStatus) {
+        ParentPinStatus.UNVERIFIABLE -> null
+        ParentPinStatus.CONFIRMED_ABSENT -> GuidedStage.SET_PIN
+        ParentPinStatus.SET -> activeStage ?: GuidedStage.STATUS
     }
 
     /**
@@ -83,6 +106,23 @@ object SetupResumePolicy {
         if (openDeviceSetup) return GuidedStage.STATUS
         if (returningFromSetupPrompt && activeStage != null) return activeStage
         return GuidedStage.STATUS
+    }
+
+    /** Three-way PIN status variant: `null` on [ParentPinStatus.UNVERIFIABLE]. */
+    fun resolvePairedLaunchStage(
+        pinStatus: ParentPinStatus,
+        activeStage: GuidedStage?,
+        openDeviceSetup: Boolean,
+        returningFromSetupPrompt: Boolean,
+    ): GuidedStage? = when (pinStatus) {
+        ParentPinStatus.UNVERIFIABLE -> null
+        ParentPinStatus.CONFIRMED_ABSENT -> GuidedStage.SET_PIN
+        ParentPinStatus.SET -> resolvePairedLaunchStage(
+            pinConfigured = true,
+            activeStage = activeStage,
+            openDeviceSetup = openDeviceSetup,
+            returningFromSetupPrompt = returningFromSetupPrompt,
+        )
     }
 
     /**
@@ -222,6 +262,27 @@ object SetupResumePolicy {
             GuidedStage.COMPLETE -> GuidedStage.COMPLETE
             GuidedStage.STATUS, null -> GuidedStage.STATUS
         }
+    }
+
+    /** Three-way PIN status variant: `null` on [ParentPinStatus.UNVERIFIABLE]. */
+    fun stageAfterPermissionReturn(
+        pinStatus: ParentPinStatus,
+        currentStage: GuidedStage?,
+        isAdminActive: Boolean,
+        staleKnox: Boolean,
+        canComplete: Boolean,
+        forceChecklist: Boolean,
+    ): GuidedStage? = when (pinStatus) {
+        ParentPinStatus.UNVERIFIABLE -> null
+        ParentPinStatus.CONFIRMED_ABSENT -> GuidedStage.SET_PIN
+        ParentPinStatus.SET -> stageAfterPermissionReturn(
+            pinConfigured = true,
+            currentStage = currentStage,
+            isAdminActive = isAdminActive,
+            staleKnox = staleKnox,
+            canComplete = canComplete,
+            forceChecklist = forceChecklist,
+        )
     }
 
     fun guidedPostProtectionStage(canComplete: Boolean, forceChecklist: Boolean): GuidedStage = when {

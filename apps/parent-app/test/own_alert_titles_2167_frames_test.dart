@@ -62,6 +62,7 @@ void main() {
     'tray_pipe_create_failed': {'bodyKey': 'alertBodyComputerPartNotStarted'},
     'tray_offline_fallback': {'bodyKey': 'alertBodyComputerLocked'},
     'restriction_store_write_failed': {'bodyKey': 'alertBodyRestrictionNotSaved'},
+    'parent_pin_count_reset': {'bodyKey': 'alertBodyPinPaused'},
   };
 
   Alert alertFor(String type) => Alert(

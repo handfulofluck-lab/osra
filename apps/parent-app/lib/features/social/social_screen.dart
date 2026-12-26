@@ -26,6 +26,7 @@ import '../content/search_safety_screen.dart' show searchEngineIcon;
 import '../content/snippet_vault_modal.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import 'social_app_catalog.dart';
 import 'chat_identity_uncertainty.dart';
 import 'quoted_message_text.dart';
@@ -242,6 +243,36 @@ class _MonitoringTogglesSectionState
 
   bool _appValue(RuleSet ruleSet, String appKey) =>
       _edits[appKey] ?? socialMonitoringEnabled(ruleSet.socialMonitoring, appKey);
+
+  Widget _inAppSearchTile(RuleSet ruleSet) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final title = Text(l10n.socialInAppSearchTitle);
+    final description = Text(
+      l10n.socialInAppSearchDesc,
+      style: theme.textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant),
+    );
+    // Beside the switch a long word such as the Turkish "uygulamalardaki" would break at large text.
+    final large = isLargeText(context);
+    final tile = SwitchListTile.adaptive(
+      key: const ValueKey('socialInAppSearchSwitch'),
+      contentPadding: EdgeInsets.zero,
+      title: large ? description : title,
+      subtitle: large ? null : description,
+      value: _inAppSearchValue(ruleSet),
+      onChanged: _saving ? null : (v) => setState(() => _edits[kInAppSearchKey] = v),
+    );
+    if (!large) return tile;
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DefaultTextStyle.merge(style: theme.textTheme.bodyLarge, child: title),
+          tile,
+        ],
+      ),
+    );
+  }
 
   bool _inAppSearchValue(RuleSet ruleSet) =>
       _edits[kInAppSearchKey] ?? inAppSearchEnabled(ruleSet.socialMonitoring);
@@ -500,22 +531,7 @@ class _MonitoringTogglesSectionState
               ],
             ),
           const Divider(height: AppSpace.lg),
-          SwitchListTile.adaptive(
-            key: const ValueKey('socialInAppSearchSwitch'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(l10n.socialInAppSearchTitle),
-            subtitle: Text(
-              l10n.socialInAppSearchDesc,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: context.tokens.onSurfaceVariant),
-            ),
-            value: _inAppSearchValue(ruleSet),
-            onChanged: _saving
-                ? null
-                : (v) => setState(() => _edits[kInAppSearchKey] = v),
-          ),
+          _inAppSearchTile(ruleSet),
         ],
         Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
@@ -801,6 +817,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
     return Card(
       color: socialSeverityColor(e.severity, context).withValues(alpha: 0.07),
       child: LayoutBuilder(builder: (context, constraints) {
+        final large = isLargeText(context);
         final rowWidth = constraints.maxWidth;
         final trailingRowWidth = rowWidth - 120;
         final controlsWidth = vote.isUnavailable
@@ -815,8 +832,8 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                   _textWidth(context, contactText) > trailingRowWidth
               ? searchRowText(l10n, e.preview, breakLine: true)
               : contactText,
-          maxLines: searchEngine == null ? 1 : null,
-          overflow: searchEngine == null ? TextOverflow.ellipsis : null,
+          maxLines: searchEngine == null && !large ? 1 : null,
+          overflow: searchEngine == null && !large ? TextOverflow.ellipsis : null,
         );
         final contactWithMarker = e.contactUncertain && searchEngine == null
             ? Row(
@@ -826,29 +843,35 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                 ],
               )
             : contact;
-        final stacked = controlsWidth > 0 &&
+        // At large text the app's icon goes above the words, so that the row's whole width is theirs.
+        final stacked = large || controlsWidth > 0 &&
             (controlsWidth + AppSpace.sm > trailingRowWidth / 2 ||
                 _textWidth(context, contactText) + AppSpace.sm + controlsWidth +
                         (e.contactUncertain && searchEngine == null ? 48 : 0) >
                     trailingRowWidth);
+        final appIcon = Icon(
+          searchEngine != null ? Icons.search : socialAppIcon(e.app),
+          // UI/UX 7259025381: the dot palette's amber is under 3:1 on the tinted card; a search icon
+          // uses the readable text pair instead.
+          color: searchEngine != null
+              ? context.tokens.severityText(e.severity)
+              : socialSeverityColor(e.severity, context),
+        );
         return ExpansionTile(
           initiallyExpanded: widget.initiallyExpanded,
-          leading: Icon(
-            searchEngine != null ? Icons.search : socialAppIcon(e.app),
-            // UI/UX 7259025381: the dot palette's amber is under 3:1 on the tinted card; a search icon
-            // uses the readable text pair instead.
-            color: searchEngine != null
-                ? context.tokens.severityText(e.severity)
-                : socialSeverityColor(e.severity, context),
-          ),
+          leading: large ? null : appIcon,
+          tilePadding: large ? const EdgeInsets.symmetric(horizontal: AppSpace.md) : null,
           title: stacked
-              ? Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: AnimatedRotation(
-                    turns: _expanded ? 0.5 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: const Icon(Icons.expand_more),
-                  ),
+              ? Row(
+                  children: [
+                    if (large) appIcon,
+                    const Spacer(),
+                    AnimatedRotation(
+                      turns: _expanded ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: const Icon(Icons.expand_more),
+                    ),
+                  ],
                 )
               : Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -881,11 +904,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                     runSpacing: AppSpace.xs,
                     children: [
                       for (final t in e.concernTypes)
-                        Chip(
-                          visualDensity: VisualDensity.compact,
-                          label: Text(l10n.searchRiskCategory(t),
-                              style: Theme.of(context).textTheme.bodySmall),
-                        ),
+                        FittingChip(l10n.searchRiskCategory(t)),
                     ],
                   ),
                 ),
@@ -1178,19 +1197,23 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection> {
                     ],
                   ),
                 const SizedBox(height: AppSpace.sm),
-                TextField(
-                  controller: _input,
-                  keyboardType: TextInputType.phone,
-                  decoration: InputDecoration(
-                    labelText: l10n.phoneNumberLabel,
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                    suffixIcon: IconButton(
-                        icon: const Icon(Icons.add),
-                        tooltip: l10n.add,
-                        onPressed: _add),
+                FittingLabel(
+                  label: l10n.phoneNumberLabel,
+                  iconsInField: 1,
+                  builder: (context, label) => TextField(
+                    controller: _input,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(
+                      labelText: label,
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                      suffixIcon: IconButton(
+                          icon: const Icon(Icons.add),
+                          tooltip: l10n.add,
+                          onPressed: _add),
+                    ),
+                    onSubmitted: (_) => _add(),
                   ),
-                  onSubmitted: (_) => _add(),
                 ),
                 const SizedBox(height: AppSpace.sm),
                 Align(

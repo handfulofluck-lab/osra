@@ -224,6 +224,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             'accessibility_restored' => alertTitleAccessibilityRestored,
             // #1707: the child phone is not exempt from battery limits (sent once per episode).
             'battery_exemption_lost' => alertTitleBatteryExemptionLost,
+            'notifications_off' => alertTitleNotificationsOff,
             'replaced' => alertTitleAgentUpdated,
             'device_silent' => alertTitleDeviceSilent,
             // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.
@@ -234,6 +235,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             'unlocked_by_parent_pin' => alertTitleUnlockedByParentPin,
             'protection_screen_opened' => alertTitleRemovalAttempt,
             'parent_pin_locked' => alertTitlePinLocked,
+            'parent_pin_count_reset' => alertTitlePinPaused,
             'content_filter_disconnected' || 'proxy_failed' => alertTitleFilterOff,
             'private_dns_bypass' || 'proxy_disabled' => alertTitleFilterBypassed,
             'overlay_revoked' => alertTitleOverlayRevoked,

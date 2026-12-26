@@ -9,6 +9,7 @@ import {
   GRANT_STATES,
   APP_GROUP_COUNT_MAX,
   APP_GROUP_LABEL_MAX,
+  ALWAYS_OPEN_APPS_MAX,
   APP_GROUPS_MAX,
   APP_GROUPS_MAX_BYTES,
   PROFILE_KINDS,
@@ -91,6 +92,15 @@ export const AppGroupsSchema = z
     }
   });
 
+/** #1627: `changedAt` exists only in the stored value; [parseCapabilities] drops one that a phone sends. */
+const AlwaysOpenSchema = z
+  .object({
+    apps: z.number().int().min(0).max(ALWAYS_OPEN_APPS_MAX),
+    revision: z.string().uuid(),
+    changedAt: z.string().datetime().optional(),
+  })
+  .strict();
+
 /** The report without its groups, which have a cap of their own (`APP_GROUPS_MAX_BYTES`). */
 function withoutGroups(value: unknown): unknown {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
@@ -164,6 +174,8 @@ export const CapabilitiesSchema = z
     // Windows: the interactive tray supplied this report; it is not a service attestation.
     source: z.literal("tray").optional(),
     updateStatus: z.literal("update_stale").optional(),
+    // Android child only: when OSRA's own notifications went off, so the parent sees the real start after an offline spell.
+    notificationsOffSince: z.string().datetime().optional(),
     pendingUpdate: PendingUpdateSchema.optional(),
     // ADR-0060: Full Android and the Mac (#628), see below.
     update: SelfUpdateSchema.optional(),
@@ -171,6 +183,8 @@ export const CapabilitiesSchema = z
     profiles: ProfilesSchema.optional(),
     // ADR-0037: iPhone only; optional, and a report without it keeps the stored groups ([withStoredGroups]).
     groups: AppGroupsSchema.optional(),
+    // #1627: iPhone only; see [withStoredAlwaysOpen].
+    alwaysOpen: AlwaysOpenSchema.optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -179,6 +193,12 @@ export const CapabilitiesSchema = z
     }
     if (value.groups !== undefined && value.client.app !== "child-ios") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["groups"], message: "app groups are an iPhone report" });
+    }
+    if (value.alwaysOpen !== undefined && value.client.app !== "child-ios") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["alwaysOpen"], message: "always-open apps are an iPhone report" });
+    }
+    if (value.notificationsOffSince !== undefined && value.client.app !== "child-android") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["notificationsOffSince"], message: "the notification state is an Android child report" });
     }
     if (value.client.app !== "child-android" || value.client.flavour !== "full") {
       if (
@@ -277,6 +297,7 @@ export function parseCapabilities(
       issue: `features.child_account_admin: ${client.app} cannot report it; only agent-desktop and agent-macos have a Windows or Mac account`,
     };
   }
+  if (parsed.data.alwaysOpen) delete parsed.data.alwaysOpen.changedAt;
   return { ok: true, value: parsed.data };
 }
 
@@ -303,6 +324,19 @@ export function withStoredGroups(next: Capabilities, stored: unknown): Capabilit
   const previous = CapabilitiesSchema.safeParse(stored);
   if (!previous.success || previous.data.groups === undefined) return next;
   return { ...next, groups: previous.data.groups };
+}
+
+/**
+ * #1627: a report without `alwaysOpen` keeps the stored one. A new choice gets the server's time, because the parent
+ * reads "changed on" and the child's phone could have a wrong clock; a repeated report keeps the first time.
+ */
+export function withStoredAlwaysOpen(next: Capabilities, stored: unknown, now: Date = new Date()): Capabilities {
+  const previous = CapabilitiesSchema.safeParse(stored);
+  const before = previous.success ? previous.data.alwaysOpen : undefined;
+  if (next.alwaysOpen === undefined) return before === undefined ? next : { ...next, alwaysOpen: before };
+  const { apps, revision } = next.alwaysOpen;
+  const same = before !== undefined && before.revision === revision && before.apps === apps;
+  return { ...next, alwaysOpen: { apps, revision, changedAt: (same && before.changedAt) || now.toISOString() } };
 }
 
 /**
@@ -397,7 +431,7 @@ export function setupFor(
   if (!parsed.success || at == null) {
     return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null };
   }
-  const { client, grants, features, profiles, groups, updateStatus } = parsed.data;
+  const { client, grants, features, profiles, groups, alwaysOpen, updateStatus, notificationsOffSince } = parsed.data;
   const shownFeatures: Partial<Record<FeatureKey, string>> = {};
   for (const [feature, state] of Object.entries(features)) {
     const shown = shownFeatureState(client.app, client.flavour, feature as FeatureKey, state);
@@ -417,8 +451,11 @@ export function setupFor(
     ...(confirmedUnverified.length > 0 ? { confirmedUnverified } : {}),
     profiles: profiles ?? null,
     groups: groups ?? null,
+    ...(alwaysOpen === undefined ? {} : { alwaysOpen: { apps: alwaysOpen.apps, changedAt: alwaysOpen.changedAt ?? null } }),
     ...(updateStatus === undefined ? {} : { updateStatus }),
     ...(pendingUpdate === undefined ? {} : { pendingUpdate }),
+    // Shown only with the missing permission it explains; a leftover time beside a granted one says nothing.
+    ...(notificationsOffSince !== undefined && grants.notifications === "missing" ? { notificationsOffSince } : {}),
   };
 }
 
