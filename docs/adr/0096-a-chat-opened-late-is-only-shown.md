@@ -16,13 +16,16 @@ can be one message or two. The phone can't tell, so it can't decide alone that a
 
 ## Decision
 
-1. **The phone says when it isn't sure.** `maybeReadSince` on a line of an open chat means: I may have read this before,
-   but it can't be older than this moment, the last time the chat was read without the line. 0 means the phone knows no
-   such moment. The phone sends it only where it can count the lines of a chat, which today is WhatsApp. In other apps
+1. **The phone says when it isn't sure.** `maybeReadWithinMs` on a line of an open chat means: I may have read this
+   before, but it is at most this old. The limit is the last time the chat was read without the line. When the phone knows
+   no such moment, the limit is 48 hours before it read the line. The phone sends it only where it can count the lines of a chat, which today is WhatsApp. In other apps
    it can't tell whether a line just arrived, so the line has no mark and notifies. The phone leaves nothing out.
 2. **The server decides, from what it stored itself.** The line is only shown when the server finds the first message (same
    child, app, copy of the app and name, same `templateHash`), not older than 48 hours, with an alert that still
-   exists, and the first message isn't older than the moment the phone named.
+   exists, and the first message isn't older than the limit the phone named, with one minute of tolerance.
+   **What counts is when the phone read a message, not when it reached the server.** The phone sends with every message
+   how long ago it read it (`capturedAgoMs`), and the server keeps that time (`capturedAt`). Without it the time of
+   storing counts.
 3. **Only shown** means: the line goes into that alert with its own time and words, and the alert is unread again and moves
    to the top. No notification goes out and no summary is started. It takes none of the person's three places and moves
    no ten minutes. `maybeRepeatEventIds` in the alert names such lines, so that the Parent app can say
@@ -47,6 +50,8 @@ can be one message or two. The phone can't tell, so it can't decide alone that a
   always. If not, it makes no sound: it stands in the alert, which is unread again and carries its time. Notifying in every
   unsure case would notify for nearly every chat that is opened late, which is what Karim decided against.
 - A chat in another app than WhatsApp that is opened after more than 30 minutes notifies again, as before.
-- An older server ignores the field and notifies. An older phone never sends it. An older Parent app shows the line in
+- The parent sees each line with the time it was read. Both times are sent as "how long ago", so a wrong or changed clock
+  on the phone doesn't matter.
+- An older server ignores the fields and notifies. An older phone never sends it. An older Parent app shows the line in
   the alert like any other.
-- Nothing new is stored except the ids of these lines in the alert, the last 25.
+- New in the database: the time a flagged message was read, and the ids of these lines in the alert, the last 25.

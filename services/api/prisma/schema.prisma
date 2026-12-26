@@ -829,6 +829,8 @@ model SocialEvent {
   /// When the alert for this message was dealt with. Set only when a repeat can be recognised, by `replayKey` or by an
   /// `UploadReceipt`; while null, a repeat still alerts.
   alertSettledAt DateTime?
+  /// ADR-0096: when the phone read the message, by the server's clock. Null when the phone didn't say: then `createdAt`.
+  capturedAt    DateTime?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])

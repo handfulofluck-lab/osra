@@ -1031,7 +1031,7 @@ function maybeRepeatEventIds(metadata: Record<string, unknown>, added: Array<str
 /** ADR-0096: how long a message that is read again counts as "may be the same one". Karim's choice of 26 December 2026. */
 export const LATE_READ_MS = 48 * 60 * 60_000;
 
-/** Room for the way of the first message to the server and for a phone clock that is a little ahead. */
+/** Two uploads take different time to arrive, so the times worked out from them can be a little apart. */
 const LATE_READ_SLACK_MS = 60_000;
 
 export interface LateReadInput {
@@ -1044,8 +1044,10 @@ export interface LateReadInput {
   secondCopy?: boolean;
   /** `templateHash` of the words. */
   templateHash: string;
-  /** The line can't be older than this, by the phone's clock. 0: the phone knows no such moment. */
-  maybeReadSince: number;
+  /** When the phone read this line, if it said so. */
+  capturedAt?: Date | null;
+  /** The line is at most this old. */
+  maybeReadWithinMs: number;
   flaggedDirection?: SocialDirection | null;
   severity: SocialSeverity;
   concernTypes: string[];
@@ -1062,7 +1064,10 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
   const now = input.now ?? new Date();
   const name = cleanName(input.contact);
   if (!name || !input.templateHash) return false;
-  const oldest = Math.max(now.getTime() - LATE_READ_MS, input.maybeReadSince - LATE_READ_SLACK_MS);
+  const readAt = input.capturedAt?.getTime() ?? now.getTime();
+  const oldest = Math.max(readAt - LATE_READ_MS, now.getTime() - input.maybeReadWithinMs - LATE_READ_SLACK_MS);
+  // A message is stored after it is read, so this finds every candidate. What counts is when it was read: a message that
+  // waited on the phone is older than its row.
   const events = await prisma.socialEvent.findMany({
     where: {
       childId: input.childId,
@@ -1071,11 +1076,12 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
       id: { not: input.sourceEventId },
       createdAt: { gte: new Date(oldest) },
     },
-    select: { id: true, contact: true, severity: true, createdAt: true },
+    select: { id: true, contact: true, severity: true, createdAt: true, capturedAt: true },
     orderBy: { createdAt: "desc" },
     take: 25,
   });
   for (const event of events) {
+    if ((event.capturedAt ?? event.createdAt).getTime() < oldest) continue;
     if (cleanName(event.contact) !== name) continue;
     if (SOCIAL_SEVERITY_RANK[input.severity] > SOCIAL_SEVERITY_RANK[normalizeSocialSeverity(event.severity)]) continue;
     const [alert] = await prisma.$queryRaw<Alert[]>`

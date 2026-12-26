@@ -61,6 +61,7 @@ const { prisma } = await import("../src/db.js");
 const { signV2 } = await import("../src/lib/internalAuth.js");
 const { socialRoutes } = await import("../src/routes/social.js");
 const { runSocialAlertSummarySweep } = await import("../src/jobs/socialAlertSummary.js");
+const { showLateRead } = await import("../src/lib/socialAlertWindow.js");
 const { setPushProviders } = await import("../src/lib/push/notify.js");
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 
@@ -98,7 +99,7 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
   };
   const agePast = async (hours: number) => {
     const back = `${hours * 3600} seconds`;
-    await prisma.$executeRawUnsafe(`UPDATE "SocialEvent" SET "createdAt" = "createdAt" - interval '${back}'`);
+    await prisma.$executeRawUnsafe(`UPDATE "SocialEvent" SET "createdAt" = "createdAt" - interval '${back}', "capturedAt" = "capturedAt" - interval '${back}'`);
     for (const alert of await prisma.alert.findMany()) {
       const m = alert.metadata as Record<string, unknown>;
       const shift = (value: unknown) => new Date(Date.parse(String(value)) - hours * HOUR).toISOString();
@@ -163,7 +164,7 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     await told();
     const [first] = await alerts();
     await prisma.alert.update({ where: { id: first!.id }, data: { acknowledged: true, metadata: { ...meta(first!), reviewedFlaggedCount: 1 } } });
-    const late = await send({ maybeReadSince: 0 });
+    const late = await send({ maybeReadWithinMs: 48 * HOUR });
     expect(late).toEqual({ answer: { ok: true, flagged: true, severity: "warning", concernTypes: ["cyberbullying"], shownOnly: true }, notified: 0 });
     const [alert, ...others] = await alerts();
     expect(others).toEqual([]);
@@ -183,7 +184,7 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
   it("leaves a new message of that person to notify as always, right after the line", async () => {
     // Mutant: the old alert takes over the person's ten minutes.
     await told();
-    await send({ maybeReadSince: 0 });
+    await send({ maybeReadWithinMs: 48 * HOUR });
     expect((await send({ text: "nobody likes you" })).notified).toBe(1);
     expect(await alerts()).toHaveLength(2);
   });
@@ -192,16 +193,16 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     // Mutant: reading the person's places for the old alert moves its end and points the ten minutes at it.
     await told();
     expect((await send({ text: "nobody likes you" })).notified).toBe(1);
-    expect((await send({ maybeReadSince: 0 })).notified).toBe(0);
+    expect((await send({ maybeReadWithinMs: 48 * HOUR })).notified).toBe(0);
     expect((await send({ text: "you are worthless" })).notified).toBe(1);
     const [old, current] = await alerts();
     expect(meta(old!).flaggedCount).toBe(2);
     expect(meta(current!).flaggedCount).toBe(2);
   });
 
-  it.each([
+  it.each<[string, Record<string, unknown>, number]>([
     ["an older phone, or a phone that knows it is new", {}, 5],
-    ["a mark that isn't a time", { maybeReadSince: "yes" }, 5],
+    ["a limit that isn't a number", { maybeReadWithinMs: "yes" }, 5],
     ["other words", { text: "everyone hates you" }, 5],
     ["another person", { contact: "Omar" }, 5],
     ["no name", { contact: "" }, 5],
@@ -209,10 +210,10 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     ["the second copy of the app", { secondCopy: true }, 5],
     ["a line from a notification", { source: "notification", contactUncertain: true }, 5],
     ["more than 48 hours", {}, 49],
-    ["it arrived after the first message, because the chat was read without it since", { maybeReadSince: Date.now() - 4 * HOUR }, 5],
+    ["it arrived after the first message, because the chat was read without it since", { maybeReadWithinMs: 4 * HOUR }, 5],
   ])("notifies: %s", async (label, over, hours) => {
     await told(hours);
-    const marked = label.startsWith("an older phone") ? over : { maybeReadSince: 0, ...over };
+    const marked = label.startsWith("an older phone") ? over : { maybeReadWithinMs: 48 * HOUR, ...over };
     const late = await send(marked);
     expect(late.notified).toBe(1);
     expect(late.answer.shownOnly).toBeUndefined();
@@ -221,35 +222,65 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
   it("is only shown when the phone last read the chat before the first message", async () => {
     // Mutant: any time the phone sends counts as a new message.
     await told();
-    expect((await send({ maybeReadSince: Date.now() - 6 * HOUR })).notified).toBe(0);
+    expect((await send({ maybeReadWithinMs: 6 * HOUR })).notified).toBe(0);
   });
 
   it("notifies when the first alert is gone, and when the first message never had one", async () => {
     // Mutant: the phone's word, or the stored message alone, is enough.
     await told();
     await prisma.alert.deleteMany();
-    expect((await send({ maybeReadSince: 0 })).notified).toBe(1);
+    expect((await send({ maybeReadWithinMs: 48 * HOUR })).notified).toBe(1);
   });
 
   it("notifies when it is more serious than the first time", async () => {
     await told();
     await prisma.socialEvent.updateMany({ data: { severity: "info" } });
-    expect((await send({ maybeReadSince: 0 })).notified).toBe(1);
+    expect((await send({ maybeReadWithinMs: 48 * HOUR })).notified).toBe(1);
   });
 
   it("danger to life stays silent only while the first alert is unread", async () => {
     await told(5, { text: DANGER });
-    expect((await send({ text: DANGER, maybeReadSince: 0 })).notified).toBe(0);
+    expect((await send({ text: DANGER, maybeReadWithinMs: 48 * HOUR })).notified).toBe(0);
     await prisma.alert.updateMany({ data: { acknowledged: true } });
-    expect((await send({ text: DANGER, maybeReadSince: 0 })).notified).toBe(1);
+    expect((await send({ text: DANGER, maybeReadWithinMs: 48 * HOUR })).notified).toBe(1);
   });
 
   it("a line that was only shown counts for nothing by itself", async () => {
     // Mutant: a shown line starts another 48 hours.
     await told(40);
-    expect((await send({ maybeReadSince: 0 })).notified).toBe(0);
+    expect((await send({ maybeReadWithinMs: 48 * HOUR })).notified).toBe(0);
     await agePast(20);
-    expect((await send({ maybeReadSince: 0 })).notified).toBe(1);
+    expect((await send({ maybeReadWithinMs: 48 * HOUR })).notified).toBe(1);
+  });
+
+  describe("what counts is when a message was read (Codex, osra-security#201 8088231330)", () => {
+    it("a first message that waited on the phone is as old as its reading", async () => {
+      // Read at 10:00, sent at 10:30. The chat was read without the new line at 10:15, so the line of 11:00 is new.
+      // Mutant: comparing with the time the row was stored.
+      await send({ source: "notification", contactUncertain: true, capturedAgoMs: 0.5 * HOUR });
+      await agePast(0.5);
+      expect((await send({ capturedAgoMs: 0, maybeReadWithinMs: 0.75 * HOUR })).notified).toBe(1);
+      const lines = await prisma.socialEvent.findMany({ where: { childId }, orderBy: { createdAt: "asc" } });
+      const ago = lines.map((l) => Math.round((Date.now() - l.capturedAt!.getTime()) / 60_000));
+      expect(ago).toEqual([60, 0]);
+    });
+
+    it("a line that waited itself is compared with the 48 hours before it was read", async () => {
+      // Mutant: the 48 hours count from the arrival.
+      await told(72, { capturedAgoMs: 0 });
+      expect((await send({ capturedAgoMs: 70 * HOUR, maybeReadWithinMs: 118 * HOUR })).notified).toBe(0);
+    });
+
+    it.each([[60_000, true], [60_001, false]])("the tolerance is one minute: %i ms older than the limit", async (older, found) => {
+      await told();
+      const now = new Date();
+      const [first] = await prisma.socialEvent.findMany({ where: { childId } });
+      await prisma.socialEvent.update({ where: { id: first!.id }, data: { capturedAt: new Date(now.getTime() - HOUR - older) } });
+      expect(await showLateRead({
+        childId, familyId: (await prisma.child.findUniqueOrThrow({ where: { id: childId } })).familyId, sourceEventId: "late", appName: "whatsapp",
+        contact: "Lina", templateHash: first!.templateHash, capturedAt: now, maybeReadWithinMs: HOUR, severity: "warning", concernTypes: [], now,
+      })).toBe(found);
+    });
   });
 
   // Codex's pair (osra-security#201 8088066776). The phone sends the same for both, so the rule can't tell them apart:
@@ -260,7 +291,7 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
   ])("after a restart of the app: %s", async (_label, hours) => {
     await told(hours);
     await prisma.alert.updateMany({ data: { acknowledged: true } });
-    expect((await send({ maybeReadSince: 0 })).notified).toBe(0);
+    expect((await send({ maybeReadWithinMs: 48 * HOUR })).notified).toBe(0);
     const [alert, ...others] = await alerts();
     expect(others).toEqual([]);
     // Ahmed's condition: it isn't silent for ever. The alert is unread again and carries the time of this line.
@@ -271,8 +302,8 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
 
   it("two identical lines together: both are in the alert, none notifies", async () => {
     await told();
-    await send({ maybeReadSince: 0, eventId: crypto.randomUUID() });
-    expect((await send({ maybeReadSince: 0, eventId: crypto.randomUUID() })).notified).toBe(0);
+    await send({ maybeReadWithinMs: 48 * HOUR, eventId: crypto.randomUUID() });
+    expect((await send({ maybeReadWithinMs: 48 * HOUR, eventId: crypto.randomUUID() })).notified).toBe(0);
     const [alert] = await alerts();
     expect(meta(alert!).flaggedCount).toBe(3);
     expect(meta(alert!).maybeRepeatEventIds).toHaveLength(2);
@@ -281,8 +312,8 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
   it("the same upload again adds nothing", async () => {
     await told();
     const eventId = crypto.randomUUID();
-    await send({ maybeReadSince: 0, eventId });
-    expect((await send({ maybeReadSince: 0, eventId })).notified).toBe(0);
+    await send({ maybeReadWithinMs: 48 * HOUR, eventId });
+    expect((await send({ maybeReadWithinMs: 48 * HOUR, eventId })).notified).toBe(0);
     expect(meta((await alerts())[0]!).flaggedCount).toBe(2);
   });
 });

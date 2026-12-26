@@ -73,6 +73,8 @@ import { keepMostSerious } from "../lib/concernTypes.js";
 
 /** The largest time a JavaScript date can hold. */
 const MAX_DATE_MS = 8.64e15;
+/** What waits on a phone is kept for 7 days (ADR-0094), and a line is compared with the 48 hours before it (ADR-0096). */
+const MAX_CAPTURED_AGO_MS = 10 * 24 * 60 * 60_000;
 
 const ScanSchema = z.object({
   childId: z.string().min(1),
@@ -101,11 +103,14 @@ const ScanSchema = z.object({
    */
   messageAt: z.number().int().positive().max(MAX_DATE_MS).nullish().catch(null),
   messageIndex: z.number().int().min(0).max(999).nullish().transform((v): number | null => v ?? 0).catch(null),
+  /** ADR-0096: how long ago the phone read this message, by its running clock. An unusable value counts as absent. */
+  capturedAgoMs: z.number().int().min(0).max(MAX_CAPTURED_AGO_MS).nullish().catch(null),
   /**
-   * ADR-0096: the phone may have read this line of an open chat before, but the line can't be older than this moment
-   * (epoch milliseconds; 0 when the phone knows no such moment). An unusable value counts as absent, so it notifies.
+   * ADR-0096: the phone may have read this line of an open chat before, but the line is at most this old. When the
+   * phone knows no limit it sends 48 hours plus the time the line waited. An unusable value counts as absent, so the
+   * message notifies.
    */
-  maybeReadSince: z.number().int().min(0).max(MAX_DATE_MS).nullish().catch(null),
+  maybeReadWithinMs: z.number().int().min(0).max(MAX_CAPTURED_AGO_MS).nullish().catch(null),
   /** #1603: the phone's own ID for this item, the same in every attempt. An unusable one counts as absent. */
   eventId: z.string().uuid().transform((id): string | null => id.toLowerCase()).nullish().catch(null),
 });
@@ -357,7 +362,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
 async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder, log: FastifyRequest["log"] | undefined, batchDeadline: number, requestFlavour?: string): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod, messageAt, messageIndex, maybeReadSince } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod, messageAt, messageIndex, capturedAgoMs, maybeReadWithinMs } = parsed.data;
   holder.eventId = parsed.data.eventId ?? undefined;
   const isSmsApp = appName.trim().toLowerCase() === "sms";
   const isSmsSource = source === "sms";
@@ -543,6 +548,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     path: rulesOnly ? "rules" : model?.path ?? null,
     ...aiStatusColumns(aiStatus),
     ...(replay ? { replayKey: replay } : {}),
+    ...(typeof capturedAgoMs === "number" ? { capturedAt: new Date(Date.now() - capturedAgoMs) } : {}),
   };
   const store = () => receipt || claim ? prisma.$transaction(async (tx) => {
     const created = await tx.socialEvent.create({ data: eventData });
@@ -611,7 +617,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
   const category = GAMING_APPS.has(appName.toLowerCase()) ? "gaming_chat" : "social_concern";
   const attribution = ai.providers && flaggedProviders(ai.providers);
   // Only for a line from an open chat: that is where the phone reads a message again.
-  if (typeof maybeReadSince === "number" && source === "screen" && event?.id) {
+  if (typeof maybeReadWithinMs === "number" && source === "screen" && event?.id) {
     let shownOnly = false;
     try {
       shownOnly = await showLateRead({
@@ -623,7 +629,8 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
         contact,
         secondCopy,
         templateHash: templateHash(childId, text),
-        maybeReadSince,
+        capturedAt: event.capturedAt ?? null,
+        maybeReadWithinMs,
         flaggedDirection: direction,
         severity: verdict.severity,
         concernTypes: verdict.concernTypes,
@@ -1136,6 +1143,7 @@ export async function socialRoutes(app: FastifyInstance) {
         ...(context.after.length > 0 ? { contextAfter: context.after } : {}),
         concernTypes: row.concernTypes,
         createdAt: row.createdAt,
+        capturedAt: row.capturedAt ?? null,
         latestFeedback: row.feedback?.[0] ? feedbackView(row.feedback[0]) : null,
         ownFeedback: row.feedback?.find((vote) => vote.parentId === parentId) ? feedbackView(row.feedback.find((vote) => vote.parentId === parentId)!) : null,
       };
