@@ -53,7 +53,8 @@ function Assert-Page([string]$When, [int]$Seconds = 30) {
 # At some moments no window is in front. Then this is a window without a name, and no row takes it for ours.
 function Get-Front {
     $front = (Ask 'look').windows | Where-Object front | Select-Object -First 1
-    return $front ? $front : [pscustomobject]@{ program = '(none)'; words = ''; fields = @('-'); buttons = @() }
+    if ($front) { return $front }
+    return [pscustomobject]@{ program = '(none)'; words = ''; fields = @('-'); buttons = @() }
 }
 # One switch to the ordinary desktop. True when Windows let it through.
 function Switch-Once {
