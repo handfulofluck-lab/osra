@@ -3,21 +3,27 @@ import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { MAY_READ_ALERTS, notifyParentsOfAlert } from "../lib/push/notify.js";
-import { parentsWhoSawAll, pendingLineIds, summarySkipsSeenLines } from "../lib/seenLines.js";
+import { parentsWhoSawAll, summarySkipsSeenLines } from "../lib/seenLines.js";
 import {
   formatSocialAlertBody,
+  getContactKeySalt,
   holdSocialPushBudget,
+  NOTICES_PER_PERSON,
   nextPushDelivery,
   parseSocialWindowMetadata,
   SOCIAL_PENDING_RELEASE_SCRIPT,
+  SOCIAL_SEVERITY_RANK,
   socialAlertContentKind,
   socialAlertDisplayApp,
   socialAlertWindowMs,
   socialAlertWindowSeconds,
   replayDeferredSocialObservations,
+  reviewedCountOf,
+  waitingSourceEventIds,
   type SocialWindowMetadata,
   type SocialWindowRedisState,
 } from "../lib/socialAlertWindow.js";
+import { personNoticesKey, readPersonNotices, writePersonNotices } from "../lib/toldMessages.js";
 
 /**
  * Window-close summary push scheduler for throttled social alerts (issue #1029).
@@ -29,8 +35,8 @@ import {
  *   per-alert claim guards row rollover.
  * - Sends at most one lock-screen-safe summary push per closed window (via `notifyParentsOfAlert`,
  *   which emits zero message text and zero contact names), updates the alert row in place, and
- *   opens a fresh 10-minute window on that push so a parent never receives more than one push per
- *   10 minutes unless severity escalates.
+ *   opens a fresh 10-minute window on that push, in which it is the first of up to three notifications
+ *   per person (ADR-0091). It counts only the messages that did not notify by themselves.
  * - Issue #1139: summaries are grouped per (child, app). When several per-contact windows of the
  *   same child + app close in one sweep, every row is updated but only ONE push fires (on the most
  *   recent row), which carries fresh `pushDeliveryId` / `pushDeliverySeq`. Cadence comes from
@@ -170,10 +176,7 @@ export async function runSocialAlertSummarySweep(
     if (!meta || !meta.summaryPending) continue;
     const endsAtMs = Date.parse(meta.windowEndsAt);
     if (!Number.isFinite(endsAtMs) || endsAtMs > nowMs) continue;
-    const reviewed = rawMeta?.reviewedFlaggedCount;
-    const reviewedCount = typeof reviewed === "number" && Number.isSafeInteger(reviewed) &&
-      reviewed > 0 && reviewed <= meta.flaggedCount ? reviewed : 0;
-    const coveredCount = Math.max(meta.pushedCount, reviewedCount);
+    const coveredCount = Math.max(meta.pushedCount, reviewedCountOf(rawMeta, meta.flaggedCount));
     const delta = meta.flaggedCount - coveredCount;
     if (delta <= 0) continue;
 
@@ -182,7 +185,7 @@ export async function runSocialAlertSummarySweep(
     const groupKey = `${row.childId}:${meta.app.trim().toLowerCase()}`;
     const due: DueRow = {
       row, rawMeta, meta, delta, familyId, childId: row.childId, childName: childInfo?.displayName ?? undefined,
-      pendingLines: row.severity === "critical" ? null : pendingLineIds(rawMeta, meta.flaggedCount, coveredCount),
+      pendingLines: row.severity === "critical" ? null : waitingSourceEventIds(rawMeta, meta.flaggedCount, coveredCount),
     };
     const group = groups.get(groupKey);
     if (group) group.push(due);
@@ -212,7 +215,9 @@ export async function runSocialAlertSummarySweep(
       if (nobodyLeft) {
         await prisma.alert.updateMany({
           where: asItWas,
-          data: { metadata: { ...rawMeta, pushedCount: meta.flaggedCount, summaryPending: false } as Prisma.InputJsonValue },
+          data: { metadata: {
+            ...rawMeta, pushedCount: meta.flaggedCount, waitingSourceEventIds: [], summaryPending: false,
+          } as Prisma.InputJsonValue },
         });
         await redis.eval(SOCIAL_PENDING_RELEASE_SCRIPT, 1, claimKey, nowIso).catch(() => undefined);
         continue;
@@ -240,6 +245,9 @@ export async function runSocialAlertSummarySweep(
         ...(rawMeta ?? {}),
         contentKind,
         pushedCount: meta.flaggedCount,
+        waitingSourceEventIds: [],
+        // ADR-0091: the summary is the first notification of the next ten minutes, for every person in it.
+        noticesLeft: NOTICES_PER_PERSON - 1,
         summaryPending: false,
         summaryPushed: true,
         summaryDelta: delta,
@@ -299,6 +307,14 @@ export async function runSocialAlertSummarySweep(
         if (evalRes !== 0 && evalRes !== 1) {
           // Fallback for unit-test mocks that don't stub `eval`: still atomic NX, never overwrites a newer key.
           await redis.set(throttleKey, payload, "EX", windowSeconds, "NX").catch(() => undefined);
+        }
+        // The same for the count that all alerts of this person share. A newer message that opened it stays the first.
+        const personKey = personNoticesKey(
+          { childId, appName: meta.app, secondCopy: meta.secondCopy === true, contact: meta.contact }, getContactKeySalt(env));
+        if (!(await readPersonNotices(redis, personKey, nowMs))) {
+          await writePersonNotices(redis, personKey, {
+            used: 1, until: nowMs + windowMs, rank: SOCIAL_SEVERITY_RANK[meta.pushedSeverity],
+          }, nowMs);
         }
       }
 

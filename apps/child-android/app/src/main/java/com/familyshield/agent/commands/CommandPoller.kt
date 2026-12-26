@@ -62,6 +62,7 @@ class CommandPoller @Inject constructor(
 
     /** Fetches and dispatches pending commands; per-command failures are swallowed and logged. */
     suspend fun pollOnce() {
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId()
             ?: return // NOTE: not paired yet — nothing to poll
         // Issue #383: the poll is where the server says whether it still holds this phone's token, so
@@ -98,7 +99,7 @@ class CommandPoller @Inject constructor(
             dispatchOne = { command ->
                 // NOTE: server payload values are untyped JSON; dispatcher takes strings.
                 val payload = command.payload?.mapValues { (_, v) -> v.toString() } ?: emptyMap()
-                dispatcher.dispatchAndAck(command.type, payload, command.id, issuedAtIso = command.ts)
+                dispatcher.dispatchAndAck(command.type, payload, command.id, issuedAtIso = command.ts, expiresAtIso = command.expiresAt)
             },
             onFailure = { command, error ->
                 Log.w(TAG, CommandLogFormat.dispatchFailureLine(command.type, error))
@@ -141,6 +142,7 @@ class CommandPoller @Inject constructor(
         val previousRevokedAtMs = unlinkPolicy.pendingSinceMs()
         if (unlinkPolicy.onDeviceRevoked(System.currentTimeMillis())) {
             unlinker.unlink()
+            if (settings.deviceId().isNullOrBlank()) unlinkPolicy.onUnlinkFinished()
             return true
         }
         // Issue #1073: the first answer is not a confirmation, so ask again shortly. Without this the second

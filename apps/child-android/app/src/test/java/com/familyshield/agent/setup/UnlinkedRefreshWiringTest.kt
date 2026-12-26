@@ -64,7 +64,7 @@ class UnlinkedRefreshWiringTest {
         assertTrue("and released, so it cannot leak", pairing.contains("unregisterReceiver(unlinkedReceiver)"))
         assertTrue(
             "the screen re-renders from the pair state rather than trusting the broadcast payload",
-            pairing.contains("if (!settings.isPaired() && statusScreenShown) showForm()"),
+            pairing.contains("if (showsPairedScreen() && resolvePairingUiRoute(decision) != PairingUiRoute.PAIRED_ACTIVE)"),
         )
     }
 
@@ -80,7 +80,7 @@ class UnlinkedRefreshWiringTest {
         val onResume = pairing.substringAfter("override fun onResume()").substringBefore("// ---- states ----")
         assertTrue(
             "the unpaired branch must exist in onResume",
-            onResume.contains("else if (statusScreenShown)"),
+            onResume.contains("else if (showsPairedScreen())"),
         )
         assertTrue("and it re-renders the pairing form", onResume.contains("showForm()"))
         assertTrue(
@@ -97,6 +97,31 @@ class UnlinkedRefreshWiringTest {
             "showStatus sets the flag once the PIN gate is passed",
             showStatusBody.contains("statusScreenShown = true"),
         )
+    }
+
+    /** The retry screen and the PIN page also stop making sense once the phone was removed. */
+    @Test
+    fun `a removal also replaces the retry screen and an open PIN page`() {
+        val screens = pairing.substringAfter("private fun showsPairedScreen(): Boolean =").substringBefore("override fun onStart()")
+        for (part in listOf("statusScreenShown", "retryScreenShown", "activeGuidedStage == GuidedStage.SET_PIN")) {
+            assertTrue(part, screens.contains(part))
+        }
+        val retry = pairing.substringAfter("private fun showTemporarilyUnavailableRetry()").substringBefore("private fun showForm(")
+        assertTrue(retry.contains("retryScreenShown = true"))
+        for (draw in listOf("private fun replaceWith(", "private fun replaceWithCompose(")) {
+            assertTrue("every other screen clears it", pairing.substringAfter(draw).substringBefore("root.removeAllViews()").contains("retryScreenShown = false"))
+        }
+    }
+
+    @Test
+    fun `an open PIN page is kept, and Try again shows that it tried`() {
+        val pinPage = pairing.substringAfter("private fun showSetPin()").substringBefore("private fun showProtectionSetup()")
+        assertTrue(pinPage.indexOf("if (pinPageShown) return") in 0 until pinPage.indexOf("replaceWith {"))
+        assertTrue(pinPage.substringAfter("replaceWith {").contains("pinPageShown = true"))
+        val retry = pairing.substringAfter("private fun showTemporarilyUnavailableRetry()").substringBefore("private fun showForm(")
+        assertTrue(retry.contains("progress.visibility = View.VISIBLE"))
+        assertTrue(retry.contains("isEnabled = false"))
+        assertTrue("the PIN case has its own title", retry.contains("R.string.pin_gate_unverifiable_title"))
     }
 
     private fun sourceFile(relative: String): String {
