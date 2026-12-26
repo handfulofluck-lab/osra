@@ -50,6 +50,7 @@ public sealed class TrayUserActions
     internal Action RingAction = Ring;
     internal Func<TimeSpan, CancellationToken, Task> Delay = Task.Delay;
     internal Action<bool> SosResult = _ => { };
+    internal Action ShowNeedsParent = NeedsParentWindow.Show;
     internal string? LastArmRefusal { get; private set; }
 
     public TrayUserActions(ServiceLink service, ILogger<TrayUserActions> log)
@@ -75,6 +76,9 @@ public sealed class TrayUserActions
             case TrayMessageKind.resume:
                 CancelWindDown();
                 HideOverlay();
+                break;
+            case TrayMessageKind.needs_parent:
+                ShowNeedsParent();
                 break;
             case TrayMessageKind.ring:
                 _ = Task.Run(RingAction, cancellationToken);

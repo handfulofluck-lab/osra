@@ -117,7 +117,7 @@ function Assert-OnlyTheService([string]$When) {
     Assert-Ok "${When}: an administrator can read it, and it is unchanged" ((Get-FileHash $pairing).Hash -eq $pairingHash)
 }
 $silence = "OSRA Kids isn't answering. Wait a minute, then try again. If that doesn't help, restart the computer."
-$pairing = "$installDir\agent.config.json"; $locks = "$env:ProgramData\OSRA\restrictions.json"; $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+$pairing = "$installDir\agent.config.json"; $copy = "$installDir\agent.config.copy.json"; $locks = "$env:ProgramData\OSRA\restrictions.json"; $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
 $hostsBefore = [IO.File]::ReadAllBytes($hosts); $zone = tzutil.exe /g
 
 $password = ConvertTo-SecureString ('Osra-' + [Guid]::NewGuid().ToString('N').Substring(0, 12) + 'A1!') -AsPlainText -Force
@@ -215,17 +215,32 @@ try {
     # The lock is still on. For a moment another program holds the pairing file, and the service starts just then.
     # Mutant: take a file that cannot be read for "not paired" or "no PIN".
     Stop-Service 'OSRA Service'
-    $held = [IO.File]::Open($pairing, 'Open', 'Read', 'None')
+    Assert-Ok 'the pairing file has a copy with the same content' ((Get-FileHash $copy).Hash -eq $pairingHash)
+    $held = @($pairing, $copy | ForEach-Object { [IO.File]::Open($_, 'Open', 'Read', 'None') })
     try {
         Start-Service 'OSRA Service'; Start-Sleep 8
         Show-Look 'while the pairing file is held'
         Assert-Ok 'while the pairing file cannot be read, nobody is asked to pair the computer' (@(Get-TypingWindows).Count -eq 0)
     }
-    finally { $held.Dispose() }
+    finally { $held | ForEach-Object { $_.Dispose() } }
     Assert-Ok 'when it can be read again, the lock page comes' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
     Show-Look 'after that'
+    # Mutants: give up although the copy is good; leave the damaged file.
+    Stop-Service 'OSRA Service'; Set-Content $pairing '{ "deviceJwt": "ci-' ; Start-Service 'OSRA Service'
+    Assert-Ok 'a damaged pairing file is written again from its copy' (Wait-Until 30 { (Get-FileHash $pairing).Hash -eq $pairingHash })
+    Assert-OnlyTheService 'written again'
+    # Mutants: say nothing when neither can be read; cover the desktop.
+    $good = [IO.File]::ReadAllBytes($pairing)
+    Stop-Service 'OSRA Service'; Set-Content $pairing '{'; Set-Content $copy ''
+    Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    Start-Service 'OSRA Service'
+    Assert-Ok 'when neither can be read, a window asks for a parent' (Wait-Until 60 { @(Get-Trays | ForEach-Object { [Ui]::Windows([uint32]$_.ProcessId) } | Where-Object { [Ui]::Read($_) -eq 'OSRA Kids needs a parent' }).Count -eq 1 })
+    Start-Sleep 30
+    Assert-Ok 'and nothing covers this desktop' (@(Get-TypingWindows).Count -eq 0)
+    Stop-Service 'OSRA Service'; [IO.File]::WriteAllBytes($pairing, $good); [IO.File]::WriteAllBytes($copy, $good)
+    Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
     # The PIN pages share one count. The right PIN above has cleared it.
-    Stop-Service 'OSRA Service'; Start-Service 'OSRA Service'
+    Start-Service 'OSRA Service'
     Assert-Ok 'the lock page comes again' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
     # The page may be the one from before, and it needs its connection again.
     $page = @(Get-TypingWindows)[0]

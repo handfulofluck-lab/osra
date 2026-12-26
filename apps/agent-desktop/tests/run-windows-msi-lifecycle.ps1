@@ -89,7 +89,7 @@ function Get-ExpectedPayload {
     param([string]$Root)
     $prefix = (Resolve-Path -Path $Root).Path.TrimEnd('\')
     return @(Get-ChildItem -Path $prefix -Recurse -File |
-        Where-Object { $_.Extension -ne '.pdb' -and $_.Name -ne 'agent.config.json' } |
+        Where-Object { $_.Extension -ne '.pdb' -and $_.Name -notin 'agent.config.json', 'agent.config.copy.json' } |
         ForEach-Object { $_.FullName.Substring($prefix.Length).TrimStart('\') } | Sort-Object)
 }
 
@@ -445,6 +445,8 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     $configPath = Join-Path $installDir 'agent.config.json'
     [System.IO.File]::WriteAllText($configPath, '{"probe":"kept-across-update"}')
     $configHash = (Get-FileHash -Path $configPath -Algorithm SHA256).Hash
+    $copyPath = Join-Path $installDir 'agent.config.copy.json'
+    [System.IO.File]::WriteAllText($copyPath, '{"probe":"copy"}')
 
     # #2287. Mutant: ask for the Windows version after the older OSRA has been stopped or removed.
     $beforeRefusal = [int](Get-OsraService).ProcessId
@@ -470,11 +472,12 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     if (-not [string]::IsNullOrWhiteSpace($msiVersion)) {
         Assert-Ok "Windows' list of apps records the new version $msiVersion" ((Get-ArpVersion) -eq $msiVersion)
     }
-    $afterPayload = @(Get-InstalledPayload | Where-Object { $_ -ne 'agent.config.json' })
+    $afterPayload = @(Get-InstalledPayload | Where-Object { $_ -notin 'agent.config.json', 'agent.config.copy.json' })
     $missingAfter = @($expectedPayload | Where-Object { $afterPayload -notcontains $_ })
     $extraAfter = @($afterPayload | Where-Object { $expectedPayload -notcontains $_ })
     Assert-Ok "the new version's payload is installed after the update ($($expectedPayload.Count) files)" ($missingAfter.Count -eq 0 -and $extraAfter.Count -eq 0)
     Assert-Ok 'pairing/config file in the install folder survives the update unchanged' ((Test-Path -Path $configPath) -and ((Get-FileHash -Path $configPath -Algorithm SHA256).Hash -eq $configHash))
+    Assert-Ok 'its copy survives the update too' (Test-Path -Path $copyPath)
     $changedAfterHash = (Get-FileHash -Path $changedPath -Algorithm SHA256).Hash
     Assert-Ok "the probe file kept its path and now holds the new package content ($OldChangedFile)" ((Test-Path -Path $changedPath -PathType Leaf) -and ($changedAfterHash -eq $newChangedHash))
     Assert-Ok "the file present only in the older package is gone after the update ($OldOnlyFile)" (-not (Test-Path -Path $oldOnlyPath))
@@ -497,6 +500,7 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     Assert-Ok "Windows' list of apps no longer shows 'OSRA Kids' after the update run" ($null -eq (Get-ArpEntry))
     # #1133. Mutants: leave the file behind; delete it in an update too (the row above, "survives the update", is red then).
     Assert-Ok 'a removal takes the pairing file with it' (-not (Test-Path -Path $configPath))
+    Assert-Ok 'a removal takes its copy too' (-not (Test-Path -Path $copyPath))
 }
 
 Write-Output 'MSI lifecycle test finished.'

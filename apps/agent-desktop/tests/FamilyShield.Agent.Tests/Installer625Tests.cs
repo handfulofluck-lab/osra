@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using FamilyShield.Agent.Services;
 using Xunit;
 
 namespace FamilyShield.Agent.Tests;
@@ -92,7 +93,13 @@ public sealed class Installer625Tests
         Assert.Contains("WIX_ACCOUNT_LOCALSYSTEM", wxs);
         Assert.Contains("WIX_ACCOUNT_ADMINISTRATORS", wxs);
         Assert.Contains("WIX_ACCOUNT_USERS", wxs);
-        Assert.Contains("Exclude Files=\"$(var.PublishDir)\\agent.config.json\"", wxs);
+        foreach (var name in new[] { AgentConfig.FileName, AgentConfig.CopyName })
+        {
+            Assert.Contains($"Exclude Files=\"$(var.PublishDir)\\{name}\"", wxs);
+            // Mutant: leave the copy, or a half-written one, behind after a removal.
+            Assert.Contains($"Name=\"{name}\" Property=\"PairingFolder\" On=\"uninstall\"", wxs);
+            Assert.Contains($"Name=\"{name}.tmp\" Property=\"PairingFolder\" On=\"uninstall\"", wxs);
+        }
         // #624: the old reset tool is gone from the build itself, so there is nothing left to leave out.
         Assert.False(File.Exists(Path.Combine(LocateDesktopRoot(), "reset-proxy.bat")));
     }

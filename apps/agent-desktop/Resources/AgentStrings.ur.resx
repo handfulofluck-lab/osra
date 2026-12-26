@@ -84,6 +84,12 @@
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids جواب نہیں دے رہی۔ ایک منٹ انتظار کریں، پھر دوبارہ کوشش کریں۔ اگر اس سے مدد نہ ملے تو کمپیوٹر دوبارہ شروع کریں۔</value>
   </data>
+  <data name="NeedsParentTitle" xml:space="preserve">
+    <value>OSRA Kids کو والدین کی ضرورت ہے</value>
+  </data>
+  <data name="NeedsParentText" xml:space="preserve">
+    <value>OSRA Kids اس کمپیوٹر پر اپنی ترتیبات نہیں پڑھ سکتی۔ والدین سے کہیں کہ OSRA Kids کو ہٹا کر دوبارہ انسٹال کریں۔</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>ان لاک کریں</value>
   </data>

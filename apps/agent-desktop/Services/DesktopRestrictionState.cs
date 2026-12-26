@@ -105,6 +105,13 @@ public sealed class DesktopRestrictionState
         }
     }
 
+    /// <summary>A lock, a pause or the end of a given time is due or on its way, or nobody knows because the store was damaged.</summary>
+    internal bool Stands(int sessionId)
+    {
+        lock (_gate)
+            return TryGet(sessionId, out var entry) && (entry.Locked || entry.Paused || entry.WindDownAt is not null || entry.Unreadable);
+    }
+
     public void MarkConnected(int sessionId, DateTime utcNow)
     {
         lock (_gate)

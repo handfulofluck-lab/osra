@@ -37,7 +37,10 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
    none, bedtime, the day is used up, or no page at all because the plan is paused or protection has ended. A tray only shows
    it, and keeps the last answer while the service is away. It gets no rules, sites or apps, because each person can read and
    change their own account's folder; a store that lies there is deleted at the next start.
-9. **A removal deletes the file, an update keeps it.** Windows Installer deletes it itself, so a removal that fails puts it back.
+9. **The file has a copy beside it, never older than the pairing.** Each change first deletes the copy, then writes the file, then
+   the copy. The first file counts; a damaged or missing one is written again from the other. A parent is told when neither
+   can be read.
+10. **A removal deletes the file and its copy, an update keeps them.** Windows Installer deletes it itself, so a removal that fails puts it back.
 
 ## Alternatives
 

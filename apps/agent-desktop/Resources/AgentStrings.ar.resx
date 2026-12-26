@@ -84,6 +84,12 @@
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>تطبيق أسرة للأطفال لا يستجيب. انتظر دقيقة، ثم حاول مرة أخرى. إذا لم ينفع ذلك، فأعد تشغيل الكمبيوتر.</value>
   </data>
+  <data name="NeedsParentTitle" xml:space="preserve">
+    <value>تطبيق أسرة للأطفال يحتاج إلى مساعدة أهلك</value>
+  </data>
+  <data name="NeedsParentText" xml:space="preserve">
+    <value>تعذّر على تطبيق أسرة للأطفال قراءة إعداداته على هذا الكمبيوتر. اطلب من أهلك إزالة التطبيق وتثبيته مرة أخرى.</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>فتح القفل</value>
   </data>
