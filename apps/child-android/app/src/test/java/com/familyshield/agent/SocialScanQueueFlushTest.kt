@@ -502,6 +502,8 @@ class SocialScanQueueFlushTest {
             before - data.size
         }
 
+        override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
+        override suspend fun newestOf(app: String): Long? = null
         override suspend fun deleteForApp(app: String): Int = synchronized(data) {
             val before = data.size
             data.removeAll { it.app == app }

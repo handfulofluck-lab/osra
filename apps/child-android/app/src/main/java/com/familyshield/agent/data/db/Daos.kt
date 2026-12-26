@@ -238,6 +238,14 @@ interface PendingScanDao {
         return id to dropped
     }
 
+    /** Deletes the rows of [app] that were read up to and including [upTo]. */
+    @Query("DELETE FROM pending_scans WHERE app = :app AND createdAt <= :upTo")
+    suspend fun deleteForAppUpTo(app: String, upTo: Long): Int
+
+    /** The latest [PendingScanEntity.createdAt] of [app], or null when nothing of it waits. */
+    @Query("SELECT MAX(createdAt) FROM pending_scans WHERE app = :app")
+    suspend fun newestOf(app: String): Long?
+
     @Query("SELECT DISTINCT app FROM pending_scans")
     suspend fun apps(): List<String>
 

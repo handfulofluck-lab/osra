@@ -138,6 +138,8 @@ class ScanQueueHoldTest {
             rows.removeAll { it.scanScope != scope }
             victims.size
         }
+        override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
+        override suspend fun newestOf(app: String): Long? = null
         override suspend fun deleteForApp(app: String): Int = synchronized(rows) {
             val before = rows.size
             rows.removeIf { it.app == app }

@@ -73,6 +73,8 @@ class SocialScanQueueContextTest {
             override suspend fun count(): Int = rows.size
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
             override suspend fun deleteOtherScopes(scope: String): Int { val n = rows.count { it.scanScope != scope }; rows.removeIf { it.scanScope != scope }; return n }
+            override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
+            override suspend fun newestOf(app: String): Long? = null
             override suspend fun deleteForApp(app: String): Int { val n = rows.count { it.app == app }; rows.removeIf { it.app == app }; return n }
             override suspend fun deleteAll(): Int { val n = rows.size; rows.clear(); return n }
         }
@@ -194,6 +196,8 @@ class SocialScanQueueContextTest {
             override suspend fun count(): Int = rows.size
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
             override suspend fun deleteOtherScopes(scope: String): Int { val n = rows.count { it.scanScope != scope }; rows.removeIf { it.scanScope != scope }; return n }
+            override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
+            override suspend fun newestOf(app: String): Long? = null
             override suspend fun deleteForApp(app: String): Int { val n = rows.count { it.app == app }; rows.removeIf { it.app == app }; return n }
             override suspend fun deleteAll(): Int { val n = rows.size; rows.clear(); return n }
         }
@@ -494,6 +498,8 @@ class SocialScanQueueContextTest {
             override suspend fun count(): Int = rows.size
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
             override suspend fun deleteOtherScopes(scope: String): Int { val n = rows.count { it.scanScope != scope }; rows.removeIf { it.scanScope != scope }; return n }
+            override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
+            override suspend fun newestOf(app: String): Long? = null
             override suspend fun deleteForApp(app: String): Int { val n = rows.count { it.app == app }; rows.removeIf { it.app == app }; return n }
             override suspend fun deleteAll(): Int { val n = rows.size; rows.clear(); return n }
         }

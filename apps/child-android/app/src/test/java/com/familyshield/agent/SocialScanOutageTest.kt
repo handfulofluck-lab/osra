@@ -217,6 +217,20 @@ class SocialScanOutageTest {
     }
 
     @Test
+    fun `offline for three days, then protection ends for good, the way back sends nothing, not even a try`() = runBlocking {
+        // ADR-0094, row 11. No request ever went out for these lines, so nothing but the end itself can delete them.
+        val rig = Rig(rows = lines(20, createdAt = System.currentTimeMillis() - 3 * 24 * 3_600_000L))
+        rig.pause()
+        rig.end(ProtectionEnd.Kind.FINAL)
+        withTimeout(1_500) { while (rig.dao.rows().isNotEmpty()) delay(20) }
+        rig.resume()
+        rig.queue.flush()
+        delay(200)
+        assertEquals("no request at all", 0, rig.posts.size)
+        assertTrue(rig.dao.rows().isEmpty())
+    }
+
+    @Test
     fun `any other pause keeps the waiting lines, and they go out when it ends`() = runBlocking {
         // Mutant: deleting at every pause loses what was read while everything was allowed.
         for (kind in listOf(null, ProtectionEnd.Kind.PAUSE, ProtectionEnd.Kind.UNKNOWN)) {
@@ -510,6 +524,8 @@ class SocialScanOutageTest {
         override suspend fun count(): Int = data.size
         override suspend fun countForScope(scope: String): Int = rows().count { it.scanScope == scope }
         override suspend fun deleteOtherScopes(scope: String): Int = deleteWhere { it.scanScope != scope }
+        override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
+        override suspend fun newestOf(app: String): Long? = null
         override suspend fun deleteForApp(app: String): Int = deleteWhere { it.app == app }
         private fun deleteWhere(match: (PendingScanEntity) -> Boolean): Int = synchronized(data) {
             val before = data.size
