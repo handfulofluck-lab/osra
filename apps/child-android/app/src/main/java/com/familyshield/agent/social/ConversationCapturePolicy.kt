@@ -66,6 +66,11 @@ internal object ConversationCapturePolicy {
         val contactUncertain: Boolean = true,
         /** Set when the chat was read at this moment without the line, so the line arrived later. */
         val arrivedAfterMs: Long? = null,
+        /**
+         * ADR-0096: the phone may have read this line before, but it can't be older than this moment; 0 when no such
+         * moment is known. Null when the phone can't tell a new line from an old one here: then the message notifies.
+         */
+        val maybeReadSince: Long? = null,
     )
 
     fun parse(
@@ -438,6 +443,14 @@ internal object ConversationCapturePolicy {
             } else {
                 emptyList()
             }
+            fun maybeReadSince(index: Int): Long? = when {
+                !adapterEvidence -> null
+                previous == null -> 0L
+                index in appendedIndexes -> previous.touchedAtMs
+                // The end of the chat is on the screen and its last count is not known: the line may have just arrived.
+                tailVisible && previousTailCount == null -> null
+                else -> 0L
+            }
             if (previous != null && (reorderedVisibleOccurrences || containsSublist(lastTail, messageSignatures) || containsSublist(history, messageSignatures))) {
                 if (appendedIndexes.isEmpty()) {
                     rememberCapture(key, Seen(signatures, nextId, clock(), lastTail, history, nextTailCount))
@@ -453,6 +466,7 @@ internal object ConversationCapturePolicy {
                         "$key\u0000${nextId++}",
                         direction = conversation.directions.getOrNull(index),
                         arrivedAfterMs = previous.touchedAtMs,
+                        maybeReadSince = maybeReadSince(index),
                     )
                 }
                 val grownHistory = (history + appendedIndexes.map { messageSignatures[it] })
@@ -489,6 +503,7 @@ internal object ConversationCapturePolicy {
                         "$key\u0000${nextId++}",
                         direction = conversation.directions.getOrNull(index),
                         arrivedAfterMs = previous?.touchedAtMs?.takeIf { index in appendedIndexes },
+                        maybeReadSince = maybeReadSince(index),
                     )
                 }
                 signatures += predecessor

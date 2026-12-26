@@ -27,6 +27,8 @@ data class SocialScanDto(
     val secondCopy: Boolean? = null,
     /** #1708: "inbound" | "outbound" when direction is verified, or null when not confirmed. */
     val direction: String? = null,
+    /** ADR-0096: this line of an open chat may have been read before, but not before this moment; 0 when unknown. */
+    val maybeReadSince: Long? = null,
 )
 
 /** One signed flush. The envelope names the device before the API validates each item. */

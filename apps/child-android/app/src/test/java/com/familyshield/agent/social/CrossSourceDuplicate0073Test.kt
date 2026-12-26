@@ -148,6 +148,30 @@ class CrossSourceDuplicate0073Test {
         assertEquals("no line of an older page says it has just arrived", setOf(null), scrolledUp.map { it.arrivedAfterMs }.toSet())
     }
 
+    /** ADR-0096. Mutants: always 0; always the last visit; a line without a known count counts as read before. */
+    @Test
+    fun `the open chat says when it may have read a line before, and how old the line can be at most`() {
+        var now = 1_000L
+        val chat = ConversationCapturePolicy.SeenTracker(clock = { now })
+        fun read(vararg lines: Pair<Int, String>, count: Int?) = chat.newCaptures(
+            "whatsapp",
+            ConversationCapturePolicy.Conversation(
+                contact = "Alex", messages = lines.map { it.second }, directions = lines.map { Direction.INBOUND },
+                listItemCount = count, itemIndexes = if (count == null) emptyList() else lines.map { it.first },
+            ),
+        ).map { it.text to it.maybeReadSince }
+
+        assertEquals("a chat not read before", listOf("old" to 0L, "ok" to 0L), read(0 to "old", 1 to "ok", count = 2))
+        now = 5_000L
+        assertEquals("not older than the last look", listOf("new" to 1_000L), read(0 to "old", 1 to "ok", 2 to "new", count = 3))
+        now = 9_000L
+        assertEquals("the same words in the chat that stays open", listOf("ok" to 5_000L), read(3 to "ok", count = 4))
+        now = 12_000L
+        assertEquals("lines that can't be counted have no mark", listOf("later" to null), read(4 to "later", count = null))
+        now = 15_000L
+        assertEquals("nor has the next one, the last count is gone", listOf("last" to null), read(5 to "last", count = 6))
+    }
+
     /** The readers hand the two times on. Both classes need a running phone, so this reads the source. */
     @Test
     fun `the notification reader uses the phone's clock and the chat reader hands on the arrival`() {
@@ -157,5 +181,6 @@ class CrossSourceDuplicate0073Test {
                 .substringAfter("queue.enqueue(").substringBefore("\n            )").contains("admittedAtMs = System.currentTimeMillis()"),
         )
         assertTrue(source("main/java/com/familyshield/agent/social/SocialCapture.kt").contains("arrivedAfterMs = assessed.arrivedAfterMs"))
+        assertTrue(source("main/java/com/familyshield/agent/social/SocialCapture.kt").contains("maybeReadSince = assessed.maybeReadSince"))
     }
 }

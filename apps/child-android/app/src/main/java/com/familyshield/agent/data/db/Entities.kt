@@ -83,6 +83,8 @@ data class PendingScanEntity(
     val direction: String? = null,
     /** enrollment scope ("childId:deviceId") binding queued rows to one confirmed pairing. */
     val scanScope: String? = null,
+    /** ADR-0096: see [com.familyshield.agent.network.dto.SocialScanDto.maybeReadSince]. Empty, 0 and a time are three things. */
+    val maybeReadSince: Long? = null,
 )
 
 /**

@@ -212,6 +212,7 @@ class SocialScanQueue @Inject constructor(
      * the legacy text-only same-source cooldown for callers without stable occurrence ids.
      * [admittedAtMs] is when the phone handled the copy, [nowMs] the time the row carries. They differ for a
      * notification, which carries the time it was posted. [arrivedAfterMs]: see [ScanDedupeTracker.canEnqueue].
+     * [maybeReadSince]: see [ConversationCapturePolicy.Capture]; the server decides whether the line notifies (ADR-0096).
      */
     fun enqueue(
         app: String,
@@ -261,6 +262,7 @@ class SocialScanQueue @Inject constructor(
         direction: Direction? = null,
         admittedAtMs: Long = nowMs,
         arrivedAfterMs: Long? = null,
+        maybeReadSince: Long? = null,
         isValid: () -> Boolean = { true },
     ): Boolean {
         if (text.isBlank()) return true
@@ -294,6 +296,7 @@ class SocialScanQueue @Inject constructor(
                 secondCopy = userId > 0,
                 direction = directionToScanWire(direction),
                 scanScope = activeCollectScope,
+                maybeReadSince = maybeReadSince,
             )
             val insertionResult = runCatching {
                 if (ScanQueuePolicy.hasDurableOccurrenceIdentity(source, occurrenceId)) {
@@ -391,6 +394,7 @@ class SocialScanQueue @Inject constructor(
                         contactUncertain = row.contactUncertain,
                         secondCopy = if (row.secondCopy) true else null,
                         direction = row.direction,
+                        maybeReadSince = row.maybeReadSince,
                     )
                 },
                 post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },
