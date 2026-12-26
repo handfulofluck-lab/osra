@@ -41,6 +41,8 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
    the copy. The first file counts; a damaged or missing one is written again from the other. A parent is told when neither
    can be read.
 10. **A removal deletes the file and its copy, an update keeps them.** Windows Installer deletes it itself, so a removal that fails puts it back.
+11. **The tray program reports once a second whether its page is in front.** The service confirms a Lock or a Pause to the server
+    after that. A tray program that stops reporting is started again.
 
 ## Alternatives
 

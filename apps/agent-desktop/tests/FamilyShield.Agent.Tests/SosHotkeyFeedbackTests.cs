@@ -47,6 +47,38 @@ public sealed class SosHotkeyFeedbackTests
         Assert.Equal("SOS sent to your parent", SosHotkey.FeedbackText(true));
     }
 
+    // Mutant: a message loop that keeps the calls and the messages of its own windows to itself.
+    [Fact]
+    public async Task TheWordsComeOnTheScreen()
+    {
+        using var hotkey = new SosHotkey(NullLogger<SosHotkey>.Instance, new RecordingSink());
+        await hotkey.StartAsync(CancellationToken.None);
+        try
+        {
+            string? seen = null;
+            for (var i = 0; i < 100 && seen is null; i++)
+            {
+                if (i % 20 == 0) hotkey.OnHotkeyPressed(); // the first may come before the loop is there
+                await Task.Delay(100);
+                try
+                {
+                    seen = System.Windows.Forms.Application.OpenForms.Cast<System.Windows.Forms.Form>()
+                        .Where(form => form.Visible && form.Text == AgentStrings.SosToastTitle())
+                        .Select(form => form.Controls.OfType<System.Windows.Forms.Label>().Single().Text).FirstOrDefault();
+                }
+                catch (InvalidOperationException)
+                {
+                    // The list has changed at this moment.
+                }
+            }
+            Assert.Equal(SosHotkey.FeedbackText(null), seen);
+        }
+        finally
+        {
+            await hotkey.StopAsync(CancellationToken.None);
+        }
+    }
+
     private sealed class RecordingSink : ITrayCommandSink
     {
         public List<TrayMessage> Messages { get; } = [];

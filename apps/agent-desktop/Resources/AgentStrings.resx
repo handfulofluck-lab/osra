@@ -90,6 +90,21 @@
   <data name="NeedsParentText" xml:space="preserve">
     <value>OSRA Kids can't read its settings on this computer. Ask a parent to remove OSRA Kids and install it again.</value>
   </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>Another program got in the way. Wait a moment, then type the PIN again.</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>Accessibility</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>Narrator</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>Magnifier</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>On-Screen Keyboard</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Unlock</value>
   </data>

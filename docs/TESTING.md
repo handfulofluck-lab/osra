@@ -1032,8 +1032,21 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 OSRA is updated and then removed, each with Windows Installer's own small window. It fails when Windows stops to ask
 which applications to close, when a tray program or a file is left, or when the tray does not come back after the update.
 The two accounts share one desktop there; two people signed in at once are part of the check by hand.
+A row checks that the page is in front, and the log says after how many seconds. This script switches the lock page's own
+desktop off (`LockPageOnItsOwnDesktop` = 0 in `HKLM\SOFTWARE\OSRA`), so its rows are about the page of the tray.
 
-The same script checks who owns the pairing file (#1133, ADR-0093). It types into the real windows: the window that connects the
+`tests/run-windows-lock-screen.ps1` is about the page on its own desktop (#624), on a machine of its own. **It locks the
+computer: never run it on a PC that somebody uses.** This runner answers for OSRA's server, so the script locks and unlocks
+as the phone does and reads the receipts and alerts. A helper that runs as SYSTEM looks at the page, types and presses.
+Its rows: with which rights, variables and libraries the page runs; the PIN, SOS and Windows' three programs for
+accessibility on it; a program that keeps switching desktops; the end of the page, its helper and the service, one by one
+and together, each with a time until the ordinary desktop is back; Windows' keyboard after such a crash; Windows' own page for Ctrl+Alt+Del; all seven languages,
+with pictures in the run's artifacts for the look at the layout; an account that Windows refuses to sign in a second time; an
+account without a password; and a removal during a lock. The service writes down which page it shows and whether that one is
+in front (`%ProgramData%\OSRA\lock-page.json`, for administrators only), and the rows compare it with what is on the screen.
+What GitHub's machines can't show is part of the check by hand: a second screen, sign-out, sleep and real speech.
+
+`tests/run-windows-tray.ps1` also checks who owns the pairing file (#1133, ADR-0093). It types into the real windows: the window that connects the
 computer gets an answer from the service with the server out of reach, and says so when the service is stopped; the lock page
 stays for a wrong PIN and without the service, and opens for the PIN from before the update.
 It is still the same window after the screen time has been checked, once a minute. A standard account tries to read,
