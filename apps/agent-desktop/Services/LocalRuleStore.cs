@@ -88,12 +88,14 @@ public sealed class LocalRuleStore : IDisposable
     private const string TimeZoneStateKey = "time_zone";
     private readonly bool _keepsZone;
     private volatile TimeZoneInfo _zone;
+    private volatile bool _nameUnknown;
+    private string? _unknownAnswer;
 
     /// <summary>
     /// The time zone of this computer at its pairing. Another zone in Windows does not change it. It is kept by its name, so
-    /// summer time still comes and goes by itself.
+    /// summer time still comes and goes by itself. While Windows doesn't know the kept name, its own zone of this moment counts.
     /// </summary>
-    internal TimeZoneInfo Zone => _zone;
+    internal TimeZoneInfo Zone => _nameUnknown ? WindowsZone() : _zone;
 
     /// <summary>What Windows' clock says now, read anew each time. Tests put another one here.</summary>
     internal Func<TimeZoneInfo> WindowsZone { get; set; } = static () =>
@@ -102,8 +104,12 @@ public sealed class LocalRuleStore : IDisposable
         return TimeZoneInfo.Local;
     };
 
-    /// <summary>For the parents: Windows' zone and the one that the rules follow. Null when Windows can't name one of them.</summary>
+    /// <summary>
+    /// For the parents: Windows' zone and the one that the rules follow. Null when Windows can't name one of them, and
+    /// after protection has ended: the zone is taken anew when it starts again.
+    /// </summary>
     internal ComputerZoneDto? ZoneReport() =>
+        !_nameUnknown && !ProtectionEnded &&
         TimeZoneInfo.TryConvertWindowsIdToIanaId(WindowsZone().Id, out var now) &&
         TimeZoneInfo.TryConvertWindowsIdToIanaId(Zone.Id, out var follows)
             ? new ComputerZoneDto(now, follows)
@@ -118,7 +124,9 @@ public sealed class LocalRuleStore : IDisposable
         if (!_keepsZone || string.IsNullOrEmpty(name)) return;
         if (!TimeZoneInfo.TryConvertIanaIdToWindowsId(name, out var id) || !TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone))
         {
-            _log.LogWarning("Windows does not know the time zone {Name} that a parent chose", name);
+            // It comes with the rules every minute.
+            if (Interlocked.Exchange(ref _unknownAnswer, name) != name)
+                _log.LogWarning("Windows does not know the time zone {Name} that a parent chose", name);
             return;
         }
         EnsureOpen();
@@ -126,7 +134,7 @@ public sealed class LocalRuleStore : IDisposable
         {
             if (zone.Id == ReadAgentState(TimeZoneStateKey)) return;
             WriteAgentState(TimeZoneStateKey, zone.Id);
-            _zone = zone;
+            TakeZone(zone);
         }
         _log.LogInformation("Times follow {Zone} now, as a parent chose", zone.Id);
     }
@@ -306,6 +314,12 @@ public sealed class LocalRuleStore : IDisposable
         }
     }
 
+    private void TakeZone(TimeZoneInfo zone)
+    {
+        _zone = zone;
+        _nameUnknown = false;
+    }
+
     /// <summary>A store without a zone, new or from an earlier version, takes the one of this moment, once.</summary>
     private TimeZoneInfo KeptZone()
     {
@@ -313,12 +327,14 @@ public sealed class LocalRuleStore : IDisposable
         {
             if (TimeZoneInfo.TryFindSystemTimeZoneById(name, out var kept)) return kept;
             _log.LogWarning("Windows does not know the time zone {Name} any more; its own counts until it does", name);
-            return TimeZoneInfo.Local;
+            _nameUnknown = true;
+            return _zone;
         }
+        var fresh = WindowsZone();
         using var tx = _db!.BeginTransaction();
-        WriteAgentState(TimeZoneStateKey, TimeZoneInfo.Local.Id, tx);
+        WriteAgentState(TimeZoneStateKey, fresh.Id, tx);
         tx.Commit();
-        return TimeZoneInfo.Local;
+        return fresh;
     }
 
     /// <summary>Small built-in starter domains per category so category blocking works before any blocklist download.</summary>
@@ -349,7 +365,10 @@ public sealed class LocalRuleStore : IDisposable
             var servicePaused = dto.Service switch { "paused" => true, "running" => false, _ => _servicePaused };
             if (servicePaused && !_servicePaused && !(dto.ServiceVersion > _serviceVersion)) return false;
             var serviceVersion = dto.Service == "running" ? Math.Max(_serviceVersion, dto.ServiceVersion ?? 0) : _serviceVersion;
+            var fresh = _keepsZone && _protectionEnded ? WindowsZone() : null;
             using var tx = _db!.BeginTransaction();
+            // Protection starts again: the zone of this moment counts, as after a new pairing. The server forgot the old one too.
+            if (fresh is not null) WriteAgentState(TimeZoneStateKey, fresh.Id, tx);
             WriteAgentState(ServicePausedStateKey, servicePaused ? "1" : "0", tx);
             WriteAgentState(ServiceVersionStateKey, serviceVersion.ToString(CultureInfo.InvariantCulture), tx);
             // Only the rules mean that protection is back; a good read of the commands does not.
@@ -402,6 +421,7 @@ public sealed class LocalRuleStore : IDisposable
             _servicePaused = servicePaused;
             _serviceVersion = serviceVersion;
             _protectionEnded = false;
+            if (fresh is not null) TakeZone(fresh);
             _filterTable = null;
             if (servicePaused && _paused)
             {
@@ -941,6 +961,8 @@ public sealed class LocalRuleStore : IDisposable
             var kind = committed is null && string.Equals(intent, configEnrollmentId, StringComparison.Ordinal)
                 ? EnrollmentBoundaryKind.Upgrade
                 : EnrollmentBoundaryKind.FreshClaim;
+            // The zone of now, not the one from the start of this program or from the family before.
+            var fresh = _keepsZone && kind == EnrollmentBoundaryKind.FreshClaim ? WindowsZone() : null;
             var hasAccruals = false;
             using (var read = _db.CreateCommand())
             {
@@ -980,11 +1002,7 @@ public sealed class LocalRuleStore : IDisposable
                 DeleteAgentState(ServicePausedStateKey, tx);
                 DeleteAgentState(ServiceVersionStateKey, tx);
                 DeleteAgentState(ProtectionEndedStateKey, tx);
-                if (_keepsZone)
-                {
-                    TimeZoneInfo.ClearCachedData(); // the zone of now, not the one from the start of this program
-                    WriteAgentState(TimeZoneStateKey, TimeZoneInfo.Local.Id, tx);
-                }
+                if (fresh is not null) WriteAgentState(TimeZoneStateKey, fresh.Id, tx);
             }
             WriteAgentState(CommittedEnrollmentIdStateKey, configEnrollmentId, tx);
             WriteAgentState(EnrollmentCutoverStateKey, outcome, tx);
@@ -993,7 +1011,7 @@ public sealed class LocalRuleStore : IDisposable
 
             if (kind == EnrollmentBoundaryKind.FreshClaim)
             {
-                if (_keepsZone) _zone = TimeZoneInfo.Local;
+                if (fresh is not null) TakeZone(fresh);
                 _current = null;
                 _paused = false;
                 _servicePaused = false;

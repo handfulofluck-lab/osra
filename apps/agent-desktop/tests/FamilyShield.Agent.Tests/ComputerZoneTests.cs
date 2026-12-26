@@ -88,7 +88,68 @@ public sealed class ComputerZoneTests : IDisposable
         Assert.Equal(TimeZoneInfo.Local.Id, Kept());
     }
 
-    // Mutant: write Windows' zone over a name that it does not know at this moment.
+    // Mutant: a new pairing inherits what a parent of the earlier one has answered.
+    [Fact]
+    public void ANewPairingDoesNotInheritAParentsEarlierAnswer()
+    {
+        using var store = Store();
+        store.CommitEnrollmentBoundary("family-one", hasFractionalCarry: false);
+        store.FollowZone("Asia/Tokyo");
+        Assert.Equal("Tokyo Standard Time", store.Zone.Id);
+        store.WindowsZone = () => TimeZoneInfo.FindSystemTimeZoneById("Romance Standard Time");
+        store.CommitEnrollmentBoundary("family-two", hasFractionalCarry: false);
+        Assert.Equal("Romance Standard Time", store.Zone.Id);
+        Assert.Equal("Romance Standard Time", Kept());
+    }
+
+    // The server forgets the zone when protection ends. Mutants: keep the old one when it starts again; report it
+    // meanwhile, so the parents are asked at once; take a new one with every set of rules.
+    [Fact]
+    public void AfterProtectionHasEndedItStartsAgainWithTheZoneOfThatMoment()
+    {
+        using var store = Store();
+        store.FollowZone("Asia/Tokyo");
+        store.WindowsZone = () => TimeZoneInfo.FindSystemTimeZoneById("Romance Standard Time");
+        store.Sync(new RuleSetDto());
+        Assert.Equal("Tokyo Standard Time", store.Zone.Id);
+        Assert.NotNull(store.ZoneReport());
+
+        store.EndProtection();
+        Assert.Null(store.ZoneReport());
+        store.Sync(new RuleSetDto());
+        Assert.Equal("Romance Standard Time", store.Zone.Id);
+        Assert.Equal("Romance Standard Time", Kept());
+        Assert.Equal(new ComputerZoneDto("Europe/Paris", "Europe/Paris"), store.ZoneReport());
+    }
+
+    // The server's `TODAYS_NAME`. Windows itself may know only the older name. Mutant: drop an
+    // answer whose name this Windows doesn't list.
+    [Theory]
+    [InlineData("Asia/Kolkata", "India Standard Time")]
+    [InlineData("Asia/Kathmandu", "Nepal Standard Time")]
+    [InlineData("Asia/Yangon", "Myanmar Standard Time")]
+    [InlineData("Asia/Ho_Chi_Minh", "SE Asia Standard Time")]
+    [InlineData("Europe/Kyiv", "FLE Standard Time")]
+    [InlineData("America/Argentina/Buenos_Aires", "Argentina Standard Time")]
+    public void AnAnswerWithTodaysNameOfAZoneArrives(string name, string windows)
+    {
+        using var store = Store();
+        store.FollowZone(name);
+        Assert.Equal(windows, store.Zone.Id);
+    }
+
+    // Mutant: a line in the log each minute.
+    [Fact]
+    public void AnAnswerThatWindowsDoesNotKnowIsLoggedOnce()
+    {
+        var log = new Lines();
+        using var store = new LocalRuleStore(log, DbPath, Path.Combine(_dir, "status.json"));
+        foreach (var name in new[] { "Mars/Base", "Mars/Base", "Mars/Base", "Mars/Other", "Mars/Other" }) store.FollowZone(name);
+        Assert.Equal(2, log.Said.Count(line => line.Contains("Mars/")));
+    }
+
+    // Mutants: write Windows' zone over a name that it does not know at this moment; ask the parents meanwhile; go on with the
+    // zone that Windows had at the start.
     [Fact]
     public void AnUnknownNameStays()
     {
@@ -98,8 +159,10 @@ public sealed class ComputerZoneTests : IDisposable
         using (var store = new LocalRuleStore(log, DbPath, Path.Combine(_dir, "status.json")))
         {
             Assert.Equal(TimeZoneInfo.Local.Id, store.Zone.Id);
-            // The parents are not asked: for them both zones are the same.
-            if (store.ZoneReport() is { } report) Assert.Equal(report.Now, report.Follows);
+            Assert.Null(store.ZoneReport());
+            store.WindowsZone = () => TimeZoneInfo.FindSystemTimeZoneById(Other);
+            Assert.Equal(Other, store.Zone.Id);
+            Assert.Null(store.ZoneReport());
         }
         Assert.Contains(log.Said, line => line.Contains("No Such Time"));
         Assert.Equal("No Such Time", Kept());
