@@ -766,6 +766,7 @@ class SearchCapture internal constructor(
     private fun send(query: String?, engine: String = YOUTUBE_ENGINE, consentEpoch: Long = scanEpoch) {
         query ?: return
         scope.launch {
+            if (!settings.isSignAndUploadAllowed()) return@launch
             val childId = settings.childId()
             val deviceId = settings.deviceId()
             if (childId == null || deviceId == null) {

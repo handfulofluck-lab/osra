@@ -155,6 +155,18 @@ object OnboardingPolicy {
             .filter { it != Grant.INSTALL_UPDATES }
             .map { Row(it, granted(it), required = isGrantRequired(it, manufacturer)) }
 
+    /**
+     * #442: usage access counts as done only once app information was agreed to, so a phone that has the grant already
+     * is still asked. After Not now the row stays open in the setup list and can ask again.
+     */
+    fun withAppInfoChoice(rows: List<Row>, choice: AppInfoSharing.Choice): List<Row> = rows.map { row ->
+        if (row.grant != Grant.USAGE_ACCESS) row
+        else row.copy(
+            granted = row.granted && choice == AppInfoSharing.Choice.AGREED,
+            required = row.required && !AppInfoSharing.setupMayFinishWithout(choice),
+        )
+    }
+
     /** Grants still missing among the required ones; empty means pairing may be called complete. */
     fun missingRequired(rows: List<Row>): List<Grant> = rows.filter { it.required && !it.granted }.map { it.grant }
 

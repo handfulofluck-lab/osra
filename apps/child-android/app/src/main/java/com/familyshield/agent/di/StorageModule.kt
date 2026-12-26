@@ -46,6 +46,7 @@ object StorageModule {
                 FamilyShieldDatabase.MIGRATION_5_6,
                 FamilyShieldDatabase.MIGRATION_6_7,
                 FamilyShieldDatabase.MIGRATION_7_8,
+                FamilyShieldDatabase.MIGRATION_8_9,
             )
             .fallbackToDestructiveMigration()
             .build()

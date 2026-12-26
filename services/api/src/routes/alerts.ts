@@ -21,7 +21,13 @@ import { AWAIT_REPORT, raisePermissionAct, raisePhoneSetupNotice, SETUP_WINDOW_O
 import { updateBlockedDedupeKey, updateDeclinedDedupeKey } from "../jobs/outdatedFullUpdate.js";
 import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocation.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
-import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, isFromEndedPeriod } from "../lib/consentPeriod.js";
+import {
+  capturedInPresentPeriod,
+  CONSENT_PERIOD_ENDED,
+  CONSENT_PERIOD_MAX_CHARS,
+  fromEndedPeriod,
+  loadConsentPeriod,
+} from "../lib/consentPeriod.js";
 import { cleanByName } from "../lib/actingAdult.js";
 import { notifyDevicesForRequestDecision } from "../lib/ruleSync.js";
 import {
@@ -40,11 +46,15 @@ import {
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { computerNameInSentence } from "../lib/deviceDisplayName.js";
 import { resolveHelplineAlert } from "../lib/helplines.js";
 import { alertsFetchedByParent } from "../lib/push/unread-critical.js";
 import { recordSeenLines, SeenLinesSchema, withoutSkippedSummaries } from "../lib/seenLines.js";
 import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
+
+/** Alert `metadata.type`: the first parent PIN was set on a phone that was connected before. Only the phone sends it. */
+const PARENT_PIN_SET = "parent_pin_set";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -112,6 +122,8 @@ const InternalAlertSchema = z.object({
   attemptCount: z.number().int().min(1).max(10_000).optional(),
   /** The settings period this was captured in, as the phone got it with its rules. */
   consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
+  /** How long ago it happened by the phone's running clock. Any value is read; a wrong one counts as none. */
+  capturedAgoMs: z.unknown(),
 });
 
 /**
@@ -119,6 +131,12 @@ const InternalAlertSchema = z.object({
  * parent's Ring. Every other category tells what the child did, so one from an earlier period is refused.
  */
 const NOT_BOUND_TO_PERIOD: ReadonlySet<string> = new Set(["sos", "ring", "tamper", "vpn_detected", "update_declined"]);
+
+/**
+ * Two kinds a child must not lose right after a new start: the visit to a help service and the new app. With an earlier
+ * reference they still count when `capturedAgoMs` puts them into the present period.
+ */
+const JUDGED_BY_CAPTURE: ReadonlySet<string> = new Set(["helpline_visit", "install_request"]);
 
 type AuthedUser = { sub: string; familyId: string };
 
@@ -487,6 +505,7 @@ export async function alertsRoutes(app: FastifyInstance) {
 
   /** HMAC-signed endpoint for device/AI-originated alerts (ai-engine, child agents). */
   app.post("/internal", async (req, reply) => {
+    const arrivedAt = new Date();
     const rawBody = (req as { rawBody?: string }).rawBody;
     const auth = await authenticateInternalRequest(
       rawBody,
@@ -506,6 +525,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       pushDeliveryId: _pushDeliveryId,
       pushDeliverySeq: _pushDeliverySeq,
       pushDeliveries: _pushDeliveries,
+      eventNotices: _eventNotices,
       summaryGroupedInto: _summaryGroupedInto,
       openGrant: _openGrant,
       openGrantRang: _openGrantRang,
@@ -523,6 +543,13 @@ export async function alertsRoutes(app: FastifyInstance) {
       if (category !== "tamper") {
         return reply.code(400).send({ error: "unpaired_by_parent_pin_requires_tamper" });
       }
+    }
+
+    // Only the child's own phone knows that its first parent PIN was set. The alert reaches every parent, also one who
+    // switched pushes off, so nobody else may send it.
+    if (metadata.type === PARENT_PIN_SET) {
+      if (!auth.device) return reply.code(403).send({ error: "parent_pin_set_device_only" });
+      if (category !== "tamper") return reply.code(400).send({ error: "parent_pin_set_requires_tamper" });
     }
 
     // #2024: written by `POST /v1/devices/:id/pin-unlock` alone; it reaches parents who switched pushes off.
@@ -547,8 +574,15 @@ export async function alertsRoutes(app: FastifyInstance) {
     if (!child) return reply.code(404).send({ error: "child_not_found" });
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(childId, reply))) return;
-    if (!NOT_BOUND_TO_PERIOD.has(category) && (await isFromEndedPeriod(childId, { reference: parsed.data.consentPeriod }))) {
-      return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
+    const reference = parsed.data.consentPeriod;
+    if (reference && !NOT_BOUND_TO_PERIOD.has(category)) {
+      const period = await loadConsentPeriod(childId);
+      if (
+        fromEndedPeriod(period, { reference }) &&
+        !(JUDGED_BY_CAPTURE.has(category) && capturedInPresentPeriod(period, parsed.data.capturedAgoMs, arrivedAt))
+      ) {
+        return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
+      }
     }
 
     const effectiveDeviceId = deviceId ?? auth.device?.id;
@@ -704,6 +738,28 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "critical";
     }
 
+    // #628: a computer could not put up the lock screen. The server names it, so nothing the computer says
+    // about itself reaches the parent.
+    const lockScreenMissingOn =
+      category === "tamper" && acceptedMetadata.type === "lock_screen_missing" && auth.device
+        ? computerNameInSentence(auth.device as unknown as { displayName?: string | null; model?: string | null })
+        : null;
+    if (lockScreenMissingOn !== null) {
+      acceptedMetadata = { type: "lock_screen_missing" };
+      effectiveTitle = "The lock screen isn't showing";
+      effectiveBody = `OSRA can't show the lock screen on ${lockScreenMissingOn || "the computer"} right now and keeps trying. An error can cause this too. Please check the computer yourself.`;
+      effectiveSeverity = "warning";
+    }
+
+    // The words are the server's own: nothing the phone wrote reaches the parent.
+    const isParentPinSet = acceptedMetadata.type === PARENT_PIN_SET;
+    if (isParentPinSet) {
+      acceptedMetadata = { type: PARENT_PIN_SET };
+      effectiveTitle = "A parent PIN was set";
+      effectiveBody = `A parent PIN was set in OSRA Kids on ${child.displayName}'s phone. If no parent did this, change the PIN.`;
+      effectiveSeverity = "warning";
+    }
+
     if (isAccessibilityRestored) {
       acceptedMetadata = {
         type: "accessibility_restored",
@@ -790,7 +846,11 @@ export async function alertsRoutes(app: FastifyInstance) {
             ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
             : isUnpairedByParentPin
               ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
-              : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+              : lockScreenMissingOn
+                ? { bodyKey: "alertBodyLockScreenMissing" as const, params: { model: lockScreenMissingOn } }
+                : isParentPinSet
+                  ? { bodyKey: "alertBodyParentPinSet" as const, params: { childName: child.displayName } }
+                  : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
       // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
       // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it

@@ -321,7 +321,7 @@ describe("device pairing (spec §14.1)", () => {
     const include = prismaMock.family.findUnique.mock.calls.at(-1)?.[0]?.include as {
       children: { include: { devices: unknown } };
     };
-    expect(include.children.include.devices).toEqual({ where: { pairedAt: { not: null } } });
+    expect(include.children.include.devices).toEqual({ where: { pairedAt: { not: null } }, include: { pinOpening: true, computerZone: true } });
     await app.close();
   });
 
@@ -395,6 +395,27 @@ describe("device pairing (spec §14.1)", () => {
     expect(data.capabilities).toEqual(report);
     expect(data.capabilitiesReportedAt).toBeInstanceOf(Date);
     expect((data.capabilitiesReportedAt as Date).getTime()).toBeGreaterThanOrEqual(before - 1000);
+    await app.close();
+  });
+
+  // Mutant: leave the time out at pairing -> a computer that never gets an answer starts its day a report late.
+  it("a Windows claim that says whether an account is chosen starts that state's time at the claim, and keeps it on the server", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    store.set("pair:123456", JSON.stringify({ childId: "child-1", familyId: "fam-1" }));
+    prismaMock.device.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "dev-9", ...data }));
+    const report = {
+      client: { app: "agent-desktop", version: "0.1.0", build: 1, flavour: "dev" },
+      grants: {},
+      features: { child_account_admin: "unavailable" },
+      source: "tray",
+      childAccountNamed: false,
+    };
+    const { poll } = await pairThrough(app, { code: "123456", platform: "windows", model: "PC", osVersion: "11", capabilities: report });
+    expect(poll.statusCode).toBe(201);
+    const data = prismaMock.device.create.mock.calls.at(-1)?.[0]?.data ?? {};
+    expect(data.childAccountSince).toBeInstanceOf(Date);
+    expect(data.childAccountSince).toEqual(data.capabilitiesReportedAt);
+    expect(poll.json().device).not.toHaveProperty("childAccountSince");
     await app.close();
   });
 

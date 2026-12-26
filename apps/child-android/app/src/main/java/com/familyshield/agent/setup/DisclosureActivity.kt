@@ -17,11 +17,12 @@ import com.familyshield.agent.ui.disclosure.DisclosureScreen
 import com.familyshield.agent.ui.theme.OsraTheme
 
 /**
- * ADR-0021 decision 6 (#442): the prominent disclosure shown before Accessibility, background location and the web
- * filter. It opens nothing itself. It returns the topic when the person taps Agree, and nothing otherwise, so a
+ * ADR-0021 decision 6 (#442): the prominent disclosure shown before Accessibility, usage access, background location
+ * and the web filter. It opens nothing itself. It returns the topic when the person taps Agree, and nothing otherwise, so a
  * caller can only reach Android's screen through [Contract]'s non-null result.
  *
  * Agreement is not stored and is nobody's consent on record, because a parent often sets up this phone: the screen shows every time one of these is about to be opened, also after a restart.
+ * The one switch it leads to, whether app information is sent, is set by the caller ([AppInfoSharing]).
  */
 class DisclosureActivity : ComponentActivity() {
 
@@ -44,6 +45,7 @@ class DisclosureActivity : ComponentActivity() {
             intro = getString(topic.introRes),
             points = topic.pointRes.map { getString(it) },
             closing = topic.closingRes?.let { getString(it) },
+            privacyPolicy = PrivacyPolicyLink.label(this),
             whoAgrees = getString(R.string.disclosure_who_agrees),
             agree = getString(R.string.disclosure_agree),
             notNow = getString(R.string.disclosure_not_now),
@@ -63,6 +65,7 @@ class DisclosureActivity : ComponentActivity() {
                         finish()
                     },
                     onNotNow = { finish() },
+                    onPrivacyPolicy = { PrivacyPolicyLink.open(this) },
                 )
             }
         }
