@@ -51,19 +51,28 @@ describe("the question about a computer's time zone (#1133)", () => {
   it("shows the family's own city where Windows has one zone for several countries, and answers about the reported one", () => {
     const kuwait = { timezone: "Asia/Kuwait", timezoneSource: "parent" };
     expect(computerZoneQuestion(state({ followedZone: "Asia/Riyadh" }), kuwait, NOW))
-      .toEqual({ asked: "Asia/Tokyo", now: "Asia/Tokyo", follows: "Asia/Kuwait" });
+      .toEqual({ asked: "Asia/Tokyo", now: "Asia/Tokyo", follows: "Asia/Kuwait", nowOffset: 540, followsOffset: 180 });
     expect(computerZoneQuestion(state({ followedZone: "Asia/Tokyo", currentZone: "Asia/Riyadh" }), kuwait, NOW))
-      .toEqual({ asked: "Asia/Riyadh", now: "Asia/Kuwait", follows: "Asia/Tokyo" });
+      .toEqual({ asked: "Asia/Riyadh", now: "Asia/Kuwait", follows: "Asia/Tokyo", nowOffset: 180, followsOffset: 540 });
     expect(computerZoneQuestion(state({ followedZone: "Asia/Riyadh" }), { timezone: "Asia/Kuwait", timezoneSource: "default" }, NOW)?.follows)
       .toBe("Asia/Riyadh");
     expect(computerZoneQuestion(state({ currentZone: "Asia/Dubai" }), FAMILY, NOW)).toBeNull();
     expect(computerZoneQuestion(null, FAMILY, NOW)).toBeNull();
   });
 
+  // Mutants: send whole hours; the offset of winter all year; the two the wrong way round.
+  it("sends today's offset of both zones, also with a quarter of an hour and in summer time", () => {
+    expect(computerZoneQuestion(state({ currentZone: "Asia/Kathmandu", followedZone: "Asia/Ho_Chi_Minh" }), FAMILY, NOW))
+      .toMatchObject({ nowOffset: 345, followsOffset: 420 });
+    const london = state({ currentZone: "Europe/London" });
+    expect(computerZoneQuestion(london, FAMILY, NOW)).toMatchObject({ nowOffset: 0, followsOffset: 240 });
+    expect(computerZoneQuestion(london, FAMILY, new Date("2026-07-01T08:00:00.000Z"))).toMatchObject({ nowOffset: 60, followsOffset: 240 });
+  });
+
   // Mutants: no way back after "keep"; the line stays when the clocks agree again.
   it("after keep it only says that the clocks differ, and nothing once they agree", () => {
     const kept = { keptAgainst: ["Asia/Tokyo"] };
-    expect(computerZoneQuestion(state(kept), FAMILY, NOW)).toEqual({ asked: "Asia/Tokyo", now: "Asia/Tokyo", follows: "Asia/Dubai", kept: true });
+    expect(computerZoneQuestion(state(kept), FAMILY, NOW)).toEqual({ asked: "Asia/Tokyo", now: "Asia/Tokyo", follows: "Asia/Dubai", nowOffset: 540, followsOffset: 240, kept: true });
     expect(computerZoneQuestion(state({ ...kept, currentZone: "Europe/London" }), FAMILY, NOW)).not.toHaveProperty("kept");
     expect(computerZoneQuestion(state({ ...kept, currentZone: "Asia/Dubai" }), FAMILY, NOW)).toBeNull();
     expect(computerZoneQuestion(state({ currentZone: "Asia/Muscat", keptAgainst: ["Asia/Muscat"] }), FAMILY, NOW)).toBeNull();

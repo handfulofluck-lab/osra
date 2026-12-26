@@ -103,13 +103,13 @@ describeDatabase("a computer's time zone and the parents' answer (#1133)", () =>
     await says(d, "Asia/Tokyo", 5);
     await says(d, "Asia/Tokyo", 10);
     await says(d, "Asia/Tokyo", 500);
-    expect(await question(d)).toEqual({ asked: "Asia/Tokyo", now: "Asia/Tokyo", follows: "Asia/Dubai" });
+    expect(await question(d)).toEqual({ asked: "Asia/Tokyo", now: "Asia/Tokyo", follows: "Asia/Dubai", nowOffset: 540, followsOffset: 240 });
     const sent = await alerts(d);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({
       category: "tamper", title: "The time zone on this computer was changed",
       body: "The computer now says Tokyo. Bedtime and time limits still follow Dubai. If you've moved or are traveling, use the new time zone. If not, keep the old one.",
-      metadata: { type: "computer_zone_changed", bodyKey: "alertBodyComputerZone", bodyParams: { newZone: "Asia/Tokyo", oldZone: "Asia/Dubai" } },
+      metadata: { type: "computer_zone_changed", bodyKey: "alertBodyComputerZone", bodyParams: { newZone: "Asia/Tokyo", oldZone: "Asia/Dubai", newOffset: 540, oldOffset: 240 } },
     });
     await vi.waitFor(() => expect(notifyParentsOfAlert).toHaveBeenCalledTimes(1));
     expect(await computerZoneForRules(d.id)).toEqual({});
@@ -199,7 +199,7 @@ describeDatabase("a computer's time zone and the parents' answer (#1133)", () =>
     await says(d, "Asia/Tokyo");
     await answerComputerZone(d, SARA, "keep", "Asia/Tokyo", at(1));
     await says(d, "Asia/Tokyo", 5000);
-    expect(computerZoneQuestion(await row(d), FAMILY)).toEqual({ asked: "Asia/Tokyo", now: "Asia/Tokyo", follows: "Asia/Dubai", kept: true });
+    expect(computerZoneQuestion(await row(d), FAMILY)).toEqual({ asked: "Asia/Tokyo", now: "Asia/Tokyo", follows: "Asia/Dubai", nowOffset: 540, followsOffset: 240, kept: true });
     expect(await alerts(d)).toHaveLength(1);
     expect(await answerComputerZone(d, OMAR, "use", "Europe/London", at(5001))).toEqual({ ok: false });
     expect(await answerComputerZone(d, OMAR, "use", "Asia/Tokyo", at(5002))).toEqual({ ok: true, follows: "Asia/Tokyo" });

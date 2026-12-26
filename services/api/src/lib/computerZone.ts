@@ -78,7 +78,10 @@ function shownZone(zone: string, family: { timezone: string; timezoneSource: str
   return own && sameClock(own, zone, now) ? own : zone;
 }
 
-export interface ComputerZoneQuestion { asked: string; now: string; follows: string; kept?: true }
+/** The offsets are today's, in minutes: the Parent app knows only the zones of its own list. */
+export interface ComputerZoneQuestion {
+  asked: string; now: string; follows: string; nowOffset: number; followsOffset: number; kept?: true;
+}
 
 /**
  * What the Parent app reads: the zone to answer about, and the two names it shows. `kept`: a parent has said "keep", so
@@ -91,8 +94,9 @@ export function computerZoneQuestion(
 ): ComputerZoneQuestion | null {
   const asked = state ? otherZone(state, now) : null;
   if (!state || !asked) return null;
+  const shown = { now: shownZone(asked, family, now), follows: shownZone(zoneToFollow(state), family, now) };
   return {
-    asked, now: shownZone(asked, family, now), follows: shownZone(zoneToFollow(state), family, now),
+    asked, ...shown, nowOffset: utcOffsetMinutes(now, shown.now), followsOffset: utcOffsetMinutes(now, shown.follows),
     ...(state.keptAgainst.includes(asked) ? { kept: true as const } : {}),
   };
 }
@@ -158,7 +162,7 @@ export async function recordComputerZone(device: ZoneDevice, report: unknown, no
       body: `The computer now says ${city(shown.now)}. Bedtime and time limits still follow ${city(shown.follows)}. ` +
         "If you've moved or are traveling, use the new time zone. If not, keep the old one.",
       bodyKey: "alertBodyComputerZone",
-      params: { newZone: shown.now, oldZone: shown.follows },
+      params: { newZone: shown.now, oldZone: shown.follows, newOffset: shown.nowOffset, oldOffset: shown.followsOffset },
       metadata: { type: COMPUTER_ZONE_CHANGED },
     }, tx);
     return { familyId: child.familyId, alert };

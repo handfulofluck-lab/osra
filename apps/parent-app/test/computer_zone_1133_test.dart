@@ -165,6 +165,10 @@ void main() {
     expect(find.text(en.computerZoneKept(computerZoneName('Asia/Kuwait', 'en'), computerZoneName('Asia/Dubai', 'en'))), findsOneWidget);
     expect(find.byKey(line), findsOneWidget);
     expect(find.byKey(box), findsNothing);
+    // Mutant: leave the button's own margin, so its words stand further in than the sentence.
+    final word = find.descendant(of: find.byKey(use), matching: find.byType(Text));
+    expect(tester.getTopLeft(word).dx, tester.getTopLeft(find.byKey(line)).dx);
+    expect(tester.getSize(find.byKey(use)).height, greaterThanOrEqualTo(48));
     expect(find.byKey(keep), findsNothing);
     await tester.ensureVisible(find.byKey(use));
     await tester.tap(find.byKey(use));
@@ -204,6 +208,32 @@ void main() {
     expect(computerZoneName('Etc/GMT+11', 'en'), contains('GMT-11'));
     expect(computerZoneName('Etc/GMT-3', 'ar'), contains('GMT+3'));
     expect(computerZoneName('Asia/Dubai', 'en'), contains('Dubai (GMT+4)'));
+  });
+
+  // Mutants: drop the minutes; write the offset twice for a zone of the app's own list; show "GMT+0" when the server sent none.
+  testWidgets('a zone outside the list of the app has its offset too, in the question and in the alert', (tester) async {
+    expect(computerZoneName('Asia/Ho_Chi_Minh', 'en', 420), contains('Ho Chi Minh (GMT+7)'));
+    expect(computerZoneName('Asia/Kathmandu', 'ar', 345), contains('Kathmandu (GMT+5:45)'));
+    expect(computerZoneName('Asia/Dubai', 'en', 240), computerZoneName('Asia/Dubai', 'en'));
+    expect(computerZoneName('Asia/Kathmandu', 'en'), isNot(contains('GMT')));
+
+    final asked = {...question(asked: 'Asia/Kathmandu', now: 'Asia/Kathmandu', follows: 'Asia/Ho_Chi_Minh'), 'nowOffset': 345, 'followsOffset': 420};
+    await pump(tester, childPage, () => me(asked));
+    expect(find.descendant(of: find.byKey(use), matching: find.textContaining('Kathmandu (GMT+5:45)')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(keep), matching: find.textContaining('Ho Chi Minh (GMT+7)')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    final json = Alert.fromJson({
+      'id': 'a1', 'childId': 'child-1', 'deviceId': 'dev-1', 'severity': 'warning', 'category': 'tamper',
+      'title': 'SERVER ENGLISH TITLE', 'body': 'SERVER ENGLISH BODY', 'acknowledged': false,
+      'createdAt': '2026-12-26T08:00:00.000Z',
+      'metadata': {
+        'type': 'computer_zone_changed',
+        'bodyKey': 'alertBodyComputerZone',
+        'bodyParams': {'newZone': 'Asia/Kathmandu', 'oldZone': 'Asia/Ho_Chi_Minh', 'newOffset': 345, 'oldOffset': 420},
+      },
+    });
+    await pump(tester, alertPage(json), () => me(null));
+    expect(find.text(en.alertBodyComputerZone(computerZoneName('Asia/Kathmandu', 'en', 345), computerZoneName('Asia/Ho_Chi_Minh', 'en', 420))), findsOneWidget);
   });
 
   test('renaming the computer keeps the question, and a broken one is none', () {

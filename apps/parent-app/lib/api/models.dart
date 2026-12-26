@@ -623,17 +623,28 @@ class ComputerTimeZoneQuestion {
   final String now;
   final String follows;
 
+  /// Their offsets from UTC when the server answered, in minutes. Null from an older server.
+  final int? nowOffset;
+  final int? followsOffset;
+
   /// A parent has said "keep". Nothing is asked, but the two clocks still differ.
   final bool kept;
 
-  const ComputerTimeZoneQuestion({required this.asked, required this.now, required this.follows, this.kept = false});
+  const ComputerTimeZoneQuestion(
+      {required this.asked, required this.now, required this.follows, this.nowOffset, this.followsOffset, this.kept = false});
 
   static ComputerTimeZoneQuestion? fromJson(Object? json) {
     if (json is! Map) return null;
     final asked = _str(json['asked']), now = _str(json['now']), follows = _str(json['follows']);
     return asked.isEmpty || now.isEmpty || follows.isEmpty
         ? null
-        : ComputerTimeZoneQuestion(asked: asked, now: now, follows: follows, kept: json['kept'] == true);
+        : ComputerTimeZoneQuestion(
+            asked: asked,
+            now: now,
+            follows: follows,
+            nowOffset: _intOrNull(json['nowOffset']),
+            followsOffset: _intOrNull(json['followsOffset']),
+            kept: json['kept'] == true);
   }
 }
 

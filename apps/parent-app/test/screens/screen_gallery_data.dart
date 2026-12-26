@@ -108,6 +108,8 @@ class GalleryFamily {
           'asked': 'Asia/Ho_Chi_Minh',
           'now': 'Asia/Ho_Chi_Minh',
           'follows': 'America/Argentina/Buenos_Aires',
+          'nowOffset': 420,
+          'followsOffset': -180,
           if (kept) 'kept': true,
         },
       };
@@ -116,7 +118,12 @@ class GalleryFamily {
       alert('al-computer-zone', 'warning', 'tamper', const Duration(minutes: 4), metadata: {
         'type': 'computer_zone_changed',
         'bodyKey': 'alertBodyComputerZone',
-        'bodyParams': {'newZone': 'Asia/Ho_Chi_Minh', 'oldZone': 'America/Argentina/Buenos_Aires'},
+        'bodyParams': {
+          'newZone': 'Asia/Ho_Chi_Minh',
+          'oldZone': 'America/Argentina/Buenos_Aires',
+          'newOffset': 420,
+          'oldOffset': -180,
+        },
       });
 
   /// Omar's tablet needs attention: two steps are missing, it has a second user, an update waits.

@@ -331,7 +331,9 @@ String formatGeneralAlertBody(
       final oldZone = stringParam('oldZone');
       if (newZone.isNotEmpty && oldZone.isNotEmpty) {
         final language = localeName.split('_').first;
-        return l10n.alertBodyComputerZone(computerZoneName(newZone, language), computerZoneName(oldZone, language));
+        int? offset(String name) => params[name] is int ? params[name] as int : null;
+        return l10n.alertBodyComputerZone(computerZoneName(newZone, language, offset('newOffset')),
+            computerZoneName(oldZone, language, offset('oldOffset')));
       }
     case 'alertBodySearchFlagged':
       final engine = stringParam('engine');

@@ -15,12 +15,13 @@ import '../settings/timezone_catalog.dart';
 /// Windows can be set to a fixed offset, such as "UTC-11". Its zone name has the sign turned round: `Etc/GMT+11`.
 final _fixedOffset = RegExp(r'^Etc/GMT([+-])(\d{1,2})$');
 
-/// The zone of a computer, as the Parent app shows time zones everywhere.
-String computerZoneName(String zone, String languageCode) {
+/// The zone of a computer, as the Parent app shows time zones everywhere. For a zone outside the app's own list the
+/// server says the [offset] in minutes: a parent who has to choose needs it most there.
+String computerZoneName(String zone, String languageCode, [int? offset]) {
   final fixed = _fixedOffset.firstMatch(zone);
-  return firstStrongIsolate(fixed == null
-      ? formatTimezoneLabel(zone, languageCode: languageCode)
-      : 'GMT${fixed[1] == '+' ? '-' : '+'}${fixed[2]}');
+  if (fixed != null) return firstStrongIsolate('GMT${fixed[1] == '+' ? '-' : '+'}${fixed[2]}');
+  final label = formatTimezoneLabel(zone, languageCode: languageCode);
+  return firstStrongIsolate(offset == null || findKnownTimezone(zone) != null ? label : '$label (${formatGmtOffset(offset)})');
 }
 
 /// #1133: the time zone on this computer was changed. A parent who may change this child's rules says which one its
@@ -85,7 +86,8 @@ class _ComputerZoneQuestionState extends ConsumerState<ComputerZoneQuestion> {
     final tokens = context.tokens;
     final text = Theme.of(context).textTheme;
     final language = Localizations.localeOf(context).languageCode;
-    final now = computerZoneName(question.now, language), follows = computerZoneName(question.follows, language);
+    final now = computerZoneName(question.now, language, question.nowOffset);
+    final follows = computerZoneName(question.follows, language, question.followsOffset);
     final params = widget.shownAbove?.metadata['bodyParams'];
     final said = params is Map && params['newZone'] == question.now && params['oldZone'] == question.follows;
     const buttonSize = ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48)));
@@ -99,7 +101,11 @@ class _ComputerZoneQuestionState extends ConsumerState<ComputerZoneQuestion> {
             Text(l10n.computerZoneKept(now, follows), style: text.bodyMedium?.copyWith(color: tokens.onSurfaceVariant)),
             TextButton(
               key: ValueKey('computerZoneUse-${widget.device.id}'),
-              style: buttonSize,
+              // Its words begin where the sentence above begins.
+              style: buttonSize.copyWith(
+                padding: const WidgetStatePropertyAll(EdgeInsetsDirectional.only(end: AppSpace.sm)),
+                alignment: AlignmentDirectional.centerStart,
+              ),
               onPressed: _busy ? null : () => _answer('use', question.asked),
               child: Text(l10n.computerZoneUse(now)),
             ),
