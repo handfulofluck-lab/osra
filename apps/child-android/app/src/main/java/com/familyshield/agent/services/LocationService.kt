@@ -568,6 +568,7 @@ class LocationService : Service() {
         val deviceId = settings.deviceId() ?: return
         try {
             val response = commandPoller.fetchCommands(deviceId)
+            val serverClock = com.familyshield.agent.commands.ServerClock.from(response.headers())
             // Issue #465: this poll is the one a paired phone actually runs, so the revoked answer has to
             // reach the shared path or the unlink never fires.
             if (commandPoller.onPollAnswer(response)) return
@@ -587,7 +588,10 @@ class LocationService : Service() {
                 dispatchOne = { command ->
                     val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
                     // Issue #132: the row id lets a refused locate_now report a `failed` ack.
-                    dispatcher.dispatchAndAck(command.type, data, command.id, issuedAtIso = command.ts, expiresAtIso = command.expiresAt)
+                    dispatcher.dispatchAndAck(
+                        command.type, data, command.id,
+                        issuedAtIso = command.ts, expiresAtIso = command.expiresAt, serverClock = serverClock,
+                    )
                 },
                 onFailure = { command, error ->
                     Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
