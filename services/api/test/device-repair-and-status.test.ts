@@ -416,7 +416,9 @@ describe("#1409 + osra-security#114: exact-match re-pair retirement, history pre
     const notice = alerts[0]!;
     expect(notice.category).toBe("tamper");
     expect(notice.severity).toBe("warning");
-    expect(String(notice.body)).toContain("SM-F721B");
+    // #2167: it is the same device, so neither text may speak of a new one that replaced another.
+    expect(notice.title).toBe("A device was connected again");
+    expect(String(notice.body)).toMatch(/^.*SM-F721B.* was connected to OSRA again, and its older entry was removed\./);
     expect((notice.metadata as Record<string, unknown>).type).toBe("device_replaced");
     expect((notice.metadata as Record<string, unknown>).replacedDeviceId).toBe("dev-old");
     expect(JSON.stringify(notice)).not.toContain(FP_FLIP_A);
