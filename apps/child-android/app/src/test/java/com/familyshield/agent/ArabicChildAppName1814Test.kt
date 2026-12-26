@@ -128,6 +128,7 @@ class ArabicChildAppName1814Test {
             "disclosure_location_intro",
             "disclosure_web_filter_intro",
             "disclosure_app_info_intro",
+            "disclosure_preview_why",
         )
     }
 }

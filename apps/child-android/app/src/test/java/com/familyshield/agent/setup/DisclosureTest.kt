@@ -186,6 +186,11 @@ class DisclosureTest {
             assertTrue(words, english("disclosure_preview_control").contains(words))
         }
         for (claim in listOf("turns this on", "starts off")) assertFalse(claim, strings.lines().any { "disclosure_preview" in it && claim in it })
+        for (folder in listOf("values", "values-ar", "values-fr", "values-in", "values-ms", "values-tr", "values-ur")) {
+            val words = locate("src/main/res/$folder/strings.xml").readText()
+            fun line(key: String) = words.substringAfter("name=\"$key\">").substringBefore("</string>")
+            assertTrue("$folder: the button is named as it is written on it", line("disclosure_preview_control").contains(line("disclosure_agree")))
+        }
         // Held until their owners decide: how long messages are kept, and the way to Android's own switch.
         assertFalse(strings.contains("disclosure_preview_retention"))
         assertFalse(english("disclosure_preview_control").contains("Android"))
