@@ -52,8 +52,8 @@ Windows and Mac are still refused.
   back. A reset doesn't change a Lock, a pause or a running open time.
 - **One difference in decision 2: the iPhone's report may be old.** An iPhone reports only when its app is opened, so
   the 20-minute rule would refuse nearly every reset unless the child's phone is at hand. `reset_pin: ready` from a report
-  sent **after this pairing** is enough. It is a fact about the build, and iOS does not install an older build over a newer
-  one. A report without it that is no longer fresh reads `capability_unknown`: the app may have been updated since.
+  sent **after this pairing** is enough. It is a fact about the build. A tester can go back to an older
+  build with TestFlight; that one answers `failed`, and the old PIN still works. A report without it that is no longer fresh reads `capability_unknown`: the app may have been updated since.
 - **The child's notice** has the Android words. It shows only if notifications are allowed; the reset never asks for them.
 - **The clock.** Expiry is judged by the `Date` header of the signed-in answer that brought the command, carried on by the
   phone's running clock. The phone's own date counts only when that header is missing or unreadable, so changing the

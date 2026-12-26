@@ -602,8 +602,8 @@ export type ResetPinRefusal = "command_not_supported" | "capability_unknown";
  *
  *  * Android: younger than [CAPABILITIES_MAX_AGE_MS]. These phones report all the time.
  *  * iPhone: of any age, but sent after this pairing. An iPhone reports only when its app is opened, so a fresh
- *    report would need the child's phone in the parent's hand. `ready` is a fact about the build there, and iOS does
- *    not install an older build over a newer one.
+ *    report would need the child's phone in the parent's hand. `ready` is a fact about the build there. A
+ *    tester who goes back to an older build with TestFlight gets a `failed` answer, and the old PIN still works.
  *
  *  * `command_not_supported`: a computer (whatever its report's age), or a fresh report without `ready`,
  *    such as an older build;
