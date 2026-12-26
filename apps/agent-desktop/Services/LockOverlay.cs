@@ -68,6 +68,39 @@ internal static class LockOverlay
 
     private sealed record Page(string Title, string Message, Func<string, Task<PinReply>> Check);
 
+    /// <summary>
+    /// When the page may close a menu that lies over it: at most once a second, and after ten tries once in three seconds. A
+    /// menu that comes back at once goes on with the same count. It starts anew when the page was in front for five seconds.
+    /// Meanwhile the page says that it isn't in front, so nobody reads "locked".
+    /// </summary>
+    internal sealed class MenuTries
+    {
+        private int _tries;
+        private long _last = long.MinValue / 2;
+        private long? _frontSince;
+
+        /// <summary>The first try is a message to the menu. Only when that wasn't enough, it is the key.</summary>
+        public bool ByKey => _tries > 0;
+
+        public bool MayTry(long now)
+        {
+            _frontSince = null;
+            return now - _last >= (_tries < 10 ? 1000 : 3000);
+        }
+
+        public void Tried(long now)
+        {
+            _tries++;
+            _last = now;
+        }
+
+        public void InFront(long now)
+        {
+            _frontSince ??= now;
+            if (now - _frontSince >= 5000) _tries = 0;
+        }
+    }
+
     private sealed class OverlayController : IDisposable
     {
         private readonly ManualResetEventSlim _ready = new();
@@ -78,6 +111,7 @@ internal static class LockOverlay
         private System.Windows.Forms.Timer? _watch;
         private bool _inFront;
         private int _lost;
+        private readonly MenuTries _menus = new();
         private volatile bool _open;
 
         public bool IsOpen => _open;
@@ -261,6 +295,7 @@ internal static class LockOverlay
             if (_inFront)
             {
                 _lost = 0;
+                _menus.InFront(Environment.TickCount64);
                 return;
             }
             // After five seconds without success it goes on once in two seconds, so it doesn't keep the computer busy.
@@ -271,6 +306,10 @@ internal static class LockOverlay
                 return;
             }
             if (!ScreenFront.HasTheKeys()) ScreenFront.TakeTheKeys(main.Handle);
+            // On its own desktop there are no menus.
+            var now = Environment.TickCount64;
+            if (Own is null && _lost > 1 && !ScreenFront.HasTheKeys() && _menus.MayTry(now) && ScreenFront.CloseMenu(_menus.ByKey))
+                _menus.Tried(now);
         }
 
         /// <summary>A screen was connected, removed, turned or changed. The window with the PIN field stays the same one.</summary>
