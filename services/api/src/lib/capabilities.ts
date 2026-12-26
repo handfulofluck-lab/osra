@@ -18,6 +18,7 @@ import {
   UPDATE_FAILURE_CODES,
   UPDATE_RESULTS,
   type CapabilityApp,
+  type ChildAccountStep,
   type DeviceSetup,
   type FeatureKey,
 } from "@familyshield/shared-types";
@@ -173,6 +174,8 @@ export const CapabilitiesSchema = z
     features: z.record(z.enum(FEATURE_KEYS), z.enum(FEATURE_STATES)),
     // Windows: the interactive tray supplied this report; it is not a service attestation.
     source: z.literal("tray").optional(),
+    // Windows only: whether a parent has chosen the child's account there. Never its name or its Windows ID.
+    childAccountNamed: z.boolean().optional(),
     updateStatus: z.literal("update_stale").optional(),
     // Android child only: when OSRA's own notifications went off, so the parent sees the real start after an offline spell.
     notificationsOffSince: z.string().datetime().optional(),
@@ -190,6 +193,9 @@ export const CapabilitiesSchema = z
   .superRefine((value, ctx) => {
     if (value.source !== undefined && value.client.app !== "agent-desktop") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["source"], message: "tray provenance is a Windows desktop report" });
+    }
+    if (value.childAccountNamed !== undefined && value.client.app !== "agent-desktop") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["childAccountNamed"], message: "the chosen account is a Windows desktop report" });
     }
     if (value.groups !== undefined && value.client.app !== "child-ios") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["groups"], message: "app groups are an iPhone report" });
@@ -358,6 +364,49 @@ function reportedAtMs(reportedAt: Date | string | null | undefined): number | nu
 export interface CapabilityReport {
   capabilities: unknown;
   capabilitiesReportedAt: Date | string | null;
+  /** Since when the child-account state in [capabilities] holds, by the server's clock ([childAccountSinceUpdate]). */
+  childAccountSince?: Date | string | null;
+}
+
+/** How long a computer may report without an answer about the chosen account before the parent is told. */
+export const CHILD_ACCOUNT_NO_ANSWER_MS = 24 * 60 * 60 * 1000;
+
+type ChildAccountState = "not_named" | "no_answer" | "answered";
+
+/** Null when the report does not carry `childAccountNamed`: a phone, a Mac or an older Windows build. */
+function childAccountState(report: Pick<Capabilities, "childAccountNamed" | "features">): ChildAccountState | null {
+  if (report.childAccountNamed === undefined) return null;
+  if (!report.childAccountNamed) return "not_named";
+  const answer = report.features.child_account_admin;
+  return answer === "ready" || answer === "degraded" ? "answered" : "no_answer";
+}
+
+/**
+ * What storing [next] does to `Device.childAccountSince`. A repeated report with the same state writes nothing, so
+ * the time stays that of the change; a report without the field clears it. [stored] is null for a new pairing.
+ */
+export function childAccountSinceUpdate(
+  next: Capabilities,
+  stored: { capabilities?: unknown; childAccountSince?: Date | null } | null,
+  now: Date,
+): { childAccountSince?: Date | null } {
+  const since = stored?.childAccountSince ?? null;
+  const state = childAccountState(next);
+  if (state === null) return since === null ? {} : { childAccountSince: null };
+  const previous = CapabilitiesSchema.safeParse(stored?.capabilities);
+  if (since !== null && previous.success && childAccountState(previous.data) === state) return {};
+  return { childAccountSince: now };
+}
+
+/**
+ * The open step about the child's account, if any. The day runs from the change to the **latest report**, not to now:
+ * a computer that was switched off for a weekend has not been failing to answer all that time.
+ */
+function childAccountStep(report: Capabilities, sinceMs: number | null, atMs: number, stale: boolean): ChildAccountStep | null {
+  const state = childAccountState(report);
+  if (state === "not_named") return "not_named";
+  if (state !== "no_answer" || sinceMs === null || stale) return null;
+  return atMs - sinceMs > CHILD_ACCOUNT_NO_ANSWER_MS ? "no_answer" : null;
 }
 
 /**
@@ -441,9 +490,11 @@ export function setupFor(
     .filter(([, state]) => state === "confirmed_unverified")
     .map(([key]) => key as DeviceSetup["missing"][number]);
   const pendingUpdate = resolvePendingFullUpdate(parsed.data, env);
+  const stale = nowMs - at > CAPABILITIES_MAX_AGE_MS;
+  const childAccount = childAccountStep(parsed.data, reportedAtMs(report.childAccountSince), at, stale);
   return {
     reportedAt: new Date(at).toISOString(),
-    stale: nowMs - at > CAPABILITIES_MAX_AGE_MS,
+    stale,
     features: shownFeatures as DeviceSetup["features"],
     missing: (Object.entries(grants) as Array<[keyof typeof grants, string]>)
       .filter(([, state]) => state === "missing")
@@ -456,6 +507,7 @@ export function setupFor(
     ...(pendingUpdate === undefined ? {} : { pendingUpdate }),
     // Shown only with the missing permission it explains; a leftover time beside a granted one says nothing.
     ...(notificationsOffSince !== undefined && grants.notifications === "missing" ? { notificationsOffSince } : {}),
+    ...(childAccount === null ? {} : { childAccount }),
   };
 }
 
