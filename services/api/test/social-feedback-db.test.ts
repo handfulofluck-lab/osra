@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { cp, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -54,6 +54,8 @@ async function removeFamilyEvent(ids: { family: string; parent: string; child: s
 
 describeDatabase("social feedback database migration and cascade (#1065)", () => {
   beforeAll(async () => {
+    // The counts read through the app's own client, which takes its address when it is first imported.
+    process.env.DATABASE_URL = databaseUrl;
     db = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
     await db.$executeRawUnsafe("DROP SCHEMA public CASCADE");
     await db.$executeRawUnsafe("CREATE SCHEMA public");
@@ -155,6 +157,62 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
     expect(replayed.changeCount).toBe(1);
     expect(replayed.lastChangedAt).toEqual(written.lastChangedAt);
     await removeFamilyEvent({ family: family.id, parent: parent.id, child: child.id });
+  });
+
+  // Mutants: leave one column out, clear `topCategory` too, set `lastChangedAt`, or delete the votes instead.
+  it("clears the five old values from stored votes and changes nothing else (#2301)", async () => {
+    const { aggregateSocialEventFeedback, writeSocialEventFeedback } = await import("../src/lib/socialFeedback.js");
+    const clear = await readFile(
+      path.join(apiRoot, "prisma", "migrations", "0101_clear_old_vote_values", "migration.sql"), "utf8",
+    );
+    const cleared = { lang: null, topScore: null, cutoff: null, path: null, severity: null };
+    const read = () => db.socialEventFeedback.findMany({ orderBy: { id: "asc" } });
+
+    expect(await read()).toEqual([]);
+    expect(await db.$executeRawUnsafe(clear)).toBe(0);
+
+    const { family, parent, child, event } = await createFamilyEvent();
+    try {
+      await db.consentRecord.create({
+        data: { childId: child.id, parentId: parent.id, method: "sms_plus", jurisdiction: "EU" },
+      });
+      const longAgo = new Date("2026-11-20T10:00:00.000Z");
+      const kept = {
+        verdict: "concerning", topCategory: "self_harm", modelVersion: "checkpoint-test",
+        firstVotedAt: longAgo, lastChangedAt: longAgo, changeCount: 2,
+      };
+      const full = { lang: "ar", topScore: 0.91, cutoff: 0.5, path: "own", severity: "critical" };
+      const partly = Object.entries(full).map(([name, value]) => ({ [name]: value }));
+      for (const old of [full, ...partly]) {
+        const other = await db.socialEvent.create({ data: { childId: child.id, app: "whatsapp" } });
+        await db.socialEventFeedback.create({
+          data: { socialEventId: other.id, parentId: parent.id, ...kept, ...old },
+        });
+      }
+      const vote = { socialEventId: event.id, parentId: parent.id, topCategory: "self_harm", modelVersion: "checkpoint-test" };
+      await writeSocialEventFeedback({ ...vote, verdict: "not_concerning" }, db);
+
+      const before = await read();
+      const counts = await aggregateSocialEventFeedback();
+      expect(counts).toEqual([
+        { topCategory: "self_harm", modelVersion: "checkpoint-test", concerning: 6, notConcerning: 1, total: 7 },
+      ]);
+
+      expect(await db.$executeRawUnsafe(clear)).toBe(6);
+      expect(await read()).toEqual(before.map((row) => ({ ...row, ...cleared })));
+      expect(await aggregateSocialEventFeedback()).toEqual(counts);
+      expect(await db.$executeRawUnsafe(clear)).toBe(0);
+
+      const changed = await writeSocialEventFeedback({ ...vote, verdict: "concerning" }, db);
+      expect(changed).toMatchObject({ verdict: "concerning", ...cleared });
+
+      await db.consentRecord.deleteMany({ where: { childId: child.id } });
+      await db.parent.delete({ where: { id: parent.id } });
+      expect(await read()).toEqual([]);
+    } finally {
+      await db.consentRecord.deleteMany({ where: { childId: child.id } });
+      await removeFamilyEvent({ family: family.id, parent: parent.id, child: child.id });
+    }
   });
 
   it("deletes a persisted vote when its social event is deleted", async () => {
