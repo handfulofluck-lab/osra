@@ -1041,7 +1041,8 @@ as the phone does and reads the receipts and alerts. A helper that runs as SYSTE
 Its rows: with which rights, variables and libraries the page runs; the PIN, SOS and Windows' three programs for
 accessibility on it; a program that keeps switching desktops; the end of the page, its helper and the service, one by one
 and together, each with a time until the ordinary desktop is back; Windows' keyboard after such a crash; Windows' own page for Ctrl+Alt+Del; all seven languages,
-with pictures in the run's artifacts for the look at the layout; an account that Windows refuses to sign in a second time; an
+also the answer to an SOS, with pictures in the run's artifacts for the look at the layout (the test sets the language with a
+small library that .NET runs before the page, because Windows takes only an installed one); an account that Windows refuses to sign in a second time; an
 account without a password; and a removal during a lock. The service writes down which page it shows and whether that one is
 in front (`%ProgramData%\OSRA\lock-page.json`, for administrators only), and the rows compare it with what is on the screen.
 What GitHub's machines can't show is part of the check by hand: a second screen, sign-out, sleep and real speech.

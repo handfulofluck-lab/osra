@@ -10,7 +10,7 @@ New-Item -ItemType Directory -Force $LogDir | Out-Null; $LogDir = (Resolve-Path 
 $installDir = "$env:ProgramFiles\OSRA"; $tray = "$installDir\OSRA.exe"; $service = 'OSRA Service'
 $database = "$env:SystemRoot\System32\config\systemprofile\AppData\Local\OSRA\agent.db"
 $pairing = "$installDir\agent.config.json"; $locks = "$env:ProgramData\OSRA\restrictions.json"; $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
-$hostsBefore = [IO.File]::ReadAllBytes($hosts); $commands = "$LogDir\commands.json"; $api = $null; $started = [Collections.Generic.List[object]]::new()
+$hostsBefore = [IO.File]::ReadAllBytes($hosts); $commands = "$LogDir\commands.json"; $program = "$installDir\OSRA.runtimeconfig.json"; $hook = "$env:ProgramData\osra-test-language"; $api = $null; $started = [Collections.Generic.List[object]]::new()
 $failures = [Collections.Generic.List[string]]::new()
 function Assert-Ok([string]$What, [bool]$Ok) { if ($Ok) { Write-Host "PASS: $What" } else { Write-Host "FAIL: $What"; $failures.Add($What); Show-Look } }
 function Wait-Until([int]$Seconds, [scriptblock]$Condition) {
@@ -335,8 +335,15 @@ try {
     Get-Process osk -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force "$LogDir\pictures" | Out-Null
     $languages = [ordered]@{ en = 'en-US'; ar = 'ar-SA'; tr = 'tr-TR'; ur = 'ur-PK'; id = 'id-ID'; ms = 'ms-MY'; fr = 'fr-FR' }
+    # Language.cs says why this is not a setting of Windows.
+    New-Item -ItemType Directory -Force $hook | Out-Null
+    Copy-Item "$(Split-Path $probe)\WebFilterProbe.dll" "$hook\WebFilterProbe.dll"
+    $programBefore = [IO.File]::ReadAllBytes($program); $settings = Get-Content $program -Raw | ConvertFrom-Json
+    if (-not $settings.runtimeOptions.PSObject.Properties['configProperties']) { $settings.runtimeOptions | Add-Member configProperties ([pscustomobject]@{}) }
+    $settings.runtimeOptions.configProperties | Add-Member STARTUP_HOOKS "$hook\WebFilterProbe.dll" -Force
+    Set-Content $program ($settings | ConvertTo-Json -Depth 20) -Encoding utf8
     foreach ($language in $languages.Keys) {
-        Set-ItemProperty 'HKCU:\Control Panel\Desktop' PreferredUILanguages ([string[]]@($languages[$language])) -Type MultiString
+        Set-Content "$hook\language.txt" $languages[$language]
         $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page "in $language" 10
         $page = @(Get-Pages)[0].ProcessId; $front = Get-Front
         Assert-Ok "the page speaks $language" ($front.words -like "*$(Get-Word $language 'OverlayLockedMessage')*" -and (Get-Word $language 'Accessibility') -in $front.buttons)
@@ -346,7 +353,11 @@ try {
         $said = Wait-Until 2 { $front = Get-Front; $front -and $front.words -like "*$(Get-Word $language 'PinTypeAgain')*" }
         $null = Ask "picture $LogDir\pictures\$language.png"
         Assert-Ok "and its sentence after a switch" $said
-        $null = Ask 'type 100 10+7A'; Start-Sleep 3
+        $null = Ask 'type 100 10+7A'
+        Assert-Ok 'the answer to the SOS too' (Wait-Until 20 { (Get-Front).words -like "*$(Get-Word $language 'SosFeedbackSent')*" })
+        $null = Ask "picture $LogDir\pictures\$language-sos.png"
+        $null = Ask "press $(Get-Word $language 'SosToastOk')"
+        Assert-Ok 'and when it is closed, the page can be typed into again' (Wait-Until 5 { Test-Page })
         # In the last one also the wait after too many wrong PINs.
         if ($language -eq 'fr') {
             $few = (Get-Word 'fr' 'PinWaitFew') -split '\{0\}'
@@ -356,12 +367,12 @@ try {
             $waits = [Diagnostics.Stopwatch]::StartNew()
         }
         $about = Ask "program $page"
-        $foreign = @($about.libraries | Where-Object { $_ -notlike "$installDir\*" -and $_ -notlike "$env:SystemRoot\*" })
+        $foreign = @($about.libraries | Where-Object { $_ -notlike "$installDir\*" -and $_ -notlike "$env:SystemRoot\*" -and $_ -ne "$hook\WebFilterProbe.dll" })
         Assert-Ok "it is still the same page after that, with only Windows' and our libraries ($($foreign -join ', '))" ((Test-Page) -and @(Get-Pages)[0].ProcessId -eq $page -and $foreign.Count -eq 0)
         $unlock = Send-Command 'unlock'
         Assert-Ok "the phone unlocks it" ((Wait-Receipt $unlock 'ok') -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 10 { @(Get-Pages).Count -eq 0 }))
     }
-    Remove-ItemProperty 'HKCU:\Control Panel\Desktop' PreferredUILanguages
+    [IO.File]::WriteAllBytes($program, $programBefore)
 
     # --- 7. Windows refuses to sign the person in a second time, as it may for an account of a school or a company -------
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -411,7 +422,6 @@ try {
 }
 finally {
     [IO.File]::WriteAllBytes($hosts, $hostsBefore)
-    Remove-ItemProperty 'HKCU:\Control Panel\Desktop' PreferredUILanguages -ErrorAction SilentlyContinue
     foreach ($p in $started) { if (-not $p.HasExited) { $p.Kill() } }
     if ($api -and -not $api.HasExited) { $api.Kill() }
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2, 3 } -MaxEvents 60 -ErrorAction SilentlyContinue | Sort-Object TimeCreated |

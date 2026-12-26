@@ -116,10 +116,10 @@ jobs:
           if-no-files-found: ignore
 
   # #624. Each part on its own machine, because it changes DNS, the firewall, accounts and browser policies. The tray's
-  # rows wait minutes on purpose, so they have a machine to themselves.
+  # rows wait minutes on purpose, so they have a machine to themselves. The lock page's own part takes about 35 minutes.
   web-filter:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
