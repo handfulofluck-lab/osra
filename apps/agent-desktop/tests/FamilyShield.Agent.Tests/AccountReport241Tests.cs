@@ -7,8 +7,9 @@ namespace FamilyShield.Agent.Tests;
 /// <summary>
 /// osra-security#241: the account report follows the child's account. Membership in the local Administrators group
 /// is read from the account's group memberships (every interactive token names the group whether or not the process
-/// is elevated) or, for a named account, from the account name and its local groups. The service's answer is
-/// tri-state: a failed read or an account that no longer exists is Unknown ("not known"), never ready.
+/// is elevated) or, for a named account, from the account name and its local groups. The service's answer is the
+/// strictest of its own read and the child's own sign-in answer; a failed read or an account that no longer exists
+/// is Unknown, and a known degraded stays. Unknown is "not known" and never ready.
 /// </summary>
 public sealed class AccountReport241Tests
 {
@@ -63,31 +64,49 @@ public sealed class AccountReport241Tests
     }
 
     [Fact]
-    public void TheServiceAnswerIsUsedNotTheTraysWord()
+    public void ReadyNeedsBothAnswersAndTheStrictestCounts()
     {
-        // Mutant: storing the tray's child_account_admin value → both rows below come out as the tray said.
+        // Mutant: trust the tray alone, the list alone, or the reporting session alone.
         var store = new DesktopCapabilitiesStore();
-        store.Update(TrayReport(administrator: false), ChildSid, _ => AccountAdministratorState.Administrator);
+
+        // The child's own sign-in answer has not been seen yet (only another session reported): not known.
+        store.Update(TrayReport(false), ParentSid, ChildSid, _ => AccountAdministratorState.Standard);
+        Assert.Equal("unavailable", StoredChildAccountAdmin(store));
+
+        // The child's own session reports standard and the list says standard: ready.
+        store.Update(TrayReport(false), ChildSid, ChildSid, _ => AccountAdministratorState.Standard);
+        Assert.Equal("ready", StoredChildAccountAdmin(store));
+
+        // A parent's later session cannot change the child's answer, even saying administrator.
+        store.Update(TrayReport(true), ParentSid, ChildSid, _ => AccountAdministratorState.Standard);
+        Assert.Equal("ready", StoredChildAccountAdmin(store));
+
+        // The list now says administrator while the child's sign-in still says standard: strictest wins.
+        store.Update(TrayReport(false), ChildSid, ChildSid, _ => AccountAdministratorState.Administrator);
         Assert.Equal("degraded", StoredChildAccountAdmin(store));
 
-        store.Update(TrayReport(administrator: true), ChildSid, _ => AccountAdministratorState.Standard);
-        Assert.Equal("ready", StoredChildAccountAdmin(store));
-        Assert.Equal("tray", store.Current()!.Value.GetProperty("source").GetString());
-        Assert.Equal("ready", store.Current()!.Value.GetProperty("features").GetProperty("lock_screen").GetString());
+        // The other way round: list standard, the child's own sign-in says administrator: degraded.
+        var second = new DesktopCapabilitiesStore();
+        second.Update(TrayReport(true), ChildSid, ChildSid, _ => AccountAdministratorState.Standard);
+        Assert.Equal("degraded", StoredChildAccountAdmin(second));
+
+        // Everything else in the report is kept as sent.
+        Assert.Equal("tray", second.Current()!.Value.GetProperty("source").GetString());
+        Assert.Equal("ready", second.Current()!.Value.GetProperty("features").GetProperty("lock_screen").GetString());
 
         // No state reader (old callers): the report is stored as given.
-        store.Update(TrayReport(administrator: false));
-        Assert.Equal("ready", StoredChildAccountAdmin(store));
+        second.Update(TrayReport(false));
+        Assert.Equal("ready", StoredChildAccountAdmin(second));
     }
 
     [Fact]
     public void NotKnownUntilAnAccountIsNamedNeverReady()
     {
-        // Mutant: fall back to the reporting session's account, or to the tray's word → ready (or degraded) instead of unavailable.
+        // Mutant: fall back to the reporting session's account, or to the tray's word → ready instead of unavailable.
         var store = new DesktopCapabilitiesStore();
-        store.Update(TrayReport(administrator: false), childSid: null, _ => AccountAdministratorState.Standard);
+        store.Update(TrayReport(false), ChildSid, childSid: null, _ => AccountAdministratorState.Standard);
         Assert.Equal("unavailable", StoredChildAccountAdmin(store));
-        store.Update(TrayReport(administrator: true), childSid: null, _ => AccountAdministratorState.Administrator);
+        store.Update(TrayReport(true), ChildSid, childSid: null, _ => AccountAdministratorState.Administrator);
         Assert.Equal("unavailable", StoredChildAccountAdmin(store));
     }
 
@@ -97,30 +116,38 @@ public sealed class AccountReport241Tests
         // Mutant: caching the verdict at pairing → the second report stays ready.
         var store = new DesktopCapabilitiesStore();
         var state = AccountAdministratorState.Standard;
-        store.Update(TrayReport(administrator: false), ChildSid, _ => state);
+        store.Update(TrayReport(false), ChildSid, ChildSid, _ => state);
         Assert.Equal("ready", StoredChildAccountAdmin(store));
 
         state = AccountAdministratorState.Administrator;
-        store.Update(TrayReport(administrator: false), ChildSid, _ => state);
+        store.Update(TrayReport(false), ChildSid, ChildSid, _ => state);
         Assert.Equal("degraded", StoredChildAccountAdmin(store));
     }
 
     [Fact]
-    public void ADeletedAccountOrAFailedReadIsNotKnownNeverReady()
+    public void ADeletedAccountOrAFailedReadIsNeverReadyAndAKnownDegradedStays()
     {
-        // Mutant: treating Unknown as Standard → ready on a deleted account or on a failed read of the local group.
+        // Mutant: treating Unknown as Standard → ready on a deleted account or on a failed read.
         var store = new DesktopCapabilitiesStore();
-        store.Update(TrayReport(administrator: false), ChildSid, _ => AccountAdministratorState.Unknown);
+        store.Update(TrayReport(false), ChildSid, ChildSid, _ => AccountAdministratorState.Standard);
+        store.Update(TrayReport(false), ChildSid, ChildSid, _ => AccountAdministratorState.Unknown);
         Assert.Equal("unavailable", StoredChildAccountAdmin(store));
 
-        store.Update(TrayReport(administrator: true), ChildSid, _ => AccountAdministratorState.Unknown);
-        Assert.Equal("unavailable", StoredChildAccountAdmin(store));
+        // A known degraded stays through a failed read until a later read says otherwise.
+        var known = new DesktopCapabilitiesStore();
+        known.Update(TrayReport(false), ChildSid, ChildSid, _ => AccountAdministratorState.Administrator);
+        Assert.Equal("degraded", StoredChildAccountAdmin(known));
+        known.Update(TrayReport(false), ChildSid, ChildSid, _ => AccountAdministratorState.Unknown);
+        Assert.Equal("degraded", StoredChildAccountAdmin(known));
+        known.Update(TrayReport(false), ChildSid, ChildSid, _ => AccountAdministratorState.Standard);
+        Assert.Equal("ready", StoredChildAccountAdmin(known));
     }
 
     [Fact]
     public void LocalStateReadsTheGroupNameAccountAndIndirectGroups()
     {
         // Mutant: hard-coded English group name, direct members only, or Standard on a failed read / deleted account.
+        // The group name here is localized (resolved from the fixed SID S-1-5-32-544) and handed in.
         const string localized = "Administratoren";
         Assert.Equal(AccountAdministratorState.Administrator,
             AdministratorsGroup.LocalState(ChildSid, new FakeReader { GroupName = localized, Name = "child", Direct = [ChildSid], Groups = ["Users"] }));
@@ -156,7 +183,7 @@ public sealed class AccountReport241Tests
     public void TheRealLocalReadWorksOnWindows()
     {
         if (!OperatingSystem.IsWindows()) return;
-        // Mutant: a broken interop read (localized group name, account name, local groups) returns Unknown here.
+        // Mutant: a broken interop read (group name from the fixed SID, account name, local groups) returns Unknown here.
         using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
         var current = AdministratorsGroup.LocalState(identity.User!.Value);
         Assert.NotEqual(AccountAdministratorState.Unknown, current);

@@ -67,19 +67,24 @@ public sealed class DesktopCapabilitiesStore
     };
 
     private JsonElement? _current;
+    private string? _childSidSeen;
+    private bool? _signInAdministrator;
+    private string? _lastVerdict;
 
     public JsonElement? Current() => _current?.Clone();
 
-    public void Update(JsonElement report) => Update(report, childSid: null, accountState: null);
+    public void Update(JsonElement report) => Update(report, reporterSid: null, childSid: null, accountState: null);
 
     /// <summary>
     /// Validates the tray's report and stores it. When the service can read the local Administrators group, the
     /// <c>child_account_admin</c> value is the service's own answer for the named child's account, never the tray's
-    /// word: <c>degraded</c> for an administrator, <c>ready</c> for a standard account, <c>unavailable</c> ("not
-    /// known") when no account is named, the account no longer exists, or the group cannot be read. A different
-    /// user's later session cannot change the child's answer (osra-security#241).
+    /// word. The strictest of two answers counts: the service's read of the account (Administrators directly or
+    /// through another group) and the last answer seen from the child's own sign-in (the reporting session's
+    /// authenticated SID). <c>degraded</c> if either says administrator; <c>ready</c> only if both say standard and
+    /// both have been seen; otherwise <c>unavailable</c> ("not known"). A known <c>degraded</c> stays through a failed
+    /// read. A different user's later session cannot change the child's answer (osra-security#241).
     /// </summary>
-    public void Update(JsonElement report, string? childSid, Func<string, AccountAdministratorState>? accountState)
+    public void Update(JsonElement report, string? reporterSid, string? childSid, Func<string, AccountAdministratorState>? accountState)
     {
         if (report.ValueKind != JsonValueKind.Object ||
             report.EnumerateObject().Select(p => p.Name).ToHashSet() is not { Count: 4 } top ||
@@ -103,14 +108,30 @@ public sealed class DesktopCapabilitiesStore
             _current = report.Clone();
             return;
         }
-        var verdict = childSid is null ? AccountAdministratorState.Unknown : accountState(childSid);
-        var node = System.Text.Json.Nodes.JsonNode.Parse(report.GetRawText())!.AsObject();
-        node["features"]!["child_account_admin"] = verdict switch
+        if (!string.Equals(childSid, _childSidSeen, StringComparison.Ordinal))
+        {
+            _childSidSeen = childSid;
+            _signInAdministrator = null;
+            _lastVerdict = null;
+        }
+        // The child's own sign-in answer is recorded only when the authenticated session is the child's account.
+        if (childSid is not null && string.Equals(reporterSid, childSid, StringComparison.Ordinal))
+            _signInAdministrator = adminProp.GetString() == "degraded";
+        var list = childSid is null ? AccountAdministratorState.Unknown : accountState(childSid);
+        AccountAdministratorState strictest;
+        if (list == AccountAdministratorState.Unknown || _signInAdministrator is null) strictest = AccountAdministratorState.Unknown;
+        else strictest = list == AccountAdministratorState.Administrator || _signInAdministrator == true
+            ? AccountAdministratorState.Administrator
+            : AccountAdministratorState.Standard;
+        var value = strictest switch
         {
             AccountAdministratorState.Administrator => "degraded",
             AccountAdministratorState.Standard => "ready",
-            _ => "unavailable",
+            _ => _lastVerdict == "degraded" ? "degraded" : "unavailable",
         };
+        _lastVerdict = value;
+        var node = System.Text.Json.Nodes.JsonNode.Parse(report.GetRawText())!.AsObject();
+        node["features"]!["child_account_admin"] = value;
         _current = JsonSerializer.SerializeToElement(node);
     }
 }
