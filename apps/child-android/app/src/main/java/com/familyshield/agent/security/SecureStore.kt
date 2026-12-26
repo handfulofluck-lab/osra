@@ -167,6 +167,10 @@ class SecureStore internal constructor(
 
     companion object {
         const val KEY_PARENT_PIN = "parent_pin_hash"
+
+        /** #1108: the last `reset_pin` this phone applied, so a repeat or an older one cannot change the PIN again. */
+        internal const val KEY_PIN_RESET_ID = "pin_reset_command_id"
+        internal const val KEY_PIN_RESET_ISSUED_AT = "pin_reset_issued_at_ms"
         const val KEY_DEVICE_TOKEN = "device_token"
 
         /**
