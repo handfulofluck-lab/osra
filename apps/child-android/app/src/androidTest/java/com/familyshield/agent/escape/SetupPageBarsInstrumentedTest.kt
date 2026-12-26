@@ -69,6 +69,7 @@ class SetupPageBarsInstrumentedTest {
                     deviceJwt = "test-jwt-442-bars",
                     deviceId = TEST_DEVICE_ID,
                     childId = "test-child-442-bars",
+                    hmacSecret = "test-hmac",
                 ),
             )
         }
