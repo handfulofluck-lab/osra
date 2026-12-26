@@ -193,6 +193,9 @@ String formatGeneralAlertBody(
     'alertBodyUpdateDeclined',
     'alertBodyUpdateOverdue',
     'alertBodyUnpairedByParentPin',
+    'alertBodyParentPinSet',
+    'alertBodyDevicePinReset',
+    'alertBodyDevicePinResetRefused',
     'alertBodyUnlockedByParentPin',
   };
 
@@ -279,6 +282,9 @@ String formatGeneralAlertBody(
       if (childName.isNotEmpty) {
         return l10n.alertBodyUnpairedByParentPin(firstStrongIsolate(childName));
       }
+    case 'alertBodyParentPinSet':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) return l10n.alertBodyParentPinSet(firstStrongIsolate(childName));
     case 'alertBodyUnlockedByParentPin':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyUnlockedByParentPin(isolateDeviceLabel(model));
@@ -392,6 +398,17 @@ String formatGeneralAlertBody(
       return l10n.alertBodyTamper;
     case 'alertBodyAgentUpdated':
       return l10n.alertBodyAgentUpdated;
+    // #1108: every parent is told, the one who sent it included.
+    case 'alertBodyDevicePinReset' || 'alertBodyDevicePinResetRefused':
+      final who = stringParam('who');
+      final device = stringParam('device');
+      if (who.isNotEmpty && device.isNotEmpty) {
+        final by = firstStrongIsolate(who);
+        final phone = ltrIsolate(device);
+        return bodyKey == 'alertBodyDevicePinReset'
+            ? l10n.alertBodyDevicePinReset(by, phone)
+            : l10n.alertBodyDevicePinResetRefused(by, phone);
+      }
     case 'alertBodyDeviceReplaced':
       final newModel = stringParam('newModel');
       if (newModel.isNotEmpty) {

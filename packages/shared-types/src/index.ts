@@ -80,6 +80,7 @@ export const ALERT_BODY_KEYS = [
   // The owner put the zone right, and protection started again without a new pairing.
   "alertBodyProtectionOnAgain",
   "alertBodyUnpairedByParentPin",
+  "alertBodyParentPinSet",
   "alertBodyUnlockedByParentPin",
   "alertBodyChildDeleted",
   "alertBodyRingChildDismissed",
@@ -127,6 +128,9 @@ export const ALERT_BODY_KEYS = [
   // #1811: alert-only helpline visit (stays open, never blocked).
   "alertBodyHelplineVisit",
   "alertBodyHelplineVisitNoName",
+  // #1108: a parent sent a new PIN to a child's phone, or was refused because their own account just changed.
+  "alertBodyDevicePinReset",
+  "alertBodyDevicePinResetRefused",
 ] as const;
 export type AlertBodyKey = typeof ALERT_BODY_KEYS[number];
 export type AlertBodyParams = Record<string, string | number | boolean>;
