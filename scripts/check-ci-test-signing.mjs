@@ -415,6 +415,25 @@ test("the publish hold also stops a manual Google Play upload of the child app, 
   assert.equal(status("child", "check", true), 0);
 });
 
+test("the Google Play key is read only by the upload job, from an environment of its own", () => {
+  // Mutants: drop the environment line, borrow `ci-test`, or read the key from another workflow.
+  const dir = ".github/workflows";
+  const readers = fs.readdirSync(dir).filter((f) => fs.readFileSync(path.join(dir, f), "utf8").includes("secrets.PLAY_SERVICE_ACCOUNT_JSON"));
+  assert.deepEqual(readers, ["play-upload.yml"]);
+  const workflow = fs.readFileSync(path.join(dir, "play-upload.yml"), "utf8");
+  assert.match(workflowJob(workflow, "play-upload"), /^    environment: play-publish$/m);
+  assert.equal([...workflow.matchAll(/^    environment:/gm)].length, 1);
+  // Mutant: let an empty key reach the script. The step must stop before it runs anything.
+  const step = workflow.split("- name: Send it to Play")[1];
+  const script = step.split("        run: |\n")[1].replace(/^          /gm, "");
+  const send = (key) => spawnSync("bash", ["-e", "-c", `node() { echo sent; }\n${script}`], {
+    cwd: scratch(), env: { PATH: process.env.PATH, MODE: "check", PKG: "x", PLAY_SERVICE_ACCOUNT_JSON: key }, encoding: "utf8",
+  });
+  assert.equal(send("").status, 1);
+  assert.doesNotMatch(output(send("")), /^sent$/m);
+  assert.match(output(send("synthetic")), /^sent$/m);
+});
+
 test("publication builds with real Firebase config and publishes the signer-checked exact APK", () => {
   // Mutant: synthetic config, an unchecked output, or a missing logged hash publishes bytes the verifier did not approve.
   const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
