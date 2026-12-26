@@ -464,6 +464,11 @@ class SocialScanQueueFlushTest {
             return synchronized(data) { data.sortedBy { it.createdAt }.take(limit) }
         }
 
+        override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
+            synchronized(data) {
+                data.filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()
+            }
+
         override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> {
             oldestEntered.complete(Unit)
             when {

@@ -35,7 +35,8 @@ import kotlinx.coroutines.sync.withLock
  * Feature #2/#17 social scan queue: batches redacted captures for 3 s, dedupes repeated capture
  * occurrences and matching cross-source lines, and HMAC-POSTs the batch, six captures per request (#490), to
  * POST /v1/social/scan (the server runs the AI scan and raises alerts). Every line is stored first;
- * [MAX_SENDS_PER_MINUTE] only paces the sending. On 200 nothing extra happens
+ * the sending has a pace of about [MAX_SENDS_PER_MINUTE] new lines a minute, and a started batch goes out whole. On 200
+ * nothing extra happens
  * here — flagged content surfaces as server-side alerts. A numeric contact (e.g. an unsaved
  * WhatsApp number) is also checked against the Feature #27 allowlist; an unknown number raises a
  * throttled unknown_contact alert (1 per hour per number, allowlist empty = disabled).
@@ -370,7 +371,7 @@ class SocialScanQueue @Inject constructor(
     }
 
     /**
-     * Sends the oldest queued rows (serialized), [ScanQueuePolicy.ITEMS_PER_REQUEST] per request (#490).
+     * Sends the queued rows (serialized; the order is [ScanQueuePolicy.nextBatch]'s), [ScanQueuePolicy.ITEMS_PER_REQUEST] per request (#490).
      * A row is deleted when the server answers `ok` for it and kept with `attempts + 1` when the server refuses it;
      * [ScanQueuePolicy.shouldKeep]'s limits purge the rest. A try that fails on the way (#1900) counts against
      * nobody: the flush stops there, the rows stay as they are, and the retry is [ScanFlushWorker] with a longer
@@ -410,14 +411,23 @@ class SocialScanQueue @Inject constructor(
             runCatching { dao.deleteOtherScopes(valueScope) }
                 .onFailure { if (it is CancellationException) throw it }
 
+            // The pace is for new lines. What waited longer than a minute goes in any case, so no line waits long.
+            val paceWaitMs = paceWaitMsLocked()
+            val notAfter = if (paceWaitMs == 0L) Long.MAX_VALUE else now - RATE_WINDOW_MS - 1
             val oldest = runCatching { dao.oldestForScope(valueScope, ScanQueuePolicy.BATCH_SIZE + retry.asideCount) }
                 .onFailure { if (it is CancellationException) throw it }
                 .getOrDefault(emptyList())
-            // The pace is for new lines. What waited longer than a minute goes in any case, so no line waits long.
-            val next = retry.order(oldest, ScanQueuePolicy.BATCH_SIZE) { it.id }
-            val batch = if (paceWaitMsLocked() == 0L) next else next.filter { now - it.createdAt > RATE_WINDOW_MS }
+                .filter { it.createdAt <= notAfter }
+            // Rows set aside are read as well: the queue has to keep knowing them, or they would go first again.
+            val newest = if (oldest.size < ScanQueuePolicy.BATCH_SIZE) emptyList() else {
+                runCatching { dao.newestForScope(valueScope, notAfter, ScanQueuePolicy.ITEMS_PER_REQUEST + retry.asideCount) }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrDefault(emptyList())
+            }
+            val waiting = (oldest + newest.asReversed()).distinctBy { it.id }
+            val batch = ScanQueuePolicy.nextBatch(retry.order(waiting, waiting.size) { it.id }) { retry.isAside(it.id) }
             if (batch.isEmpty()) {
-                if (next.isNotEmpty()) armFlushLocked(paceWaitMsLocked())
+                if (paceWaitMs > 0L && runCatching { dao.count() }.getOrDefault(0) > 0) armFlushLocked(paceWaitMsLocked())
                 return@withLock
             }
             val childId = settings.childId()
@@ -507,7 +517,7 @@ class SocialScanQueue @Inject constructor(
                 reconnectWatcher(::onReconnect)
             } else if (ScanQueuePolicy.continueBacklog(batch.size, settled.size, networkFailure, remaining)) {
                 armFlushLocked(FLUSH_DELAY_MS)
-            } else if (!networkFailure && batch.size < next.size) {
+            } else if (paceWaitMs > 0L && !networkFailure && remaining > 0) {
                 armFlushLocked(paceWaitMsLocked())
             }
         }
@@ -725,7 +735,7 @@ class SocialScanQueue @Inject constructor(
         /** Send-rate cap window. */
         const val RATE_WINDOW_MS: Long = 60_000L
 
-        /** New lines sent within [RATE_WINDOW_MS] before the next ones wait for their turn. */
+        /** The pace, not a wall: once this many new lines went out within [RATE_WINDOW_MS], the next batch waits. */
         const val MAX_SENDS_PER_MINUTE: Int = 30
 
         /** Min delay between unknown_contact alerts for the same number. */

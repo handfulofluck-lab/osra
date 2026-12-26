@@ -191,6 +191,10 @@ interface PendingScanDao {
     @Query("SELECT * FROM pending_scans WHERE scanScope = :scope ORDER BY createdAt ASC, id ASC LIMIT :limit")
     suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity>
 
+    /** Newest rows of [scope] from [notAfter] or before, the newest one first. */
+    @Query("SELECT * FROM pending_scans WHERE scanScope = :scope AND createdAt <= :notAfter ORDER BY createdAt DESC, id DESC LIMIT :limit")
+    suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity>
+
     @Query("DELETE FROM pending_scans WHERE id = :id")
     suspend fun delete(id: Long)
 

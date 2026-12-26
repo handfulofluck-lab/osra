@@ -6,6 +6,7 @@ import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.db.FamilyShieldDatabase
+import com.familyshield.agent.data.db.PendingScanEntity
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.SocialScanBatchDto
 import com.familyshield.agent.network.dto.SocialScanBatchResultDto
@@ -19,6 +20,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -28,21 +30,34 @@ import org.mockito.Mockito
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import retrofit2.HttpException
+import retrofit2.Response
 
 /** Every captured line is stored, also in a busy minute. The pace applies to the sending: the rest waits and follows. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SendingPaceTest {
-    private val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), FamilyShieldDatabase::class.java)
-        .allowMainThreadQueries().build()
+    private var db = open()
     private val delivered = CopyOnWriteArrayList<String>()
 
+    private val requests = CopyOnWriteArrayList<List<String>>()
+
     @Volatile private var online = true
+    @Volatile private var answersAfterMs = 0L
+    @Volatile private var reconnected: () -> Unit = {}
+    @Volatile private var failsOn: String? = null
     @Volatile private var clock: () -> Long = { 1_000_000L }
     private val start = System.currentTimeMillis()
 
+    /** A database file, so that a test can really close it and open it again. */
+    private fun open() = Room.databaseBuilder(RuntimeEnvironment.getApplication(), FamilyShieldDatabase::class.java, "pace.db")
+        .allowMainThreadQueries().build()
+
     @After
-    fun close() = db.close()
+    fun close() {
+        db.close()
+        RuntimeEnvironment.getApplication().deleteDatabase("pace.db")
+    }
 
     @Test
     fun `45 messages in one minute all arrive, in order`() = runBlocking {
@@ -80,38 +95,99 @@ class SendingPaceTest {
     }
 
     @Test
-    fun `200 messages of an offline time all arrive once and in order, and new ones with them`() = runBlocking {
+    fun `after an offline time a new message goes with the first request`() = aNewMessageGoesFirst(500L)
+
+    @Test
+    fun `it does with a slow server too`() = aNewMessageGoesFirst(2_000L)
+
+    private fun aNewMessageGoesFirst(serverMs: Long) = runBlocking {
+        waitingFromOffline(300)
         val queue = queue()
         online = false
-        (1..200).forEach { queue.notification(it) }
-        waitFor { stored() == 200 }
+        queue.notification(301)
+        waitFor { stored() == 301 }
+        queue.flush()
+        assertEquals(301, stored())
+        answersAfterMs = serverMs
+        online = true
+        // Only the reconnect; the test sends nothing itself.
+        reconnected()
+        waitFor(30_000) { stored() == 251 }
+        assertEquals(texts(296..301), requests[0])
+        assertEquals(texts(1..44), requests.subList(1, 9).flatten())
+    }
+
+    @Test
+    fun `300 messages of an offline time and a new one all arrive once after one reconnect`() = runBlocking {
+        waitingFromOffline(300)
+        val queue = queue()
+        online = false
+        queue.notification(301)
+        waitFor { stored() == 301 }
         queue.flush()
         online = true
-        queue.notification(201)
-        waitFor { stored() == 201 }
-        var now = 1_000_000L
-        clock = { now }
-        repeat(5) {
-            queue.flush()
-            now += 60_000L
-        }
-        assertEquals(texts(1..201), delivered)
+        reconnected()
+        waitFor(60_000) { stored() == 0 }
+        assertEquals(301, delivered.size)
+        assertEquals(texts(1..301).toSet(), delivered.toSet())
+        // What isn't in the first request of a batch comes in the order of time.
+        val behind = requests.chunked(9).flatMap { it.drop(1) }.flatten()
+        assertEquals(behind.sortedBy { it.removePrefix("message ").toInt() }, behind)
+    }
+
+    @Test
+    fun `messages that wait for their turn survive the end of the app, each one arrives once`() = runBlocking {
+        val before = queue()
+        (1..35).forEach { before.notification(it) }
+        waitFor { stored() == 35 }
+        before.flush()
+        (36..45).forEach { before.notification(it) }
+        waitFor { stored() == 10 }
+        before.flush()
+        assertEquals(35, delivered.size)
+        reopen()
+        assertEquals("they are in the file", 10, stored())
+        queue().flush()
+        assertEquals(texts(1..45), delivered)
         assertEquals(0, stored())
     }
 
     @Test
-    fun `messages that wait for their turn survive a restart of the app`() = runBlocking {
-        val before = queue()
-        (1..45).forEach { i ->
-            before.notification(i)
-            if (i == 35) {
-                waitFor { stored() == 35 }
-                before.flush()
-            }
-        }
-        waitFor { stored() == 10 }
-        queue().flush()
-        assertEquals(texts(1..45), delivered)
+    fun `a new request that the server always fails on doesn't hold up the older messages`() = runBlocking {
+        waitingFromOffline(100)
+        val queue = queue()
+        failsOn = "message 98"
+        // Three server faults set the request aside. Mutant: forgetting that, because its rows aren't among the oldest.
+        repeat(8) { queue.flush() }
+        assertEquals(99, delivered.size)
+        assertEquals(texts(98..98), db.pendingScanDao().oldestForScope(SCOPE, 500).map { it.text })
+    }
+
+    @Test
+    fun `new messages keep their place while a troubled request is set aside`() = runBlocking {
+        waitingFromOffline(100)
+        val queue = queue()
+        failsOn = "message 98"
+        repeat(3) { queue.flush() }
+        (101..103).forEach { queue.notification(it) }
+        waitFor { stored() == 103 }
+        requests.clear()
+        queue.flush()
+        // Mutant: reading only six of the newest rows. Three of them are set aside, the other three are forgotten.
+        assertEquals(texts(92..94) + texts(101..103), requests[0])
+    }
+
+    @Test
+    fun `the first request keeps the pace too`() = runBlocking {
+        val queue = queue()
+        repeat(30) { queue.screen("new$it") }
+        queue.flush()
+        waitingFromOffline(100)
+        queue.screen("newest")
+        requests.clear()
+        queue.flush()
+        assertEquals(texts(95..100), requests[0])
+        assertTrue("newest" !in delivered)
     }
 
     @Test
@@ -161,9 +237,24 @@ class SendingPaceTest {
     private suspend fun SocialScanQueue.screen(text: String) =
         assertTrue(enqueueDurable("whatsapp", "Peer", text, occurrenceId = text))
 
+    /** Rows of an offline time that is long over. */
+    private suspend fun waitingFromOffline(count: Int) = (1..count).forEach {
+        db.pendingScanDao().insert(
+            PendingScanEntity(
+                app = "whatsapp", contact = "Group", text = "message $it", source = "notification",
+                createdAt = start - 3_600_000L + it, scanScope = SCOPE,
+            ),
+        )
+    }
+
+    private fun reopen() {
+        db.close()
+        db = open()
+    }
+
     private suspend fun stored() = db.pendingScanDao().count()
 
-    private suspend fun waitFor(what: suspend () -> Boolean) = withTimeout(10_000) { while (!what()) delay(5) }
+    private suspend fun waitFor(ms: Long = 10_000, what: suspend () -> Boolean) = withTimeout(ms) { while (!what()) delay(5) }
 
     private fun queue(): SocialScanQueue {
         val api = Mockito.mock(
@@ -172,6 +263,9 @@ class SendingPaceTest {
                 if (inv.method.name != "postSocialScanBatch") throw UnsupportedOperationException(inv.method.name)
                 if (!online) throw IOException("synthetic offline")
                 val items = inv.getArgument<SocialScanBatchDto>(0).items
+                requests += items.map { it.text }
+                Thread.sleep(answersAfterMs)
+                if (items.any { it.text == failsOn }) throw HttpException(Response.error<Any>(500, "".toResponseBody(null)))
                 delivered += items.map { it.text }
                 SocialScanBatchResultDto(items.map { SocialScanItemResultDto(ok = true) })
             },
@@ -199,7 +293,7 @@ class SendingPaceTest {
         val context = RuntimeEnvironment.getApplication()
         return SocialScanQueue(api, settings, rules, db.pendingScanDao(), context, Mockito.mock(ConsentState::class.java)).also {
             it.retryScheduler = {}
-            it.reconnectWatcher = {}
+            it.reconnectWatcher = { callback -> reconnected = callback }
             it.elapsedClock = { clock() }
         }
     }
