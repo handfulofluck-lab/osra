@@ -93,7 +93,7 @@ namespace OSRA.WayOut
             {
                 string? name;
                 using (var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
-                using (var key = machine.OpenSubKey(PipeKey))
+                using (var key = OurRecord.Open(machine, PipeKey, false, Say))
                     name = key?.GetValue(PipeValue) as string;
                 if (string.IsNullOrEmpty(name)) return false;
                 // Anonymous: whoever is there can't act for the system, also before the check.
@@ -122,6 +122,15 @@ namespace OSRA.WayOut
                 Say("No answer yet: " + (ex.InnerException ?? ex).Message);
                 return false;
             }
+        }
+
+        public void End(string program)
+        {
+            var id = Status().ProcessId;
+            if (id == 0 || !IsOurProgram(id, program)) return;
+            var handle = OpenProcess(0x1, false, id);
+            if (handle == IntPtr.Zero || !TerminateProcess(handle, 1)) Say("It could not be ended: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+            if (handle != IntPtr.Zero) CloseHandle(handle);
         }
 
         private static bool IsOurProgram(uint process, string program)
@@ -196,6 +205,7 @@ namespace OSRA.WayOut
             string? needs, string? account, string? password, string? displayName);
         [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
         [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, uint process);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool TerminateProcess(IntPtr process, uint exitCode);
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         private static extern bool QueryFullProcessImageNameW(IntPtr process, int flags, StringBuilder path, ref int length);

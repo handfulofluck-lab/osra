@@ -30,15 +30,19 @@ namespace OSRA.WayOut
 
         ServiceStart Start();
 
+        /// <summary>Ends our program at once. Windows can't stop a service that hangs.</summary>
+        void End(string program);
+
         /// <summary>True when our service has answered, on its own pipe, and it was checked who answers before anything was read.</summary>
         bool Answers(string program);
     }
 
-    internal enum CanRun { Yes, No, NotKnownInSafeMode }
+    internal enum CanRun { Yes, No, RunsButDoesNotAnswer, NotKnownInSafeMode }
 
     /// <summary>
     /// #624: can OSRA's service run? A service that somebody stopped or switched off can run, so that is tried here. The later
-    /// question for the parent PIN depends on this: no PIN is asked only where nobody could check it.
+    /// question for the parent PIN depends on this: only "No" may skip it. Silence alone is not "No": while Windows says that the
+    /// service runs, it is a case of its own, and the way out of it is to start the computer again.
     /// </summary>
     internal static class ServiceCheck
     {
@@ -92,8 +96,14 @@ namespace OSRA.WayOut
                 }
                 if (clock() - began >= Longest)
                 {
-                    log("The OSRA service did not answer in 60 seconds.");
-                    return CanRun.No;
+                    if (service.Stopped())
+                    {
+                        log("The OSRA service did not stay running for 60 seconds.");
+                        return CanRun.No;
+                    }
+                    log("Windows says that the OSRA service runs, but it did not answer in 60 seconds. It is ended.");
+                    service.End(program);
+                    return CanRun.RunsButDoesNotAnswer;
                 }
                 wait(BetweenLooks);
             }

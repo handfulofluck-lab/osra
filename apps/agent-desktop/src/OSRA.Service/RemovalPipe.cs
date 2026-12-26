@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using FamilyShield.Agent.Services;
 using Microsoft.Win32;
 
 namespace OSRA.Service;
@@ -78,18 +79,12 @@ internal sealed class RemovalPipe(ILogger<RemovalPipe> log) : BackgroundService
         _ = await pipe.ReadAsync(new byte[1], cancellationToken);
     }
 
-    /// <summary>The key belongs to the system and the administrators alone, and is made anew, so older rights don't count.</summary>
     private static void Write(string name)
     {
-        var security = new RegistrySecurity();
-        security.SetSecurityDescriptorSddlForm(OnlyAdministrators);
-        Registry.LocalMachine.DeleteSubKey(PipeKey, throwOnMissingSubKey: false);
-        using var key = Registry.LocalMachine.CreateSubKey(PipeKey, RegistryKeyPermissionCheck.ReadWriteSubTree, security);
+        ProtectedKey.Ensure(Registry.LocalMachine, PipeKey);
+        using var key = Registry.LocalMachine.CreateSubKey(PipeKey);
         key.SetValue(PipeValue, name);
     }
-
-    /// <summary>Not inherited; the system and the administrators, everything.</summary>
-    internal const string OnlyAdministrators = "D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)";
 
     /// <summary>With <paramref name="first"/> it throws when anybody has a pipe with this name already.</summary>
     internal static NamedPipeServerStream Open(string name, bool first, SecurityIdentifier? account = null)

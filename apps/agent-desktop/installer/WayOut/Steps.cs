@@ -47,7 +47,28 @@ namespace OSRA.WayOut
             {
                 Say(session, "The rules in Windows' firewall could not be taken away: " + ex.Message);
             }
+            WithMachine(session, machine => OurRecord.KeepCopy(machine, line => Say(session, line)));
             return ActionResult.Success;
+        }
+
+        /// <summary>Between the stop of the service and its clean-up, which works from the record.</summary>
+        [CustomAction]
+        public static ActionResult PutRecordBack(Session session)
+        {
+            WithMachine(session, machine => OurRecord.PutBack(machine, line => Say(session, line)));
+            return ActionResult.Success;
+        }
+
+        private static void WithMachine(Session session, Action<RegistryKey> work)
+        {
+            try
+            {
+                using (var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64)) work(machine);
+            }
+            catch (Exception ex)
+            {
+                Say(session, "The record of the DNS lists: " + ex.Message);
+            }
         }
 
         /// <summary>
@@ -57,7 +78,14 @@ namespace OSRA.WayOut
         [CustomAction]
         public static ActionResult SayWhatStays(Session session)
         {
-            GiveInternetBack(session);
+            try
+            {
+                Say(session, OurFirewallRules.Remove(line => Say(session, line)) + " rules of OSRA were there again.");
+            }
+            catch (Exception ex)
+            {
+                Say(session, "The rules in Windows' firewall could not be taken away: " + ex.Message);
+            }
             try
             {
                 Say(session, OurDnsLists.Remove(line => Say(session, line)) + " DNS lists of OSRA replaced by the earlier ones.");
@@ -72,6 +100,7 @@ namespace OSRA.WayOut
                 using (var key = machine.OpenSubKey(OurKey, true))
                 {
                     if (key == null) return ActionResult.Success;
+                    OurRecord.DropCopy(machine);
                     key.DeleteSubKey("Removal", false);
                     using (var filter = key.OpenSubKey("WebFilter"))
                         if (filter != null)
