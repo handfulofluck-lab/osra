@@ -19,3 +19,15 @@ regexes = [
   '''^\s*(password|token)\s*:\s*"''',
   '''^\s*const (oldSecret|attackerSecret)\s*=\s*"''',
 ]
+
+[[allowlists]]
+description = "Reviewed test fixture: the test-only Ed25519 public key of the urgent manifest vector (#626 follow-up 3). It is a public test key, generated with Node crypto; no secret."
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^apps/agent-desktop/tests/FamilyShield\.Agent\.Tests/WindowsUpdate626Vectors\.cs$''',
+]
+regexTarget = "line"
+regexes = [
+  '''^\s*internal const string UrgentKey\s*=\s*"''',
+]
