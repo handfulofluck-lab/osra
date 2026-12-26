@@ -100,6 +100,7 @@ export const ALERT_BODY_KEYS = [
   "alertBodyVpnDetected",
   "alertBodyAccessibilityRestored",
   "alertBodyBatteryExemptionLost",
+  "alertBodyNotificationsOff",
   "alertBodyPermissionMissing",
   "alertBodyPhoneBlockedScreen",
   "alertBodyComputerPartNotStarted",
