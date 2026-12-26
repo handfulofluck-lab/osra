@@ -11,6 +11,22 @@
                   Schedule="afterInstallInitialize" />
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- #2287: Windows 11, or Windows 10 22H2 (19045) with KB5066791 (19045.6456) or later. Asked before anything changes,
+         so an update that is refused leaves the running version alone; "Installed" keeps repair and removal possible.
+         Windows Installer's own version properties stop at Windows 8.1. A registry number arrives as text ("#6456") and is
+         compared as text, where "#10000" is less than "#6456": hence the second half. 22H2 began at 19045.1865, so
+         below "#18" there are only numbers from 10000 on. -->
+    <Property Id="OSRAWINDOWSBUILD" Secure="yes">
+      <RegistrySearch Id="WindowsBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentBuild" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="OSRAWINDOWSUPDATE" Secure="yes">
+      <RegistrySearch Id="WindowsUpdate" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="UBR" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR OSRAWINDOWSBUILD &gt;= 22000 OR (OSRAWINDOWSBUILD = 19045 AND OSRAWINDOWSUPDATE AND (OSRAWINDOWSUPDATE &gt;= &quot;#6456&quot; OR OSRAWINDOWSUPDATE &lt; &quot;#18&quot;))"
+            Message="Update Windows first&#13;&#10;&#13;&#10;OSRA Kids needs Windows 11, or Windows 10 with all its updates. Open Windows Update, install everything it offers, then start this installer again." />
+
     <!-- ADR-0072 section 6: three restarts (15 s, 60 s, 300 s), then an explicit no-further-action entry,
          failure-free reset 86,400 s, and no non-crash-failures flag. util:ServiceConfig cannot express
          different delays per action or the terminal none, so the SCM FailureActions value is written
@@ -27,7 +43,36 @@
                   Execute="deferred"
                   Impersonate="no"
                   Return="check" />
+    <!-- #624: hands DNS and the browser settings back when OSRA is removed or replaced by an update. A failure never
+         blocks the removal: without the service, Windows already uses the next DNS server in each list. -->
+    <SetProperty Id="WebFilterCleanup"
+                 Value='&quot;[INSTALLFOLDER]OSRA.Service.exe&quot; --uninstall-cleanup'
+                 Before="WebFilterCleanup"
+                 Sequence="execute" />
+    <CustomAction Id="WebFilterCleanup"
+                  BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)"
+                  DllEntry="WixQuietExec"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+    <!-- #624: neither the service nor Windows Installer ends the tray program (OSRA.exe). It ran on after a removal, and a
+         removal with a window stopped to ask about it. So Windows Installer does not look for programs that use the files,
+         and OSRA closes the tray for everybody who is signed in while the service is stopped. An update removes the old
+         version first, so it closes the tray too, and the new service starts it again. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <SetProperty Id="CloseTray"
+                 Value='&quot;[INSTALLFOLDER]OSRA.Service.exe&quot; --close-tray'
+                 Before="CloseTray"
+                 Sequence="execute" />
+    <CustomAction Id="CloseTray"
+                  BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)"
+                  DllEntry="WixQuietExec"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
     <InstallExecuteSequence>
+      <Custom Action="WebFilterCleanup" After="StopServices" Condition="REMOVE=&quot;ALL&quot;" />
+      <Custom Action="CloseTray" After="WebFilterCleanup" Condition="REMOVE=&quot;ALL&quot;" />
       <!-- First install and each upgrade install only: never repair or removal. WixQuietExec runs reg.exe
            with no console window. -->
       <Custom Action="ConfigureServiceRecovery" After="InstallServices" Condition="NOT Installed" />
@@ -98,7 +143,6 @@
         <Exclude Files="$(var.PublishDir)\OSRA.Service.exe" />
         <Exclude Files="$(var.PublishDir)\OSRA.exe" />
         <Exclude Files="$(var.PublishDir)\agent.config.json" />
-        <Exclude Files="$(var.PublishDir)\reset-proxy.bat" />
         <Exclude Files="$(var.PublishDir)\*.pdb" />
       </Files>
     </ComponentGroup>

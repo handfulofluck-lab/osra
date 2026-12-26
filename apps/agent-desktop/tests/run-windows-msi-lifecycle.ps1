@@ -18,7 +18,10 @@ param(
 
     [string]$OldOnlyFile = 'obsolete-0.0.9-test-only.txt',
 
-    [string]$LogDir = ''
+    [string]$LogDir = '',
+
+    # Also waits for the third restart, after 300 s, and shows that a fourth crash is the last one.
+    [switch]$FourCrashes
 )
 
 Set-StrictMode -Version Latest
@@ -86,7 +89,7 @@ function Get-ExpectedPayload {
     param([string]$Root)
     $prefix = (Resolve-Path -Path $Root).Path.TrimEnd('\')
     return @(Get-ChildItem -Path $prefix -Recurse -File |
-        Where-Object { $_.Extension -ne '.pdb' -and $_.Name -ne 'agent.config.json' -and $_.Name -ne 'reset-proxy.bat' } |
+        Where-Object { $_.Extension -ne '.pdb' -and $_.Name -ne 'agent.config.json' } |
         ForEach-Object { $_.FullName.Substring($prefix.Length).TrimStart('\') } | Sort-Object)
 }
 
@@ -233,8 +236,53 @@ function Get-MsiVersionFromName {
     return ''
 }
 
+# #2287: the installer reads the Windows version from the registry, so on this disposable machine the registry can say
+# another one while the installer runs. The machine's own values are back afterwards. An update of -1 means: no value.
+function Invoke-AsWindows {
+    param([int]$Build, [int]$Update, [scriptblock]$Do)
+    $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $own = Get-ItemProperty -Path $key
+    try {
+        Set-ItemProperty -Path $key -Name 'CurrentBuild' -Value ([string]$Build)
+        if ($Update -ge 0) { Set-ItemProperty -Path $key -Name 'UBR' -Value $Update -Type DWord } else { Remove-ItemProperty -Path $key -Name 'UBR' }
+        return (& $Do)
+    } finally {
+        Set-ItemProperty -Path $key -Name 'CurrentBuild' -Value $own.CurrentBuild
+        Set-ItemProperty -Path $key -Name 'UBR' -Value $own.UBR -Type DWord
+    }
+}
+
+function Assert-RefusedForOldWindows {
+    param([string]$What, [int]$Code, [string]$Log, [string]$Numbers)
+    $text = Get-Content -Path $Log -Raw
+    Assert-Ok "$What is refused (exit $Code)" ($Code -eq 1603)
+    Assert-Ok "$What says what to do" ($text.Contains('Update Windows first') -and $text.Contains('OSRA Kids needs Windows 11, or Windows 10 with all its updates. Open Windows Update, install everything it offers, then start this installer again.'))
+    Assert-Ok "$What has the numbers in its log ($Numbers)" ($text -match "OSRAWINDOWSBUILD property.*'$($Numbers.Split('.')[0])'")
+}
+
 # --- 0. The recovery predicate, with its negative cases ---------------------------------------
 Invoke-RecoverySelfTest
+
+# --- 0b. A Windows that is too old is refused, and nothing is left on the computer (#2287) ----
+# Mutants: accept 22H2 without its updates; accept an older Windows with a high update number; accept a missing number;
+# compare the update numbers only as text; refuse the limit itself; refuse Windows 11.
+foreach ($old in @(19045, 6455), @(19045, 1865), @(19045, -1), @(19044, 6456), @(19041, 9999), @(20348, 6456), @(21999, 6456)) {
+    $name = "$($old[0]).$($old[1])"
+    $log = Join-Path $LogDir "windows-$name.log"
+    $code = Invoke-AsWindows -Build $old[0] -Update $old[1] -Do { Invoke-Msi -MsiArguments @('/i', $msi, '/qn', '/norestart', '/l*v', $log) }
+    Assert-RefusedForOldWindows -What "an installation on Windows $name" -Code $code -Log $log -Numbers $name
+    Assert-Ok "Windows ${name}: nothing is left behind" ($null -eq (Get-OsraService) -and -not (Test-Path $installDir) -and $null -eq (Get-ArpEntry))
+}
+foreach ($good in @(19045, 6456), @(19045, 10000), @(22000, 1)) {
+    $name = "$($good[0]).$($good[1])"
+    $code = Invoke-AsWindows -Build $good[0] -Update $good[1] -Do { Invoke-Msi -MsiArguments @('/i', $msi, '/qn', '/norestart', '/l*v', (Join-Path $LogDir "windows-$name.log")) }
+    $running = Wait-ServiceState -State 'Running'
+    Assert-Ok "OSRA installs on Windows $name and its service runs (exit $code)" ($code -in 0, 3010 -and $null -ne $running -and $running.State -eq 'Running')
+    $code = Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart')
+    $deadline = (Get-Date).AddSeconds(60)
+    while ($null -ne (Get-OsraService) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+    Assert-Ok "and is removed again (exit $code)" ($code -in 0, 3010 -and $null -eq (Get-OsraService))
+}
 
 # --- 1. Fresh install of the current MSI, without pairing -------------------------------------
 $installLog = Join-Path $LogDir 'install.log'
@@ -254,6 +302,22 @@ Assert-ServiceRecovery
 # Windows must act on the stored value: end the process the hard way twice and time SCM's restarts.
 Stop-ServiceHardAndWaitForNewProcess -MinSeconds 15 -MaxSeconds 30 -Label 'first crash (15 s restart)'
 Stop-ServiceHardAndWaitForNewProcess -MinSeconds 60 -MaxSeconds 90 -Label 'second crash (60 s restart)'
+if ($FourCrashes) {
+    Stop-ServiceHardAndWaitForNewProcess -MinSeconds 300 -MaxSeconds 330 -Label 'third crash (300 s restart)'
+    $fourth = Get-Date
+    & taskkill.exe /F /PID (Get-OsraService).ProcessId | Out-Null
+    # Windows writes 7031 when it will restart a service, and 7034 when it will not.
+    $event7034 = $null
+    $deadline = $fourth.AddSeconds(30)
+    while ($null -eq $event7034 -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 1
+        $event7034 = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 7034; StartTime = $fourth.AddSeconds(-2) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match [regex]::Escape($serviceName) } | Select-Object -First 1
+    }
+    Assert-Ok "fourth crash: Windows says that it will not start the service again ($(if ($event7034) { $event7034.Message }))" ($null -ne $event7034)
+    Assert-Ok 'fourth crash: the service is stopped' ((Get-OsraService).State -eq 'Stopped')
+    Start-Service -Name $serviceName
+}
 
 $expectedPayload = Get-ExpectedPayload -Root $publish
 $installedPayload = Get-InstalledPayload
@@ -276,6 +340,19 @@ if (-not [string]::IsNullOrWhiteSpace($msiVersion)) {
 $shortcut = Join-Path ([Environment]::GetFolderPath('CommonStartMenu')) 'Programs\OSRA Kids\OSRA Kids.lnk'
 Assert-Ok 'Start menu shortcut OSRA Kids is present' (Test-Path -Path $shortcut -PathType Leaf)
 Assert-Ok 'reset-proxy.bat is not installed by the package' (-not (Test-Path -Path (Join-Path $installDir 'reset-proxy.bat')))
+
+# #2210: the app itself starts with the .NET it brings, and shows the window where a family connects the computer.
+# Mutants: leave Windows Forms out of the package; end the app before it shows its window.
+$app = Start-Process -FilePath (Join-Path $installDir 'OSRA.exe') -PassThru
+$deadline = (Get-Date).AddSeconds(30)
+do {
+    Start-Sleep -Milliseconds 500
+    $app.Refresh()
+} while (-not $app.HasExited -and $app.MainWindowHandle -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline)
+$appState = if ($app.HasExited) { "ended with code $($app.ExitCode)" } else { "window '$($app.MainWindowTitle)'" }
+$appWindow = -not $app.HasExited -and $app.MainWindowHandle -ne [IntPtr]::Zero
+if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
+Assert-Ok "the installed OSRA.exe starts and shows its window ($appState)" $appWindow
 
 # A standard account repair (msiexec /fa) must be refused, and the recovery step must not run on repair:
 # the stored FailureActions value and sc qfailure stay exactly as installed.
@@ -369,6 +446,16 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     [System.IO.File]::WriteAllText($configPath, '{"probe":"kept-across-update"}')
     $configHash = (Get-FileHash -Path $configPath -Algorithm SHA256).Hash
 
+    # #2287. Mutant: ask for the Windows version after the older OSRA has been stopped or removed.
+    $beforeRefusal = [int](Get-OsraService).ProcessId
+    $refusedLog = Join-Path $LogDir 'update-refused.log'
+    $refusedCode = Invoke-AsWindows -Build 19045 -Update 6455 -Do { Invoke-Msi -MsiArguments @('/i', $msi, '/qn', '/norestart', '/l*v', $refusedLog) }
+    Assert-RefusedForOldWindows -What 'an update on a Windows that is too old' -Code $refusedCode -Log $refusedLog -Numbers '19045.6455'
+    $afterRefusal = Get-OsraService
+    Assert-Ok 'the older OSRA was not even stopped: its service has the same process' ($null -ne $afterRefusal -and $afterRefusal.State -eq 'Running' -and [int]$afterRefusal.ProcessId -eq $beforeRefusal)
+    Assert-Ok 'the older OSRA is still the installed one, with its files and its pairing' ((Get-ArpVersion) -eq $oldVersion -and (Test-Path -Path $oldOnlyPath -PathType Leaf) -and
+        (Get-FileHash -Path $changedPath -Algorithm SHA256).Hash -eq $oldChangedHash -and (Get-FileHash -Path $configPath -Algorithm SHA256).Hash -eq $configHash)
+
     $updateLog = Join-Path $LogDir 'update-install.log'
     $updateCode = Invoke-Msi -MsiArguments @('/i', $msi, '/qn', '/norestart', '/l*v', $updateLog)
     if ($updateCode -ne 0 -and $updateCode -ne 3010) {
@@ -394,7 +481,8 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     Assert-Ok 'reset-proxy.bat is not installed by the package after the update' (-not (Test-Path -Path (Join-Path $installDir 'reset-proxy.bat')))
 
     $updateUninstallLog = Join-Path $LogDir 'update-uninstall.log'
-    $updateUninstallCode = Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart', '/l*v', $updateUninstallLog)
+    # #2287: on a Windows that is too old, OSRA can still be removed. Mutant: leave "Installed" out of the condition.
+    $updateUninstallCode = Invoke-AsWindows -Build 19045 -Update 6455 -Do { Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart', '/l*v', $updateUninstallLog) }
     if ($updateUninstallCode -ne 0 -and $updateUninstallCode -ne 3010) {
         throw "msiexec uninstall after the update failed with $updateUninstallCode; log: $updateUninstallLog"
     }

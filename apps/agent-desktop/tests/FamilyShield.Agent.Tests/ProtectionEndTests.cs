@@ -8,7 +8,7 @@ namespace FamilyShield.Agent.Tests;
 /// <summary>
 /// Protection ends cleanly on this computer. The server's answers go through the real client, sync service, store and
 /// saved restrictions; only the network, the tray and the registry are replaced. Not covered: that the screen of a real
-/// computer opens and its proxy setting changes. Those are rows on a computer.
+/// computer opens and its DNS changes. Those are rows on a computer.
 /// </summary>
 public sealed class ProtectionEndTests : IDisposable
 {
@@ -19,8 +19,8 @@ public sealed class ProtectionEndTests : IDisposable
     private readonly Server _server = new();
     private readonly Tray _tray = new();
     private readonly SavedRestrictions _saved = new();
-    private int _released;
-    private int _enforced;
+    private readonly FakeFilter _filter = new();
+    private WebFilterService? _web;
 
     private LocalRuleStore Store() =>
         new(NullLogger<LocalRuleStore>.Instance, Path.Combine(_dir, "agent.db"), Path.Combine(_dir, "status.json"));
@@ -30,14 +30,18 @@ public sealed class ProtectionEndTests : IDisposable
         var config = new AgentConfig { ApiBase = "http://127.0.0.1", ChildId = "child-1", DeviceId = "device-1", DeviceJwt = "synthetic" };
         var api = new ApiClient(new HttpClient(_server) { BaseAddress = new Uri("http://127.0.0.1") }, config);
         _tray.Restrictions = new DesktopRestrictionState(_saved);
+        _web = _filter.Service(store, api, config);
         return new RuleSyncService(NullLogger<RuleSyncService>.Instance, store, api, config, _tray)
         {
-            ReleaseProxy = () => _released++,
-            EnsureProxyEnforced = () => _enforced++,
-            ProxyRunningReader = () => true,
-            ReadRegistryValue = name => name == "ProxyEnable" ? 1 : "127.0.0.1:8877",
             VpnInterfacesReader = () => [],
         };
+    }
+
+    /// <summary>One read of the server's answers, then the web filter's next check.</summary>
+    private async Task Tick(RuleSyncService sync)
+    {
+        await sync.Tick(CancellationToken.None);
+        _web!.Tick(DateTime.UtcNow);
     }
 
     /// <summary>Everything on at once: rules with a blocked site, a Lock and paused internet.</summary>
@@ -46,7 +50,7 @@ public sealed class ProtectionEndTests : IDisposable
         var sync = Sync(store);
         _server.RulesAnswer = (200, Rules);
         _server.CommandsAnswer = (200, """[{"id":"a","type":"lock"},{"id":"b","type":"pause_internet"}]""");
-        await sync.Tick(CancellationToken.None);
+        await Tick(sync);
         AssertHeld(store);
         _server.CommandsAnswer = (200, "[]");
         _tray.Sent.Clear();
@@ -57,9 +61,9 @@ public sealed class ProtectionEndTests : IDisposable
     {
         Assert.False(store.ProtectionEnded);
         Assert.True(store.Paused);
-        Assert.True(store.ShouldBlock("bad.example", "http://bad.example/"));
+        Assert.True(store.ShouldBlock("bad.example"));
         Assert.Contains(_saved.Load(), r => r.Locked);
-        Assert.Equal(0, _released);
+        Assert.True(_filter.On);
     }
 
     private void AssertFree(LocalRuleStore store)
@@ -67,12 +71,12 @@ public sealed class ProtectionEndTests : IDisposable
         Assert.True(store.ProtectionEnded);
         Assert.False(store.Paused);
         Assert.Null(store.Current);
-        Assert.False(store.ShouldBlock("bad.example", "http://bad.example/"));
+        Assert.False(store.ShouldBlock("bad.example"));
         Assert.Empty(_saved.Load());
-        Assert.True(_released > 0);
+        Assert.True(_filter.Off);
     }
 
-    // Mutants: read a 428 as no answer; keep the internet pause; keep the saved Lock; leave the proxy setting in place.
+    // Mutants: read a 428 as no answer; keep the internet pause; keep the saved Lock; leave the web filter in place.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -82,11 +86,10 @@ public sealed class ProtectionEndTests : IDisposable
         var sync = await AllOn(store);
         var end = (428, $$"""{"error":"parental_consent_required",{{Mark}}}""");
         if (onRules) _server.RulesAnswer = end; else { _server.RulesAnswer = null; _server.CommandsAnswer = end; }
-        await sync.Tick(CancellationToken.None);
+        await Tick(sync);
         AssertFree(store);
         // The rules first: otherwise the tray's limit puts its screen back.
         Assert.Equal([TrayMessageKind.rules, TrayMessageKind.unlock], _tray.Sent.Select(m => m.Kind).Take(2));
-        Assert.Equal(0, _enforced);
     }
 
     // Mutants: accept any 428; accept "true" as text; read the body of another status.
@@ -104,7 +107,7 @@ public sealed class ProtectionEndTests : IDisposable
         using var store = Store();
         var sync = await AllOn(store);
         _server.RulesAnswer = _server.CommandsAnswer = status == 0 ? null : (status, body);
-        await sync.Tick(CancellationToken.None);
+        await Tick(sync);
         AssertHeld(store);
         Assert.DoesNotContain(_tray.Sent, m => m.Kind == TrayMessageKind.unlock);
     }
@@ -117,14 +120,13 @@ public sealed class ProtectionEndTests : IDisposable
         {
             var sync = await AllOn(store);
             _server.RulesAnswer = (428, $$"""{ {{Mark}} }""");
-            await sync.Tick(CancellationToken.None);
+            await Tick(sync);
         }
         _server.RulesAnswer = _server.CommandsAnswer = null;
-        _released = 0;
         // Stopped halfway: the Lock was not cleared yet.
         _saved.Save([new SessionRestriction { SessionId = 0, Locked = true }]);
         using var again = Store();
-        await Sync(again).Tick(CancellationToken.None);
+        await Tick(Sync(again));
         AssertFree(again);
     }
 
@@ -136,7 +138,7 @@ public sealed class ProtectionEndTests : IDisposable
         var sync = await AllOn(store);
         _server.RulesAnswer = (428, $$"""{ {{Mark}} }""");
         _server.CommandsAnswer = (200, """[{"id":"c","type":"lock"},{"id":"d","type":"pause_internet"},{"id":"e","type":"wind_down","payload":{"minutes":5}}]""");
-        await sync.Tick(CancellationToken.None);
+        await Tick(sync);
         AssertFree(store);
         Assert.DoesNotContain(_tray.Sent, m => m.Kind is TrayMessageKind.@lock or TrayMessageKind.wind_down);
     }
@@ -149,38 +151,38 @@ public sealed class ProtectionEndTests : IDisposable
         var sync = await AllOn(store);
         _server.RulesAnswer = (428, "{}");
         _server.CommandsAnswer = (428, """{"releaseCommands":[{"id":7,"type":"unlock"},{"type":"resume_internet"},{"type":"lock"}]}""");
-        await sync.Tick(CancellationToken.None);
+        await Tick(sync);
         Assert.False(store.ProtectionEnded);
         Assert.Empty(_saved.Load());
         Assert.False(store.Paused);
         Assert.DoesNotContain(_tray.Sent, m => m.Kind == TrayMessageKind.@lock);
         // The rest of the protection stays.
-        Assert.True(store.ShouldBlock("bad.example", "http://bad.example/"));
+        Assert.True(store.ShouldBlock("bad.example"));
     }
 
-    // Mutants: let the commands bring protection back; bring the old Lock back; report the released proxy as a bypass.
+    // Mutants: let the commands bring protection back; bring the old Lock back; report the released filter as a bypass.
     [Fact]
     public async Task OnlyTheRulesBringProtectionBackAndTheOldLockStaysGone()
     {
         using var store = Store();
         var sync = await AllOn(store);
         _server.RulesAnswer = (428, $$"""{ {{Mark}} }""");
-        await sync.Tick(CancellationToken.None);
+        await Tick(sync);
         _server.RulesAnswer = null;
-        await sync.Tick(CancellationToken.None);
+        await Tick(sync);
         AssertFree(store);
 
         _server.RulesAnswer = (200, Rules);
-        await sync.Tick(CancellationToken.None);
+        await Tick(sync);
         Assert.False(store.ProtectionEnded);
-        Assert.True(store.ShouldBlock("bad.example", "http://bad.example/"));
+        Assert.True(store.ShouldBlock("bad.example"));
         Assert.False(store.Paused);
         Assert.Empty(_saved.Load());
-        Assert.Equal(1, _enforced);
+        Assert.True(_filter.On);
         Assert.DoesNotContain(_server.Paths, p => p.Contains("/alerts/"));
 
         _server.CommandsAnswer = (200, """[{"id":"f","type":"lock"}]""");
-        await sync.Tick(CancellationToken.None);
+        await Tick(sync);
         Assert.Contains(_saved.Load(), r => r.Locked);
     }
 
@@ -191,7 +193,7 @@ public sealed class ProtectionEndTests : IDisposable
         using var store = Store();
         var sync = await AllOn(store);
         _server.RulesAnswer = (200, Rules.Replace("{\"service\"", "{\"localProtectionEnded\":true,\"service\""));
-        await sync.Tick(CancellationToken.None);
+        await Tick(sync);
         AssertHeld(store);
     }
 
@@ -210,7 +212,7 @@ public sealed class ProtectionEndTests : IDisposable
         using var store = Store();
         var sync = await AllOn(store);
         _server.RulesAnswer = (428, $$"""{ {{Mark}} }""");
-        await sync.Tick(CancellationToken.None);
+        await Tick(sync);
         store.CommitEnrollmentBoundary("fresh", hasFractionalCarry: false);
         Assert.False(store.ProtectionEnded);
     }
@@ -228,42 +230,45 @@ public sealed class ProtectionEndTests : IDisposable
             if (pausedBefore)
             {
                 _server.RulesAnswer = (200, paused);
-                await sync.Tick(CancellationToken.None);
+                await Tick(sync);
                 Assert.True(store.ServicePaused);
                 Assert.False(store.ProtectionEnded);
             }
             _server.RulesAnswer = (428, $$"""{ {{Mark}} }""");
-            await sync.Tick(CancellationToken.None);
+            await Tick(sync);
             AssertFree(store);
             _server.RulesAnswer = (200, paused);
-            await sync.Tick(CancellationToken.None);
+            await Tick(sync);
             store.SetPaused(true);
+            _web!.Tick(DateTime.UtcNow);
             AssertFree(store);
-            Assert.Equal(0, _enforced);
         }
         using var again = Store();
         AssertFree(again);
         again.Sync(new RuleSetDto { Service = "running", ServiceVersion = 10, WebFilter = new WebFilterRuleDto { BlockedDomains = ["bad.example"] } });
         Assert.False(again.ProtectionEnded);
         Assert.False(again.ServicePaused);
-        Assert.True(again.ShouldBlock("bad.example", "http://bad.example/"));
+        Assert.True(again.ShouldBlock("bad.example"));
     }
 
-    // Mutants: say "inspected" after the end; leave the status as it was when protection is back.
+    // Mutants: say that the filter runs after the end; leave the status as it was when protection is back.
     [Fact]
-    public void TheStatusFileSaysThatNothingIsInspectedAfterTheEnd()
+    public void TheStatusFileSaysThatNoFilterRunsAfterTheEnd()
     {
         using var store = Store();
-        store.HttpsInspectConfigured = () => true;
-        bool Inspected() => AgentStatus.Read(Path.Combine(_dir, "status.json"))!.HttpsInspect;
-        store.SetPaused(false);
-        Assert.True(Inspected());
+        Sync(store);
+        bool Runs()
+        {
+            _web!.Tick(DateTime.UtcNow);
+            return AgentStatus.Read(Path.Combine(_dir, "status.json"))!.FilterRunning;
+        }
+        Assert.True(Runs());
         store.EndProtection();
-        Assert.False(Inspected());
+        Assert.False(Runs());
         store.SetPaused(false);
-        Assert.False(Inspected());
+        Assert.False(Runs());
         store.Sync(new RuleSetDto { Service = "running", ServiceVersion = 1, WebFilter = new WebFilterRuleDto() });
-        Assert.True(Inspected());
+        Assert.True(Runs());
     }
 
     public void Dispose()

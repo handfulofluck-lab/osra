@@ -1,231 +1,162 @@
 using System.Collections.Concurrent;
-using System.Net;
-using System.Net.Security;
-using System.Net.Sockets;
-using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
-using System.Text;
 using FamilyShield.Agent.Services;
 using Microsoft.Extensions.Logging;
-using Titanium.Web.Proxy;
-using Titanium.Web.Proxy.Models;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace FamilyShield.Agent.Tests;
 
 /// <summary>
-/// #2024: the web filter during a pause of the family's plan, through a real proxy on this computer's own address. No
-/// certificate is installed, the system's proxy settings are not touched and nothing leaves the computer.
-/// Not covered: a real browser, and a service that is killed instead of stopped; those are rows on a computer.
+/// #2024: the web filter during a pause of the family's plan. These rows began with the proxy that #624 replaced by a DNS
+/// filter, and hold for the new one: during a pause nothing is filtered, read, logged or reported, and afterwards
+/// everything is as before. The old row about certificates has no successor, because nothing decrypts a connection any more;
+/// <see cref="ABrowserUsesTheNetworksOwnSettingsDuringAPause"/> looks at what the new filter changes instead.
+/// Not covered: a real browser, and a service that is killed; those are rows in run-windows-web-filter.ps1.
 /// </summary>
 public sealed class ServicePauseProxyTests : IDisposable
 {
+    private static readonly DateTime Now = new(2026, 12, 24, 12, 0, 0, DateTimeKind.Utc);
+
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "familyshield-tests", Guid.NewGuid().ToString("N"));
     private readonly LocalRuleStore _store;
     private readonly Lines _log = new();
-    private readonly Alerts _api;
-    private readonly WebFilterProxy _filter;
-    private readonly X509Certificate2 _site = Certificate("localhost");
-    // Signs in memory only. The agent's own root, loaded from its file, has a key that the proxy cannot read.
-    private readonly X509Certificate2 _root = SelfSigned("OSRA pause test", authority: true);
-    private readonly TcpListener _server = new(IPAddress.Loopback, 0);
+    private readonly FakeApi _api = new();
+    private readonly FakeFilter _filter = new();
+    private readonly WebFilterService _service;
     private int _version;
 
     public ServicePauseProxyTests()
     {
-        var config = new AgentConfig { ChildId = "child-1", DeviceId = "device-1", DeviceJwt = "test-token" };
-        _store = new LocalRuleStore(Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalRuleStore>.Instance,
+        _store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,
             Path.Combine(_dir, "agent.db"), Path.Combine(_dir, "status.json"));
-        _api = new Alerts(config);
-        _filter = new WebFilterProxy(_log, _store, _api, config);
-        _server.Start();
+        _service = new WebFilterService(_log, _store, _api, new AgentConfig { ChildId = "child-1", DeviceId = "device-1" },
+            _filter.Controller, () => { });
     }
 
     private void Plan(string service) => _store.Sync(new RuleSetDto { Service = service, ServiceVersion = ++_version });
 
-    // Mutants: always decrypt; never decrypt again after the pause; decrypt after it although the parent had it off.
-    [Fact]
-    public async Task ABrowserGetsTheSitesOwnCertificateDuringAPause()
+    private void Rules(bool siteNames) => _store.Sync(new RuleSetDto
     {
-        _ = ServeAsync(async stream =>
-        {
-            using var tls = new SslStream(stream);
-            await tls.AuthenticateAsServerAsync(_site);
-            await tls.ReadAsync(new byte[1]);
-        });
+        SiteNames = siteNames,
+        WebFilter = new WebFilterRuleDto { BlockedDomains = ["bad.example"] },
+    });
 
-        using (var proxy = Start(decryptSsl: true, out var port))
+    private Task Visit(string host, DateTime now) => _service.ObserveAsync(_store.FilterTable(null).Decide(host), host, now);
+
+    // Mutants: only stop the resolver during a pause; leave the browser settings; do not come back after it.
+    [Fact]
+    public void ABrowserUsesTheNetworksOwnSettingsDuringAPause()
+    {
+        var before = _filter.Computer.Registry.Snapshot();
+        _service.Tick(Now);
+        Assert.True(_filter.On);
+        Assert.NotEqual(before, _filter.Computer.Registry.Snapshot());
+
+        Plan("paused");
+        _service.Tick(Now);
+        Assert.True(_filter.Off);
+        Assert.Equal(before, _filter.Computer.Registry.Snapshot());
+
+        Plan("running");
+        _service.Tick(Now);
+        Assert.True(_filter.On);
+        Assert.Empty(_api.Alerts);
+    }
+
+    // #2024. Mutants: drop the ServicePaused return in ObserveAsync; count the attempt all the same;
+    // write the site's name to the log.
+    [Fact]
+    public async Task NothingAboutVisitedSitesIsKeptOrSentWhileThePlanIsPaused()
+    {
+        Rules(siteNames: true);
+        _store.SyncBlocklists(new BlocklistPackDto { Helplines = [new HelplineEntryDto { Id = "help", Domains = ["help.example"] }] });
+        var before = _store.FilterTable(null);
+        _service.Tick(Now);
+        _store.Sync(new RuleSetDto
         {
-            Assert.Equal(_root.Subject, await IssuerSeenThrough(port));
-            Plan("paused");
-            Assert.Equal(_site.Subject, await IssuerSeenThrough(port));
-            Plan("running");
-            Assert.Equal(_root.Subject, await IssuerSeenThrough(port));
-            proxy.Stop();
+            Service = "paused", ServiceVersion = 1, SiteNames = true,
+            WebFilter = new WebFilterRuleDto { BlockedDomains = ["bad.example"], SafeSearchEnforced = true },
+        });
+        // Asked just before the pause, noticed after it began.
+        foreach (var host in new[] { "bad.example", "help.example" })
+            await _service.ObserveAsync(before.Decide(host), host, Now);
+        _service.Tick(Now);
+        Assert.True(_filter.Off);
+        foreach (var host in new[] { "bad.example", "help.example", "www.google.com" })
+        {
+            Assert.Equal(DnsDecision.Forward, _store.FilterTable(null).Decide(host));
+            await Visit(host, Now);
         }
-
-        using var plain = Start(decryptSsl: false, out var plainPort);
-        Plan("paused");
-        Assert.Equal(_site.Subject, await IssuerSeenThrough(plainPort));
-        Plan("running");
-        Assert.Equal(_site.Subject, await IssuerSeenThrough(plainPort));
-        plain.Stop();
-    }
-
-    // Mutant: drop the check at the top of OnBeforeRequest.
-    [Fact]
-    public async Task ASearchIsNeitherReadNorLoggedDuringAPause()
-    {
-        _ = ServeAsync(async stream =>
-        {
-            await HeaderAsync(stream);
-            await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray());
-        });
-        using var proxy = Start(decryptSsl: false, out var port);
-        proxy.UpStreamHttpProxy = new ExternalProxy("127.0.0.1", ((IPEndPoint)_server.LocalEndpoint).Port);
-
-        Plan("paused");
-        Assert.Contains("200", await Search(port, "during"));
-        Assert.DoesNotContain(_log.All, line => line.Contains("during"));
+        Assert.Empty(_api.Alerts);
         Assert.Empty(_store.GetUnuploadedTelemetry().Urls);
+        Assert.DoesNotContain(_log.All, line => line.Contains("example") || line.Contains("google"));
 
-        Plan("running");
-        Assert.Contains("200", await Search(port, "after"));
-        Assert.Contains(_log.All, line => line.Contains("after"));
-        Assert.Single(_store.GetUnuploadedTelemetry().Urls);
-        proxy.Stop();
+        _store.Sync(new RuleSetDto
+        {
+            Service = "running", ServiceVersion = 2, SiteNames = true,
+            WebFilter = new WebFilterRuleDto { BlockedDomains = ["bad.example"] },
+        });
+        await Visit("bad.example", Now);
+        await Visit("bad.example", Now.AddMinutes(1));
+        Assert.Equal(1, Assert.Single(_api.Alerts).AttemptCount);
     }
 
-    // Mutant: drop the ServicePaused return.
+    // #2024. Mutants: tell the parent although the pause has begun; count that untold alert as this hour's.
+    [Fact]
+    public void AFilterThatFailsWhileThePauseBeginsRaisesNoAlert()
+    {
+        _filter.Computer.Refuses = _ =>
+        {
+            _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+            return true;
+        };
+        _service.Tick(Now);
+        Assert.True(_store.ServicePaused);
+        Assert.Empty(_api.Alerts);
+
+        _filter.Computer.Refuses = _ => true;
+        _service.Tick(Now.AddSeconds(30));
+        Assert.Empty(_api.Alerts);
+        _store.Sync(new RuleSetDto { Service = "running", ServiceVersion = 2 });
+        _service.Tick(Now.AddMinutes(1));
+        Assert.Equal("proxy_failed", Assert.Single(_api.Alerts).Metadata!["type"]);
+    }
+
+    // Mutant: try to start during a pause, which uses up the one alert an hour before anybody may hear it.
     [Fact]
     public void AFilterThatCannotStartRaisesNoAlertDuringAPause()
     {
+        _filter.Server.Fails = new InvalidOperationException("in use");
         Plan("paused");
-        _filter.RaiseProxyFailedAlert();
-        Assert.Empty(_api.Posted);
+        _service.Tick(Now);
+        Assert.Empty(_api.Alerts);
+
         Plan("running");
-        _filter.RaiseProxyFailedAlert();
-        Assert.Equal("tamper", Assert.Single(_api.Posted).Category);
-    }
-
-    private ProxyServer Start(bool decryptSsl, out int port)
-    {
-        var proxy = new ProxyServer(userTrustRootCertificate: false, machineTrustRootCertificate: false, trustRootCertificateAsAdmin: false);
-        proxy.ExceptionFunc = ex => _log.All.Enqueue($"proxy: {ex}");
-        proxy.CertificateManager.RootCertificate = _root;
-        proxy.ServerCertificateValidationCallback += (_, e) =>
-        {
-            e.IsValid = true;
-            return Task.CompletedTask;
-        };
-        var endPoint = _filter.Attach(proxy, 0, decryptSsl);
-        proxy.Start();
-        port = endPoint.Port;
-        return proxy;
-    }
-
-    private async Task ServeAsync(Func<NetworkStream, Task> answer)
-    {
-        while (true)
-        {
-            TcpClient client;
-            try { client = await _server.AcceptTcpClientAsync(); }
-            catch (Exception) { return; }
-            _ = Task.Run(async () =>
-            {
-                using (client)
-                {
-                    try { await answer(client.GetStream()); }
-                    catch (Exception) { /* the other side closed */ }
-                }
-            });
-        }
-    }
-
-    private async Task<string> IssuerSeenThrough(int port)
-    {
-        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        using var client = new TcpClient();
-        await client.ConnectAsync(IPAddress.Loopback, port, limit.Token);
-        var stream = client.GetStream();
-        var site = $"localhost:{((IPEndPoint)_server.LocalEndpoint).Port}";
-        await stream.WriteAsync(Encoding.ASCII.GetBytes($"CONNECT {site} HTTP/1.1\r\nHost: {site}\r\n\r\n"), limit.Token);
-        Assert.Contains("200", await HeaderAsync(stream, limit.Token));
-        using var tls = new SslStream(stream);
-        try
-        {
-            await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
-            {
-                TargetHost = "localhost",
-                RemoteCertificateValidationCallback = (_, _, _, _) => true,
-            }, limit.Token);
-        }
-        catch (IOException ex)
-        {
-            throw new InvalidOperationException("No TLS through the proxy. " + string.Join("\n", _log.All), ex);
-        }
-        return tls.RemoteCertificate!.Issuer;
-    }
-
-    private static async Task<string> Search(int port, string word)
-    {
-        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        using var client = new TcpClient();
-        await client.ConnectAsync(IPAddress.Loopback, port, limit.Token);
-        var stream = client.GetStream();
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(
-            $"GET http://www.google.com/search?q={word} HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n"), limit.Token);
-        return await HeaderAsync(stream, limit.Token);
-    }
-
-    private static async Task<string> HeaderAsync(Stream stream, CancellationToken ct = default)
-    {
-        var text = new StringBuilder();
-        var one = new byte[1];
-        while (!text.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal) && await stream.ReadAsync(one, ct) > 0)
-            text.Append((char)one[0]);
-        return text.ToString();
-    }
-
-    private static X509Certificate2 SelfSigned(string name, bool authority)
-    {
-        using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest($"CN={name}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(authority, false, 0, true));
-        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
-        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
-    }
-
-    private static X509Certificate2 Certificate(string name)
-    {
-        using var made = SelfSigned(name, authority: false);
-        // Windows cannot serve TLS with a key that only lives in memory.
-        return new X509Certificate2(made.Export(X509ContentType.Pfx), (string?)null, X509KeyStorageFlags.Exportable);
+        _service.Tick(Now.AddMinutes(1));
+        var alert = Assert.Single(_api.Alerts);
+        Assert.Equal(("tamper", "warning", "proxy_failed"), (alert.Category, alert.Severity, alert.Metadata!["type"]));
+        Assert.Equal("Web filter failed to start", alert.Title);
     }
 
     public void Dispose()
     {
-        _server.Stop();
-        _filter.Dispose();
         _store.Dispose();
-        _site.Dispose();
-        _root.Dispose();
         try { Directory.Delete(_dir, recursive: true); }
         catch (Exception) { /* temp cleanup is best-effort */ }
     }
 
-    private sealed class Alerts(AgentConfig config) : ApiClient(new HttpClient { BaseAddress = new Uri("https://api.test.invalid") }, config)
+    private sealed class FakeApi() : ApiClient(new HttpClient(), new AgentConfig())
     {
-        public List<AlertDto> Posted { get; } = [];
+        public List<AlertDto> Alerts { get; } = [];
 
         public override Task<bool> PostAlert(AlertDto alert, CancellationToken ct = default)
         {
-            Posted.Add(alert);
+            Alerts.Add(alert);
             return Task.FromResult(true);
         }
     }
 
-    private sealed class Lines : ILogger<WebFilterProxy>
+    private sealed class Lines : ILogger<WebFilterService>
     {
         public ConcurrentQueue<string> All { get; } = new();
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;

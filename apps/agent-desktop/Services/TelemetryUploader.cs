@@ -115,7 +115,7 @@ public sealed class TelemetryUploader : BackgroundService
         var nowUtc = UsageWindowSplitter.EnsureUtc(_utcClock());
         var childLocalDate = UsageWindowSplitter.FormatLocalDate(nowUtc, _timeZone);
         var batteryPct = BatteryStatus.GetBatteryPercent();
-        var capabilities = WithUpdate(_capabilities?.Current());
+        var capabilities = WithUpdate(_capabilities?.Current(_store.FilterRunning));
 
         var batch = _store.GetUnuploadedTelemetry(_config.LocalEnrollmentId);
         batch.BatteryPct = batteryPct;

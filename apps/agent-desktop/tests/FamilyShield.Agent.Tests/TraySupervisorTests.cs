@@ -75,6 +75,36 @@ public sealed class TraySupervisorTests
         }
     }
 
+    // #624. Mutants: end every program named OSRA.exe; end only the first one.
+    [Fact]
+    public void ClosingTheTrayEndsEveryInstalledOneAndNoOtherProgram()
+    {
+        var installed = Directory.CreateTempSubdirectory("osra-close-tray").FullName;
+        var other = Directory.CreateTempSubdirectory("osra-close-tray-other").FullName;
+        var source = Path.Combine(Environment.SystemDirectory, "PING.EXE");
+        foreach (var dir in new[] { installed, other }) File.Copy(source, Path.Combine(dir, "OSRA.exe"));
+        System.Diagnostics.Process Start(string dir) => System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo(Path.Combine(dir, "OSRA.exe"), "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
+        var trays = new[] { Start(installed), Start(installed) };
+        var stranger = Start(other);
+        try
+        {
+            new SessionProcess(new FakeNativeLauncher(), installed).CloseInstalledTrays();
+            Assert.All(trays, tray => Assert.True(tray.WaitForExit(5000)));
+            Assert.False(stranger.HasExited);
+        }
+        finally
+        {
+            foreach (var process in trays.Append(stranger))
+            {
+                if (!process.HasExited) process.Kill();
+                process.WaitForExit(5000);
+                process.Dispose();
+            }
+            foreach (var dir in new[] { installed, other }) try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
     [Fact]
     public void MissingInstalledTrayIsRejectedWithoutCallingNativeLaunch()
     {
@@ -122,7 +152,7 @@ public sealed class TraySupervisorTests
         Assert.Contains(typeof(SosHotkey), hosted);
         Assert.DoesNotContain(typeof(ProcessMonitor), hosted);
         Assert.DoesNotContain(typeof(RuleSyncService), hosted);
-        Assert.DoesNotContain(typeof(WebFilterProxy), hosted);
+        Assert.DoesNotContain(typeof(WebFilterService), hosted);
     }
 
     private sealed class FakeSessions(IReadOnlyList<InteractiveSession> sessions) : IInteractiveSessionSource

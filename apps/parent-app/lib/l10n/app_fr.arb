@@ -1059,7 +1059,7 @@
   "pairCreateError": "Impossible de créer un code d’association. Vérifiez la connexion et réessayez.",
   "pairConsentError": "Le serveur a besoin du consentement parental pour cet enfant avant de pouvoir créer un code d’association. Revenez en arrière et ajoutez l’enfant à nouveau, puis réessayez.",
   "pairClaimTitle": "Un appareil demande à rejoindre votre famille",
-  "pairClaimBody": "{device} demande à être associé. Autorisez-le uniquement s’il s’agit du téléphone devant vous.",
+  "pairClaimBody": "{device} demande à être associé. Autorisez-le uniquement s’il s’agit de l’appareil devant vous.",
   "@pairClaimBody": {
     "placeholders": {
       "device": {
@@ -1832,20 +1832,12 @@
   "mfaResetStageWitnessBodyResumed": "Si un code à 8 chiffres s’affiche sur le téléphone de votre enfant, saisissez-le ci-dessous. Si un autre propriétaire ou coparent approuve à la place, il doit le faire depuis son application ; cette demande avancera alors automatiquement.",
   "digestPrefsSendHourLabel": "Heure d’envoi",
   "alertTitleSos": "Alerte SOS déclenchée",
-  "alertTitleBlockedSite": "Tentative d’accès à un site bloqué",
+  "alertTitleBlockedSite": "Site bloqué",
   "alertTitleSuggestiveSite": "A consulté un site qui pourrait ne pas convenir à son âge",
   "alertBodySuggestiveSite": "{childName} a ouvert {site}.",
   "alertActionBlockSite": "Bloquer ce site",
   "alertActionBlockSiteDone": "Bloqué pour {childName}",
   "alertActionBlockSiteFailed": "Impossible de bloquer ce site. Réessayez.",
-  "blockedSiteDomainLine": "Site : {domain}",
-  "@blockedSiteDomainLine": {
-    "placeholders": {
-      "domain": {
-        "type": "String"
-      }
-    }
-  },
   "blockedSiteNamesNotCollected": "Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.",
   "alertTitleDailyLimit": "Limite quotidienne atteinte",
   "alertTitleAppBlocked": "App bloquée",
@@ -2653,17 +2645,6 @@
     }
   },
   "pairP05WaitingGeneric": "En attente du téléphone de l’enfant…",
-  "pairP05ConfirmDeviceTitle": "Confirmer cet appareil ?",
-  "pairP05ConfirmDeviceBody": "{model} veut se connecter. Confirmez pour le lier.",
-  "@pairP05ConfirmDeviceBody": {
-    "placeholders": {
-      "model": {
-        "type": "String"
-      }
-    }
-  },
-  "pairP05ConfirmLink": "Confirmer et lier",
-  "pairP05Decline": "Refuser",
   "pairP05Connected": "Téléphone connecté.",
   "pairP05SendInstallLink": "Envoyer le lien d’installation",
   "pairP05InstallLinkCopied": "Lien d’installation copié pour le partage.",
@@ -3626,7 +3607,8 @@
   "alertTitleFilterBypassed": "Le filtre web a été contourné",
   "alertTitleOverlayRevoked": "L’autorisation de l’écran de blocage a été retirée",
   "alertBodyDeviceRestarted": "{model} a redémarré.",
-  "alertBodyWebThreat": "Votre enfant a essayé d’ouvrir un site bloqué.",
+  "alertBodyWebThreat": "Cet appareil a essayé de se connecter à un site bloqué, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page.",
+  "alertBodyWebThreatNamed": "Cet appareil a essayé de se connecter à {site}, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page.",
   "alertBodyAppBlocked": "Votre enfant a essayé d’ouvrir une application bloquée.",
   "alertBodyScreenTimeExceeded": "Votre enfant a atteint sa limite de temps d’écran.",
   "alertBodyGeofenceGeneric": "La position de votre enfant a changé près d’un lieu enregistré.",
@@ -3951,8 +3933,8 @@
   "socialAlertLatestContentAt": "Dernier à {time}",
   "socialContextFlaggedContentLabel": "Contenu signalé",
   "alertCategoryHelplineVisit": "Services d’aide et d’urgence",
-  "alertTitleHelplineVisit": "Service d’aide ou d’urgence consulté",
-  "alertBodyHelplineVisit": "Consultation de {service}. Ce service reste toujours accessible.",
+  "alertTitleHelplineVisit": "Connexion à un service d’aide ou d’urgence",
+  "alertBodyHelplineVisit": "Cet appareil a essayé de se connecter à {service}. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -3961,7 +3943,7 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.",
+  "alertBodyHelplineVisitNoName": "Cet appareil a essayé de se connecter à un service d’aide ou d’urgence. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.",
   "usageArchiveTailLabel": "Avant la mise à jour du fuseau horaire",
   "setupMonitoringInAppSearchOnNote": "Activé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchOffNote": "Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
@@ -3977,5 +3959,9 @@
   "alertReviewOffline": "Impossible de marquer l’alerte comme examinée. Vérifiez votre connexion et réessayez.",
   "alertReviewRateLimited": "Trop de demandes pour le moment. Attendez un instant et réessayez.",
   "alertReviewFailed": "Impossible de marquer l’alerte comme examinée. Réessayez.",
-  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez."
+  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.",
+  "quotedMaskDate": "[date]",
+  "quotedMaskNumber": "[numéro]",
+  "quotedMaskPhone": "[numéro de téléphone]",
+  "quotedMaskEmail": "[adresse e-mail]"
 }

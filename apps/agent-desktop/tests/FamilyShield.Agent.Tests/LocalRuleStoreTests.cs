@@ -41,15 +41,15 @@ public sealed class LocalRuleStoreTests : IDisposable
     [Fact]
     public void AllowedDomainWinsOverCategory()
     {
-        Assert.False(_store.ShouldBlock("school.edu", "https://school.edu/page"));
+        Assert.False(_store.ShouldBlock("school.edu"));
     }
 
     [Fact]
     public void BlockedDomainMatchesSubdomains()
     {
-        Assert.True(_store.ShouldBlock("bad.example", "https://bad.example/"));
-        Assert.True(_store.ShouldBlock("ads.bad.example", "https://ads.bad.example/x"));
-        Assert.False(_store.ShouldBlock("notbad.example.org", "https://notbad.example.org/"));
+        Assert.True(_store.ShouldBlock("bad.example"));
+        Assert.True(_store.ShouldBlock("ads.bad.example"));
+        Assert.False(_store.ShouldBlock("notbad.example.org"));
     }
 
     [Fact]
@@ -63,9 +63,9 @@ public sealed class LocalRuleStoreTests : IDisposable
     public void BuiltinCategoryDomainsBlockWithoutDownloadedList()
     {
         Assert.Equal("gambling", _store.LookupCategory("bet365.com"));
-        Assert.True(_store.ShouldBlock("bet365.com", "http://bet365.com/"));
-        Assert.True(_store.ShouldBlock("www.draftkings.com", "http://www.draftkings.com/"));
-        Assert.False(_store.ShouldBlock("wikipedia.org", "http://wikipedia.org/"));
+        Assert.True(_store.ShouldBlock("bet365.com"));
+        Assert.True(_store.ShouldBlock("www.draftkings.com"));
+        Assert.False(_store.ShouldBlock("wikipedia.org"));
     }
 
     [Fact]
@@ -103,8 +103,8 @@ public sealed class LocalRuleStoreTests : IDisposable
         var updated = SampleRules();
         updated.WebFilter!.BlockedDomains = new List<string> { "worse.example" };
         _store.Sync(updated);
-        Assert.False(_store.ShouldBlock("bad.example", "https://bad.example/"));
-        Assert.True(_store.ShouldBlock("worse.example", "https://worse.example/"));
+        Assert.False(_store.ShouldBlock("bad.example"));
+        Assert.True(_store.ShouldBlock("worse.example"));
     }
 
     [Fact]
@@ -114,10 +114,10 @@ public sealed class LocalRuleStoreTests : IDisposable
         {
             WebFilter = new WebFilterRuleDto { BlockedDomains = new List<string> { "example.com" } },
         });
-        Assert.True(_store.ShouldBlock("example.com", "http://example.com/"));
-        Assert.True(_store.ShouldBlock("www.example.com", "http://www.example.com/"));
+        Assert.True(_store.ShouldBlock("example.com"));
+        Assert.True(_store.ShouldBlock("www.example.com"));
         // "badexample.com" merely ends with the letters; it is not a subdomain and must pass.
-        Assert.False(_store.ShouldBlock("badexample.com", "http://badexample.com/"));
+        Assert.False(_store.ShouldBlock("badexample.com"));
         Assert.Null(_store.LookupCategory("badexample.com"));
         Assert.Equal("custom", _store.LookupCategory("www.example.com"));
     }
@@ -133,10 +133,10 @@ public sealed class LocalRuleStoreTests : IDisposable
                 BlockedDomains = new List<string> { "example.com" },
             },
         });
-        Assert.False(_store.ShouldBlock("good.example.com", "http://good.example.com/"));
-        Assert.False(_store.ShouldBlock("mail.good.example.com", "http://mail.good.example.com/"));
-        Assert.True(_store.ShouldBlock("other.example.com", "http://other.example.com/"));
-        Assert.True(_store.ShouldBlock("example.com", "http://example.com/"));
+        Assert.False(_store.ShouldBlock("good.example.com"));
+        Assert.False(_store.ShouldBlock("mail.good.example.com"));
+        Assert.True(_store.ShouldBlock("other.example.com"));
+        Assert.True(_store.ShouldBlock("example.com"));
     }
 
     [Fact]

@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "10.0.x"
       - run: dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo
       - run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo
       - run: dotnet publish src/OSRA.Service -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
@@ -99,4 +99,190 @@ jobs:
         with:
           name: OSRA.Windows-W1-msi-logs
           path: apps/agent-desktop/artifacts/msi-logs
+          if-no-files-found: ignore
+
+  # #624. On its own machine, because it changes DNS, the firewall, accounts and browser policies.
+  web-filter:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/agent-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build two unsigned win-x64 MSIs and the test helper
+        shell: pwsh
+        run: |
+          dotnet publish src/OSRA.Service -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
+          if ($LASTEXITCODE -ne 0) { throw 'The service did not publish.' }
+          dotnet publish src/OSRA -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
+          if ($LASTEXITCODE -ne 0) { throw 'The app did not publish.' }
+          dotnet publish tests/WebFilterProbe -c Release -r win-x64 --self-contained true -o artifacts/web-filter-probe
+          if ($LASTEXITCODE -ne 0) { throw 'The test helper did not publish.' }
+          dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
+          ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+      - name: Block sites for a child's account, then crash, update and remove
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
+          $oldMsi = (Get-ChildItem 'artifacts/msi-old/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
+          ./tests/run-windows-web-filter.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: Update and remove with a window, while two people run the tray
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
+          $oldMsi = (Get-ChildItem 'artifacts/msi-old/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
+          ./tests/run-windows-tray.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: OSRA.Windows-web-filter-logs
+          path: apps/agent-desktop/artifacts/web-filter-logs
+          if-no-files-found: ignore
+
+  # The same checks on Windows 11, which families have. GitHub's hosted Windows 11 has an Arm processor: "win-x64" is
+  # the package for most families, and there Windows runs it through its own translation. A real x64 computer with
+  # Windows 11 is a hand check (docs/TESTING.md).
+  windows-11:
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [win-arm64, win-x64]
+        part: [lifecycle, web-filter]
+    env:
+      DOTNET_ROLL_FORWARD: Major
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: apps/agent-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Say which machine this is
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Format-List Caption, Version, BuildNumber, OSArchitecture, ProductType
+          Get-CimInstance Win32_Processor | Format-List Name
+          "Session: $((Get-Process -Id $PID).SessionId)"
+          foreach ($name in 'CHROMEWEBDRIVER', 'EDGEWEBDRIVER', 'GECKOWEBDRIVER') { "${name}: $([Environment]::GetEnvironmentVariable($name))" }
+          Get-NetAdapter -IncludeHidden | Where-Object Status -eq 'Up' | Format-Table Name, InterfaceDescription, Status
+          Get-Service SharedAccess, Dnscache, mpssvc | Format-Table Name, Status, StartType
+      - name: Unit tests
+        if: matrix.part == 'lifecycle' && matrix.rid == 'win-arm64'
+        run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo
+      - name: Build the packages
+        run: |
+          foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
+            dotnet publish $project -c Release -r ${{ matrix.rid }} --self-contained true -o artifacts/new
+            if ($LASTEXITCODE -ne 0) { throw "$project did not publish." }
+          }
+          dotnet publish tests/WebFilterProbe -c Release -r ${{ matrix.rid }} --self-contained true -o artifacts/web-filter-probe
+          if ($LASTEXITCODE -ne 0) { throw 'The test helper did not publish.' }
+          dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
+          ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
+          Copy-Item -Recurse artifacts/new artifacts/old
+          Add-Content -Path artifacts/old/OSRA.Service.deps.json -Value ' '
+          Set-Content -Path artifacts/old/obsolete-0.0.9-test-only.txt -Value 'old-only test file; must not survive the update' -Encoding utf8
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -Version 0.0.9 -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+      - name: The service and the app talk to each other
+        if: matrix.part == 'lifecycle'
+        run: ./tests/run-windows-service-pipe.ps1
+        env:
+          OSRA_WINDOWS_SERVICE_TEST: "1"
+      - name: Install, crash, update and remove
+        if: matrix.part == 'lifecycle'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
+          ./tests/run-windows-msi-lifecycle.ps1 -MsiPath $msi -PublishDir artifacts/new -OldMsiPath $oldMsi -LogDir artifacts/logs -FourCrashes
+      - name: Web filter
+        if: matrix.part == 'web-filter'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
+          ./tests/run-windows-web-filter.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs -Windows11
+          ./tests/run-windows-tray.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: windows-11-${{ matrix.rid }}-${{ matrix.part }}
+          path: apps/agent-desktop/artifacts/logs
+          if-no-files-found: ignore
+
+  # #2287: GitHub has no Windows 10. Windows Server 2022 is the oldest Windows it offers, so this is a hint and not a check
+  # of Windows 10, which is done by hand. The installer refuses this server, as it should; the registry says Windows 10 here.
+  oldest-windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [lifecycle, web-filter]
+    env:
+      DOTNET_ROLL_FORWARD: Major
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: apps/agent-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build the packages
+        run: |
+          foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
+            dotnet publish $project -c Release -r win-x64 --self-contained true -o artifacts/new
+            if ($LASTEXITCODE -ne 0) { throw "$project did not publish." }
+          }
+          dotnet publish tests/WebFilterProbe -c Release -r win-x64 --self-contained true -o artifacts/web-filter-probe
+          if ($LASTEXITCODE -ne 0) { throw 'The test helper did not publish.' }
+          dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
+          ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
+          Copy-Item -Recurse artifacts/new artifacts/old
+          Add-Content -Path artifacts/old/OSRA.Service.deps.json -Value ' '
+          Set-Content -Path artifacts/old/obsolete-0.0.9-test-only.txt -Value 'old-only test file; must not survive the update' -Encoding utf8
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+      - name: Say which machine this is, then let the registry say Windows 10 at the limit
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Format-List Caption, Version, BuildNumber, ProductType
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+          Set-ItemProperty $key CurrentBuild '19045'
+          Set-ItemProperty $key UBR 6456 -Type DWord
+      - name: Install, crash, update and remove
+        if: matrix.part == 'lifecycle'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
+          ./tests/run-windows-msi-lifecycle.ps1 -MsiPath $msi -PublishDir artifacts/new -OldMsiPath $oldMsi -LogDir artifacts/logs
+      - name: Web filter
+        if: matrix.part == 'web-filter'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
+          ./tests/run-windows-web-filter.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+          ./tests/run-windows-tray.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: oldest-windows-${{ matrix.part }}
+          path: apps/agent-desktop/artifacts/logs
           if-no-files-found: ignore

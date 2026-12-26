@@ -7,6 +7,20 @@ const bool allowEnvironmentOverrides = true;
 const bool allowEnvironmentOverrides = false;
 #endif
 
+// #624: the uninstaller runs this as SYSTEM after the service has stopped and before the files go.
+if (args is ["--uninstall-cleanup"])
+{
+    WebFilterCleanup.Run();
+    return 0;
+}
+
+// #624: the installer runs this as SYSTEM while the service is stopped, so the service does not start the tray again.
+if (args is ["--close-tray"])
+{
+    new SessionProcess().CloseInstalledTrays();
+    return 0;
+}
+
 try
 {
     DesktopRuntime.MigrateDataFolder();
@@ -25,7 +39,7 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 });
 builder.Services.AddWindowsService(options => options.ServiceName = "OSRA Service");
 ServiceHostComposition.ConfigureServices(builder.Services, config);
-if (config is not null)
-    AppDomain.CurrentDomain.ProcessExit += (_, _) => WebFilterProxy.ResetSystemProxyIfSet(8877);
+// Not paired: whatever an earlier pairing or a crash left behind goes away. Paired: the filter takes it over.
+if (config is null) WebFilterCleanup.Run();
 await builder.Build().RunAsync();
 return 0;

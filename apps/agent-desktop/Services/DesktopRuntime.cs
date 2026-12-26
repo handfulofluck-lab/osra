@@ -54,7 +54,7 @@ public static class DesktopRuntime
         {
             services.AddSingleton(transport);
         }
-        services.AddHostedService<WebFilterProxy>();
+        services.AddHostedService<WebFilterService>();
         services.AddHostedService<ProcessMonitor>();
         services.AddHostedService<RuleSyncService>();
         services.AddSingleton<WindowsUpdateRunner>();
