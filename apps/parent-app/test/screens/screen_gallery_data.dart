@@ -1,3 +1,4 @@
+import '../ai_learning_answer.dart';
 import '../fake_api_client.dart';
 import '../social_app_fixtures.dart';
 
@@ -637,6 +638,8 @@ class GalleryFamily {
               {'email': 'second.parent@example.com', 'status': 'pending'},
             ],
           },
+      // Production does not offer it today (#1373), so the pictures of other screens don't show it.
+      'GET $aiLearningPath': (_) => aiLearningAnswer(offered: false),
       'GET /v1/family/privacy': (_) => {
             'retention': {'messageExcerptDays': 30, 'alertDays': 90, 'locationDays': 30},
             'storage': {'area': 'eu', 'location': 'frankfurt'},

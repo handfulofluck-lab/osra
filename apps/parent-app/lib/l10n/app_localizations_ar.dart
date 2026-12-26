@@ -7158,6 +7158,34 @@ class AppLocalizationsAr extends AppLocalizations {
   String get childNoLongerAvailable => 'لم يعد تطبيق أسرة متاحًا لهذا الطفل.';
 
   @override
+  String get aiLearningTitle => 'تعلّم نماذج الذكاء الاصطناعي';
+
+  @override
+  String get aiLearningOn => 'مفعّل. يمكنك تغيير ذلك في أي وقت.';
+
+  @override
+  String get aiLearningOff => 'اختياري. غير مفعّل.';
+
+  @override
+  String get aiLearningPending =>
+      'بانتظار تحقّق إضافي. غير مفعّل حتى ذلك الحين.';
+
+  @override
+  String get aiLearningTurnOff => 'إيقاف تعلّم نماذج الذكاء الاصطناعي';
+
+  @override
+  String get aiLearningEnglishOnly => 'هذا النص متاح بالإنجليزية فقط حاليًا.';
+
+  @override
+  String get aiLearningTickFirst => 'للموافقة، حدّد المربع أولًا.';
+
+  @override
+  String get aiLearningSaved => 'تم حفظ اختيارك.';
+
+  @override
+  String get aiLearningUnavailable => 'هذا الخيار غير متاح لحسابك.';
+
+  @override
   String rulesDaysValue(String days, String value) {
     return '$days: $value';
   }

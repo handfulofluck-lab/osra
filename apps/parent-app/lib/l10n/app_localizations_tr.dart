@@ -6858,6 +6858,37 @@ class AppLocalizationsTr extends AppLocalizations {
       'OSRA artık bu çocuk için kullanılamıyor.';
 
   @override
+  String get aiLearningTitle => 'Yapay Zekâ Model Öğrenimi';
+
+  @override
+  String get aiLearningOn =>
+      'Açık. Bunu istediğiniz zaman değiştirebilirsiniz.';
+
+  @override
+  String get aiLearningOff => 'İsteğe bağlı. Kapalı.';
+
+  @override
+  String get aiLearningPending =>
+      'Ek bir kontrol bekleniyor. O zamana kadar kapalı.';
+
+  @override
+  String get aiLearningTurnOff => 'Yapay zekâ model öğrenimini kapat';
+
+  @override
+  String get aiLearningEnglishOnly =>
+      'Bu metin şimdilik yalnızca İngilizce olarak sunuluyor.';
+
+  @override
+  String get aiLearningTickFirst => 'Onay vermek için önce kutuyu işaretleyin.';
+
+  @override
+  String get aiLearningSaved => 'Seçiminiz kaydedildi.';
+
+  @override
+  String get aiLearningUnavailable =>
+      'Bu seçenek hesabınız için kullanılamıyor.';
+
+  @override
   String rulesDaysValue(String days, String value) {
     return '$days: $value';
   }

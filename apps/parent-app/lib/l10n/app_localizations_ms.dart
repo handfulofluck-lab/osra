@@ -6874,6 +6874,36 @@ class AppLocalizationsMs extends AppLocalizations {
       'OSRA tidak lagi tersedia untuk anak ini.';
 
   @override
+  String get aiLearningTitle => 'Pembelajaran model AI';
+
+  @override
+  String get aiLearningOn =>
+      'Hidup. Anda boleh mengubahnya pada bila-bila masa.';
+
+  @override
+  String get aiLearningOff => 'Pilihan. Dimatikan.';
+
+  @override
+  String get aiLearningPending =>
+      'Menunggu semakan lanjut. Dimatikan sehingga itu.';
+
+  @override
+  String get aiLearningTurnOff => 'Matikan pembelajaran model AI';
+
+  @override
+  String get aiLearningEnglishOnly =>
+      'Buat masa ini, teks ini hanya tersedia dalam bahasa Inggeris.';
+
+  @override
+  String get aiLearningTickFirst => 'Untuk bersetuju, tandakan kotak dahulu.';
+
+  @override
+  String get aiLearningSaved => 'Pilihan anda telah disimpan.';
+
+  @override
+  String get aiLearningUnavailable => 'Ini tidak tersedia untuk akaun anda.';
+
+  @override
   String rulesDaysValue(String days, String value) {
     return '$days: $value';
   }

@@ -42,6 +42,19 @@ items A1, A2 and A8/C19). It overrides this ADR wherever they differ:
    wording, D6.3's re-accept screen and D7 are unchanged. Consent records are evidence item E11.
 5. Questions L1, L2 and L7 are answered by the above; L3-L6 and L8 stay open in counsel's register.
 
+## Amendment 2026-12-24 (#1373): AI model learning gets its own screen, box 2 is retired
+
+The signed legal pack, version 3 (Schedule 3, section 3.4), asks for this consent on a separate screen after Approval 1
+and in Settings, with its own text. So:
+
+1. The short box 2 is never served, granted or listed again, whatever the switch says. A parent who once ticked it can
+   still withdraw, and the row names the text they had accepted. An old yes never counts as a yes to the new text.
+2. The new yes lives in its own ledger (`approval2_consent_events`, `lib/approval2Consent.ts`) and is never read from
+   Approval 1. The words come from `lib/approval2Copy.ts` and a test compares them with the published page.
+3. `CONSENT_AI_IMPROVEMENT_VISIBLE` now switches this screen. It stays forbidden in production. US families are never
+   offered it. Declining and withdrawing work at any time, also with the switch off.
+4. A yes opens no training: `TRAINING_INTAKE_PATH_AVAILABLE` is `false` in the code.
+
 ## Context
 
 The maintainer, 2026-11-16 (14:59 UAE), passing on a hint from his lawyer: sign-up should be simple, with

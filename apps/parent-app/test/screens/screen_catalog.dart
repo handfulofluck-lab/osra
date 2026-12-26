@@ -26,6 +26,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 
+import '../ai_learning_answer.dart';
 import '../fake_api_client.dart';
 import 'screen_gallery_data.dart';
 import 'screen_harness.dart';
@@ -495,8 +496,15 @@ final _settings = [
   const ScreenCase('settings-privacy', route: '/settings/privacy'),
   ScreenCase('settings-privacy.choose-child-sheet',
       route: '/settings/privacy', open: (d) => d.tap('privacyConsent')),
+  ScreenCase('settings-privacy.ai-learning-offered', route: '/settings/privacy', routes: (f) => _aiLearning(f, null)),
+  ScreenCase('settings-ai-learning', route: '/settings/privacy/ai-learning', routes: (f) => _aiLearning(f, null)),
+  ScreenCase('settings-ai-learning.on',
+      route: '/settings/privacy/ai-learning', routes: (f) => _aiLearning(f, 'consented')),
   const ScreenCase('settings-delete-account', route: '/settings/delete-account'),
 ];
+
+Map<String, FakeRoute> _aiLearning(GalleryFamily f, String? state) =>
+    {...f.routes(), 'GET $aiLearningPath': (_) => aiLearningAnswer(state: state)};
 
 Map<String, FakeRoute> _twoStepOn(GalleryFamily f) => {
       ...f.routes(me: f.me(parent: f.parent(mfa: true))),

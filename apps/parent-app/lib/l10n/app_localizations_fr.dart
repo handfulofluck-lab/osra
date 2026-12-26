@@ -6940,6 +6940,37 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA n’est plus disponible pour cet enfant.';
 
   @override
+  String get aiLearningTitle => 'Apprentissage des modèles d’IA';
+
+  @override
+  String get aiLearningOn =>
+      'Activé. Vous pouvez modifier ce choix à tout moment.';
+
+  @override
+  String get aiLearningOff => 'Facultatif. Désactivé.';
+
+  @override
+  String get aiLearningPending =>
+      'En attente d’une vérification supplémentaire. Désactivé d’ici là.';
+
+  @override
+  String get aiLearningTurnOff => 'Désactiver l’apprentissage des modèles d’IA';
+
+  @override
+  String get aiLearningEnglishOnly =>
+      'Ce texte est pour l’instant disponible uniquement en anglais.';
+
+  @override
+  String get aiLearningTickFirst => 'Pour consentir, cochez d’abord la case.';
+
+  @override
+  String get aiLearningSaved => 'Votre choix est enregistré.';
+
+  @override
+  String get aiLearningUnavailable =>
+      'Cette option n’est pas disponible pour votre compte.';
+
+  @override
   String rulesDaysValue(String days, String value) {
     return '$days : $value';
   }

@@ -4589,6 +4589,36 @@
   },
   "childNotAvailableYet": "OSRA isn't available for this child yet.",
   "childNoLongerAvailable": "OSRA is no longer available for this child.",
+  "aiLearningTitle": "AI Model Learning",
+  "@aiLearningTitle": {
+    "description": "Row in Settings, Privacy, and the title of its screen (#1373). The signed notice calls this place AI Model Learning."
+  },
+  "aiLearningOn": "On. You can change this at any time.",
+  "@aiLearningOn": {
+    "description": "State under the row: the parent consented."
+  },
+  "aiLearningOff": "Optional. Off.",
+  "@aiLearningOff": {
+    "description": "State under the row: no consent."
+  },
+  "aiLearningPending": "Waiting for a further check. Off until then.",
+  "@aiLearningPending": {
+    "description": "State under the row: the parent consented, but a further check is open, so nothing is on."
+  },
+  "aiLearningTurnOff": "Turn off AI model learning",
+  "aiLearningEnglishOnly": "This text is available in English only for now.",
+  "aiLearningTickFirst": "To consent, tick the box first.",
+  "@aiLearningTickFirst": {
+    "description": "Shown when the parent taps the consent button without the box."
+  },
+  "aiLearningSaved": "Your choice is saved.",
+  "@aiLearningSaved": {
+    "description": "Short confirmation after either choice."
+  },
+  "aiLearningUnavailable": "This isn't available for your account.",
+  "@aiLearningUnavailable": {
+    "description": "The screen was opened, but the server does not offer it."
+  },
   "rulesDaysValue": "{days}: {value}",
   "@rulesDaysValue": {
     "description": "Edit rules list: which days a limit covers and the limit, e.g. \"Mon–Fri: 2 hours\".",

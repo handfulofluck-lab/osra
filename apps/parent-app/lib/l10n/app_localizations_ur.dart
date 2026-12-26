@@ -6874,6 +6874,34 @@ class AppLocalizationsUr extends AppLocalizations {
   String get childNoLongerAvailable => 'OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔';
 
   @override
+  String get aiLearningTitle => 'AI ماڈل کی تربیت';
+
+  @override
+  String get aiLearningOn => 'آن ہے۔ آپ اسے کسی بھی وقت تبدیل کر سکتے ہیں۔';
+
+  @override
+  String get aiLearningOff => 'اختیاری۔ آف ہے۔';
+
+  @override
+  String get aiLearningPending => 'مزید جانچ کا انتظار ہے۔ تب تک آف ہے۔';
+
+  @override
+  String get aiLearningTurnOff => 'AI ماڈل کی تربیت آف کریں';
+
+  @override
+  String get aiLearningEnglishOnly =>
+      'یہ متن فی الحال صرف انگریزی میں دستیاب ہے۔';
+
+  @override
+  String get aiLearningTickFirst => 'رضامندی کے لیے پہلے باکس پر نشان لگائیں۔';
+
+  @override
+  String get aiLearningSaved => 'آپ کا انتخاب محفوظ ہو گیا۔';
+
+  @override
+  String get aiLearningUnavailable => 'یہ آپ کے اکاؤنٹ کے لیے دستیاب نہیں ہے۔';
+
+  @override
   String rulesDaysValue(String days, String value) {
     return '$days: $value';
   }

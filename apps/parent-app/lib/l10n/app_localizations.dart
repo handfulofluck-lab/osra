@@ -10856,6 +10856,60 @@ abstract class AppLocalizations {
   /// **'OSRA is no longer available for this child.'**
   String get childNoLongerAvailable;
 
+  /// Row in Settings, Privacy, and the title of its screen (#1373). The signed notice calls this place AI Model Learning.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Model Learning'**
+  String get aiLearningTitle;
+
+  /// State under the row: the parent consented.
+  ///
+  /// In en, this message translates to:
+  /// **'On. You can change this at any time.'**
+  String get aiLearningOn;
+
+  /// State under the row: no consent.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Off.'**
+  String get aiLearningOff;
+
+  /// State under the row: the parent consented, but a further check is open, so nothing is on.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a further check. Off until then.'**
+  String get aiLearningPending;
+
+  /// No description provided for @aiLearningTurnOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off AI model learning'**
+  String get aiLearningTurnOff;
+
+  /// No description provided for @aiLearningEnglishOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This text is available in English only for now.'**
+  String get aiLearningEnglishOnly;
+
+  /// Shown when the parent taps the consent button without the box.
+  ///
+  /// In en, this message translates to:
+  /// **'To consent, tick the box first.'**
+  String get aiLearningTickFirst;
+
+  /// Short confirmation after either choice.
+  ///
+  /// In en, this message translates to:
+  /// **'Your choice is saved.'**
+  String get aiLearningSaved;
+
+  /// The screen was opened, but the server does not offer it.
+  ///
+  /// In en, this message translates to:
+  /// **'This isn\'t available for your account.'**
+  String get aiLearningUnavailable;
+
   /// Edit rules list: which days a limit covers and the limit, e.g. "Mon–Fri: 2 hours".
   ///
   /// In en, this message translates to:
