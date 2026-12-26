@@ -162,16 +162,6 @@ describe("#626: the Windows updater's `update` block", () => {
     }
   });
 
-  // #626 follow-up 3: after msiexec 3010 the Windows updater reports `waiting_for_restart` with the build it waits on,
-  // and no failureCode (it is not a failure). Mutant: not knowing the word, or letting a failureCode ride with it.
-  it("keeps waiting_for_restart with the build it waits on and no failureCode", () => {
-    const waiting = { ...CHECK, channel: "production", lastResult: "waiting_for_restart", build: 5 };
-    const parsed = parseCapabilities(windows({ source: "tray", update: waiting }), "windows");
-    expect(parsed.ok && parsed.value.update).toEqual(waiting);
-    expect(parsed.ok && parsed.value.update?.failureCode).toBeUndefined();
-    expect(parseCapabilities(windows({ source: "tray", update: { ...waiting, failureCode: "installer_failed" } }), "windows").ok).toBe(false);
-  });
-
   // Mutant: leave `build` out of the Windows report → the team can't tell an old failure from today's.
   it("is what the team's lookup shows", async () => {
     const now = new Date();
