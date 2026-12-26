@@ -6444,6 +6444,12 @@ abstract class AppLocalizations {
   /// **'Read by OSRA {when}'**
   String alertMessageRead(String when);
 
+  /// When the child made a flagged search. {when} is 'at 15:52', 'yesterday at 15:52' or 'on 19 Dec at 15:52'.
+  ///
+  /// In en, this message translates to:
+  /// **'Searched {when}'**
+  String alertSearchMade(String when);
+
   /// Timestamp label for OSRA-recorded alerts, flagged messages, and searches where the timestamp is server recording time rather than original send time (#1575).
   ///
   /// In en, this message translates to:

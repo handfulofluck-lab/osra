@@ -1559,13 +1559,20 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                       forceDate: alert.timeRequestExpired,
                     ),
                   ))
-                : formatAlertLocalTime(
-                    alert.createdAt!,
-                    l10n: l10n,
-                    localeName: context.localeName,
-                    now: nowProvider?.call(),
-                    sent: isAccessRequestAlert(alert),
-                  ),
+                : alert.newestMessage != null
+                    ? formatMessageTime(
+                        alert.newestMessage!,
+                        l10n: l10n,
+                        localeName: context.localeName,
+                        now: nowProvider?.call(),
+                      )
+                    : formatAlertLocalTime(
+                        alert.createdAt!,
+                        l10n: l10n,
+                        localeName: context.localeName,
+                        now: nowProvider?.call(),
+                        sent: isAccessRequestAlert(alert),
+                      ),
             key: const ValueKey('alertDetailTime'),
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: tokens.onSurfaceVariant),

@@ -18,6 +18,7 @@ import '../../providers/social_provider.dart';
 import '../../providers/social_vote_provider.dart';
 import '../../core/digits.dart';
 import '../../theme/app_tokens.dart';
+import '../alerts/message_time.dart' show messageTimeWords;
 import '../alerts/search_alert_words_section.dart'
     show formatSearchEngineLabel;
 import '../coach/coach_card_section.dart';
@@ -762,6 +763,15 @@ class SearchActivityGroup extends StatelessWidget {
   }
 }
 
+/// The time of one row. A search has "Searched: …" above it already, so its own time stands there alone.
+String _timeWords(SocialConcernEvent e, AppLocalizations l10n) {
+  if (e.createdAt == null) return l10n.timeUnknown;
+  final when = formatRelativeTime(e.createdAt, l10n);
+  final time = e.messageTime;
+  if (time == null) return l10n.alertDetailRecorded(when);
+  return time.searched ? when : messageTimeWords(time, when, l10n);
+}
+
 class _ConcernCard extends ConsumerStatefulWidget {
   final SocialConcernEvent event;
 
@@ -895,7 +905,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                 const SizedBox(height: AppSpace.sm),
               ],
               Text(
-                  '${searchEngine != null ? formatSearchEngineLabel(searchEngine, l10n) : socialAppLabel(e.app, l10n)} · ${e.createdAt == null ? l10n.timeUnknown : switch (e.messageTime?.written) { true => l10n.alertMessageWritten, false => l10n.alertMessageRead, null => l10n.alertDetailRecorded }(formatRelativeTime(e.createdAt, l10n))}'),
+                  '${searchEngine != null ? formatSearchEngineLabel(searchEngine, l10n) : socialAppLabel(e.app, l10n)} · ${_timeWords(e, l10n)}'),
               if (e.concernTypes.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.xs),

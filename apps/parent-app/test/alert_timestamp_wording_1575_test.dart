@@ -5,6 +5,7 @@ import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart'
     show AlertTile;
+import 'package:familyshield_parent/features/content/search_safety_screen.dart';
 import 'package:familyshield_parent/features/social/social_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -358,6 +359,85 @@ void main() {
   );
 
   testWidgets(
+    'A search says when it was made, also when it reached OSRA much later',
+    (tester) async {
+      final alert = Alert(
+        id: 'alert-search-late',
+        childId: 'child-1',
+        deviceId: 'dev-1',
+        severity: 'critical',
+        category: 'self_harm',
+        title: 'Search query concern on google',
+        body: 'A concerning search was conducted on google',
+        createdAt: todayAt0015,
+        metadata: {
+          'engine': 'google',
+          'bodyKey': 'alertBodySearchFlagged',
+          'bodyParams': {'engine': 'google'},
+          'concernTypes': ['self_harm'],
+          'primarySocialEventId': 'ev-1',
+          'latestSourceEventId': 'ev-2',
+          'sourceEventIds': ['ev-1', 'ev-2'],
+          'flaggedCount': 2,
+          'newestMessage': {'at': yesterdayAt2350.toUtc().toIso8601String(), 'kind': 'read'},
+        },
+      );
+      final api = makeFamilyApi({
+        'GET /v1/alerts/alert-search-late/searches': (_) => {
+              'alertId': 'alert-search-late',
+              'childId': 'child-1',
+              'engine': 'google',
+              'items': [
+                {
+                  'id': 'ev-2',
+                  'engine': 'google',
+                  'query': 'sample query after midnight',
+                  'severity': 'critical',
+                  'concernTypes': ['self_harm'],
+                  'createdAt': todayAt0015.toUtc().toIso8601String(),
+                  'capturedAt': yesterdayAt2350.toUtc().toIso8601String(),
+                },
+                {
+                  'id': 'ev-1',
+                  'engine': 'google',
+                  'query': 'sample query before midnight',
+                  'severity': 'warning',
+                  'concernTypes': ['self_harm'],
+                  'createdAt': todayAt0015.toUtc().toIso8601String(),
+                  'capturedAt': yesterdayAt2350
+                      .subtract(const Duration(hours: 1))
+                      .toUtc()
+                      .toIso8601String(),
+                },
+              ],
+            },
+      });
+
+      await pumpAlertDetail(tester, alert: alert, api: api, p15Enabled: true);
+
+      final card = find.byKey(const ValueKey('searchAlertWordsCard'));
+      expect(
+        find.descendant(of: card, matching: find.text('Searched yesterday at \u206623:50\u2069')),
+        findsOneWidget,
+      );
+      // The heading doesn't say "Searched" a second time.
+      expect(find.descendant(of: card, matching: find.textContaining('Searched')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('searchAlertItem-ev-1')),
+          matching: find.text('Searched yesterday at \u206622:50\u2069'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data,
+        'Searched yesterday at \u206623:50\u2069',
+      );
+      expect(find.textContaining('Recorded by OSRA'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'Negative controls: legitimate time_request and access_request alerts preserve Sent wording',
     (tester) async {
       final timeReq = Alert(
@@ -450,6 +530,80 @@ void main() {
       expect(modalTime, isNot(contains('Sent')));
     },
   );
+
+  testWidgets('The alert dialog, Social activity and the search list use the time of the search', (tester) async {
+    await configureDateFormatting();
+    final hoursAgo = DateTime.now().subtract(const Duration(hours: 30)).toUtc().toIso8601String();
+    final api = makeFamilyApi({
+      'GET /v1/alerts': (_) => {
+            'items': [
+              {
+                'id': 'alert-search-dialog',
+                'childId': 'child-1',
+                'severity': 'critical',
+                'category': 'self_harm',
+                'title': 'Search query concern on google',
+                'body': 'A concerning search was made on Google.',
+                'createdAt': todayAt0015.toUtc().toIso8601String(),
+                'acknowledged': false,
+                'metadata': {
+                  'engine': 'google',
+                  'bodyKey': 'alertBodySearchFlagged',
+                  'newestMessage': {'at': yesterdayAt2350.toUtc().toIso8601String(), 'kind': 'read'},
+                },
+              },
+            ],
+          },
+      'GET /v1/social/events': (_) => {
+            'items': [
+              {
+                'id': 'ev-search',
+                'childId': 'child-1',
+                'app': 'search:google',
+                'contact': 'google',
+                'severity': 'warning',
+                'preview': 'sample search',
+                'concernTypes': ['self_harm'],
+                'createdAt': DateTime.now().toUtc().toIso8601String(),
+                'capturedAt': hoursAgo,
+              },
+            ],
+          },
+      'GET /v1/content/searches': (_) => {
+            'items': [
+              {
+                'id': 'ev-search',
+                'engine': 'google',
+                'query': 'sample search',
+                'severity': 'warning',
+                'concernTypes': ['self_harm'],
+                'createdAt': DateTime.now().toUtc().toIso8601String(),
+                'capturedAt': hoursAgo,
+              },
+            ],
+          },
+    });
+    Future<void> show(Widget screen) async {
+      await tester.pumpWidget(ProviderScope(
+        key: UniqueKey(),
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: localizedTestApp(screen, locale: const Locale('en')),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    await show(AlertsScreen(nowProvider: () => fixedNow));
+    await tester.tap(find.byType(AlertTile));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const ValueKey('alert-detail-time'))).data,
+        'Searched yesterday at \u206623:50\u2069');
+
+    final en = lookupAppLocalizations(const Locale('en'));
+    await show(const SocialScreen(childId: 'child-1'));
+    expect(find.text('Google · ${en.relativeDaysAgo(1)}'), findsOneWidget);
+    await show(const SearchSafetyScreen(childId: 'child-1'));
+    expect(find.text('Google · ${en.relativeDaysAgo(1)}'), findsOneWidget);
+  });
 
   testWidgets(
     'SocialScreen concern row labels timestamp as Recorded by OSRA instead of bare time',

@@ -3939,6 +3939,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertSearchMade(String when) {
+    return 'Arandı: $when';
+  }
+
+  @override
   String alertDetailRecorded(String when) {
     return 'OSRA kaydetti: $when';
   }

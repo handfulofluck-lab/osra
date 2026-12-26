@@ -1276,11 +1276,14 @@ class MessageTime {
   final DateTime at;
   final bool written;
 
-  const MessageTime(this.at, {required this.written});
+  /// A search: the phone reads it at the moment the child searches, so there is no writing time.
+  final bool searched;
 
-  static MessageTime? tryParse(Object? at, {required bool written}) {
+  const MessageTime(this.at, {required this.written, this.searched = false});
+
+  static MessageTime? tryParse(Object? at, {required bool written, bool searched = false}) {
     final time = at is String ? DateTime.tryParse(at) : null;
-    return time == null ? null : MessageTime(time, written: written);
+    return time == null ? null : MessageTime(time, written: written, searched: searched);
   }
 }
 
@@ -1348,7 +1351,8 @@ class SocialConcernEvent {
     final flaggedDirection =
         (rawDir == 'inbound' || rawDir == 'outbound') ? rawDir : null;
     final messageTime = MessageTime.tryParse(json['writtenAt'], written: true) ??
-        MessageTime.tryParse(json['capturedAt'], written: false);
+        MessageTime.tryParse(json['capturedAt'],
+            written: false, searched: _str(json['app']).startsWith('search:'));
     return SocialConcernEvent(
       id: _str(json['id']),
       app: _str(json['app']),
@@ -1384,7 +1388,10 @@ class SearchEventItem {
   final String query;
   final String severity;
   final List<String> concernTypes;
+
+  /// The time of the search ([searchedAt]), or when the server got it if the phone gave none.
   final DateTime? createdAt;
+  final MessageTime? searchedAt;
 
   const SearchEventItem({
     required this.id,
@@ -1393,17 +1400,21 @@ class SearchEventItem {
     required this.severity,
     this.concernTypes = const [],
     this.createdAt,
+    this.searchedAt,
   });
 
-  factory SearchEventItem.fromJson(Map<String, dynamic> json) =>
-      SearchEventItem(
-        id: _str(json['id']),
-        engine: _str(json['engine'], 'search'),
-        query: _str(json['query']),
-        severity: _str(json['severity'], 'info'),
-        concernTypes: _strList(json['concernTypes']),
-        createdAt: DateTime.tryParse(_str(json['createdAt'])),
-      );
+  factory SearchEventItem.fromJson(Map<String, dynamic> json) {
+    final searchedAt = MessageTime.tryParse(json['capturedAt'], written: false, searched: true);
+    return SearchEventItem(
+      id: _str(json['id']),
+      engine: _str(json['engine'], 'search'),
+      query: _str(json['query']),
+      severity: _str(json['severity'], 'info'),
+      concernTypes: _strList(json['concernTypes']),
+      createdAt: searchedAt?.at ?? DateTime.tryParse(_str(json['createdAt'])),
+      searchedAt: searchedAt,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -1412,6 +1423,7 @@ class SearchEventItem {
         'severity': severity,
         'concernTypes': concernTypes,
         if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
+        if (searchedAt != null) 'capturedAt': searchedAt!.at.toIso8601String(),
       };
 }
 
@@ -1931,7 +1943,11 @@ class Alert {
   MessageTime? get newestMessage {
     final raw = metadata['newestMessage'];
     if (raw is! Map || (raw['kind'] != 'written' && raw['kind'] != 'read')) return null;
-    return MessageTime.tryParse(raw['at'], written: raw['kind'] == 'written');
+    return MessageTime.tryParse(
+      raw['at'],
+      written: raw['kind'] == 'written',
+      searched: metadata['bodyKey'] == 'alertBodySearchFlagged',
+    );
   }
 
   /// ADR-0096: true when the server says that this line may be a message the alert already has. The child opened the

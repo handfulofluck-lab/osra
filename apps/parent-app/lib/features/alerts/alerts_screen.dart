@@ -28,6 +28,7 @@ import '../../widgets/error_retry_view.dart';
 import 'alert_review.dart';
 import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
+import 'message_time.dart' show messageTimeWords;
 import 'app_alert_presentation.dart';
 import 'sos_alert_actions.dart';
 import 'suggestive_site_action.dart';
@@ -548,16 +549,19 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                   if (alert.createdAt != null) ...[
                     Builder(
                       builder: (_) {
+                        final message = alert.newestMessage;
                         final formatted = formatAlertDetailTime(
-                          alert.createdAt!,
+                          message?.at ?? alert.createdAt!,
                           l10n: l10n,
                           localeName: dialogContext.localeName,
                           now: widget.nowProvider?.call(),
                         );
                         return Text(
-                          isParentDecisionAlert(alert)
-                              ? l10n.alertDetailSent(formatted)
-                              : l10n.alertDetailRecorded(formatted),
+                          message != null
+                              ? messageTimeWords(message, formatted, l10n)
+                              : isParentDecisionAlert(alert)
+                                  ? l10n.alertDetailSent(formatted)
+                                  : l10n.alertDetailRecorded(formatted),
                           key: const ValueKey('alert-detail-time'),
                         );
                       },

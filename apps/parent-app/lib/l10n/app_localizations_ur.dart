@@ -3954,6 +3954,11 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String alertSearchMade(String when) {
+    return 'تلاش کیا گیا: $when';
+  }
+
+  @override
   String alertDetailRecorded(String when) {
     return 'OSRA نے ریکارڈ کیا: $when';
   }

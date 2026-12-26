@@ -10,6 +10,7 @@ import '../features/alerts/alert_detail_screen.dart'
 import '../features/alerts/alerts_screen.dart'
     show formatAlertDetailTime;
 import '../features/alerts/app_alert_presentation.dart' show isAccessRequestAlert;
+import '../features/alerts/message_time.dart' show messageTimeWords;
 import '../l10n/l10n.dart';
 import '../providers/locale_provider.dart' show appLocaleFromName;
 import 'alert_notification.dart';
@@ -202,9 +203,7 @@ String? lateAlertLine(
     now: reference,
   );
   if (message != null) {
-    return message.written
-        ? l10n.alertMessageWritten(when)
-        : l10n.alertMessageRead(when);
+    return messageTimeWords(message, when, l10n);
   }
   return isAccessRequestAlert(alert) || alert.requestedScreenTimeMinutes != null
       ? l10n.alertDetailSent(when)

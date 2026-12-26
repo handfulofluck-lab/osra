@@ -12,6 +12,7 @@ import '../content/search_safety_screen.dart'
     show searchEngineIcon, searchSeverityColor;
 import '../social/quoted_message_text.dart';
 import 'alert_detail_screen.dart' show formatAlertLocalTime;
+import 'message_time.dart';
 
 /// Whether [alert] is a server-issued flagged-search alert (`bodyKey: alertBodySearchFlagged`).
 bool isFlaggedSearchAlert(Alert alert) =>
@@ -64,6 +65,20 @@ String formatSearchEngineLabel(String raw, AppLocalizations l10n) {
     'web' => l10n.searchSourceBrowser,
     _ => trimmed[0].toUpperCase() + trimmed.substring(1),
   };
+}
+
+/// "Searched yesterday at 15:52", or when OSRA recorded the search if the phone gave no time. Needs [item.createdAt].
+String _searchTime(
+  SearchEventItem item,
+  BuildContext context,
+  DateTime Function()? nowProvider,
+) {
+  final searchedAt = item.searchedAt;
+  return searchedAt == null
+      ? formatAlertLocalTime(item.createdAt!,
+          l10n: context.l10n, localeName: context.localeName, now: nowProvider?.call())
+      : formatMessageTime(searchedAt,
+          l10n: context.l10n, localeName: context.localeName, now: nowProvider?.call());
 }
 
 /// #1517: In-app alert detail section displaying the vault-decrypted search words for a flagged-search
@@ -188,7 +203,10 @@ class SearchAlertWordsSection extends ConsumerWidget {
                         Icon(searchEngineIcon(primary.engine),
                             color: primarySev, size: 18),
                         Text(
-                          '${l10n.searchAlertSearchedLabel} · ${firstStrongIsolate(primaryEngine)}',
+                          // The time already says "Searched", so the word doesn't stand there twice.
+                          primary.searchedAt != null
+                              ? firstStrongIsolate(primaryEngine)
+                              : '${l10n.searchAlertSearchedLabel} · ${firstStrongIsolate(primaryEngine)}',
                           style: theme.textTheme.labelLarge?.copyWith(
                             color: tokens.onSurfaceVariant,
                             fontWeight: FontWeight.w600,
@@ -196,12 +214,7 @@ class SearchAlertWordsSection extends ConsumerWidget {
                         ),
                         if (primary.createdAt != null)
                           Text(
-                            formatAlertLocalTime(
-                              primary.createdAt!,
-                              l10n: l10n,
-                              localeName: context.localeName,
-                              now: nowProvider?.call(),
-                            ),
+                            _searchTime(primary, context, nowProvider),
                             style: theme.textTheme.bodySmall
                                 ?.copyWith(color: tokens.onSurfaceVariant),
                           ),
@@ -338,12 +351,7 @@ class _AdditionalSearchRow extends StatelessWidget {
                 ),
                 if (item.createdAt != null)
                   Text(
-                    formatAlertLocalTime(
-                      item.createdAt!,
-                      l10n: l10n,
-                      localeName: context.localeName,
-                      now: nowProvider?.call(),
-                    ),
+                    _searchTime(item, context, nowProvider),
                     style: theme.textTheme.bodySmall
                         ?.copyWith(color: tokens.onSurfaceVariant),
                   ),

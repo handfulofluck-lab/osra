@@ -52,6 +52,7 @@ void main() {
     required bool dark,
     required bool compact,
     required String filename,
+    bool late = false,
   }) async {
     final isAr = locale.languageCode == 'ar';
     tester.view.physicalSize =
@@ -73,7 +74,7 @@ void main() {
       title: 'Search query concern on google',
       body: 'A concerning search was conducted on google',
       createdAt: DateTime.utc(2026, 12, 5, 18, 0),
-      metadata: const {
+      metadata: {
         'engine': 'google',
         'bodyKey': 'alertBodySearchFlagged',
         'bodyParams': {'engine': 'google'},
@@ -82,6 +83,7 @@ void main() {
         'latestSourceEventId': 'ev-2',
         'sourceEventIds': ['ev-1', 'ev-2'],
         'flaggedCount': 2,
+        if (late) 'newestMessage': {'at': '2026-12-04T15:52:00Z', 'kind': 'read'},
       },
     );
 
@@ -99,6 +101,7 @@ void main() {
                 'severity': 'critical',
                 'concernTypes': ['self_harm'],
                 'createdAt': '2026-12-05T18:02:00Z',
+                if (late) 'capturedAt': '2026-12-04T15:52:00Z',
               },
               {
                 'id': 'ev-1',
@@ -107,6 +110,7 @@ void main() {
                 'severity': 'warning',
                 'concernTypes': ['self_harm'],
                 'createdAt': '2026-12-05T18:00:00Z',
+                if (late) 'capturedAt': '2026-12-04T15:49:00Z',
               },
             ],
           },
@@ -167,6 +171,18 @@ void main() {
     expect(find.byKey(const ValueKey('searchAlertWordsCard')), findsOneWidget);
     await maybeCaptureFrame(tester, filename);
     expect(tester.takeException(), isNull);
+  }
+
+  // A search that waited on the phone: "Searched yesterday at 15:52" in every language, also on a small phone with large
+  // text.
+  for (final locale in AppLocalizations.supportedLocales) {
+    for (final compact in const [false, true]) {
+      final name = 'late-search-${locale.languageCode}-${compact ? '320-2x' : '390'}';
+      testWidgets('frame $name', (tester) async {
+        await pumpAndCapture(tester,
+            locale: locale, dark: compact, compact: compact, late: true, filename: '$name.png');
+      });
+    }
   }
 
   for (final locale in const [Locale('en'), Locale('ar')]) {
