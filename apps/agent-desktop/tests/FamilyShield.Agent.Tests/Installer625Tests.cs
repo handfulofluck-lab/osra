@@ -104,7 +104,8 @@ public sealed class Installer625Tests
     {
         var wxs = ReadWxs();
         Assert.Contains("OSRA.Service.exe&quot; --uninstall-cleanup", wxs);
-        Assert.Contains("<Custom Action=\"WebFilterCleanup\" After=\"StopServices\" Condition=\"REMOVE=&quot;ALL&quot;\" />", wxs);
+        // Mutant: also when an update removes the old version, and with that every site is open until the new service runs.
+        Assert.Contains("<Custom Action=\"WebFilterCleanup\" After=\"StopServices\" Condition=\"REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE\" />", wxs);
         var action = wxs[wxs.IndexOf("<CustomAction Id=\"WebFilterCleanup\"", StringComparison.Ordinal)..];
         action = action[..action.IndexOf("/>", StringComparison.Ordinal)];
         Assert.Contains("Execute=\"deferred\"", action);
