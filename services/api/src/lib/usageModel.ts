@@ -1195,6 +1195,8 @@ export interface RetentionResult {
   alertLocations: number;
   /** ADR-0097: alerts whose sender name or number was removed. The rows stay. */
   alertSenderNames: number;
+  /** ADR-0097: "Not concerning" entries whose time is over. */
+  expiredSenderMutes: number;
 }
 
 export type RetentionCategory =
@@ -1210,7 +1212,8 @@ export type RetentionCategory =
   | "usage_windows"
   | "alerts"
   | "alert_locations"
-  | "alert_sender_names";
+  | "alert_sender_names"
+  | "expired_sender_mutes";
 
 /** The database error's short code (`P2024`, `ECONNRESET`), never its text, which can carry query values. */
 export function safeErrorCode(err: unknown): string {
@@ -1296,7 +1299,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
       return undefined;
     }
   };
-  const [a, url, messages, w, s, , l, u, localUsage, tw, al] = await Promise.all([
+  const [a, url, messages, w, s, , mutes, l, u, localUsage, tw, al] = await Promise.all([
     attempt("activity_events", prisma.activityEvent.deleteMany({ where: { ts: { lt: rawCutoff } } })),
     // #830: `url` rows in the raw log are site names too, so they leave at the 90-day window rather
     // than the raw one. Gating at ingestion stops new ones; this removes the older rows.
@@ -1307,6 +1310,8 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     attempt("social_events", prisma.socialEvent.deleteMany({ where: { createdAt: { lt: messageCutoff } } })),
     // ADR-0088: only the ten-minute summary reads these marks, for alerts of the last day.
     attempt("social_lines_seen", prisma.socialLineSeen.deleteMany({ where: { createdAt: { lt: new Date(at.getTime() - SEEN_LINES_RETENTION_MS) } } })),
+    // ADR-0097: `findActiveMute` no longer matches these. One without an end stays until the parent undoes it.
+    attempt("expired_sender_mutes", prisma.socialSenderMute.deleteMany({ where: { expiresAt: { lte: at } } })),
     attempt("location_pings", prisma.locationPing.deleteMany({ where: { timestamp: { lt: locationCutoff } } })),
     attempt("usage_days", prisma.appUsageDaily.deleteMany({ where: { day: { lt: rollupCutoff } } })),
     attempt("usage_local_days", prisma.appUsageLocalDaily.deleteMany({ where: { day: { lt: rollupCutoff } } })),
@@ -1355,6 +1360,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     alerts: al?.count ?? 0,
     alertLocations: alertLocations ?? 0,
     alertSenderNames: alertSenderNames ?? 0,
+    expiredSenderMutes: mutes?.count ?? 0,
   };
 }
 

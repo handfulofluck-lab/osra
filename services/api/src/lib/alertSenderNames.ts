@@ -3,18 +3,23 @@ import { formatSocialAlertBody, socialAlertContentKind, socialAlertDisplayApp } 
 
 /**
  * ADR-0097 (#2378): after 90 days the name or number of the sender or chat leaves an alert, together with the message
- * text. The alert itself stays: app, kind, level, time, count, read or not.
+ * text. An alert about a flagged video loses the channel, the title and the video's id, which leads to both. The alert
+ * itself stays: app, kind, level, time, count, read or not.
  */
 export const MESSAGE_RETENTION_DAYS = 90;
 
-/** Every kind of alert that names who wrote. Social alerts are written by the server, `unknown_contact` by the phone. */
-const NAMED_CATEGORIES = ["social_concern", "gaming_chat", "unknown_contact"];
+/** Every kind of alert that names who wrote, or a video. `unknown_contact` is written by the phone, the others here. */
+const NAMED_CATEGORIES = ["social_concern", "gaming_chat", "unknown_contact", "ai_concern"];
 
-/** `contactKey` is a keyed digest of the name, so it goes with it. The name is also in `bodyParams`. */
-const NAME_KEYS = ["contact", "contactKey"];
+/** `contactKey` is a keyed digest of the name, so it goes with it. */
+const NAME_KEYS = ["contact", "contactKey", "channel", "videoId"];
+/** The names inside `metadata.bodyParams`. The update below removes exactly these. */
+const PARAM_KEYS = ["contact", "channel"];
 
-/** What the Parent app says for this alert too (`alertBodyUnknownContact`). */
+/** What the Parent app says for these alerts already (`alertBodyUnknownContact`, `alertTitleAiConcern` and so on). */
 const UNKNOWN_CONTACT_BODY = "Your child was contacted by an unknown person.";
+const VIDEO_TITLE = "Concerning content";
+const VIDEO_BODY = "A flagged YouTube video was watched.";
 
 /** What the text without a name needs. The name itself is never read. */
 export interface NamedAlert {
@@ -39,12 +44,13 @@ export function alertsNamingTheSender(cutoff: Date, after: string, take: number)
       AND "lastActivityAt" < (${cutoff}::timestamptz AT TIME ZONE 'UTC')
       AND category = ANY(${NAMED_CATEGORIES}::text[])
       AND jsonb_typeof(metadata) = 'object'
-      AND (metadata ?| ${NAME_KEYS}::text[] OR metadata->'bodyParams' ? 'contact')
+      AND (metadata ?| ${NAME_KEYS}::text[] OR metadata->'bodyParams' ?| ${PARAM_KEYS}::text[])
     ORDER BY id LIMIT ${take}`;
 }
 
 function bodyWithoutName(alert: NamedAlert): string {
   if (alert.category === "unknown_contact") return UNKNOWN_CONTACT_BODY;
+  if (alert.category === "ai_concern") return VIDEO_BODY;
   const appName = alert.app ?? "";
   return formatSocialAlertBody({
     count: alert.attemptCount,
@@ -61,9 +67,10 @@ function bodyWithoutName(alert: NamedAlert): string {
 export function removeSenderName(cutoff: Date, alert: NamedAlert) {
   return prisma.$executeRaw`
     UPDATE "Alert" SET body = ${bodyWithoutName(alert)},
-      metadata = (metadata - ${NAME_KEYS}::text[]) #- '{bodyParams,contact}'
+      title = CASE WHEN category = 'ai_concern' THEN ${VIDEO_TITLE} ELSE title END,
+      metadata = (metadata - ${NAME_KEYS}::text[]) #- '{bodyParams,contact}' #- '{bodyParams,channel}'
     WHERE id = ${alert.id}
       AND "lastActivityAt" < (${cutoff}::timestamptz AT TIME ZONE 'UTC')
       AND jsonb_typeof(metadata) = 'object'
-      AND (metadata ?| ${NAME_KEYS}::text[] OR metadata->'bodyParams' ? 'contact')`;
+      AND (metadata ?| ${NAME_KEYS}::text[] OR metadata->'bodyParams' ?| ${PARAM_KEYS}::text[])`;
 }

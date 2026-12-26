@@ -1848,6 +1848,7 @@ rows that still need work.
 `test/alert-sender-names-2378-db.test.ts` checks ADR-0097 the same way: 90 days after its last message an alert no longer
 holds the sender's name, number or the digest of it anywhere in its row, and everything else in it is unchanged. New
 alerts in it are written by the server's own code, so a new place for the name turns the test red.
+It also covers alerts about a flagged video (channel, title, video id) and the deletion of ended "Not concerning" entries.
 
 `test/rollup-day-pages-2297-db.test.ts` does the same for the nightly summary of app minutes: one very full day gives
 exactly the minutes that one read of the whole day gives, every child is reached, and one that fails doesn't stop the

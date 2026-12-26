@@ -3,7 +3,7 @@
 - **Status:** proposed.
 - **Date:** 2026-12-26
 - **Deciders:** Karim (26 December 2026, #2378: "Delete names after 90 days"; 12 months had been recommended). Claude
-  wrote the design.
+  wrote the design. The lead added points 7 and 8 the same day.
 - **Related:** #2378, #1377, #2297, ADR-0013 (retention and erasure), ADR-0028 decision 5 (locations in alerts).
 
 ## Context
@@ -17,9 +17,10 @@ Where an alert holds it, read in the code:
 |---|---|
 | Message alert (`social_concern`, `gaming_chat`) | `body` while it is about one message, `metadata.contact`, `metadata.bodyParams.contact`, `metadata.contactKey` (a keyed digest of the name) |
 | Unknown number (`unknown_contact`, written by the Android app) | `body`, `metadata.contact` |
+| Flagged YouTube video (`ai_concern`) | `title` (start of the video's title), `body`, `metadata.channel`, `metadata.bodyParams.channel`, and `metadata.videoId`, which leads to both |
 
-Not there: `title` and `dedupeKey` of these alerts, the ten-minute summary (it changes the same alert and names nobody),
-alerts about searches, and the notification on the phone.
+Not there: `title` of the first two, `dedupeKey` of all three, the ten-minute summary (it changes the same alert and
+names nobody), alerts about searches, and the notification on the phone.
 
 ## Decision
 
@@ -35,6 +36,29 @@ alerts about searches, and the notification on the phone.
 6. **"Not concerning" stays.** `SocialSenderMute` holds only the keyed digest of the sender, and it is the parent's own
    setting: without it the alerts they switched off would start again. For a business sender it lasts until the parent
    undoes it, for a person seven days and only for the same words. After 90 days no alert holds that digest any more.
+7. **An alert about a flagged video follows the same rule**: channel, title and video id go after 90 days. It then says
+   what the Parent app shows for it already: "Concerning content", "A flagged YouTube video was watched."
+8. **A "Not concerning" whose seven days are over is deleted in the same nightly run.** Nothing reads it any more. One
+   without an end is never deleted there, and a vote at the same moment is kept.
+
+## What other alerts keep for 12 months
+
+Read in the code on 26 December 2026, besides kind, app, level, times, count and read state. This change leaves all of
+it. What doesn't fit the signed legal text gets its own issue.
+
+| Alert | Also kept for 12 months |
+|---|---|
+| Flagged search | Search engine, kinds of concern, ids of the search records. No words, except in old alerts: some still hold `metadata.url` with the search in it, which the server hides when it sends the alert |
+| New, installed or removed app | App name and package name |
+| Blocked app, time limit | App name, package name, time of each attempt (the last 50); for a child's request the minutes or the app, no free text. **From Windows also the title of the window in front** (`windowTitle`), which can hold a page, a document or a chat |
+| Blocked website | With site names off: only the coarse reason and the day. **With site names on: the site's name**, in the attempts and in `dedupeKey`, and from Windows the full address (`url`). The visit itself goes after 90 days |
+| Suggestive website | Nothing: the alert is deleted after 90 days |
+| Helpline page | **Name and topic of the helpline** |
+| Place reached or left | **The parent's name for the place**, its radius, the minutes since the last position. No coordinates |
+| SOS | Phone model, how long it waited. The location goes after 30 days |
+| Protection, setup, restart, PIN, time zone, VPN | Names of the child and of the parent who acted, phone model, times, missing permissions, time zones; the app and screen where protection was bypassed; on Windows the name of the VPN connection |
+| Child removed | Names of the parent and of the child, also after the child's data is deleted |
+| Ring | Id and state of the ring |
 
 ## Alternatives
 
@@ -49,7 +73,3 @@ alerts about searches, and the notification on the phone.
 - The nightly run comes once a day, so a name can stay up to a day longer, and 14 days more in the backups.
 - An alert that is written back whole at the moment of the run (the messages around it arriving late) can get its name
   back. The next night removes it again.
-- **Open:** an alert about a flagged YouTube video holds the channel's name and the beginning of the video's title for 12
-  months. That is not the sender of a message, so this change leaves it.
-- **Open:** a "Not concerning" for a person has no effect after seven days, but its row (two digests, no name, no text)
-  stays until the child is deleted. Nothing reads it any more, so it could go.

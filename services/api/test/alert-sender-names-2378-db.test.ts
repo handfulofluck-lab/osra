@@ -53,6 +53,7 @@ vi.mock("../src/lib/push/notify.js", () => ({ notifyParentsOfAlert: vi.fn(async 
 
 const { prisma } = await import("../src/db.js");
 const { recordFlaggedSocialAlert } = await import("../src/lib/socialAlertWindow.js");
+const { applyVoteMute } = await import("../src/lib/senderMute.js");
 const { applyRetention, RetentionError, RETENTION_PAGE_SIZE } = await import("../src/lib/usageModel.js");
 
 type Tx = import("@prisma/client").Prisma.TransactionClient;
@@ -80,6 +81,7 @@ describeDatabase("the sender's name leaves an alert after 90 days (ADR-0097)", (
   beforeEach(async () => {
     store.clear();
     await prisma.alert.deleteMany();
+    await prisma.socialSenderMute.deleteMany();
     await prisma.child.deleteMany();
     await prisma.family.deleteMany();
     await prisma.family.create({ data: { id: "fam", name: "Test", region: "EU" } });
@@ -163,6 +165,7 @@ describeDatabase("the sender's name leaves an alert after 90 days (ADR-0097)", (
     const number = "971500000001";
     const others = {
       place: { category: "geofence", body: "Arrived", metadata: { label: "contact" } },
+      aiWithoutVideo: { category: "ai_concern", title: "Kept", body: "Kept", metadata: { concernTypes: ["violence"] } },
       sos: { category: "sos", body: "SOS", metadata: { contact: "kept" } },
       list: { metadata: ["contact"] },
       text: { metadata: "contact" },
@@ -195,6 +198,37 @@ describeDatabase("the sender's name leaves an alert after 90 days (ADR-0097)", (
       .not.toMatch(/Canary|971500000001/);
   });
 
+  // Mutants: keep the title; keep the body; leave out one of the three places; change the title of other alerts.
+  it("a flagged video loses its channel, title and id, also in the first version of that alert", async () => {
+    const video = {
+      category: "ai_concern", title: "YouTube video flagged: Canary holiday", severity: "critical",
+      body: "A video with sensitive content was opened on YouTube (Mia Canary)",
+      metadata: {
+        videoId: "canaryId001", channel: "Mia Canary", concernTypes: ["violence"],
+        bodyKey: "alertBodyYouTubeFlagged", bodyParams: { channel: "Mia Canary" },
+      },
+    };
+    const { bodyKey: _key, bodyParams: _params, ...firstVersion } = video.metadata;
+    await prisma.alert.createMany({
+      data: [
+        old("video", video), old("firstVideo", { ...video, metadata: firstVersion }),
+        old("paramsOnly", { ...video, metadata: { bodyParams: { channel: "Mia Canary" } } }),
+        old("noChannel", { ...video, metadata: { videoId: "canaryId001", channel: "", concernTypes: ["violence"] } }),
+        old("newVideo", { ...video, lastActivityAt: daysAgo(89) }),
+      ],
+    });
+    const before = await rowOf("video");
+    expect((await run()).alertSenderNames).toBe(4);
+    expect(await rowOf("video")).toEqual({
+      ...before, title: "Concerning content", body: "A flagged YouTube video was watched.",
+      metadata: { concernTypes: ["violence"], bodyKey: "alertBodyYouTubeFlagged", bodyParams: {} },
+    });
+    expect(await rowOf("newVideo")).toMatchObject(video);
+    const cleaned = await prisma.alert.findMany({ where: { id: { not: "newVideo" } } });
+    expect(JSON.stringify(cleaned)).not.toMatch(/canary/i);
+    expect((await run()).alertSenderNames).toBe(0);
+  });
+
   // Mutants: stop after the first page; let the first failure end the loop, or swallow it.
   it("works through more than one page and passes over a row that fails", async () => {
     await prisma.alert.createMany({ data: Array.from({ length: RETENTION_PAGE_SIZE + 3 }, (_, i) => old(`p${i}`)) });
@@ -215,7 +249,9 @@ describeDatabase("the sender's name leaves an alert after 90 days (ADR-0097)", (
   });
 
   /** Runs the job while another transaction holds the alert, and ends that transaction once the job waits for it. */
-  async function runAgainst(change: (tx: Tx) => Promise<unknown>) {
+  async function runAgainst<T = Awaited<ReturnType<typeof run>>>(
+    change: (tx: Tx) => Promise<unknown>, waiting = 'UPDATE "Alert" SET body', start = run as () => Promise<T>,
+  ) {
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
     let locked!: () => void;
@@ -226,11 +262,11 @@ describeDatabase("the sender's name leaves an alert after 90 days (ADR-0097)", (
       await held;
     }, { timeout: 20_000 });
     await ready;
-    const job = run();
+    const job = start();
     await vi.waitFor(async () => {
       const [{ n }] = await prisma.$queryRaw<{ n: bigint }[]>`
         SELECT count(*) AS n FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%UPDATE "Alert" SET body%'`;
+        WHERE datname = current_database() AND wait_event_type = 'Lock' AND position(${waiting} in query) > 0`;
       expect(Number(n)).toBe(1);
     }, { timeout: 10_000 });
     release();
@@ -258,6 +294,38 @@ describeDatabase("the sender's name leaves an alert after 90 days (ADR-0097)", (
     await prisma.alert.create({ data: old("c") });
     const gone = await runAgainst((tx) => tx.alert.update({ where: { id: "c" }, data: { metadata: { app: "WhatsApp" } } }));
     expect(gone.alertSenderNames).toBe(0);
+  });
+
+  const mute = (id: string, expiresAt: Date | null) => ({
+    id, familyId: "fam", childId: "kid", senderKey: id, kind: expiresAt ? "person" : "business", app: "WhatsApp",
+    templateHash: expiresAt ? "words" : "", createdAt: daysAgo(400), expiresAt,
+  });
+
+  // Mutants: `lt`; delete the ones without an end; go by `createdAt`.
+  it('deletes a "Not concerning" whose time is over, and only that', async () => {
+    await prisma.socialSenderMute.createMany({
+      data: [mute("over", daysAgo(1)), mute("now", NOW), mute("tomorrow", daysAgo(-1)), mute("business", null)],
+    });
+    expect((await run()).expiredSenderMutes).toBe(2);
+    expect((await prisma.socialSenderMute.findMany({ orderBy: { id: "asc" } })).map((row) => row.id)).toEqual(["business", "tomorrow"]);
+    expect((await run()).expiredSenderMutes).toBe(0);
+  });
+
+  it("a vote at the same moment is not lost, whichever comes first", async () => {
+    const vote = (client?: Tx) => applyVoteMute({
+      familyId: "fam", childId: "kid", senderKey: "m", kind: "person", app: "WhatsApp", templateHash: "words", now: NOW,
+    }, client as never);
+    const ends = async () => (await prisma.socialSenderMute.findMany()).map((row) => row.expiresAt);
+    await prisma.socialSenderMute.create({ data: mute("m", daysAgo(1)) });
+    const voteFirst = await runAgainst(vote, "DELETE FROM");
+    expect(voteFirst.expiredSenderMutes).toBe(0);
+    expect(await ends()).toEqual([daysAgo(-7)]);
+
+    await prisma.socialSenderMute.updateMany({ data: { expiresAt: daysAgo(1) } });
+    await runAgainst(
+      (tx) => tx.socialSenderMute.deleteMany({ where: { expiresAt: { lte: NOW } } }), 'INTO', () => vote(),
+    );
+    expect(await ends()).toEqual([daysAgo(-7)]);
   });
 
   // Mutants: keep SocialEvent, or a text message in the activity log, on the raw period; take all activity along.
