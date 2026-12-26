@@ -3178,6 +3178,217 @@ run "production_ai_engine_must_be_accepted_by_the_api" {
   expect_failures = [var.ai_engine]
 }
 
+run "production_closed_exit_is_the_only_way_out" {
+  command = apply
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    closed_exit              = true
+    push_enabled             = true
+    test_plan_time           = "2027-01-05T08:00:00Z"
+    apns_enabled             = true
+    apns_key_id              = "KEY1234567"
+    apns_team_id             = "TEAM123456"
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  assert {
+    condition = (
+      length(aws_nat_gateway.main) == 0 && length(aws_eip.nat) == 0 && length(aws_route_table.private) == 0 &&
+      length(aws_route_table.closed[0].route) == 0 &&
+      alltrue([for a in aws_route_table_association.private : a.route_table_id == aws_route_table.closed[0].id]) &&
+      toset(aws_ecs_service.api[0].network_configuration[0].subnets) == toset(aws_subnet.private[*].id) &&
+      aws_ecs_service.api[0].network_configuration[0].assign_public_ip == false
+    )
+    error_message = "the API's subnets must have no route out of the VPC"
+  }
+  assert {
+    condition = (
+      aws_vpc_security_group_egress_rule.api_https.cidr_ipv4 == null &&
+      aws_vpc_security_group_egress_rule.api_https.referenced_security_group_id == aws_security_group.ai_engine_endpoints[0].id &&
+      aws_vpc_security_group_egress_rule.api_to_s3[0].cidr_ipv4 == null &&
+      aws_vpc_security_group_egress_rule.api_to_exit[0].referenced_security_group_id == aws_security_group.exit[0].id
+    )
+    error_message = "the API may open connections only to named services inside the VPC"
+  }
+  assert {
+    condition = (
+      aws_vpc_security_group_ingress_rule.exit_from_api[0].referenced_security_group_id == aws_security_group.api.id &&
+      aws_vpc_security_group_ingress_rule.exit_from_api[0].cidr_ipv4 == null &&
+      toset(aws_ecs_service.exit[0].network_configuration[0].security_groups) == toset([aws_security_group.exit[0].id]) &&
+      aws_ecs_task_definition.exit[0].task_role_arn == null &&
+      jsondecode(aws_iam_role_policy.exit_push_keys[0].policy).Statement == [{
+        Sid      = "ReadPushKeys"
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = ["arn:aws:secretsmanager:eu-central-1:000000000000:secret:fcm", "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apns"]
+      }]
+    )
+    error_message = "only the API may use the exit, and the exit may read the two push keys and nothing else"
+  }
+  # The whole list, so a new setting fails this test until someone changes it here on purpose.
+  assert {
+    condition = (
+      jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].command == ["node", "dist/egress/sender.js"] &&
+      { for x in jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].environment : x.name => x.value } == {
+        NODE_ENV              = "production"
+        APNS_KEY_ID           = "KEY1234567"
+        APNS_TEAM_ID          = "TEAM123456"
+        APNS_BUNDLE_ID        = one([for x in jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].environment : x.value if x.name == "APNS_BUNDLE_ID"])
+        APNS_DEVICE_BUNDLE_ID = one([for x in jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].environment : x.value if x.name == "APNS_DEVICE_BUNDLE_ID"])
+        APNS_ENV              = "production"
+      } &&
+      toset([for x in jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].secrets : x.name]) == toset(["FCM_SERVICE_ACCOUNT_JSON", "APNS_KEY_P8"])
+    )
+    error_message = "the exit runs the push sender, with the push settings and keys only"
+  }
+  assert {
+    condition = (
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x if contains(["FCM_SERVICE_ACCOUNT_JSON", "APNS_KEY_P8"], x.name)]) == 0 &&
+      [for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name if startswith(x.name, "APNS_")] == ["APNS_DEVICE_BUNDLE_ID"]
+    )
+    error_message = "behind the closed exit the API holds no push key"
+  }
+  assert {
+    condition     = one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "OSRA_PUSH_SENDER_URL"]) == "http://exit.osra-production.internal:3128"
+    error_message = "the API must be told where the exit is"
+  }
+  assert {
+    condition = (
+      toset(keys(aws_vpc_endpoint.ai_engine)) == toset(["ecr.api", "ecr.dkr", "logs", "secretsmanager", "email"]) &&
+      alltrue([for e in aws_vpc_endpoint.ai_engine : jsondecode(e.policy).Statement == [{
+        Sid       = "OwnAccountOnly"
+        Effect    = "Allow"
+        Principal = "*"
+        Action    = "*"
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:PrincipalAccount" = "000000000000" } }
+      }]]) &&
+      contains(aws_vpc_endpoint.ai_engine_s3[0].route_table_ids, aws_route_table.closed[0].id)
+    )
+    error_message = "AWS must be reached privately, by our own account's identities only, and never Bedrock"
+  }
+  assert {
+    condition = (
+      contains(aws_route53_resolver_firewall_domain_list.allowed[0].domains, "exit.osra-production.internal") &&
+      length(aws_appautoscaling_scheduled_action.team_proof_ends) == 0 &&
+      aws_cloudwatch_metric_alarm.exit["refused"].threshold == 0 &&
+      aws_cloudwatch_metric_alarm.exit_down[0].treat_missing_data == "breaching"
+    )
+    error_message = "the exit's own name must resolve, the proof's end date no longer applies, and a refusal or a missing exit rings"
+  }
+  assert {
+    condition = (
+      toset([for f in aws_flow_log.blocked : f.subnet_id]) == toset(concat(aws_subnet.private[*].id, aws_subnet.ai_engine[*].id)) &&
+      alltrue([for f in aws_flow_log.blocked : f.traffic_type == "REJECT"]) &&
+      startswith(aws_vpc.main.cidr_block, "10.20.") && strcontains(aws_cloudwatch_log_metric_filter.blocked[0].pattern, "dst != \"10.20.*\"") &&
+      aws_cloudwatch_metric_alarm.blocked[0].threshold == 0
+    )
+    error_message = "a task that tries an outside address directly must be logged and ring"
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.exit_volume["burst"].threshold == 100 && aws_cloudwatch_metric_alarm.exit_volume["hour"].threshold == 400
+    error_message = "an unusual number of pushes must ring"
+  }
+}
+
+run "closed_exit_needs_the_private_aws_endpoints" {
+  command = plan
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    closed_exit              = true
+    push_enabled             = true
+    test_plan_time           = "2027-01-05T08:00:00Z"
+    apns_enabled             = true
+    apns_key_id              = "KEY1234567"
+    apns_team_id             = "TEAM123456"
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+  }
+
+  expect_failures = [var.closed_exit]
+}
+
+run "staging_has_no_closed_exit" {
+  command = plan
+
+  variables {
+    api_image    = "example/api:test"
+    closed_exit  = true
+    push_enabled = true
+  }
+
+  expect_failures = [var.closed_exit]
+}
+
 run "staging_dns_is_not_filtered" {
   command = plan
 

@@ -71,6 +71,7 @@ const REQUIRED_LAUNCH = {
   PLAY_RTDN_SERVICE_ACCOUNT_EMAIL: null,
 };
 const LAUNCH_SECRETS = ['APNS_KEY_P8', 'FCM_SERVICE_ACCOUNT_JSON'];
+const PUSH_SENDER_OWNS = [...LAUNCH_SECRETS, 'APNS_KEY_ID', 'APNS_TEAM_ID', 'APNS_BUNDLE_ID'];
 
 /** Development, staging and test switches. Present at all = a finding, whatever the value. */
 const FORBIDDEN = {
@@ -151,6 +152,8 @@ const OPTIONAL = {
   // ADR-0077 D2: the serving configurations whose answers the API accepts. Two at most: a rolling update
   // accepts the previous and the next release, never an open list.
   OSRA_AI_ACCEPTED_CONFIG_SHA256: (v) => (/^[0-9a-f]{64}(,[0-9a-f]{64})?$/.test(v) ? null : 'one or two serving configuration SHA-256 digests, separated by a comma (ADR-0077)'),
+  // ADR-0077 D1: the service that sends the pushes. A public address would hand it every family's push tokens.
+  OSRA_PUSH_SENDER_URL: (v) => (/^http:\/\/exit\.[a-z0-9-]+\.internal:3128$/.test(v) ? null : 'must be the push sender inside the VPC, http://exit.<stack>.internal:3128 (ADR-0077 D1)'),
   INTERNAL_SERVICE_CALLERS: null,
   JOBS_ENABLED: null,
   DIGEST_HOUR: null,
@@ -358,7 +361,13 @@ export function checkTaskDefinition(doc, { preLaunch = false, account = null } =
     findings.push('REDIS_URL: missing');
   }
 
+  // ADR-0077 D1: with a push sender, the push keys live there and the API must not hold them as well.
+  const behindSender = env.has('OSRA_PUSH_SENDER_URL');
+  for (const name of behindSender ? PUSH_SENDER_OWNS : []) {
+    if (env.has(name) || secrets.has(name)) findings.push(`${name}: belongs to the push sender only, when OSRA_PUSH_SENDER_URL is set (ADR-0077 D1)`);
+  }
   for (const name of [...Object.keys(REQUIRED_LAUNCH), ...LAUNCH_SECRETS]) {
+    if (behindSender && PUSH_SENDER_OWNS.includes(name)) continue;
     if (env.has(name) || secrets.has(name)) continue; // present; a wrong place for it is a finding above
     (preLaunch ? pending : findings).push(`${name}: missing${preLaunch ? '' : ' (needed at launch; --pre-launch reports it as pending)'}`);
   }
@@ -810,6 +819,19 @@ function selftest() {
       `${name}: absent, "0" and "1" are accepted`,
     );
   }
+
+  const behindSender = goodTask();
+  setEnv(behindSender, 'OSRA_PUSH_SENDER_URL', 'http://exit.osra-production.internal:3128');
+  for (const name of ['APNS_KEY_P8', 'FCM_SERVICE_ACCOUNT_JSON']) dropSecret(behindSender, name);
+  for (const name of ['APNS_KEY_ID', 'APNS_TEAM_ID', 'APNS_BUNDLE_ID']) dropEnv(behindSender, name);
+  say(checkTaskDefinition(behindSender).findings.length === 0, 'an API without push keys is complete when a push sender holds them');
+  setEnv(behindSender, 'OSRA_PUSH_SENDER_URL', 'http://proxy.example.com:3128');
+  const outside = checkTaskDefinition(behindSender).findings;
+  say(outside.length === 1 && outside[0].startsWith('OSRA_PUSH_SENDER_URL: must be the push sender'), 'a push sender outside the VPC is refused');
+  const keyLeft = goodTask();
+  setEnv(keyLeft, 'OSRA_PUSH_SENDER_URL', 'http://exit.osra-production.internal:3128');
+  const kept = checkTaskDefinition(keyLeft).findings;
+  say(kept.length === 5 && kept.every((f) => f.includes('belongs to the push sender only')), 'push keys left in the API next to a push sender are refused');
 
   // --pre-launch waives the LAUNCH group and nothing else.
   const pre = goodTask();

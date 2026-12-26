@@ -3,8 +3,9 @@
 # addresses a security group could name. So the VPC resolver answers for the names below and for nothing else.
 #
 # This does not stop a connection to a bare IP address on port 443. Ahmed accepts that only for the team's proof
-# with synthetic text (#637, 7987766708), so the API stops at team_proof_ends_at. Adding a name is a reviewed
-# change: a model provider's name never belongs here, and billing waits for the closed exit.
+# with synthetic text (#637, 7987766708), so the API stops at team_proof_ends_at unless closed_exit is on: then the
+# tasks have no route to an address on the internet at all. Adding a name is a reviewed change, and a model
+# provider's name never belongs here.
 
 locals {
   dns_allow_list_enabled = var.environment == "production"
@@ -15,9 +16,8 @@ locals {
   team_proof_ends_at = "2027-01-02T23:59:00+04:00"
 
   dns_allowed_names = concat(
-    # Push (services/api/src/lib/push), each provider only while its setting is on.
-    var.push_enabled ? ["oauth2.googleapis.com", "fcm.googleapis.com"] : [],
-    var.apns_enabled ? ["api.push.apple.com"] : [],
+    # Push (services/api/src/lib/push). Behind the closed exit only that service can connect to them.
+    local.provider_hosts,
     # Mail, secrets, images and logs. Named one by one: a wildcard for the region would include Bedrock.
     [
       "email.${local.dns_aws}",
@@ -32,6 +32,7 @@ locals {
       "ai.${local.name_prefix}.internal",
       "${data.terraform_remote_state.base.outputs.ai_release_bucket}.s3.${local.dns_aws}",
     ] : [],
+    var.closed_exit ? [local.exit_host] : [],
   )
 }
 
@@ -154,7 +155,7 @@ resource "aws_cloudwatch_metric_alarm" "dns_blocked" {
 # --- The team's proof ends by itself -----------------------------------------------------------------
 
 resource "aws_appautoscaling_scheduled_action" "team_proof_ends" {
-  count = local.dns_allow_list_enabled && var.api_service_enabled ? 1 : 0
+  count = local.dns_allow_list_enabled && var.api_service_enabled && !var.closed_exit ? 1 : 0
 
   name               = "${local.name_prefix}-team-proof-ends"
   service_namespace  = aws_appautoscaling_target.ecs[0].service_namespace

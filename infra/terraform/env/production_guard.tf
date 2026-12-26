@@ -35,8 +35,8 @@ resource "terraform_data" "production_guard" {
       error_message = "production: redis_transit_encryption and redis_failover must be true."
     }
     precondition {
-      condition     = var.nat_gateway_count == 2
-      error_message = "production: nat_gateway_count must be 2."
+      condition     = var.closed_exit || var.nat_gateway_count == 2
+      error_message = "production: nat_gateway_count must be 2, or closed_exit must be true."
     }
     precondition {
       condition     = var.waf_enabled
@@ -85,7 +85,7 @@ resource "terraform_data" "production_guard" {
       error_message = "production: base must provide a certificate and a hosted zone (HTTPS only)."
     }
     precondition {
-      condition     = !var.api_service_enabled || timecmp(var.test_plan_time != "" ? var.test_plan_time : plantimestamp(), local.team_proof_ends_at) < 0
+      condition     = !var.api_service_enabled || var.closed_exit || timecmp(var.test_plan_time != "" ? var.test_plan_time : plantimestamp(), local.team_proof_ends_at) < 0
       error_message = "production: the team's proof ended on 2 January 2027 (#637, 7987766708). The API may run again only behind the closed exit, or after a new ruling."
     }
     precondition {
