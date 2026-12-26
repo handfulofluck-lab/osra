@@ -116,6 +116,7 @@ final class PinSetupSeededTests: XCTestCase {
         XCTAssertTrue(localizedPaste.waitForExistence(timeout: 5), "localized Paste menu item not found")
         localizedPaste.tap()
         let expected = String(repeating: "\u{2022}", count: text.count)
+        allowPasteIfAsked { (field.value as? String) == expected }
         let deadline = Date().addingTimeInterval(4)
         while ((field.value as? String) ?? "") != expected && Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.15))

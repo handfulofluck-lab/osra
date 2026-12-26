@@ -167,6 +167,7 @@ final class PinRulesSeededTests: XCTestCase {
         // Confirm all twelve masked characters reached pin.new before moving to pin.repeat and saving (#1847).
         // Mutant: a missed Paste tap leaves the placeholder unchanged; silent truncation to 8 leaves 8 bullets instead of 12.
         let expectedMasked = String(repeating: "\u{2022}", count: pastedPin.count)
+        allowPasteIfAsked { (field.value as? String) == expectedMasked }
         let deliveryDeadline = Date().addingTimeInterval(5)
         while ((field.value as? String) ?? "") != expectedMasked && Date() < deliveryDeadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))

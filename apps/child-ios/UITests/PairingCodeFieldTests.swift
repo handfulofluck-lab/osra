@@ -56,7 +56,7 @@ final class PairingCodeFieldTests: XCTestCase {
         if !app.keyboards.element.waitForExistence(timeout: 3) { field.tap() }
     }
 
-    private func paste(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
+    private func pasteRefused(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
         UIPasteboard.general.string = text
         focus(field, in: app)
         field.press(forDuration: 1.2)
@@ -69,7 +69,7 @@ final class PairingCodeFieldTests: XCTestCase {
         }
         XCTAssertTrue(localizedPaste.waitForExistence(timeout: 5), "localized Paste menu item not found")
         localizedPaste.tap()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        allowPasteIfAsked { app.staticTexts["pair.error"].exists }
     }
 
     private func assertVisible(_ field: XCUIElement, expects expected: String, language: String,
@@ -135,7 +135,7 @@ final class PairingCodeFieldTests: XCTestCase {
         assertVisible(field2, expects: "024680", language: language)
         XCTAssertTrue(app2.buttons["pair.button"].isEnabled, "leading zero still completes six digits")
 
-        paste("1234567", into: field2, in: app2)
+        pasteRefused("1234567", into: field2, in: app2)
         XCTAssertTrue(app2.staticTexts["pair.error"].waitForExistence(timeout: 8),
                       "an overlong paste must be refused with the error line")
         waitFor(field2, value: "024680")
