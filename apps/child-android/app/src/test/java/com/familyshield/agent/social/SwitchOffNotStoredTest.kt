@@ -44,6 +44,7 @@ class SwitchOffNotStoredTest {
     private val file = QueueDatabase("not_stored.db")
     private val delivered = CopyOnWriteArrayList<String>()
     private var online = false
+    private var retries = 0
     private var now = 1_000_000L
 
     // What is on the phone, and whether it takes something new.
@@ -51,6 +52,7 @@ class SwitchOffNotStoredTest {
     private var marksFail = false
     private var storedRules: String? = null
     private var rulesFail = false
+    @Volatile private var readsFail = false
     private val firstReadFails = AtomicBoolean(false)
 
     private var fromServer = RuleSetDto()
@@ -85,7 +87,7 @@ class SwitchOffNotStoredTest {
                 when (inv.method.name) {
                     "childId" -> "child"
                     "deviceId" -> "device"
-                    "rulesJson" -> if (firstReadFails.getAndSet(false)) throw IOException("synthetic") else storedRules
+                    "rulesJson" -> if (readsFail || firstReadFails.getAndSet(false)) throw IOException("synthetic") else storedRules
                     "saveRulesJson" -> if (rulesFail) throw IOException("synthetic") else storedRules = inv.getArgument(0)
                     "classifyPairingState" -> PairingDecision(
                         state = PairingLifecycleState.PAIRED,
@@ -118,7 +120,7 @@ class SwitchOffNotStoredTest {
         )
         queue = SocialScanQueue(api, settings, rules, file.db.pendingScanDao(), Mockito.mock(Application::class.java), consent, marks).also {
             file.uses(it)
-            it.retryScheduler = {}
+            it.retryScheduler = { retries++ }
             it.reconnectWatcher = {}
             it.waitingClock = { now }
         }
@@ -217,6 +219,36 @@ class SwitchOffNotStoredTest {
         rulesCome()
         deletions(work = true)
         assertOnlyTheOldLineStays()
+    }
+
+    @Test
+    fun `while the stored rules can't be read they are not replaced and nothing goes out, then everything goes on`() = runBlocking {
+        marksFail = true
+        offAndOnAgain()
+        readsFail = true
+        restart()
+        deletions(work = true)
+        online = true
+        val before = storedRules
+        rulesCome()
+        queue.flush()
+        assertEquals("not replaced", before, storedRules)
+        assertTrue("held, also for the other app", delivered.isEmpty())
+        assertEquals(3, file.db.pendingScanDao().count())
+        assertTrue("and tried again", retries > 0)
+        readsFail = false
+        rulesCome()
+        assertOnlyTheOldLineStays()
+    }
+
+    @Test
+    fun `a phone without stored rules starts as always`() = runBlocking {
+        read("telegram", "first")
+        online = true
+        queue.flush()
+        assertEquals(listOf("first"), delivered.toList())
+        rulesCome()
+        assertTrue(storedRules != null)
     }
 
     @Test

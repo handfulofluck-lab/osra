@@ -447,7 +447,11 @@ class SocialScanQueue @Inject constructor(
             val now = waitingClock()
             runCatching { dao.purge(now - WaitingData.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
                 .onFailure { if (it is CancellationException) throw it }
-            rules.currentRules() // after a start they may bring a mark along
+            // After a start the stored rules may bring a mark along, so nothing goes out before they are read.
+            if (rules.storedRulesUnreadable()) {
+                retryScheduler()
+                return@withLock
+            }
             deleteSwitchedOffLocked()
             if (switchOffMarks.toDelete().isNotEmpty()) return@withLock
             if (consent.isPaused()) return@withLock // the lines wait, but they keep getting older

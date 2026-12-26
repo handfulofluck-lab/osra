@@ -319,7 +319,6 @@ class RuleRepository @Inject constructor(
     suspend fun refresh(): RuleSetDto? {
         val childId = settings.childId() ?: return cached
         return refreshMutex.withLock {
-            ensureDiskLoadedSync()
             val fetched = try {
                 OptionalWebCategories.forBuild(api.getRules(childId), fullBuild = BuildConfig.CAPTURE_CALL_SMS)
             } catch (e: CancellationException) {
@@ -335,6 +334,8 @@ class RuleRepository @Inject constructor(
             consent.onRulesRead()
             // ADR-0094 §5: before anything uses or stores these rules, so a switch that goes off and on again still counts.
             if (!consent.isPaused()) runCatching { switchOffMarks?.rulesArrived(fetched.socialMonitoring) }
+            // Rules that can't be read may carry a mark. They are not replaced before that is known, as with a failed write below.
+            if (storedRulesUnreadable()) return@withLock cached
             val marks = switchOffMarks?.toDelete()?.ifEmpty { null }
             val updated = if (fetched.switchOffMarks == marks) fetched else fetched.copy(switchOffMarks = marks)
             // Issue #475 & #1151 review: persist before advancing the in-memory cache or applied version.
@@ -400,6 +401,12 @@ class RuleRepository @Inject constructor(
 
     /** Returns the most recently known rule set, loading it from disk if necessary. */
     suspend fun currentRules(): RuleSetDto? = ensureDiskLoadedSync()
+
+    /** True while reading the stored rules fails. Having none is not that. Each call tries again. */
+    fun storedRulesUnreadable(): Boolean {
+        ensureDiskLoadedSync()
+        return !diskLoadAttempted
+    }
 
     private suspend fun loadFromDisk(): RuleSetDto? {
         val json = settings.rulesJson() ?: return null
