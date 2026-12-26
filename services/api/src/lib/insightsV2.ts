@@ -381,7 +381,7 @@ async function acknowledgedDailyExtraTime(childId: string, now: Date): Promise<n
 export async function buildChildInsights(
   childId: string,
   days: number,
-  options: { siteNames?: boolean; includeSocial?: boolean; now?: Date } = {},
+  options: { siteNames?: boolean; blockedSiteNames?: boolean; includeSocial?: boolean; now?: Date } = {},
 ): Promise<ChildInsightsV2> {
   const now = options.now ?? new Date();
   const calendar = await readFamilyUsageCalendar(childId);
@@ -390,8 +390,10 @@ export async function buildChildInsights(
   const todayKey = dayKey(today);
   const since = new Date(now.getTime() - days * MS_PER_DAY);
   const siteNames = options.siteNames === true;
+  const blockedSiteNames = siteNames || options.blockedSiteNames === true;
   const includeSocial = options.includeSocial !== false;
-  const readWeb = siteNames && includeSocial;
+  const readAllWeb = siteNames && includeSocial;
+  const readBlockedWeb = blockedSiteNames && includeSocial;
 
   // Stored window with identity retained until eligible app_usage events are reconciled (ADR-0074).
   const stored = await readStoredUsageRowsForSeries(childId, days, now, calendar);
@@ -407,14 +409,21 @@ export async function buildChildInsights(
     prisma.deviceApp.findMany({ where: { device: { childId } }, select: { packageId: true, label: true } }),
     prisma.ruleSet.findUnique({ where: { childId } }),
     acknowledgedDailyExtraTime(childId, now),
-    readWeb
+    readAllWeb
       ? prisma.webVisit.findMany({
           where: { childId, ts: { gte: since } },
           select: { id: true, ts: true, domain: true, blocked: true },
           orderBy: { ts: "desc" },
           take: 200,
         })
-      : Promise.resolve([]),
+      : readBlockedWeb
+        ? prisma.webVisit.findMany({
+            where: { childId, ts: { gte: since }, blocked: true },
+            select: { id: true, ts: true, domain: true, blocked: true },
+            orderBy: { ts: "desc" },
+            take: 200,
+          })
+        : Promise.resolve([]),
     includeSocial
       ? prisma.socialEvent.findMany({
           where: { childId, createdAt: { gte: since } },
@@ -604,7 +613,9 @@ export async function buildChildInsights(
         severity: null,
       });
     } else if (event.type === "url") {
-      if (!readWeb) continue;
+      if (!readBlockedWeb) continue;
+      const blocked = payload.blocked === true;
+      if (!blocked && !readAllWeb) continue;
       const rawHost =
         typeof payload.domain === "string" && payload.domain
           ? payload.domain
@@ -613,7 +624,6 @@ export async function buildChildInsights(
             : "";
       const host = hostOf(rawHost) || (typeof payload.domain === "string" ? payload.domain.trim().toLowerCase() : "");
       if (!host || host === "unknown" || isExcludedSiteHost(host)) continue;
-      const blocked = payload.blocked === true;
       if (blocked) {
         blockedDomains.set(host, (blockedDomains.get(host) ?? 0) + 1);
       } else {
@@ -663,15 +673,16 @@ export async function buildChildInsights(
     }
   }
 
-  // Fold WebVisit rows only when siteNames && includeSocial.
-  if (readWeb) {
+  // Fold WebVisit rows only when siteNames/blockedSiteNames && includeSocial.
+  if (readBlockedWeb) {
     const webBlockedCounts = new Map<string, number>();
     const visits = (webRows ?? []) as Array<{ id?: string; ts?: Date | string; domain?: string; blocked?: boolean }>;
     for (let i = 0; i < visits.length; i += 1) {
       const visit = visits[i];
+      const blocked = visit.blocked === true;
+      if (!blocked && !readAllWeb) continue;
       const host = hostOf(String(visit?.domain ?? ""));
       if (!host || host === "unknown" || isExcludedSiteHost(host)) continue;
-      const blocked = visit.blocked === true;
       if (blocked) {
         webBlockedCounts.set(host, (webBlockedCounts.get(host) ?? 0) + 1);
       } else {
@@ -834,10 +845,10 @@ export async function buildChildInsights(
 
   const summary: ChildInsightsV2["summary"] = {
     totalAppMinutes,
-    urlVisits: readWeb ? visitedHosts.size : 0,
+    urlVisits: readAllWeb ? visitedHosts.size : 0,
     ...(includeSocial
       ? {
-          topBlockedDomains: readWeb
+          topBlockedDomains: readBlockedWeb
             ? [...blockedDomains.entries()]
                 .filter(([domain]) => !isAutoBlockedAppDomainHidden(domain, ruleSet))
                 .sort((a, b) => b[1] - a[1])

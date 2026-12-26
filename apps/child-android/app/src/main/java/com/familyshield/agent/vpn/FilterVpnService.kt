@@ -309,6 +309,7 @@ class FilterVpnService : VpnService() {
         return DnsFilterPolicy.Config(
             pausedInternet = rules.isInternetPaused(),
             siteNamesEnabled = rules.siteNamesEnabled(),
+            blockedSiteNamesEnabled = rules.blockedSiteNamesEnabled(),
             safeSearch = wf?.safeSearchEnforced ?: false,
             youtubeMode = wf?.youtubeRestrictedMode ?: "off",
             allowedDomains = wf?.allowedDomains ?: emptyList(),
@@ -512,8 +513,8 @@ class FilterVpnService : VpnService() {
         // Fable's blocker D: one read of the flag for the whole alert, so a single row cannot be built
         // half in each state; while it is off the quiet window and the counter use a hostless key, so the
         // parent's count is the day's total rather than the largest single host's.
-        val siteNames = config.siteNamesEnabled
-        val alertKey = if (siteNames) name else "blocked-day"
+        val blockedSiteNames = config.siteNamesEnabled || config.blockedSiteNamesEnabled
+        val alertKey = if (blockedSiteNames) name else "blocked-day"
         val now = System.currentTimeMillis()
         val last = lastSiteAlert[alertKey]
         if (!com.familyshield.agent.enforcement.AlertKeys.siteAlertDue(last, now, SITE_ALERT_QUIET_MS)) return
@@ -535,15 +536,15 @@ class FilterVpnService : VpnService() {
                         title = "Blocked site",
                         body = "This device tried to connect to a blocked site, and OSRA stopped it. " +
                             "This can happen in the background, even if nobody opened the page.",
-                        // Claude's ruling on #841 finding 5: with the flag off the attempt is still
-                        // reported, but the parent gets a count with no host — no domain, a coarse reason
-                        // (never the blocked word itself) and one row per day.
-                        metadata = if (siteNames) {
+                        // Claude's ruling on #841 finding 5 + blocked-site-names switch: while both switches
+                        // are off the parent gets a count with no host — no domain, a coarse reason (never the
+                        // blocked word itself) and one row per day. When enabled, bare domain only.
+                        metadata = if (blockedSiteNames) {
                             mapOf("domain" to name, "reason" to reason)
                         } else {
                             mapOf("reason" to reason.substringBefore(':'))
                         },
-                        dedupeKey = if (siteNames) {
+                        dedupeKey = if (blockedSiteNames) {
                             com.familyshield.agent.enforcement.AlertKeys.blockedSite(name, day)
                         } else {
                             "web:$day"
@@ -568,7 +569,7 @@ class FilterVpnService : VpnService() {
         // with its DNS casing and a trailing dot, and two spellings of one host split the maps (#841).
         val name = DnsFilterPolicy.normalize(host)
         if (name.isEmpty()) return
-        if (!SiteVisitGate.shouldUpload(config.siteNamesEnabled, blocked, SiteVisitGate.isExcludedHost(name))) return
+        if (!SiteVisitGate.shouldUpload(config.siteNamesEnabled, blocked, SiteVisitGate.isExcludedHost(name), config.blockedSiteNamesEnabled)) return
         val now = System.currentTimeMillis()
         val last = lastSiteVisit[name]
         if (!com.familyshield.agent.enforcement.AlertKeys.siteAlertDue(last, now, SITE_VISIT_QUIET_MS)) return
@@ -604,12 +605,23 @@ class FilterVpnService : VpnService() {
             synchronized(pendingVisitsLock) { pendingVisits.clear() }
             return
         }
+        val snapshot = config
         val batch: List<Pair<String, Boolean>>
         synchronized(pendingVisitsLock) {
             if (pendingVisits.isEmpty()) return
-            batch = pendingVisits.entries.map { it.key to it.value }
+            batch = pendingVisits.entries
+                .filter { (host, blocked) ->
+                    SiteVisitGate.shouldUpload(
+                        snapshot.siteNamesEnabled,
+                        blocked,
+                        SiteVisitGate.isExcludedHost(host),
+                        snapshot.blockedSiteNamesEnabled,
+                    )
+                }
+                .map { it.key to it.value }
             pendingVisits.clear()
         }
+        if (batch.isEmpty()) return
         scope.launch {
             val deviceId = settings.deviceId() ?: return@launch
             runCatching {

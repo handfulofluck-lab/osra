@@ -5,7 +5,7 @@ import { guardianPermissions, requireFamily, requireGuardianRead, requireParent 
 import { computeWellbeingScore, currentIsoWeek, summarizeChildActivity } from "../lib/activitySummary.js";
 import { buildChildInsights } from "../lib/insightsV2.js";
 import { readFamilyUsageCalendar, usageSeriesReport, webHistory } from "../lib/usageModel.js";
-import { siteNamesEnabled } from "../lib/siteNames.js";
+import { blockedSiteNamesEnabled, siteNamesEnabled } from "../lib/siteNames.js";
 
 const ActivityReportQuerySchema = z.object({
   childId: z.string().min(1),
@@ -44,13 +44,21 @@ export async function reportsRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const q = parsed.data;
     const siteNames = siteNamesEnabled();
+    const blockedSiteNames = blockedSiteNamesEnabled();
+    const urlFilter = siteNames
+      ? {}
+      : blockedSiteNames
+        ? q.type === "url"
+          ? { payload: { path: ["blocked"], equals: true } }
+          : { OR: [{ type: { not: "url" } }, { type: "url", payload: { path: ["blocked"], equals: true } }] }
+        : { NOT: { type: "url" } };
     const rows = await prisma.activityEvent.findMany({
       where: {
         childId: q.childId,
         ...(q.type ? { type: q.type } : {}),
-        // Claude's finding-5 ruling, read side (Fable's blocker C): while the flag is off **no** `url`
-        // row is returned, blocked or not. A row written before the gate existed must not leak here.
-        ...(siteNames ? {} : { NOT: { type: "url" } }),
+        // While both flags are off **no** `url` row is returned. When only `BLOCKED_SITE_NAMES_ENABLED`
+        // is on, only blocked `url` rows may be returned; visited (unblocked) sites stay hidden.
+        ...urlFilter,
         ...(q.from || q.to
           ? { ts: { ...(q.from ? { gte: new Date(q.from) } : {}), ...(q.to ? { lte: new Date(q.to) } : {}) } }
           : {}),
@@ -58,14 +66,25 @@ export async function reportsRoutes(app: FastifyInstance) {
       orderBy: { ts: "desc" },
       take: q.limit,
     });
-    return { items: rows };
+    const items = siteNames
+      ? rows
+      : rows.filter((row) => {
+          if (row.type !== "url") return true;
+          if (!blockedSiteNames) return false;
+          const payload = row.payload as Record<string, unknown> | null;
+          return payload?.blocked === true;
+        });
+    return { items };
   });
 
   /** Aggregated window summary: app minutes, top apps, urls, blocked domains, calls/SMS (#4). */
   app.get("/summary", { preHandler: [requireParent, requireFamily({ param: "childId", model: "child", source: "query" })] }, async (req, reply) => {
     const parsed = SummaryQuerySchema.safeParse(req.query ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const summary = await summarizeChildActivity(parsed.data.childId, parsed.data.days, { siteNames: siteNamesEnabled() });
+    const summary = await summarizeChildActivity(parsed.data.childId, parsed.data.days, {
+      siteNames: siteNamesEnabled(),
+      blockedSiteNames: blockedSiteNamesEnabled(),
+    });
     // ADR-0014 amendment, decision 5's exception: the counts stay for every family adult, but domain
     // names are browsing content, and `GET /v1/reports/web?blocked=true` already refuses a guardian
     // without `social`. The same reader must not get them here instead.
@@ -86,6 +105,7 @@ export async function reportsRoutes(app: FastifyInstance) {
     const includeSocial = perms === null || perms.includes("social");
     return buildChildInsights(parsed.data.childId, parsed.data.days, {
       siteNames: siteNamesEnabled(),
+      blockedSiteNames: blockedSiteNamesEnabled(),
       includeSocial,
     });
   });
@@ -123,11 +143,16 @@ export async function reportsRoutes(app: FastifyInstance) {
     // (Fable's blocker C). The blocked attempt reaches the parent through its alert, as a count.
     // Same shape as the normal reply: the parent app reads `childId` and `days`, and an off state must
     // look like an empty list, not a malformed one (Fable, point 3).
-    if (!siteNamesEnabled()) return { childId: q.childId, days: q.days, items: [] };
-    const items = await webHistory(q.childId, q.days, q.limit, {
-      blockedOnly: q.blocked === "true",
+    const siteNames = siteNamesEnabled();
+    const blockedSiteNames = blockedSiteNamesEnabled();
+    if (!blockedSiteNames) return { childId: q.childId, days: q.days, items: [] };
+    if (!siteNames && q.blocked === "false") return { childId: q.childId, days: q.days, items: [] };
+    const blockedOnly = !siteNames || q.blocked === "true";
+    const rawItems = await webHistory(q.childId, q.days, q.limit, {
+      blockedOnly,
       domain: q.domain,
     });
+    const items = blockedOnly ? rawItems.filter((row) => row.blocked === true) : rawItems;
     return { childId: q.childId, days: q.days, items };
   });
 

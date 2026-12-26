@@ -32,15 +32,19 @@ object SiteVisitGate {
     )
 
     /**
-     * Fable's #841 blocker A: while the flag is off **no name is uploaded, blocked or not**. The blocked
-     * attempt still reaches the parent as a hostless count through its alert; the activity stream carries
-     * no site name at all, which is what the policy sentence says.
+     * Visited (unblocked) sites upload only when [siteNamesEnabled] is true.
+     * Blocked sites upload domain-only when either [siteNamesEnabled] or [blockedSiteNamesEnabled] is true.
+     * While both switches are off, no name leaves the phone (blocked attempts reach the parent as a hostless
+     * alert count). Excluded hosts never upload in any state.
      */
-    fun shouldUpload(siteNamesEnabled: Boolean, blocked: Boolean, excludedHost: Boolean = false): Boolean {
+    fun shouldUpload(
+        siteNamesEnabled: Boolean,
+        blocked: Boolean,
+        excludedHost: Boolean = false,
+        blockedSiteNamesEnabled: Boolean = false,
+    ): Boolean {
         if (excludedHost) return false
-        // `blocked` no longer bypasses the switch; the parameter stays so call sites and rows read the
-        // same, and the row that used to assert the bypass now asserts its absence.
-        return siteNamesEnabled
+        return if (blocked) (siteNamesEnabled || blockedSiteNamesEnabled) else siteNamesEnabled
     }
 
     /** True for a listed host, any subdomain of our own domain, and an empty name. */

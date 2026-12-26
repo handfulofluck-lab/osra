@@ -26,7 +26,11 @@ class Reporting830WiringTest {
         // stayed green, so these two lines are pinned here, not only the text inside the function.
         assertTrue(vpn.contains("recordSiteVisit(q.name, blocked = false)"))
         assertTrue(vpn.contains("recordSiteVisit(q.name, blocked = true)"))
-        assertTrue(vpn.contains("SiteVisitGate.shouldUpload(config.siteNamesEnabled, blocked, SiteVisitGate.isExcludedHost(name))"))
+        assertTrue(
+            vpn.contains(
+                "SiteVisitGate.shouldUpload(config.siteNamesEnabled, blocked, SiteVisitGate.isExcludedHost(name), config.blockedSiteNamesEnabled)",
+            ),
+        )
         assertTrue(vpn.contains("DnsFilterPolicy.normalize(host)"))
         // #841 review: the alert path normalises too, one flusher wins the race, and a drained batch is
         // sent whole (up to the API's 200) instead of being truncated after the queue was cleared.
@@ -35,13 +39,23 @@ class Reporting830WiringTest {
         assertTrue(alert.contains("SiteVisitGate.isExcludedHost(name)"))
         assertTrue(vpn.contains("visitFlusherStarted.compareAndSet(false, true)"))
         assertTrue(vpn.contains("events = batch.map {"))
-        // Claude's finding-5 ruling on #841: while the flag is off the alert is a count with no host.
+        // Claude's finding-5 ruling on #841 + blocked-site-names switch: while both switches are off the
+        // alert is a count with no host; when blockedSiteNamesEnabled is on, blocked alerts carry bare host only.
         val blockedSite = vpn.substringAfter("private fun reportBlockedSite").substringBefore("private fun recordSiteVisit")
         // Blocker D's shape: one config read, the hostless key, and no rule-store read inside the alert.
-        assertTrue(blockedSite.contains("val siteNames = config.siteNamesEnabled"))
+        assertTrue(blockedSite.contains("val blockedSiteNames = config.siteNamesEnabled || config.blockedSiteNamesEnabled"))
         assertTrue(blockedSite.contains("\"blocked-day\""))
         assertTrue(blockedSite.contains("\"web:\$day\""))
         assertFalse(blockedSite.contains("rules.siteNamesEnabled()"))
+        assertFalse(blockedSite.contains("rules.blockedSiteNamesEnabled()"))
+
+        val flush = vpn.substringAfter("private fun flushSiteVisits(").substringBefore("private fun forward(")
+        assertTrue(flush.contains("SiteVisitGate.shouldUpload("))
+        assertTrue(flush.contains("snapshot.blockedSiteNamesEnabled"))
+
+        val urlGuard = source("apps/child-android/app/src/main/java/com/familyshield/agent/vpn/UrlCategoryGuard.kt")
+        assertTrue(urlGuard.contains("val blockedSiteNames = rules.blockedSiteNamesEnabled()"))
+        assertFalse(urlGuard.contains("rules.siteNamesEnabled()"))
 
         val dispatcher = source("apps/child-android/app/src/main/java/com/familyshield/agent/commands/CommandDispatcher.kt")
         assertTrue(dispatcher.contains("LockPeriodTracker.start(context, LockActivity.MODE_LOCKED"))

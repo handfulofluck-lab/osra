@@ -79,6 +79,8 @@ object DnsFilterPolicy {
         val pausedInternet: Boolean = false,
         /** #830 gating: the server flag; false keeps unblocked names on the phone. */
         val siteNamesEnabled: Boolean = false,
+        /** Blocked-site-names switch; when true while [siteNamesEnabled] is false, only blocked hosts leave the phone. */
+        val blockedSiteNamesEnabled: Boolean = false,
         val safeSearch: Boolean = false,
         /** "strict" | "moderate" | "off" — anything else is treated as "off". */
         val youtubeMode: String = "off",

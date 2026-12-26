@@ -51,6 +51,7 @@ function asRecord(payload: unknown): Record<string, unknown> {
 function aggregateActivityEvents(
   events: Array<{ type: string; payload: unknown }>,
   includeUnblockedUrls = false,
+  includeBlockedDomains = includeUnblockedUrls,
 ): ActivityAggregate {
   const appMinutes = new Map<string, number>();
   const blockedDomains = new Map<string, number>();
@@ -71,19 +72,20 @@ function aggregateActivityEvents(
       totalAppMinutes += minutes;
       appMinutes.set(app, (appMinutes.get(app) ?? 0) + minutes);
     } else if (event.type === "url") {
-      // Claude's ruling on #841 finding 5: with the flag off, no host is shown or counted — a blocked
-      // attempt included. Its **count** still feeds the safety score (the parent's own rule reporting
-      // itself), which is what "a count with no host is fine" allows.
-      if (!includeUnblockedUrls) {
-        if (payload.blocked === true) blockedHits += 1;
+      // With both flags off, no host is shown or counted — only blockedHits feeds the safety score.
+      // With only blocked-site names on, unblocked visits are ignored and blocked domains are counted.
+      const blocked = payload.blocked === true;
+      if (!includeBlockedDomains) {
+        if (blocked) blockedHits += 1;
         continue;
       }
+      if (!blocked && !includeUnblockedUrls) continue;
       const rawHost = typeof payload.domain === "string" && payload.domain
         ? payload.domain
         : typeof payload.url === "string" ? payload.url : "";
       const host = hostOf(rawHost) || (typeof payload.domain === "string" && payload.domain ? payload.domain.trim().toLowerCase() : "unknown");
       if (host !== "unknown" && isExcludedSiteHost(host)) continue;
-      if (payload.blocked === true) {
+      if (blocked) {
         blockedHits += 1;
         blockedDomains.set(host, (blockedDomains.get(host) ?? 0) + 1);
       } else {
@@ -119,27 +121,30 @@ function aggregateActivityEvents(
 export async function summarizeChildActivity(
   childId: string,
   days: number,
-  options: { siteNames?: boolean } = {},
+  options: { siteNames?: boolean; blockedSiteNames?: boolean } = {},
 ): Promise<ActivitySummary> {
   const now = new Date();
   const since = new Date(now.getTime() - days * MS_PER_DAY);
   const siteNames = options.siteNames === true;
+  const blockedSiteNames = siteNames || options.blockedSiteNames === true;
   const [rawEvents, series, deviceApps, webRows, rawSocialConcerns, ruleSet] = await Promise.all([
     prisma.activityEvent.findMany({ where: { childId, ts: { gte: since } } }),
     usageSeries(childId, days, now),
     prisma.deviceApp.findMany({ where: { device: { childId } }, select: { packageId: true, label: true } }),
     siteNames
       ? prisma.webVisit.findMany({ where: { childId, ts: { gte: since } }, select: { domain: true, blocked: true } })
-      : Promise.resolve([]),
+      : blockedSiteNames
+        ? prisma.webVisit.findMany({ where: { childId, ts: { gte: since }, blocked: true }, select: { domain: true, blocked: true } })
+        : Promise.resolve([]),
     // #1305 item 4: unflagged YouTube searches are stored at `info`; they are not concerns.
     prisma.socialEvent.count({ where: { childId, createdAt: { gte: since }, severity: { not: "info" } } }),
-    siteNames
+    blockedSiteNames
       ? prisma.ruleSet.findUnique({ where: { childId }, select: { appRules: true, blockedDomains: true, blockedCategories: true } })
       : Promise.resolve(null),
   ]);
   const events = rawEvents ?? [];
   const socialConcerns = rawSocialConcerns ?? 0;
-  const aggregate = aggregateActivityEvents(events, siteNames);
+  const aggregate = aggregateActivityEvents(events, siteNames, blockedSiteNames);
 
   const labelByPackage = new Map<string, string>();
   for (const row of deviceApps ?? []) {
@@ -172,14 +177,14 @@ export async function summarizeChildActivity(
 
   const visitedHosts = new Set<string>(aggregate.visitedHosts);
   const blockedDomains = new Map<string, number>(aggregate.blockedDomains);
-  if (siteNames) {
+  if (blockedSiteNames) {
     const webBlockedCounts = new Map<string, number>();
     for (const visit of webRows ?? []) {
       const host = hostOf(String(visit?.domain ?? ""));
       if (!host || host === "unknown" || isExcludedSiteHost(host)) continue;
       if (visit.blocked === true) {
         webBlockedCounts.set(host, (webBlockedCounts.get(host) ?? 0) + 1);
-      } else {
+      } else if (siteNames) {
         visitedHosts.add(host);
       }
     }
@@ -196,7 +201,7 @@ export async function summarizeChildActivity(
     totalAppMinutes,
     topApps: [...mergedApps.entries()].sort(byValueDesc).slice(0, TOP_LIMIT).map(([name, minutes]) => ({ name, minutes })),
     urlVisits: siteNames ? visitedHosts.size : 0,
-    topBlockedDomains: siteNames
+    topBlockedDomains: blockedSiteNames
       ? visibleBlockedDomains.sort(byValueDesc).slice(0, TOP_LIMIT).map(([domain, count]) => ({ domain, count }))
       : [],
     socialConcerns,
