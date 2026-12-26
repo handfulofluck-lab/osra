@@ -5167,10 +5167,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get homeResumeInternet => 'استئناف الإنترنت';
 
   @override
-  String get homeLockAllDevices => 'قفل كل الأجهزة';
+  String get homeLockAllDevices => 'قفل';
 
   @override
-  String get homeUnlockAllDevices => 'إلغاء القفل';
+  String get homeUnlockAllDevices => 'فتح القفل';
 
   @override
   String get homeNotYetAvailable => 'غير متاح بعد';
