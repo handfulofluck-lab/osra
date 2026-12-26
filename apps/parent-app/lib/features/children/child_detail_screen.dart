@@ -41,6 +41,7 @@ import '../social/social_screen.dart' show SocialSectionsView, socialAppLabel;
 import '../social/chat_identity_uncertainty.dart';
 import '../map/child_location_view.dart';
 import 'app_groups_section.dart';
+import 'app_insight_words.dart';
 import 'child_apps_list.dart';
 import 'child_platform.dart';
 import 'child_shortcuts_bar.dart';
@@ -1925,6 +1926,16 @@ class _AppInsightSheet extends ConsumerWidget {
   final String packageId;
   const _AppInsightSheet({required this.packageId});
 
+  /// One risk or alternative on its own line, so a long one wraps at large text instead of being cut.
+  Widget _line(IconData icon, String text) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, size: 16, applyTextScaling: true),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(child: Text(text)),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
@@ -1948,6 +1959,18 @@ class _AppInsightSheet extends ConsumerWidget {
             child: Text(l10n.noInsightsYet),
           );
         }
+        final codes = data.riskCodes;
+        final risks = codes == null
+            ? data.risks
+            : [...codes.map((c) => insightRiskText(l10n, c)).nonNulls];
+        final alternatives = codes == null
+            ? data.alternatives
+            : [
+                ...data.alternativeApps,
+                ...data.alternativeCodes
+                    .map((c) => insightAlternativeText(l10n, c))
+                    .nonNulls,
+              ];
         return ListView(
           shrinkWrap: true,
           padding: const EdgeInsetsDirectional.fromSTEB(
@@ -1956,34 +1979,21 @@ class _AppInsightSheet extends ConsumerWidget {
             Text(data.appName.isEmpty ? packageId : data.appName,
                 style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: AppSpace.xs),
-            Text(l10n.ageRating(data.ageRating.isEmpty ? '—' : data.ageRating)),
-            if (data.risks.isNotEmpty) ...[
+            Text(l10n.ageRating(data.ageRating.isEmpty
+                ? '—'
+                : ltrIsolate(data.ageRating))),
+            if (risks.isNotEmpty) ...[
               const SizedBox(height: AppSpace.md),
               Text(l10n.risks, style: Theme.of(context).textTheme.titleSmall),
               const SizedBox(height: AppSpace.xs),
-              Wrap(
-                spacing: AppSpace.sm,
-                runSpacing: AppSpace.xs,
-                children: [
-                  for (final r in data.risks)
-                    Chip(visualDensity: VisualDensity.compact, label: Text(r))
-                ],
-              ),
+              for (final r in risks) _line(Icons.info_outline, r),
             ],
-            if (data.alternatives.isNotEmpty) ...[
+            if (alternatives.isNotEmpty) ...[
               const SizedBox(height: AppSpace.md),
               Text(l10n.saferAlternatives,
                   style: Theme.of(context).textTheme.titleSmall),
               const SizedBox(height: AppSpace.xs),
-              for (final a in data.alternatives)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
-                  child: Row(children: [
-                    const Icon(Icons.swap_horiz, size: 16),
-                    const SizedBox(width: AppSpace.sm),
-                    Expanded(child: Text(a))
-                  ]),
-                ),
+              for (final a in alternatives) _line(Icons.swap_horiz, a),
             ],
           ],
         );

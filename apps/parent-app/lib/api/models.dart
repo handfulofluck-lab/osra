@@ -2770,15 +2770,25 @@ class AppInsight {
   final String packageId;
   final String appName;
   final String ageRating;
+
+  /// English words, shown only when an older server sends no codes.
   final List<String> risks;
   final List<String> alternatives;
+
+  /// Codes this app has words for (`app_insight_words.dart`); null from a server from before the codes.
+  final List<String>? riskCodes;
+  final List<String> alternativeApps;
+  final List<String> alternativeCodes;
 
   const AppInsight(
       {this.packageId = '',
       this.appName = '',
       this.ageRating = '',
       this.risks = const [],
-      this.alternatives = const []});
+      this.alternatives = const [],
+      this.riskCodes,
+      this.alternativeApps = const [],
+      this.alternativeCodes = const []});
 
   factory AppInsight.fromJson(Map<String, dynamic> json) => AppInsight(
         packageId: _str(json['packageId']),
@@ -2786,6 +2796,10 @@ class AppInsight {
         ageRating: _str(json['ageRating']),
         risks: _strList(json['risks']),
         alternatives: _strList(json['alternatives']),
+        riskCodes:
+            json['riskCodes'] is List ? _strList(json['riskCodes']) : null,
+        alternativeApps: _strList(json['alternativeApps']),
+        alternativeCodes: _strList(json['alternativeCodes']),
       );
 }
 

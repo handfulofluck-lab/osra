@@ -1126,6 +1126,83 @@ class AppLocalizationsTr extends AppLocalizations {
   String get saferAlternatives => 'Daha güvenli alternatifler';
 
   @override
+  String get insightRiskChat => 'Mesajlar ve sohbet';
+
+  @override
+  String get insightRiskStrangerMessages =>
+      'Çocuğunuzun tanımadığı kişilerden mesajlar';
+
+  @override
+  String get insightRiskGroupChats => 'Grup sohbetleri';
+
+  @override
+  String get insightRiskPublicChat => 'Diğer oyuncularla herkese açık sohbet';
+
+  @override
+  String get insightRiskVoiceChat => 'Sesli sohbet';
+
+  @override
+  String get insightRiskDisappearingMessages =>
+      'Kendiliğinden silinen mesajlar';
+
+  @override
+  String get insightRiskLocationSharing => 'Konum paylaşımı';
+
+  @override
+  String get insightRiskUserContent =>
+      'Diğer kullanıcıların oluşturduğu içerikler';
+
+  @override
+  String get insightRiskComments => 'Başkalarının yorumları';
+
+  @override
+  String get insightRiskEndlessVideos => 'Sonu gelmeyen video önerileri';
+
+  @override
+  String get insightRiskAdultContent => 'Yetişkinlere yönelik içerik';
+
+  @override
+  String get insightRiskOpenServers =>
+      'Çocuğunuzun tanımadığı kişilerin bulunduğu açık sunucular';
+
+  @override
+  String get insightRiskInAppPurchases => 'Uygulama içi satın alımlar';
+
+  @override
+  String get insightRiskRandomItems => 'Ücretli rastgele öğeler';
+
+  @override
+  String get insightRiskOpenWeb => 'Her web sitesini açabilir';
+
+  @override
+  String get insightRiskExplicitLyrics => 'Uygunsuz sözler içeren şarkılar';
+
+  @override
+  String get insightRiskMatureTitles => 'Yetişkinlere yönelik dizi ve filmler';
+
+  @override
+  String get insightAlternativeParentManagedAccount =>
+      'Aynı uygulamada sizin yönettiğiniz bir hesap (sunulduğu yerlerde)';
+
+  @override
+  String get insightAlternativeParentalSupervision =>
+      'Uygulamanın kendi ebeveyn denetimi';
+
+  @override
+  String get insightAlternativeInviteOnlyRealm =>
+      'Yalnızca davet edilen oyuncuların katılabildiği bir Minecraft Realm';
+
+  @override
+  String get insightAlternativeOsraWebFilter => 'OSRA’nın web filtresi';
+
+  @override
+  String get insightAlternativeSinglePlayerGames => 'Tek kişilik oyunlar';
+
+  @override
+  String get insightAlternativeKidsProfile =>
+      'Çocuk profili ve diğer profillerde PIN';
+
+  @override
   String get noInsightsYet => 'Bu uygulama için henüz analiz yok';
 
   @override

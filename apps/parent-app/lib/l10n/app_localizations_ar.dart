@@ -1150,6 +1150,79 @@ class AppLocalizationsAr extends AppLocalizations {
   String get saferAlternatives => 'بدائل أكثر أمانًا';
 
   @override
+  String get insightRiskChat => 'الرسائل والدردشة';
+
+  @override
+  String get insightRiskStrangerMessages => 'رسائل من أشخاص لا يعرفهم طفلك';
+
+  @override
+  String get insightRiskGroupChats => 'المحادثات الجماعية';
+
+  @override
+  String get insightRiskPublicChat => 'دردشة عامة مع لاعبين آخرين';
+
+  @override
+  String get insightRiskVoiceChat => 'الدردشة الصوتية';
+
+  @override
+  String get insightRiskDisappearingMessages => 'رسائل تُحذف تلقائيًا';
+
+  @override
+  String get insightRiskLocationSharing => 'مشاركة الموقع';
+
+  @override
+  String get insightRiskUserContent => 'محتوى ينشره مستخدمون آخرون';
+
+  @override
+  String get insightRiskComments => 'تعليقات من أشخاص آخرين';
+
+  @override
+  String get insightRiskEndlessVideos => 'فيديوهات مقترحة بلا نهاية';
+
+  @override
+  String get insightRiskAdultContent => 'محتوى للبالغين';
+
+  @override
+  String get insightRiskOpenServers => 'خوادم مفتوحة فيها أشخاص لا يعرفهم طفلك';
+
+  @override
+  String get insightRiskInAppPurchases => 'عمليات الشراء داخل التطبيق';
+
+  @override
+  String get insightRiskRandomItems => 'عناصر عشوائية مدفوعة';
+
+  @override
+  String get insightRiskOpenWeb => 'يمكنه فتح أي موقع ويب';
+
+  @override
+  String get insightRiskExplicitLyrics => 'أغانٍ بكلمات غير لائقة';
+
+  @override
+  String get insightRiskMatureTitles => 'مسلسلات وأفلام للبالغين';
+
+  @override
+  String get insightAlternativeParentManagedAccount =>
+      'حساب تديره أنت في التطبيق نفسه، حيثما كان متاحًا';
+
+  @override
+  String get insightAlternativeParentalSupervision =>
+      'الإشراف الأبوي في التطبيق نفسه';
+
+  @override
+  String get insightAlternativeInviteOnlyRealm =>
+      'عالم Minecraft Realm لا يدخله إلا اللاعبون المدعوون';
+
+  @override
+  String get insightAlternativeOsraWebFilter => 'تصفية المواقع في أسرة';
+
+  @override
+  String get insightAlternativeSinglePlayerGames => 'ألعاب للاعب واحد';
+
+  @override
+  String get insightAlternativeKidsProfile =>
+      'ملف شخصي للأطفال، مع رقم PIN على الملفات الأخرى';
+
+  @override
   String get noInsightsYet => 'لا توجد معلومات عن هذا التطبيق بعد';
 
   @override

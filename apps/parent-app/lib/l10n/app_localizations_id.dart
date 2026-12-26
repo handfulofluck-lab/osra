@@ -1128,6 +1128,81 @@ class AppLocalizationsId extends AppLocalizations {
   String get saferAlternatives => 'Alternatif lebih aman';
 
   @override
+  String get insightRiskChat => 'Pesan dan obrolan';
+
+  @override
+  String get insightRiskStrangerMessages =>
+      'Pesan dari orang yang tidak dikenal anak Anda';
+
+  @override
+  String get insightRiskGroupChats => 'Obrolan grup';
+
+  @override
+  String get insightRiskPublicChat => 'Obrolan publik dengan pemain lain';
+
+  @override
+  String get insightRiskVoiceChat => 'Obrolan suara';
+
+  @override
+  String get insightRiskDisappearingMessages => 'Pesan yang terhapus sendiri';
+
+  @override
+  String get insightRiskLocationSharing => 'Berbagi lokasi';
+
+  @override
+  String get insightRiskUserContent => 'Konten buatan pengguna lain';
+
+  @override
+  String get insightRiskComments => 'Komentar dari orang lain';
+
+  @override
+  String get insightRiskEndlessVideos => 'Rekomendasi video tanpa henti';
+
+  @override
+  String get insightRiskAdultContent => 'Konten dewasa';
+
+  @override
+  String get insightRiskOpenServers =>
+      'Server terbuka dengan orang yang tidak dikenal anak Anda';
+
+  @override
+  String get insightRiskInAppPurchases => 'Pembelian dalam aplikasi';
+
+  @override
+  String get insightRiskRandomItems => 'Item acak berbayar';
+
+  @override
+  String get insightRiskOpenWeb => 'Bisa membuka situs web apa pun';
+
+  @override
+  String get insightRiskExplicitLyrics => 'Lagu dengan lirik eksplisit';
+
+  @override
+  String get insightRiskMatureTitles => 'Acara dan film untuk orang dewasa';
+
+  @override
+  String get insightAlternativeParentManagedAccount =>
+      'Akun yang Anda kelola di aplikasi yang sama, jika tersedia';
+
+  @override
+  String get insightAlternativeParentalSupervision =>
+      'Pengawasan orang tua dari aplikasi itu sendiri';
+
+  @override
+  String get insightAlternativeInviteOnlyRealm =>
+      'Minecraft Realm, yang hanya bisa dimasuki pemain yang diundang';
+
+  @override
+  String get insightAlternativeOsraWebFilter => 'Filter web OSRA';
+
+  @override
+  String get insightAlternativeSinglePlayerGames => 'Gim untuk satu pemain';
+
+  @override
+  String get insightAlternativeKidsProfile =>
+      'Profil Anak, dengan PIN di profil lainnya';
+
+  @override
   String get noInsightsYet => 'Belum ada wawasan untuk aplikasi ini';
 
   @override

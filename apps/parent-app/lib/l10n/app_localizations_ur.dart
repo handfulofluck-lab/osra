@@ -1128,6 +1128,82 @@ class AppLocalizationsUr extends AppLocalizations {
   String get saferAlternatives => 'محفوظ متبادل';
 
   @override
+  String get insightRiskChat => 'پیغامات اور چیٹ';
+
+  @override
+  String get insightRiskStrangerMessages =>
+      'ایسے لوگوں کے پیغامات جنہیں آپ کا بچہ نہیں جانتا';
+
+  @override
+  String get insightRiskGroupChats => 'گروپ چیٹس';
+
+  @override
+  String get insightRiskPublicChat => 'دوسرے کھلاڑیوں کے ساتھ عوامی چیٹ';
+
+  @override
+  String get insightRiskVoiceChat => 'وائس چیٹ';
+
+  @override
+  String get insightRiskDisappearingMessages => 'خود بخود مٹ جانے والے پیغامات';
+
+  @override
+  String get insightRiskLocationSharing => 'مقام کا اشتراک';
+
+  @override
+  String get insightRiskUserContent => 'دوسرے صارفین کا بنایا ہوا مواد';
+
+  @override
+  String get insightRiskComments => 'دوسرے لوگوں کے تبصرے';
+
+  @override
+  String get insightRiskEndlessVideos =>
+      'تجویز کردہ ویڈیوز کا نہ ختم ہونے والا سلسلہ';
+
+  @override
+  String get insightRiskAdultContent => 'بالغوں کا مواد';
+
+  @override
+  String get insightRiskOpenServers =>
+      'کھلے سرور جن میں ایسے لوگ ہوتے ہیں جنہیں آپ کا بچہ نہیں جانتا';
+
+  @override
+  String get insightRiskInAppPurchases => 'ایپ کے اندر خریداری';
+
+  @override
+  String get insightRiskRandomItems => 'پیسوں سے ملنے والی بے ترتیب چیزیں';
+
+  @override
+  String get insightRiskOpenWeb => 'کوئی بھی ویب سائٹ کھول سکتی ہے';
+
+  @override
+  String get insightRiskExplicitLyrics => 'نامناسب بول والے گانے';
+
+  @override
+  String get insightRiskMatureTitles => 'بالغوں کے لیے شوز اور فلمیں';
+
+  @override
+  String get insightAlternativeParentManagedAccount =>
+      'اسی ایپ میں ایسا اکاؤنٹ جسے آپ سنبھالیں، جہاں دستیاب ہو';
+
+  @override
+  String get insightAlternativeParentalSupervision =>
+      'ایپ کی اپنی والدین کی نگرانی';
+
+  @override
+  String get insightAlternativeInviteOnlyRealm =>
+      'Minecraft Realm، جس میں صرف مدعو کھلاڑی شامل ہو سکتے ہیں';
+
+  @override
+  String get insightAlternativeOsraWebFilter => 'OSRA کا ویب فلٹر';
+
+  @override
+  String get insightAlternativeSinglePlayerGames => 'ایک کھلاڑی والے گیمز';
+
+  @override
+  String get insightAlternativeKidsProfile =>
+      'بچوں کی پروفائل، اور باقی پروفائلز پر PIN';
+
+  @override
   String get noInsightsYet => 'اس ایپ کے لیے ابھی کوئی معلومات نہیں';
 
   @override

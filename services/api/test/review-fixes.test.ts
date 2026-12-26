@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { totpAtCounter } from "../src/lib/totp.js";
 import { authRoutes } from "../src/routes/auth.js";
-import { insightsRoutes } from "../src/routes/insights.js";
+import { ALTERNATIVES, insightsRoutes, RISKS } from "../src/routes/insights.js";
 import { MockRedis, authHeader, buildApp, prismaMock, resetPrismaMock, SIGNUP_CONSENTS } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
@@ -97,6 +98,13 @@ describe("review fixes — auth hardening", () => {
 });
 
 describe("review fixes — insights endpoint (3.3)", () => {
+  it("sends only codes the Parent app has words for, with the same English", () => {
+    const words = JSON.parse(readFileSync(new URL("../../../apps/parent-app/lib/l10n/app_en.arb", import.meta.url), "utf8"));
+    const key = (code: string) => code.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join("");
+    for (const [code, text] of Object.entries(RISKS)) expect(words[`insightRisk${key(code)}`], code).toBe(text);
+    for (const [code, text] of Object.entries(ALTERNATIVES)) expect(words[`insightAlternative${key(code)}`], code).toBe(text);
+  });
+
   beforeEach(() => {
     resetPrismaMock();
   });
@@ -108,6 +116,15 @@ describe("review fixes — insights endpoint (3.3)", () => {
     expect(ok.json().appName).toBe("Discord");
     expect(ok.json().risks.length).toBeGreaterThan(0);
     expect(ok.json().alternatives.length).toBeGreaterThan(0);
+    // osra#2373: codes for the app's seven languages, English words next to them for older apps.
+    expect(ok.json().riskCodes).toEqual(["stranger_messages", "open_servers", "voice_chat"]);
+    expect(ok.json().alternativeCodes).toEqual(["parental_supervision"]);
+    expect(ok.json().risks[2]).toBe("Voice chat");
+
+    // The name of another app travels as a name, never as a code.
+    const youtube = await app.inject({ method: "GET", url: "/v1/insights/apps?packageId=com.google.android.youtube", headers: authHeader(app) });
+    expect(youtube.json().alternativeApps).toEqual(["YouTube Kids"]);
+    expect(youtube.json().alternatives[0]).toBe("YouTube Kids");
 
     const miss = await app.inject({ method: "GET", url: "/v1/insights/apps?packageId=com.unknown.app", headers: authHeader(app) });
     expect(miss.statusCode).toBe(404);

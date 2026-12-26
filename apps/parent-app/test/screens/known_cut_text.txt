@@ -1,7 +1,6 @@
 # Texts that were already cut off when the screen pictures were switched on, or accepted since.
 # language | width-text size | screen | what is wrong | text
 # This list may only get shorter. Remove a line when its text is fixed; the report names the fixed ones.
-ar | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 ar | 320-200 | child.location-tab | shortened | العنوان غير متوفر
 ar | 320-200 | map | shortened | العنوان غير متوفر
 ar | 320-200 | settings-delete-account | shortened | اكتب بريدك الإلكتروني للتأكيد: parent@example.com
@@ -18,7 +17,6 @@ en | 320-200 | child-pair.expired | shortened | Connect Maya's phone
 en | 320-200 | child-pair.paired | shortened | Connect Maya's phone
 en | 320-200 | child-pair.pending | shortened | Connect Maya's phone
 en | 320-200 | child-web-filter.turn-off-dialog | wordBroken | Recommended protection
-en | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 en | 320-200 | child.location-tab | shortened | Address not available
 en | 320-200 | map | shortened | Address not available
 en | 320-200 | settings-delete-account | shortened | Type your email to confirm: parent@example.com
@@ -47,7 +45,6 @@ fr | 320-200 | child-pair.expired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.pending | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-web-filter.turn-off-dialog | wordBroken | Protection recommandée
-fr | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 fr | 320-200 | child.apps-tab | boxTooSmall | Limites d’utilisation (#)
 fr | 320-200 | child.apps-tab-iphone | boxTooSmall | Limites d’utilisation (#)
 fr | 320-200 | child.iphone-only | wordBroken | Games
@@ -104,7 +101,6 @@ id | 320-200 | child-pair.denied | shortened | Hubungkan ponsel Maya
 id | 320-200 | child-pair.expired | shortened | Hubungkan ponsel Maya
 id | 320-200 | child-pair.paired | shortened | Hubungkan ponsel Maya
 id | 320-200 | child-pair.pending | shortened | Hubungkan ponsel Maya
-id | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 id | 320-200 | child.location-tab | shortened | Alamat tidak tersedia
 id | 320-200 | create-account | boxTooSmall | Amerika Serikat
 id | 320-200 | map | shortened | Alamat tidak tersedia
@@ -143,7 +139,6 @@ ms | 320-200 | child-pair.paired | wordBroken | Telefon disambungkan.
 ms | 320-200 | child-pair.pending | shortened | Sambungkan telefon Maya
 ms | 320-200 | child-web-filter | wordBroken | Kuatkuasakan SafeSearch
 ms | 320-200 | child-web-filter.iphone | wordBroken | Kuatkuasakan SafeSearch
-ms | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 ms | 320-200 | child.location-tab | shortened | Alamat tidak tersedia
 ms | 320-200 | create-account | boxTooSmall | Amerika Syarikat
 ms | 320-200 | home.settings-tab | wordBroken | Pemberitahuan amaran
@@ -185,7 +180,6 @@ tr | 320-200 | child-pair.denied | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.expired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.paired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.pending | shortened | Maya için telefonu bağlayın
-tr | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 tr | 320-200 | child.iphone-only | wordBroken | Games
 tr | 320-200 | child.location-tab | shortened | Adres kullanılamıyor
 tr | 320-200 | child.needs-attention | wordBroken | Games
@@ -210,7 +204,6 @@ tr | 320-200 | setup-pair.paired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | setup-pair.pending | shortened | Maya için telefonu bağlayın
 tr | 390-100 | settings-delete-account | shortened | Onaylamak için e-postanızı yazın: parent@example.com
 ur | 320-200 | child-consent-revoke | shortened | تصدیق کے لیے Maya ٹائپ کریں
-ur | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 ur | 320-200 | child.iphone-only | wordBroken | Games
 ur | 320-200 | child.location-tab | shortened | پتا دستیاب نہیں
 ur | 320-200 | child.needs-attention | wordBroken | Games

@@ -1962,6 +1962,144 @@ abstract class AppLocalizations {
   /// **'Safer alternatives'**
   String get saferAlternatives;
 
+  /// No description provided for @insightRiskChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages and chat'**
+  String get insightRiskChat;
+
+  /// No description provided for @insightRiskStrangerMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages from people your child doesn\'t know'**
+  String get insightRiskStrangerMessages;
+
+  /// No description provided for @insightRiskGroupChats.
+  ///
+  /// In en, this message translates to:
+  /// **'Group chats'**
+  String get insightRiskGroupChats;
+
+  /// No description provided for @insightRiskPublicChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Public chat with other players'**
+  String get insightRiskPublicChat;
+
+  /// No description provided for @insightRiskVoiceChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice chat'**
+  String get insightRiskVoiceChat;
+
+  /// No description provided for @insightRiskDisappearingMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages that delete themselves'**
+  String get insightRiskDisappearingMessages;
+
+  /// No description provided for @insightRiskLocationSharing.
+  ///
+  /// In en, this message translates to:
+  /// **'Location sharing'**
+  String get insightRiskLocationSharing;
+
+  /// No description provided for @insightRiskUserContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Content made by other users'**
+  String get insightRiskUserContent;
+
+  /// No description provided for @insightRiskComments.
+  ///
+  /// In en, this message translates to:
+  /// **'Comments from other people'**
+  String get insightRiskComments;
+
+  /// No description provided for @insightRiskEndlessVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Endless recommended videos'**
+  String get insightRiskEndlessVideos;
+
+  /// No description provided for @insightRiskAdultContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Adult content'**
+  String get insightRiskAdultContent;
+
+  /// No description provided for @insightRiskOpenServers.
+  ///
+  /// In en, this message translates to:
+  /// **'Open servers with people your child doesn\'t know'**
+  String get insightRiskOpenServers;
+
+  /// No description provided for @insightRiskInAppPurchases.
+  ///
+  /// In en, this message translates to:
+  /// **'In-app purchases'**
+  String get insightRiskInAppPurchases;
+
+  /// No description provided for @insightRiskRandomItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid random items'**
+  String get insightRiskRandomItems;
+
+  /// No description provided for @insightRiskOpenWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Can open any website'**
+  String get insightRiskOpenWeb;
+
+  /// No description provided for @insightRiskExplicitLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Songs with explicit lyrics'**
+  String get insightRiskExplicitLyrics;
+
+  /// No description provided for @insightRiskMatureTitles.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows and movies for adults'**
+  String get insightRiskMatureTitles;
+
+  /// No description provided for @insightAlternativeParentManagedAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'An account you manage in the same app, where available'**
+  String get insightAlternativeParentManagedAccount;
+
+  /// No description provided for @insightAlternativeParentalSupervision.
+  ///
+  /// In en, this message translates to:
+  /// **'The app\'s own parental supervision'**
+  String get insightAlternativeParentalSupervision;
+
+  /// No description provided for @insightAlternativeInviteOnlyRealm.
+  ///
+  /// In en, this message translates to:
+  /// **'A Minecraft Realm, where only invited players can join'**
+  String get insightAlternativeInviteOnlyRealm;
+
+  /// No description provided for @insightAlternativeOsraWebFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA\'s web filter'**
+  String get insightAlternativeOsraWebFilter;
+
+  /// No description provided for @insightAlternativeSinglePlayerGames.
+  ///
+  /// In en, this message translates to:
+  /// **'Single-player games'**
+  String get insightAlternativeSinglePlayerGames;
+
+  /// No description provided for @insightAlternativeKidsProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'A Kids profile, with a PIN on the other profiles'**
+  String get insightAlternativeKidsProfile;
+
   /// No description provided for @noInsightsYet.
   ///
   /// In en, this message translates to:
