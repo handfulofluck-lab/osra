@@ -8,6 +8,7 @@ import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/children/remove_child_screen.dart';
 import 'package:familyshield_parent/features/children/reset_pin_screen.dart';
+import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/mfa_settings_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -175,4 +176,20 @@ void main() {
       expect(find.text(totp ? en.mfaReplaceAuthenticator : en.mfaSetupAuthenticator), findsOneWidget);
     });
   }
+
+  testWidgets('back from setting it up, Two-step verification asks again and offers to replace it', (tester) async {
+    var totp = false;
+    final api = FakeApiClient({...standardRoutes(), 'GET /v1/auth/mfa/status': (_) => status(totp: totp)});
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(api)],
+      child: localizedTestApp(const MfaSettingsScreen(mfaEnabledOverride: true)),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mfaSetupButton')));
+    await tester.pumpAndSettle();
+    totp = true;
+    Navigator.of(tester.element(find.byType(MfaEnrollScreen))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text(en.mfaReplaceAuthenticator), findsOneWidget);
+  });
 }

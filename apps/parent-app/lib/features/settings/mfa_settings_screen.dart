@@ -44,6 +44,8 @@ class _MfaSettingsScreenState extends ConsumerState<MfaSettingsScreen> {
     await Navigator.of(context).push<void>(MaterialPageRoute(
       builder: (_) => const MfaEnrollScreen(),
     ));
+    // An authenticator may exist now: the button and the page that sent the parent here must know.
+    if (mounted) ref.invalidate(phoneMfaStatusProvider);
   }
 
   /// True only when the server says this parent has no authenticator app, so
