@@ -51,8 +51,11 @@
   <data name="PairingErrorRejected" xml:space="preserve">
     <value>Eşleştirme reddedildi — kodu kontrol edin.</value>
   </data>
-  <data name="PairingErrorFailed" xml:space="preserve">
-    <value>Eşleştirme başarısız: {0}</value>
+  <data name="PairingErrorUnreachable" xml:space="preserve">
+    <value>OSRA’ya ulaşılamıyor. Bu bilgisayarın internet bağlantısını kontrol edip tekrar deneyin.</value>
+  </data>
+  <data name="PairingErrorNewCode" xml:space="preserve">
+    <value>Eşleştirme olmadı. OSRA uygulamasında yeni bir kod isteyip tekrar deneyin.</value>
   </data>
   <data name="PairingRefusedCodeInUse" xml:space="preserve">
     <value>Bu kod zaten başka bir cihazda kullanılıyor. Ebeveyninizden yeni bir kod isteyin.</value>

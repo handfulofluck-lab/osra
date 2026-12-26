@@ -50,7 +50,7 @@ public sealed class AgentLocalization1148Tests
     {
         var resDir = Path.Combine(LocateDesktopRoot(), "Resources");
         var en = ReadResx(Path.Combine(resDir, "AgentStrings.resx"));
-        Assert.Equal(40, en.Count);
+        Assert.Equal(41, en.Count);
 
         foreach (var (key, value) in en)
         {
@@ -113,6 +113,8 @@ public sealed class AgentLocalization1148Tests
             Assert.NotEqual(AgentStrings.SosFeedbackSent(enCulture), AgentStrings.SosFeedbackSent(regionalCulture));
             Assert.NotEqual(AgentStrings.WebFilterBlockedHeading(enCulture), AgentStrings.WebFilterBlockedHeading(regionalCulture));
             Assert.NotEqual(AgentStrings.PairingRefusedDeclined(enCulture), AgentStrings.PairingRefusedDeclined(regionalCulture));
+            Assert.NotEqual(AgentStrings.PairingErrorUnreachable(enCulture), AgentStrings.PairingErrorUnreachable(regionalCulture));
+            Assert.NotEqual(AgentStrings.PairingErrorNewCode(enCulture), AgentStrings.PairingErrorNewCode(regionalCulture));
         }
 
         // R9 Western digits on interpolated ints even under ar-EG / ur-PK.
@@ -120,13 +122,6 @@ public sealed class AgentLocalization1148Tests
         Assert.Contains("4", pinMsg);
         Assert.Contains("8", pinMsg);
         Assert.DoesNotMatch(NonWesternDigits, pinMsg);
-
-        // Arabic Bureau #1784: isolate English ex.Message with FSI/PDI (U+2068..U+2069) in RTL locales.
-        var failedMsg = AgentStrings.PairingErrorFailed("Connection refused.", regionalCulture);
-        if (expectedRtl)
-            Assert.Contains("\u2068Connection refused.\u2069", failedMsg);
-        else
-            Assert.Contains("Connection refused.", failedMsg);
 
         // Block page HTML carries UTF-8 charset, proper lang, and RTL/LTR direction.
         var html = AgentStrings.BuildBlockPageHtml(regionalCulture);

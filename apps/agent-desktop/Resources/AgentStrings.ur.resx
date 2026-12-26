@@ -51,8 +51,11 @@
   <data name="PairingErrorRejected" xml:space="preserve">
     <value>جوڑنا مسترد کر دیا گیا — کوڈ چیک کریں۔</value>
   </data>
-  <data name="PairingErrorFailed" xml:space="preserve">
-    <value>جوڑنا ناکام رہا: {0}</value>
+  <data name="PairingErrorUnreachable" xml:space="preserve">
+    <value>OSRA سے رابطہ نہیں ہو رہا۔ اس کمپیوٹر کا انٹرنیٹ کنکشن چیک کریں، پھر دوبارہ کوشش کریں۔</value>
+  </data>
+  <data name="PairingErrorNewCode" xml:space="preserve">
+    <value>جوڑنا کامیاب نہیں ہوا۔ OSRA ایپ میں نیا کوڈ مانگیں، پھر دوبارہ کوشش کریں۔</value>
   </data>
   <data name="PairingRefusedCodeInUse" xml:space="preserve">
     <value>یہ کوڈ پہلے ہی کسی اور ڈیوائس پر استعمال ہو رہا ہے۔ اپنے والدین سے نیا کوڈ مانگیں۔</value>

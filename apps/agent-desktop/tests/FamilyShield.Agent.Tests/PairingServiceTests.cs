@@ -117,7 +117,18 @@ public sealed class PairingServiceTests
     public async Task The_old_201_from_the_claim_itself_is_not_a_pairing()
     {
         var handler = new ScriptedHandler((201, Paired));
-        Assert.Null(await PairingService.ClaimAsync(Api, "123456", parentPin: Pin, handler: handler, delay: NoDelay));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            PairingService.ClaimAsync(Api, "123456", parentPin: Pin, handler: handler, delay: NoDelay));
+    }
+
+    // Mutant: end the wait, although the parent may still be deciding.
+    [Fact]
+    public async Task A_fault_on_the_server_while_the_parent_decides_is_a_missed_poll()
+    {
+        var handler = new ScriptedHandler((202, Ticket), (503, "{}"), (500, "<html>"), (201, Paired));
+        var config = await PairingService.ClaimAsync(Api, "123456", parentPin: Pin, handler: handler, delay: NoDelay);
+        Assert.Equal("jwt-9", config!.DeviceJwt);
+        Assert.Equal(4, handler.Paths.Count);
     }
 
     [Fact]

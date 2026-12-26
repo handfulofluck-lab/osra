@@ -34,10 +34,14 @@ public enum PairingStatus
     consent_required,
     declined,
     expired,
+
+    /// <summary>No connection, no answer in time, or a fault on the server.</summary>
+    unreachable,
     failed,
 }
 
-public sealed record PairingAnswer(PairingStatus Status, string? Detail = null);
+/// <summary>Only a reason: a technical text stays in the service's log, because nobody at the window can use it (#2328).</summary>
+public sealed record PairingAnswer(PairingStatus Status);
 
 /// <summary>
 /// #1133: what the tray knows and may ask. The pairing file belongs to the service, so the tray has no key, no token and no
@@ -148,7 +152,7 @@ public sealed class ServiceLink
                 {
                     if (_pair?.Id != pair.Id) return true;
                     if (pair.Status == PairingStatus.waiting) waiting = _pair?.Waiting;
-                    else _pair?.Answer.TrySetResult(new PairingAnswer(pair.Status, pair.Detail));
+                    else _pair?.Answer.TrySetResult(new PairingAnswer(pair.Status));
                 }
                 waiting?.Invoke();
                 return true;
@@ -172,8 +176,6 @@ public sealed class ServiceLink
 /// <summary>The messages of #1133. Building and reading them in one place keeps both ends of the pipe the same.</summary>
 internal static class TrayMessages
 {
-    private const int MaxDetailLength = 300;
-
     public static TrayMessage State(bool paired, bool pinSet) => Make(TrayMessageKind.state, new { paired, pinSet });
 
     public static TrayMessage Page(PageDue due) => Make(TrayMessageKind.page_due, new { due = due.ToString() });
@@ -186,12 +188,8 @@ internal static class TrayMessages
     public static TrayMessage Pair(string id, string code, string entered, bool administrator) =>
         Make(TrayMessageKind.pair, new { id, code, entered, administrator });
 
-    public static TrayMessage PairResult(string id, PairingAnswer answer) => Make(TrayMessageKind.pair_result, new
-    {
-        id,
-        status = answer.Status.ToString(),
-        detail = answer.Detail is { Length: > MaxDetailLength } detail ? detail[..MaxDetailLength] : answer.Detail,
-    });
+    public static TrayMessage PairResult(string id, PairingAnswer answer) =>
+        Make(TrayMessageKind.pair_result, new { id, status = answer.Status.ToString() });
 
     public static T Read<T>(TrayMessage message) =>
         message.Payload!.Value.Deserialize<T>(TrayProtocol.JsonOptions) ?? throw new InvalidDataException("Empty tray payload.");
@@ -228,7 +226,7 @@ internal static class TrayMessages
             case TrayMessageKind.pair_result:
                 var result = Read<PairResultPayload>(message);
                 RequireId(result.Id);
-                if (result.Status == PairingStatus.no_answer || result.Detail?.Length > MaxDetailLength)
+                if (result.Status == PairingStatus.no_answer || !Enum.IsDefined(result.Status))
                     throw new InvalidDataException("Invalid pairing answer.");
                 return true;
             default:
@@ -279,6 +277,5 @@ internal static class TrayMessages
     {
         public string? Id { get; set; }
         [System.Text.Json.Serialization.JsonRequired] public PairingStatus Status { get; set; }
-        public string? Detail { get; set; }
     }
 }

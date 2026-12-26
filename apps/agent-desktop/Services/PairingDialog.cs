@@ -47,7 +47,8 @@ internal static class PairingDialog
         PairingStatus.consent_required => AgentStrings.PairingRefusedConsentRequired(),
         PairingStatus.declined => AgentStrings.PairingRefusedDeclined(),
         PairingStatus.expired => AgentStrings.PairingRefusedExpired(),
-        _ => AgentStrings.PairingErrorFailed(answer.Detail ?? ""),
+        PairingStatus.unreachable => AgentStrings.PairingErrorUnreachable(),
+        _ => AgentStrings.PairingErrorNewCode(),
     };
 
     private sealed class PairingForm : Form
@@ -147,10 +148,10 @@ internal static class PairingDialog
                 _status.ForeColor = Color.Firebrick;
                 _status.Text = TextFor(answer);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _status.ForeColor = Color.Firebrick;
-                _status.Text = AgentStrings.PairingErrorFailed(ex.Message);
+                _status.Text = AgentStrings.PairingErrorNewCode();
             }
             finally
             {
