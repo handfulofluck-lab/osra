@@ -125,13 +125,36 @@ class AppInfoSharingTest {
     fun `an answer is taken over before the new credentials, and marked only on a phone without a pairing`() {
         inOrder(
             body(source("data/AgentSettings.kt"), "suspend fun savePairing("),
-            "AppInfoSharing.takeOverForPairing(context)",
-            "if (!answerReady || !secureWriter.writePairing(",
+            "!com.familyshield.agent.setup.AppInfoSharing.takeOverForPairing(context)) {",
+            "return@withLock false",
+            "if (!secureWriter.writePairing(",
             "AppInfoSharing.pairingNotStored(context)",
             "return@withLock false",
         )
-        assertEquals(2, pairing.split("beforePairing = hasNoPairing())").size - 1)
+        assertEquals(2, pairing.split("beforePairing = noPairing)").size - 1)
         assertTrue(pairing.contains("hasNoPairing(): Boolean = PairingClassifier.canStartSave(settings.currentDecisionSnapshot())"))
+    }
+
+    /**
+     * Antigravity on #2315. Mutants: read the pairing only when the answer comes back; read it twice there (a removal in
+     * between would mark the answer for the next family); forget it when Android rebuilds the page.
+     */
+    @Test
+    fun `an answer to a question opened on a paired phone is thrown away when that pairing is gone`() {
+        assertFalse(AppInfoSharing.answerCounts(openedWithoutPairing = false, noPairingNow = true))
+        assertTrue("setup", AppInfoSharing.answerCounts(openedWithoutPairing = true, noPairingNow = true))
+        assertTrue("still paired", AppInfoSharing.answerCounts(openedWithoutPairing = false, noPairingNow = false))
+        assertTrue("restart in setup", AppInfoSharing.answerCounts(openedWithoutPairing = true, noPairingNow = false))
+
+        inOrder(pairing, "disclosureOpenedWithoutPairing = hasNoPairing()", "disclosureLauncher.launch(topic)")
+        val check = "AppInfoSharing.answerCounts(disclosureOpenedWithoutPairing, noPairing)"
+        for ((function, write) in listOf("declineAppInfo(" to "AppInfoSharing.decline(", "openAfterAgreement(" to "AppInfoSharing.agree(")) {
+            val body = body(pairing, "private fun $function")
+            inOrder(body, "val noPairing = hasNoPairing()", check, "return", write)
+            assertEquals(function, 1, body.split("hasNoPairing()").size - 1)
+        }
+        assertTrue(pairing.contains("outState.putBoolean(KEY_DISCLOSURE_WITHOUT_PAIRING, disclosureOpenedWithoutPairing)"))
+        assertTrue(pairing.contains("savedInstanceState?.getBoolean(KEY_DISCLOSURE_WITHOUT_PAIRING, false)"))
     }
 
     @Test

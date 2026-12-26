@@ -2,6 +2,7 @@ package com.familyshield.agent.network
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.SharedPreferences
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -80,7 +81,7 @@ class RemovedAndPairedAgainTest {
     private var keystoreBroken = false
 
     /** With [realClear] the removal clears every store of the pairing, as on a phone; [realSave] is the same for pairing. */
-    private inner class Phone(realClear: Boolean = false, realSave: Boolean = false) {
+    private inner class Phone(realClear: Boolean = false, realSave: Boolean = false, appContext: Context = context) {
         private val file: SharedPreferences get() = context.getSharedPreferences("test_secure", Context.MODE_PRIVATE)
         val secure = SecureStore {
             SecureStoreOpener<SharedPreferences>(
@@ -100,7 +101,7 @@ class RemovedAndPairedAgainTest {
         val pin = ParentPinStore(context, secure)
         var duringClear: () -> Unit = {}
         val settings = AgentSettings(
-            context = context,
+            context = appContext,
             secure = secure,
             pinAttempts = attempts,
             store = disk,
@@ -332,6 +333,41 @@ class RemovedAndPairedAgainTest {
         AppInfoSharing.pairingNotStored(context)
         assertTrue(AppInfoSharing.takeOverForPairing(context))
         assertFalse(AppInfoSharing.isShared(context))
+    }
+
+    /** The first write to the file with the answer fails, every later one works. */
+    private fun firstAnswerWriteFails() = object : ContextWrapper(context) {
+        private var failed = false
+        override fun getApplicationContext(): Context = this
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            val file = super.getSharedPreferences(name, mode)
+            if (name != "osra_app_info_sharing") return file
+            return object : SharedPreferences by file {
+                override fun edit(): SharedPreferences.Editor =
+                    if (failed) file.edit()
+                    else Mockito.mock(SharedPreferences.Editor::class.java, Mockito.RETURNS_SELF).also { failed = true }
+            }
+        }
+    }
+
+    /**
+     * Antigravity on #2315. Mutants: pair although the old answer could not be dropped (first half); then call
+     * `pairingNotStored`, which marks the old answer as given in this setup (second half).
+     */
+    @Test
+    fun `the old answer could not be dropped - no pairing, and the next try still drops it`() = runBlocking {
+        val old = setupPhone()
+        assertTrue(old.pair("dev-A"))
+        answerNow(old, agreed = true)
+        losePairing(settingsToo = true)
+
+        val stuck = Phone(realSave = true, appContext = firstAnswerWriteFails()).start()
+        stuck.settings.classifyPairingState()
+        assertFalse("not paired under the old yes", stuck.pair("dev-B"))
+        assertFalse(stuck.settings.isSignAndUploadAllowed())
+
+        assertTrue("the next try works", setupPhone().pair("dev-B"))
+        assertEquals(AppInfoSharing.Choice.UNDECIDED, AppInfoSharing.choice(context))
     }
 
     /** An answer while the phone can't tell whether it is paired works for now and is not carried on. */

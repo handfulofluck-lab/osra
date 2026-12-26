@@ -79,10 +79,16 @@ object AppInfoSharing {
         return (if (isBeforePairing(context)) edit.remove(KEY_BEFORE_PAIRING) else edit.clear()).commit()
     }
 
-    /** No credentials were stored, so there is surely no pairing: the answer waits for the next try of this setup. */
+    /**
+     * Only after [takeOverForPairing] succeeded, so what is left was given in this setup. No credentials were stored, so
+     * there is surely no pairing: the answer waits for the next try.
+     */
     fun pairingNotStored(context: Context) {
         if (choice(context) != Choice.UNDECIDED) prefs(context).edit().putBoolean(KEY_BEFORE_PAIRING, true).commit()
     }
+
+    /** False when the question was opened on a paired phone and that pairing is gone: the answer was for the old family. */
+    fun answerCounts(openedWithoutPairing: Boolean, noPairingNow: Boolean): Boolean = openedWithoutPairing || !noPairingNow
 
     private fun isBeforePairing(context: Context): Boolean = prefs(context).getBoolean(KEY_BEFORE_PAIRING, false)
 
