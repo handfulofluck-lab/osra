@@ -1,5 +1,7 @@
 package com.familyshield.agent.social
 
+import com.familyshield.agent.data.WaitingData
+
 /**
  * Plan 2.6 — the pure rules of the durable scan queue: how many rows a flush takes, when a row is
  * given up on, and which notification fields make a capture. JVM-tested; [SocialScanQueue] and
@@ -22,12 +24,9 @@ object ScanQueuePolicy {
      */
     const val MAX_ATTEMPTS: Int = 8
 
-    /** A capture older than this is no longer worth a scan: the parent would get a stale alert. */
-    const val MAX_AGE_MS: Long = 48 * 60 * 60 * 1000
-
-    /** Whether a row with [attempts] refusals created at [createdAtMs] should still be sent at [nowMs]. */
+    /** Whether a row with [attempts] refusals created at [createdAtMs] should still be sent at [nowMs], both on the waiting clock. */
     fun shouldKeep(attempts: Int, createdAtMs: Long, nowMs: Long): Boolean =
-        attempts < MAX_ATTEMPTS && nowMs - createdAtMs <= MAX_AGE_MS
+        attempts < MAX_ATTEMPTS && nowMs - createdAtMs <= WaitingData.MAX_AGE_MS
 
     /** Flush is retried later when any row failed for a reason that can heal (network); 4xx counts against the row. */
     fun retryLater(anyNetworkFailure: Boolean, remaining: Int): Boolean = anyNetworkFailure && remaining > 0

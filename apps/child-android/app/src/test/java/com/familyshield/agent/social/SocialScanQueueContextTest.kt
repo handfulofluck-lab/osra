@@ -67,6 +67,7 @@ class SocialScanQueueContextTest {
                 rows.removeIf { it.id == id }
             }
             override suspend fun bumpAttempts(id: Long) {}
+            override suspend fun deleteOldestOfFullestChat(): Int = 0
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
@@ -124,11 +125,11 @@ class SocialScanQueueContextTest {
         queue.stagedContextSink.onLine(staged("occ-flag", 4_000L, Direction.INBOUND, "flagged message"))
 
         // Insert the newer row first to exercise the real DAO's createdAt ordering.
-        queue.enqueue("whatsapp", "Peer", "flagged message", nowMs = 4_000L, occurrenceId = "occ-flag")
+        queue.enqueue("whatsapp", "Peer", "flagged message", occurrenceId = "occ-flag", readAtMs = 4_000L)
         withTimeout(2_000) {
             while (rows.isEmpty()) yield()
         }
-        queue.enqueue("whatsapp", "Peer", "hello friend", nowMs = 3_000L, occurrenceId = "occ-benign")
+        queue.enqueue("whatsapp", "Peer", "hello friend", occurrenceId = "occ-benign", readAtMs = 3_000L)
         withTimeout(2_000) {
             while (rows.size < 2 || queue.contextBuffer.trackedOccurrenceCount < 4) yield()
         }
@@ -185,6 +186,7 @@ class SocialScanQueueContextTest {
             override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> = rows.filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
+            override suspend fun deleteOldestOfFullestChat(): Int = 0
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
@@ -483,6 +485,7 @@ class SocialScanQueueContextTest {
             override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> = rows.filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
+            override suspend fun deleteOldestOfFullestChat(): Int = 0
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }

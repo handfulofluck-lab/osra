@@ -120,6 +120,13 @@
             </intent-filter>
         </receiver>
 
+        <!-- ADR-0094: a changed date must not change how long data has waited. -->
+        <receiver android:name=".data.WaitingClockReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET"/>
+            </intent-filter>
+        </receiver>
+
         <!-- Feature #8: install approval — detect new packages and alert the parent. -->
         <receiver android:name=".receivers.PackageAddedReceiver" android:exported="true">
             <intent-filter>

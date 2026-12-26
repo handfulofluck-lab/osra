@@ -1,12 +1,15 @@
 package com.familyshield.agent.social
 
 import android.os.SystemClock
+import android.util.Log
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.comms.Allowlist
 import com.familyshield.agent.comms.CommsSmsScanPolicy
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.data.WaitingClock
+import com.familyshield.agent.data.WaitingData
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.network.dto.SocialContextLineDto
@@ -65,6 +68,7 @@ class SocialScanQueue @Inject constructor(
     /** [enqueue] has no caller that waits, so its lines queue up here one by one and are stored in the order they came. */
     private val storeInOrder = Dispatchers.IO.limitedParallelism(1)
     private val lastAlertAt = HashMap<String, Long>()
+    private var droppedForRoom = 0
     private var flushJob: Job? = null
     private var flushDelayMs: Long = Long.MAX_VALUE
     private var contextExpiryJob: Job? = null
@@ -90,6 +94,11 @@ class SocialScanQueue @Inject constructor(
     /** Monotonic elapsed clock (overridable in JVM tests where Android SystemClock is mocked). */
     internal var elapsedClock: () -> Long = {
         runCatching { SystemClock.elapsedRealtime() }.getOrElse { System.nanoTime() / 1_000_000L }
+    }
+
+    /** ADR-0094: how old a row is, whatever the phone's date says (overridable where Android is mocked). */
+    internal var waitingClock: () -> Long = {
+        runCatching { WaitingClock.get(context).now() }.getOrElse { System.currentTimeMillis() }
     }
 
     private val pendingOccurrences = LinkedHashMap<Long, String>()
@@ -161,7 +170,7 @@ class SocialScanQueue @Inject constructor(
     /**
      * #1900: lines from before protection ended for good (consent withdrawn, or monitoring ended for this child), or
      * from another pairing, are never sent. An outage no longer uses rows up, so they have to go here. During any
-     * other pause, also one without a known reason, they stay: nothing is sent or stored, and the 48 hours go on.
+     * other pause, also one without a known reason, they stay: nothing is sent or stored, and the seven days go on.
      *
      * The flag is set first: a flush or a new line that takes the lock before the launched job does the deleting
      * itself, and a flush under way stops before its next request. It lives in memory only. After a restart the
@@ -257,6 +266,7 @@ class SocialScanQueue @Inject constructor(
      * pace only when it is sent. [source] is where the text came from (screen / notification);
      * [occurrenceId] distinguishes a genuinely new line from a redraw with the same text; null keeps
      * the legacy text-only same-source cooldown for callers without stable occurrence ids.
+     * [nowMs] is the phone's date, for the dedupe; [readAtMs] is on the [WaitingClock], for the age (ADR-0094), and null means now.
      */
     fun enqueue(
         app: String,
@@ -268,8 +278,10 @@ class SocialScanQueue @Inject constructor(
         contactUncertain: Boolean = false,
         userId: Int = 0,
         direction: Direction? = null,
+        readAtMs: Long? = null,
     ) {
         if (text.isBlank()) return
+        val readAt = readAtMs ?: waitingClock()
         scope.launch(storeInOrder) {
             enqueueDurable(
                 app,
@@ -281,6 +293,7 @@ class SocialScanQueue @Inject constructor(
                 contactUncertain,
                 userId = userId,
                 direction = direction,
+                readAtMs = readAt,
             )
         }
     }
@@ -303,8 +316,10 @@ class SocialScanQueue @Inject constructor(
         userId: Int = 0,
         direction: Direction? = null,
         isValid: () -> Boolean = { true },
+        readAtMs: Long? = null,
     ): Boolean {
         if (text.isBlank()) return true
+        val readAt = readAtMs ?: waitingClock()
         return mutex.withLock {
             if (!isValid()) return@withLock false
             if (!deleteWaitingLocked() || consent.isPaused()) return@withLock false
@@ -324,7 +339,7 @@ class SocialScanQueue @Inject constructor(
                 contact = contact,
                 text = text,
                 source = source,
-                createdAt = nowMs,
+                createdAt = readAt,
                 contactUncertain = contactUncertain,
                 secondCopy = userId > 0,
                 direction = directionToScanWire(direction),
@@ -343,6 +358,7 @@ class SocialScanQueue @Inject constructor(
                 return@withLock false
             }
             val (newlyInserted, insertedRowId) = insertionResult.getOrDefault(false to null)
+            if (newlyInserted) makeRoomLocked()
             dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId)
             if (newlyInserted && decision.canSignAndUpload) {
                 if (contextEnabled && insertedRowId != null && !occurrenceId.isNullOrBlank()) {
@@ -364,6 +380,18 @@ class SocialScanQueue @Inject constructor(
         }
     }
 
+    /** ADR-0094 §4: one busy chat must not push out the others, so the chat with the most waiting lines gives way. */
+    private suspend fun makeRoomLocked() {
+        val dropped = runCatching {
+            var count = 0
+            while (dao.count() > WaitingData.MAX_MESSAGES && dao.deleteOldestOfFullestChat() > 0) count++
+            count
+        }.onFailure { if (it is CancellationException) throw it }.getOrDefault(0)
+        if (dropped == 0) return
+        droppedForRoom += dropped
+        Log.w(TAG, "waiting messages full: $droppedForRoom dropped since the app started")
+    }
+
     private fun armFlushLocked(delayMs: Long) {
         flushJob?.cancel()
         flushDelayMs = delayMs
@@ -377,7 +405,7 @@ class SocialScanQueue @Inject constructor(
      * nobody: the flush stops there, the rows stay as they are, and the retry is [ScanFlushWorker] with a longer
      * wait each time, or the moment the phone is online again ([ScanReconnect]).
      *
-     * Held states (S2/S3/Transition/Unclassified) and a pause stop delivery and delete nothing; the 48 hours go on.
+     * Held states (S2/S3/Transition/Unclassified) and a pause stop delivery and delete nothing; the seven days go on.
      * A confirmed unlink (S0) and the server's word "final" delete everything, a verified pairing (S1) deletes the
      * lines of any other pairing.
      */
@@ -389,8 +417,8 @@ class SocialScanQueue @Inject constructor(
             flushJob = null
             flushDelayMs = Long.MAX_VALUE
             if (!deleteWaitingLocked()) return@withLock
-            val now = System.currentTimeMillis()
-            runCatching { dao.purge(now - ScanQueuePolicy.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
+            val now = waitingClock()
+            runCatching { dao.purge(now - WaitingData.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
                 .onFailure { if (it is CancellationException) throw it }
             if (consent.isPaused()) return@withLock // the lines wait, but they keep getting older
 
@@ -402,7 +430,7 @@ class SocialScanQueue @Inject constructor(
             val valueScope = (decision.scanScopeDecision as? com.familyshield.agent.setup.ScanScopeDecision.Value)?.scope
             if (valueScope == null || !decision.canSignAndUpload) {
                 // No purge because of a hold (S2/S3/transition/unclassified).
-                // Existing 48h / 8-attempt retention expiry above remains unchanged.
+                // The seven-day / 8-attempt retention expiry above remains unchanged.
                 resetTransientQueueStateLocked()
                 return@withLock
             }
@@ -715,6 +743,7 @@ class SocialScanQueue @Inject constructor(
     }
 
     companion object {
+        private const val TAG = "SocialScanQueue"
         /** osra-security#113 (#1435): batch item refusal reasons that delete the queued row immediately. */
         val IMMEDIATE_DROP_REASONS: Set<String> = setOf(
             "social_monitoring_disabled",

@@ -216,6 +216,16 @@ interface PendingScanDao {
     @Query("DELETE FROM pending_scans")
     suspend fun deleteAll(): Int
 
+    /** Deletes the oldest row of the chat with the most rows; between equally full chats, of the one that waits longest. */
+    @Query(
+        "DELETE FROM pending_scans WHERE id = (SELECT p.id FROM pending_scans p JOIN " +
+            "(SELECT app, contact, secondCopy FROM pending_scans GROUP BY app, contact, secondCopy " +
+            "ORDER BY COUNT(*) DESC, MIN(createdAt) ASC LIMIT 1) f " +
+            "ON p.app = f.app AND p.contact IS f.contact AND p.secondCopy = f.secondCopy " +
+            "ORDER BY p.createdAt ASC, p.id ASC LIMIT 1)",
+    )
+    suspend fun deleteOldestOfFullestChat(): Int
+
     @Query("DELETE FROM pending_scans WHERE createdAt < :olderThanMs OR attempts >= :maxAttempts")
     suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int
 }

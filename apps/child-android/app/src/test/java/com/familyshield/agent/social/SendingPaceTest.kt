@@ -196,7 +196,7 @@ class SendingPaceTest {
         repeat(30) { queue.screen("new$it") }
         queue.flush()
         // Mutant: holding everything back while the minute is full.
-        assertTrue(queue.enqueueDurable("whatsapp", "Peer", "old", nowMs = start - 61_000L, occurrenceId = "old"))
+        assertTrue(queue.enqueueDurable("whatsapp", "Peer", "old", occurrenceId = "old", readAtMs = start - 61_000L))
         queue.screen("newest")
         val from = System.nanoTime() / 1_000_000L
         clock = { 1_059_500L + System.nanoTime() / 1_000_000L - from }
@@ -295,6 +295,7 @@ class SendingPaceTest {
             it.retryScheduler = {}
             it.reconnectWatcher = { callback -> reconnected = callback }
             it.elapsedClock = { clock() }
+            it.waitingClock = System::currentTimeMillis
         }
     }
 

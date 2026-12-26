@@ -514,6 +514,7 @@ class SocialScanQueueFlushTest {
             before
         }
 
+        override suspend fun deleteOldestOfFullestChat(): Int = 0
         override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int {
             yield()
             return synchronized(data) {
