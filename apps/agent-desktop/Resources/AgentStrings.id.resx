@@ -93,6 +93,21 @@
   <data name="NeedsParentText" xml:space="preserve">
     <value>OSRA Kids tidak dapat membaca pengaturannya di komputer ini. Minta orang tua menghapus OSRA Kids dan memasangnya lagi.</value>
   </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>Program lain mengganggu. Tunggu sebentar, lalu ketik PIN lagi.</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>Aksesibilitas</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>Narator</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>Kaca Pembesar</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>Keyboard di Layar</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Buka kunci</value>
   </data>

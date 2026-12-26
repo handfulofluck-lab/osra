@@ -93,6 +93,21 @@
   <data name="NeedsParentText" xml:space="preserve">
     <value>OSRA Kids اس کمپیوٹر پر اپنی ترتیبات نہیں پڑھ سکتی۔ والدین سے کہیں کہ OSRA Kids کو ہٹا کر دوبارہ انسٹال کریں۔</value>
   </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>ایک اور پروگرام بیچ میں آ گیا۔ ذرا انتظار کریں، پھر PIN دوبارہ لکھیں۔</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>رسائی</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>راوی</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>میگنیفائر</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>آن اسکرین کی بورڈ</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>ان لاک کریں</value>
   </data>

@@ -1,4 +1,5 @@
 using FamilyShield.Agent.Services;
+using OSRA.Service.LockScreen;
 
 namespace OSRA.Service;
 
@@ -51,5 +52,7 @@ internal static class ServiceHostComposition
         });
         DesktopRuntime.AddServiceTransport(services, transportConfig);
         DesktopRuntime.AddPinTries(services);
+        services.AddSingleton<LockScreenHost>();
+        services.AddHostedService(provider => provider.GetRequiredService<LockScreenHost>());
     }
 }

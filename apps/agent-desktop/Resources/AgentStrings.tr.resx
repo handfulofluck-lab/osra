@@ -93,6 +93,21 @@
   <data name="NeedsParentText" xml:space="preserve">
     <value>OSRA Kids bu bilgisayardaki ayarlarını okuyamıyor. Bir ebeveynden OSRA Kids’i kaldırıp yeniden yüklemesini isteyin.</value>
   </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>Başka bir program araya girdi. Biraz bekleyin, sonra PIN’i yeniden yazın.</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>Erişilebilirlik</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>Ekran Okuyucusu</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>Büyüteç</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>Ekran Klavyesi</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Kilidi aç</value>
   </data>
