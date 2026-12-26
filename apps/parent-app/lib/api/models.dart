@@ -1908,6 +1908,13 @@ class Alert {
     return ordered;
   }
 
+  /// ADR-0096: true when the server says that this line may be a message the alert already has. The child opened the
+  /// chat later, so the line came without a notification.
+  bool mayAlreadyBeTold(String eventId) {
+    final ids = metadata['maybeRepeatEventIds'];
+    return ids is List && ids.contains(eventId);
+  }
+
   /// #1430: newest SocialEvent ID linked to this alert (prefers `latestSourceEventId`,
   /// falling back to the last valid ID in stored `metadata['sourceEventIds']`, then
   /// `primarySocialEventId`). Reads stored `sourceEventIds` directly instead of

@@ -2939,6 +2939,10 @@
   },
   "alertExcerptLimit": "You see a short excerpt, not the whole conversation.",
   "p15CanBeWrong": "Possible concern — automatic checks can be wrong.",
+  "p15MaybeTold": "OSRA may have already told you about this message.",
+  "@p15MaybeTold": {
+    "description": "Under a message in an alert, when the child opened the chat later and OSRA can't tell whether this is the message it told the parent about before."
+  },
   "p15PreviewLoadFailed": "Couldn't load the preview. Check your connection and try again.",
   "p15ActionsHeader": "What you can do",
   "p15TalkWithChild": "Talk with {child}",
