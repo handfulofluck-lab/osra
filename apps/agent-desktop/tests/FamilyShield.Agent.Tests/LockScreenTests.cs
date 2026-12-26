@@ -348,10 +348,10 @@ public sealed class LockScreenTests : IDisposable
     {
         using var home = new Home(_dir) { AlertTakes = TimeSpan.FromMilliseconds(300) };
         var sos = new TrayMessage(TrayMessageKind.sos);
-        var both = new[] { home.Worker.FromScreen(7, sos, CancellationToken.None), home.Worker.FromScreen(7, sos, CancellationToken.None) };
-        await Task.WhenAll(both).WaitAsync(TimeSpan.FromSeconds(20));
+        var answers = await Task.WhenAll(home.Worker.FromScreen(7, sos, CancellationToken.None), home.Worker.FromScreen(7, sos, CancellationToken.None))
+            .WaitAsync(TimeSpan.FromSeconds(20));
         Assert.Equal(1, home.Alerts);
-        Assert.All(both, answer => Assert.True(answer.Result!.Payload!.Value.GetProperty("accepted").GetBoolean()));
+        Assert.All(answers, answer => Assert.True(answer!.Payload!.Value.GetProperty("accepted").GetBoolean()));
     }
 
     // Mutants: leave the old lock in the record after the PIN, so a new time ends at once; forget the new one.
