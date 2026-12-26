@@ -859,6 +859,7 @@ class LockEscapeInstrumentedTest {
         var passed = 0
         var failed = 0
         var anrSkipped = 0
+        val failedRounds = ArrayList<String>()
         var homeTriggeredRounds = 0
         val homeTriggeredLauncherMs = ArrayList<Long>()
         var maxHomesPerRound = 0
@@ -921,7 +922,10 @@ class LockEscapeInstrumentedTest {
                     continue
                 }
                 val panel3s = isShadeVisibleNow()
-                val ok3s = readActivityHasWindowFocus(lockActivity) && !panel3s && LockActivity.isShowing && LockState.isActive(app)
+                val focus3s = readActivityHasWindowFocus(lockActivity)
+                val showing3s = LockActivity.isShowing
+                val active3s = LockState.isActive(app)
+                val ok3s = focus3s && !panel3s && showing3s && active3s
                 var panel10s = panel3s
                 var ok10s = ok3s
                 if (!ok3s) {
@@ -956,13 +960,14 @@ class LockEscapeInstrumentedTest {
                 }
                 val homeOffsetMs = if (homeAt > 0L) homeAt - lastSwipeEndMs else -1L
                 val lockOffsetMs = if (regainedAt > 0L) regainedAt - lastSwipeEndMs else -1L
+                val roundLine = "ok1s=$ok1s ok3s=$ok3s ok10s=$ok10s panel3s=$panel3s panel10s=$panel10s " +
+                    "homeCount=$homeCount launcherSeen=${launcherAt > 0L} launcherMs=$effectiveLauncherMs " +
+                    "homeToLockMs=$homeToLockMs limitMs=$ceilingMs isEmulator=$isEmulator " +
+                    "homeOffsetMs=$homeOffsetMs lockOffsetMs=$lockOffsetMs"
+                if (!roundOk) failedRounds.add("round=$roundIdx focus3s=$focus3s showing3s=$showing3s active3s=$active3s $roundLine")
                 android.util.Log.i(
                     "OSRA_E06_ROWS",
-                    "OSRA_E06_QUICK100_ROUND attempt=$attempt round=$roundIdx outcome=${if (roundOk) "PASS" else "FAIL"} " +
-                        "ok1s=$ok1s ok3s=$ok3s ok10s=$ok10s panel3s=$panel3s panel10s=$panel10s " +
-                        "homeCount=$homeCount launcherSeen=${launcherAt > 0L} launcherMs=$effectiveLauncherMs " +
-                        "homeToLockMs=$homeToLockMs limitMs=$ceilingMs isEmulator=$isEmulator " +
-                        "homeOffsetMs=$homeOffsetMs lockOffsetMs=$lockOffsetMs",
+                    "OSRA_E06_QUICK100_ROUND attempt=$attempt round=$roundIdx outcome=${if (roundOk) "PASS" else "FAIL"} $roundLine",
                 )
             } finally {
                 runCatching {
@@ -987,7 +992,7 @@ class LockEscapeInstrumentedTest {
         android.util.Log.i("OSRA_E06_ROWS", summary)
 
         assertTrue(
-            "100-round 5-quick-swipe row failed ($summary)",
+            "100-round 5-quick-swipe row failed ($summary) failed rounds: ${failedRounds.take(5)}",
             passed == targetRounds && failed == 0 && maxHomesPerRound <= 1 && seriesLimitOk,
         )
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
