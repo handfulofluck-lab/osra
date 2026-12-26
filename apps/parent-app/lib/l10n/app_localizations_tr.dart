@@ -4530,6 +4530,10 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get alertExcerptLimit =>
+      'Konuşmanın tamamını değil, kısa bir alıntıyı görüyorsunuz.';
+
+  @override
   String get p15CanBeWrong => 'Olası endişe — otomatik kontroller yanılabilir.';
 
   @override
@@ -4564,9 +4568,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get p15IphoneNotYet => 'iPhone\'da henüz kullanılamıyor';
 
   @override
-  String get p14SegmentRequests => 'İstekler';
-
-  @override
   String get p14LevelUrgent => 'Acil';
 
   @override
@@ -4577,9 +4578,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'Tümü';
-
-  @override
-  String get p14NoRequestsYet => 'Henüz istek yok';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -5021,12 +5019,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String hoursMinutesShort(int hours, int minutes) {
     return '$hours sa $minutes dk';
   }
-
-  @override
-  String get insightsLimitRingsTitle => 'Bugünün sınırları';
-
-  @override
-  String get insightsDailyBudgetLabel => 'Günlük sınır';
 
   @override
   String get insightsNoDailyLimit => 'Günlük sınır yok';
@@ -6866,6 +6858,103 @@ class AppLocalizationsTr extends AppLocalizations {
       'OSRA artık bu çocuk için kullanılamıyor.';
 
   @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return '$start – $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name, $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'Okul günü seçilmedi';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kategori engellendi',
+      zero: 'Engellenen kategori yok',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'Güvenli Arama açık';
+
+  @override
+  String get rulesSafeSearchOff => 'Güvenli Arama kapalı';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uygulama engellendi',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uygulamada süre sınırı var',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uygulama her zaman izinli',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'Engellenen veya sınırlanan uygulama yok';
+
+  @override
+  String get rulesRoutinesNone => 'Henüz rutin yok';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tane daha',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'Sizi bekleyenler';
+
+  @override
+  String get alertsNothingNeedsYou => 'Şu anda sizi bekleyen bir şey yok';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day, $time';
+  }
+
+  @override
   String get alertReviewPending => 'İncelendi olarak işaretleniyor…';
 
   @override
@@ -6900,6 +6989,48 @@ class AppLocalizationsTr extends AppLocalizations {
       'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
 
   @override
+  String get insightsTimeByAppTitle => 'Uygulama ve kategoriye göre süre';
+
+  @override
+  String insightsLatest(String item) {
+    return 'En son: $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'En çok kullanılan: $app, $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls, $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote => 'Gün gün, ziyaret edilen sitelerle';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'Kaldır: $name';
+  }
+
+  @override
+  String insightsLastDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Son $count gün',
+      one: 'Son 1 gün',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get quotedMaskDate => '[tarih]';
 
   @override
@@ -6932,4 +7063,12 @@ class AppLocalizationsTr extends AppLocalizations {
   String pinLockNotConfirmed(String time) {
     return '$time saatinden beri yeniden kilitli olmalı. Henüz onaylanmadı.';
   }
+
+  @override
+  String get alertTitlePinPaused =>
+      'Bu bilgisayarda ebeveyn PIN’i duraklatıldı';
+
+  @override
+  String get alertBodyPinPaused =>
+      'OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz.';
 }
