@@ -570,6 +570,84 @@ public sealed class WindowsUpdate626Tests
         Assert.Contains(rules, rule => rule.IdentityReference.Value == "S-1-5-32-544" && rule.FileSystemRights == System.Security.AccessControl.FileSystemRights.FullControl);
     }
 
+    // #626 follow-up 4 (Ahmed 8089783458 point 4): FileUpdateStore.LastError is what the updater reads as Unusable:
+    // an untrusted folder or a failed save makes it true; a save that works clears it. A damaged state file is not the
+    // folder's fault: a fresh memory, the store stays usable, the next save replaces it.
+    [Fact]
+    public void TheFileStoreIsUnusableWhileItsFolderIsNotTrustedOrCannotBeWritten()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "osra-update-unusable-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var untrusted = new FileUpdateStore(dir, directoryIsTrusted: _ => false, protect: _ => { });
+            Assert.False(untrusted.Unusable);
+            Assert.Equal(0, untrusted.Load().NewestBuild);
+            Assert.NotNull(untrusted.LastError);
+            Assert.True(untrusted.Unusable);
+            Assert.False(untrusted.Save(new UpdateMemory()));
+
+            var trusted = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+            Assert.True(trusted.Save(new UpdateMemory { NewestBuild = 7 }), trusted.LastError?.ToString());
+            Assert.False(trusted.Unusable);
+            Assert.Null(trusted.LastError);
+            Assert.Equal(7, trusted.Load().NewestBuild);
+            Assert.False(trusted.Unusable);
+
+            File.WriteAllText(Path.Combine(dir, "state.json"), "{ not json");
+            Assert.Equal(0, trusted.Load().NewestBuild);
+            Assert.False(trusted.Unusable);
+            Assert.True(trusted.Save(new UpdateMemory { NewestBuild = 8 }));
+            Assert.Equal(8, trusted.Load().NewestBuild);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    // #626 follow-up 4 (Ahmed 8089783458 point 4): an update store that cannot be used (untrusted/unwritable folder) is
+    // reported as a failed check with reason `storage`; no try is used, nothing is fetched, downloaded or installed, and
+    // the next look asks again. Once the folder works again the updater goes on by itself.
+    // Mutants: swallowing the store error (no report); counting a try; fetching or installing with a store that cannot save.
+    [Fact]
+    public async Task AnUnusableStoreIsReportedAsStorageFailureAndUsesNoTry()
+    {
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.Store.Unusable = true;
+        world.Store.SaveResult = false;
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+
+        var report = updater.Report()!;
+        Assert.Equal("failed", report.Result);
+        Assert.Equal("storage", report.Problem!.Value.Code());
+        Assert.Null(report.Build); // nothing was ever accepted: no build to name
+        Assert.Equal("storage", report.Json("production")["failureCode"]);
+        Assert.Equal(0, world.Fetches);
+        Assert.Equal(0, world.Downloads);
+        Assert.Equal(0, world.Installs);
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_failed reason=storage"));
+
+        world.Now += TimeSpan.FromMinutes(1); // still unusable: still reported, one log line, no try, nothing fetched
+        await updater.LookAsync();
+        Assert.Equal("storage", updater.Report()!.Problem!.Value.Code());
+        Assert.Equal(1, world.Log.Count(entry => entry == "event=update_failed reason=storage"));
+        Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Equal(0, world.Fetches);
+
+        world.Store.SaveResult = true; // the folder works again: the next look saves, fetches, downloads and installs
+        world.Now += TimeSpan.FromMinutes(1);
+        await updater.LookAsync();
+        Assert.False(world.Store.Unusable);
+        Assert.Equal(1, world.Fetches);
+        Assert.Equal(1, world.Downloads);
+        Assert.Equal(1, world.Installs);
+        Assert.Equal(0, world.Store.Memory.Tries);
+    }
+
     // MARK: #2287 / #624 — Windows too old, and closing the tray before an update
 
     [Fact]
@@ -1004,12 +1082,20 @@ public sealed class WindowsUpdate626Tests
         public Dictionary<string, long> Packages { get; } = new();
         public bool SaveResult { get; set; } = true;
 
+        /// <summary>#626 follow-up 4: the store cannot be used; a Save that works clears it, as FileUpdateStore.LastError.</summary>
+        public bool Unusable { get; set; }
+
         public UpdateMemory Load() => Memory.Clone();
 
         public bool Save(UpdateMemory memory)
         {
-            if (!SaveResult) return false;
+            if (!SaveResult)
+            {
+                Unusable = true;
+                return false;
+            }
             Memory = memory.Clone();
+            Unusable = false;
             return true;
         }
 
