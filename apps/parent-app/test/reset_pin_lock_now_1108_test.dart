@@ -4,6 +4,7 @@
 // - show it before the change is confirmed, or for a phone that locked again -> the "not shown" rows fail.
 // - keep it after the opening ended -> the end, the answered Lock and the later unlock rows fail.
 // - judge the end by this phone's clock -> the server clock row fails.
+// - forget when the phone was opened -> the row opened only after the new PIN fails.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -37,8 +38,9 @@ class _Phone {
   Duration serverAhead = Duration.zero;
   Object? lockAnswer = {'id': 'lock-1', 'status': 'pending'};
 
-  void open({Duration? left}) => opening = {
-        'openedAt': DateTime.now().toUtc().toIso8601String(),
+  /// The phone confirmed the new PIN now; [ago] says how long before that it was opened.
+  void open({Duration? left, Duration ago = const Duration(minutes: 5)}) => opening = {
+        'openedAt': DateTime.now().subtract(ago).toUtc().toIso8601String(),
         'openUntil': left == null ? null : DateTime.now().add(left).toUtc().toIso8601String(),
         'lockedAgainAt': null,
       };
@@ -58,6 +60,7 @@ class _Phone {
         'id': 'reset-1',
         'type': 'reset_pin',
         'status': status,
+        if (status == 'acked') 'ackedAt': DateTime.now().toUtc().toIso8601String(),
         'expiresAt': DateTime.now().add(const Duration(minutes: 15)).toUtc().toIso8601String(),
       };
 
@@ -207,6 +210,8 @@ void main() {
   final notShown = <(String, void Function(_Phone))>[
     ('was never opened', (p) {}),
     ('ran out of its time and has not reported yet', (p) => p.open(left: const Duration(minutes: -1))),
+    // Locked and opened again before this page first read the family: that was the new PIN.
+    ('was opened only after the new PIN', (p) => p.open(ago: const Duration(minutes: -1))),
     ('locked again by itself', (p) {
       p.open(left: const Duration(minutes: 10));
       p.opening!['lockedAgainAt'] = DateTime.now().toUtc().toIso8601String();

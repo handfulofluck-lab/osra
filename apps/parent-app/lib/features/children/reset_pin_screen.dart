@@ -191,13 +191,16 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
     if (resetPinStateOf(next) == ResetPinState.changed) _lookForOpening();
   }
 
-  /// Whether the phone counts as open with the PIN by the server's clock. No end means until a parent locks it.
+  /// Whether the phone counts as open with the old PIN: opened before it confirmed the new one, and not over yet, all
+  /// by the server's clock. No end means until a parent locks it.
   bool _openNow() {
     final device = ref.read(familyProvider).valueOrNull?.devicesFor(widget.device.childId)
         .where((d) => d.id == widget.device.id).firstOrNull;
     final opening = device == null || device.awaitingRestart ? null : device.pinOpening;
     _openingEnds?.cancel();
     if (opening == null || opening.lockedAgainAt != null) return false;
+    final openedAt = opening.openedAt, changedAt = _command?.ackedAt;
+    if (openedAt == null || changedAt == null || !openedAt.isBefore(changedAt)) return false;
     final until = opening.openUntil;
     if (until == null) return true;
     final left = until.difference(DateTime.now().add(_serverAhead));
