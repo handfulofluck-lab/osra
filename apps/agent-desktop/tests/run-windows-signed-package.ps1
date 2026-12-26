@@ -13,7 +13,9 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
-$work = Join-Path (Split-Path -Parent $LogDir) 'signed-package-check'
+# Absolute, because the rows run under dotnet test from the test's own bin folder (run 51930428568 found the
+# work folder relative to that folder instead of this step's working directory).
+$work = [System.IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $LogDir) 'signed-package-check'))
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 
