@@ -7223,5 +7223,5 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get resetPinAfterAuthenticator =>
-      'Bundan 24 saat sonra PIN sıfırlayabilirsiniz.';
+      'Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.';
 }

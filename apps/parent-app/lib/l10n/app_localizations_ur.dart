@@ -31,7 +31,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyStopsDevices =>
-      'ہر جڑی ہوئی ڈیوائس کا رابطہ ختم ہو جائے گا اور ایجنٹ نگرانی بند کر دے گا۔';
+      'ہر جڑی ہوئی ڈیوائس کا رابطہ ختم ہو جائے گا اور OSRA Kids نگرانی بند کر دے گی۔';
 
   @override
   String get deleteAccountFamilyStopsParents =>
@@ -7243,5 +7243,5 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get resetPinAfterAuthenticator =>
-      'اس کے 24 گھنٹے بعد آپ PIN ری سیٹ کر سکتے ہیں۔';
+      'توثیقی ایپ سیٹ اپ کرنے کے 24 گھنٹے بعد آپ PIN ری سیٹ کر سکتے ہیں۔';
 }

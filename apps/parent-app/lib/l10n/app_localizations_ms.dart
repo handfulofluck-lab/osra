@@ -31,7 +31,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyStopsDevices =>
-      'Setiap peranti yang digandingkan akan dinyahpaut dan ejen akan berhenti memantau.';
+      'Setiap peranti yang digandingkan akan dinyahpaut dan OSRA Kids akan berhenti memantau.';
 
   @override
   String get deleteAccountFamilyStopsParents =>

@@ -31,7 +31,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyStopsDevices =>
-      'Semua perangkat yang dipasangkan akan diputus, dan agen berhenti memantau.';
+      'Semua perangkat yang dipasangkan akan diputus, dan OSRA Kids berhenti memantau.';
 
   @override
   String get deleteAccountFamilyStopsParents =>

@@ -6,7 +6,7 @@
   "deleteAccountSelfWarning": "Tindakan ini menghapus akun Anda dan mengeluarkan Anda. Keluarga dan anak-anak tetap ada.",
   "deleteAccountFamilyStopsTitle": "Yang akan dihapus",
   "deleteAccountFamilyStopsData": "Data setiap anak: riwayat lokasi, aktivitas aplikasi dan web, serta pemindaian obrolan.",
-  "deleteAccountFamilyStopsDevices": "Semua perangkat yang dipasangkan akan diputus, dan agen berhenti memantau.",
+  "deleteAccountFamilyStopsDevices": "Semua perangkat yang dipasangkan akan diputus, dan OSRA Kids berhenti memantau.",
   "deleteAccountFamilyStopsParents": "Akun setiap orang tua, termasuk milik Anda.",
   "deleteAccountSelfStopsTitle": "Yang akan dihapus",
   "deleteAccountSelfStopsAccount": "Akun dan akses masuk Anda. Keluarga tetap berjalan tanpa Anda.",

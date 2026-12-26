@@ -6,7 +6,7 @@
   "deleteAccountSelfWarning": "Tindakan ini akan memadam akaun anda dan melog keluar anda. Keluarga serta anak-anak anda kekal.",
   "deleteAccountFamilyStopsTitle": "Perkara yang dipadam",
   "deleteAccountFamilyStopsData": "Data setiap anak: sejarah lokasi, aktiviti apl dan web serta imbasan sembang.",
-  "deleteAccountFamilyStopsDevices": "Setiap peranti yang digandingkan akan dinyahpaut dan ejen akan berhenti memantau.",
+  "deleteAccountFamilyStopsDevices": "Setiap peranti yang digandingkan akan dinyahpaut dan OSRA Kids akan berhenti memantau.",
   "deleteAccountFamilyStopsParents": "Setiap akaun ibu bapa, termasuk akaun anda.",
   "deleteAccountSelfStopsTitle": "Perkara yang dipadam",
   "deleteAccountSelfStopsAccount": "Akaun dan log masuk anda. Keluarga akan terus berfungsi tanpa anda.",

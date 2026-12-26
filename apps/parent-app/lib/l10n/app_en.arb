@@ -6,7 +6,7 @@
   "deleteAccountSelfWarning": "This deletes your account and signs you out. The family and its children stay.",
   "deleteAccountFamilyStopsTitle": "What is deleted",
   "deleteAccountFamilyStopsData": "Every child's data: location history, app and web activity, and chat scans.",
-  "deleteAccountFamilyStopsDevices": "Every paired device is unlinked, and the agent stops monitoring.",
+  "deleteAccountFamilyStopsDevices": "Every paired device is unlinked, and OSRA Kids stops monitoring.",
   "deleteAccountFamilyStopsParents": "Every parent's account, including yours.",
   "deleteAccountSelfStopsTitle": "What is deleted",
   "deleteAccountSelfStopsAccount": "Your account and your sign-in. The family keeps working without you.",
@@ -4941,7 +4941,7 @@
   "@authenticatorNeeded": {
     "description": "Shown instead of the password and code fields on Remove device, Delete child and Reset PIN, to a parent who uses text-message codes and has no authenticator app. Button below: mfaSetupAuthenticator."
   },
-  "resetPinAfterAuthenticator": "After that, you can reset a PIN 24 hours later.",
+  "resetPinAfterAuthenticator": "You can reset a PIN 24 hours after you set up the authenticator app.",
   "@resetPinAfterAuthenticator": {
     "description": "Only on Reset PIN, below authenticatorNeeded: a new authenticator starts a 24-hour wait."
   }

@@ -31,7 +31,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyStopsDevices =>
-      'Every paired device is unlinked, and the agent stops monitoring.';
+      'Every paired device is unlinked, and OSRA Kids stops monitoring.';
 
   @override
   String get deleteAccountFamilyStopsParents =>
@@ -7181,5 +7181,5 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get resetPinAfterAuthenticator =>
-      'After that, you can reset a PIN 24 hours later.';
+      'You can reset a PIN 24 hours after you set up the authenticator app.';
 }

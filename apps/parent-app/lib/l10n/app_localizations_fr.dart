@@ -31,7 +31,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyStopsDevices =>
-      'Chaque appareil associé est dissocié et l’agent cesse la surveillance.';
+      'Chaque appareil associé est dissocié et OSRA Kids cesse la surveillance.';
 
   @override
   String get deleteAccountFamilyStopsParents =>
@@ -7316,5 +7316,5 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get resetPinAfterAuthenticator =>
-      'Ensuite, vous pourrez réinitialiser un code parental 24 heures plus tard.';
+      'Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.';
 }

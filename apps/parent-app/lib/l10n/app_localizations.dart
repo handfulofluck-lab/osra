@@ -147,7 +147,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAccountFamilyStopsDevices.
   ///
   /// In en, this message translates to:
-  /// **'Every paired device is unlinked, and the agent stops monitoring.'**
+  /// **'Every paired device is unlinked, and OSRA Kids stops monitoring.'**
   String get deleteAccountFamilyStopsDevices;
 
   /// No description provided for @deleteAccountFamilyStopsParents.
@@ -11369,7 +11369,7 @@ abstract class AppLocalizations {
   /// Only on Reset PIN, below authenticatorNeeded: a new authenticator starts a 24-hour wait.
   ///
   /// In en, this message translates to:
-  /// **'After that, you can reset a PIN 24 hours later.'**
+  /// **'You can reset a PIN 24 hours after you set up the authenticator app.'**
   String get resetPinAfterAuthenticator;
 }
 
