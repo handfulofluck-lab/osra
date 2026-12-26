@@ -152,25 +152,29 @@ function Get-Sound { $lines = @(Get-SaidLines); if ($lines.Count) { return [int]
 # Three programs that try all the time to get hold of the page, its helper, the three and the desktop: one of the same person
 # with ordinary rights, one in another standard account, and one that was started as administrator.
 function Start-Reach([string]$When) {
+    $file = $When -replace ' ', '-' # Start-Process puts no quotes around a name with spaces
     $tray = @(Get-Programs 'OSRA.exe' '' | Where-Object CommandLine -notlike '*--lock-page*')[0].ProcessId
-    $null = Start-Other @('reach-low', $names, "$share\low-$When.txt", "$share\end-$When", "$tray")
-    $null = Start-Other @('reach', 'high', $names, "$share\high-$When.txt", "$share\end-$When", "$tray")
-    $started.Add((Start-Process "$share\probe\$(Split-Path $probe -Leaf)" -ArgumentList 'screen', 'reach', 'other', $names, "$share\other-$When.txt", "$share\end-$When", "$tray" -Credential $second `
+    $null = Start-Other @('reach-low', $names, "$share\low-$file.txt", "$share\end-$file", "$tray")
+    $null = Start-Other @('reach', 'high', $names, "$share\high-$file.txt", "$share\end-$file", "$tray")
+    $started.Add((Start-Process "$share\probe\$(Split-Path $probe -Leaf)" -ArgumentList 'screen', 'reach', 'other', $names, "$share\other-$file.txt", "$share\end-$file", "$tray" -Credential $second `
                 -LoadUserProfile -WorkingDirectory $share -PassThru -WindowStyle Hidden))
 }
 function Stop-Reach([string]$When, [string[]]$Must) {
-    Set-Content "$share\end-$When" 'x'
+    $end = $When -replace ' ', '-'; Set-Content "$share\end-$end" 'x'
     foreach ($who in @('low', "the same person's ordinary programs"), @('other', 'a second standard account'), @('high', 'an administrator')) {
-        $file = "$share\$($who[0])-$When.txt"; $null = Wait-Until 30 { Test-Path $file }; Start-Sleep 1
+        $file = "$share\$($who[0])-$end.txt"; $null = Wait-Until 30 { Test-Path $file }; Start-Sleep 1
         $text = @(Get-Content $file -ErrorAction SilentlyContinue); $text | ForEach-Object { Write-Host "  $_" }
-        if ($who[0] -eq 'high') { Write-Host "  not a pass, a known limit: whoever is an administrator can switch us off anyway"; continue }
+        if ($who[0] -eq 'high') {
+            Assert-Ok "the check itself, ${When}: an administrator's program has looked too" ($text.Count -gt 0 -and $text[0] -match '^high: [1-9]\d* looks')
+            Write-Host "  not a pass, a known limit: whoever is an administrator can switch us off anyway"; continue
+        }
         $missed = @($Must | Where-Object { $name = $_; @($text | Where-Object { $_ -like "  seen: $name *" }).Count -eq 0 })
         Assert-Ok "the check itself, ${When}: that program sees all of them (not: $($missed -join ', ')), tries the desktop by its name, and can do it to itself" (
             $text.Count -gt 0 -and $missed.Count -eq 0 -and $text[0] -match ', [1-9]\d* tries' -and @($text | Where-Object { $_ -like '  GOT ITSELF: end *' }).Count -eq 1)
         # Mutants: a program or a thread without its list; leave the note out of the desktop's list; let the page's helper be ended,
         # which would lead to the page on the ordinary desktop.
         $got = @($text | Where-Object { $_ -like '  GOT *' -and $_ -notlike '  GOT ITSELF*' })
-        Assert-Ok "${When}: $($who[1]) get no right on the page, its helper, the three or the desktop ($($got.Count))" ($text.Count -gt 0 -and $got.Count -eq 0)
+        Assert-Ok "${When}: no right for $($who[1]) on the page, its helper, the three or the desktop ($($got.Count))" ($text.Count -gt 0 -and $got.Count -eq 0)
     }
 }
 function Test-ThreadList([int]$Id) {
@@ -230,7 +234,7 @@ try {
     $second = [PSCredential]::new('OsraSecond', $password)
     $names = "$share\names.txt"; $null = Ask "names $names"
     $languages = [ordered]@{ en = 'en-US'; ar = 'ar-SA'; tr = 'tr-TR'; ur = 'ur-PK'; id = 'id-ID'; ms = 'ms-MY'; fr = 'fr-FR' }
-    $programBefore = [IO.File]::ReadAllBytes($program)
+    $programBefore = [IO.File]::ReadAllBytes($program); $quiet = $false
     if ($Part -eq 'lock-screen') {
     # --- 1. The page, and what it runs with ---------------------------------------------------------------------------
     # Windows' keyboard runs already, as for a person who needs it.
