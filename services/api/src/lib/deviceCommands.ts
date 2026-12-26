@@ -464,6 +464,8 @@ export async function expireEndedCommands(childId: string): Promise<void> {
   });
   // #2248: with the protection gone, nothing locks the phone again.
   await prisma.pinOpening.deleteMany({ where: { device: { childId } } });
+  // #1133: a computer that starts again takes its zone anew.
+  await prisma.computerZone.deleteMany({ where: { device: { childId } } });
 }
 
 /**

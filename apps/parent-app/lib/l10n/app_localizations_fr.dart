@@ -7079,6 +7079,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.';
 
   @override
+  String get noConnectionStaysSignedIn =>
+      'Votre session reste ouverte sur ce téléphone. OSRA essaie toujours de se connecter.';
+
+  @override
   String get insightsTimeByAppTitle => 'Temps par appli et catégorie';
 
   @override
@@ -7152,6 +7156,30 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String pinLockNotConfirmed(String time) {
     return 'Devrait être verrouillé de nouveau depuis $time. Pas encore confirmé.';
+  }
+
+  @override
+  String get alertTitleComputerZone =>
+      'Le fuseau horaire de cet ordinateur a été modifié';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'L’ordinateur indique maintenant $newZone. L’heure du coucher et les limites de temps suivent toujours $oldZone. Si vous avez déménagé ou si vous êtes en voyage, utilisez le nouveau fuseau horaire. Sinon, gardez l’ancien.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return 'Utiliser $zone';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return 'Garder $zone';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'L’horloge de cet ordinateur indique $newZone. L’heure du coucher et les limites de temps suivent $oldZone.';
   }
 
   @override

@@ -1126,6 +1126,11 @@ Store. The Parent app explains that only with `--dart-define=OSRA_FULL_CHILD_HEL
 it. A store build stops with it on: on Android every build with `OSRA_UPLOAD_KEYSTORE` that isn't only an APK, on
 iPhone an `ipa`. Run `flutter test test/full_child_help_test.dart`.
 
+**Optional web-filter category.** `OPTIONAL_BLOCK_CATEGORIES` goes with OSRA Kids Full only. The Parent app offers it
+with the same `OSRA_FULL_CHILD_HELP` switch, so no store build does; one that a family turned on before stays listed
+until the parent switches it off. OSRA Kids from Google Play drops it from the rules it receives. Run
+`flutter test test/optional_categories_test.dart` and `RuleRepositoryRefreshTest` in both Android flavours.
+
 **Google's map only.** The privacy text names Google Maps only, so every Parent map screen draws Google's map
 or says that the map can't load and offers "Open in Maps" (`lib/features/map/map_engine.dart`). A test build
 without a Google key can draw OpenStreetMap with `--dart-define=OSRA_TEST_OSM_MAPS=true`; it is off by default.
@@ -1839,6 +1844,11 @@ isn't UTC: more than two pages of old alerts are all cleaned with at most 500 ro
 none of them, one row that fails doesn't stop the others and the run still fails, and an alert changed meanwhile keeps
 the change. Rule for new steps of `applyRetention` that read rows: use `cleanInPages`, and let the read select only
 rows that still need work.
+
+`test/alert-sender-names-2378-db.test.ts` checks ADR-0097 the same way: 90 days after its last message an alert no longer
+holds the sender's name, number or the digest of it anywhere in its row, and everything else in it is unchanged. New
+alerts in it are written by the server's own code, so a new place for the name turns the test red.
+It also covers alerts about a flagged video (channel, title, video id) and the deletion of ended "Not concerning" entries.
 
 `test/rollup-day-pages-2297-db.test.ts` does the same for the nightly summary of app minutes: one very full day gives
 exactly the minutes that one read of the whole day gives, every child is reached, and one that fails doesn't stop the
