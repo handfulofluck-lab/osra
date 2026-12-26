@@ -6924,12 +6924,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertBodyComputerZone(String newZone, String oldZone) {
-    return 'Bilgisayar artık $newZone gösteriyor. Uyku saati ve süre sınırları hâlâ $oldZone saatine göre. Taşındıysanız veya seyahatteyseniz yenisine geçin.';
+    return 'Bilgisayar artık $newZone saat dilimini gösteriyor. Uyku vakti ve süre sınırları hâlâ $oldZone saat dilimine göre. Taşındıysanız veya seyahatteyseniz yenisine geçin.';
   }
 
   @override
   String computerZoneUse(String zone) {
-    return '$zone kullan';
+    return '$zone kullanın';
   }
 
   @override
