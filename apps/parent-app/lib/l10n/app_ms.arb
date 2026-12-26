@@ -1898,6 +1898,11 @@
   "pinOpenedWithPin": "Dibuka dengan PIN ibu bapa",
   "pinLockedAgainAt": "Dikunci semula pada {time}",
   "pinLockNotConfirmed": "Sepatutnya sudah dikunci semula sejak {time}. Belum disahkan.",
+  "alertTitleComputerZone": "Zon masa pada komputer ini telah diubah",
+  "alertBodyComputerZone": "Komputer ini kini menunjukkan {newZone}. Waktu tidur dan had masa masih mengikut {oldZone}. Jika anda telah berpindah atau sedang dalam perjalanan, tukar kepada zon masa baharu. Jika tidak, kekalkan yang lama.",
+  "computerZoneUse": "Guna {zone}",
+  "computerZoneKeep": "Kekalkan {zone}",
+  "computerZoneKept": "Jam komputer ini menunjukkan {newZone}. Waktu tidur dan had masa mengikut {oldZone}.",
   "alertTitlePinPaused": "PIN ibu bapa dihentikan sementara pada komputer ini",
   "alertBodyPinPaused": "OSRA Kids tidak dapat membaca bilangan cubaan PIN. Demi keselamatan, PIN ibu bapa akan berfungsi semula dalam 1 jam. Anda boleh membuka kunci komputer daripada telefon anda pada bila-bila masa."
 }
