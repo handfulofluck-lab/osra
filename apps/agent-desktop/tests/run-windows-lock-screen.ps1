@@ -142,8 +142,10 @@ try {
     Assert-Ok "the page runs as the person, without an administrator's rights and without those of assistive programs ($($about.user), $($about.mark))" (
         $about.user -like "*\$env:USERNAME" -and -not $about.administrator -and -not $about.assistive -and $about.mark -eq 'S-1-16-12288')
     # Mutant: hand the person's own variables on.
-    $variables = @($about.variables | Where-Object { $_ -like 'OSRA*' -or ($_ -like 'DOTNET*' -and $_ -ne 'DOTNET_EnableDiagnostics') -or $_ -like 'COR*_*' })
-    Assert-Ok "none of the person's variables reach the page ($(@($about.variables).Count); $($variables -join ', '))" ($variables.Count -eq 0 -and @($about.variables).Count -eq 25)
+    $fixed = -split 'SystemRoot windir SystemDrive ComSpec PATH PATHEXT TEMP TMP ProgramData ALLUSERSPROFILE ProgramFiles ProgramW6432 ProgramFiles(x86) CommonProgramFiles PUBLIC OS COMPUTERNAME USERPROFILE HOMEDRIVE HOMEPATH APPDATA LOCALAPPDATA USERNAME USERDOMAIN DOTNET_EnableDiagnostics'
+    # Windows 11 adds one of its own to each program: EFC_ and two numbers.
+    $variables = @($about.variables | Where-Object { $_ -notin $fixed -and $_ -notmatch '^EFC_\d+(_\d+)?$' })
+    Assert-Ok "only our own list of variables reaches the page ($(@($about.variables).Count); not on it: $(@($about.variables | Where-Object { $_ -notin $fixed }) -join ', '))" ($variables.Count -eq 0 -and @($fixed | Where-Object { $_ -notin $about.variables }).Count -eq 0)
     $trayVariables = @((Ask "program $(@(Get-Programs 'OSRA.exe' '' | Where-Object ProcessId -ne $page)[0].ProcessId)").variables)
     Assert-Ok 'the check itself: the tray has that variable' ('OSRA_TEST_VARIABLE' -in $trayVariables)
     $foreign = @($about.libraries | Where-Object { $_ -notlike "$installDir\*" -and $_ -notlike "$env:SystemRoot\*" })
@@ -153,9 +155,11 @@ try {
     # The one group that only Windows' three programs have, and that opens our desktop.
     $marks = @($keyboard.groups | Where-Object { $_ -notin $about.groups -and $_ -match '^S-1-5-21-(\d+-){3}\d+$' })
     Assert-Ok "the check itself: the keyboard has one private mark, and the page doesn't ($($marks.Count))" ($marks.Count -eq 1)
-    # Mutant: leave the mark on the desktop's list.
-    Start-Sleep 5; $answer = (Ask "with $($now[0]) $desktop").answer
-    Assert-Ok "once the keyboard is there, not even a program with its rights and its mark can open the desktop ($answer)" ($answer -eq 0)
+    # Mutants: let the three start other programs; leave the mark on the desktop's list.
+    Start-Sleep 5; $with = Ask "with $($now[0]) $($marks[0]) $desktop"
+    Assert-Ok "with the keyboard's rights Windows starts no other program ($($with.refused))" ($with.refused -eq 367)
+    Assert-Ok "the check itself: with them a desktop that has the mark on its list opens ($($with.marked))" ($with.marked -eq 0)
+    Assert-Ok "but not ours, once the keyboard is there ($($with.ours))" ($with.ours -eq 5)
     $null = Ask "watch $($marks[0])"
     Assert-Ok "and the same for the keyboard ($($keyboard.user))" ($keyboard.onlyMicrosoft -and -not $keyboard.administrator -and 'OSRA_TEST_VARIABLE' -notin $keyboard.variables)
     # Mutants: put the person on the desktop's list; leave the page's own list out.

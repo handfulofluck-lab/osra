@@ -19,7 +19,6 @@ internal static class Screen
     {
         ["host", var session, var pipe] => Host(int.Parse(session), pipe),
         ["serve", var pipe] => Serve(pipe),
-        ["open", var desktop] => OpenDesktop(desktop, 0, false, 0x0001) == IntPtr.Zero ? 0 : 1,
         ["sas"] => SecureKeys(),
         ["closed", var seconds] => ClosedDesktop(int.Parse(seconds)),
         ["switch", var every, var seconds] => SwitchAway(int.Parse(every), int.Parse(seconds)),
@@ -89,7 +88,7 @@ internal static class Screen
         ["freeze", var pid] => new { done = NtSuspendProcess(Process.GetProcessById(int.Parse(pid)).Handle) == 0 },
         ["picture", .. var file] => OnInput(() => TakePicture(string.Join(' ', file))),
         ["box", var seconds] => ErrorBox(int.Parse(seconds)),
-        ["with", var pid, var desktop] => WithRightsOf(int.Parse(pid), desktop),
+        ["with", var pid, var mark, var desktop] => WithRightsOf(int.Parse(pid), mark, desktop),
         ["watch", var group] => WatchFor(group),
         ["watched"] => Watched(),
         // Several at once, as near to each other as it goes.
@@ -171,19 +170,36 @@ internal static class Screen
         return new { came = false };
     }
 
-    /// <summary>Another program with exactly the rights of that one: may it open the desktop?</summary>
-    private static object WithRightsOf(int pid, string desktop)
+    /// <summary>
+    /// With exactly the rights of that program: may it start another one, and may it open the desktop? The third answer is
+    /// the check of this check: a desktop that has its mark on the list opens.
+    /// </summary>
+    private static object WithRightsOf(int pid, string mark, string desktop)
     {
         using var process = Process.GetProcessById(pid);
         Check(OpenProcessToken(process.Handle, 0x000F01FF, out var token), "OpenProcessToken");
         Check(DuplicateTokenEx(token, 0xF01FF, IntPtr.Zero, 2, 1, out var copy), "DuplicateTokenEx");
         var startup = new Startup { Size = Marshal.SizeOf<Startup>(), Desktop = @"winsta0\default" };
-        Check(CreateProcessAsUser(copy, null, new StringBuilder($"\"{Environment.ProcessPath}\" screen open {desktop}"), IntPtr.Zero, IntPtr.Zero,
-            false, 0x08000000, IntPtr.Zero, null, ref startup, out var started), "CreateProcessAsUser");
-        using var other = Process.GetProcessById(started.ProcessId);
-        _ = other.Handle; // so that its answer can be read after its end
-        if (!other.WaitForExit(20_000)) throw new InvalidOperationException("it did not end");
-        return new { answer = other.ExitCode };
+        var refused = CreateProcessAsUser(copy, null, new StringBuilder($"\"{Environment.ProcessPath}\" screen open {desktop}"), IntPtr.Zero, IntPtr.Zero,
+            false, 0x08000000, IntPtr.Zero, null, ref startup, out _) ? 0 : Marshal.GetLastWin32Error();
+
+        Check(ConvertStringSecurityDescriptorToSecurityDescriptor($"D:P(A;;GA;;;SY)(A;;GA;;;{mark})", 1, out var list, out _), "the list");
+        var security = new Security { Size = Marshal.SizeOf<Security>(), Descriptor = list };
+        var other = CreateDesktop("with-the-mark", IntPtr.Zero, IntPtr.Zero, 0, All, ref security);
+        Check(other != IntPtr.Zero, "CreateDesktop");
+        Check(ImpersonateLoggedOnUser(copy), "ImpersonateLoggedOnUser");
+        int ours, marked;
+        try
+        {
+            ours = OpenDesktop(desktop, 0, false, 0x0001) != IntPtr.Zero ? 0 : Marshal.GetLastWin32Error();
+            marked = OpenDesktop("with-the-mark", 0, false, 0x0001) != IntPtr.Zero ? 0 : Marshal.GetLastWin32Error();
+        }
+        finally
+        {
+            if (!RevertToSelf()) Environment.FailFast("RevertToSelf");
+        }
+        CloseDesktop(other);
+        return new { refused, ours, marked };
     }
 
     private static readonly HashSet<string> Carriers = [];
@@ -504,6 +520,8 @@ internal static class Screen
     private static extern int MessageBoxTimeout(IntPtr owner, string text, string title, uint kind, short language, int milliseconds);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "FindWindowW")] private static extern IntPtr FindWindow(string? kind, string title);
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int what);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool ImpersonateLoggedOnUser(IntPtr token);
+    [DllImport("advapi32.dll")] private static extern bool RevertToSelf();
     [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool ReadProcessMemory(IntPtr process, nint place, byte[] value, nint size, out nint read);
