@@ -271,7 +271,7 @@ public sealed class UpdateMemory
             NewestBuild = NewestBuild, NewestRelease = NewestRelease, FirstSeen = FirstSeen, Tries = Tries,
             LastTry = LastTry, Last = Last,
             InstallingNow = InstallingNow is { } i ? new Installing { Build = i.Build, Sha256 = i.Sha256, StartedAt = i.StartedAt } : null,
-            RebootPending = RebootPending is { } r ? new RebootWaiting { Build = r.Build, Sha256 = r.Sha256 } : null,
+            RebootPending = RebootPending is { } r ? new RebootWaiting { Build = r.Build, Sha256 = r.Sha256, WindowsStart = r.WindowsStart } : null,
         };
     }
 
@@ -286,6 +286,9 @@ public sealed class UpdateMemory
     {
         public int Build { get; set; }
         public string Sha256 { get; set; } = "";
+
+        /// <summary>#626 follow-up 3 (lead 8096863856 point 3): WindowsStart.Id() when 3010 was recorded, or null.</summary>
+        public string? WindowsStart { get; set; }
     }
 
     public void Take(UpdateManifest manifest, DateTimeOffset now)
