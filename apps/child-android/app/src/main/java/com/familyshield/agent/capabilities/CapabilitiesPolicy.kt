@@ -42,6 +42,8 @@ object CapabilitiesPolicy {
     /** The two features the Play artefact cannot do at all, so it reports neither. */
     val FULL_ONLY_FEATURES = listOf("notification_scan", "call_sms_log")
 
+    const val FEATURE_RESET_PIN = "reset_pin"
+
     const val GRANTED = "granted"
     const val MISSING = "missing"
     const val CONFIRMED_UNVERIFIED = "confirmed_unverified"
@@ -91,6 +93,8 @@ object CapabilitiesPolicy {
             com.familyshield.agent.vpn.DnsFilterPolicy.EnforcementState.NOT_APPLICABLE,
         /** Issue #1236: optional `grants.miui_popup` wire state (`granted` / `missing` / `confirmed_unverified` / `not_applicable`). */
         val miuiPopupState: String? = null,
+        /** #1108: the encrypted store opens, so a PIN reset from the parent app can be kept. */
+        val pinStoreWritable: Boolean = false,
     )
 
     /**
@@ -131,6 +135,15 @@ object CapabilitiesPolicy {
         }
         facts.profiles?.let { out["profiles"] = mapOf("others" to it.others, "kinds" to it.kinds) }
         return out
+    }
+
+    /**
+     * #1108: the report as a pairing claim may carry it. An API older than `reset_pin` rejects the whole claim over a
+     * feature it does not know, so the key stays out and the first regular report adds it. The caller must send and
+     * fingerprint this same map: a fingerprint that included the key would suppress that first report.
+     */
+    fun forPairingClaim(report: Map<String, Any?>): Map<String, Any?> = report.mapValues { (key, value) ->
+        if (key == "features" && value is Map<*, *>) value.filterKeys { it != FEATURE_RESET_PIN } else value
     }
 
     /** One state per grant key, in the vocabulary's order. */
@@ -193,6 +206,9 @@ object CapabilitiesPolicy {
         // Removing the agent needs the admin to hold the uninstall screen, and the service to re-open it.
         out["uninstall_guard"] =
             if (grantedState(facts, "device_admin") == GRANTED && facts.accessibilityRunning) READY else UNAVAILABLE
+        // #1108: both editions can take a PIN reset; what can stop it is a Keystore that will not hold a secret.
+        // The server queues a reset only on a fresh `ready`, never on silence.
+        out[FEATURE_RESET_PIN] = if (facts.pinStoreWritable) READY else UNAVAILABLE
         if (facts.fullBuild) {
             out["notification_scan"] =
                 if (grantedState(facts, "notification_listener") == GRANTED) READY else UNAVAILABLE

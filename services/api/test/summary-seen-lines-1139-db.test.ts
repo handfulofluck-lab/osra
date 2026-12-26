@@ -202,7 +202,7 @@ describeDatabase("the summary skips what a parent saw (ADR-0088)", () => {
     expect(pushed.sort()).toEqual(["a", "b"]);
   });
 
-  // Mutants: drop the critical check; drop the length check in pendingLineIds.
+  // Mutants: drop the critical check; drop the length check in waitingSourceEventIds.
   it("case 6: an urgent alert, or one whose lines can't all be named, is never skipped", async () => {
     await chat("n", ["n1", "n2"], 1, {}, "critical");
     await saw("a", "n", "n1", "n2");
