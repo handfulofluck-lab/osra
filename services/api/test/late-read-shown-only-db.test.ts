@@ -237,6 +237,22 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     expect((await send({ contact: "", maybeReadWithinMs: 48 * HOUR })).notified).toBe(1);
   });
 
+  it.each([
+    ["inbound", "outbound", 1], ["outbound", "inbound", 1], ["inbound", "inbound", 0], ["inbound", undefined, 0], [undefined, "outbound", 0],
+  ])("who wrote it (Ahmed): first %s, then %s, notifies %i times", async (first, then, notified) => {
+    // Mutants: the direction isn't compared; an unknown direction counts as another one.
+    await told(5, { direction: first });
+    expect((await send({ direction: then, maybeReadWithinMs: 48 * HOUR })).notified).toBe(notified);
+  });
+
+  it.each([
+    ["the notification names the person and the open chat the group, so it notifies again", "Sara", 1],
+    ["both name only the group, so two people with the same words count as one", "Family", 0],
+  ])("a group: %s", async (_label, firstName, notified) => {
+    await told(5, { contact: firstName });
+    expect((await send({ contact: "Family", maybeReadWithinMs: 48 * HOUR })).notified).toBe(notified);
+  });
+
   it("notifies when the first alert is gone, and when the first message never had one", async () => {
     // Mutant: the phone's word, or the stored message alone, is enough.
     await told();

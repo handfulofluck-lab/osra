@@ -1076,7 +1076,7 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
       id: { not: input.sourceEventId },
       createdAt: { gte: new Date(oldest) },
     },
-    select: { id: true, contact: true, severity: true, createdAt: true, capturedAt: true },
+    select: { id: true, contact: true, severity: true, direction: true, createdAt: true, capturedAt: true },
     orderBy: { createdAt: "desc" },
     take: 25,
   });
@@ -1085,6 +1085,9 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
     // Both times are known, and the other message was read later than this one: it can't be the one read before.
     if (input.capturedAt && event.capturedAt && event.capturedAt.getTime() > readAt + LATE_READ_SLACK_MS) continue;
     if (cleanName(event.contact) !== name) continue;
+    // The name is the chat's, so both sides have the same one. The child's own words are not the contact's message.
+    const [writer, before] = [normalizeSocialDirection(input.flaggedDirection), normalizeSocialDirection(event.direction)];
+    if (writer && before && writer !== before) continue;
     if (SOCIAL_SEVERITY_RANK[input.severity] > SOCIAL_SEVERITY_RANK[normalizeSocialSeverity(event.severity)]) continue;
     const [alert] = await prisma.$queryRaw<Alert[]>`
       SELECT * FROM "Alert"
