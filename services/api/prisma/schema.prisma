@@ -523,6 +523,8 @@ model Device {
   uploadReceipts     UploadReceipt[]
   activityGapCounter ActivityGapCounter?
   pinOpening PinOpening?
+  computerZone ComputerZone?
+  computerZoneAnswers ComputerZoneAnswer[]
 
   @@index([childId, deviceFingerprint])
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
@@ -575,6 +577,42 @@ model PinOpening {
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
   @@index([openUntil])
+}
+
+/// #1133: the time zone a computer follows, and the question to the parents when its own zone was changed
+/// (`lib/computerZone.ts`). Gone with the device and when protection ends.
+model ComputerZone {
+  deviceId String @id
+  /// What the computer's clock says, and what the computer says its rules follow. Both as it reported them.
+  currentZone String
+  followedZone String
+  /// What a parent answered. It goes to the computer with its rules. Never set from a report.
+  chosenZone String?
+  /// What the rules followed before the last "use".
+  previousZone String?
+  /// The zones a parent has said "keep" to: they don't ask again.
+  keptAgainst String[]
+  /// The zone of the last alert, while its question is open, and when it was sent: at most one an hour.
+  alertedZone String?
+  alertedAt DateTime? @db.Timestamptz(3)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+}
+
+/// #1133: who answered the question about a computer's time zone, when, and what the computer follows since then.
+/// The child's record, like `PairingDecision`: it stays when that parent leaves, and goes with the computer or the child.
+model ComputerZoneAnswer {
+  id String @id @default(uuid())
+  deviceId String
+  askedZone String
+  /// `use` | `keep`
+  answer String
+  followsZone String
+  actorName String
+  actorParentId String
+  answeredAt DateTime @default(now()) @db.Timestamptz(3)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, answeredAt])
 }
 
 /// Durable device command queue (Phase 2b, ADR-0012). Source of truth for "did the lock reach the

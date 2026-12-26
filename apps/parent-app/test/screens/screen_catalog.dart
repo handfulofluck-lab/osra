@@ -64,6 +64,10 @@ Future<void> _submitLogin(ScreenDriver d) async {
 
 final _signIn = [
   const ScreenCase('starting', route: '/starting', auth: _signedOut),
+  ScreenCase('no-connection',
+      route: '/no-connection', auth: (_) => const AuthState(waiting: SessionWait.noConnection)),
+  ScreenCase('no-connection.server-unavailable',
+      route: '/no-connection', auth: (_) => const AuthState(waiting: SessionWait.serverUnavailable)),
   const ScreenCase('verify-email', route: '/verify-email', auth: _unverified),
   const ScreenCase('welcome', route: '/welcome', auth: _signedOut),
   // A debug build also shows the server address; parents get the store build, which does not.
@@ -227,6 +231,10 @@ final _alerts = [
         await d.tester.pump(const Duration(seconds: 15));
         await d.settle();
       }),
+  // #1133: the time zone on a computer was changed.
+  ScreenCase('alert-computer-zone',
+      route: '/alerts/al-computer-zone',
+      routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer()]), alerts: [f.computerZoneAlert])),
   const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
   // The advice for parents, one card after another as they look once opened.
   for (final (part, cards) in [CoachCardId.values.take(6), CoachCardId.values.skip(6)].indexed)
@@ -275,6 +283,10 @@ final _child = [
         await d.tapText(MaterialLocalizations.of(d.tester.element(find.byType(CalendarDatePicker))).okButtonLabel);
         await d.tap('editBirthDateSave');
       }),
+  ScreenCase('child.computer-zone',
+      route: '/child/child-1', routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer()]))),
+  ScreenCase('child.computer-zone-kept',
+      route: '/child/child-1', routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer(kept: true)]))),
   ScreenCase('child.device-menu', route: '/child/child-1', open: (d) => d.tap('deviceActionsMenu-dev-1')),
   ScreenCase('child.about-device-sheet', route: '/child/child-1', open: (d) => _deviceMenu(d, 'about')),
   ScreenCase('child.rename-device-sheet', route: '/child/child-1', open: (d) => _deviceMenu(d, 'rename')),

@@ -316,8 +316,14 @@ class Device {
   /// #1372: protection started again, but this device has not come back since. OSRA may have been removed from it.
   final bool awaitingRestart;
 
+  /// A parent took OSRA's protection off this device with the PIN (`protectionRemovedAt`), and it is not back.
+  final bool protectionRemoved;
+
   /// #2248: this phone was opened with the parent PIN and no parent's Lock or Unlock came after it. Null otherwise.
   final PinOpening? pinOpening;
+
+  /// #1133: what the parents are asked about this computer's time zone. Null: nothing to ask.
+  final ComputerTimeZoneQuestion? timeZoneQuestion;
 
   const Device({
     required this.id,
@@ -342,7 +348,9 @@ class Device {
     this.clientChangedAt,
     this.appInfoShared,
     this.awaitingRestart = false,
+    this.protectionRemoved = false,
     this.pinOpening,
+    this.timeZoneQuestion,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -370,7 +378,9 @@ class Device {
         clientChangedAt: DateTime.tryParse(_str(json['clientChangedAt'])),
         appInfoShared: json['appInfoShared'] is bool ? json['appInfoShared'] as bool : null,
         awaitingRestart: json['awaitingRestart'] == true,
+        protectionRemoved: json['protectionRemovedAt'] != null,
         pinOpening: PinOpening.fromJson(json['pinOpening']),
+        timeZoneQuestion: ComputerTimeZoneQuestion.fromJson(json['timeZoneQuestion']),
         setup: json['setup'] is Map
             ? DeviceSetup.fromJson(
                 Map<String, dynamic>.from(json['setup'] as Map))
@@ -453,7 +463,9 @@ class Device {
         clientFlavour: clientFlavour,
         clientChangedAt: clientChangedAt,
         appInfoShared: appInfoShared,
+        protectionRemoved: protectionRemoved,
         pinOpening: pinOpening,
+        timeZoneQuestion: timeZoneQuestion,
       );
 
   /// Only an explicit "no" from the phone counts as off.
@@ -611,6 +623,41 @@ class PinOpening {
           openUntil: DateTime.tryParse(_str(json['openUntil'])),
           lockedAgainAt: DateTime.tryParse(_str(json['lockedAgainAt'])),
         );
+}
+
+/// #1133: the time zone on a computer was changed: which one do its bedtime and time limits follow?
+@immutable
+class ComputerTimeZoneQuestion {
+  /// What the computer reported; the answer names it.
+  final String asked;
+
+  /// The two zones to show.
+  final String now;
+  final String follows;
+
+  /// Their offsets from UTC when the server answered, in minutes. Null from an older server.
+  final int? nowOffset;
+  final int? followsOffset;
+
+  /// A parent has said "keep". Nothing is asked, but the two clocks still differ.
+  final bool kept;
+
+  const ComputerTimeZoneQuestion(
+      {required this.asked, required this.now, required this.follows, this.nowOffset, this.followsOffset, this.kept = false});
+
+  static ComputerTimeZoneQuestion? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final asked = _str(json['asked']), now = _str(json['now']), follows = _str(json['follows']);
+    return asked.isEmpty || now.isEmpty || follows.isEmpty
+        ? null
+        : ComputerTimeZoneQuestion(
+            asked: asked,
+            now: now,
+            follows: follows,
+            nowOffset: _intOrNull(json['nowOffset']),
+            followsOffset: _intOrNull(json['followsOffset']),
+            kept: json['kept'] == true);
+  }
 }
 
 /// One durable device command from `GET /v1/devices/:id/commands/history`.
@@ -796,6 +843,8 @@ const kRecommendedCategories = [
 
 /// Flip4, 11 Dec (Karim): categories a parent can turn on that are **not** part of recommended protection or
 /// any default. Mirror of `OPTIONAL_BLOCK_CATEGORIES` in packages/shared-types/src/world-class.ts.
+///
+/// Karim, 25 Dec: not part of a store build. Screens ask `offeredOptionalCategories` (features/rules/).
 const kOptionalWebCategories = ['lgbt'];
 
 /// Web-filtering policy. Categories are free-form strings
@@ -2822,6 +2871,11 @@ class FamilyOverview {
   /// Devices belonging to one child.
   List<Device> devicesFor(String childId) =>
       devices.where((d) => d.childId == childId).toList();
+
+  /// osra#2355: a child of this family has a connected device. The server lists a device only once it is paired;
+  /// one whose protection a parent took off no longer counts.
+  bool get hasConnectedDevice =>
+      children.any((child) => devicesFor(child.id).any((device) => !device.protectionRemoved));
 }
 
 /// `POST /v1/auth/mfa/enroll` — a new TOTP secret and the `otpauth://` URL the
