@@ -850,13 +850,15 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         Assert.Equal(TimeSpan.FromSeconds(2), retry1.Delay);
 
         // Token-honouring host finishes late as Canceled -> disposed once, pending entry cleared.
+        var resumed = lateCancel.Task.ContinueWith(_ => { }, TaskScheduler.Default);
         lateCancel.SetCanceled(capturedStopToken);
         await coordinator.WaitForPendingCleanupForTests().WaitAsync(TestWatchdog);
         Assert.Equal(1, hosts[0].DisposeCalls);
         Assert.Equal(1, hosts[0].StopCalls);
 
         retry1.Release();
-        await bStarted.Task.WaitAsync(TestWatchdog);
+        await InTime(bStarted.Task, () => $"stop resumed: {resumed.IsCompleted}, clean-up done: "
+            + $"{coordinator.WaitForPendingCleanupForTests().IsCompleted}, disposed: {hosts[0].DisposeCalls}, hosts made: {hosts.Count}");
         await activity.WaitForResumeAsync(TestWatchdog);
 
         Assert.Equal(2, hosts.Count);
@@ -1033,8 +1035,10 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
             var cleanupTask = coordinator.WaitForPendingCleanupForTests();
 
             // Stop finishes late and enters Host.Dispose(), which blocks on the deterministic barrier.
+            var resumed = hungStop.Task.ContinueWith(_ => { }, TaskScheduler.Default);
             hungStop.SetResult();
-            await disposeEntered.Task.WaitAsync(TestWatchdog);
+            await InTime(disposeEntered.Task, () => $"stop resumed: {resumed.IsCompleted}, clean-up done: "
+                + $"{cleanupTask.IsCompleted}, disposed: {hosts[0].DisposeCalls}, hosts made: {hosts.Count}");
 
             // Second waiter arrives while Dispose() is still blocked: MUST NOT start replacement host C or call Dispose again.
             stored = Config("enroll-c", "device-c");
@@ -1399,6 +1403,27 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
                 wait = EnrollmentSamplingPaused ? _resumed.Task : Task.CompletedTask;
             }
             return wait.WaitAsync(timeout);
+        }
+    }
+
+    /// <summary>
+    /// Waits as long as every other wait here. When it ends without a result, the failure says how far the work had come and
+    /// how quickly this process ran an empty piece of work at that moment, so a slow test process isn't taken for a fault.
+    /// </summary>
+    private static async Task InTime(Task what, Func<string> state)
+    {
+        try
+        {
+            await what.WaitAsync(TestWatchdog);
+        }
+        catch (TimeoutException)
+        {
+            var then = state();
+            var (threads, waiting) = (ThreadPool.ThreadCount, ThreadPool.PendingWorkItemCount);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            await Task.Run(() => { });
+            throw new TimeoutException($"Not within {TestWatchdog.TotalSeconds} s. {then}. Pool: {threads} threads, {waiting} waiting, "
+                + $"an empty Task.Run took {watch.ElapsedMilliseconds} ms. Now: {state()}");
         }
     }
 

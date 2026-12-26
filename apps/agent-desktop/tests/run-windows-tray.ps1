@@ -210,6 +210,18 @@ function Get-WrongPins {
     if (-not $stream) { throw 'The count of PIN tries could not be read' }
     try { return [int]([IO.StreamReader]::new($stream).ReadToEnd() | ConvertFrom-Json).failures } finally { $stream.Dispose() }
 }
+function Get-CountedPins { try { return "$(Get-WrongPins)" } catch { return 'none written' } }
+# Why a PIN hasn't opened the page: how many characters are in the field, one word, and the service's count. The log is
+# public, so never the digits and never the page's words.
+function Show-Entry([string]$Before) {
+    $after = Get-CountedPins; $page = @(Get-TypingWindows | Select-Object -First 1)
+    if ($page.Count -eq 0) { Write-Host "  the entry: open by now; counted before $Before, after $after"; return }
+    $length = [Ui]::Read(@([Ui]::Parts($page[0], 'EDIT'))[0]).Length; $words = Get-Words $page[0]
+    $state = if ($words -like '*Too many tries*') { 'wait' } elseif ($words -like "*$silence*" -or $words -like "*can't check the PIN*") { 'no answer' }
+    elseif ($words -like '*got in the way*') { 'asked to type again' } elseif ($after -ne $Before) { 'wrong' }
+    elseif ($length -eq 0) { 'empty' } elseif ($length -lt $digits.Length) { 'partly' } else { 'complete, still there' }
+    Write-Host "  the entry: $state, $length of $($digits.Length) characters in the field; counted before $Before, after $after"
+}
 # What the standard account can do with the pairing file: "yes" or the reason why not.
 function Test-AsChild([string]$Do) {
     $script = "try { $Do; exit 10 } catch [UnauthorizedAccessException] { exit 11 } catch { exit 12 }"
@@ -386,13 +398,16 @@ try {
     # Mutants: empty the field or open a new window when the page takes the front back.
     Open-Window "`$f.TopMost = `$true; `$t = [Windows.Forms.Timer]::new(); `$t.Interval = 300; `$t.Add_Tick({ `$f.TopMost = `$false; `$f.TopMost = `$true }); `$t.Start()"
     Assert-InFront 'while another window wants to be in front all the time'
+    $before = Get-CountedPins
     # Where the page doesn't have the keys, the PIN goes straight into the field.
     if (Get-InFrontOfThePage) { Send-Entry @(Get-TypingWindows)[0] 'Unlock' @($digits) }
     else {
         foreach ($digit in $digits.ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250 }
         Send-Keys Enter
     }
-    Assert-Ok 'the PIN that was typed meanwhile is complete and opens the page' (Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 })
+    $opened20 = Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 }
+    if (-not $opened20) { Show-Entry $before }
+    Assert-Ok 'the PIN that was typed meanwhile is complete and opens the page' $opened20
     Close-Windows
     # The page comes while the second virtual desktop is there, and then somebody goes to it.
     Stop-Service 'OSRA Service'; Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Start-Service 'OSRA Service'

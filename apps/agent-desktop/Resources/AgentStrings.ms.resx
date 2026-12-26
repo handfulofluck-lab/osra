@@ -87,6 +87,21 @@
   <data name="PinTypeAgain" xml:space="preserve">
     <value>Program lain telah mengganggu. Tunggu sebentar, kemudian taip PIN semula.</value>
   </data>
+  <data name="PinWrong" xml:space="preserve">
+    <value>PIN salah.</value>
+  </data>
+  <data name="ReadAloud" xml:space="preserve">
+    <value>Baca dengan kuat</value>
+  </data>
+  <data name="NoVoice" xml:space="preserve">
+    <value>Komputer ini tidak mempunyai suara untuk bahasa ini, jadi halaman ini tidak dapat dibaca dengan kuat.</value>
+  </data>
+  <data name="DigitEntered" xml:space="preserve">
+    <value>Digit dimasukkan</value>
+  </data>
+  <data name="DigitDeleted" xml:space="preserve">
+    <value>Digit dipadamkan</value>
+  </data>
   <data name="Accessibility" xml:space="preserve">
     <value>Kebolehcapaian</value>
   </data>

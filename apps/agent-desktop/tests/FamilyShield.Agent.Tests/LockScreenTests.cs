@@ -412,6 +412,14 @@ public sealed class LockScreenTests : IDisposable
         Assert.Empty(home.Opened[2].Words!.Running!);
     }
 
+    // Mutants: let in everything of this person; everybody with the note; leave the list open afterwards.
+    [Fact]
+    public void TheDesktopAsksForThePersonAndTheNote()
+    {
+        Assert.Equal("D:P(A;;GA;;;SY)", LockScreenHelper.ListWith(null, 5));
+        Assert.Equal("D:P(A;;GA;;;SY)(XA;;GA;;;S-1-5-21-1;(OSRA://LOCKPAGE == 5))", LockScreenHelper.ListWith("S-1-5-21-1", 5));
+    }
+
     // Mutants: empty the whole list, and with it what the person uses; look for a part of a name only.
     [Theory]
     [InlineData("narrator,magnifierpane,osk", new[] { Aid.narrator }, "magnifierpane,osk")]
