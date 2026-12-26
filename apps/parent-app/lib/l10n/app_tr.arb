@@ -1419,6 +1419,7 @@
   "alertCategoryChildDeleted": "Çocuk kaldırıldı",
   "alertTitleChildDeleted": "{child} kaldırıldı",
   "alertBodyChildDeleted": "{who}, {child} profilini OSRA'daki ailenizden kaldırdı. {child} verileri silindi ve telefonları artık korunmuyor. Bu bir hataysa {who}, {child} profilini yeniden ekleyip telefonlarını eşleştirebilir.",
+  "alertBodyChildDeletedNoName": "{who}, OSRA'daki ailenizden bir çocuğu kaldırdı. Çocuğun verileri silindi ve cihazları artık korunmuyor. Aile listenizde kimlerin hâlâ yer aldığı görünür. Bu bir hataysa {who}, çocuğu yeniden ekleyip cihazlarını eşleştirebilir.",
   "alertTitleLocationDisabled": "Konum kapatıldı",
   "alertBodyLocationDisabled": "Bu cihazda Konum Servisleri kapatıldı. Konum yeniden açılana kadar diğer uygulamalar engellenir.",
   "alertTitleLocationRestored": "Konum yeniden açıldı",

@@ -5489,6 +5489,11 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String alertBodyChildDeletedNoName(String who) {
+    return '$who نے ایک بچے کو OSRA پر آپ کے خاندان سے ہٹا دیا۔ بچے کا ڈیٹا حذف ہو گیا ہے اور ان کی ڈیوائسز اب محفوظ نہیں ہیں۔ آپ کے خاندان کی فہرست دکھاتی ہے کہ کون اب بھی شامل ہے۔ اگر یہ غلطی سے ہوا تو $who دوبارہ اس بچے کو شامل کر کے ان کی ڈیوائسز جوڑ سکتے ہیں۔';
+  }
+
+  @override
   String get alertTitleLocationDisabled => 'مقام بند کر دیا گیا';
 
   @override

@@ -1419,6 +1419,7 @@
   "alertCategoryChildDeleted": "Anak dihapus",
   "alertTitleChildDeleted": "{child} telah dihapus",
   "alertBodyChildDeleted": "{who} menghapus {child} dari keluarga Anda di OSRA. Data {child} telah dihapus dan ponselnya tidak lagi terlindungi. Jika ini kekeliruan, {who} dapat menambahkan {child} lagi dan memasangkan ponselnya.",
+  "alertBodyChildDeletedNoName": "{who} menghapus seorang anak dari keluarga Anda di OSRA. Data anak tersebut telah dihapus dan perangkatnya tidak lagi terlindungi. Daftar keluarga Anda menunjukkan siapa yang masih ada. Jika ini kekeliruan, {who} dapat menambahkan anak tersebut lagi dan memasangkan perangkatnya.",
   "alertTitleLocationDisabled": "Lokasi dinonaktifkan",
   "alertBodyLocationDisabled": "Layanan lokasi dinonaktifkan di perangkat ini. Aplikasi lain diblokir hingga lokasi diaktifkan kembali.",
   "alertTitleLocationRestored": "Lokasi diaktifkan kembali",
