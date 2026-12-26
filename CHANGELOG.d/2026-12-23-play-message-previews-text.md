@@ -1,0 +1,1 @@
+- Google Play text for the optional message previews, kept apart until the feature is released: listing lines in English, Data safety answers and an edition table (#1981).
