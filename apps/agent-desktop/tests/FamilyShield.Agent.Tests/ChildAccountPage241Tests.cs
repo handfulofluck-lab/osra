@@ -182,62 +182,45 @@ public sealed class ChildAccountPage241Tests
     [InlineData("ur", true)]
     [InlineData("fr", false)]
     [InlineData("tr", false)]
-    public void PageLinesStayEnglishUntilTheBureausSupplyThemAndFollowRtl(string lang, bool rtl)
+    [InlineData("id", false)]
+    [InlineData("ms", false)]
+    public void TheBureauLinesAreUsedVerbatimInEachLanguageAndRtlFollows(string lang, bool rtl)
     {
-        // Mutant: showing the English placeholder from a locale catalog without the pending-language guard, or
-        // dropping the RTL direction for ar/ur. Each pending language resolves the English lines from the base catalog.
-        Assert.Contains(lang, AgentStrings.ChildAccountPendingLanguages);
+        // Bureau lines applied word for word: Arabic Bureau (8085552084), French/Turkish/Urdu Neon (8083491730),
+        // Indonesian/Malay Antigravity (8085197432). Mutant: any English placeholder left in a locale, a changed
+        // word, or an RTL language laid out left to right.
         var culture = new CultureInfo(lang);
-        Assert.Equal(AgentStrings.ChildAccountTitle(En), AgentStrings.ChildAccountTitle(culture));
-        Assert.Equal(AgentStrings.ChildAccountIntro(En), AgentStrings.ChildAccountIntro(culture));
-        Assert.Equal(AgentStrings.ChildAccountAdminNote(En), AgentStrings.ChildAccountAdminNote(culture));
-        Assert.Equal(AgentStrings.ChildAccountNoAccountHint(En), AgentStrings.ChildAccountNoAccountHint(culture));
-        Assert.Equal(AgentStrings.ChildAccountContinue(En), AgentStrings.ChildAccountContinue(culture));
+        var lines = BureauLines[lang];
+        Assert.Equal(lines[0], AgentStrings.ChildAccountTitle(culture));
+        Assert.Equal(lines[1], AgentStrings.ChildAccountIntro(culture));
+        Assert.Equal(lines[2], AgentStrings.ChildAccountAdminNote(culture));
+        Assert.Equal(lines[3], AgentStrings.ChildAccountNoAccountHint(culture));
+        Assert.Equal(lines[4], AgentStrings.ChildAccountContinue(culture));
 
         using var form = new ChildAccountForm(
         [
-            new LocalAccountOption(AdminSid, "Bilal Khan", true),
-            new LocalAccountOption(ChildSid, "zainab", false),
+            new LocalAccountOption(AdminSid, "Bilal Khan", IsAdministrator: true),
+            new LocalAccountOption(ChildSid, "zainab", IsAdministrator: false),
         ], culture);
         Assert.Equal(rtl, form.RightToLeft == RightToLeft.Yes);
         Assert.Equal(rtl, form.RightToLeftLayout);
-        Assert.Equal("Your child's account", form.Heading.Text);
-        Assert.Equal("Choose the Windows account your child uses on this computer.", form.Intro.Text);
-        Assert.Equal("Administrator. Your child needs a standard account.", Assert.Single(form.AdminNotes).Note.Text);
-        Assert.Equal("No account for your child yet? Add a standard account in Windows Settings, then come back.", form.Hint.Text);
-        Assert.Equal("Continue", form.ContinueButton.Text);
+        Assert.Equal(lines[0], form.Heading.Text);
+        Assert.Equal(lines[1], form.Intro.Text);
+        Assert.Equal(lines[2], Assert.Single(form.AdminNotes).Note.Text);
+        Assert.Equal(lines[3], form.Hint.Text);
+        Assert.Equal(lines[4], form.ContinueButton.Text);
     }
 
-    [Fact]
-    public void TheIndonesianAndMalayLinesAreTheAgreedBureauTextVerbatim()
+    private static readonly Dictionary<string, string[]> BureauLines = new()
     {
-        // Indonesian & Malay Language Bureau, 26 Dec (8085197432): final lines, applied verbatim. Mutants: leaving
-        // English in id/ms, keeping them in the pending list, or a different word than the Bureau sent.
-        Assert.DoesNotContain("id", AgentStrings.ChildAccountPendingLanguages);
-        Assert.DoesNotContain("ms", AgentStrings.ChildAccountPendingLanguages);
-        var id = new CultureInfo("id-ID");
-        Assert.Equal("Akun anak Anda", AgentStrings.ChildAccountTitle(id));
-        Assert.Equal("Pilih akun Windows yang digunakan anak Anda di komputer ini.", AgentStrings.ChildAccountIntro(id));
-        Assert.Equal("Administrator. Anak Anda memerlukan akun standar.", AgentStrings.ChildAccountAdminNote(id));
-        Assert.Equal("Belum ada akun untuk anak Anda? Tambahkan akun standar di Pengaturan Windows, lalu kembali ke sini.", AgentStrings.ChildAccountNoAccountHint(id));
-        Assert.Equal("Lanjutkan", AgentStrings.ChildAccountContinue(id));
-        var ms = new CultureInfo("ms-MY");
-        Assert.Equal("Akaun anak anda", AgentStrings.ChildAccountTitle(ms));
-        Assert.Equal("Pilih akaun Windows yang digunakan oleh anak anda pada komputer ini.", AgentStrings.ChildAccountIntro(ms));
-        Assert.Equal("Pentadbir. Anak anda memerlukan akaun standard.", AgentStrings.ChildAccountAdminNote(ms));
-        Assert.Equal("Belum ada akaun untuk anak anda? Tambah akaun standard dalam Tetapan Windows, kemudian kembali semula.", AgentStrings.ChildAccountNoAccountHint(ms));
-        Assert.Equal("Teruskan", AgentStrings.ChildAccountContinue(ms));
+        ["ar"] = ["حساب طفلك", "اختر حساب Windows الذي يستخدمه طفلك على هذا الكمبيوتر.", "حساب مسؤول. يحتاج طفلك إلى حساب قياسي.", "ليس لطفلك حساب بعد؟ أضف حسابًا قياسيًا في إعدادات Windows، ثم ارجع إلى هنا.", "متابعة"],
+        ["fr"] = ["Le compte de votre enfant", "Choisissez le compte Windows que votre enfant utilise sur cet ordinateur.", "Administrateur. Votre enfant a besoin d’un compte standard.", "Pas encore de compte pour votre enfant ? Ajoutez un compte standard dans les Paramètres Windows, puis revenez ici.", "Continuer"],
+        ["tr"] = ["Çocuğunuzun hesabı", "Çocuğunuzun bu bilgisayarda kullandığı Windows hesabını seçin.", "Yönetici. Çocuğunuzun standart bir hesaba ihtiyacı var.", "Çocuğunuz için henüz bir hesap yok mu? Windows Ayarları’nda standart bir hesap ekleyin, ardından buraya dönün.", "Devam et"],
+        ["ur"] = ["آپ کے بچے کا اکاؤنٹ", "وہ Windows اکاؤنٹ منتخب کریں جو آپ کا بچہ اس کمپیوٹر پر استعمال کرتا ہے۔", "ایڈمنسٹریٹر۔ آپ کے بچے کو معیاری اکاؤنٹ کی ضرورت ہے۔", "ابھی آپ کے بچے کا اکاؤنٹ نہیں ہے؟ Windows سیٹنگز میں معیاری اکاؤنٹ شامل کریں، پھر واپس آئیں۔", "جاری رکھیں"],
+        ["id"] = ["Akun anak Anda", "Pilih akun Windows yang digunakan anak Anda di komputer ini.", "Administrator. Anak Anda memerlukan akun standar.", "Belum ada akun untuk anak Anda? Tambahkan akun standar di Pengaturan Windows, lalu kembali ke sini.", "Lanjutkan"],
+        ["ms"] = ["Akaun anak anda", "Pilih akaun Windows yang digunakan oleh anak anda pada komputer ini.", "Pentadbir. Anak anda memerlukan akaun standard.", "Belum ada akaun untuk anak anda? Tambah akaun standard dalam Tetapan Windows, kemudian kembali semula.", "Teruskan"],
+    };
 
-        using var idForm = new ChildAccountForm(
-        [
-            new LocalAccountOption(AdminSid, "Bilal Khan", IsAdministrator: true),
-            new LocalAccountOption(ChildSid, "zainab", IsAdministrator: false),
-        ], id);
-        Assert.NotEqual(RightToLeft.Yes, idForm.RightToLeft);
-        Assert.Equal("Akun anak Anda", idForm.Heading.Text);
-        Assert.Equal("Lanjutkan", idForm.ContinueButton.Text);
-        Assert.Equal("Administrator. Anak Anda memerlukan akun standar.", Assert.Single(idForm.AdminNotes).Note.Text);
-    }
 
     [Fact]
     public void TheListMirrorsForRtlAndTheAdminNoteSitsUnderTheName()

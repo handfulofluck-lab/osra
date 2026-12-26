@@ -108,20 +108,19 @@
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>OSRA Kids tarafından engellendi</value>
   </data>
-  <!-- osra-security#241: English is shown until the Bureaus supply this language's child-account lines. -->
   <data name="ChildAccountTitle" xml:space="preserve">
-    <value>Your child's account</value>
+    <value>Çocuğunuzun hesabı</value>
   </data>
   <data name="ChildAccountIntro" xml:space="preserve">
-    <value>Choose the Windows account your child uses on this computer.</value>
+    <value>Çocuğunuzun bu bilgisayarda kullandığı Windows hesabını seçin.</value>
   </data>
   <data name="ChildAccountAdminNote" xml:space="preserve">
-    <value>Administrator. Your child needs a standard account.</value>
+    <value>Yönetici. Çocuğunuzun standart bir hesaba ihtiyacı var.</value>
   </data>
   <data name="ChildAccountNoAccountHint" xml:space="preserve">
-    <value>No account for your child yet? Add a standard account in Windows Settings, then come back.</value>
+    <value>Çocuğunuz için henüz bir hesap yok mu? Windows Ayarları’nda standart bir hesap ekleyin, ardından buraya dönün.</value>
   </data>
   <data name="ChildAccountContinue" xml:space="preserve">
-    <value>Continue</value>
+    <value>Devam et</value>
   </data>
 </root>
