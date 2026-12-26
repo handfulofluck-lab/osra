@@ -71,6 +71,16 @@ function Get-Words($Window) { return (@([Ui]::Parts($Window, 'STATIC')) | ForEac
 function Show-Look([string]$What) {
     Write-Host "  $([DateTime]::UtcNow.ToString('HH:mm:ss.f')) ${What}: $(@(Get-Trays | ForEach-Object { "OSRA.exe $($_.ProcessId) since $($_.CreationDate.ToUniversalTime().ToString('HH:mm:ss')) with windows [$(@([Ui]::Windows([uint32]$_.ProcessId) | Where-Object { @([Ui]::Parts($_, 'EDIT')).Count -gt 0 }) -join ', ')]" }) -join '; ')"
 }
+# For the day the service's answer doesn't come: did the window lose it, or did the service never have one? It changes no row.
+function Show-Silence($Window, [DateTime]$Since) {
+    Show-Look 'no answer'
+    Write-Host "  services: $(@(Get-CimInstance Win32_Service -Filter "Name LIKE 'OSRA%'" | ForEach-Object { "$($_.Name) $($_.State) $($_.ProcessId)" }) -join '; ')"
+    Write-Host "  the server's name leads to: $(try { [Net.Dns]::GetHostAddresses('api.osratech.com') -join ', ' } catch { $_.Exception.Message })"
+    Start-Sleep 30 # a request gives up after 100 seconds
+    Write-Host "  $([int]((Get-Date) - $Since).TotalSeconds) seconds after the button, the window says: $(Get-Words $Window)"
+    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $Since.AddMinutes(-1); Level = 1, 2, 3 } -ErrorAction SilentlyContinue | Sort-Object TimeCreated |
+        ForEach-Object { Write-Host "  $($_.TimeCreated.ToUniversalTime().ToString('HH:mm:ss')) $($_.ProviderName): $($_.Message)" }
+}
 function Send-Entry($Window, [string]$Button, [string[]]$Entries) {
     $boxes = @([Ui]::Parts($Window, 'EDIT'))
     for ($i = 0; $i -lt $Entries.Count; $i++) { [Ui]::Type($boxes[$i], $Entries[$i]) }
@@ -147,7 +157,10 @@ try {
     do { $digits = '{0:D6}' -f (Get-Random -Maximum 1000000) } while ($digits -in '123456', '654321' -or @($digits.ToCharArray() | Select-Object -Unique).Count -lt 3)
     Send-Entry $window 'Pair' @('123456', $digits, $digits)
     # Mutants: let the window ask the server itself; swallow the service's answer.
-    Assert-Ok "the service answers the window ($(Get-Words $window))" (Wait-Until 90 { (Get-Words $window) -like '*Pairing failed:*' })
+    $pressed = Get-Date
+    $answered = Wait-Until 90 { (Get-Words $window) -like '*Pairing failed:*' }
+    Assert-Ok "the service answers the window ($(Get-Words $window))" $answered
+    if (-not $answered) { Show-Silence $window $pressed }
     Assert-Ok 'and no pairing file is written' (-not (Test-Path $pairing))
     Stop-Service 'OSRA Service'; Start-Sleep 3
     Send-Entry $window 'Pair' @('123456', $digits, $digits)
