@@ -1,6 +1,7 @@
 package com.familyshield.agent.setup
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -136,15 +137,41 @@ class DataClearedClaimWiringTest {
     }
 
     @Test
-    fun `savePairing verifies persistence before any cache update`() {
+    fun `savePairing permits only the single transition flag before credential confirmation and updates caches last`() {
         assertTrue("savePairing must retry a recovered store", agentSettings.contains("secure.reopenIfUnreadable()"))
         val savePairing = agentSettings.substringAfter("suspend fun savePairing(").substringBefore("\n    }\n")
         val guard = savePairing.indexOf("if (!secureWriter.writePairing(")
-        val edit = savePairing.indexOf("store.edit {")
-        val cache = savePairing.indexOf("tokenCache = deviceJwt")
         assertTrue("the persistence guard must exist", guard >= 0)
-        assertTrue("the guard must precede store.edit (no DataStore write on a failed read-back)", guard < edit)
-        assertTrue("the guard must precede tokenCache (no in-memory paired state on a failed read-back)", guard < cache)
+
+        val beforeGuard = savePairing.substring(0, guard)
+        val editOccurrences = Regex("""\bstore\.edit\b""").findAll(beforeGuard).count()
+        assertTrue("at most one early store.edit call is permitted under Decision 1A", editOccurrences <= 1)
+        val earlyEdits = Regex("""store\.edit\s*\{([^}]*)\}""").findAll(beforeGuard).toList()
+        assertEquals("every early store.edit must match a flat single-flag edit", editOccurrences, earlyEdits.size)
+        if (earlyEdits.size == 1) {
+            val earlyBody = earlyEdits.single().groupValues[1].trim()
+            val stripped = earlyBody.lineSequence()
+                .filterNot { it.trimStart().startsWith("//") }
+                .joinToString("\n")
+            assertTrue(
+                "the single early store.edit may set only KEY_PAIRING_TRANSITION_PENDING",
+                stripped.startsWith("it[KEY_PAIRING_TRANSITION_PENDING]") &&
+                    !Regex("""\.(remove|clear)\s*\(""").containsMatchIn(stripped) &&
+                    !Regex("""\bit\s*-=""").containsMatchIn(stripped) &&
+                    Regex("""\bit\s*\[""").findAll(stripped).count() == 1,
+            )
+        }
+        assertFalse(
+            "no destructive DataStore removal is allowed before credential confirmation",
+            Regex("""\.remove\s*\(|it\s*-=|\.clear\s*\(""").containsMatchIn(beforeGuard),
+        )
+
+        val afterGuard = savePairing.substring(guard)
+        val finalEditRel = afterGuard.indexOf("store.edit {")
+        val cacheRel = afterGuard.indexOf("tokenCache = deviceJwt")
+        assertTrue("the final DataStore commit must come after the credential confirmation guard", finalEditRel > 0)
+        assertTrue("in-memory caches must update only after the credential confirmation guard", cacheRel > 0)
+        assertTrue("the final DataStore commit must precede cache updates", finalEditRel < cacheRel)
     }
 
     @Test

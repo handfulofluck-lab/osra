@@ -22,12 +22,13 @@ export type EffectiveCommandStatus = CommandStatus | "unconfirmed";
 /**
  * #969 A1: one read-time status mapping for every reader. Stored rows are never rewritten.
  * At and after `expiresAt`, a pending command reads `expired` and a delivered one reads `unconfirmed`;
- * every other status is reported as stored.
+ * every other status is reported as stored. A command that a computer took back was confirmed once, so it never runs
+ * out: it stays `delivered`, and the Parent app goes on offering Unlock.
  */
-export function effectiveCommandStatus(status: string, expiresAt: Date, now: number): EffectiveCommandStatus {
+export function effectiveCommandStatus(status: string, expiresAt: Date, now: number, result?: unknown): EffectiveCommandStatus {
   const expired = expiresAt.getTime() <= now;
   if (status === "pending" && expired) return "expired";
-  if (status === "delivered" && expired) return "unconfirmed";
+  if (status === "delivered" && expired && !isTakenBack(result)) return "unconfirmed";
   return status as EffectiveCommandStatus;
 }
 
@@ -70,8 +71,51 @@ const COALESCED_TYPES = new Set(["rules_updated"]);
 /** The command that ends a held state, and the one it ends. */
 export const ENDS: Readonly<Record<string, string>> = { unlock: "lock", resume: "pause", resume_internet: "pause_internet" };
 
+/** #2248: a parent's confirmed word on the whole phone ends the time chosen with the PIN; the internet switch doesn't. */
+const ENDS_PIN_OPENING: ReadonlySet<string> = new Set(["lock", "unlock", "pause", "resume"]);
+
+/** Both commands of the pair a type belongs to, or null for a command without a counterpart. */
+function pairOf(type: string): [string, string] | null {
+  const pair = Object.entries(ENDS).find((entry) => entry.includes(type));
+  return pair ?? null;
+}
+
 /** `result.reason` of a command that a later one ended before the phone confirmed it. */
-const SUPERSEDED = "superseded";
+export const SUPERSEDED = "superseded";
+
+/** `result.reason` of a Lock or Pause that a computer had confirmed and then took back. */
+export const TAKEN_BACK = "taken_back";
+export const isTakenBack = (result: unknown): boolean => (result as { reason?: unknown } | null | undefined)?.reason === TAKEN_BACK;
+
+/** What a computer can take back. Their endings can't be: a computer that is open stays open. */
+const CAN_BE_TAKEN_BACK = new Set(["lock", "pause"]);
+
+/**
+ * A Windows computer takes back its confirmation of a Lock or Pause: it reads as not confirmed until the next `ok`.
+ * Only the newest of its pair, so nothing that was sent later, nor an opening with the PIN, is touched. It has no tries
+ * left, so it is never offered a second time. Returns null when there is nothing to take back.
+ */
+export async function takeBackConfirmation(deviceId: string, commandId: string) {
+  return prisma.$transaction(async (tx) => {
+    // The lock of `enqueueDeviceCommand`: an Unlock sent now is either before or after this.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
+    const row = await tx.deviceCommand.findUnique({
+      where: { id: commandId }, include: { device: { select: { platform: true } } },
+    });
+    if (!row || row.deviceId !== deviceId || row.device.platform !== "windows" || !CAN_BE_TAKEN_BACK.has(row.type)) return null;
+    const newer = await tx.deviceCommand.findFirst({
+      where: { deviceId, type: { in: pairOf(row.type) ?? [row.type] }, createdAt: { gt: row.createdAt } }, select: { id: true },
+    });
+    if (newer) return null;
+    // The answer to the first report got lost.
+    const again = row.status === "delivered" && isTakenBack(row.result);
+    if (row.status !== "acked" && !again) return null;
+    return tx.deviceCommand.update({
+      where: { id: commandId },
+      data: { status: "delivered", ackedAt: null, attempts: MAX_ATTEMPTS, result: { reason: TAKEN_BACK } },
+    });
+  });
+}
 
 /**
  * #2024: Unlock ends every older Lock that nobody confirmed, Lock every such Unlock, and so on. Otherwise one whose
@@ -263,6 +307,7 @@ export async function enqueueDeviceCommand(
   }
   const ttl = opts.ttlSeconds ?? ttlFor(type);
   const isInternetCommand = type === "pause_internet" || type === "resume_internet";
+  const pair = pairOf(type);
   const nowFn = opts.now ?? Date.now;
   // #1647 follow-up: serialize non-coalesced command enqueue with `retireSupersededDevices`
   // under the shared per-device lifecycle advisory lock so a Lock/Ring cannot be created on
@@ -272,10 +317,8 @@ export async function enqueueDeviceCommand(
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
     }
     let createdAt: Date | undefined;
-    let expiresAt: Date | undefined;
     if (isInternetCommand) {
-      // #969: internet commands take the shared child lock, re-read the device's paired state after
-      // the lock, and use a per-device monotonic createdAt (max(now, latest internet command + 1 ms)).
+      // #969: internet commands take the shared child lock and re-read the device's paired state after the lock.
       const initial = await tx.device.findUnique({ where: { id: deviceId }, select: { childId: true } });
       if (initial) {
         await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${initial.childId} FOR UPDATE`;
@@ -289,15 +332,18 @@ export async function enqueueDeviceCommand(
           err.code = "device_not_paired";
           throw err;
         }
-        const latest = await tx.deviceCommand.findFirst({
-          where: { deviceId, type: { in: ["pause_internet", "resume_internet"] } },
-          orderBy: { createdAt: "desc" },
-          select: { createdAt: true },
-        });
-        const timestamp = Math.max(nowFn(), latest ? latest.createdAt.getTime() + 1 : 0);
-        createdAt = new Date(timestamp);
-        expiresAt = new Date(timestamp + ttl * 1000);
       }
+    }
+    if (pair) {
+      // #969, #2249: a time of its own for each command of a pair. Everybody reads "newest wins" from `createdAt`, and
+      // a Lock and an Unlock written in the same millisecond had no order: the older one could come out on top.
+      const latest = await tx.deviceCommand.findFirst({
+        where: { deviceId, type: { in: pair } },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true },
+      });
+      const timestamp = Math.max(nowFn(), latest ? latest.createdAt.getTime() + 1 : 0);
+      createdAt = new Date(timestamp);
     }
     if (type === "stop_ring" || type === "consent_revoked") {
       await tx.deviceCommand.updateMany({
@@ -416,6 +462,10 @@ export async function expireEndedCommands(childId: string): Promise<void> {
     where: { device: { childId }, type: { in: ENDED_COMMANDS }, status: { in: ["pending", "delivered"] } },
     data: { status: "expired" },
   });
+  // #2248: with the protection gone, nothing locks the phone again.
+  await prisma.pinOpening.deleteMany({ where: { device: { childId } } });
+  // #1133: a computer that starts again takes its zone anew.
+  await prisma.computerZone.deleteMany({ where: { device: { childId } } });
 }
 
 /**
@@ -531,7 +581,14 @@ export async function ackDeviceCommand(
   // is one of the two moments it must stop existing (the other is expiry, swept by the job). Clearing
   // is unconditional on the outcome and leaves the status/ack fields above untouched.
   await prisma.deviceCommand.updateMany({ where: { id: commandId, type: "show_reset_code" }, data: { payload: {} } });
-  return prisma.deviceCommand.findUnique({ where: { id: commandId } });
+  const row = await prisma.deviceCommand.findUnique({ where: { id: commandId } });
+  // Only a command sent after the PIN: the late answer to an older one says nothing about the opening.
+  if (row && outcome === "ok" && ENDS_PIN_OPENING.has(row.type)) {
+    await prisma.pinOpening.updateMany({
+      where: { deviceId, closedAt: null, openedAt: { lt: row.createdAt } }, data: { closedAt: new Date() },
+    });
+  }
+  return row;
 }
 
 /**
@@ -559,6 +616,6 @@ export async function listDeviceCommands(deviceId: string, limit = 20) {
     ...r,
     // The row still proves the command was queued and what happened to it; the payload does not travel.
     payload: DEVICE_ONLY_PAYLOAD_TYPES.has(r.type) ? {} : r.payload,
-    status: effectiveCommandStatus(r.status, r.expiresAt, now),
+    status: effectiveCommandStatus(r.status, r.expiresAt, now, r.result),
   }));
 }

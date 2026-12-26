@@ -84,6 +84,7 @@ describe("alerts routes", () => {
         pushDeliveryId: "producer-fixture",
         pushDeliverySeq: 1,
         pushDeliveries: [],
+        eventNotices: [{ eventId: "forged" }],
         summaryGroupedInto: "producer-fixture",
       },
     });

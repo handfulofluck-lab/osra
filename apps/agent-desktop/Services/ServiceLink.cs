@@ -118,6 +118,12 @@ public sealed class ServiceLink
         return answer.Task;
     }
 
+    /// <summary>
+    /// osra-security#241: the Windows account that the parent has chosen, right after the pairing in this window. Without a
+    /// connection it isn't named, and the parent's app doesn't say that it is.
+    /// </summary>
+    internal bool NameChildAccount(string sid) => Send(TrayMessages.ChildAccount(sid));
+
     /// <summary>True when the message was an answer or the state, and nobody else needs it.</summary>
     internal bool Handle(TrayMessage message)
     {
@@ -168,6 +174,8 @@ internal static class TrayMessages
     private const int MaxDetailLength = 300;
 
     public static TrayMessage State(bool paired, bool pinSet) => Make(TrayMessageKind.state, new { paired, pinSet });
+
+    public static TrayMessage ChildAccount(string sid) => Make(TrayMessageKind.child_account, new { sid });
 
     public static TrayMessage PinCheck(string id, string entered) => Make(TrayMessageKind.pin_check, new { id, entered });
 

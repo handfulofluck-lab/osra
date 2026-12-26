@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace FamilyShield.Agent.Services;
 
 /// <summary>Dependency registration for the two OSRA hosts, with UI confined to the tray.</summary>
@@ -15,6 +16,7 @@ public static class DesktopRuntime
         services.AddSingleton<IEnrollmentActivityGate>(provider =>
             provider.GetRequiredService<ForegroundActivityAccumulator>());
         services.AddSingleton<DesktopCapabilitiesStore>();
+        services.TryAddSingleton<IChildAccountSource, FileChildAccountSource>();
         if (events is not null) services.AddSingleton(events);
         services.AddSingleton<ITrayServerFactory, TrayPipeServerFactory>();
         services.AddSingleton<TrayServerWorker>();
@@ -33,17 +35,11 @@ public static class DesktopRuntime
         else services.AddSingleton(store);
         if (capabilityStore is null) services.AddSingleton<DesktopCapabilitiesStore>();
         else services.AddSingleton(capabilityStore);
+        services.TryAddSingleton<IChildAccountSource, FileChildAccountSource>();
         if (transport is null)
         {
             services.AddSingleton<ForegroundActivityAccumulator>();
-            services.AddSingleton(serviceProvider => new TrayServerEvents
-            {
-                Capabilities = (report, ct) =>
-                {
-                    serviceProvider.GetRequiredService<DesktopCapabilitiesStore>().Update(report);
-                    return Task.CompletedTask;
-                },
-            });
+            services.AddSingleton(serviceProvider => Events(serviceProvider));
             services.AddSingleton<ITrayServerFactory, TrayPipeServerFactory>();
             services.AddSingleton<TrayServerWorker>();
             services.AddSingleton<ITrayCommandSink>(provider => provider.GetRequiredService<TrayServerWorker>());
@@ -58,6 +54,38 @@ public static class DesktopRuntime
         services.AddHostedService<RuleSyncService>();
         services.AddHostedService<TelemetryUploader>();
         return services;
+    }
+
+    /// <summary>What the service does with the words of a tray.</summary>
+    internal static TrayServerEvents Events(IServiceProvider provider, ServicePairing? pairing = null)
+    {
+        return new TrayServerEvents
+        {
+            Pairing = pairing,
+            // osra-security#241: the named account belongs to one pairing, so the earlier one goes. The trays' worker lets only
+            // the window that has just paired the computer name a new one, once.
+            NewPairing = Adopt,
+            ChildAccount = (sessionId, sid, _) =>
+            {
+                provider.GetRequiredService<IChildAccountSource>().Stage(sessionId, sid);
+                Adopt(sessionId);
+                return Task.CompletedTask;
+            },
+            Capabilities = (userSid, report, _) =>
+            {
+                // osra-security#241: the service decides from its own read of the local Administrators group.
+                var child = provider.GetRequiredService<IChildAccountSource>();
+                provider.GetRequiredService<DesktopCapabilitiesStore>().Update(report, userSid, child.ChildSid, sid => AdministratorsGroup.LocalState(sid));
+                return Task.CompletedTask;
+            },
+        };
+
+        void Adopt(int sessionId)
+        {
+            if (!provider.GetRequiredService<IChildAccountSource>().AdoptForPairing(sessionId))
+                provider.GetService<ILogger<TrayServerWorker>>()?.LogWarning(
+                    "Could not save the child's account choice for this pairing; the report stays not known");
+        }
     }
 
     /// <summary>Once for the computer, beside the pipe that every page's question comes through.</summary>

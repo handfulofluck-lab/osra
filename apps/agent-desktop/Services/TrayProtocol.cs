@@ -31,6 +31,7 @@ public enum TrayMessageKind
     pair,
     pair_result,
     page,
+    child_account,
 }
 
 public sealed record TrayMessage(TrayMessageKind Kind, JsonElement? Payload = null);
@@ -105,7 +106,7 @@ public static class TrayProtocol
                 or TrayMessageKind.sos_result or TrayMessageKind.state or TrayMessageKind.pin_result or TrayMessageKind.pair_result
             : kind is TrayMessageKind.hello or TrayMessageKind.foreground_sample or TrayMessageKind.sos
                 or TrayMessageKind.capabilities or TrayMessageKind.pin_check or TrayMessageKind.pair
-                or TrayMessageKind.page;
+                or TrayMessageKind.page or TrayMessageKind.child_account;
         if (!valid) throw new UnauthorizedAccessException("Tray message is not allowed in this direction.");
     }
 
@@ -147,6 +148,12 @@ public static class TrayProtocol
             case TrayMessageKind.page:
                 _ = payload.Deserialize<PagePayload>(JsonOptions)
                     ?? throw new InvalidDataException("Invalid page report.");
+                break;
+            case TrayMessageKind.child_account:
+                var childAccount = payload.Deserialize<ChildAccountPayload>(JsonOptions)
+                    ?? throw new InvalidDataException("Invalid child-account payload.");
+                if (childAccount.Sid is null || !IsValidSid(childAccount.Sid))
+                    throw new InvalidDataException("Invalid child-account SID.");
                 break;
             case TrayMessageKind.sos_result:
                 _ = payload.Deserialize<SosResultPayload>(JsonOptions)
@@ -200,5 +207,23 @@ public static class TrayProtocol
     private sealed class ForegroundSamplePayload
     {
         public string? ProcessName { get; set; }
+    }
+
+    private sealed class ChildAccountPayload
+    {
+        [JsonRequired] public string? Sid { get; set; }
+    }
+
+    private static bool IsValidSid(string sid)
+    {
+        try
+        {
+            _ = new System.Security.Principal.SecurityIdentifier(sid);
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or SystemException)
+        {
+            return false;
+        }
     }
 }

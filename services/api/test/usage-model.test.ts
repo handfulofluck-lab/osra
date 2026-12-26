@@ -126,6 +126,7 @@ describe("usage model — reads and rollup", () => {
   });
 
   it("rollupDay recomputes a day's per-app rows from ActivityEvent and OVERWRITES (idempotent)", async () => {
+    prismaMock.child.findMany.mockResolvedValue([{ id: "c1" }]);
     prismaMock.activityEvent.findMany.mockResolvedValue([
       { childId: "c1", deviceId: "d1", ts: new Date("2026-10-15T09:00:00Z"), type: "app_usage", payload: { app: "YouTube", minutes: 10 } },
       { childId: "c1", deviceId: "d1", ts: new Date("2026-10-15T10:00:00Z"), type: "app_usage", payload: { app: "YouTube", minutes: 7 } },
@@ -135,7 +136,7 @@ describe("usage model — reads and rollup", () => {
     const written = await rollupDay(DAY);
     expect(written).toBe(2);
     const where = prismaMock.activityEvent.findMany.mock.calls[0][0].where;
-    expect(where).toEqual({ type: "app_usage", usageLocalDay: null, ts: { gte: DAY, lt: new Date("2026-10-16T00:00:00.000Z") } });
+    expect(where).toEqual({ childId: "c1", type: "app_usage", usageLocalDay: null, ts: { gte: DAY, lt: new Date("2026-10-16T00:00:00.000Z") } });
     const calls = prismaMock.appUsageDaily.upsert.mock.calls.map((c) => c[0]);
     expect(calls).toContainEqual({
       where: { childId_deviceId_day_app: { childId: "c1", deviceId: "d1", day: DAY, app: "YouTube" } },
@@ -220,31 +221,17 @@ describe("usage model — reads and rollup", () => {
    * window inside an alert kept for up to a year. The alert stays — a parent must not lose the record of an
    * SOS — and only the five location keys go.
    */
-  it("applyRetention removes the location keys from an alert older than the location window and keeps the alert", async () => {
+  it("applyRetention counts the alerts whose location was removed and deletes none of them", async () => {
     for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
     }
-    const now = new Date("2026-11-12T02:00:00Z");
-    prismaMock.alert.findMany.mockResolvedValue([
-      { id: "old-with-place", metadata: { deviceId: "dev-1", lat: 25.2769, lng: 51.5211, accuracyM: 12, takenAt: "2026-09-01T10:00:00.000Z", ageSeconds: 60, note: "sos" } },
-      { id: "old-without-place", metadata: { deviceId: "dev-1" } },
-    ]);
-    prismaMock.alert.update.mockResolvedValue({});
+    prismaMock.$queryRaw.mockResolvedValue([{ id: "a" }, { id: "b" }]);
+    prismaMock.$executeRaw.mockResolvedValue(1);
 
-    const out = await applyRetention(now, { RETENTION_DAYS: "90", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.ProcessEnv);
+    const out = await applyRetention(new Date("2026-11-12T02:00:00Z"), { RETENTION_DAYS: "90" } as NodeJS.ProcessEnv);
 
-    const locationCutoff = new Date(now.getTime() - 30 * 86_400_000);
-    expect(prismaMock.alert.findMany).toHaveBeenCalledWith({
-      where: { createdAt: { lt: locationCutoff } },
-      select: { id: true, metadata: true },
-    });
-    // Only the row that had a place is written, and its other keys survive the strip.
-    expect(prismaMock.alert.update).toHaveBeenCalledTimes(1);
-    expect(prismaMock.alert.update).toHaveBeenCalledWith({
-      where: { id: "old-with-place" },
-      data: { metadata: { deviceId: "dev-1", note: "sos" } },
-    });
-    expect(out.alertLocations).toBe(1);
+    // Which rows and which keys: on a real Postgres, in retention-alert-pages-2297-db.test.ts.
+    expect(out.alertLocations).toBe(2);
     // The alert itself is not deleted by this step: that stays the 365-day rule's job.
     expect(prismaMock.alert.deleteMany).toHaveBeenCalledTimes(1);
   });
@@ -386,6 +373,7 @@ describe("usage rollup scheduler", () => {
 
   it("runs only at the configured UTC hour, claims the day once via SET NX, rolls up YESTERDAY", async () => {
     const redis = getRedis() as unknown as MockRedis;
+    prismaMock.child.findMany.mockResolvedValue([{ id: "c1" }]);
     prismaMock.activityEvent.findMany.mockResolvedValue([]);
     for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });

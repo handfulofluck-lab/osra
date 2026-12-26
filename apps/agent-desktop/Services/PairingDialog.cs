@@ -10,19 +10,18 @@ namespace FamilyShield.Agent.Services;
 internal static class PairingDialog
 {
     /// <summary>
-    /// Shows the dialog until it closes. True when the computer is paired, from here or from another desktop;
-    /// false when the user cancels or dismisses the dialog without pairing.
+    /// Shows the dialog until it closes, with or without a pairing.
     /// </summary>
-    public static Task<bool> ShowAsync(ServiceLink service)
+    public static Task<PairingEnd> ShowAsync(ServiceLink service)
     {
-        var closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closed = new TaskCompletionSource<PairingEnd>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
             try
             {
                 using var form = new PairingForm(service);
                 Application.Run(form);
-                closed.TrySetResult(form.Paired);
+                closed.TrySetResult(form.End);
             }
             catch (Exception ex)
             {
@@ -59,7 +58,8 @@ internal static class PairingDialog
         private readonly Button _pairButton;
         private readonly ServiceLink _service;
 
-        public bool Paired { get; private set; }
+        public PairingEnd End { get; private set; }
+        private bool _asking;
 
         public PairingForm(ServiceLink service)
         {
@@ -102,8 +102,10 @@ internal static class PairingDialog
         private async void CloseWhenPaired(object? sender, EventArgs e)
         {
             await _service.SaysPaired;
-            Paired = true;
-            if (!IsDisposed) Close();
+            if (IsDisposed || End != PairingEnd.Cancelled) return;
+            // While this window has a question open, it is its own pairing. The answer comes when the protection has started.
+            End = _asking ? PairingEnd.PairedHere : PairingEnd.PairedElsewhere;
+            Close();
         }
 
         private async void OnPair(object? sender, EventArgs e)
@@ -131,6 +133,7 @@ internal static class PairingDialog
             }
 
             _pairButton.Enabled = false;
+            _asking = true;
             _status.ForeColor = Color.DarkSlateGray;
             _status.Text = AgentStrings.PairingStatusPairing();
             try
@@ -140,7 +143,7 @@ internal static class PairingDialog
                 if (IsDisposed) return;
                 if (answer.Status == PairingStatus.paired)
                 {
-                    Paired = true;
+                    End = PairingEnd.PairedHere;
                     Close();
                     return;
                 }
@@ -154,6 +157,7 @@ internal static class PairingDialog
             }
             finally
             {
+                _asking = false;
                 if (!IsDisposed) _pairButton.Enabled = true;
             }
         }

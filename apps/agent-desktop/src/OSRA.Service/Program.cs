@@ -65,6 +65,7 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 });
 builder.Services.AddWindowsService(options => options.ServiceName = "OSRA Service");
 ServiceHostComposition.ConfigureServices(builder.Services);
+SteadyLog.Use(builder.Services);
 // Not paired: whatever an earlier pairing or a crash left behind goes away. Paired: the filter takes it over.
 // Not known: it goes away too, because the computer must not wait without internet; the filter comes back with the pairing.
 if (config is null) WebFilterCleanup.Run();

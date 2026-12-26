@@ -5,7 +5,7 @@ import { blockedHistoryDomainFilter, isAutoBlockedAppDomainHidden } from "./appD
 import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
-import { stripAlertLocation } from "./alertLocation.js";
+import { ALERT_LOCATION_KEYS } from "./alertLocation.js";
 import { hostOf, isExcludedSiteHost, siteVisitRetentionDays, SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
 import {
@@ -1117,30 +1117,53 @@ export async function webHistory(childId: string, days: number, limit: number, o
  * Nightly reconciliation of one UTC day: recompute every child's per-app minutes for `day` from
  * `ActivityEvent` and overwrite the rollup rows (idempotent). Device totals (`*`) come from telemetry
  * and are left alone. Returns the number of rows written.
+ *
+ * #2297: child by child, on the index over child and time, so the job never holds the day of every family
+ * at once. A child that fails doesn't stop the others; the first error is thrown at the end.
  */
 export async function rollupDay(day: Date): Promise<number> {
   const from = utcDay(day);
+  return cleanInPages(
+    (after) => prisma.child.findMany({
+      where: { id: { gt: after } }, select: { id: true }, orderBy: { id: "asc" }, take: RETENTION_PAGE_SIZE,
+    }),
+    ({ id }) => rollupChildDay(id, from),
+  );
+}
+
+/** One child's day, `RETENTION_PAGE_SIZE` events at a time: only the minutes per device and app are kept. */
+async function rollupChildDay(childId: string, from: Date): Promise<number> {
   const to = new Date(from.getTime() + MS_PER_DAY);
-  const events = await prisma.activityEvent.findMany({
-    where: { type: "app_usage", usageLocalDay: null, ts: { gte: from, lt: to } },
-    select: { childId: true, deviceId: true, ts: true, type: true, payload: true },
-  });
-  // (child, device) → bucket
-  const groups = new Map<string, { childId: string; deviceId: string; events: IncomingEvent[] }>();
-  for (const e of events) {
-    const deviceId = e.deviceId ?? "";
-    const key = `${e.childId}|${deviceId}`;
-    const g = groups.get(key) ?? { childId: e.childId, deviceId, events: [] };
-    g.events.push({ ts: e.ts.toISOString(), type: e.type, payload: (e.payload ?? {}) as Record<string, unknown> });
-    groups.set(key, g);
+  const totals = new Map<string, Map<string, number>>();
+  let last: { ts: Date; id: string } | undefined;
+  for (;;) {
+    const events = await prisma.activityEvent.findMany({
+      where: {
+        childId, type: "app_usage", usageLocalDay: null, ts: { gte: from, lt: to },
+        ...(last ? { OR: [{ ts: { gt: last.ts } }, { ts: last.ts, id: { gt: last.id } }] } : {}),
+      },
+      select: { id: true, deviceId: true, ts: true, type: true, payload: true },
+      orderBy: [{ ts: "asc" }, { id: "asc" }],
+      take: RETENTION_PAGE_SIZE,
+    });
+    for (const e of events) {
+      const deviceId = e.deviceId ?? "";
+      const { usage } = bucketEvents([{ ts: e.ts.toISOString(), type: e.type, payload: (e.payload ?? {}) as Record<string, unknown> }]);
+      for (const { app, minutes } of usage.values()) {
+        const apps = totals.get(deviceId) ?? new Map<string, number>();
+        apps.set(app, (apps.get(app) ?? 0) + minutes);
+        totals.set(deviceId, apps);
+      }
+    }
+    if (events.length < RETENTION_PAGE_SIZE) break;
+    last = events[events.length - 1];
   }
   let written = 0;
-  for (const g of groups.values()) {
-    const { usage } = bucketEvents(g.events);
-    for (const { app, minutes } of usage.values()) {
+  for (const [deviceId, apps] of totals) {
+    for (const [app, minutes] of apps) {
       await prisma.appUsageDaily.upsert({
-        where: { childId_deviceId_day_app: { childId: g.childId, deviceId: g.deviceId, day: from, app } },
-        create: { childId: g.childId, deviceId: g.deviceId, day: from, app, minutes },
+        where: { childId_deviceId_day_app: { childId, deviceId, day: from, app } },
+        create: { childId, deviceId, day: from, app, minutes },
         update: { minutes },
       });
       written += 1;
@@ -1197,6 +1220,38 @@ export class RetentionError extends Error {
     super(`retention failed for ${failed.join(", ")}`);
     this.name = "RetentionError";
   }
+}
+
+/** How many rows the nightly job reads at once (#2297). */
+export const RETENTION_PAGE_SIZE = 500;
+
+/**
+ * Cleans rows page by page, in the order of `id`, so the job's memory does not grow with the number of
+ * families (#2297). `read` returns at most `RETENTION_PAGE_SIZE` rows after the given id that still need
+ * work; `clean` returns how many rows it changed. A row that fails is passed over, the others are cleaned,
+ * and the first error is thrown at the end, so the run counts as failed and is repeated.
+ */
+async function cleanInPages<T extends { id: string }>(
+  read: (after: string) => PromiseLike<T[]>,
+  clean: (row: T) => PromiseLike<number>,
+): Promise<number> {
+  let cleaned = 0;
+  const errors: unknown[] = [];
+  let after = "";
+  for (;;) {
+    const page = await read(after);
+    for (const row of page) {
+      try {
+        cleaned += await clean(row);
+      } catch (err) {
+        if (errors.length === 0) errors.push(err);
+      }
+    }
+    if (page.length < RETENTION_PAGE_SIZE) break;
+    after = page[page.length - 1].id;
+  }
+  if (errors.length > 0) throw errors[0];
+  return cleaned;
 }
 
 /**
@@ -1258,25 +1313,20 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
   // Issue #672 review (Fable B2, ADR-0028 decision 5): a child's coordinates must not outlive the 30-day
   // location window by riding inside an alert kept for up to a year — the privacy notice and the store
   // data-safety answers both say 30 days. The alert stays (a parent must not lose the record of an SOS);
-  // the five keys come off. The scan is bounded by the alert year and costs one read per row that still
-  // has a location, on a nightly job.
-  let alertLocations = 0;
-  await attempt("alert_locations", (async () => {
-    const stale = (await prisma.alert.findMany({
-      where: { createdAt: { lt: locationCutoff } },
-      select: { id: true, metadata: true },
-    })) ?? [];
-    for (const alert of stale) {
-      const stripped = stripAlertLocation((alert as { metadata?: unknown }).metadata);
-      if (stripped === null) continue;
-      // Prisma types a JSON column as InputJsonValue; the value is the same bag with five keys removed.
-      await prisma.alert.update({
-        where: { id: (alert as { id: string }).id },
-        data: { metadata: stripped as Prisma.InputJsonValue },
-      });
-      alertLocations += 1;
-    }
-  })());
+  // the five keys come off. #2297: the database picks the rows that still have one of them and removes the
+  // keys itself, so no metadata is read here and a change made meanwhile to another key is kept.
+  const locationKeys = [...ALERT_LOCATION_KEYS];
+  const alertLocations = await attempt("alert_locations", cleanInPages(
+    (after) => prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Alert"
+      WHERE id > ${after}
+        AND "createdAt" < (${locationCutoff}::timestamptz AT TIME ZONE 'UTC')
+        AND jsonb_typeof(metadata) = 'object' AND metadata ?| ${locationKeys}::text[]
+      ORDER BY id LIMIT ${RETENTION_PAGE_SIZE}`,
+    ({ id }) => prisma.$executeRaw`
+      UPDATE "Alert" SET metadata = metadata - ${locationKeys}::text[]
+      WHERE id = ${id} AND jsonb_typeof(metadata) = 'object' AND metadata ?| ${locationKeys}::text[]`,
+  ));
   if (failed.length > 0) throw new RetentionError(failed, reasons);
   return {
     activityEvents: (a?.count ?? 0) + (url?.count ?? 0),
@@ -1286,7 +1336,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     usageDays: (u?.count ?? 0) + (localUsage?.count ?? 0),
     usageTelemetryWindows: tw?.count ?? 0,
     alerts: al?.count ?? 0,
-    alertLocations,
+    alertLocations: alertLocations ?? 0,
   };
 }
 

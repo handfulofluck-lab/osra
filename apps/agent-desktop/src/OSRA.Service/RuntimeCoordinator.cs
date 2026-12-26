@@ -769,6 +769,7 @@ internal sealed class RuntimeCoordinator : BackgroundService
             ContentRootPath = AppContext.BaseDirectory,
         });
         DesktopRuntime.AddService(builder.Services, config, _sink, _store, _capabilities);
+        SteadyLog.Use(builder.Services);
         return builder.Build();
     }
 
