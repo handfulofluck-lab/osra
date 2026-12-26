@@ -10,6 +10,7 @@ import http from "k6/http";
 import ws from "k6/ws";
 import { check, sleep } from "k6";
 import { Counter, Trend } from "k6/metrics";
+import exec from "k6/execution";
 import { ltDevices, ltParent } from "./lib/ids.js";
 import { deviceCalls, parentReads, parentActions, MIX_PER_FAMILY } from "./lib/calls.js";
 import { deviceToken, parentToken, deviceSignature } from "./lib/auth.js";
@@ -102,7 +103,11 @@ const scenarios = {
 const samePhoneThresholds = {
   "http_req_failed{who:device}": ["rate==0"],
   "http_req_failed{who:parent}": ["rate==0"],
-  "same_upload_answers{kind:stored}": ["count>0"],
+  checks: ["rate==1"], // http_req_failed takes 3xx as fine; the checks ask for 2xx (a copy's 503 is not checked)
+  // Both kinds of upload were stored and nothing was left unsent. Crossed alone: incomplete (loadtest/README.md).
+  "same_upload_answers{kind:stored,upload:position}": ["count>0"],
+  "same_upload_answers{kind:stored,upload:minutes}": ["count>0"],
+  dropped_iterations: ["count==0"],
   "same_upload_answers{kind:try_again}": ["count>=0"], // always true: puts the number into the summary
   "same_upload_answers{kind:other}": ["count==0"],
 };
@@ -136,11 +141,12 @@ export const blocklists = dev(deviceCalls.blocklists);
 export function sameUpload() {
   const d = randomDevice();
   const at = new Date().toISOString();
-  const call = __ITER % 2 === 0 ? deviceCalls.locationPing(d) : deviceCalls.usedMinutes(d, at);
+  const upload = exec.scenario.iterationInTest % 2 === 0 ? "position" : "minutes"; // __ITER counts per virtual user
+  const call = upload === "position" ? deviceCalls.locationPing(d) : deviceCalls.usedMinutes(d, at);
   const params = { headers: { "x-osra-client": CLIENT, "content-type": "application/json", authorization: `Bearer ${deviceToken(d)}` }, tags: { name: "same_upload", who: "same_phone" } };
   const copy = [call.method, `${BASE}${call.path}`, JSON.stringify(call.body), params];
   for (const res of http.batch(Array.from({ length: 30 }, () => copy))) {
-    sameUploadAnswers.add(1, { kind: res.status >= 200 && res.status < 300 ? "stored" : res.status === 503 ? "try_again" : "other" });
+    sameUploadAnswers.add(1, { upload, kind: res.status >= 200 && res.status < 300 ? "stored" : res.status === 503 ? "try_again" : "other" });
     if (res.status !== 503) check(res, { "same_upload 2xx or 503": (r) => r.status >= 200 && r.status < 300 });
   }
 }

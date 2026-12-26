@@ -57,9 +57,10 @@ running), `sleep:SECONDS`, `failover` (forced Multi-AZ DB failover, chaos B), `w
 
 One phone against everybody (Ahmed, osra#2321): `run:same_phone:10000:3:DURATION=5m`, before the failover drill. The
 steady mix runs, and about every 10 seconds one phone sends the same upload 30 times at once. Passed means
-`thresholds_crossed` 0 in this step's `OUTCOME` line: no error for any other phone or parent, and the phone itself gets
-only 2xx or 503 (try again). Only errors count in this scenario; response times are in the summary as numbers. The
-drill then follows after `sleep:120`.
+`outcome` `ok` **and** `thresholds_crossed` 0 in this step's `OUTCOME` line: every other phone and parent got a 2xx, and
+the phone itself only 2xx or 503 (try again). When a threshold is crossed, k6's last line names it: `dropped_iterations`
+or `same_upload_answers{kind:stored,...}` means the test was incomplete (too few generators, or a server too slow to take
+it all), any other one that it failed. Response times don't count here, they are in the summary as numbers. The drill then follows after `sleep:120`.
 
 Every step except `sleep` ends with a line `OUTCOME {json}`: `ok`, `failed`, `refused`, `skipped`, `timed_out` or
 `inconclusive`. The last line and the exit code give the whole plan: 0 passed, 1 not passed, 3 inconclusive. The
