@@ -448,6 +448,18 @@ describeDatabase("an upload sent again after a lost reply (#1603)", () => {
     expect((await counts()).entries).toBe(1);
   });
 
+  it("the alert of a repeated search has the time of the first attempt", async () => {
+    const event = id();
+    hooks.beforeAlert = stop;
+    expect((await search(event, "how to kill myself", { capturedAgoMs: 3_600_000 })).statusCode).toBe(503);
+    hooks.beforeAlert = async () => undefined;
+    expect((await search(event, "how to kill myself", { capturedAgoMs: 3_660_000 })).statusCode).toBe(200);
+    const row = await prisma.socialEvent.findFirstOrThrow({ where: { childId } });
+    const alert = await prisma.alert.findFirstOrThrow({ where: { childId } });
+    expect(row.capturedAt).not.toBeNull();
+    expect((alert.metadata as Record<string, unknown>).newestMessage).toEqual({ at: row.capturedAt!.toISOString(), kind: "read" });
+  });
+
   it("announces a search again only if it was to notify", async () => {
     const attempt = async (query: string) => {
       const event = id();

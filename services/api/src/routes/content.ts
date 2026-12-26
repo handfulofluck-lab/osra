@@ -1,5 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Prisma, SocialEvent } from "@prisma/client";
+import { MAX_CAPTURED_AGO_MS, messageTimes } from "../lib/messageReplay.js";
+import { messageTimeOf } from "../lib/socialAlertWindow.js";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { raiseAlert } from "../lib/alerts.js";
@@ -44,6 +46,8 @@ const SearchEventSchema = z.object({
   eventId: z.string().uuid().transform((id): string | null => id.toLowerCase()).nullish().catch(null),
   url: z.string().optional(),
   timestamp: z.string().optional(),
+  /** How long ago the phone read this search, by its running clock (ADR-0094). An unusable value counts as absent. */
+  capturedAgoMs: z.number().int().min(0).max(MAX_CAPTURED_AGO_MS).nullish().catch(null),
   /** The settings period this was captured in, as the phone got it with its rules. */
   consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 });
@@ -245,6 +249,7 @@ export async function contentRoutes(app: FastifyInstance) {
     // osra-security#123: the engine is a known key, never free text; the full URL is not passed on to the alert.
     const { childId, deviceId, query } = parsed.data;
     const engine = safeSearchEngineKey(parsed.data.engine);
+    const times = messageTimes(null, parsed.data.capturedAgoMs);
 
     if (auth.device) {
       if (auth.device.childId && auth.device.childId !== childId) {
@@ -278,7 +283,7 @@ export async function contentRoutes(app: FastifyInstance) {
       return;
     }
     // Before any analysis, counter or storage. The answer is final: the phone deletes the item.
-    if (await isFromEndedPeriod(childId, { reference: parsed.data.consentPeriod, capturedAt: parsed.data.timestamp })) {
+    if (await isFromEndedPeriod(childId, { reference: parsed.data.consentPeriod, capturedAt: times.capturedAt ?? parsed.data.timestamp })) {
       return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
     }
     // osra-security#105: the parent's YouTube switch is checked here, not only on the phone, so a send that was
@@ -327,7 +332,7 @@ export async function contentRoutes(app: FastifyInstance) {
       if (!(await finishCountedAlert(child.familyId, known, child.displayName))) {
         await recordFlaggedSearchAlert({
           childId, familyId: child.familyId, deviceId: deviceId ?? auth.device?.id, engine, severity, concernTypes,
-          childName: child.displayName, sourceEventId: known.id,
+          childName: child.displayName, sourceEventId: known.id, message: messageTimeOf(known),
         });
       }
       await settleAlert(known.id);
@@ -371,7 +376,7 @@ export async function contentRoutes(app: FastifyInstance) {
       // "Searched: …", not only the concerning ones. It is stored encrypted like a flagged one, at `info`, and
       // raises no alert. Karim, 13 Dec: the same for every web search engine (Google, Bing, …), so a parent sees
       // what was searched even when nothing in it is a concern.
-      const created = await storeEvent({ childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [], ...aiStatusColumns(ai.status) });
+      const created = await storeEvent({ childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [], ...aiStatusColumns(ai.status), ...times });
       if (receipt) await prisma.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created?.id } });
       if (qaProof) req.log.info(qaProof, "staging QA search resolved without alert");
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [] });
@@ -399,6 +404,7 @@ export async function contentRoutes(app: FastifyInstance) {
       concernTypes: verdict.concernTypes,
       ...eventTelemetry,
       ...aiStatusColumns(ai.status),
+      ...times,
     });
     if (receipt) {
       await prisma.stagingScanOutcome.create({ data: { ...receipt, socialEventId: socialEvent?.id } });
@@ -417,6 +423,7 @@ export async function contentRoutes(app: FastifyInstance) {
       concernTypes: verdict.concernTypes,
       childName: child.displayName,
       sourceEventId: socialEvent?.id,
+      message: messageTimeOf(times),
     });
     // The alert is out. Without the mark a repeat finds the alert itself, so an error here costs nothing.
     if (claim) await settleAlert(socialEvent.id).catch((err) => req.log.warn({ err }, "search alert mark failed"));
@@ -600,6 +607,7 @@ export async function contentRoutes(app: FastifyInstance) {
         severity: row.severity,
         concernTypes: row.concernTypes,
         createdAt: row.createdAt,
+        capturedAt: row.capturedAt ?? null,
       }));
 
       return { items };

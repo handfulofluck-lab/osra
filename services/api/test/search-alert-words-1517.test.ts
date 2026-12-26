@@ -251,6 +251,45 @@ describe("#1517: Flagged-search alert event linking, throttled grouping, text-fr
     expect(sentPushes.length).toBe(2);
   });
 
+  // Mutants: the time is not stored; the newest is the one that arrived last; one without a time keeps the old one.
+  it("says when a search that waited on the phone was made, and the newest one counts, not the last to arrive", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-26T12:00:00Z") });
+    try {
+      let storedAlert: Record<string, unknown> | null = null;
+      prismaMock.socialEvent.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: `ev-${prismaMock.socialEvent.create.mock.calls.length}`, ...data }));
+      prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) =>
+        (storedAlert = { id: "alert-t", createdAt: new Date(), lastActivityAt: new Date(), acknowledged: false, heldDuringSetup: false, ...data }));
+      prismaMock.alert.findFirst.mockImplementation(async () => storedAlert);
+      prismaMock.alert.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => (storedAlert = { ...storedAlert, ...data }));
+      const newest = () => (storedAlert?.metadata as Record<string, unknown>).newestMessage;
+      const search = (query: string, capturedAgoMs?: unknown) => postSearchEvent(app, { childId: CHILD.id, engine: "google", query, capturedAgoMs });
+      const stored = () => prismaMock.socialEvent.create.mock.lastCall![0].data as Record<string, unknown>;
+      const HOUR = 60 * 60_000;
+
+      expect((await search("buy weed near me", 2 * HOUR)).statusCode).toBe(201);
+      expect(stored().capturedAt).toEqual(new Date("2026-12-26T10:00:00Z"));
+      expect(newest()).toEqual({ at: "2026-12-26T10:00:00.000Z", kind: "read" });
+      await search("how to hack school wifi", 48 * HOUR);
+      expect(newest()).toEqual({ at: "2026-12-26T10:00:00.000Z", kind: "read" });
+      await search("how to hack school wifi", 1 * HOUR);
+      expect(newest()).toEqual({ at: "2026-12-26T11:00:00.000Z", kind: "read" });
+
+      // A harmless search is stored with its time too.
+      expect((await search("weather tomorrow", 3 * HOUR)).statusCode).toBe(200);
+      expect(stored()).toMatchObject({ severity: "info", capturedAt: new Date("2026-12-26T09:00:00Z") });
+
+      // An older phone, or a time that can't be right: nobody knows any more which search is the newest.
+      for (const unusable of [undefined, null, -1, 1.5, "5", 11 * 24 * HOUR]) {
+        expect((await search("weather tomorrow", unusable)).statusCode).toBe(200);
+        expect(stored()).not.toHaveProperty("capturedAt");
+      }
+      await search("how to hack school wifi");
+      expect(newest()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("escalates severity and category in place on a critical throttled search and sends a text-free push", async () => {
     let storedAlert: Record<string, unknown> | null = null;
     prismaMock.socialEvent.create
@@ -490,6 +529,7 @@ describe("#1517: Flagged-search alert event linking, throttled grouping, text-fr
         previewCipher: encryptSnippet("كيف أؤذي نفسي"),
         concernTypes: ["self_harm"],
         createdAt: new Date("2026-12-05T18:02:00Z"),
+        capturedAt: new Date("2026-12-04T10:00:00Z"),
       },
       {
         id: "ev-1",
@@ -513,6 +553,7 @@ describe("#1517: Flagged-search alert event linking, throttled grouping, text-fr
     expect(body.engine).toBe("google");
     expect(body.items).toHaveLength(2);
     expect(body.items[0]).toMatchObject({ id: "ev-2", engine: "google", query: "كيف أؤذي نفسي", severity: "critical" });
+    expect(body.items.map((i: { capturedAt: string | null }) => i.capturedAt)).toEqual(["2026-12-04T10:00:00.000Z", null]);
     expect(body.items[1]).toMatchObject({ id: "ev-1", engine: "google", query: "how to buy pills online", severity: "warning" });
 
     // Query must lock childId, id IN linkedIds, app startsWith search:, and severity != info.
@@ -697,6 +738,7 @@ describe("#1517: Flagged-search alert event linking, throttled grouping, text-fr
         previewCipher: encryptSnippet("search words a"),
         concernTypes: ["self_harm"],
         createdAt: new Date("2026-12-05T18:00:00Z"),
+        capturedAt: new Date("2026-12-04T10:00:00Z"),
       },
     ]);
 
@@ -706,7 +748,7 @@ describe("#1517: Flagged-search alert event linking, throttled grouping, text-fr
       headers: authHeader(app, CHILD.familyId),
     });
     expect(ok.statusCode).toBe(200);
-    expect(ok.json().items[0].query).toBe("search words a");
+    expect(ok.json().items[0]).toMatchObject({ query: "search words a", capturedAt: "2026-12-04T10:00:00.000Z" });
     expect(prismaMock.socialEvent.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
