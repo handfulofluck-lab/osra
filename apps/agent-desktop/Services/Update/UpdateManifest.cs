@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace FamilyShield.Agent.Services.Update;
@@ -165,8 +166,10 @@ public sealed record UpdateManifest(
             var shaText = sha.GetString() ?? "";
             if (shaText.Length != 64 || !shaText.All(c => char.IsAsciiHexDigitLower(c) || char.IsAsciiDigit(c)))
                 throw new UpdateProblemException(UpdateProblem.BadManifest);
-            if (!DateTimeOffset.TryParse(released.GetString(), out var releasedAt) ||
-                !DateTimeOffset.TryParse(expires.GetString(), out var expiresAt))
+            // #626 (Ahmed 8089783458 point 1): one exact UTC format, read with the invariant culture, so the computer's
+            // region or calendar (ar-SA, th-TH) cannot move or break a date; a time without its zone is refused.
+            if (!TryReadUtc(released.GetString(), out var releasedAt) ||
+                !TryReadUtc(expires.GetString(), out var expiresAt))
                 throw new UpdateProblemException(UpdateProblem.BadManifest);
 
             var manifest = new UpdateManifest(1, "windows", keyId.GetString()!, versionText, build, url.GetString()!,
@@ -177,6 +180,20 @@ public sealed record UpdateManifest(
             if (!channel.AcceptsPackage(manifest.Url)) throw new UpdateProblemException(UpdateProblem.BadUrl);
             return manifest;
         }
+    }
+
+    /// <summary>The one UTC format both sides use: written for the report, read for the manifest, always invariant.</summary>
+    public const string UtcFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
+
+    /// <summary>The instant in <see cref="UtcFormat"/>, invariant culture, never the computer's calendar.</summary>
+    public static string Utc(DateTimeOffset at) => at.UtcDateTime.ToString(UtcFormat, CultureInfo.InvariantCulture);
+
+    /// <summary>Reads exactly <see cref="UtcFormat"/> with the invariant culture; anything else (no zone, other formats) is refused.</summary>
+    public static bool TryReadUtc(string? text, out DateTimeOffset value)
+    {
+        value = default;
+        return text is not null && DateTimeOffset.TryParseExact(text, UtcFormat, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out value);
     }
 
     private static bool Verifies(string hex, byte[] json, byte[] signature)
@@ -216,13 +233,14 @@ public sealed record UpdateReport(DateTimeOffset At, string Result, UpdateProble
         var json = new Dictionary<string, object?>
         {
             ["channel"] = channel,
-            ["lastCheckAt"] = At.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'"),
+            ["lastCheckAt"] = UpdateManifest.Utc(At),
             ["lastResult"] = Result,
         };
         if (Problem is { } problem) json["failureCode"] = problem.Code();
         if (Build is { } build) json["build"] = build;
         return json;
     }
+
 }
 
 /// <summary>What the updater remembers between starts of the service. Freeze: the newest manifest ever taken.</summary>

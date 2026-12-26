@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using FamilyShield.Agent.Services;
@@ -877,6 +878,47 @@ public sealed class WindowsUpdate626Tests
         }
     }
 
+    [Theory]
+    [InlineData("ar-SA")]
+    [InlineData("th-TH")]
+    public void ReportAndManifestDatesStayInvariantUnderSaudiAndThaiCalendars(string cultureName)
+    {
+        // #626 (Ahmed 8089783458 point 1; Codex 8089872218): one exact UTC format, written and read with the invariant
+        // culture. Mutants: DateTimeOffset.TryParse / ToString without the invariant culture -> ar-SA writes an
+        // Islamic-calendar year and th-TH a Buddhist one; a manifest time without a zone is refused.
+        var previous = CultureInfo.CurrentCulture;
+        var previousUi = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(cultureName);
+            CultureInfo.CurrentUICulture = new CultureInfo(cultureName);
+
+            // The instant is built from numeric UTC components, never parsed.
+            var instant = new DateTimeOffset(2026, 12, 25, 10, 0, 0, TimeSpan.Zero);
+            var json = UpdateReport.Failed(instant, UpdateProblem.BadHash, 5).Json("production");
+            Assert.Equal("2026-12-25T10:00:00.000Z", json["lastCheckAt"]);
+            Assert.Equal(UpdateReport.UpToDate(instant).Json("production")["lastCheckAt"], json["lastCheckAt"]);
+
+            // Reading the signed manifest gives the exact instants, the expected values built independently of the parser.
+            var manifest = UpdateManifest.Read(WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig,
+                Production(), new DateTimeOffset(2026, 12, 25, 10, 0, 0, TimeSpan.Zero));
+            Assert.Equal(new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero), manifest.ReleasedAt);
+            Assert.Equal(new DateTimeOffset(2027, 1, 24, 0, 0, 0, TimeSpan.Zero), manifest.ExpiresAt);
+
+            // A time without its zone, or in another shape, is refused by the same reader the manifest uses.
+            Assert.False(UpdateManifest.TryReadUtc("2026-12-25T00:00:00", out _));
+            Assert.False(UpdateManifest.TryReadUtc("2026-12-25T00:00:00+00:00", out _));
+            Assert.False(UpdateManifest.TryReadUtc("2026-12-25", out _));
+            Assert.True(UpdateManifest.TryReadUtc("2026-12-25T00:00:00.000Z", out var read));
+            Assert.Equal(new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero), read);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+            CultureInfo.CurrentUICulture = previousUi;
+        }
+    }
+
     private static string DesktopPath(params string[] parts)
     {
         var directory = Path.GetDirectoryName(SourceFile())!;
@@ -890,7 +932,10 @@ public sealed class WindowsUpdate626Tests
     private static UpdateManifest Manifest(int build, string version, string releasedAt) => new(
         1, "windows", "m1", version, build, $"https://osratech.com/windows/OSRA-Kids-{version}-win-x64-signed.msi",
         1000, new string('a', 64), false,
-        DateTimeOffset.Parse(releasedAt), DateTimeOffset.Parse(releasedAt).AddDays(30));
+        DateTimeOffset.ParseExact(releasedAt, new[] { "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.fff'Z'" },
+            CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal),
+        DateTimeOffset.ParseExact(releasedAt, new[] { "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.fff'Z'" },
+            CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).AddDays(30));
 
     private sealed class World
     {

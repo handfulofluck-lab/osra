@@ -157,6 +157,7 @@ public sealed class Installer625Tests
         Assert.Contains("$env:OsraBuild = '1'", workflow);
         Assert.Contains("OsraBuild: \"2\"", workflow);
         Assert.Contains("run-windows-msi-lifecycle.ps1", workflow);
+        Assert.Contains("run-windows-signed-package.ps1", workflow);
         Assert.Contains("-OldMsiPath", workflow);
         Assert.Contains("test-sign-msi.ps1", workflow);
         Assert.Contains("OSRA.Windows-W1-msi-unsigned", workflow);

@@ -45,6 +45,18 @@ new build and reports `installed`.
   versions shows there.
 - The lifecycle script's OSRA.exe-started-during-update recording row: msiexec exit code, the three builds old → new
   → installed, and which tray processes run afterwards; exit 0 requires all three installed files to be the new build.
+- **Dates stay UTC whatever the computer's region (Ahmed 8089783458 point 1; Codex 8089872218):** the report's
+  `lastCheckAt` and the manifest's `releasedAt`/`expiresAt` use one exact format
+  (`yyyy-MM-dd'T'HH:mm:ss.fff'Z'`), read and written with the invariant culture; a manifest time without its zone or in
+  another shape is refused as `bad_manifest`. Rows under `ar-SA` and `th-TH` for reading and writing.
+- **Real signed package in CI (Ahmed 8089783458 point 2):** the `agent-desktop` job runs
+  `tests/run-windows-signed-package.ps1`: two throw-away code-signing certificates trusted on the runner, the freshly
+  built MSI signed with each, an unsigned copy and a one-byte-changed copy; `WindowsUpdateSignedPackage626Tests` runs
+  `UpdateInstaller.Inspect` on them — right signer accepted, another trusted signer refused, unsigned refused, one byte
+  changed refused.
+- Agreed follow-ups with Ahmed (not in this PR, before the keys go in): (3) "waiting for a restart" as its own reported
+  state, and what happens to a newer urgent version meanwhile; (4) a store that cannot be used reported with reason
+  `storage`.
 - Version scheme (agreed with Claude lead, 2026-12-25): Windows version `major.minor.<build>`,
   `AssemblyVersion` `major.minor.<build>.<build>`, the build counter never resets.
 - The last check rides the normal capability report as the `update` block; the server accepts it from

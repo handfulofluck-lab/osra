@@ -96,6 +96,15 @@ jobs:
           $oldMsi = (Get-ChildItem 'artifacts/msi-old/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
           if (-not $oldMsi) { throw 'older win-x64 MSI not found' }
           ./tests/run-windows-msi-lifecycle.ps1 -MsiPath $msi -PublishDir artifacts/windows-w1 -OldMsiPath $oldMsi -LogDir artifacts/msi-logs
+      - name: Signed package check (real Authenticode, test certificates this machine trusts)
+        shell: pwsh
+        run: |
+          # #626 (Ahmed 8089783458 point 2): signs the freshly built MSI with throw-away test certificates and proves
+          # WinVerifyTrust through UpdateInstaller.Inspect: right signer passes; other trusted signer, unsigned and
+          # one-byte-changed copies are refused.
+          $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
+          if (-not $msi) { throw 'win-x64 MSI not found' }
+          ./tests/run-windows-signed-package.ps1 -MsiPath $msi -LogDir artifacts/msi-logs
       - uses: actions/upload-artifact@v4
         with:
           name: OSRA.Windows-W1-unsigned
