@@ -486,7 +486,7 @@ internal sealed class LockScreenHelper : IDisposable
         var there = false;
         ScreenNative.EnumDesktopWindows(_desktop, (window, _) =>
         {
-            _ = ScreenNative.GetWindowThreadProcessId(window, out var owner);
+            ScreenNative.GetWindowThreadProcessId(window, out var owner);
             there |= owner == processId;
             return !there;
         }, IntPtr.Zero);
