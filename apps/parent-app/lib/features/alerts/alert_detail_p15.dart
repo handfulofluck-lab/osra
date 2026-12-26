@@ -3,11 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
-import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../children/rename_device_sheet.dart' show formatChildDeviceHeader;
 import '../../l10n/l10n.dart';
@@ -16,12 +14,14 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/layout_helpers.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../social/chat_identity_uncertainty.dart';
 import '../social/social_context_thread.dart';
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
+import '../../widgets/time_entry.dart' show phoneClockLabel;
 import 'alert_acknowledge_button.dart';
 import 'alert_safety_notes.dart';
 import 'alert_review.dart';
@@ -235,7 +235,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final latestAt = alert.effectiveTimestamp;
     final latestClock = latestAt == null
         ? ''
-        : ltrIsolate(normalizeDigits(DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
+        : phoneClockLabel(context, latestAt);
     final timeLine = alert.hasSocialCountSummary && latestClock.isNotEmpty
         ? l10n.socialAlertLatestAtFor(alert, latestClock)
         : (alert.createdAt != null
@@ -243,6 +243,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                 alert.createdAt!,
                 l10n: l10n,
                 localeName: context.localeName,
+                use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                 now: widget.nowProvider?.call(),
               )
             : null);
@@ -276,6 +277,8 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
               child: Text(
                 title,
                 key: const ValueKey('p15Title'),
+                // Grows less than the text under it where words are tight, so its long words stay whole.
+                textScaler: tightTitleScaler(context),
                 style: theme.textTheme.titleLarge?.copyWith(
                   color: tokens.onSurface,
                   fontWeight: FontWeight.w700,
@@ -465,6 +468,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                                     sub.createdAt!,
                                     l10n: l10n,
                                     localeName: context.localeName,
+                                    use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                                     now: widget.nowProvider?.call(),
                                   ),
                                   style: theme.textTheme.labelSmall?.copyWith(

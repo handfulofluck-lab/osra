@@ -58,6 +58,7 @@ import 'push/foreground_push.dart';
 import 'push/notification_permission_service.dart';
 import 'push/notification_tap.dart';
 import 'theme/app_theme.dart';
+import 'core/phone_clock.dart';
 import 'widgets/fitting_text.dart';
 
 const _setupRoutes = {'/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/routine', '/setup/pair', '/setup/monitoring', '/setup/done'};
@@ -448,7 +449,7 @@ class FamilyShieldApp extends ConsumerWidget {
       // locale's copy where it can read it. Set from exactly one place, so it always matches the screen.
       builder: (context, child) {
         AppCopy.set(AppLocalizations.of(context));
-        return LargeTextTheme(child: child ?? const SizedBox.shrink());
+        return RememberPhoneClock(child: LargeTextTheme(child: child ?? const SizedBox.shrink()));
       },
       ),
     );

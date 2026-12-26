@@ -16,8 +16,10 @@ import '../../providers/family_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import '../children/command_messages.dart';
 import '../children/command_queued_snack.dart';
+import '../../widgets/time_entry.dart' show phoneClockLabel;
 import 'child_location_view.dart';
 import 'family_map_screen.dart' show fitCameraToChildren, showGeofenceCreateDialog;
 import 'map_engine.dart';
@@ -837,14 +839,6 @@ class _EarlierTodaySheet extends ConsumerWidget {
   final String title;
   const _EarlierTodaySheet({required this.child, required this.title});
 
-  String _hhmm(DateTime? ts) {
-    if (ts == null) return '';
-    final local = ts.toLocal();
-    return ltrIsolate(
-      '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}',
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
@@ -885,11 +879,15 @@ class _EarlierTodaySheet extends ConsumerWidget {
                     separatorBuilder: (_, __) => const Divider(height: 1),
                     itemBuilder: (_, i) {
                       final p = newestFirst[i];
+                      final large = isLargeText(context);
+                      final time = Text(p.timestamp == null ? '' : phoneClockLabel(context, p.timestamp!));
+                      // Large text leaves no room for the place beside its time, so the time goes under it.
                       return ListTile(
                         dense: true,
                         leading: const Icon(Icons.place_outlined, size: 18),
-                        title: PlaceNameText(ping: p, maxLines: 1),
-                        trailing: Text(_hhmm(p.timestamp)),
+                        title: PlaceNameText(ping: p, maxLines: large ? 3 : 1),
+                        subtitle: large ? time : null,
+                        trailing: large ? null : time,
                       );
                     },
                   ),

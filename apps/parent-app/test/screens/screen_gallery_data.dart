@@ -280,6 +280,7 @@ class GalleryFamily {
             body: 'A blocked site was opened.',
             metadata: {'bodyKey': 'alertBodyWebThreat'}),
         alert('al-setup', 'warning', 'tamper', const Duration(hours: 3), child: 'child-2', device: 'dev-2', metadata: {
+          'type': 'setup_incomplete',
           'bodyKey': 'alertBodySetupIncomplete',
           'bodyParams': {'childName': 'Omar', 'count': 2},
           'missing': ['accessibility', 'battery'],
@@ -478,7 +479,7 @@ class GalleryFamily {
               deviceId: device, ackedAt: now.subtract(const Duration(minutes: 49)))
             ..['payload'] = const {'minutes': 15},
         commandJson('c2-$device', 'ring', 'pending', now.subtract(const Duration(minutes: 3)), deviceId: device),
-        commandJson('c3-$device', 'locate', 'failed', now.subtract(const Duration(hours: 2)),
+        commandJson('c3-$device', 'locate_now', 'failed', now.subtract(const Duration(hours: 2)),
             deviceId: device, result: const {'reason': 'background_location_missing'}),
         commandJson('c4-$device', 'pause_internet', 'expired', now.subtract(const Duration(hours: 26)),
             deviceId: device),

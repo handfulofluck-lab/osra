@@ -3,12 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode, launchUrl;
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
-import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../social/social_direction.dart';
@@ -18,6 +16,7 @@ import '../../push/app_read_alerts.dart';
 import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/layout_helpers.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/pin_opening_notice.dart' show pinOpenUntilText;
 import '../children/phone_setup_section.dart';
@@ -30,6 +29,7 @@ import '../settings/timezone_catalog.dart' show formatTimezoneLabel;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
+import '../../widgets/time_entry.dart' show phoneClockLabel;
 import 'access_request_actions.dart';
 import 'alert_safety_notes.dart';
 import 'alert_acknowledge_button.dart';
@@ -119,6 +119,7 @@ String formatGeneralAlertBody(
   Alert alert, {
   required AppLocalizations l10n,
   required String localeName,
+  bool use24Hour = true,
   DateTime? now,
   String? childName,
   bool viewerIsOwner = false,
@@ -149,6 +150,7 @@ String formatGeneralAlertBody(
           alert,
           l10n: l10n,
           localeName: localeName,
+          use24Hour: use24Hour,
           now: now,
         ) ??
         (isEnglish ? alert.body : '');
@@ -519,11 +521,13 @@ String formatAlertLocalTime(
   DateTime at, {
   required AppLocalizations l10n,
   required String localeName,
+  required bool use24Hour,
   DateTime? now,
   bool sent = false,
 }) {
   final when =
-      formatAlertDetailTime(at, l10n: l10n, localeName: localeName, now: now);
+      formatAlertDetailTime(at,
+          l10n: l10n, localeName: localeName, use24Hour: use24Hour, now: now);
   return sent ? l10n.alertDetailSent(when) : l10n.alertDetailRecorded(when);
 }
 
@@ -993,8 +997,7 @@ class _SocialAlertDetailBodyState
     final latestAt = alert.effectiveTimestamp;
     final latestClock = latestAt == null
         ? ''
-        : ltrIsolate(normalizeDigits(
-            DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
+        : phoneClockLabel(context, latestAt);
     final contactName = alert.socialContactName;
     final contactDisplay = contactName != null
         ? firstStrongIsolate(contactName)
@@ -1056,6 +1059,7 @@ class _SocialAlertDetailBodyState
               child: Text(
                 title,
                 key: const ValueKey('alertDetailTitle'),
+                textScaler: tightTitleScaler(context),
                 style: theme.textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
@@ -1137,6 +1141,7 @@ class _SocialAlertDetailBodyState
               alert.createdAt!,
               l10n: l10n,
               localeName: context.localeName,
+              use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
               now: nowProvider?.call(),
             ),
             key: const ValueKey('alertDetailTime'),
@@ -1475,6 +1480,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             alert,
             l10n: l10n,
             localeName: context.localeName,
+            use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
             now: nowProvider?.call(),
             // #1066: the real name only — an unknown child must take the Bureau's NoName line
             // rather than read "on Your child's phone" inside the named sentence.
@@ -1519,6 +1525,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
               child: Text(
                 title,
                 key: const ValueKey('alertDetailTitle'),
+                textScaler: tightTitleScaler(context),
                 style: theme.textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
@@ -1550,6 +1557,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                     alert.createdAt!,
                     l10n: l10n,
                     localeName: context.localeName,
+                    use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                     now: nowProvider?.call(),
                     sent: isAccessRequestAlert(alert),
                   ),

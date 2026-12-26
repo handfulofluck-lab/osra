@@ -14,7 +14,6 @@ import 'package:intl/intl.dart';
 import '../../api/models.dart';
 import '../../core/date_formatting.dart';
 import '../../core/digits.dart';
-import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -36,15 +35,17 @@ import '../map/family_map_screen.dart'
 import '../../push/app_read_alerts.dart';
 import '../../push/sos_fix_text.dart';
 import '../social/social_direction.dart';
+import '../../core/phone_clock.dart';
 
 /// U45: formats the alert detail dialog timestamp using the #889 time keys
-/// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), 24-hour
-/// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation. A late notification
+/// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), the phone's own
+/// 12 or 24-hour clock without seconds, Western `0-9` digits, and isolation. A late notification
 /// uses it too (osra#2088), so both say the same time.
 String formatAlertDetailTime(
   DateTime createdAt, {
   required AppLocalizations l10n,
   required String localeName,
+  required bool use24Hour,
   DateTime? now,
 }) {
   final localTime = createdAt.toLocal();
@@ -54,8 +55,8 @@ String formatAlertDetailTime(
   final yesterday =
       DateTime.utc(refLocal.year, refLocal.month, refLocal.day - 1);
 
-  final clock = normalizeDigits(DateFormat('HH:mm', 'en').format(localTime));
-  final isolatedClock = ltrIsolate(clock);
+  final isolatedClock =
+      phoneClockText(localTime, localeName: localeName, use24Hour: use24Hour);
 
   if (localDay == today) {
     return l10n.alertAtTime(isolatedClock);
@@ -479,6 +480,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                       alert,
                       l10n: l10n,
                       localeName: dialogContext.localeName,
+                      use24Hour: MediaQuery.alwaysUse24HourFormatOf(dialogContext),
                       now: widget.nowProvider?.call(),
                       childName: childName,
                       viewerIsOwner: dialogRef
@@ -552,6 +554,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                           alert.createdAt!,
                           l10n: l10n,
                           localeName: dialogContext.localeName,
+                          use24Hour: MediaQuery.alwaysUse24HourFormatOf(dialogContext),
                           now: widget.nowProvider?.call(),
                         );
                         return Text(

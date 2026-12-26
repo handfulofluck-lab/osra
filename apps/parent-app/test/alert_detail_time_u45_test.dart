@@ -57,32 +57,32 @@ void main() {
       final today = formatAlertDetailTime(
         DateTime(2026, 11, 20, 9, 5, 42),
         l10n: en,
-        localeName: 'en',
+        localeName: 'en', use24Hour: true,
         now: refNow,
       );
       final yesterday = formatAlertDetailTime(
         DateTime(2026, 11, 19, 23, 45, 19),
         l10n: en,
-        localeName: 'en',
+        localeName: 'en', use24Hour: true,
         now: refNow,
       );
       final olderSameYear = formatAlertDetailTime(
         DateTime(2026, 11, 14, 16, 8, 43),
         l10n: en,
-        localeName: 'en',
+        localeName: 'en', use24Hour: true,
         now: refNow,
       );
       final priorYear = formatAlertDetailTime(
         DateTime(2025, 12, 31, 7, 30, 59),
         l10n: en,
-        localeName: 'en',
+        localeName: 'en', use24Hour: true,
         now: refNow,
       );
 
-      expect(today, 'at \u{2066}09:05\u{2069}');
-      expect(yesterday, 'yesterday at \u{2066}23:45\u{2069}');
-      expect(olderSameYear, 'on 14 Nov at \u{2066}16:08\u{2069}');
-      expect(priorYear, 'on 31 Dec 2025 at \u{2066}07:30\u{2069}');
+      expect(today, 'at \u{2068}09:05\u{2069}');
+      expect(yesterday, 'yesterday at \u{2068}23:45\u{2069}');
+      expect(olderSameYear, 'on 14 Nov at \u{2068}16:08\u{2069}');
+      expect(priorYear, 'on 31 Dec 2025 at \u{2068}07:30\u{2069}');
 
       for (final s in [today, yesterday, olderSameYear, priorYear]) {
         expect(secondsRe.hasMatch(s), isFalse, reason: s);
@@ -93,32 +93,32 @@ void main() {
       final today = formatAlertDetailTime(
         DateTime(2026, 11, 20, 9, 5, 42),
         l10n: ar,
-        localeName: 'ar',
+        localeName: 'ar', use24Hour: true,
         now: refNow,
       );
       final yesterday = formatAlertDetailTime(
         DateTime(2026, 11, 19, 23, 45, 19),
         l10n: ar,
-        localeName: 'ar',
+        localeName: 'ar', use24Hour: true,
         now: refNow,
       );
       final olderSameYear = formatAlertDetailTime(
         DateTime(2026, 11, 14, 16, 8, 43),
         l10n: ar,
-        localeName: 'ar',
+        localeName: 'ar', use24Hour: true,
         now: refNow,
       );
       final priorYear = formatAlertDetailTime(
         DateTime(2025, 12, 31, 7, 30, 59),
         l10n: ar,
-        localeName: 'ar',
+        localeName: 'ar', use24Hour: true,
         now: refNow,
       );
 
-      expect(today, 'الساعة \u{2066}09:05\u{2069}');
-      expect(yesterday, 'أمس الساعة \u{2066}23:45\u{2069}');
-      expect(olderSameYear, 'يوم 14 نوفمبر الساعة \u{2066}16:08\u{2069}');
-      expect(priorYear, 'يوم 31 ديسمبر 2025 الساعة \u{2066}07:30\u{2069}');
+      expect(today, 'الساعة \u{2068}09:05\u{2069}');
+      expect(yesterday, 'أمس الساعة \u{2068}23:45\u{2069}');
+      expect(olderSameYear, 'يوم 14 نوفمبر الساعة \u{2068}16:08\u{2069}');
+      expect(priorYear, 'يوم 31 ديسمبر 2025 الساعة \u{2068}07:30\u{2069}');
 
       for (final s in [today, yesterday, olderSameYear, priorYear]) {
         expect(secondsRe.hasMatch(s), isFalse, reason: s);
@@ -128,11 +128,11 @@ void main() {
 
     test('formats non-EN/non-AR launch locales (tr, id, ms, fr, ur) using localeName months and Western digits', () {
       final sample = DateTime(2026, 11, 14, 16, 8, 43);
-      final fr = formatAlertDetailTime(sample, l10n: en, localeName: 'fr', now: refNow);
-      final tr = formatAlertDetailTime(sample, l10n: en, localeName: 'tr', now: refNow);
-      final ur = formatAlertDetailTime(sample, l10n: en, localeName: 'ur', now: refNow);
-      final id = formatAlertDetailTime(sample, l10n: en, localeName: 'id', now: refNow);
-      final ms = formatAlertDetailTime(sample, l10n: en, localeName: 'ms', now: refNow);
+      final fr = formatAlertDetailTime(sample, l10n: en, localeName: 'fr', use24Hour: true, now: refNow);
+      final tr = formatAlertDetailTime(sample, l10n: en, localeName: 'tr', use24Hour: true, now: refNow);
+      final ur = formatAlertDetailTime(sample, l10n: en, localeName: 'ur', use24Hour: true, now: refNow);
+      final id = formatAlertDetailTime(sample, l10n: en, localeName: 'id', use24Hour: true, now: refNow);
+      final ms = formatAlertDetailTime(sample, l10n: en, localeName: 'ms', use24Hour: true, now: refNow);
 
       expect(fr, isNot(contains('Nov')));
       expect(fr.toLowerCase(), contains('nov.'));
@@ -217,12 +217,12 @@ void main() {
 
       final timeText =
           tester.widget<Text>(find.byKey(const ValueKey('alert-detail-time'))).data!;
-      expect(timeText, 'Recorded by OSRA at \u{2066}18:09\u{2069}');
+      expect(timeText, 'Recorded by OSRA at \u{2068}6:09\u00A0PM\u{2069}');
       expect(secondsRe.hasMatch(timeText), isFalse, reason: timeText);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('EN dialog shows Recorded by OSRA yesterday at HH:mm for yesterday alerts', (tester) async {
+    testWidgets('EN dialog shows Recorded by OSRA yesterday in the clock of the phone for yesterday alerts', (tester) async {
       await pumpAlert(
         tester,
         locale: const Locale('en'),
@@ -231,7 +231,7 @@ void main() {
 
       final timeText =
           tester.widget<Text>(find.byKey(const ValueKey('alert-detail-time'))).data!;
-      expect(timeText, 'Recorded by OSRA yesterday at \u{2066}16:08\u{2069}');
+      expect(timeText, 'Recorded by OSRA yesterday at \u{2068}4:08\u00A0PM\u{2069}');
       expect(find.textContaining('Time:'), findsNothing);
       expect(tester.takeException(), isNull);
     });
@@ -251,13 +251,13 @@ void main() {
 
       final timeText =
           tester.widget<Text>(find.byKey(const ValueKey('alert-detail-time'))).data!;
-      expect(timeText, 'سجّله تطبيق أسرة يوم 14 نوفمبر الساعة \u{2066}16:08\u{2069}');
+      expect(timeText, 'سجّله تطبيق أسرة يوم 14 نوفمبر الساعة \u{2068}4:08\u00A0م\u{2069}');
       expect(secondsRe.hasMatch(timeText), isFalse, reason: timeText);
       expect(arabicIndicDigits.hasMatch(timeText), isFalse, reason: timeText);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('AR dialog shows سجّله تطبيق أسرة أمس الساعة HH:mm for yesterday alerts', (tester) async {
+    testWidgets('AR dialog shows سجّله تطبيق أسرة أمس الساعة in the clock of the phone for yesterday alerts', (tester) async {
       await pumpAlert(
         tester,
         locale: const Locale('ar'),
@@ -266,7 +266,7 @@ void main() {
 
       final timeText =
           tester.widget<Text>(find.byKey(const ValueKey('alert-detail-time'))).data!;
-      expect(timeText, 'سجّله تطبيق أسرة أمس الساعة \u{2066}16:08\u{2069}');
+      expect(timeText, 'سجّله تطبيق أسرة أمس الساعة \u{2068}4:08\u00A0م\u{2069}');
       expect(find.textContaining('الوقت:'), findsNothing);
       expect(arabicIndicDigits.hasMatch(timeText), isFalse, reason: timeText);
       expect(tester.takeException(), isNull);

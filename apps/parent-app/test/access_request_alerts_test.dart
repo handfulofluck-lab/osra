@@ -647,7 +647,7 @@ void main() {
     expect(
       find.text(
         'سُمح باستخدام \u{2068}Security\u{2069} بقرار من '
-        '\u{2068}Mariam\u{2069} · \u{2066}08:05\u{2069}',
+        '\u{2068}Mariam\u{2069} · \u{2068}8:05\u00A0ص\u{2069}',
       ),
       findsOneWidget,
     );

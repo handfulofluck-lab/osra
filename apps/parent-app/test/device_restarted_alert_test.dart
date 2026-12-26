@@ -71,18 +71,18 @@ void main() {
     test('today with minutes formats 24h HH:mm with isolated device & clock in EN and AR', () {
       final alert = restartAlert(bootedAtLocal: DateTime(2026, 11, 19, 14, 32), gapMinutes: 2);
 
-      final enBody = RestartAlertText.tryFormat(alert, l10n: en, localeName: 'en', now: now);
-      final arBody = RestartAlertText.tryFormat(alert, l10n: ar, localeName: 'ar', now: now);
+      final enBody = RestartAlertText.tryFormat(alert, l10n: en, localeName: 'en', use24Hour: true, now: now);
+      final arBody = RestartAlertText.tryFormat(alert, l10n: ar, localeName: 'ar', use24Hour: true, now: now);
 
-      expect(enBody, '${ltrIsolate('Galaxy Z Flip4')} restarted at ${ltrIsolate('14:32')} and was back after 2 minutes.');
-      expect(arBody, 'أُعيد تشغيل ${ltrIsolate('Galaxy Z Flip4')} الساعة ${ltrIsolate('14:32')}، وعاد إلى العمل بعد دقيقتين.');
+      expect(enBody, '${ltrIsolate('Galaxy Z Flip4')} restarted at ${firstStrongIsolate('14:32')} and was back after 2 minutes.');
+      expect(arBody, 'أُعيد تشغيل ${ltrIsolate('Galaxy Z Flip4')} الساعة ${firstStrongIsolate('14:32')}، وعاد إلى العمل بعد دقيقتين.');
     });
 
     test('gap under 1 minute says less than a minute and never 0 minutes', () {
       final alert = restartAlert(bootedAtLocal: DateTime(2026, 11, 19, 14, 32), gapMinutes: 0);
 
-      final enBody = RestartAlertText.tryFormat(alert, l10n: en, localeName: 'en', now: now)!;
-      final arBody = RestartAlertText.tryFormat(alert, l10n: ar, localeName: 'ar', now: now)!;
+      final enBody = RestartAlertText.tryFormat(alert, l10n: en, localeName: 'en', use24Hour: true, now: now)!;
+      final arBody = RestartAlertText.tryFormat(alert, l10n: ar, localeName: 'ar', use24Hour: true, now: now)!;
 
       expect(enBody, contains('in less than a minute.'));
       expect(enBody, isNot(contains('0 minute')));
@@ -99,13 +99,13 @@ void main() {
       final m150 = restartAlert(bootedAtLocal: yesterdayBoot, gapMinutes: 150);
       final m600 = restartAlert(bootedAtLocal: yesterdayBoot, gapMinutes: 600, severity: 'warning');
 
-      expect(RestartAlertText.tryFormat(m119, l10n: en, localeName: 'en', now: now), contains('after 119 minutes.'));
-      expect(RestartAlertText.tryFormat(m120, l10n: en, localeName: 'en', now: now), contains('after about 2 hours.'));
-      expect(RestartAlertText.tryFormat(m149, l10n: en, localeName: 'en', now: now), contains('after about 2 hours.'));
-      expect(RestartAlertText.tryFormat(m150, l10n: en, localeName: 'en', now: now), contains('after about 3 hours.'));
+      expect(RestartAlertText.tryFormat(m119, l10n: en, localeName: 'en', use24Hour: true, now: now), contains('after 119 minutes.'));
+      expect(RestartAlertText.tryFormat(m120, l10n: en, localeName: 'en', use24Hour: true, now: now), contains('after about 2 hours.'));
+      expect(RestartAlertText.tryFormat(m149, l10n: en, localeName: 'en', use24Hour: true, now: now), contains('after about 2 hours.'));
+      expect(RestartAlertText.tryFormat(m150, l10n: en, localeName: 'en', use24Hour: true, now: now), contains('after about 3 hours.'));
       expect(
-        RestartAlertText.tryFormat(m600, l10n: ar, localeName: 'ar', now: now),
-        'أُعيد تشغيل ${ltrIsolate('Galaxy Z Flip4')} أمس الساعة ${ltrIsolate('08:58')}، وعاد إلى العمل بعد نحو 10 ساعات.',
+        RestartAlertText.tryFormat(m600, l10n: ar, localeName: 'ar', use24Hour: true, now: now),
+        'أُعيد تشغيل ${ltrIsolate('Galaxy Z Flip4')} أمس الساعة ${firstStrongIsolate('08:58')}، وعاد إلى العمل بعد نحو 10 ساعات.',
       );
     });
 
@@ -113,10 +113,10 @@ void main() {
       final sameYear = restartAlert(bootedAtLocal: DateTime(2026, 11, 16, 8, 58), gapMinutes: 180);
       final priorYear = restartAlert(bootedAtLocal: DateTime(2025, 11, 16, 8, 58), gapMinutes: 180);
 
-      final enSame = RestartAlertText.tryFormat(sameYear, l10n: en, localeName: 'en', now: now)!;
-      final enPrior = RestartAlertText.tryFormat(priorYear, l10n: en, localeName: 'en', now: now)!;
-      final arSame = RestartAlertText.tryFormat(sameYear, l10n: ar, localeName: 'ar', now: now)!;
-      final arPrior = RestartAlertText.tryFormat(priorYear, l10n: ar, localeName: 'ar', now: now)!;
+      final enSame = RestartAlertText.tryFormat(sameYear, l10n: en, localeName: 'en', use24Hour: true, now: now)!;
+      final enPrior = RestartAlertText.tryFormat(priorYear, l10n: en, localeName: 'en', use24Hour: true, now: now)!;
+      final arSame = RestartAlertText.tryFormat(sameYear, l10n: ar, localeName: 'ar', use24Hour: true, now: now)!;
+      final arPrior = RestartAlertText.tryFormat(priorYear, l10n: ar, localeName: 'ar', use24Hour: true, now: now)!;
 
       expect(enSame, contains('on 16 Nov at '));
       expect(enSame, isNot(contains('2026')));
@@ -199,15 +199,15 @@ void main() {
         utcOffsetMinutes: 240,
       );
 
-      final formattedEn = RestartAlertText.tryFormat(alert, l10n: en, localeName: 'en', now: viewAt);
-      final formattedAr = RestartAlertText.tryFormat(alert, l10n: ar, localeName: 'ar', now: viewAt);
+      final formattedEn = RestartAlertText.tryFormat(alert, l10n: en, localeName: 'en', use24Hour: true, now: viewAt);
+      final formattedAr = RestartAlertText.tryFormat(alert, l10n: ar, localeName: 'ar', use24Hour: true, now: viewAt);
       expect(
         formattedEn,
-        '${ltrIsolate('Galaxy Z Flip4')} restarted yesterday at ${ltrIsolate('23:30')} and was back after 40 minutes.',
+        '${ltrIsolate('Galaxy Z Flip4')} restarted yesterday at ${firstStrongIsolate('23:30')} and was back after 40 minutes.',
       );
       expect(
         formattedAr,
-        'أُعيد تشغيل ${ltrIsolate('Galaxy Z Flip4')} أمس الساعة ${ltrIsolate('23:30')}، وعاد إلى العمل بعد 40 دقيقة.',
+        'أُعيد تشغيل ${ltrIsolate('Galaxy Z Flip4')} أمس الساعة ${firstStrongIsolate('23:30')}، وعاد إلى العمل بعد 40 دقيقة.',
       );
 
       final visibleEn = VisibleAlert.from(alert, l10n: en, isEnglish: true, now: viewAt);
@@ -228,12 +228,12 @@ void main() {
       );
       final vilniusRead = DateTime.utc(2026, 10, 25, 21, 30);
       expect(
-        RestartAlertText.tryFormat(dstCrossZone, l10n: en, localeName: 'en', now: vilniusRead),
-        '${ltrIsolate('Galaxy Z Flip4')} restarted at ${ltrIsolate('00:15')} and was back after 35 minutes.',
+        RestartAlertText.tryFormat(dstCrossZone, l10n: en, localeName: 'en', use24Hour: true, now: vilniusRead),
+        '${ltrIsolate('Galaxy Z Flip4')} restarted at ${firstStrongIsolate('00:15')} and was back after 35 minutes.',
       );
       expect(
-        RestartAlertText.tryFormat(dstCrossZone, l10n: ar, localeName: 'ar', now: vilniusRead),
-        'أُعيد تشغيل ${ltrIsolate('Galaxy Z Flip4')} الساعة ${ltrIsolate('00:15')}، وعاد إلى العمل بعد 35 دقيقة.',
+        RestartAlertText.tryFormat(dstCrossZone, l10n: ar, localeName: 'ar', use24Hour: true, now: vilniusRead),
+        'أُعيد تشغيل ${ltrIsolate('Galaxy Z Flip4')} الساعة ${firstStrongIsolate('00:15')}، وعاد إلى العمل بعد 35 دقيقة.',
       );
 
       // Unknown zone name still falls back cleanly to server-provided utcOffsetMinutes.
@@ -245,8 +245,8 @@ void main() {
         utcOffsetMinutes: 345,
       );
       expect(
-        RestartAlertText.tryFormat(offsetFallback, l10n: en, localeName: 'en', now: viewAt),
-        '${ltrIsolate('Galaxy Z Flip4')} restarted at ${ltrIsolate('01:15')} and was back after 35 minutes.',
+        RestartAlertText.tryFormat(offsetFallback, l10n: en, localeName: 'en', use24Hour: true, now: viewAt),
+        '${ltrIsolate('Galaxy Z Flip4')} restarted at ${firstStrongIsolate('01:15')} and was back after 35 minutes.',
       );
     });
   });
@@ -350,7 +350,7 @@ void main() {
       await tester.tap(find.byType(AlertTile));
       await tester.pumpAndSettle();
       expect(
-        find.text('${ltrIsolate('Galaxy Z Flip4')} restarted yesterday at ${ltrIsolate('23:30')} and was back after 40 minutes.'),
+        find.text('${ltrIsolate('Galaxy Z Flip4')} restarted yesterday at ${firstStrongIsolate('11:30\u00A0PM')} and was back after 40 minutes.'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
@@ -362,7 +362,7 @@ void main() {
       await tester.tap(find.byType(AlertTile));
       await tester.pumpAndSettle();
       expect(
-        find.text('أُعيد تشغيل ${ltrIsolate('Galaxy Z Flip4')} أمس الساعة ${ltrIsolate('23:30')}، وعاد إلى العمل بعد 40 دقيقة.'),
+        find.text('أُعيد تشغيل ${ltrIsolate('Galaxy Z Flip4')} أمس الساعة ${firstStrongIsolate('11:30\u00A0م')}، وعاد إلى العمل بعد 40 دقيقة.'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

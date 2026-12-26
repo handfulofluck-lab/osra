@@ -115,9 +115,11 @@ class VisibleAlert {
   /// app's own translated **category** title ([alertTitleFor]), never the
   /// server's text, and the body is one generic sentence: the details are one
   /// tap away in the app, where the content is already behind the parent's PIN.
+  /// [use24Hour] is the phone's clock as the app last saw it ([savedPhoneUses24Hour]).
   factory VisibleAlert.from(Alert alert,
       {required AppLocalizations l10n,
       required bool isEnglish,
+      bool use24Hour = true,
       DateTime? now}) {
     final fix = alert.category == 'sos' ? alert.location : null;
     // #672 UI/UX review: the lock screen says a location exists and how old it is — **no coordinates**.
@@ -132,6 +134,7 @@ class VisibleAlert {
             alert,
             l10n: l10n,
             localeName: l10n.localeName,
+            use24Hour: use24Hour,
             now: now,
           ) ??
           l10n.alertPushBodyGeneric;
@@ -176,6 +179,7 @@ const kLateAlertAfter = Duration(minutes: 10);
 String? lateAlertLine(
   NotificationDelivery delivery, {
   required AppLocalizations l10n,
+  bool use24Hour = true,
   DateTime? now,
 }) {
   final alert = delivery.alert;
@@ -191,6 +195,7 @@ String? lateAlertLine(
     at,
     l10n: l10n,
     localeName: l10n.localeName,
+    use24Hour: use24Hour,
     now: reference,
   );
   return isAccessRequestAlert(alert) || alert.requestedScreenTimeMinutes != null

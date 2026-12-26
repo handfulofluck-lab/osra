@@ -7,7 +7,6 @@ import '../../core/ltr_isolate.dart';
 import '../../api/permission_errors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
@@ -37,6 +36,7 @@ import 'home_p07_screen.dart';
 import 'child_location_row.dart';
 import '../children/birth_date_field.dart';
 import '../../core/date_formatting.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 
 /// Parent dashboard: grid of child cards with live status, pull-to-refresh
 /// and a consent-first "Add child" flow.
@@ -1019,4 +1019,4 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
 /// Formats a device last-seen timestamp for display in the app locale.
 String formatLastSeen(BuildContext context, DateTime? lastSeen) => lastSeen == null
     ? context.l10n.never
-    : DateFormat.yMMMd(context.localeName).add_Hm().format(lastSeen.toLocal());
+    : phoneDayAndClock(context, lastSeen);
