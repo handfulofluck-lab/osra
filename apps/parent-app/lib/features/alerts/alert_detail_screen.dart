@@ -12,6 +12,7 @@ import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../social/social_direction.dart';
+import '../../providers/content_provider.dart' show alertSearchEventsProvider;
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../push/app_read_alerts.dart';
@@ -1005,7 +1006,7 @@ class _SocialAlertDetailBodyState
         ? firstStrongIsolate(contactName)
         : l10n.socialAlertUnknownContact;
     final newestMessage = alert.newestMessage;
-    final countLatestLine =
+    String? countLatestLine =
         newestMessage != null
             ? formatMessageTime(
                 newestMessage,
@@ -1036,6 +1037,21 @@ class _SocialAlertDetailBodyState
     final availability = resolveSocialPreviewAvailability(alert, eventsAsync,
         exactConcernId: concernId);
     final voteEventId = answerableEventId(alert, eventsAsync);
+    final newestEvent = eventsAsync.valueOrNull
+        ?.where((event) => event.id == concernId)
+        .firstOrNull;
+    // Only when the header is about this message.
+    if (newestMessage != null && newestEvent?.messageTime?.at == newestMessage.at) {
+      countLatestLine = [
+        countLatestLine,
+        messageReadLine(
+          newestEvent,
+          l10n: l10n,
+          localeName: context.localeName,
+          now: nowProvider?.call(),
+        ),
+      ].nonNulls.join('\n');
+    }
     // #1735: the header and the card follow who wrote the flagged line; not loaded or not known is neutral.
     // This screen loads one message. For an alert that groups several it cannot see whether they all
     // agree, so it uses only what the alert itself carries.
@@ -1436,6 +1452,15 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
     final device = rawDevice == null
         ? null
         : resolveDeviceDisplayName(rawDevice, renameOverrides);
+    // The search that the head of the alert is about, once the searches are loaded.
+    final newestSearch = isFlaggedSearchAlert(alert) && alert.newestMessage != null
+        ? ref
+            .watch(alertSearchEventsProvider(
+                (alertId: alert.id, revision: searchAlertRevision(alert))))
+            .valueOrNull
+            ?.where((item) => item.searchedAt?.at == alert.newestMessage!.at)
+            .firstOrNull
+        : null;
     final isAppBlocked = alert.category == 'app_blocked';
     final isChildDeleted = alert.category == 'child_deleted';
     final isTimeRequest = alert.requestedScreenTimeMinutes != null;
@@ -1560,12 +1585,20 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                     ),
                   ))
                 : alert.newestMessage != null
-                    ? formatMessageTime(
-                        alert.newestMessage!,
-                        l10n: l10n,
-                        localeName: context.localeName,
-                        now: nowProvider?.call(),
-                      )
+                    ? [
+                        formatMessageTime(
+                          alert.newestMessage!,
+                          l10n: l10n,
+                          localeName: context.localeName,
+                          now: nowProvider?.call(),
+                        ),
+                        searchRecordedLine(
+                          newestSearch,
+                          l10n: l10n,
+                          localeName: context.localeName,
+                          now: nowProvider?.call(),
+                        ),
+                      ].nonNulls.join('\n')
                     : formatAlertLocalTime(
                         alert.createdAt!,
                         l10n: l10n,

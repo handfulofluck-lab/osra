@@ -39,6 +39,9 @@ void main() {
         formatEventTime(event(times), l10n: en, localeName: 'en', now: now);
     final read = {'capturedAt': iso(DateTime(2026, 12, 25, 16, 0))};
     expect(line({...read, 'writtenAt': iso(yesterday)}), 'Written yesterday at \u206615:52\u2069');
+    // Read a day later: both, because it can be an old message or a wrong clock on the phone.
+    expect(line({'writtenAt': iso(yesterday), 'capturedAt': iso(now)}),
+        'Written yesterday at \u206615:52\u2069\nRead by OSRA at \u206612:00\u2069');
     expect(line(read), 'Read by OSRA yesterday at \u206616:00\u2069');
     expect(line({}), 'Recorded by OSRA at \u206612:00\u2069');
     expect(line({'writtenAt': 'soon', 'capturedAt': 5}), startsWith('Recorded'));
@@ -83,13 +86,15 @@ void main() {
     expect(event('whatsapp').messageTime?.searched, isFalse);
   });
 
-  test('a listed search carries the time it was made, and the server time when the phone gave none', () {
+  test('a search carries the time it was made and the time the server got it', () {
     SearchEventItem item(Object? captured) => SearchEventItem.fromJson(
         {'id': 's', 'engine': 'google', 'query': 'q', 'createdAt': iso(now), 'capturedAt': captured});
-    expect(item(iso(yesterday)).createdAt!.toLocal(), yesterday);
-    expect(SearchEventItem.fromJson(item(iso(yesterday)).toJson()).searchedAt?.at.toLocal(), yesterday);
+    expect(item(iso(yesterday)).createdAt!.toLocal(), now);
+    expect(item(iso(yesterday)).shownAt!.toLocal(), yesterday);
+    final again = SearchEventItem.fromJson(item(iso(yesterday)).toJson());
+    expect((again.searchedAt?.at.toLocal(), again.createdAt?.toLocal()), (yesterday, now));
     for (final none in [null, 'soon', 5]) {
-      expect(item(none).createdAt!.toLocal(), now);
+      expect(item(none).shownAt!.toLocal(), now);
       expect(item(none).searchedAt, isNull);
     }
   });

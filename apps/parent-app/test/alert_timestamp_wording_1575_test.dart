@@ -415,27 +415,81 @@ void main() {
 
       await pumpAlertDetail(tester, alert: alert, api: api, p15Enabled: true);
 
-      final card = find.byKey(const ValueKey('searchAlertWordsCard'));
+      // The head has the time of the newest search, and why it comes only now. Its card doesn't repeat it.
       expect(
-        find.descendant(of: card, matching: find.text('Searched yesterday at \u206623:50\u2069')),
-        findsOneWidget,
+        tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data,
+        'Searched yesterday at \u206623:50\u2069\nRecorded by OSRA at \u206600:15\u2069',
       );
-      // The heading doesn't say "Searched" a second time.
-      expect(find.descendant(of: card, matching: find.textContaining('Searched')), findsOneWidget);
+      final card = find.byKey(const ValueKey('searchAlertWordsCard'));
+      expect(find.descendant(of: card, matching: find.textContaining('Google')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.textContaining('Searched')), findsNothing);
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('searchAlertItem-ev-1')),
-          matching: find.text('Searched yesterday at \u206622:50\u2069'),
+          matching: find.text(
+              'Searched yesterday at \u206622:50\u2069\nRecorded by OSRA at \u206600:15\u2069'),
         ),
         findsOneWidget,
       );
-      expect(
-        tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data,
-        'Searched yesterday at \u206623:50\u2069',
-      );
-      expect(find.textContaining('Recorded by OSRA'), findsNothing);
     },
   );
+
+  // The head says 23:50:00. Mutants: only older ones; a card always or never with its time; both times always.
+  final head = yesterdayAt2350;
+  for (final (label, searched, got, headLines, cardLines) in [
+    ('one minute older', head.subtract(const Duration(minutes: 1)), head, 1, 0),
+    ('more than a minute older', head.subtract(const Duration(minutes: 1, milliseconds: 1)), head, 1, 1),
+    ('one minute newer', head.add(const Duration(minutes: 1)), head, 1, 0),
+    ('more than a minute newer', head.add(const Duration(minutes: 1, milliseconds: 1)), head, 1, 1),
+    ('ten minutes to the server', head, head.add(const Duration(minutes: 10)), 1, 0),
+    ('more than ten minutes to the server', head, head.add(const Duration(minutes: 10, milliseconds: 1)), 2, 0),
+    ('older, and late', head.subtract(const Duration(hours: 2)), head, 1, 2),
+  ]) {
+    testWidgets('the times of a search alert: $label', (tester) async {
+      final alert = Alert(
+        id: 'alert-search-times',
+        childId: 'child-1',
+        severity: 'critical',
+        category: 'self_harm',
+        title: 'Search query concern on google',
+        body: '',
+        createdAt: got,
+        metadata: {
+          'engine': 'google',
+          'bodyKey': 'alertBodySearchFlagged',
+          'bodyParams': {'engine': 'google'},
+          'newestMessage': {'at': head.toUtc().toIso8601String(), 'kind': 'read'},
+        },
+      );
+      final api = makeFamilyApi({
+        'GET /v1/alerts/alert-search-times/searches': (_) => {
+              'items': [
+                {
+                  'id': 'ev-1',
+                  'engine': 'google',
+                  'query': 'sample query',
+                  'severity': 'critical',
+                  'concernTypes': ['self_harm'],
+                  'createdAt': got.toUtc().toIso8601String(),
+                  'capturedAt': searched.toUtc().toIso8601String(),
+                },
+              ],
+            },
+      });
+      await pumpAlertDetail(tester, alert: alert, api: api, p15Enabled: true);
+      final shown = tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data!;
+      expect(shown.split('\n'), [startsWith('Searched '), if (headLines == 2) startsWith('Recorded by OSRA ')]);
+      final times = [
+        for (final text in tester.widgetList<Text>(find.descendant(
+            of: find.byKey(const ValueKey('searchAlertWordsCard')), matching: find.byType(Text))))
+          if (RegExp('Searched |Recorded by').hasMatch(text.data ?? '')) ...text.data!.split('\n'),
+      ];
+      expect(times, [
+        if (cardLines > 0) startsWith('Searched '),
+        if (cardLines > 1) startsWith('Recorded by OSRA '),
+      ]);
+    });
+  }
 
   testWidgets(
     'Negative controls: legitimate time_request and access_request alerts preserve Sent wording',

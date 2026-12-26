@@ -1304,6 +1304,8 @@ class SocialConcernEvent {
   /// The time of the message ([messageTime]), or when the server got it if the phone gave none.
   final DateTime? createdAt;
   final MessageTime? messageTime;
+  /// When the phone read the message, also when it knows when it was written.
+  final DateTime? readAt;
   final String? latestFeedbackVerdict;
   final String? latestFeedbackParentDisplayName;
   final DateTime? latestFeedbackFirstVotedAt;
@@ -1327,6 +1329,7 @@ class SocialConcernEvent {
     this.concernTypes = const [],
     this.createdAt,
     this.messageTime,
+    this.readAt,
     this.latestFeedbackVerdict,
     this.latestFeedbackParentDisplayName,
     this.latestFeedbackFirstVotedAt,
@@ -1350,9 +1353,10 @@ class SocialConcernEvent {
         .toLowerCase();
     final flaggedDirection =
         (rawDir == 'inbound' || rawDir == 'outbound') ? rawDir : null;
-    final messageTime = MessageTime.tryParse(json['writtenAt'], written: true) ??
-        MessageTime.tryParse(json['capturedAt'],
-            written: false, searched: _str(json['app']).startsWith('search:'));
+    final read = MessageTime.tryParse(json['capturedAt'],
+        written: false, searched: _str(json['app']).startsWith('search:'));
+    final messageTime =
+        MessageTime.tryParse(json['writtenAt'], written: true) ?? read;
     return SocialConcernEvent(
       id: _str(json['id']),
       app: _str(json['app']),
@@ -1366,6 +1370,7 @@ class SocialConcernEvent {
       concernTypes: _strList(json['concernTypes']),
       createdAt: messageTime?.at ?? DateTime.tryParse(_str(json['createdAt'])),
       messageTime: messageTime,
+      readAt: read?.at,
       latestFeedbackVerdict: verdict.isEmpty ? null : verdict,
       latestFeedbackParentDisplayName:
           parentDisplayName.isEmpty ? null : parentDisplayName,
@@ -1389,9 +1394,14 @@ class SearchEventItem {
   final String severity;
   final List<String> concernTypes;
 
-  /// The time of the search ([searchedAt]), or when the server got it if the phone gave none.
+  /// When the server got the search.
   final DateTime? createdAt;
+
+  /// When the child searched. Null when the phone gave no time.
   final MessageTime? searchedAt;
+
+  /// The time to show when there is room for one.
+  DateTime? get shownAt => searchedAt?.at ?? createdAt;
 
   const SearchEventItem({
     required this.id,
@@ -1411,7 +1421,7 @@ class SearchEventItem {
       query: _str(json['query']),
       severity: _str(json['severity'], 'info'),
       concernTypes: _strList(json['concernTypes']),
-      createdAt: searchedAt?.at ?? DateTime.tryParse(_str(json['createdAt'])),
+      createdAt: DateTime.tryParse(_str(json['createdAt'])),
       searchedAt: searchedAt,
     );
   }

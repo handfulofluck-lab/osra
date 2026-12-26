@@ -166,7 +166,7 @@ class _SearchEventCard extends StatelessWidget {
             severity: item.severity,
             concernTypes: item.concernTypes,
             sourceLabel: engineLabel,
-            timestamp: item.createdAt,
+            timestamp: item.shownAt,
           ),
           child: Padding(
             padding: const EdgeInsets.all(AppSpace.lg),
@@ -185,7 +185,7 @@ class _SearchEventCard extends StatelessWidget {
                         const SizedBox(width: AppSpace.sm),
                         Flexible(
                           child: Text(
-                            '$engineLabel · ${formatRelativeTime(item.createdAt, l10n)}',
+                            '$engineLabel · ${formatRelativeTime(item.shownAt, l10n)}',
                             style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold),
                           ),
                         ),

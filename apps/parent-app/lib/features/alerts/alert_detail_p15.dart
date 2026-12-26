@@ -238,13 +238,27 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
         ? ''
         : ltrIsolate(normalizeDigits(DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
     final newestMessage = alert.newestMessage;
+    // The header has the time of the newest message. The line below it can be older, or newer when it was only shown.
+    final headerAt = newestMessage?.at ?? latestAt;
+    final ownTime = exactEvent?.createdAt != null &&
+        headerAt != null &&
+        headerAt.difference(exactEvent!.createdAt!).abs() > const Duration(minutes: 1);
     final timeLine = newestMessage != null
-        ? formatMessageTime(
-            newestMessage,
-            l10n: l10n,
-            localeName: context.localeName,
-            now: widget.nowProvider?.call(),
-          )
+        ? [
+            formatMessageTime(
+              newestMessage,
+              l10n: l10n,
+              localeName: context.localeName,
+              now: widget.nowProvider?.call(),
+            ),
+            if (!ownTime)
+              messageReadLine(
+                exactEvent,
+                l10n: l10n,
+                localeName: context.localeName,
+                now: widget.nowProvider?.call(),
+              ),
+          ].nonNulls.join('\n')
         : alert.hasSocialCountSummary && latestClock.isNotEmpty
         ? l10n.socialAlertLatestAtFor(alert, latestClock)
         : (alert.createdAt != null
@@ -386,10 +400,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                 AlertLimitsNote(hasExcerpt: !isIphoneOnly && exactEvent != null),
                 if (!isIphoneOnly) ...[
                   const SizedBox(height: AppSpace.md),
-                  // The header has the time of the alert. A message that waited on the phone was read earlier.
-                  if (exactEvent?.createdAt != null &&
-                      latestAt != null &&
-                      (newestMessage?.at ?? latestAt).difference(exactEvent!.createdAt!) > const Duration(minutes: 1))
+                  if (ownTime)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 2),
                       child: Text(

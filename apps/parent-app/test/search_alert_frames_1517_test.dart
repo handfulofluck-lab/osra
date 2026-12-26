@@ -52,11 +52,11 @@ void main() {
     required bool dark,
     required bool compact,
     required String filename,
-    bool late = false,
+    (String newest, String older)? searched,
   }) async {
     final isAr = locale.languageCode == 'ar';
     tester.view.physicalSize =
-        compact ? const Size(320, 568) : const Size(390, 844);
+        compact ? Size(320, searched == null ? 568 : 1100) : const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     tester.platformDispatcher.textScaleFactorTestValue = compact ? 2.0 : 1.0;
     addTearDown(() {
@@ -83,7 +83,7 @@ void main() {
         'latestSourceEventId': 'ev-2',
         'sourceEventIds': ['ev-1', 'ev-2'],
         'flaggedCount': 2,
-        if (late) 'newestMessage': {'at': '2026-12-04T15:52:00Z', 'kind': 'read'},
+        if (searched != null) 'newestMessage': {'at': searched.$1, 'kind': 'read'},
       },
     );
 
@@ -101,7 +101,7 @@ void main() {
                 'severity': 'critical',
                 'concernTypes': ['self_harm'],
                 'createdAt': '2026-12-05T18:02:00Z',
-                if (late) 'capturedAt': '2026-12-04T15:52:00Z',
+                if (searched != null) 'capturedAt': searched.$1,
               },
               {
                 'id': 'ev-1',
@@ -110,7 +110,7 @@ void main() {
                 'severity': 'warning',
                 'concernTypes': ['self_harm'],
                 'createdAt': '2026-12-05T18:00:00Z',
-                if (late) 'capturedAt': '2026-12-04T15:49:00Z',
+                if (searched != null) 'capturedAt': searched.$2,
               },
             ],
           },
@@ -160,7 +160,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    if (compact) {
+    if (compact && searched == null) {
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('searchAlertWordsCard')),
         200,
@@ -173,14 +173,17 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  // A search that waited on the phone: "Searched yesterday at 15:52" in every language, also on a small phone with large
-  // text.
+  // A search that came at once, and one that waited on the phone: "Searched yesterday at 15:52", and under it when OSRA
+  // recorded it. In every language, also on a small phone with large text.
   for (final locale in AppLocalizations.supportedLocales) {
-    for (final compact in const [false, true]) {
-      final name = 'late-search-${locale.languageCode}-${compact ? '320-2x' : '390'}';
+    for (final (scene, compact) in const [('prompt', false), ('late', false), ('late', true)]) {
+      final name = '$scene-search-${locale.languageCode}-${compact ? '320-2x' : '390'}';
       testWidgets('frame $name', (tester) async {
         await pumpAndCapture(tester,
-            locale: locale, dark: compact, compact: compact, late: true, filename: '$name.png');
+            locale: locale, dark: compact, compact: compact, searched: scene == 'late'
+                ? ('2026-12-04T15:52:00Z', '2026-12-04T15:49:00Z')
+                : ('2026-12-05T18:02:00Z', '2026-12-05T18:00:00Z'),
+            filename: '$name.png');
       });
     }
   }
