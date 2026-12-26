@@ -14,5 +14,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="WixToolset.Dtf.CustomAction" Version="5.0.2" />
+    <Content Include="CustomAction.config" />
   </ItemGroup>
 </Project>

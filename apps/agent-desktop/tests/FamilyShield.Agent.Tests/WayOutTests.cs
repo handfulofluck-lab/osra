@@ -1,5 +1,5 @@
 using System.Text;
-using FamilyShield.Agent.Services.WebFilter;
+using FamilyShield.Agent.Services;
 using OSRA.Service;
 using OSRA.WayOut;
 using Xunit;

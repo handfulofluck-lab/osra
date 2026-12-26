@@ -546,6 +546,27 @@ try {
         Assert-Ok 'VPN disconnected: the filter is on and the allowed site opens' ((Wait-Until 40 { (Test-Blocked $blocked) -and (Test-Open $open) }) -gt 0)
     }
 
+    # --- 3e. The time of an update: first with the service, as before it is replaced, then without one ----------------
+    # Mutants: keep the service's own questions away too; stop IPv4 or IPv6 only; end those rules before the new filter answers.
+    Start-Hold
+    Clear-DnsClientCache
+    Assert-Ok "update, service still there: the allowed site opens and the blocked one doesn't" ((Test-Open $open) -and (Test-Blocked $blocked) -and (Get-HoldRules) -eq 8)
+    Stop-Service $serviceName
+    Clear-DnsClientCache
+    Assert-Ok 'update, no service: no name is answered' (-not (Test-Open $open) -and -not (Test-Open $blocked))
+    $why = Get-Stop $outside 'why4-update'
+    Assert-Ok "update, no service, IPv4, child: our rule stops a question to an outside server ($why)" ($why.EndsWith($ourRule))
+    $why = Get-Stop $ipv6 'why6-update'
+    Assert-Ok "update, no service, IPv6, child: our rule stops a question to an outside server ($why)" ($why.EndsWith($ourRule))
+    foreach ($browser in $browsers) {
+        if (-not $browser.ContainsKey('Opened')) { continue } # already a failed row
+        $page = Get-Page $browser $blocked 'https'
+        Assert-Ok "update, no service, child: $($browser.Name) does not open the blocked site ($page)" ($page -like 'error*')
+    }
+    Start-Service $serviceName
+    $took = Wait-Until 60 { (Get-HoldRules) -eq 0 }
+    Assert-Ok "update, the service is back: its own filter took over ($took s)" ($took -gt 0 -and (Test-Blocked $blocked) -and (Test-Open $open))
+
     # --- 4. The parent allows the site; the service stops and starts ----------------------------
     Stop-Service $serviceName
     # Mutant: keep silent about a list that Windows doesn't take back.
@@ -761,6 +782,22 @@ try {
     Assert-Ok "first installation, port free: the filter comes on by itself ($took s)" ($took -gt 0)
     Assert-PortKept 'first installation, port free' 'port-second'
 
+    # --- 7b. The service that comes after an update can't run its filter ------------------------------------------------
+    # Mutants: leave the computer without internet; open it and say nothing.
+    Stop-Service $serviceName
+    Start-Hold
+    $told = [regex]::Matches([string](Get-Content "$LogDir\api.out.txt" -Raw), 'alert=.*"proxy_failed"').Count
+    $holder = Start-Process $probe @('listen', '127.0.0.1', '600') -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\holder-update.out.txt"
+    $started.Add($holder)
+    Assert-Ok 'update, no filter: a program of an administrator has port 53' ((Wait-Until 30 { [string](Get-Content "$LogDir\holder-update.out.txt" -Raw) -match 'udp=taken tcp=taken' }) -gt 0)
+    Start-Service $serviceName
+    $took = Wait-Until 150 { (Get-HoldRules) -eq 0 }
+    Assert-Ok "update, no filter: after the second try the computer has its internet back ($took s)" ($took -gt 0 -and (Test-Open $open) -and (Test-Open $blocked))
+    $took = Wait-Until 150 { [regex]::Matches([string](Get-Content "$LogDir\api.out.txt" -Raw), 'alert=.*"proxy_failed"').Count -gt $told }
+    Assert-Ok "update, no filter: the parent is told that the filter is off ($took s)" ($took -gt 0)
+    & taskkill.exe /F /PID $holder.Id | Out-Null
+    Assert-Ok 'update, port free again: the filter comes on by itself' ((Wait-Until 90 { Test-Blocked $blocked }) -gt 0)
+
     # --- 8. The end of protection, a new pairing, and a removal while the service is stopped -------------------------
     Stop-Service $serviceName
     Write-Rules $blocked @('ended', '0')
@@ -820,6 +857,7 @@ try {
         $log = "$LogDir\way-$turn-out.log"
         Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', $log)
         $said = Get-Said $log; Write-Host "What the removal wrote ($What):`n$said"
+        if (-not $said) { Get-Content $log | Select-String 'CheckService|SFXCA|CLR|RUNDLL32' | Select-Object -First 25 | ForEach-Object { Write-Host "  $_" } }
         Assert-Ok "${What}: the removal says whether the service can run, and why" ($said -match "Can the service run: $CanRun(\r|\n|$)" -and $said -match $Reason)
         Assert-Ok "${What}: removed, no rule of ours is left and both sites resolve" ($null -eq (Get-Service4) -and (Get-HoldRules) -eq 0 -and (Get-PortRules) -eq 0 -and (Test-Unfiltered))
     }
