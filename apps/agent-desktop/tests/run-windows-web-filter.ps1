@@ -875,32 +875,65 @@ try {
     Remove-Again 'program missing' 'No' 'is missing'
     Assert-Ok 'program missing: the removal says that some settings stay' ((Get-Said "$LogDir\way-$turn-out.log") -match 'Some settings stay')
 
-    # After a crash, so nobody has put the DNS lists back. Mutant: leave them.
+    # After a crash, so nobody has put the DNS lists back. First with a package without the step that does it: the rows after it
+    # must be able to fail. Two more places like those of a network card that isn't there now, each for IPv4 and IPv6.
+    function Edit-Package([string]$Name, [string[]]$Lines) {
+        $file = "$away\$Name.msi"; Copy-Item $msi $file -Force
+        $windowsInstaller = New-Object -ComObject WindowsInstaller.Installer
+        $call = [Reflection.BindingFlags]'InvokeMethod'
+        $tables = [__ComObject].InvokeMember('OpenDatabase', $call, $null, $windowsInstaller, @($file, 1))
+        foreach ($line in $Lines) {
+            $view = [__ComObject].InvokeMember('OpenView', $call, $null, $tables, @($line))
+            [void][__ComObject].InvokeMember('Execute', $call, $null, $view, $null)
+            [void][__ComObject].InvokeMember('Close', $call, $null, $view, $null)
+            [void][Runtime.InteropServices.Marshal]::ReleaseComObject($view)
+        }
+        [void][__ComObject].InvokeMember('Commit', $call, $null, $tables, $null)
+        foreach ($thing in $tables, $windowsInstaller) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($thing) }
+        [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+        return $file
+    }
+    function Set-Crashed {
+        Start-Hold
+        & taskkill.exe /F /PID (Get-Service4).ProcessId | Out-Null
+        $null = Wait-Until 10 { try { [IO.File]::WriteAllText($serviceFile, 'This is not a program.'); $true } catch { $false } }
+        if ([IO.File]::ReadAllText($serviceFile) -ne 'This is not a program.') { throw 'The program was not damaged' }
+    }
+    function Get-DnsLines([string]$Settings) { return (@($Settings -split "`n" | Where-Object { $_ -match '^Tcpip' }) -join "`n") }
+    Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses $ipv6
+    $own = Get-DnsLines (Get-Settings)
+    $without = Edit-Package 'without-step' @("DELETE FROM ``InstallExecuteSequence`` WHERE ``Action`` = 'SayWhatStays'")
+    Install-Again $without
+    Set-Crashed
+    Invoke-Msi @('/x', $without, '/qn', '/norestart', '/l*v', "$LogDir\way-without.log")
+    $left = Get-OurLists
+    Assert-Ok "the counter-check: without the step our lists for IPv4 and IPv6 stay ($($left -join '; '))" (@($left -match '^Tcpip ').Count -gt 0 -and @($left -match '^Tcpip6 ').Count -gt 0)
+
     Install-Again $msi
-    Start-Hold
-    & taskkill.exe /F /PID (Get-Service4).ProcessId | Out-Null
-    $null = Wait-Until 10 { try { [IO.File]::WriteAllText($serviceFile, 'This is not a program.'); $true } catch { $false } }
-    Assert-Ok 'the check itself, crashed and damaged: our DNS lists are still there' ((Get-OurLists).Count -gt 0 -and [IO.File]::ReadAllText($serviceFile) -eq 'This is not a program.')
+    $places = @{ 'only ours' = '{0c5a0624-0000-4000-8000-000000000001}'; 'ours first' = '{0c5a0624-0000-4000-8000-000000000002}'; 'not ours' = '{0c5a0624-0000-4000-8000-000000000003}' }
+    $lists = @{ 'only ours' = @('127.0.0.1', '::1'); 'ours first' = @('127.0.0.1,9.9.9.9,149.112.112.112', '::1,2620:fe::fe,2620:fe::9'); 'not ours' = @('9.9.9.9,149.112.112.112', '2620:fe::fe,2620:fe::9') }
+    $after = @{ 'only ours' = @('', ''); 'ours first' = $lists['not ours']; 'not ours' = $lists['not ours'] }
+    $cards = foreach ($family in 'Tcpip', 'Tcpip6') { "SYSTEM\CurrentControlSet\Services\$family\Parameters\Interfaces" }
+    foreach ($kind in $places.Keys) { foreach ($i in 0, 1) { [Microsoft.Win32.Registry]::SetValue("HKEY_LOCAL_MACHINE\$($cards[$i])\$($places[$kind])", 'NameServer', $lists[$kind][$i]) } }
+    Set-Crashed
+    Assert-Ok 'the check itself, crashed and damaged: our DNS lists are still there' ((Get-OurLists).Count -ge 6)
     Assert-NoAnswers 'program damaged'
     Remove-Again 'program damaged' 'No' "can't start the program"
-    function Get-DnsLines([string]$Settings) { return (@($Settings -split "`n" | Where-Object { $_ -match '^Tcpip' }) -join "`n") }
-    Assert-Ok 'crashed and damaged: every DNS list is as before OSRA' ((Get-DnsLines (Get-Settings)) -eq (Get-DnsLines $normal))
+    foreach ($kind in $places.Keys) {
+        foreach ($i in 0, 1) {
+            $now = [string][Microsoft.Win32.Registry]::GetValue("HKEY_LOCAL_MACHINE\$($cards[$i])\$($places[$kind])", 'NameServer', '')
+            Assert-Ok "crashed and damaged, a card that isn't there, list '$kind', $(('IPv4', 'IPv6')[$i]) ($now)" ($now -eq $after[$kind][$i])
+            [Microsoft.Win32.Registry]::LocalMachine.DeleteSubKey("$($cards[$i])\$($places[$kind])", $false)
+        }
+    }
+    Assert-Ok 'crashed and damaged: every DNS list of this computer is as before OSRA, IPv4 and IPv6' ((Get-DnsLines (Get-Settings)) -eq $own)
+    & netsh.exe interface ipv6 set dnsservers name=$connection source=dhcp | Out-Null
+    Assert-Ok 'the check itself: the DNS lists are those from the start again' ((Get-DnsLines (Get-Settings)) -eq (Get-DnsLines $normal))
 
     # A later step fails and Windows puts everything back. The internet has to be there all the same.
-    $failing = "$away\failing.msi"; Copy-Item $msi $failing -Force
-    $windowsInstaller = New-Object -ComObject WindowsInstaller.Installer
-    $call = [Reflection.BindingFlags]'InvokeMethod'
-    $tables = [__ComObject].InvokeMember('OpenDatabase', $call, $null, $windowsInstaller, @($failing, 1))
-    foreach ($line in "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Source``, ``Target``) VALUES ('TestStepFails', 3106, 'TARGETDIR', '[%SystemRoot]\System32\cmd.exe /c exit 1')",
-        "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('TestStepFails', 'OSRATESTFAILS=1', 6599)") {
-        $view = [__ComObject].InvokeMember('OpenView', $call, $null, $tables, @($line))
-        [void][__ComObject].InvokeMember('Execute', $call, $null, $view, $null)
-        [void][__ComObject].InvokeMember('Close', $call, $null, $view, $null)
-        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($view)
-    }
-    [void][__ComObject].InvokeMember('Commit', $call, $null, $tables, $null)
-    foreach ($thing in $tables, $windowsInstaller) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($thing) }
-    [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+    $failing = Edit-Package 'failing' @(
+        "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Source``, ``Target``) VALUES ('TestStepFails', 3106, 'TARGETDIR', '[%SystemRoot]\System32\cmd.exe /c exit 1')",
+        "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('TestStepFails', 'OSRATESTFAILS=1', 6599)")
     Install-Again $failing
     Stop-Service $serviceName; Start-Hold
     [IO.File]::WriteAllText($serviceFile, 'This is not a program.')
@@ -924,7 +957,12 @@ try {
     # Only an administrator can change this name. Mutant: read what the program says before looking who it is.
     Install-Again $msi
     $started.Add((Start-Process $probe @('pretend', 'osra-pretend') -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\pretend.out.txt"))
-    Set-ItemProperty HKLM:\SOFTWARE\OSRA RemovalPipe 'osra-pretend'
+    $why = Invoke-AsChild "try { `$key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\OSRA\Removal'); 'read:' + `$key.GetValue('Pipe') } catch { 'refused' }" 'pipe-name'
+    Assert-Ok "child: the name of the removal's pipe can't be read ($why)" ($why -match 'refused')
+    $name = (Get-ItemProperty HKLM:\SOFTWARE\OSRA\Removal).Pipe
+    $why = Invoke-AsChild "try { `$p = New-Object IO.Pipes.NamedPipeServerStream('$name', 'InOut', 2); 'taken' } catch { 'refused' }" 'pipe-taken'
+    Assert-Ok "child: who knows it all the same can't take its place ($why)" ($name -like 'OSRA.Removal.*' -and $why -match 'refused')
+    Set-ItemProperty HKLM:\SOFTWARE\OSRA\Removal Pipe 'osra-pretend'
     Remove-Again 'another program answers' 'No' 'Another program answers'
     Assert-Ok 'another program answers: it was asked and got nothing' (@(Get-Content "$LogDir\pretend.out.txt").Count -gt 0 -and @(Get-Content "$LogDir\pretend.out.txt" | Where-Object { $_ -ne 'asked, and got 0 bytes' }).Count -eq 0)
 

@@ -120,6 +120,47 @@ public sealed class WayOutTests
         Assert.Equal(WfpFirewall.HoldProvider, new Guid(OurFirewallRules.Mark + OurFirewallRules.Provider));
     }
 
+    // Windows shows everybody the names of open pipes. Mutants: open the first one although somebody has that name; allow only one
+    // at a time, and with it a moment in which the name is free; let another account add one.
+    [Fact]
+    public async Task NobodyElseCanTakeThePlaceOfThePipe()
+    {
+        var name = $"OSRA.Test.{Guid.NewGuid():N}";
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        await using var taken = RemovalPipe.Open(name, first: true, me.User);
+        await using var next = RemovalPipe.Open(name, first: false, me.User);
+        Assert.ThrowsAny<Exception>(() => RemovalPipe.Open(name, first: true, me.User));
+
+        var other = $"OSRA.Test.{Guid.NewGuid():N}";
+        await using var systems = RemovalPipe.Open(other, first: true); // for the system alone, and this test isn't the system
+        Assert.ThrowsAny<UnauthorizedAccessException>(() => RemovalPipe.Open(other, first: false, me.User));
+        Assert.DoesNotContain(";;;BU)", RemovalPipe.OnlyAdministrators);
+        Assert.StartsWith("D:P(", RemovalPipe.OnlyAdministrators);
+    }
+
+    // Mutants: leave a list because the record is gone; change the order of the others; put OSRA's servers in place of the
+    // family's; take the address of another DNS program away; touch a list that doesn't name this computer.
+    [Theory]
+    [InlineData("127.0.0.1,192.168.1.1,1.1.1.1,8.8.8.8", "9.9.9.9,192.168.1.1", false, "9.9.9.9,192.168.1.1")]
+    [InlineData("127.0.0.1,192.168.1.1,1.1.1.1,8.8.8.8", "", false, "")]
+    [InlineData("127.0.0.1,192.168.1.1,1.1.1.1,8.8.8.8", "", true, "")]
+    [InlineData("127.0.0.1,192.168.1.1,9.9.9.9", null, false, "192.168.1.1,9.9.9.9")]
+    [InlineData("127.0.0.1,192.168.1.1,9.9.9.9", null, true, null)]
+    [InlineData("192.168.1.1,127.0.0.1", "9.9.9.9", true, "192.168.1.1")]
+    [InlineData("127.0.0.1", null, false, "")]
+    [InlineData("127.0.0.1", null, true, null)]
+    [InlineData("9.9.9.9,1.1.1.1", "192.168.1.1", false, null)]
+    [InlineData("", null, false, null)]
+    public void WhatComesInPlaceOfAListThatNamesThisComputer(string? current, string? saved, bool somebodyAnswers, string? instead)
+    {
+        var log = new List<string>();
+        Assert.Equal(instead, OurDnsLists.Instead(current, saved, v6: false, somebodyAnswers, log.Add));
+        // "No record" is written down.
+        Assert.Equal(saved is null && current!.Contains("127.0.0.1"), log.Count == 1);
+        string? Six(string? list) => list?.Replace("127.0.0.1", "::1").Replace("1.1.1.1", "2606:4700:4700::1111").Replace("8.8.8.8", "2001:4860:4860::8888");
+        Assert.Equal(Six(instead), OurDnsLists.Instead(Six(current), Six(saved), v6: true, somebodyAnswers, _ => { }));
+    }
+
     // Mutants: take every list that starts with this computer, also one of another DNS program; know other servers than the service.
     [Theory]
     [InlineData("127.0.0.1,192.168.1.1,1.1.1.1,8.8.8.8", false, true)]
@@ -132,7 +173,7 @@ public sealed class WayOutTests
     [InlineData("9.9.9.9,149.112.112.112", false, false)]
     [InlineData("", false, false)]
     [InlineData(null, true, false)]
-    public void OnlyOurOwnDnsListIsTakenAway(string? servers, bool v6, bool ours)
+    public void TheRemovalKnowsOurListAsTheServiceDoes(string? servers, bool v6, bool ours)
     {
         Assert.Equal(ours, OurDnsLists.IsOurs(servers, v6));
         Assert.Equal(AdapterDns.IsOurs(servers, v6), OurDnsLists.IsOurs(servers, v6));
@@ -144,7 +185,7 @@ public sealed class WayOutTests
     public async Task TheServiceAnswersWhatTheRemovalExpects()
     {
         Assert.Equal(WindowsServiceEntry.Answer, RemovalPipe.Answer);
-        Assert.Equal(WindowsServiceEntry.PipeValue, RemovalPipe.PipeValue);
+        Assert.Equal((WindowsServiceEntry.PipeKey, WindowsServiceEntry.PipeValue), (RemovalPipe.PipeKey, RemovalPipe.PipeValue));
         var name = $"OSRA.Test.{Guid.NewGuid():N}";
         await using var server = new System.IO.Pipes.NamedPipeServerStream(name, System.IO.Pipes.PipeDirection.InOut, 1,
             System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);

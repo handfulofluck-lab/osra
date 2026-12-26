@@ -13,8 +13,9 @@ namespace OSRA.WayOut
     /// <summary>The real service, through Windows' own functions.</summary>
     internal sealed class WindowsServiceEntry : IWindowsServiceEntry, IDisposable
     {
-        /// <summary>Where the service writes the name of its pipe. Only administrators and the system can write there.</summary>
-        internal const string PipeValue = "RemovalPipe";
+        /// <summary>Where the service writes the name of its pipe. Only administrators and the system can read and write there.</summary>
+        internal const string PipeKey = @"SOFTWARE\OSRA\Removal";
+        internal const string PipeValue = "Pipe";
         internal const string Answer = "OSRA 1";
 
         private const uint Query = 0x1 | 0x4, Change = 0x2, StartRight = 0x10, NoChange = 0xFFFFFFFF, Automatic = 2, Disabled = 4;
@@ -92,7 +93,7 @@ namespace OSRA.WayOut
             {
                 string? name;
                 using (var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
-                using (var key = machine.OpenSubKey(@"SOFTWARE\OSRA"))
+                using (var key = machine.OpenSubKey(PipeKey))
                     name = key?.GetValue(PipeValue) as string;
                 if (string.IsNullOrEmpty(name)) return false;
                 // Anonymous: whoever is there can't act for the system, also before the check.

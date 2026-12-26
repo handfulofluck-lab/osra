@@ -1,6 +1,8 @@
 #nullable enable
 using System;
 using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -16,10 +18,32 @@ namespace OSRA.WayOut
         private static readonly string[] Public4 = { "1.1.1.1", "8.8.8.8" };
         private static readonly string[] Public6 = { "2606:4700:4700::1111", "2001:4860:4860::8888" };
 
-        /// <summary>Ours starts at the local resolver and ends with the two public servers. Any other list stays as it is.</summary>
+        /// <summary>
+        /// The list to write, or null when this one stays. An empty one means "automatic".
+        /// With our own record it is the list from before OSRA. Without one only this computer's address goes, and the others keep
+        /// their order; but where a DNS program answers on this computer, the address belongs to that program.
+        /// </summary>
+        internal static string? Instead(string? current, string? saved, bool v6, bool somebodyAnswers, Action<string> log)
+        {
+            var list = Split(current);
+            var here = v6 ? "::1" : "127.0.0.1";
+            if (!list.Contains(here)) return null;
+            if (saved != null && IsOurs(current, v6)) return saved;
+            if (saved == null && somebodyAnswers)
+            {
+                log("A DNS list names this computer, OSRA has no record of it, and a DNS program runs here. It stays.");
+                return null;
+            }
+            if (saved == null) log("A DNS list names this computer without a record of OSRA. Nobody answers there, so the address is taken out.");
+            return string.Join(",", list.Where(server => server != here));
+        }
+
+        private static string[] Split(string? servers) => (servers ?? "").Split(new[] { ' ', ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+
+        /// <summary>Ours starts at the local resolver and ends with the two public servers.</summary>
         internal static bool IsOurs(string? servers, bool v6)
         {
-            var list = (servers ?? "").Split(new[] { ' ', ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+            var list = Split(servers);
             return list.Length >= 3 && list[0] == (v6 ? "::1" : "127.0.0.1") && (v6 ? Public6 : Public4).All(list.Contains);
         }
 
@@ -27,6 +51,9 @@ namespace OSRA.WayOut
         public static int Remove(Action<string> log)
         {
             var gone = 0;
+            // The service has stopped, so this is somebody else.
+            var answers = IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners()
+                .Any(at => at.Port == 53 && (IPAddress.IsLoopback(at.Address) || at.Address.Equals(IPAddress.Any) || at.Address.Equals(IPAddress.IPv6Any)));
             using (var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
             using (var journal = machine.OpenSubKey(Journal, true))
                 foreach (var v6 in new[] { false, true })
@@ -41,16 +68,17 @@ namespace OSRA.WayOut
                                     var value = profile ? "ProfileNameServer" : "NameServer";
                                     using (var connection = machine.OpenSubKey(place + "\\" + id, true))
                                     {
-                                        if (connection == null || !IsOurs(connection.GetValue(value) as string, v6)) continue;
-                                        // What was there before OSRA. Nothing means that the network says it.
+                                        if (connection == null) continue;
                                         var name = id + "|" + (v6 ? "6" : "4") + (profile ? "p" : "");
-                                        var earlier = journal?.GetValue(name) as string ?? "";
-                                        var error = Set(id, v6, profile, earlier);
-                                        if (IsOurs(connection.GetValue(value) as string, v6))
+                                        var current = connection.GetValue(value) as string;
+                                        var instead = Instead(current, journal?.GetValue(name) as string, v6, answers, log);
+                                        if (instead == null) continue;
+                                        var error = Set(id, v6, profile, instead);
+                                        if (connection.GetValue(value) as string == current)
                                         {
                                             // A connection that isn't there now: Windows reads this when it comes back.
                                             log("Windows did not take a DNS list back (error " + error + "). It is written into its settings.");
-                                            connection.SetValue(value, earlier);
+                                            connection.SetValue(value, instead);
                                         }
                                         journal?.DeleteValue(name, false);
                                         gone++;

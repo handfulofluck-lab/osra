@@ -72,7 +72,7 @@ namespace OSRA.WayOut
                 using (var key = machine.OpenSubKey(OurKey, true))
                 {
                     if (key == null) return ActionResult.Success;
-                    key.DeleteValue(WindowsServiceEntry.PipeValue, false);
+                    key.DeleteSubKey("Removal", false);
                     using (var filter = key.OpenSubKey("WebFilter"))
                         if (filter != null)
                         {
