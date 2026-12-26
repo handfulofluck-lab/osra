@@ -1161,7 +1161,8 @@ public sealed class WindowsUpdate626Tests
         Assert.NotNull(world.Store.Memory.InstallingNow);
 
         // The retry works: clearance and the original hold start are on the disk together; the look goes on (still
-        // signed in, so nothing more is installed).
+        // signed in, so nothing more is installed). #241 (lead 8100127386; Codex 8100255630): the solved storage
+        // failure is no longer the report — `downloaded` for the held build, here and after a fresh load.
         world.SignedInAnswers.Enqueue(true);
         world.Store.SaveAnswers.Enqueue(true);
         world.Now += TimeSpan.FromMinutes(1);
@@ -1171,6 +1172,11 @@ public sealed class WindowsUpdate626Tests
         Assert.Equal(5, world.Store.Memory.HeldBySignInBuild);
         Assert.Equal(1, world.Installs);
         Assert.Equal(0, world.Store.Memory.Tries);
+        Assert.Equal("downloaded", updater.Report()!.Result);
+        Assert.Equal(5, updater.Report()!.Build);
+        var reloaded = world.Build();
+        Assert.Equal("downloaded", reloaded.Report()!.Result);
+        Assert.Equal(5, reloaded.Report()!.Build);
     }
 
     [Fact]
@@ -1291,6 +1297,13 @@ public sealed class WindowsUpdate626Tests
         Assert.Equal(1, world.Installs);
         Assert.Equal(5, world.Store.Memory.RebootPending!.Build);
         Assert.Null(world.Store.Memory.InstallingNow);
+        // #241 (lead 8100127386; Codex 8100255630): the solved storage failure is no longer the report — a restart
+        // waits for build 5, here and after a fresh load.
+        Assert.Equal("waiting_for_restart", updater.Report()!.Result);
+        Assert.Equal(5, updater.Report()!.Build);
+        var reloaded = world.Build();
+        Assert.Equal("waiting_for_restart", reloaded.Report()!.Result);
+        Assert.Equal(5, reloaded.Report()!.Build);
     }
 
     [Fact]

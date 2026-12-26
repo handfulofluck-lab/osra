@@ -351,10 +351,40 @@ public sealed class WindowsUpdater
     /// </summary>
     private bool RetryPendingSave()
     {
-        if (!Save()) return false;
+        // #241 (lead 8100127386; Codex 8100255630): a successful retry puts back the report that belongs to the state
+        // being written — `downloaded` while held or closed, `waiting_for_restart` for the build a restart waits on
+        // (what #2369 reports) — never the solved `storage` failure. A failed retry leaves `storage` as the report.
+        // Mutants: keep the saved `Last` (storage reported until something else changes it); report a newer build
+        // instead of the waiting one; lose the hold start or count a try.
+        var before = _memory.Last;
+        PutBackReport(_env.Now());
+        if (!Save())
+        {
+            _memory.Last = before;
+            return false;
+        }
         _savePending = false;
         _saveProblemLogged = false;
         return true;
+    }
+
+    /// <summary>#241 (lead 8100127386): the report that belongs to the state a pending write restores.</summary>
+    private void PutBackReport(DateTimeOffset now)
+    {
+        if (_memory.RebootPending is { } waiting)
+        {
+            _memory.Last = UpdateReport.WaitingForRestart(now, waiting.Build);
+        }
+        else if (_memory.HeldBySignInSince is { } since && _memory.HeldBySignInBuild is { } held)
+        {
+            _memory.Last = now - since >= HeldBySignInBecomesWaiting
+                ? UpdateReport.WaitingForRestart(now, held)
+                : UpdateReport.Downloaded(now, held);
+        }
+        else if (_memory.NewestBuild > 0)
+        {
+            _memory.Last = UpdateReport.Downloaded(now, _memory.NewestBuild);
+        }
     }
 
     /// <summary>The storage problem while a marker still cannot be written: reported as `storage`, one log line per streak.</summary>
