@@ -181,8 +181,6 @@ public sealed class ChildAccountPage241Tests
     [InlineData("ar", true)]
     [InlineData("ur", true)]
     [InlineData("fr", false)]
-    [InlineData("id", false)]
-    [InlineData("ms", false)]
     [InlineData("tr", false)]
     public void PageLinesStayEnglishUntilTheBureausSupplyThemAndFollowRtl(string lang, bool rtl)
     {
@@ -208,6 +206,37 @@ public sealed class ChildAccountPage241Tests
         Assert.Equal("Administrator. Your child needs a standard account.", Assert.Single(form.AdminNotes).Note.Text);
         Assert.Equal("No account for your child yet? Add a standard account in Windows Settings, then come back.", form.Hint.Text);
         Assert.Equal("Continue", form.ContinueButton.Text);
+    }
+
+    [Fact]
+    public void TheIndonesianAndMalayLinesAreTheAgreedBureauTextVerbatim()
+    {
+        // Indonesian & Malay Language Bureau, 26 Dec (8085197432): final lines, applied verbatim. Mutants: leaving
+        // English in id/ms, keeping them in the pending list, or a different word than the Bureau sent.
+        Assert.DoesNotContain("id", AgentStrings.ChildAccountPendingLanguages);
+        Assert.DoesNotContain("ms", AgentStrings.ChildAccountPendingLanguages);
+        var id = new CultureInfo("id-ID");
+        Assert.Equal("Akun anak Anda", AgentStrings.ChildAccountTitle(id));
+        Assert.Equal("Pilih akun Windows yang digunakan anak Anda di komputer ini.", AgentStrings.ChildAccountIntro(id));
+        Assert.Equal("Administrator. Anak Anda memerlukan akun standar.", AgentStrings.ChildAccountAdminNote(id));
+        Assert.Equal("Belum ada akun untuk anak Anda? Tambahkan akun standar di Pengaturan Windows, lalu kembali ke sini.", AgentStrings.ChildAccountNoAccountHint(id));
+        Assert.Equal("Lanjutkan", AgentStrings.ChildAccountContinue(id));
+        var ms = new CultureInfo("ms-MY");
+        Assert.Equal("Akaun anak anda", AgentStrings.ChildAccountTitle(ms));
+        Assert.Equal("Pilih akaun Windows yang digunakan oleh anak anda pada komputer ini.", AgentStrings.ChildAccountIntro(ms));
+        Assert.Equal("Pentadbir. Anak anda memerlukan akaun standard.", AgentStrings.ChildAccountAdminNote(ms));
+        Assert.Equal("Belum ada akaun untuk anak anda? Tambah akaun standard dalam Tetapan Windows, kemudian kembali semula.", AgentStrings.ChildAccountNoAccountHint(ms));
+        Assert.Equal("Teruskan", AgentStrings.ChildAccountContinue(ms));
+
+        using var idForm = new ChildAccountForm(
+        [
+            new LocalAccountOption(AdminSid, "Bilal Khan", IsAdministrator: true),
+            new LocalAccountOption(ChildSid, "zainab", IsAdministrator: false),
+        ], id);
+        Assert.NotEqual(RightToLeft.Yes, idForm.RightToLeft);
+        Assert.Equal("Akun anak Anda", idForm.Heading.Text);
+        Assert.Equal("Lanjutkan", idForm.ContinueButton.Text);
+        Assert.Equal("Administrator. Anak Anda memerlukan akun standar.", Assert.Single(idForm.AdminNotes).Note.Text);
     }
 
     [Fact]

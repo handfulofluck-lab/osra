@@ -64,9 +64,9 @@ internal static class AgentStrings
         return $"<!doctype html><html lang=\"{lang}\" dir=\"{dir}\"><head><meta charset=\"utf-8\"><title>{heading}</title></head><body><h1>{heading}</h1></body></html>";
     }
 
-    // osra-security#241: the child-account page's lines are English in every locale until the Bureaus supply
-    // the other six; each listed language resolves them from the English catalog (never a machine guess).
-    internal static readonly string[] ChildAccountPendingLanguages = ["ar", "fr", "id", "ms", "tr", "ur"];
+    // osra-security#241: the child-account page's lines are English until the Bureaus supply a language; each
+    // listed language resolves them from the English catalog (never a machine guess). id and ms are supplied.
+    internal static readonly string[] ChildAccountPendingLanguages = ["ar", "fr", "tr", "ur"];
 
     private static string ChildAccountGet(string key, CultureInfo? culture = null)
     {
