@@ -37,6 +37,17 @@ object ScanQueuePolicy {
         !anyNetworkFailure && taken >= BATCH_SIZE && settled > 0 && remaining > 0
 
     /**
+     * The rows of the next flush. [waiting] is in the order of time, with the troubled rows ([isAside]) last. When more
+     * wait than fit, the first request takes the newest ones, so a new line never waits behind a backlog, and the other
+     * places go to the oldest.
+     */
+    fun <R> nextBatch(waiting: List<R>, isAside: (R) -> Boolean): List<R> {
+        if (waiting.size <= BATCH_SIZE) return waiting
+        val newest = waiting.filterNot(isAside).takeLast(ITEMS_PER_REQUEST)
+        return newest + (waiting - newest.toSet()).take(BATCH_SIZE - newest.size)
+    }
+
+    /**
      * Whether an HTTP status means the server refused what the request carries. 408 and 429 only ask to come back
      * later, 401 is about the phone's signature (a clock that is more than five minutes off is enough), and 428 means
      * monitoring is paused. None of them says anything about the lines, so none may use a line up.
