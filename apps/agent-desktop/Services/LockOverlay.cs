@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -390,6 +391,7 @@ internal static class LockOverlay
         }
 
         /// <summary>What is in the PIN field, for a new window of the same page.</summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public string Typed
         {
             get => _pinBox?.Text ?? "";
