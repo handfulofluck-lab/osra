@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { normalizeSocialDirection, recordFlaggedSocialAlert, socialContactKey } from "../lib/socialAlertWindow.js";
+import { normalizeSocialDirection, recordFlaggedSocialAlert, showLateRead, socialContactKey } from "../lib/socialAlertWindow.js";
 import { applyVoteMute, findActiveMute, mayMute, muteKindForVote, templateHash, undoVoteMutes } from "../lib/senderMute.js";
 import {
   decryptSocialContext,
@@ -51,7 +51,7 @@ import {
 } from "../lib/incomingPreviews.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { cutPreview } from "../lib/previewCut.js";
-import { replayKey } from "../lib/messageReplay.js";
+import { messageTimes, replayKey } from "../lib/messageReplay.js";
 import {
   EVENT_ID_REUSED,
   UPLOAD_UNFINISHED,
@@ -73,6 +73,8 @@ import { keepMostSerious } from "../lib/concernTypes.js";
 
 /** The largest time a JavaScript date can hold. */
 const MAX_DATE_MS = 8.64e15;
+/** What waits on a phone is kept for 7 days (ADR-0094), and a line is compared with the 48 hours before it (ADR-0096). */
+const MAX_CAPTURED_AGO_MS = 10 * 24 * 60 * 60_000;
 
 const ScanSchema = z.object({
   childId: z.string().min(1),
@@ -101,6 +103,14 @@ const ScanSchema = z.object({
    */
   messageAt: z.number().int().positive().max(MAX_DATE_MS).nullish().catch(null),
   messageIndex: z.number().int().min(0).max(999).nullish().transform((v): number | null => v ?? 0).catch(null),
+  /** ADR-0096: how long ago the phone read this message, by its running clock. An unusable value counts as absent. */
+  capturedAgoMs: z.number().int().min(0).max(MAX_CAPTURED_AGO_MS).nullish().catch(null),
+  /**
+   * ADR-0096: the phone may have read this line of an open chat before, but the line is at most this old. When the
+   * phone knows no limit it sends 48 hours plus the time the line waited. An unusable value counts as absent, so the
+   * message notifies.
+   */
+  maybeReadWithinMs: z.number().int().min(0).max(MAX_CAPTURED_AGO_MS).nullish().catch(null),
   /** #1603: the phone's own ID for this item, the same in every attempt. An unusable one counts as absent. */
   eventId: z.string().uuid().transform((id): string | null => id.toLowerCase()).nullish().catch(null),
 });
@@ -259,6 +269,8 @@ type ScanItemResult =
       muted?: boolean;
       /** #1981: the same message was already stored and its alert dealt with, so nothing was added. */
       repeated?: boolean;
+      /** ADR-0096: the line stands in the alert of the first message, and no notification was sent for it. */
+      shownOnly?: boolean;
     }
   | { ok: false; reason: string; status: number; body?: Record<string, unknown> };
 
@@ -350,7 +362,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
 async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder, log: FastifyRequest["log"] | undefined, batchDeadline: number, requestFlavour?: string): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod, messageAt, messageIndex } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod, messageAt, messageIndex, capturedAgoMs, maybeReadWithinMs } = parsed.data;
   holder.eventId = parsed.data.eventId ?? undefined;
   const isSmsApp = appName.trim().toLowerCase() === "sms";
   const isSmsSource = source === "sms";
@@ -536,6 +548,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     path: rulesOnly ? "rules" : model?.path ?? null,
     ...aiStatusColumns(aiStatus),
     ...(replay ? { replayKey: replay } : {}),
+    ...messageTimes(messageAt, capturedAgoMs),
   };
   const store = () => receipt || claim ? prisma.$transaction(async (tx) => {
     const created = await tx.socialEvent.create({ data: eventData });
@@ -603,6 +616,35 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
 
   const category = GAMING_APPS.has(appName.toLowerCase()) ? "gaming_chat" : "social_concern";
   const attribution = ai.providers && flaggedProviders(ai.providers);
+  // Only for a line from an open chat: that is where the phone reads a message again.
+  if (typeof maybeReadWithinMs === "number" && source === "screen" && event?.id) {
+    let shownOnly = false;
+    try {
+      shownOnly = await showLateRead({
+        childId,
+        familyId: child.familyId,
+        sourceEventId: event.id,
+        childName: child.displayName,
+        appName,
+        contact,
+        secondCopy,
+        templateHash: templateHash(childId, text),
+        capturedAt: event.capturedAt ?? null,
+        maybeReadWithinMs,
+        flaggedDirection: direction,
+        severity: verdict.severity,
+        concernTypes: verdict.concernTypes,
+        attribution: attribution && Object.keys(attribution).length > 0 ? attribution : undefined,
+      });
+    } catch (err) {
+      // In doubt it notifies.
+      log?.warn({ err }, "late read not matched");
+    }
+    if (shownOnly) {
+      await settle();
+      return { ok: true, flagged: true, severity: verdict.severity, concernTypes: verdict.concernTypes, shownOnly: true };
+    }
+  }
   const alertOutcome = await recordFlaggedSocialAlert({
     childId,
     familyId: child.familyId,
@@ -1101,6 +1143,8 @@ export async function socialRoutes(app: FastifyInstance) {
         ...(context.after.length > 0 ? { contextAfter: context.after } : {}),
         concernTypes: row.concernTypes,
         createdAt: row.createdAt,
+        capturedAt: row.capturedAt ?? null,
+        writtenAt: row.writtenAt ?? null,
         latestFeedback: row.feedback?.[0] ? feedbackView(row.feedback[0]) : null,
         ownFeedback: row.feedback?.find((vote) => vote.parentId === parentId) ? feedbackView(row.feedback.find((vote) => vote.parentId === parentId)!) : null,
       };
