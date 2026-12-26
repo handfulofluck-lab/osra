@@ -1501,7 +1501,7 @@ command reports `unconfirmed` at that deadline if it received no acknowledgement
 newer request gets a new ID and that missing or newly paired devices show unknown. Check the actual
 allowed app and site separately after Resume.
 
-`services/api/test/command-taken-back-db.test.ts` holds the way back (ADR-0012, point 8): a Windows computer answers `lost` for a
+`services/api/test/command-taken-back-db.test.ts` holds the way back (ADR-0095): a Windows computer answers `lost` for a
 Lock or Pause it has confirmed, and `ok` when it holds again. It needs the same real database as the rows above.
 
 On both Parent dashboard variants, check the child card after Pause and Resume. The waiting state persists

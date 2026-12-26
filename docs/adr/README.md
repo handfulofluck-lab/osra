@@ -88,6 +88,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0088](0088-summary-skips-seen-lines.md) | The ten-minute summary skips, for one parent, the flagged lines that parent had on the screen in the alert's details: the app reports lines whose whole text was in view, never visits; private to the parent, deleted after two days, separate from "Mark as reviewed"; urgent alerts and every doubt still notify; `GET /v1/alerts` leaves a skipped delivery out for that parent (#1139) | proposed |
 | [0089](0089-uploads-count-once.md) | A message or search a phone sends again after a lost reply counts once: an optional `eventId`, a receipt with the states claimed, stored and done, a token per claim, 503 while unfinished, no words in the receipt, eight days (#1603) | proposed |
 | [0091](0091-three-notifications-per-person.md) | Up to three different flagged messages of one person notify at once in ten minutes, the rest come in one summary that is only about them; the same words notify once, told apart by the name of the chat; a more serious message always notifies (#1430) | proposed |
+| [0095](0095-a-computer-takes-a-confirmation-back.md) | A Windows computer can take back that it confirmed a Lock or Pause: `lost` makes it read as not confirmed until the next `ok`; it is never handed out again and never runs out, a newer command of the pair wins, nobody is notified; supersedes ADR-0012 decision 1 in part (#624) | proposed |
 
 ## Writing a new ADR
 
