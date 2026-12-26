@@ -1772,11 +1772,16 @@ delivery to a signed phone.
 
 On a dedicated staging family, use the signed Parent cut paired with the matching server cut and
 agree on the synthetic input and timing in the test record. Send five flagged events from one
-app to one child within two minutes. Count three immediate Parent notifications and one summary
-after the configured window. Repeat with a critical fourth event and record its immediate
+app to one child within two minutes, with different words. Count three immediate Parent notifications and
+one summary after the configured window, also when all five come from one person (ADR-0091). Repeat with a critical fourth event and record its immediate
 notification. Check an existing contact and a separate contact so their cards and the shared
 per-app budget are both covered. Record visible notifications and tap destinations for each
 Parent platform. Keep the raw notification content and device identifiers off the shared record.
+
+**Three per person, each message once (ADR-0091).** On the server run `test/three-per-person-1430-db.test.ts` (needs
+`OSRA_TEST_DATABASE_URL`) and `test/social-alert-window.test.ts`. On phones: five different messages of one person within
+two minutes give three notifications and, after ten minutes, one summary. The same message twice, or read from the
+notification and then in the open chat, gives one. In the ten minutes after the summary two more messages notify.
 
 **The summary skips what a parent saw (ADR-0088).** On the server run `test/summary-seen-lines-1139-db.test.ts` (needs
 `OSRA_TEST_DATABASE_URL`): the six cases of #1139 through the route, the sweep, the push and the alert list, and that nothing is recorded while
@@ -1817,10 +1822,24 @@ long previews.
 From `services/api`, with `OSRA_TEST_DATABASE_URL` set, run
 `pnpm exec vitest run test/device-owner-lock-db.test.ts test/device-setup-order-db.test.ts`. On a real Postgres,
 every writer that changes a device and stores an alert for it (setup reminder, phone's setup notice, the two
-uninstall alerts) meets the deletion of the same child in both orders. Expected: the deletion always finishes, no
-alert is left behind, no error is logged. Rule for new code: call `lockDeviceWithOwner`
+uninstall alerts, the silence alert) meets the deletion of the same child in both orders, and so does a grant of extra
+time. Expected: the deletion always finishes, no alert is left behind, no error is logged. A child deleted during the
+silence check, or an alert that cannot be stored, does not stop the check for the other devices. Rule for new code: call `lockDeviceWithOwner`
 (`src/lib/deviceOwnerLock.ts`) first in such a transaction. The control row takes the device first and must end in
 a Postgres deadlock; if it stops doing so, the other rows prove nothing.
+
+### Nightly removal of locations from old alerts (#2297)
+
+From `services/api`, with `OSRA_TEST_DATABASE_URL` set, run
+`pnpm exec vitest run test/retention-alert-pages-2297-db.test.ts`. On a real Postgres, with a session time zone that
+isn't UTC: more than two pages of old alerts are all cleaned with at most 500 rows held at once, a second run reads
+none of them, one row that fails doesn't stop the others and the run still fails, and an alert changed meanwhile keeps
+the change. Rule for new steps of `applyRetention` that read rows: use `cleanInPages`, and let the read select only
+rows that still need work.
+
+`test/rollup-day-pages-2297-db.test.ts` does the same for the nightly summary of app minutes: one very full day gives
+exactly the minutes that one read of the whole day gives, every child is reached, and one that fails doesn't stop the
+others.
 
 ### Parent session identity boundary (ADR-0067)
 
@@ -2672,3 +2691,18 @@ Native source controls (isolated fixture against `MainActivity.kt` / `AppDelegat
 - **Stale timer control:** start share A, finish it by return or let its 120 s bound clear `chooserLaunched`, then start share B and replay A's old 60 s and 120 s callbacks. B's pending result and chooser-in-hand state must survive; removing the launch-id guard must fail this control.
 - Also check focus loss/regain without pause, pause then resume, `ActivityNotFoundException` → `unavailable`, other launch errors → `failed`, destroy → `ambiguous`, and exactly one result per call. On iOS check the free/busy/dismissing/inactive-scene `sharePresentationBlocked` controls, Swift parse, and completion mapping; `copyToPasteboard` completes as `presented` without Dart copying again.
 - Still separate build/device rows: physical Android chooser and focus behavior on Android 7.0+ (minSdk 24), iOS/iPadOS 15.0+ cancellation/error behavior and real iPad popover placement, packaged builds and the live `https://osratech.com/install`.
+
+## Message previews without their own switch, server (#1981, ADR-0090)
+
+From `services/api`:
+
+1. `npx vitest run test/preview-permission-1981.test.ts test/market-gate.test.ts`: each condition alone turns the
+   permission off; the permission never returns to an earlier value in any history of up to four changes; the word the
+   parent gets; what a parent's answer must not contain.
+2. With `OSRA_TEST_DATABASE_URL` set: `npx vitest run --pool=forks test/incoming-previews-1981-db.test.ts
+   test/message-replay-1981-db.test.ts`: the new columns, a new pairing, reports that arrive at once, real saves.
+3. `node scripts/check-production-taskdef.mjs --selftest` from the root: production refuses `INCOMING_PREVIEWS_ENABLED`.
+
+To try it on a test server, set `INCOMING_PREVIEWS_ENABLED=true` and use a family with a known time zone outside the
+United States. A family in the United States gets no notice and no permission there either. Owed on a real phone, once
+the phone part exists: switch an app off while a preview waits on the phone, and nothing arrives.

@@ -3895,6 +3895,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get grantNotificationListener => 'الوصول إلى الإشعارات';
 
   @override
+  String get grantNotifications => 'إشعارات تطبيق أسرة للأطفال';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return 'متوقفة منذ $time';
+  }
+
+  @override
   String get grantFullScreenIntent => 'تنبيهات ملء الشاشة';
 
   @override
@@ -4806,6 +4814,9 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get alertExcerptLimit => 'ترى مقتطفًا قصيرًا، وليس المحادثة كاملة.';
+
+  @override
   String get p15CanBeWrong => 'مصدر قلق محتمل — قد تخطئ الفحوصات التلقائية.';
 
   @override
@@ -4840,9 +4851,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get p15IphoneNotYet => 'غير متاح بعد على آيفون';
 
   @override
-  String get p14SegmentRequests => 'الطلبات';
-
-  @override
   String get p14LevelUrgent => 'عاجل';
 
   @override
@@ -4853,9 +4861,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'الكل';
-
-  @override
-  String get p14NoRequestsYet => 'لا توجد طلبات بعد';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -5329,12 +5334,6 @@ class AppLocalizationsAr extends AppLocalizations {
     );
     return '$_temp0 و$_temp1';
   }
-
-  @override
-  String get insightsLimitRingsTitle => 'حدود اليوم';
-
-  @override
-  String get insightsDailyBudgetLabel => 'الحد اليومي';
 
   @override
   String get insightsNoDailyLimit => 'بلا حد يومي';
@@ -6115,8 +6114,8 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.';
 
   @override
-  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
-    return 'استُبدل الجهاز السابق $replacedModel بالجهاز المقترن حديثًا $newModel، وأُلغي وصول الجهاز السابق. إذا لم تُعِد إقران هذا الهاتف، فتحقّق من أجهزة طفلك.';
+  String alertBodyDeviceReplaced(String newModel) {
+    return 'أُعيد إقران $newModel بتطبيق أسرة، وأُزيل إدخاله القديم من قائمة الأجهزة. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.';
   }
 
   @override
@@ -6514,12 +6513,61 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aboutDeviceAppKids => 'أسرة للأطفال';
 
   @override
+  String get alertTitleNotificationsOff => 'إشعارات تطبيق أسرة للأطفال متوقفة';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'لا يمكن لتطبيق أسرة للأطفال عرض إشعاره على هاتف طفلك، لأن إشعاراته متوقفة. افتح التطبيق على ذلك الهاتف وفعّل الإشعارات.';
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'إعداد البطارية يحتاج إلى متابعة';
 
   @override
   String get alertBodyBatteryExemptionLost =>
       'هذا الهاتف لا يسمح لتطبيق أسرة للأطفال بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضبط البطارية على «بلا قيود».';
+
+  @override
+  String get alertTitlePermissionMissing => 'أحد الأذونات ناقص';
+
+  @override
+  String alertBodyPermissionMissing(String childName, String steps) {
+    return 'يحتاج تطبيق أسرة إلى ما يلي على هاتف $childName: $steps. افتح تطبيق أسرة للأطفال على ذلك الهاتف للسماح به.';
+  }
+
+  @override
+  String get alertTitlePhoneBlockedScreen =>
+      'منع الهاتف فتح شاشة لتطبيق أسرة للأطفال';
+
+  @override
+  String get alertBodyPhoneBlockedScreen =>
+      'منع هاتف طفلك فتح إحدى شاشات تطبيق أسرة للأطفال، فغطّى التطبيق الشاشة بطريقة أخرى. على ذلك الهاتف، افتح إعدادات تطبيق أسرة للأطفال واسمح بخيار «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية».';
+
+  @override
+  String get alertTitleDeviceReplaced => 'أُعيد إقران أحد الأجهزة';
+
+  @override
+  String get alertTitleComputerPartNotStarted =>
+      'تعذّر تشغيل جزء من تطبيق أسرة للأطفال';
+
+  @override
+  String get alertBodyComputerPartNotStarted =>
+      'تعذّر تشغيل جزء من تطبيق أسرة للأطفال على الكمبيوتر. إذا استمرت المشكلة أثناء سريان قفل أو حد، فسيقفل التطبيق الكمبيوتر ليبقى محميًا.';
+
+  @override
+  String get alertTitleComputerLocked => 'أُقفل كمبيوتر طفلك تلقائيًا';
+
+  @override
+  String get alertBodyComputerLocked =>
+      'توقّف جزء من تطبيق أسرة للأطفال عن العمل على الكمبيوتر أثناء سريان قفل أو حد، لذلك أقفل التطبيق الكمبيوتر. قد يتوقّف هذا الجزء من تلقاء نفسه، أو لأن شخصًا أغلقه.';
+
+  @override
+  String get alertTitleRestrictionNotSaved =>
+      'تعذّر حفظ قفل أو حد على الكمبيوتر';
+
+  @override
+  String get alertBodyRestrictionNotSaved =>
+      'تعذّر على تطبيق أسرة للأطفال حفظ القفل أو الحد الحالي على الكمبيوتر. ما زال مطبّقًا، وسيواصل التطبيق محاولة حفظه.';
 
   @override
   String get changePasswordMenu => 'تغيير كلمة المرور';
@@ -7110,6 +7158,123 @@ class AppLocalizationsAr extends AppLocalizations {
   String get childNoLongerAvailable => 'لم يعد تطبيق أسرة متاحًا لهذا الطفل.';
 
   @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return 'من $start إلى $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name، $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'لم تُحدَّد أيام الدراسة';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count فئة محظورة',
+      many: '$count فئة محظورة',
+      few: '$count فئات محظورة',
+      two: 'فئتان محظورتان',
+      one: 'فئة واحدة محظورة',
+      zero: 'لا فئات محظورة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'البحث الآمن مفعّل';
+
+  @override
+  String get rulesSafeSearchOff => 'البحث الآمن غير مفعّل';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تطبيق محظور',
+      many: '$count تطبيقًا محظورًا',
+      few: '$count تطبيقات محظورة',
+      two: 'تطبيقان محظوران',
+      one: 'تطبيق واحد محظور',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تطبيق بحد زمني',
+      many: '$count تطبيقًا بحد زمني',
+      few: '$count تطبيقات بحد زمني',
+      two: 'تطبيقان بحد زمني',
+      one: 'تطبيق واحد بحد زمني',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تطبيق مسموح دائمًا',
+      many: '$count تطبيقًا مسموحًا دائمًا',
+      few: '$count تطبيقات مسموحة دائمًا',
+      two: 'تطبيقان مسموحان دائمًا',
+      one: 'تطبيق واحد مسموح دائمًا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'لا تطبيقات محظورة ولا حدود زمنية';
+
+  @override
+  String get rulesRoutinesNone => 'لا يوجد روتين بعد';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'و$count أخرى',
+      many: 'و$count أخرى',
+      few: 'و$count أخرى',
+      two: 'وروتينان آخران',
+      one: 'وروتين آخر',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'بانتظارك';
+
+  @override
+  String get alertsNothingNeedsYou => 'لا شيء بانتظارك الآن';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day، $time';
+  }
+
+  @override
   String get alertReviewPending => 'جارٍ تأكيد المراجعة…';
 
   @override
@@ -7143,6 +7308,52 @@ class AppLocalizationsAr extends AppLocalizations {
       'حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.';
 
   @override
+  String get insightsTimeByAppTitle => 'الوقت حسب التطبيق والفئة';
+
+  @override
+  String insightsLatest(String item) {
+    return 'الأحدث: $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'الأكثر استخدامًا: $app، $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls، $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote =>
+      'يومًا بيوم، مع المواقع التي تمت زيارتها';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'إزالة $name';
+  }
+
+  @override
+  String insightsLastDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'آخر $count يوم',
+      many: 'آخر $count يومًا',
+      few: 'آخر $count أيام',
+      two: 'آخر يومين',
+      one: 'آخر يوم',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get quotedMaskDate => '[تاريخ]';
 
   @override
@@ -7153,4 +7364,34 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get quotedMaskEmail => '[بريد إلكتروني]';
+
+  @override
+  String pinOpenUntil(String time) {
+    return 'مفتوح حتى $time';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks =>
+      'مفتوح إلى أن يقفله أحد الوالدين من جديد';
+
+  @override
+  String get pinOpenedWithPin => 'فُتح برمز PIN للوالدين';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return 'قُفل من جديد عند $time';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return 'يُفترض أنه مقفل من جديد منذ $time. لم يتأكد ذلك بعد.';
+  }
+
+  @override
+  String get alertTitlePinPaused =>
+      'رمز PIN للوالدين متوقف مؤقتًا على هذا الكمبيوتر';
+
+  @override
+  String get alertBodyPinPaused =>
+      'تعذّر على تطبيق أسرة للأطفال قراءة عدد محاولات إدخال رمز PIN للوالدين. ومن باب الاحتياط، لن يعمل الرمز إلا بعد ساعة. يمكنك فتح قفل الكمبيوتر من هاتفك في أي وقت.';
 }
