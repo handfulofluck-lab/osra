@@ -93,6 +93,7 @@ internal static class Screen
         ["watched"] => Watched(),
         ["count"] => CountStarts(),
         ["counted"] => Counted(),
+        ["small"] => OnInput(MakeSmall),
         // Several at once, as near to each other as it goes.
         ["end", .. var pids] => End([.. pids.Select(int.Parse)]),
         _ => throw new ArgumentException($"unknown: {words[0]}"),
@@ -131,6 +132,15 @@ internal static class Screen
             });
             return true;
         }
+    }
+
+    /// <summary>Asks Windows once to make the window in front small, if it is one of the frame for Windows' apps. Closes nothing.</summary>
+    private static object MakeSmall()
+    {
+        var front = GetForegroundWindow();
+        var kind = new StringBuilder(256);
+        GetClassName(front, kind, 256);
+        return new { asked = kind.ToString() == "ApplicationFrameWindow" && ShowWindowAsync(front, 6) };
     }
 
     private static object PressButton(string name)
@@ -626,6 +636,7 @@ internal static class Screen
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetThreadDesktop(IntPtr desktop);
     [DllImport("user32.dll")] private static extern bool CloseDesktop(IntPtr desktop);
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "GetUserObjectInformationW")] private static extern bool GetUserObjectInformation(IntPtr handle, int index, StringBuilder text, int bytes, out int needed);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr window, int how);
     [DllImport("user32.dll")] private static extern bool EnumDesktopWindows(IntPtr desktop, Found found, IntPtr unused);
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, Found found, IntPtr unused);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Box box);

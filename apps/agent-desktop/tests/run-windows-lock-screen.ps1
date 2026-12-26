@@ -471,12 +471,14 @@ try {
         $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
         # An ordinary program over the whole screen, Windows' Settings, and an ordinary app that runs in the same program as
         # Windows' own first page. Mutants: leave our page behind one of them; make an exception for that program's name.
+        $number = 0
         foreach ($what in 'Edge', 'Settings', 'an ordinary app in WWAHost') {
+            $number++; $row = "page in front, app ${number}:"
             $app = if ($what -eq 'Edge') { 'msedge' } else { 'ApplicationFrameHost' }; $full = $what -ne 'Settings'
             if ($what -eq 'Edge') { Start-Process msedge '--app=about:blank', '--start-fullscreen', '--no-first-run' }
             elseif ($full) {
                 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\full-screen-app.ps1" "$env:TEMP\full-screen-app"
-                Assert-Ok "the check itself: $what runs" ($LASTEXITCODE -eq 0 -and (Wait-Until 30 { @(Get-Programs 'WWAHost.exe' '-ServerName:App.wwa').Count -ge 1 }))
+                Assert-Ok "$row check, it runs" ($LASTEXITCODE -eq 0 -and (Wait-Until 30 { @(Get-Programs 'WWAHost.exe' '-ServerName:App.wwa').Count -ge 1 }))
             }
             else {
                 # As a person does it, with the Windows key and M, then I. Windows leaves a program that a script starts behind the consoles.
@@ -486,10 +488,15 @@ try {
             if (-not $full) { $null = Ask 'type 1500 5B+26' }
             $front = Get-Front; $size = "$(if ($front.program -eq $app) { "$($front.width) x $($front.height)" })"
             # The app of Windows is as large as it gets, above the taskbar.
-            Assert-Ok "the check itself: $what is in front and large ($size)" ($there -and $size -and $front.width -ge 1000 -and $front.height -ge $(if ($full) { 768 } else { 700 }))
+            Assert-Ok "$row check, large enough ($size)" ($there -and $size -and $front.width -ge 1000 -and $front.height -ge $(if ($full) { 768 } else { 700 }))
             $lock = Send-Command 'lock'; $null = Wait-Until 90 { (Get-Record).page -ne '(none)' }
-            Assert-Ok "our page on the ordinary desktop comes in front of $what" (Wait-Until 10 { Test-TrayPage })
-            Assert-Ok 'the service says so, and the phone calls the lock done with it there' ((Wait-Until 5 { (Get-Record).inFront -eq $true }) -and (Wait-Receipt $lock 'ok' 40))
+            Assert-Ok "$row front" (Wait-Until 10 { Test-TrayPage })
+            Assert-Ok "$row report" ((Wait-Until 5 { (Get-Record).inFront -eq $true }) -and (Wait-Receipt $lock 'ok' 40))
+            if ($number -eq 3) {
+                # Only a measurement, no row (osra-security#241): what comes after the window was made small once.
+                $asked = (Ask 'small').asked; $since = [Diagnostics.Stopwatch]::StartNew(); $came = Wait-Until 10 { Test-TrayPage }
+                Write-Host "  measured, app 3: asked $asked, front $came after $([Math]::Round($since.Elapsed.TotalSeconds, 1)) s, report $(Wait-Until 5 { (Get-Record).inFront -eq $true }), still runs $(@(Get-Programs 'WWAHost.exe' '-ServerName:App.wwa').Count -ge 1)"
+            }
             $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
             Get-Process msedge, SystemSettings, WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             $null = Wait-Until 10 { (Get-Front).program -ne $app }
