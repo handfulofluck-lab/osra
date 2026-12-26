@@ -18,6 +18,7 @@ import '../../push/app_read_alerts.dart';
 import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/english_text.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/pin_opening_notice.dart' show pinOpenUntilText;
 import '../children/phone_setup_section.dart';
@@ -113,6 +114,14 @@ String appInstalledBody(AppLocalizations l10n, String app, String? childName) {
   if (app.trim().isEmpty || who.isEmpty) return l10n.alertBodyInstallNoName;
   return l10n.alertBodyAppInstalled(firstStrongIsolate(app.trim()), firstStrongIsolate(who));
 }
+
+/// Whether [body], the text shown for [alert], is the server's English because this app doesn't know the alert's text yet.
+bool isAlertTextOnlyInEnglish(Alert alert, String body, String localeName) =>
+    !localeName.startsWith('en') &&
+    alert.category != 'ring' &&
+    alert.metadata['bodyKey'] is String &&
+    body.trim().isNotEmpty &&
+    body == alert.body;
 
 /// Shared per-category localized body formatter used by both [AlertsScreen] and
 /// [AlertDetailScreen] so notification-opened details stay consistent with the feed dialog.
@@ -1521,6 +1530,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             childName: child?.displayName,
             viewerIsOwner: overview?.parent.role == 'owner',
           );
+    final onlyInEnglish = isAlertTextOnlyInEnglish(alert, body, context.localeName);
     final latestEventId = socialVoteEventId(alert);
     final voteEvents = latestEventId == null
         ? const AsyncData<List<SocialConcernEvent>>([])
@@ -1600,11 +1610,20 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           const SizedBox(height: AppSpace.md),
         ],
         if (body.trim().isNotEmpty) ...[
-          Text(
-            body,
-            key: const ValueKey('alertDetailBody'),
-            style: theme.textTheme.bodyLarge,
-          ),
+          if (onlyInEnglish) ...[
+            EnglishText(body, key: const ValueKey('alertDetailBody'), style: theme.textTheme.bodyLarge),
+            const SizedBox(height: AppSpace.sm),
+            Text(
+              l10n.alertOnlyInEnglish,
+              key: const ValueKey('alertDetailOnlyInEnglish'),
+              style: theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
+            ),
+          ] else
+            Text(
+              body,
+              key: const ValueKey('alertDetailBody'),
+              style: theme.textTheme.bodyLarge,
+            ),
           const SizedBox(height: AppSpace.md),
         ],
         // #2248: the time that was chosen with the PIN. An older server sends no `openUntil`.
