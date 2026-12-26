@@ -41,9 +41,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
-      # A test that hangs is named after four minutes, instead of holding the job until its end.
-      - run: dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo --blame-hang-timeout 4m --blame-hang-dump-type none
-      - run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo --blame-hang-timeout 4m --blame-hang-dump-type none
+      # A test that hangs ends the step after four minutes. The log names each test that ended, so the others can be found.
+      - run: dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo --blame-hang-timeout 4m --blame-hang-dump-type none --logger "console;verbosity=normal"
+      - run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo --blame-hang-timeout 4m --blame-hang-dump-type none --logger "console;verbosity=normal"
         env:
           OSRA_PICTURES: ${{ github.workspace }}/apps/agent-desktop/artifacts/pictures
       # #1133: for the people who review the words.
@@ -210,7 +210,7 @@ jobs:
           Get-Service SharedAccess, Dnscache, mpssvc | Format-Table Name, Status, StartType
       - name: Unit tests
         if: matrix.part == 'lifecycle' && matrix.rid == 'win-arm64'
-        run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo --blame-hang-timeout 4m --blame-hang-dump-type none
+        run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo --blame-hang-timeout 4m --blame-hang-dump-type none --logger "console;verbosity=normal"
       - name: Build the packages
         run: |
           foreach ($project in 'src/OSRA.Service', 'src/OSRA') {

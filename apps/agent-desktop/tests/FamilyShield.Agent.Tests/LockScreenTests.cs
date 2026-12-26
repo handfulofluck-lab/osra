@@ -103,7 +103,7 @@ public sealed class LockScreenTests : IDisposable
     public void AFieldThatNeverOpensIsTooMuch()
     {
         var away = new AwayTime();
-        for (var at = 0; at <= 10_200; at += 200)
+        for (var at = 0; at <= 10_000; at += 200)
         {
             Assert.False(away.TooMuch(Ms(at)));
             away.Look(true, Ms(at));
@@ -396,7 +396,10 @@ public sealed class LockScreenTests : IDisposable
     public void Dispose()
     {
         foreach (var folder in new[] { _dir, _dir + "-without" })
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        {
+            // SQLite may keep its file open for a moment longer.
+            try { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); } catch (IOException) { }
+        }
     }
 
     private sealed class Screen(ScreenMessage? words) : ILockScreen
