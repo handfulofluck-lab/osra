@@ -78,7 +78,11 @@ plus a feature-correctness gap (routines) that the parent app can send but the a
 - Residual: the global cap only counts minutes recorded by `time_limit` app rules (untracked apps
   don't add screen time) — counting all foreground time would need a different sampler.
 
-### RuleSyncService.cs — rule/command polling (60 s)
+### RuleSyncService.cs — rules every 60 s, commands in a loop of their own (#2354)
+- `CommandQuestions.cs` asks with `wait=1`, one question at a time. A server that lets the question wait answers within
+  seconds of a parent's tap; any other server is asked once a minute, as before. A connection that dies without a word costs
+  a minute; after sleep or a change of network it asks anew after about two seconds. The timing is tested with a clock that
+  only the test moves (`CommandQuestionsTests`). **Not measured yet:** the time from the tap to the page on a real computer.
 - Reviewed: `lock` (agent-owned overlay, so `unlock` can dismiss), `unlock`, `rules_updated`
   (re-sync), `sos_clear` (no-op locally, documented), unknown types logged; `ChildId`/`DeviceId`
   read from `AgentConfig` (env overrides applied there, per §14.3).

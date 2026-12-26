@@ -40,7 +40,7 @@ public sealed class ProtectionEndTests : IDisposable
     /// <summary>One read of the server's answers, then the web filter's next check.</summary>
     private async Task Tick(RuleSyncService sync)
     {
-        await sync.Tick(CancellationToken.None);
+        await sync.Round();
         _web!.Tick(DateTime.UtcNow);
     }
 
@@ -204,7 +204,7 @@ public sealed class ProtectionEndTests : IDisposable
     {
         using var store = Store();
         await AllOn(store);
-        Assert.Contains(_server.Paths, p => p.EndsWith("/commands?ack=bonus_time&release=1"));
+        Assert.Contains(_server.Paths, p => p.EndsWith("/commands?ack=bonus_time&release=1&wait=1"));
     }
 
     [Fact]
