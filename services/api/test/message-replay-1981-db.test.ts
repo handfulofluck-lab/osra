@@ -49,7 +49,7 @@ vi.mock("../src/lib/socialAlertWindow.js", async (original) => {
 const { prisma } = await import("../src/db.js");
 const { signV2 } = await import("../src/lib/internalAuth.js");
 const { socialRoutes } = await import("../src/routes/social.js");
-const { loadPreviewPermission, previewToken } = await import("../src/lib/incomingPreviews.js");
+const { loadPreviewPermission, previewDisclosureId, previewToken, recordPreviewReport } = await import("../src/lib/incomingPreviews.js");
 const { replayKey } = await import("../src/lib/messageReplay.js");
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 
@@ -65,13 +65,16 @@ describeDatabase("the same message read again after a restart (#1981)", () => {
   const pair = async () => {
     const secret = `device-key-${crypto.randomUUID()}`;
     const row = await prisma.device.create({ data: { childId, platform: "android", model: "Synthetic", osVersion: "13", internalSecret: secret, clientFlavour: "play" } });
+    // Set up as ADR-0090 asks: "Agree" was tapped on this phone, and it has notification access.
+    const passedDisclosureId = previewDisclosureId(await loadPreviewPermission(childId), row.id);
+    await recordPreviewReport(childId, row.id, { passedDisclosureId, notificationAccess: true });
     return { id: row.id, secret };
   };
   /** As the phone sends a preview: the chat is always uncertain, because a notification never proves who wrote. */
   const send = async (over: Record<string, unknown> = {}, from = device) => {
     const raw = JSON.stringify({
       childId, deviceId: from.id, app: "whatsapp", contact: "Test sender", contactUncertain: true, text: FLAGGED, source: "notification",
-      previewToken: previewToken(await loadPreviewPermission(childId), from.id, childId, String(over.app ?? "whatsapp")), messageAt: AT, messageIndex: 0, ...over,
+      previewToken: previewToken(await loadPreviewPermission(childId), from.id, String(over.app ?? "whatsapp")), messageAt: AT, messageIndex: 0, ...over,
     });
     return app.inject({
       method: "POST", url: "/v1/social/scan", payload: raw,
@@ -84,6 +87,7 @@ describeDatabase("the same message read again after a restart (#1981)", () => {
   });
 
   beforeAll(async () => {
+    vi.stubEnv("INCOMING_PREVIEWS_ENABLED", "true");
     vi.stubEnv("VAULT_KEY", Buffer.alloc(32, 7).toString("base64"));
     vi.stubEnv("INTERNAL_HMAC_SECRET", "test-internal-1981");
     vi.stubEnv("AI_ENGINE_URL", "");
@@ -106,14 +110,14 @@ describeDatabase("the same message read again after a restart (#1981)", () => {
   });
 
   beforeEach(async () => {
-    const family = await prisma.family.create({ data: { name: "Replay test", region: "US", incomingPreviewsEnabled: true, incomingPreviewsVersion: 1 } });
+    const family = await prisma.family.create({ data: { name: "Replay test", region: "OTHER", timezone: "Asia/Dubai", timezoneSource: "device" } });
     const owner = await prisma.parent.create({
       data: { familyId: family.id, email: `${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Owner", role: "owner" },
     });
     const child = await prisma.child.create({ data: { familyId: family.id, displayName: "Synthetic", birthYear: 2015 } });
     childId = child.id;
-    await prisma.consentRecord.create({ data: { childId, parentId: owner.id, method: "sms_plus", jurisdiction: "US" } });
-    await prisma.ruleSet.create({ data: { childId, blockedCategories: [], allowedDomains: [], blockedDomains: [], incomingPreviews: { whatsapp: true, telegram: true } } });
+    await prisma.consentRecord.create({ data: { childId, parentId: owner.id, method: "sms_plus", jurisdiction: "OTHER" } });
+    await prisma.ruleSet.create({ data: { childId, blockedCategories: [], allowedDomains: [], blockedDomains: [] } });
     device = await pair();
   });
   afterEach(() => { alerting.failNext = false; });
@@ -242,10 +246,14 @@ describeDatabase("the same message read again after a restart (#1981)", () => {
 
   it("refuses a repeat like any message once previews are off", async () => {
     // Mutant: answering from the stored entry before the permission is checked.
-    const lastToken = previewToken(await loadPreviewPermission(childId), device.id, childId, "whatsapp");
+    const lastToken = previewToken(await loadPreviewPermission(childId), device.id, "whatsapp");
     await send();
-    await prisma.family.updateMany({ where: { children: { some: { id: childId } } }, data: { incomingPreviewsEnabled: false } });
-    expect((await send({ previewToken: lastToken })).statusCode).toBe(403);
+    vi.stubEnv("INCOMING_PREVIEWS_ENABLED", "");
+    try {
+      expect((await send({ previewToken: lastToken })).statusCode).toBe(403);
+    } finally {
+      vi.stubEnv("INCOMING_PREVIEWS_ENABLED", "true");
+    }
   });
 
   it("leaves no mark for a harmless message", async () => {

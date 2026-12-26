@@ -12,6 +12,7 @@ import android.widget.EditText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.UiScrollable
@@ -109,7 +110,7 @@ class DisclosureInstrumentedTest {
 
         openDisclosure(pairing)
         EscapeTestSupport.awaitActivityDestroyed(app, DisclosureActivity::class.java) {
-            button(targetContext.getString(R.string.disclosure_not_now)).click()
+            tap(targetContext.getString(R.string.disclosure_not_now))
         }
         assertTrue(
             "Not now returns to parent settings (focus: ${EscapeTestSupport.focusSummary(instrumentation)})",
@@ -118,7 +119,7 @@ class DisclosureInstrumentedTest {
         assertTrue("Not now never opens Android's settings", !device.hasObject(By.pkg(SETTINGS_PKG)))
 
         openDisclosure(pairing)
-        button(targetContext.getString(R.string.disclosure_agree)).click()
+        tap(targetContext.getString(R.string.disclosure_agree))
         assertTrue(
             "Agree opens Android's settings (focus: ${EscapeTestSupport.focusSummary(instrumentation)})",
             device.wait(Until.hasObject(By.pkg(SETTINGS_PKG)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
@@ -230,8 +231,9 @@ class DisclosureInstrumentedTest {
         device.pressHome()
         device.wait(Until.gone(By.pkg(ownPkg)), 5_000L)
         enterPin(openFinishSetupGuard())
-        val again = button(targetContext.getString(R.string.c05_grant_usage_button))
-        EscapeTestSupport.awaitActivityResumed(app, DisclosureActivity::class.java, timeoutMs = 12_000L) { again.click() }
+        EscapeTestSupport.awaitActivityResumed(app, DisclosureActivity::class.java, timeoutMs = 12_000L) {
+            tap(targetContext.getString(R.string.c05_grant_usage_button))
+        }
         shownNow(DisclosureTopic.APP_INFO, R.string.disclosure_app_info_title)
     }
 
@@ -257,8 +259,9 @@ class DisclosureInstrumentedTest {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             )
         }
-        val row = button(targetContext.getString(R.string.c01_finish_setup_title))
-        return EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) { row.click() }
+        return EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) {
+            tap(targetContext.getString(R.string.c01_finish_setup_title))
+        }
     }
 
     private fun enterPin(guard: TamperGuardActivity) {
@@ -287,8 +290,9 @@ class DisclosureInstrumentedTest {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             )
         }
-        val settingsRow = button(targetContext.getString(R.string.c01_parent_settings))
-        val guard = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) { settingsRow.click() }
+        val guard = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) {
+            tap(targetContext.getString(R.string.c01_parent_settings))
+        }
         enterPin(guard)
         assertTrue(
             "parent settings opens after the PIN",
@@ -319,6 +323,21 @@ class DisclosureInstrumentedTest {
         return found!!
     }
 
+    /**
+     * Taps [text] once. The screen may be drawn again between finding and tapping, as Child Home is after it resumes;
+     * the object is stale then and nothing was tapped, so it is looked up again. Any other failure stays a failure.
+     */
+    private fun tap(text: String) {
+        repeat(TAP_LOOKUPS - 1) {
+            try {
+                return button(text).click()
+            } catch (_: StaleObjectException) {
+                device.waitForIdle()
+            }
+        }
+        button(text).click()
+    }
+
     private fun setAppLocale(tag: String) {
         val value = tag.ifEmpty { "\"\"" }
         EscapeTestSupport.runShell(instrumentation, "cmd locale set-app-locales $ownPkg --user current --locales $value")
@@ -331,5 +350,6 @@ class DisclosureInstrumentedTest {
     private companion object {
         const val TEST_DEVICE_ID = "test-device-442"
         const val SETTINGS_PKG = "com.android.settings"
+        const val TAP_LOOKUPS = 3
     }
 }

@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 
 /// #1221: Save on Edit rules is offered only for a changed form, and leaving with unsaved edits asks.
 ///
@@ -60,6 +62,7 @@ void main() {
   bool saveEnabled(WidgetTester tester) => tester.widget<FilledButton>(saveButton).onPressed != null;
 
   Future<double> moveDailyLimit(WidgetTester tester, {double? to}) async {
+    await openRule(tester, RulesSection.limits);
     final slider = tester.widget<Slider>(find.byType(Slider).first);
     final before = slider.value;
     slider.onChanged!(to ?? (before > slider.min ? slider.min : slider.max));
@@ -99,6 +102,7 @@ void main() {
   testWidgets('#1221 3: Back with unsaved edits asks, and Stay keeps the edit on screen', (tester) async {
     await pumpEditor(tester);
     await moveDailyLimit(tester);
+    await backToRules(tester);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -114,6 +118,7 @@ void main() {
   testWidgets('#1221 4: Leave anyway closes the editor without saving', (tester) async {
     final api = await pumpEditor(tester);
     await moveDailyLimit(tester);
+    await backToRules(tester);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -137,6 +142,11 @@ void main() {
   testWidgets('#1221 6: the system Back button asks too', (tester) async {
     await pumpEditor(tester);
     await moveDailyLimit(tester);
+
+    // The first Back only closes the rule; the second would leave the editor, so that one asks.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('rules-discard-dialog')), findsNothing);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
