@@ -11114,6 +11114,36 @@ abstract class AppLocalizations {
   /// **'Should be locked again since {time}. Not confirmed yet.'**
   String pinLockNotConfirmed(String time);
 
+  /// Tamper alert metadata.type 'computer_zone_changed' (Windows), and the title of the question on the child's page (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'The time zone on this computer was changed'**
+  String get alertTitleComputerZone;
+
+  /// The sentence below alertTitleComputerZone. {newZone} is what the computer says now, {oldZone} what its rules follow, both as in settingsTimeZone (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'The computer now says {newZone}. Bedtime and time limits still follow {oldZone}. If you\'ve moved or are traveling, use the new time zone. If not, keep the old one.'**
+  String alertBodyComputerZone(String newZone, String oldZone);
+
+  /// Button: the computer's bedtime and time limits follow this new zone (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'Use {zone}'**
+  String computerZoneUse(String zone);
+
+  /// Button: they go on following this old zone (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'Keep {zone}'**
+  String computerZoneKeep(String zone);
+
+  /// A quiet line on the child's page after a parent chose computerZoneKeep, while the two clocks differ. Below it computerZoneUse (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'This computer\'s clock says {newZone}. Bedtime and time limits follow {oldZone}.'**
+  String computerZoneKept(String newZone, String oldZone);
+
   /// Tamper alert metadata.type 'parent_pin_count_reset' (Windows): the parent PIN is paused for an hour.
   ///
   /// In en, this message translates to:
