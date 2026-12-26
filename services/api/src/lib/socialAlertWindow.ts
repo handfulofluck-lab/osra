@@ -1082,6 +1082,8 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
   });
   for (const event of events) {
     if ((event.capturedAt ?? event.createdAt).getTime() < oldest) continue;
+    // Both times are known, and the other message was read later than this one: it can't be the one read before.
+    if (input.capturedAt && event.capturedAt && event.capturedAt.getTime() > readAt + LATE_READ_SLACK_MS) continue;
     if (cleanName(event.contact) !== name) continue;
     if (SOCIAL_SEVERITY_RANK[input.severity] > SOCIAL_SEVERITY_RANK[normalizeSocialSeverity(event.severity)]) continue;
     const [alert] = await prisma.$queryRaw<Alert[]>`

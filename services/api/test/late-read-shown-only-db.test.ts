@@ -271,8 +271,15 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
       expect((await send({ capturedAgoMs: 70 * HOUR, maybeReadWithinMs: 118 * HOUR })).notified).toBe(0);
     });
 
+    it("a message that was read later can't be the one read before (Codex, 8088453817)", async () => {
+      // The chat was read 70 hours ago and arrives now. The only other message was read an hour ago.
+      // Mutant: no bound on this side.
+      await told(1, { capturedAgoMs: 0 });
+      expect((await send({ capturedAgoMs: 70 * HOUR, maybeReadWithinMs: 118 * HOUR })).notified).toBe(1);
+    });
+
     it.each([[60_000, true], [60_001, false]])("the tolerance is one minute: %i ms older than the limit", async (older, found) => {
-      await told();
+      await told(0.5);
       const now = new Date();
       const [first] = await prisma.socialEvent.findMany({ where: { childId } });
       await prisma.socialEvent.update({ where: { id: first!.id }, data: { capturedAt: new Date(now.getTime() - HOUR - older) } });

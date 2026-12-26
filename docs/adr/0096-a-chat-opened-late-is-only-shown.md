@@ -25,7 +25,8 @@ can be one message or two. The phone can't tell, so it can't decide alone that a
    exists, and the first message isn't older than the limit the phone named, with one minute of tolerance.
    **What counts is when the phone read a message, not when it reached the server.** The phone sends with every message
    how long ago it read it (`capturedAgoMs`), and the server keeps that time (`capturedAt`). Without it the time of
-   storing counts.
+   storing counts. When both times are known, a message that was read more than a minute later than the line can't be the
+   earlier reading of it, and the line notifies.
 3. **Only shown** means: the line goes into that alert with its own time and words, and the alert is unread again and moves
    to the top. No notification goes out and no summary is started. It takes none of the person's three places and moves
    no ten minutes. `maybeRepeatEventIds` in the alert names such lines, so that the Parent app can say
@@ -50,7 +51,9 @@ can be one message or two. The phone can't tell, so it can't decide alone that a
   always. If not, it makes no sound: it stands in the alert, which is unread again and carries its time. Notifying in every
   unsure case would notify for nearly every chat that is opened late, which is what Karim decided against.
 - A chat in another app than WhatsApp that is opened after more than 30 minutes notifies again, as before.
-- The parent sees each line with the time it was read. Both times are sent as "how long ago", so a wrong or changed clock
+- The parent sees each line with the time it was written, when the app gave one (`messageAt`, kept as `writtenAt`), and
+  otherwise with the time it was read. A time of writing after the reading, or more than 7 days before it, is not
+  believed. The two times of reading are sent as "how long ago", so a wrong or changed clock
   on the phone doesn't matter.
 - An older server ignores the fields and notifies. An older phone never sends it. An older Parent app shows the line in
   the alert like any other.

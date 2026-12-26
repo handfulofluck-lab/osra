@@ -51,7 +51,7 @@ import {
 } from "../lib/incomingPreviews.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { cutPreview } from "../lib/previewCut.js";
-import { replayKey } from "../lib/messageReplay.js";
+import { messageTimes, replayKey } from "../lib/messageReplay.js";
 import {
   EVENT_ID_REUSED,
   UPLOAD_UNFINISHED,
@@ -548,7 +548,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     path: rulesOnly ? "rules" : model?.path ?? null,
     ...aiStatusColumns(aiStatus),
     ...(replay ? { replayKey: replay } : {}),
-    ...(typeof capturedAgoMs === "number" ? { capturedAt: new Date(Date.now() - capturedAgoMs) } : {}),
+    ...messageTimes(messageAt, capturedAgoMs),
   };
   const store = () => receipt || claim ? prisma.$transaction(async (tx) => {
     const created = await tx.socialEvent.create({ data: eventData });
@@ -1144,6 +1144,7 @@ export async function socialRoutes(app: FastifyInstance) {
         concernTypes: row.concernTypes,
         createdAt: row.createdAt,
         capturedAt: row.capturedAt ?? null,
+        writtenAt: row.writtenAt ?? null,
         latestFeedback: row.feedback?.[0] ? feedbackView(row.feedback[0]) : null,
         ownFeedback: row.feedback?.find((vote) => vote.parentId === parentId) ? feedbackView(row.feedback.find((vote) => vote.parentId === parentId)!) : null,
       };
