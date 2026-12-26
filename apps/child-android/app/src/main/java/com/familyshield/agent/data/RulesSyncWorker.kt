@@ -29,7 +29,7 @@ class RulesSyncWorker(
             val rules = entryPoint.ruleRepository().refresh()
             // #1130: refresh deliberately returns null when a paired device could not fetch its first
             // rule set. That is retryable work, not success; WorkManager supplies the backoff.
-            when (refreshOutcome(rules, entryPoint.agentSettings().isPaired())) {
+            when (refreshOutcome(rules, entryPoint.agentSettings().isSignAndUploadAllowed())) {
                 RefreshOutcome.RETRY -> return Result.retry()
                 RefreshOutcome.SUCCESS -> Unit
             }

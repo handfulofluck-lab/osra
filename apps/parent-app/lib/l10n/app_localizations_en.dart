@@ -3692,6 +3692,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get grantNotificationListener => 'Notification access';
 
   @override
+  String get grantNotifications => 'OSRA Kids notifications';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return 'Off since $time';
+  }
+
+  @override
   String get grantFullScreenIntent => 'Full-screen alerts';
 
   @override
@@ -4505,6 +4513,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get alertExcerptLimit =>
+      'You see a short excerpt, not the whole conversation.';
+
+  @override
   String get p15CanBeWrong =>
       'Possible concern — automatic checks can be wrong.';
 
@@ -4540,9 +4552,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get p15IphoneNotYet => 'Not yet available on iPhone';
 
   @override
-  String get p14SegmentRequests => 'Requests';
-
-  @override
   String get p14LevelUrgent => 'Urgent';
 
   @override
@@ -4553,9 +4562,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'All';
-
-  @override
-  String get p14NoRequestsYet => 'No requests yet';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -4997,12 +5003,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String hoursMinutesShort(int hours, int minutes) {
     return '$hours h $minutes min';
   }
-
-  @override
-  String get insightsLimitRingsTitle => 'Today\'s limits';
-
-  @override
-  String get insightsDailyBudgetLabel => 'Daily budget';
 
   @override
   String get insightsNoDailyLimit => 'No daily limit';
@@ -5982,6 +5982,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get alertTitleParentPinSet => 'A parent PIN was set';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'A parent PIN was set in OSRA Kids on $childName\'s phone. If no parent did this, change the PIN.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Phone disconnected';
 
   @override
@@ -6163,6 +6171,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
+  String get alertTitleNotificationsOff => 'OSRA Kids notifications are off';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.';
 
   @override
   String get alertTitleBatteryExemptionLost =>
@@ -6806,12 +6821,236 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not load the current search setting.';
 
   @override
+  String get commandResetPin => 'Reset PIN';
+
+  @override
+  String get statusUnconfirmed => 'Not confirmed by the device';
+
+  @override
+  String resetPinTitle(String device) {
+    return 'Reset the PIN on $device';
+  }
+
+  @override
+  String get resetPinIntro =>
+      'Choose a new parent PIN for your child\'s phone. Your child will be told that the PIN was reset, but won\'t see it.';
+
+  @override
+  String get resetPinNew => 'New PIN';
+
+  @override
+  String get showPin => 'Show PIN';
+
+  @override
+  String get hidePin => 'Hide PIN';
+
+  @override
+  String get resetPinRepeat => 'Repeat the new PIN';
+
+  @override
+  String get resetPinRule => 'Use 4 to 8 digits.';
+
+  @override
+  String get resetPinWeak =>
+      'This PIN is too easy to guess. Choose another one.';
+
+  @override
+  String get resetPinMismatch => 'The two PINs don\'t match.';
+
+  @override
+  String get resetPinProof => 'Confirm it\'s you';
+
+  @override
+  String get resetPinWrongProof =>
+      'That password or code isn\'t right. The PIN wasn\'t changed.';
+
+  @override
+  String get resetPinWaiting => 'Sent. Waiting for your child\'s phone';
+
+  @override
+  String get resetPinWaitingDetail =>
+      'The phone needs to be on and online. The request ends after 15 minutes.';
+
+  @override
+  String get resetPinChanged => 'PIN changed';
+
+  @override
+  String get resetPinNotDelivered => 'Not delivered';
+
+  @override
+  String get resetPinNotDeliveredDetail =>
+      'Your child\'s phone didn\'t receive the new PIN in time. The old PIN still works.';
+
+  @override
+  String get resetPinUnconfirmed => 'Couldn\'t confirm whether the PIN changed';
+
+  @override
+  String get resetPinUnconfirmedDetail =>
+      'Your child\'s phone received the request but didn\'t answer. Try the new PIN on it first. If it doesn\'t work, use the old one.';
+
+  @override
+  String get resetPinReplaced => 'Replaced by a newer reset';
+
+  @override
+  String get resetPinUnknown => 'Couldn\'t check what happened';
+
+  @override
+  String get resetPinCheckAgain => 'Check again';
+
+  @override
+  String get resetPinNotSupported => 'Not supported on this device yet';
+
+  @override
+  String get resetPinCannotCheck =>
+      'Couldn\'t check your child\'s phone. Open OSRA Kids on it and try again.';
+
+  @override
+  String get resetPinNotPaired =>
+      'Your child\'s phone is no longer connected. Pair it again first.';
+
+  @override
+  String resetPinRecentChange(String time) {
+    return 'Your password or sign-in codes changed recently. To protect your family, you can reset a PIN after $time.';
+  }
+
+  @override
+  String resetPinLimit(String time) {
+    return 'Too many PIN resets on this device. Try again after $time.';
+  }
+
+  @override
+  String get commandRefusedPinNotChanged =>
+      'The PIN on your child\'s phone wasn\'t changed. The current PIN still works.';
+
+  @override
+  String get commandRefusedPinExpired =>
+      'The PIN wasn\'t changed. Check the date and time on your child\'s phone, then try again.';
+
+  @override
+  String get alertTitleDevicePinReset => 'PIN reset sent';
+
+  @override
+  String get alertTitleDevicePinResetRefused => 'PIN reset refused';
+
+  @override
+  String alertBodyDevicePinReset(String who, String device) {
+    return '$who sent a new PIN to $device. The old PIN stops working when the phone receives it.';
+  }
+
+  @override
+  String alertBodyDevicePinResetRefused(String who, String device) {
+    return '$who tried to reset the PIN on $device. OSRA refused because the password or sign-in codes on that account changed in the last 24 hours.';
+  }
+
+  @override
   String get childNotAvailableYet =>
       'OSRA isn\'t available for this child yet.';
 
   @override
   String get childNoLongerAvailable =>
       'OSRA is no longer available for this child.';
+
+  @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return '$start to $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name, $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'No school days chosen';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count categories blocked',
+      one: '1 category blocked',
+      zero: 'No categories blocked',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'SafeSearch on';
+
+  @override
+  String get rulesSafeSearchOff => 'SafeSearch off';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps blocked',
+      one: '1 app blocked',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps with a time limit',
+      one: '1 app with a time limit',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps always allowed',
+      one: '1 app always allowed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'No apps blocked or limited';
+
+  @override
+  String get rulesRoutinesNone => 'No routines yet';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more',
+      one: '1 more',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'Needs you';
+
+  @override
+  String get alertsNothingNeedsYou => 'Nothing needs you right now';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day, $time';
+  }
 
   @override
   String get alertReviewPending => 'Marking as reviewed…';
@@ -6847,6 +7086,56 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.';
 
   @override
+  String get noConnectionStaysSignedIn =>
+      'This phone stays signed in. OSRA keeps trying to connect.';
+
+  @override
+  String get signOutFailed =>
+      'Couldn\'t sign out. Check your connection and try again.';
+
+  @override
+  String get insightsTimeByAppTitle => 'Time by app and category';
+
+  @override
+  String insightsLatest(String item) {
+    return 'Latest: $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'Most used: $app, $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls, $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote => 'Day by day, with the sites visited';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String insightsLastDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Last $count days',
+      one: 'Last day',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get quotedMaskDate => '[date]';
 
   @override
@@ -6857,4 +7146,56 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get quotedMaskEmail => '[email address]';
+
+  @override
+  String pinOpenUntil(String time) {
+    return 'Open until $time';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks => 'Open until a parent locks it again';
+
+  @override
+  String get pinOpenedWithPin => 'Opened with the parent PIN';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return 'Locked again at $time';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return 'Should be locked again since $time. Not confirmed yet.';
+  }
+
+  @override
+  String get alertTitleComputerZone =>
+      'The time zone on this computer was changed';
+
+  @override
+  String alertBodyComputerZone(String newZone, String oldZone) {
+    return 'The computer now says $newZone. Bedtime and time limits still follow $oldZone. If you\'ve moved or are traveling, use the new time zone. If not, keep the old one.';
+  }
+
+  @override
+  String computerZoneUse(String zone) {
+    return 'Use $zone';
+  }
+
+  @override
+  String computerZoneKeep(String zone) {
+    return 'Keep $zone';
+  }
+
+  @override
+  String computerZoneKept(String newZone, String oldZone) {
+    return 'This computer\'s clock says $newZone. Bedtime and time limits follow $oldZone.';
+  }
+
+  @override
+  String get alertTitlePinPaused => 'The parent PIN is paused on this computer';
+
+  @override
+  String get alertBodyPinPaused =>
+      'OSRA Kids couldn\'t read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.';
 }

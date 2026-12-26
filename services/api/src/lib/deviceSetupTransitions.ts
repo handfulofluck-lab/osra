@@ -286,6 +286,7 @@ const GRANT_NAME: Readonly<Record<string, string>> = {
   location: "Location (allow all the time)",
   private_dns: "Private DNS",
   notification_listener: "Notification access",
+  notifications: "OSRA Kids notifications",
 };
 
 /**

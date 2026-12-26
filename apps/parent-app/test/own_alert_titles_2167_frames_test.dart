@@ -67,6 +67,11 @@ void main() {
       'bodyKey': 'alertBodyLockScreenMissing',
       'bodyParams': {'model': 'Mac'},
     },
+    'computer_zone_changed': {
+      'bodyKey': 'alertBodyComputerZone',
+      'bodyParams': {'newZone': 'Asia/Tokyo', 'oldZone': 'Asia/Dubai'},
+    },
+    'parent_pin_count_reset': {'bodyKey': 'alertBodyPinPaused'},
   };
 
   Alert alertFor(String type) => Alert(
