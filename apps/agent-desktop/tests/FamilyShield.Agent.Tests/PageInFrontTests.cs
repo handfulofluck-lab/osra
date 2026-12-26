@@ -86,6 +86,125 @@ public sealed class PageInFrontTests : IDisposable
         Assert.Equal(["/v1/devices/device-1/commands/two/ack"], server.Receipts);
     }
 
+    // Mutants: take it back at once; never confirm it again; send every change; leave out the last state.
+    [Fact]
+    public async Task AConfirmedLockIsTakenBackAndConfirmedAgain()
+    {
+        var server = new Server { Commands = """[{"id":"one","type":"lock"}]""" };
+        var tray = new Tray { InFront = true };
+        var sync = Sync(server, tray);
+        sync.ConfirmDelay = (_, _) => Task.CompletedTask;
+        await sync.Tick(CancellationToken.None);
+        await sync.Confirming.WaitAsync(Limit);
+        var second = 0;
+        async Task Seconds(int count, bool inFront)
+        {
+            tray.InFront = inFront;
+            for (var i = 0; i < count; i++) await sync.LookAtThePage(TimeSpan.FromSeconds(++second), CancellationToken.None);
+        }
+
+        await Seconds(8, false);
+        await Seconds(1, true);
+        await Seconds(8, false);
+        await Seconds(1, true);
+        Assert.Equal(["ok"], server.Said);
+        await Seconds(15, false);
+        Assert.Equal(["ok", "lost"], server.Said);
+        await Seconds(4, true); // ten seconds after the last change it is still in front
+        await Seconds(3, true);
+        Assert.Equal(["ok", "lost", "ok"], server.Said);
+        await Seconds(30, true);
+        Assert.Equal(3, server.Said.Count);
+        Assert.All(server.Receipts, path => Assert.Equal("/v1/devices/device-1/commands/one/ack", path));
+    }
+
+    // Mutants: count from the first look and not from the last change; send both states of a quick change.
+    [Fact]
+    public async Task AtMostOneChangeInTenSecondsAndTheLastStateAtTheEnd()
+    {
+        var watched = new ConfirmedLock();
+        var said = new List<(int Second, bool Holds)>();
+        var second = 0;
+        async Task Look(bool? inFront)
+        {
+            second++;
+            await watched.Look(inFront, TimeSpan.FromSeconds(second), (_, holds) => { said.Add((second, holds)); return Task.FromResult(true); });
+        }
+        watched.Confirmed("lock", "one");
+        for (var i = 0; i < 12; i++) await Look(false);
+        Assert.Equal([(12, false)], said);
+        for (var i = 0; i < 20; i++) await Look(i % 2 == 0); // in front in every second look
+        await Look(true);
+        for (var i = 0; i < 20; i++) await Look(true);
+        Assert.Equal(2, said.Count);
+        Assert.True(said[1].Holds);
+        Assert.InRange(said[1].Second - said[0].Second, 10, 12);
+    }
+
+    // Mutants: take back a lock that the parent has opened, by phone or with the PIN; or one on a computer where nobody is signed in.
+    [Fact]
+    public async Task NothingIsTakenBackAfterAnUnlockOrWhileThereIsNothingToSee()
+    {
+        var watched = new ConfirmedLock();
+        var said = new List<bool>();
+        Task Look(bool? inFront, int second) =>
+            watched.Look(inFront, TimeSpan.FromSeconds(second), (_, holds) => { said.Add(holds); return Task.FromResult(true); });
+        watched.Confirmed("lock", "one");
+        for (var i = 0; i < 60; i++) await Look(null, i);
+        await Look(false, 60);
+        await Look(null, 65);
+        await Look(false, 71); // counted from here
+        await Look(false, 80);
+        Assert.Empty(said);
+        watched.Ended();
+        for (var i = 100; i < 160; i++) await Look(false, i);
+        Assert.Empty(said);
+    }
+
+    // Mutants: take the lock back that a parent has opened with the PIN; go on so with a wrong PIN, or after the next Lock.
+    [Fact]
+    public async Task AfterTheRightPinThePageSaysNothingUntilTheNextLock()
+    {
+        Directory.CreateDirectory(_dir);
+        new AgentConfig
+        {
+            DeviceJwt = "made-up", DeviceId = "device-1", ChildId = "child-1", HmacSecret = "made-up",
+            LocalEnrollmentId = "enrollment-1", ParentPin = ParentPinPolicy.Hash("4821"),
+        }.Save(_dir);
+        var tries = new PinTries(new ProtectedDataFile(Path.Combine(_dir, "tries", "pin-tries.json"), directoryIsTrusted: _ => true),
+            () => Environment.TickCount64, () => "this start", new PinCountMark(() => false, () => { }), NullLogger.Instance);
+        await using var pipe = await Pipe.Open(this, new ServicePairing(_dir, allowEnvironmentOverrides: false,
+            (_, _) => Task.CompletedTask, tries, NullLogger.Instance, (_, _, _, _, _) => throw new InvalidOperationException()));
+        async Task<bool?> After(string entered)
+        {
+            await TrayProtocol.WriteAsync(pipe.Tray, TrayMessages.PinCheck(Guid.NewGuid().ToString("N"), entered), TrayDirection.ToService);
+            await pipe.Hear(TrayMessageKind.pin_result);
+            return pipe.Worker.LockPageHolds;
+        }
+        Assert.False(await After("4822"));
+        Assert.Null(await After("4821"));
+        await pipe.Worker.SendAsync(new TrayMessage(TrayMessageKind.unlock));
+        Assert.Null(pipe.Worker.LockPageHolds);
+        await pipe.Worker.SendAsync(new TrayMessage(TrayMessageKind.@lock));
+        Assert.False(pipe.Worker.LockPageHolds);
+    }
+
+    // Mutants: forget it when the server did not answer; ask once a second.
+    [Fact]
+    public async Task ALossThatDoesNotArriveIsSentAgainLessAndLessOften()
+    {
+        var watched = new ConfirmedLock();
+        var tries = new List<int>();
+        watched.Confirmed("pause", "one");
+        // Without a network: less and less often.
+        for (var i = 0; i < 200; i++)
+        {
+            var second = i;
+            await watched.Look(false, TimeSpan.FromSeconds(i), (_, _) => { tries.Add(second); return Task.FromResult(false); });
+        }
+        Assert.Equal([11, 21, 41, 81, 161], tries);
+    }
+
     // Mutants: take an open page for one in front; let an old report count for a new Lock; believe a report for ever.
     [Fact]
     public async Task OnlyAFreshReportOfAPageInFrontCounts()
@@ -255,7 +374,7 @@ public sealed class PageInFrontTests : IDisposable
         public required Registry Registry { get; init; }
         public required SlowNetwork Network { get; init; }
 
-        public static async Task<Pipe> Open(PageInFrontTests test)
+        public static async Task<Pipe> Open(PageInFrontTests test, ServicePairing? pairing = null)
         {
             var name = "osra-test-" + Guid.NewGuid().ToString("N");
             var service = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
@@ -266,13 +385,22 @@ public sealed class PageInFrontTests : IDisposable
             var worker = new TrayServerWorker(new Sessions(), new Factory(service), NullLogger<TrayServerWorker>.Instance,
                 new ForegroundActivityAccumulator(test._store),
                 new ApiClient(new HttpClient(network) { BaseAddress = new Uri(test._config.ApiBase!) }, test._config),
-                test._config, new TrayServerEvents(), registry);
+                test._config, new TrayServerEvents { Pairing = pairing }, registry);
             worker.Synchronize();
             var pipe = new Pipe { Worker = worker, Tray = tray, Registry = registry, Network = network };
             // One command that arrives shows that the connection counts.
             await worker.SendAsync(new TrayMessage(TrayMessageKind.ring));
-            Assert.Equal(TrayMessageKind.ring, (await TrayProtocol.ReadAsync(tray, TrayDirection.ToTray)).Kind);
+            await pipe.Hear(TrayMessageKind.ring);
             return pipe;
+        }
+
+        public async Task<TrayMessage> Hear(TrayMessageKind kind)
+        {
+            while (true)
+            {
+                var message = await TrayProtocol.ReadAsync(Tray, TrayDirection.ToTray).WaitAsync(Limit);
+                if (message.Kind == kind) return message;
+            }
         }
 
         public Task Report(bool open, bool inFront) =>
@@ -358,12 +486,15 @@ public sealed class PageInFrontTests : IDisposable
         public required string Commands { get; init; }
         public int Refuse { get; set; }
         public List<string> Receipts { get; } = [];
+        public List<string> Said { get; } = [];
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
             if (path.EndsWith("/ack"))
             {
+                using var body = JsonDocument.Parse(request.Content!.ReadAsStream(cancellationToken));
+                Said.Add(body.RootElement.GetProperty("status").GetString()!);
                 Receipts.Add(path);
                 return Answer(Refuse-- > 0 ? 503 : 200, "{}");
             }

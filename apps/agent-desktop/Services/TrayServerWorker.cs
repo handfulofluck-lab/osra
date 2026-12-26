@@ -82,6 +82,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         TimeSpan.FromSeconds(60),
     ];
     private DateTime? _lastSosUtc;
+    private bool _openedWithPin;
     private static readonly TimeSpan FirstRestartPause = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan LastRestartPause = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan RestartsForgotten = TimeSpan.FromMinutes(30);
@@ -133,6 +134,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     slot.ForgetPage();
                 slot.Enqueue(message);
             }
+            if (message.Kind is TrayMessageKind.@lock or TrayMessageKind.pause) _openedWithPin = false;
         }
         return Task.CompletedTask;
     }
@@ -144,6 +146,15 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             var active = ListSessions().Where(s => s.SessionId > 0 && s.IsActive).Select(s => s.SessionId).ToArray();
             lock (_gate)
                 return active.Length > 0 && active.All(id => _slots.TryGetValue(id, out var slot) && slot.PageInFront);
+        }
+    }
+
+    public bool? LockPageHolds
+    {
+        get
+        {
+            lock (_gate) if (_openedWithPin) return null;
+            return ListSessions().Any(s => s.SessionId > 0 && s.IsActive) ? LockPageInFront : null;
         }
     }
 
@@ -392,7 +403,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     JsonSerializer.SerializeToElement(new { accepted }));
             case TrayMessageKind.pin_check:
                 var check = TrayMessages.Read<TrayMessages.PinCheckPayload>(message);
-                return TrayMessages.PinResult(check.Id!, _events.Pairing?.CheckPin(check.Entered!) ?? PinAnswer.Wrong);
+                var reply = _events.Pairing?.CheckPin(check.Entered!) ?? PinAnswer.Wrong;
+                if (reply.Answer == PinAnswer.Right) lock (_gate) _openedWithPin = true;
+                return TrayMessages.PinResult(check.Id!, reply);
             case TrayMessageKind.pair:
                 // The parent may take minutes to decide, and the pipe goes on meanwhile.
                 _ = Pair(sessionId, TrayMessages.Read<TrayMessages.PairPayload>(message), cancellationToken);

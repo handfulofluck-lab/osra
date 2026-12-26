@@ -17,6 +17,7 @@ public sealed class RuleSyncService : BackgroundService
     private static readonly TimeSpan LastRetry = TimeSpan.FromMinutes(10);
     private readonly List<Receipt> _unconfirmed = [];
     private bool _confirming;
+    private readonly ConfirmedLock _confirmed = new();
 
     internal Func<TimeSpan, CancellationToken, Task> ConfirmDelay = Task.Delay;
     internal Task Confirming { get; private set; } = Task.CompletedTask;
@@ -42,6 +43,7 @@ public sealed class RuleSyncService : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(PollInterval);
+        var watching = WatchThePage(stoppingToken);
         try
         {
             // The service may have stopped halfway through letting go.
@@ -62,7 +64,38 @@ public sealed class RuleSyncService : BackgroundService
         {
             // normal shutdown
         }
+        await watching;
     }
+
+    private async Task WatchThePage(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                try
+                {
+                    await LookAtThePage(TimeSpan.FromMilliseconds(Environment.TickCount64), ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _log.LogError(ex, "The look at the lock page failed");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // normal shutdown
+        }
+    }
+
+    internal Task LookAtThePage(TimeSpan now, CancellationToken ct) =>
+        _confirmed.Look(_tray?.LockPageHolds, now, (commandId, holds) =>
+        {
+            _log.LogInformation(holds ? "The lock page is in front again" : "The lock page has not been in front for ten seconds");
+            return _api.PostHolds(_config.DeviceId!, commandId, holds, ct);
+        });
 
     internal async Task Tick(CancellationToken ct)
     {
@@ -159,11 +192,12 @@ public sealed class RuleSyncService : BackgroundService
             switch (command.Type)
             {
                 case "lock" or "pause" when !_store.ServicePaused:
-                    _unconfirmed.Add(new Receipt(command.Id, NeedsPage: true));
+                    _unconfirmed.Add(new Receipt(command.Id, NeedsPage: true, command.Type));
                     break;
                 case "unlock" or "resume":
                     _unconfirmed.RemoveAll(receipt => receipt.NeedsPage);
-                    _unconfirmed.Add(new Receipt(command.Id, NeedsPage: false));
+                    _confirmed.Ended();
+                    _unconfirmed.Add(new Receipt(command.Id, NeedsPage: false, command.Type));
                     break;
                 default:
                     return;
@@ -196,7 +230,8 @@ public sealed class RuleSyncService : BackgroundService
                 if (next is null) continue;
                 if (await _api.PostReceipt(deviceId, next.CommandId, true, ct))
                 {
-                    lock (_unconfirmed) _unconfirmed.Remove(next);
+                    // False when an Unlock came while the confirmation was on its way.
+                    lock (_unconfirmed) if (_unconfirmed.Remove(next) && next.NeedsPage) _confirmed.Confirmed(next.Type, next.CommandId);
                     again = FirstRetry;
                     continue;
                 }
@@ -211,7 +246,7 @@ public sealed class RuleSyncService : BackgroundService
         }
     }
 
-    private sealed record Receipt(string CommandId, bool NeedsPage);
+    private sealed record Receipt(string CommandId, bool NeedsPage, string Type);
 
     /// <summary>Reads the rules and applies the answer; false when there were none.</summary>
     private async Task<bool> SyncRules(string childId, CancellationToken ct)

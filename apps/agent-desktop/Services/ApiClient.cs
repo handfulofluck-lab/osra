@@ -131,14 +131,24 @@ public class ApiClient
         Read<List<DeviceCommandDto>>($"/v1/devices/{Uri.EscapeDataString(deviceId)}/commands?ack=bonus_time&release=1", ct);
 
     /// <summary>Whether a command was carried out. False only when it has to be sent again.</summary>
-    internal async Task<bool> PostReceipt(string deviceId, string commandId, bool applied, CancellationToken ct)
+    internal Task<bool> PostReceipt(string deviceId, string commandId, bool applied, CancellationToken ct) =>
+        PostReceipt(deviceId, commandId, applied ? "ok" : "failed", ct);
+
+    /// <summary>
+    /// Whether a confirmed Lock or Pause still holds. A server that doesn't know `lost` answers 400, and nothing changes there.
+    /// </summary>
+    internal Task<bool> PostHolds(string deviceId, string commandId, bool holds, CancellationToken ct) =>
+        PostReceipt(deviceId, commandId, holds ? "ok" : "lost", ct);
+
+    private async Task<bool> PostReceipt(string deviceId, string commandId, string status, CancellationToken ct)
     {
         try
         {
             using var response = await _http.PostAsJsonAsync(
                 $"/v1/devices/{Uri.EscapeDataString(deviceId)}/commands/{Uri.EscapeDataString(commandId)}/ack",
-                new { status = applied ? "ok" : "failed" }, JsonOptions, ct);
-            return response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.NotFound;
+                new { status }, JsonOptions, ct);
+            return response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.NotFound
+                || status == "lost" && response.StatusCode == System.Net.HttpStatusCode.BadRequest;
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
