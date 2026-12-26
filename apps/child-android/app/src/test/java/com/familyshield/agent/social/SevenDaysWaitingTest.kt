@@ -452,6 +452,7 @@ class SevenDaysWaitingTest {
         phone.queue.flush() // the mark is worked off, there was nothing to delete yet
         phone.rulesCome(allOn, tell = false)
         phone.telegram("old", readAt)
+        assertEquals("not even stored", 0, db.pendingScanDao().count())
         phone.telegram("new")
         online = true
         phone.queue.flush()
@@ -511,8 +512,8 @@ class SevenDaysWaitingTest {
         phone.telegram("old family")
         phone.rulesCome(rulesWithout("telegram"), tell = false)
         pairingChanges("child", "device")
-        phone.queue.flush()
-        assertTrue(phone.marks.toDelete().isEmpty())
+        withTimeout(5_000) { while (phone.marks.toDelete().isNotEmpty()) delay(5) } // with the lines, not at the next flush
+        assertEquals(0, db.pendingScanDao().count())
         assertTrue("also on the phone", app.getSharedPreferences("test_marks", Context.MODE_PRIVATE).all.isEmpty())
         ruleSet = allOn
         phone.telegram("new family")
@@ -540,6 +541,7 @@ class SevenDaysWaitingTest {
         val off = mapOf("telegram" to false, "sms" to true)
         marks.rulesArrived(off)
         val due = marks.toDelete()
+        assertEquals("also when this process has read nothing yet: lines from before a restart may wait", setOf("telegram"), due.keys)
         marks.deleted(due)
         now += HOUR
         marks.rulesArrived(off)

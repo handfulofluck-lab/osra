@@ -495,7 +495,7 @@ class SocialScanQueue @Inject constructor(
                 isImmediateDropReason = { reason -> reason in IMMEDIATE_DROP_REASONS },
                 isPauseReason = { reason -> reason in ScanQueuePolicy.PAUSE_REASONS },
                 isServerFault = { e -> e is retrofit2.HttpException && e.code() >= 500 },
-                mayContinue = { !deleteWaiting && switchOffMarks.toDelete().isEmpty() && !consent.isPaused() },
+                mayContinue = { !deleteWaiting && !consent.isPaused() },
                 mayGo = ::mayGo,
             ).send(batch, alone = { row -> retry.isAside(row.id) })
             val nowElapsed = elapsedClock()
