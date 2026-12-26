@@ -485,6 +485,65 @@ final class SosTests: XCTestCase {
         XCTAssertTrue(SosPendingStore.load().isEmpty)
     }
 
+    // MARK: - Closed during the countdown
+
+    /// Mutant: save only when the countdown ends -> the press of an app that is closed at once is lost.
+    func testAPressSurvivesClosingTheAppDuringTheCountdown() async {
+        let closed = makeController()
+        closed.environment.sleep = { _ in throw CancellationError() } // closed in the first second
+        let pressedAt = now
+        closed.start()
+        let saved = SosPendingStore.load().map(\.dedupeKey)
+        XCTAssertEqual(SosPendingStore.load().map(\.pressedAt), [pressedAt], "on the phone from the press on")
+        // Its countdown must be over before the clock moves: a frozen app that still lives sends too.
+        await wait("the app is gone") { backgroundTime == 0 }
+        XCTAssertTrue(sent.isEmpty)
+        XCTAssertEqual(SosPendingStore.load().map(\.dedupeKey), saved)
+
+        now += 600
+        let relaunched = makeController()
+        relaunched.resume()
+        XCTAssertEqual(relaunched.phase, .queued, "the child sees that it is on its way")
+        await wait("sent late") { relaunched.phase == .delivered }
+        XCTAssertEqual(sent.map(\.pressedAt), [pressedAt])
+        XCTAssertEqual(sent.map(\.dedupeKey), saved)
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+    }
+
+    /// Mutant: let `resume` or the answer to another SOS load the counting press -> it goes out before Cancel ends.
+    func testAWakeDuringTheCountdownNeitherSendsNorLosesThePress() async {
+        let older = await leaveAWaitingSos()
+        let before = sent.count
+        let sos = makeController()
+        sos.environment.sleep = { _ in try await Task.sleep(nanoseconds: 60_000_000_000) }
+        sos.start()
+        answers = [.delivered]
+        sos.resume()
+        await wait("the older one is sent") { sos.records.isEmpty }
+        XCTAssertEqual(sent.dropFirst(before).map(\.dedupeKey), [older])
+        guard case .counting = sos.phase else { return XCTFail("the countdown goes on") }
+        XCTAssertEqual(SosPendingStore.load().count, 1, "saving the older one's end keeps the new press")
+        sos.cancel()
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+        let relaunched = makeController()
+        relaunched.resume()
+        XCTAssertEqual(relaunched.phase, .idle, "Cancel holds after a relaunch too")
+    }
+
+    /// Mutant: write the counting press back from memory -> the old family's SOS and position return after unpairing.
+    func testUnpairingDuringTheCountdownDeletesThePress() async {
+        _ = await leaveAWaitingSos()
+        let sos = makeController()
+        sos.environment.sleep = { _ in try await Task.sleep(nanoseconds: 60_000_000_000) }
+        sos.resume()
+        sos.start()
+        XCTAssertEqual(SosPendingStore.load().count, 2)
+        AgentIdentityStore.clear()
+        sos.pairingCleared()
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+        sos.cancel()
+    }
+
     // MARK: - An answer after a relaunch
 
     /// Leaves one saved SOS behind, as an app does that iOS closed while the SOS waited.
