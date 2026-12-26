@@ -395,7 +395,7 @@ class BlockActivity : ComponentActivity() {
     private fun traceClosing(at: String) {
         Log.i(
             "OsraBlockTrace",
-            "block screen closes at $at: paired=${settings.isPairedSync()} paused=${consent.isPaused()} " +
+            "block screen closes at $at: paired=${settings.isManagedWhenAlreadyActiveSync()} paused=${consent.isPaused()} " +
                 "reason=${request.reason} rules=${rules.cachedRules()?.rulesVersion} decision=${rules.verdict(request.packageId).decision}",
         )
     }
