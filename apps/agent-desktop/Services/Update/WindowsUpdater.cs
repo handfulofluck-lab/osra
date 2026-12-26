@@ -32,8 +32,11 @@ public sealed record UpdateEnvironment(
     /// </summary>
     public Func<bool> WindowsTooOld { get; init; } = static () => false;
 
-    /// <summary>The build (fourth version number) of the installed OSRA.exe tray beside the service, or 0 when unreadable.</summary>
-    public Func<int> TrayBuild { get; init; } = static () => 0;
+    /// <summary>
+    /// The builds (fourth version number) of the installed files OSRA.exe and OSRA.Service.exe beside the service
+    /// (their FileVersion), or 0 for one that cannot be read. The running service's own build is <c>RunningBuild</c>.
+    /// </summary>
+    public Func<(int TrayExe, int ServiceExe)> InstalledProgramBuilds { get; init; } = static () => (0, 0);
 }
 
 /// <summary>
@@ -67,14 +70,15 @@ public sealed class WindowsUpdater
     public void Started()
     {
         var now = _env.Now();
-        // #626 (lead 8086921417): msiexec answered 3010, so the update waited for the restart. Now both programs must
-        // be the new build: the running service's own build and the installed OSRA.exe tray beside it.
+        // #626 (leads 8086921417 and 8087955081): msiexec answered 3010, so the update waited for the restart. Now all
+        // three must be the new build: the running service's own build, and on disk OSRA.exe and OSRA.Service.exe
+        // (their FileVersion). Anything else, or a version that cannot be read (0), is a failed try.
         if (_memory.RebootPending is { } waiting)
         {
             _memory.RebootPending = null;
             _memory.InstallingNow = null;
-            var tray = _env.TrayBuild();
-            if (_env.RunningBuild >= waiting.Build && tray >= waiting.Build)
+            var (trayExe, serviceExe) = _env.InstalledProgramBuilds();
+            if (_env.RunningBuild >= waiting.Build && trayExe >= waiting.Build && serviceExe >= waiting.Build)
             {
                 _memory.Last = UpdateReport.Installed(now, _env.RunningBuild);
                 if (Save()) _env.Log($"event=updated build={_env.RunningBuild}");

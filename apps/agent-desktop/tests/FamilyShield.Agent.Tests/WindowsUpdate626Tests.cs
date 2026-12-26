@@ -747,9 +747,10 @@ public sealed class WindowsUpdate626Tests
         world.Now += TimeSpan.FromMinutes(11);
         await updater.LookAsync();
 
-        // The restart: the new service runs (build 5) and the installed tray beside it is build 5 too.
+        // The restart: the new service runs (build 5) and both installed programs beside it are build 5 too.
         world.RunningBuild = 5;
-        world.TrayRunningBuild = 5;
+        world.TrayExeBuild = 5;
+        world.ServiceExeBuild = 5;
         var afterRestart = world.Build();
         afterRestart.Started();
 
@@ -763,13 +764,18 @@ public sealed class WindowsUpdate626Tests
     }
 
     [Theory]
-    [InlineData(5, 4)] // new service, old tray file left behind
-    [InlineData(4, 5)] // old service came back, new tray file
-    [InlineData(4, 4)] // both still old after the restart
-    public async Task AfterTheRestartWithOneOldFileItIsAFailedTryWithItsReason(int serviceBuild, int trayBuild)
+    [InlineData(5, 4, 5)] // only OSRA.exe old
+    [InlineData(5, 5, 4)] // only OSRA.Service.exe old
+    [InlineData(5, 0, 5)] // OSRA.exe version unreadable
+    [InlineData(5, 5, 0)] // OSRA.Service.exe version unreadable
+    [InlineData(4, 5, 5)] // the running service came back old
+    [InlineData(4, 4, 4)] // all three still old after the restart
+    public async Task AfterTheRestartWithOneOldOrUnreadableProgramItIsAFailedTryWithItsReason(
+        int serviceBuild, int trayExeBuild, int serviceExeBuild)
     {
-        // #626 (lead 8086921417): different builds after the restart -> a failed try with its reason
-        // (installer_failed), the normal rule of three tries applies.
+        // #626 (leads 8086921417, 8087955081): after the restart the running service, OSRA.exe and OSRA.Service.exe
+        // must all be the new build; anything else or an unreadable version -> a failed try with installer_failed,
+        // the normal rule of three tries applies.
         var world = new World
         {
             RunningBuild = 4,
@@ -781,7 +787,8 @@ public sealed class WindowsUpdate626Tests
         await updater.LookAsync();
 
         world.RunningBuild = serviceBuild;
-        world.TrayRunningBuild = trayBuild;
+        world.TrayExeBuild = trayExeBuild;
+        world.ServiceExeBuild = serviceExeBuild;
         world.Now += TimeSpan.FromMinutes(2);
         var afterRestart = world.Build();
         afterRestart.Started();
@@ -808,15 +815,39 @@ public sealed class WindowsUpdate626Tests
     }
 
     [Fact]
-    public void TheInstalledTrayBuildIsReadFromTheOsraAssemblyBesideTheService()
+    public void TheInstalledProgramBuildsAreReadFromTheExeFileVersionsBesideTheService()
     {
-        // #626: the restart compares the service's build with the installed tray's build, stamped in the shared
-        // OSRA.Agent.dll beside both programs; an unreadable folder is 0.
-        var expected = System.Reflection.AssemblyName.GetAssemblyName(
-            Path.Combine(AppContext.BaseDirectory, "OSRA.Agent.dll")).Version!.Revision;
-        Assert.True(expected > 0);
-        Assert.Equal(expected, UpdateInstaller.InstalledTrayBuildIn(AppContext.BaseDirectory));
-        Assert.Equal(0, UpdateInstaller.InstalledTrayBuildIn(Path.Combine(AppContext.BaseDirectory, "no-such-folder")));
+        // #626 (lead 8087955081): the restart compares the builds of OSRA.exe and OSRA.Service.exe on disk, read from
+        // their FileVersion (all three files carry Directory.Build.props' build). A missing file or folder is 0.
+        var expected = System.Diagnostics.FileVersionInfo.GetVersionInfo(
+            Path.Combine(AppContext.BaseDirectory, "OSRA.exe")).FileVersion!;
+        var expectedService = System.Diagnostics.FileVersionInfo.GetVersionInfo(
+            Path.Combine(AppContext.BaseDirectory, "OSRA.Service.exe")).FileVersion!;
+        Assert.Equal(expected, expectedService);
+        var revision = Version.Parse(expected).Revision;
+        Assert.True(revision > 0);
+        Assert.Equal((revision, revision), UpdateInstaller.InstalledProgramBuildsIn(AppContext.BaseDirectory));
+        Assert.Equal((0, 0), UpdateInstaller.InstalledProgramBuildsIn(Path.Combine(AppContext.BaseDirectory, "no-such-folder")));
+    }
+
+    [Fact]
+    public void TheThreeDesktopProjectsTakeTheirVersionFromOneSharedPlace()
+    {
+        // #626 (lead 8087955081): OSRA.dll, OSRA.Service.dll and OSRA.Agent.dll carry the build from
+        // Directory.Build.props; the project files do not copy it by hand.
+        var root = DesktopPath();
+        var props = File.ReadAllText(Path.Combine(root, "Directory.Build.props"));
+        Assert.Contains("<AssemblyVersion>$(OsraVersionPrefix).$(OsraBuild)</AssemblyVersion>", props);
+        Assert.Contains("<FileVersion>$(OsraVersionPrefix).$(OsraBuild)</FileVersion>", props);
+        foreach (var project in new[] { "FamilyShield.Agent.csproj", Path.Combine("src", "OSRA", "OSRA.csproj"),
+                     Path.Combine("src", "OSRA.Service", "OSRA.Service.csproj") })
+        {
+            var text = File.ReadAllText(Path.Combine(root, project));
+            Assert.DoesNotContain("<AssemblyVersion>", text);
+            Assert.DoesNotContain("<FileVersion>", text);
+        }
+        var buildMsi = File.ReadAllText(Path.Combine(root, "installer", "Build-Msi.ps1"));
+        Assert.Contains("The three published files do not carry the same build", buildMsi);
     }
 
     private static string DesktopPath(params string[] parts)
@@ -852,7 +883,8 @@ public sealed class WindowsUpdate626Tests
         public List<string> Log { get; } = [];
         public List<string> Installed { get; } = [];
         public bool TooOld { get; set; }
-        public int TrayRunningBuild { get; set; }
+        public int TrayExeBuild { get; set; }
+        public int ServiceExeBuild { get; set; }
         public Queue<InstallOutcome> InstallAnswers { get; } = new();
 
         public WindowsUpdater Build(int? runningBuild = null) => new(new UpdateEnvironment(
@@ -890,7 +922,7 @@ public sealed class WindowsUpdate626Tests
             Log.Add)
         {
             WindowsTooOld = () => TooOld,
-            TrayBuild = () => TrayRunningBuild,
+            InstalledProgramBuilds = () => (TrayExeBuild, ServiceExeBuild),
         });
     }
 

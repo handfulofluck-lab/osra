@@ -65,14 +65,21 @@ jobs:
       - name: Build unsigned win-x64 and win-arm64 MSIs
         shell: pwsh
         run: |
+          # #626 (lead 8087955081): the new test package is build 2 and the older one is build 1, so the update
+          # replaces two really different builds (OsraBuild overrides Directory.Build.props in both).
+          $env:OsraBuild = '2'
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-arm64 -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          # Older test package only (never published): a temporary payload copy where one harmless JSON
-          # file has other bytes at the same path (an extra trailing newline) and one extra file exists
-          # that the new package does not have.
+          # Older test package only (never published): build 1, and a payload where one harmless JSON file has
+          # other bytes at the same path (an extra trailing newline) and one extra file exists that the new
+          # package does not have.
           $oldPayload = 'artifacts/windows-w1-old'
           if (Test-Path $oldPayload) { Remove-Item -Recurse -Force $oldPayload }
-          Copy-Item -Recurse -Force artifacts/windows-w1 $oldPayload
+          $env:OsraBuild = '1'
+          dotnet publish src/OSRA.Service -c Release -r win-x64 --self-contained true -o $oldPayload
+          if ($LASTEXITCODE -ne 0) { throw 'The old-build service did not publish.' }
+          dotnet publish src/OSRA -c Release -r win-x64 --self-contained true -o $oldPayload
+          if ($LASTEXITCODE -ne 0) { throw 'The old-build app did not publish.' }
           Add-Content -Path (Join-Path $oldPayload 'OSRA.Service.deps.json') -Value ' '
           Set-Content -Path (Join-Path $oldPayload 'obsolete-0.0.9-test-only.txt') -Value 'old-only test file; must not survive the update' -Encoding utf8
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir $oldPayload -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
@@ -116,6 +123,8 @@ jobs:
       - name: Build two unsigned win-x64 MSIs and the test helper
         shell: pwsh
         run: |
+          # #626 (lead 8087955081): the new test package is build 2, the older one build 1 (two really different builds).
+          $env:OsraBuild = '2'
           dotnet publish src/OSRA.Service -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
           if ($LASTEXITCODE -ne 0) { throw 'The service did not publish.' }
           dotnet publish src/OSRA -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
@@ -124,8 +133,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The test helper did not publish.' }
           dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
           ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
+          $env:OsraBuild = '1'
+          dotnet publish src/OSRA.Service -c Release -r win-x64 --self-contained true -o artifacts/windows-w1-old
+          if ($LASTEXITCODE -ne 0) { throw 'The old-build service did not publish.' }
+          dotnet publish src/OSRA -c Release -r win-x64 --self-contained true -o artifacts/windows-w1-old
+          if ($LASTEXITCODE -ne 0) { throw 'The old-build app did not publish.' }
+          $env:OsraBuild = '2'
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/windows-w1-old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: Block sites for a child's account, then crash, update and remove
         shell: pwsh
         run: |
@@ -184,6 +199,8 @@ jobs:
         run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo
       - name: Build the packages
         run: |
+          # #626 (lead 8087955081): the new test package is build 2, the older one build 1 (two really different builds).
+          $env:OsraBuild = '2'
           foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
             dotnet publish $project -c Release -r ${{ matrix.rid }} --self-contained true -o artifacts/new
             if ($LASTEXITCODE -ne 0) { throw "$project did not publish." }
@@ -192,10 +209,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The test helper did not publish.' }
           dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
           ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          Copy-Item -Recurse artifacts/new artifacts/old
+          $env:OsraBuild = '1'
+          foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
+            dotnet publish $project -c Release -r ${{ matrix.rid }} --self-contained true -o artifacts/old
+            if ($LASTEXITCODE -ne 0) { throw "$project (old build) did not publish." }
+          }
           Add-Content -Path artifacts/old/OSRA.Service.deps.json -Value ' '
           Set-Content -Path artifacts/old/obsolete-0.0.9-test-only.txt -Value 'old-only test file; must not survive the update' -Encoding utf8
+          $env:OsraBuild = '2'
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
           ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -Version 0.0.9 -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: The service and the app talk to each other
         if: matrix.part == 'lifecycle'
@@ -246,6 +268,8 @@ jobs:
           dotnet-version: "10.0.x"
       - name: Build the packages
         run: |
+          # #626 (lead 8087955081): the new test package is build 2, the older one build 1 (two really different builds).
+          $env:OsraBuild = '2'
           foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
             dotnet publish $project -c Release -r win-x64 --self-contained true -o artifacts/new
             if ($LASTEXITCODE -ne 0) { throw "$project did not publish." }
@@ -254,10 +278,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The test helper did not publish.' }
           dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
           ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          Copy-Item -Recurse artifacts/new artifacts/old
+          $env:OsraBuild = '1'
+          foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
+            dotnet publish $project -c Release -r win-x64 --self-contained true -o artifacts/old
+            if ($LASTEXITCODE -ne 0) { throw "$project (old build) did not publish." }
+          }
           Add-Content -Path artifacts/old/OSRA.Service.deps.json -Value ' '
           Set-Content -Path artifacts/old/obsolete-0.0.9-test-only.txt -Value 'old-only test file; must not survive the update' -Encoding utf8
+          $env:OsraBuild = '2'
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: Say which machine this is, then let the registry say Windows 10 at the limit
         run: |

@@ -22,14 +22,25 @@ new build and reports `installed`.
   `OSRA.Service.exe --close-tray` — the same command the installer and a removal use (#2304) — and builds no closing
   step of its own; the installer also closes the tray during the upgrade.
 
-- **3010 is "waiting for a restart", not installed (lead 8086921417):** when msiexec ends with 3010 the update is
-  remembered as waiting for the restart — the parent is not told "installed", no try is used, one log line
+- **3010 is "waiting for a restart", not installed (leads 8086921417, 8087955081):** when msiexec ends with 3010 the
+  update is remembered as waiting for the restart — the parent is not told "installed", no try is used, one log line
   `update_reboot_required`, and nothing is downloaded or started again while it waits. After the restart the service
-  compares its own build with the installed tray's build (the revision of the shared `OSRA.Agent.dll` beside both
-  programs): both new → installed; different → a failed try with its reason (`installer_failed`) and the normal rule
-  of three tries.
-- The lifecycle script `tests/run-windows-msi-lifecycle.ps1` gains the OSRA.exe-started-during-update recording row:
-  msiexec exit code, old/new/installed `OSRA.Agent.dll` build, and which tray processes run afterwards.
+  compares **three** builds with the one it wanted: its own running build, and on disk the FileVersion of `OSRA.exe`
+  and of `OSRA.Service.exe`; a version that cannot be read counts as old. All three new → installed; anything else →
+  a failed try with `installer_failed` and the normal rule of three tries.
+- **One shared version for all three programs (lead 8087955081):** `apps/agent-desktop/Directory.Build.props` holds the
+  build number (`AssemblyVersion`/`FileVersion` `0.1.0.<build>`, overridable with `-p:OsraBuild=…` for a test package);
+  `OSRA.exe`, `OSRA.Service.exe` and `OSRA.Agent.dll` all take it from there (none copies it by hand).
+  `installer/Build-Msi.ps1` reads the three published files, stops when they do not carry the same build, and takes
+  its default `-Version` from them. Before this an update could leave `OSRA.exe`/`OSRA.Service.exe` at 1.0.0.0 and
+  Windows Installer may leave an equal-version file alone.
+- **CI builds two really different test builds:** every job that updates installs an older package built with
+  `OsraBuild=1` and updates to one built with `OsraBuild=2`. The lifecycle script asserts before the upgrade that the
+  installed older programs and the published new programs differ in all three builds, and after the update that
+  `OSRA.exe`, `OSRA.Service.exe` and `OSRA.Agent.dll` each carry the new build — whether Windows Installer really
+  replaces both programs with different versions shows there.
+- The lifecycle script's OSRA.exe-started-during-update recording row: msiexec exit code, the three builds old → new
+  → installed, and which tray processes run afterwards; exit 0 requires all three installed files to be the new build.
 - Version scheme (agreed with Claude lead, 2026-12-25): Windows version `major.minor.<build>`,
   `AssemblyVersion` `major.minor.<build>.<build>`, the build counter never resets.
 - The last check rides the normal capability report as the `update` block; the server accepts it from

@@ -28,7 +28,7 @@ public static class UpdateInstaller
             log)
         {
             WindowsTooOld = WindowsSupport.ThisComputerIsTooOld,
-            TrayBuild = () => InstalledTrayBuildIn(AppContext.BaseDirectory),
+            InstalledProgramBuilds = () => InstalledProgramBuildsIn(AppContext.BaseDirectory),
         };
     }
 
@@ -184,20 +184,23 @@ public static class UpdateInstaller
     };
 
     /// <summary>
-    /// The build (fourth version number) of the installed OSRA.exe tray beside the service: the build number is stamped
-    /// into the shared OSRA.Agent.dll (FamilyShield.Agent, AssemblyVersion major.minor.build.build) that both pro-
-    /// grams load — OSRA.exe itself carries no version property. 0 when it cannot be read (never counts as the new build).
+    /// The builds (fourth version number) of the installed files OSRA.exe and OSRA.Service.exe beside the service, read
+    /// from their FileVersion (both carry the build of Directory.Build.props, #626 lead 8087955081). 0 for a file that
+    /// is missing or whose version cannot be read — it never counts as the new build.
     /// </summary>
-    internal static int InstalledTrayBuildIn(string directory)
+    internal static (int TrayExe, int ServiceExe) InstalledProgramBuildsIn(string directory) =>
+        (ExeFileBuild(Path.Combine(directory, "OSRA.exe")), ExeFileBuild(Path.Combine(directory, "OSRA.Service.exe")));
+
+    private static int ExeFileBuild(string path)
     {
         try
         {
-            var dll = Path.Combine(directory, "OSRA.Agent.dll");
-            if (!File.Exists(dll)) return 0;
-            return System.Reflection.AssemblyName.GetAssemblyName(dll).Version?.Revision ?? 0;
+            if (!File.Exists(path)) return 0;
+            var text = System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileVersion;
+            return Version.TryParse(text, out var version) ? version.Revision : 0;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException
-                                       or System.Security.SecurityException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+                                       or System.Security.SecurityException)
         {
             return 0;
         }
@@ -434,7 +437,7 @@ public sealed class WindowsUpdateRunner : BackgroundService, IUpdateReporter
             message => log.LogInformation("Update: {Message}", message))
         {
             WindowsTooOld = WindowsSupport.ThisComputerIsTooOld,
-            TrayBuild = () => UpdateInstaller.InstalledTrayBuildIn(AppContext.BaseDirectory),
+            InstalledProgramBuilds = () => UpdateInstaller.InstalledProgramBuildsIn(AppContext.BaseDirectory),
         }, log)
     {
     }
