@@ -535,7 +535,7 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
           TextButton(
             key: const ValueKey('setupRoutineSkip'),
             onPressed: _busy ? null : () => _finish(setupRoutineSkipped(draft)),
-            child: Text(l10n.setupRoutineSkip),
+            child: Text(l10n.setupRoutineSkip, textAlign: TextAlign.center),
           ),
           if (widget.wizard) const SetupWayHome(),
         ],

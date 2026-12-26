@@ -133,8 +133,11 @@ void main() {
   }
 
   Future<void> signIn(WidgetTester tester) async {
-    await tester.tap(find.byKey(const ValueKey('onboardingGetStarted')));
-    await settle(tester);
+    final getStarted = find.byKey(const ValueKey('onboardingGetStarted'));
+    if (getStarted.evaluate().isNotEmpty) {
+      await tester.tap(getStarted);
+      await settle(tester);
+    }
     Finder field(String label) => find.ancestor(of: find.text(label), matching: find.byType(TextField));
     await tester.enterText(field('Email'), 'qa@osratech.com');
     await tester.enterText(field('Password'), 'good-password');
@@ -243,6 +246,24 @@ void main() {
       expect(find.byKey(const ValueKey('setupWayHome')), findsNothing);
       await closeApp(tester);
     });
+  });
+
+  testWidgets('another account does not take over the "which apps" step of the last one', (tester) async {
+    stored(step: 'monitoring', childId: 'child-1', signedIn: false);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(kLastSessionIdentityPreferenceKey, 'http://testserver|par-1|fam-1');
+    familyAnswer = () => family(children: [], parent: {'id': 'par-9', 'familyId': 'fam-1'});
+    await openApp(tester);
+    expect(path(tester), '/sign-in');
+    await signIn(tester);
+    // An account that is new on a used phone opens on the home page, where it adds its child (osra#1913).
+    expect(path(tester), '/');
+    expect(find.text(en.noChildrenYet), findsOneWidget);
+    expect(visited.where((page) => page.startsWith('/setup')), isEmpty, reason: 'pages: $visited');
+    for (final key in [kOnboardingStepKey, kOnboardingChildIdKey, kOnboardingCompleteKey]) {
+      expect(prefs.get(key), isNull, reason: key);
+    }
+    await closeApp(tester);
   });
 
   group('the setup stays', () {
