@@ -85,7 +85,7 @@ class SevenDaysWaitingTest {
             date += offMs + dateMovedBy
             elapsed = 0
             boot = boot?.plus(1)
-            db.close()
+            closeDatabase()
             db = open()
             clock = clock()
             clock.now() // the app does this in its first moment, see FamilyShieldApp
@@ -96,9 +96,18 @@ class SevenDaysWaitingTest {
 
     private fun open() = Room.databaseBuilder(app, FamilyShieldDatabase::class.java, "seven.db").allowMainThreadQueries().build()
 
+    private val queues = mutableListOf<SocialScanQueue>()
+
+    /** The app ends first: a timer of a queue that is still alive would use the closed database, and both wait for ever. */
+    private fun closeDatabase() {
+        runBlocking { queues.forEach { it.shutDown() } }
+        queues.clear()
+        db.close()
+    }
+
     @After
     fun close() {
-        db.close()
+        closeDatabase()
         app.deleteDatabase("seven.db")
         for (name in listOf("test_clock", "test_marks")) app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
     }
@@ -601,6 +610,7 @@ class SevenDaysWaitingTest {
         val consent = Mockito.mock(ConsentState::class.java)
         Mockito.`when`(consent.isPaused()).thenAnswer { paused }
         return SocialScanQueue(api, settings, rules, db.pendingScanDao(), app, consent, phone.marks).also {
+            queues += it
             it.retryScheduler = {}
             it.reconnectWatcher = {}
             it.elapsedClock = { phone.elapsed }
