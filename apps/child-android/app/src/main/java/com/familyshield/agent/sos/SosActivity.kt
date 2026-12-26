@@ -61,7 +61,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -202,86 +201,50 @@ class SosActivity : ComponentActivity() {
     private fun sendSos() {
         val sentAtMs = System.currentTimeMillis()
         val delivery = progress
-        scope.launch {
-            // Issue #672: the parent needs "where" in the same breath as the SOS. The fix is waited for at
-            // most [LAST_FIX_WAIT_MS] — a phone that cannot say where it is must still send the SOS, and the
-            // 10 s budget from the tap does not survive a longer wait.
-            val fix = lastKnownFix()
-            Log.i(TAG, SosSendLogger.startedLine(hasFix = fix != null))
-            val deviceId = settings.deviceId()
-            // #1405 (Codex/Ahmed): a fast `503 overloaded` used to lose the SOS on the one request. Every
-            // retry of this tap carries the same dedupeKey, so the server stores and pages once.
-            val alert = AlertDto(
-                childId = settings.childId(),
-                deviceId = deviceId,
-                severity = "critical",
-                category = "sos",
-                title = "SOS from ${Build.MODEL}",
-                body = "Your child pressed the SOS button",
-                // Issue #672: the five location keys join the id, and are simply absent when the phone has
-                // no fix — an SOS without a place is still an SOS.
-                metadata = mapOf("deviceId" to (deviceId ?: "")) +
-                    SosLocationPolicy.metadata(fix, sentAtMs) +
-                    // #1507: a queued SOS can land hours later; the tap time travels even with no fix.
-                    SosDeliveryPolicy.tappedAtMetadata(sentAtMs),
-                dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs),
-            )
-            withContext(Dispatchers.Main.immediate) {
-                if (progress === delivery) {
-                    retry = {
-                        if (delivery.retry()) scope.launch { deliver(alert, sentAtMs, delivery) }
-                    }
-                }
-            }
-            deliver(alert, sentAtMs, delivery)
-        }
+        // Set before anything can fail, so "Try again" always starts a new try, with the pairing as it is then.
+        retry = { if (delivery.retry()) scope.launch { send(sentAtMs, delivery) } }
+        scope.launch { send(sentAtMs, delivery) }
         requestFreshFix()
     }
 
-    private suspend fun deliver(alert: AlertDto, sentAtMs: Long, delivery: SosDeliveryProgress) {
-        // #1507: persist the SOS before the first try. A multi-minute outage (3 Dec failover: ~5 min of 503s)
-        // outlasts the fast tries below, and the app can be closed mid-send; the WorkManager queue keeps
-        // posting this same AlertDto until the server has it, and is cancelled when a fast try succeeds.
-        var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)
-        var attempt = 0
-        while (true) {
-            if (alert.deviceId.isNullOrBlank() || alert.deviceId != settings.deviceId() || alert.childId != settings.childId()) {
-                delivery.failed()
-                return
-            }
-            try {
-                api.postInternalAlert(alert)
-                Log.i(TAG, SosSendLogger.successLine())
-                delivery.delivered()
-                SosRetryWorker.cancel(applicationContext, alert.dedupeKey)
-                return
-            } catch (err: kotlinx.coroutines.CancellationException) {
-                throw err
-            } catch (err: Exception) {
-                val retryable = when (err) {
-                    is retrofit2.HttpException -> SosDeliveryPolicy.isRetryableStatus(err.code())
-                    is java.io.IOException -> true
-                    else -> false
-                }
-                val waitMs = SosDeliveryPolicy.retryDelayMs(attempt)
-                if (!retryable || waitMs == null) {
-                    // #1507: the queued worker takes over from here (it retries 401/403/408/429/5xx and stops only on a validation 4xx).
-                    Log.w(TAG, SosSendLogger.failureLine(err))
-                    // #1507 (Codex review): the queue must be confirmed before the activity lets go.
-                    if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)
-                    if (!queued) delivery.failed()
-                    Log.i(TAG, "sos send handoff=queue queued=$queued")
-                    return
-                }
-                attempt += 1
-                Log.w(
-                    TAG,
-                    "SOS delivery retry $attempt/${SosDeliveryPolicy.MAX_ATTEMPTS} in $waitMs ms " +
-                        "(${err.javaClass.simpleName})",
-                )
-                delay(waitMs)
-            }
+    private suspend fun send(sentAtMs: Long, delivery: SosDeliveryProgress) {
+        val (deviceId, childId) = settings.idsForSos()
+        when (SosPairingPolicy.step(settings, deviceId, childId)) {
+            SosPairingStep.SEND, SosPairingStep.HOLD -> Unit
+            SosPairingStep.RECONNECT, SosPairingStep.STOP -> return delivery.failed()
         }
+        // Issue #672: the parent needs "where" in the same breath as the SOS. The fix is waited for at
+        // most [LAST_FIX_WAIT_MS] — a phone that cannot say where it is must still send the SOS, and the
+        // 10 s budget from the tap does not survive a longer wait.
+        val fix = lastKnownFix()
+        Log.i(TAG, SosSendLogger.startedLine(hasFix = fix != null))
+        // #1405 (Codex/Ahmed): a fast `503 overloaded` used to lose the SOS on the one request. Every
+        // retry of this tap carries the same dedupeKey, so the server stores and pages once.
+        val alert = AlertDto(
+            childId = childId,
+            deviceId = deviceId,
+            severity = "critical",
+            category = "sos",
+            title = "SOS from ${Build.MODEL}",
+            body = "Your child pressed the SOS button",
+            // Issue #672: the five location keys join the id, and are simply absent when the phone has
+            // no fix — an SOS without a place is still an SOS.
+            metadata = mapOf("deviceId" to (deviceId ?: "")) +
+                SosLocationPolicy.metadata(fix, sentAtMs) +
+                // #1507: a queued SOS can land hours later; the tap time travels even with no fix.
+                SosDeliveryPolicy.tappedAtMetadata(sentAtMs),
+            dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs),
+        )
+        sender.deliver(alert, sentAtMs, delivery)
+    }
+
+    private val sender by lazy {
+        SosDelivery(
+            pairing = { SosPairingPolicy.step(settings, it.deviceId, it.childId) },
+            post = { api.postInternalAlert(it) },
+            enqueue = { alert, tappedAtMs, delivery -> SosRetryWorker.enqueue(applicationContext, alert, tappedAtMs, delivery) },
+            finish = { alert, delivered -> SosRetryWorker.finish(applicationContext, alert.dedupeKey, delivered) },
+        )
     }
 
     /**
@@ -322,7 +285,7 @@ class SosActivity : ComponentActivity() {
      * that still applies — an unpaired phone has nobody to show the ping to (#672 review, Fable note 1).
      */
     private fun requestFreshFix() {
-        if (!SosFreshFixPolicy.shouldRequest(settings.isPairedSync(), hasLocationPermission())) return
+        if (!SosFreshFixPolicy.shouldRequest(settings.isSignAndUploadAllowedSync(), hasLocationPermission())) return
         runCatching {
             ContextCompat.startForegroundService(
                 this,

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../children/awaiting_restart_notice.dart';
+import '../children/pin_opening_notice.dart';
 import '../children/command_messages.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
@@ -2111,6 +2112,14 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                   device: d,
                   deviceName: resolveDeviceDisplayName(d, ref.watch(deviceDisplayNameOverridesProvider)).effectiveName,
                 ),
+              ),
+            for (final d in devices)
+              PinOpeningNotice(
+                device: d,
+                deviceName: devices.length > 1
+                    ? resolveDeviceDisplayName(d, ref.watch(deviceDisplayNameOverridesProvider)).effectiveName
+                    : null,
+                padding: const EdgeInsets.only(top: AppSpace.sm),
               ),
             if (offlineDevices.isNotEmpty) ...[
               const SizedBox(height: AppSpace.sm),

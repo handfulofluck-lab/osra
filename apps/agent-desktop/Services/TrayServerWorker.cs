@@ -101,7 +101,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     {
                         _log.LogError(ex, "Could not create the tray pipe for session {SessionId}", session.SessionId);
                         if (_restrictions.RecordPipeFailure(session.SessionId))
-                            _ = PostTamperAlert("tray_pipe_create_failed",
+                            _ = PostTamperAlert("tray_pipe_create_failed", "Part of OSRA couldn't start on the computer",
                                 "Part of OSRA could not start on the computer. If a lock or limit is active and this continues, OSRA will lock the computer to keep it protected.");
                         continue;
                     }
@@ -168,8 +168,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 await _fallback.LockWorkstation(session.SessionId);
                 if (_restrictions.MarkFallback(session.SessionId, _clock()))
                 {
-                    await PostTamperAlert("tray_offline_fallback",
-                        "Part of OSRA stopped running on the computer while a lock or limit was active, so OSRA locked the computer. This can happen if someone closed it.");
+                    await PostTamperAlert("tray_offline_fallback", "OSRA locked the computer",
+                        "Part of OSRA stopped running on the computer while a lock or limit was active, so OSRA locked the computer. This can happen by itself or if someone closed it.");
                 }
             }
             catch (Exception ex)
@@ -193,11 +193,11 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     }
 
     private void ReportPersistenceFailure() => _ = PostTamperAlert("restriction_store_write_failed",
+        "A lock or limit couldn't be saved on the computer",
         "OSRA could not save the current lock or limit on the computer. It is still applied, and OSRA keeps trying to save it.",
-        _restrictions.RestoredUnreadable ? "critical" : "high", "OSRA could not save a setting on the computer");
+        _restrictions.RestoredUnreadable ? "critical" : "warning");
 
-    private Task PostTamperAlert(string type, string body, string severity = "critical",
-        string title = "Protection on the computer was interrupted") => _api.PostAlert(new AlertDto
+    private Task PostTamperAlert(string type, string title, string body, string severity = "critical") => _api.PostAlert(new AlertDto
     {
         DeviceId = _config.DeviceId,
         ChildId = _config.ChildId,
