@@ -116,6 +116,9 @@ public sealed class SosHotkey : BackgroundService
     private void ShowFeedback(bool? accepted) =>
         _loop?.Post(() => SosToast.Show(accepted));
 
+    /// <summary>Does something on the thread of the key, where the answer window lives.</summary>
+    internal void Post(Action action) => _loop?.Post(action);
+
     internal static string FeedbackText(bool? accepted, System.Globalization.CultureInfo? culture = null) => accepted switch
     {
         true => AgentStrings.SosFeedbackSent(culture),
@@ -174,6 +177,9 @@ public sealed class SosHotkey : BackgroundService
             IntPtr hwnd = IntPtr.Zero;
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
             _context = SynchronizationContext.Current;
+            // An error in the answer window must never end this loop: the SOS key would be dead until the next start. Without
+            // this line Windows Forms keeps such an error to itself and opens a dialog of its own, with a button to quit.
+            Application.ThreadException += (_, error) => _log.LogError(error.Exception, "The answer to an SOS failed");
             try
             {
                 hwnd = CreateWindowEx(0, "Message", "FamilyShieldSOS", 0, 0, 0, 0, 0,
@@ -201,7 +207,17 @@ public sealed class SosHotkey : BackgroundService
                         }
                     }
                     // Everything else belongs to a window of this thread: the answer to the SOS, and the call that opens it.
-                    else DispatchMessage(ref msg);
+                    else
+                    {
+                        try
+                        {
+                            DispatchMessage(ref msg);
+                        }
+                        catch (Exception ex)
+                        {
+                            _log.LogError(ex, "A message for the answer to an SOS failed");
+                        }
+                    }
                 }
             }
             catch (Exception ex)
