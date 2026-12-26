@@ -13,6 +13,76 @@ const String kConsentDeclarationMethod = 'checkbox_attestation';
 Map<String, dynamic> consentPayload(String jurisdiction) =>
     {'method': kConsentDeclarationMethod, 'jurisdiction': jurisdiction, 'childAgreed': true};
 
+/// One statement of the parent with its box. At a large text size the box stands above the statement, so the words get the
+/// full width: beside the box, a long word broke in the middle in the consent dialog on a narrow phone (#2060).
+class StatementBox extends StatelessWidget {
+  /// The key of the row itself, so that a test or a screen can find and scroll to it.
+  final Key? boxKey;
+  final bool value;
+
+  /// Null disables the box.
+  final ValueChanged<bool>? onChanged;
+  final FocusNode? focusNode;
+  final String text;
+
+  const StatementBox({
+    super.key,
+    this.boxKey,
+    required this.value,
+    required this.onChanged,
+    required this.text,
+    this.focusNode,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final onChanged = this.onChanged;
+    if (MediaQuery.textScalerOf(context).scale(1) < 1.5) {
+      return CheckboxListTile(
+        key: boxKey,
+        focusNode: focusNode,
+        value: value,
+        controlAffinity: ListTileControlAffinity.leading,
+        contentPadding: EdgeInsets.zero,
+        onChanged: onChanged == null ? null : (value) => onChanged(value ?? false),
+        title: Text(text),
+      );
+    }
+    final theme = Theme.of(context);
+    // One item for a screen reader and one stop for a keyboard, as in the row above.
+    return MergeSemantics(
+      key: boxKey,
+      child: InkWell(
+        focusNode: focusNode,
+        onTap: onChanged == null ? null : () => onChanged(!value),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // The drawn box is 18 px in the middle of a 48 px touch area: moved so that it lines up with the words.
+              Transform.translate(
+                offset: Offset(Directionality.of(context) == TextDirection.rtl ? 15 : -15, 0),
+                child: ExcludeFocus(
+                  child: Checkbox(
+                    value: value,
+                    onChanged: onChanged == null ? null : (value) => onChanged(value ?? false),
+                  ),
+                ),
+              ),
+              Text(
+                text,
+                style: theme.textTheme.bodyLarge?.copyWith(color: onChanged == null ? theme.disabledColor : null),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The second box, in every country (legal pack Schedule 3.2, #1374): the parent explained OSRA to the child and the
 /// child agreed. It is the parent's statement; the notice on the child's phone never records an agreement.
 class ChildAgreementCheck extends StatelessWidget {
@@ -34,14 +104,12 @@ class ChildAgreementCheck extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        CheckboxListTile(
-          key: const ValueKey('childAgreed'),
+        StatementBox(
+          boxKey: const ValueKey('childAgreed'),
           focusNode: focusNode,
           value: agreed,
-          controlAffinity: ListTileControlAffinity.leading,
-          contentPadding: EdgeInsets.zero,
-          onChanged: onChanged == null ? null : (value) => onChanged(value ?? false),
-          title: Text(context.l10n.childAgreedConfirm),
+          onChanged: onChanged,
+          text: context.l10n.childAgreedConfirm,
         ),
         if (errorText != null)
           Semantics(
@@ -105,13 +173,11 @@ class GuardianDeclaration extends StatelessWidget {
       children: [
         Text(notice),
         const SizedBox(height: AppSpace.sm),
-        CheckboxListTile(
-          key: const ValueKey('guardianDeclaration'),
+        StatementBox(
+          boxKey: const ValueKey('guardianDeclaration'),
           value: affirmed,
-          controlAffinity: ListTileControlAffinity.leading,
-          contentPadding: EdgeInsets.zero,
-          onChanged: onChanged == null ? null : (value) => onChanged(value ?? false),
-          title: Text(l10n.p04GuardianConfirm),
+          onChanged: onChanged,
+          text: l10n.p04GuardianConfirm,
         ),
         ChildAgreementCheck(agreed: childAgreed, onChanged: onChildAgreed),
       ],

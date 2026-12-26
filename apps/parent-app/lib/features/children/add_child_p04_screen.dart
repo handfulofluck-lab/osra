@@ -243,19 +243,17 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
         const SizedBox(height: AppSpace.xl),
         // F2 (#1305): guardian checkbox only — the method picker belongs to the re-grant dialog, not to
         // adding a child, where the attestation is the checkbox itself.
-        CheckboxListTile(
-          key: _consentTileKey,
+        StatementBox(
+          boxKey: _consentTileKey,
           focusNode: _consentFocus,
           value: _affirmed,
-          controlAffinity: ListTileControlAffinity.leading,
-          contentPadding: EdgeInsets.zero,
           onChanged: _busy
               ? null
               : (value) => setState(() {
-                    _affirmed = value ?? false;
+                    _affirmed = value;
                     if (_affirmed) _consentError = null;
                   }),
-          title: Text(l10n.p04GuardianConfirm),
+          text: l10n.p04GuardianConfirm,
         ),
         if (_consentError != null)
           Semantics(

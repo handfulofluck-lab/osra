@@ -303,19 +303,17 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
         const SizedBox(height: AppSpace.md),
         // F2 (#1305, Ahmed's review): the wizard attests like P-04 — guardian checkbox only, and no
         // method picker that could name a check that never ran (#1291).
-        CheckboxListTile(
-          key: _consentTileKey,
+        StatementBox(
+          boxKey: _consentTileKey,
           focusNode: _consentFocus,
           value: _affirmed,
-          controlAffinity: ListTileControlAffinity.leading,
-          contentPadding: EdgeInsets.zero,
           onChanged: _busy
               ? null
               : (value) => setState(() {
-                    _affirmed = value ?? false;
+                    _affirmed = value;
                     if (_affirmed) _consentError = null;
                   }),
-          title: Text(l10n.p04GuardianConfirm),
+          text: l10n.p04GuardianConfirm,
         ),
         if (_consentError != null)
           Semantics(
