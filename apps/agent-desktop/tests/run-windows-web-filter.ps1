@@ -857,6 +857,7 @@ try {
         $log = "$LogDir\way-$turn-out.log"
         Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', $log)
         $said = Get-Said $log; Write-Host "What the removal wrote ($What):`n$said"
+        if (-not $said) { Get-Content $log | Select-String 'CheckService|SFXCA|CLR|RUNDLL32' | Select-Object -First 25 | ForEach-Object { Write-Host "  $_" } }
         Assert-Ok "${What}: the removal says whether the service can run, and why" ($said -match "Can the service run: $CanRun(\r|\n|$)" -and $said -match $Reason)
         Assert-Ok "${What}: removed, no rule of ours is left and both sites resolve" ($null -eq (Get-Service4) -and (Get-HoldRules) -eq 0 -and (Get-PortRules) -eq 0 -and (Test-Unfiltered))
     }
