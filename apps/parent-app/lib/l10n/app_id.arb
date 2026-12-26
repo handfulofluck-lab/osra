@@ -997,6 +997,8 @@
   "phoneSetupUpdateStale": "Ponsel ini tidak dapat memeriksa pembaruan OSRA Kids terbaru.",
   "phoneSetupRulesNotActive": "Aturan terbaru Anda belum aktif di iPhone ini. Buka OSRA Kids di iPhone tersebut saat terhubung ke internet, lalu aplikasi akan mencoba lagi.",
   "grantNotificationListener": "Akses notifikasi",
+  "grantNotifications": "Notifikasi OSRA Kids",
+  "phoneSetupOffSince": "Nonaktif sejak {time}",
   "grantFullScreenIntent": "Peringatan layar penuh",
   "grantMiuiPopup": "Jendela pop-up di latar belakang",
   "grantFamilyControls": "Durasi layar (Family Controls)",
@@ -1642,6 +1644,8 @@
   "aboutDeviceAppUpdated": "Aplikasi diperbarui {date}",
   "aboutDeviceNotReported": "Belum dilaporkan. Akan muncul setelah perangkat ini terhubung lagi.",
   "aboutDeviceAppKids": "OSRA Kids",
+  "alertTitleNotificationsOff": "Notifikasi OSRA Kids nonaktif",
+  "alertBodyNotificationsOff": "OSRA Kids tidak dapat menampilkan pemberitahuannya di ponsel anak Anda karena notifikasinya nonaktif. Di ponsel tersebut, buka OSRA Kids lalu aktifkan.",
   "screenTimeOpenDesc": "Batas, waktu tambahan, dan penggunaan hari ini",
   "stAddTimeHeader": "Tambah waktu · hari ini saja",
   "stEveryWeekHeader": "Setiap minggu",
@@ -1867,5 +1871,10 @@
   "quotedMaskDate": "[tanggal]",
   "quotedMaskNumber": "[nomor]",
   "quotedMaskPhone": "[nomor telepon]",
-  "quotedMaskEmail": "[alamat email]"
+  "quotedMaskEmail": "[alamat email]",
+  "pinOpenUntil": "Terbuka sampai {time}",
+  "pinOpenUntilParentLocks": "Terbuka sampai orang tua menguncinya lagi",
+  "pinOpenedWithPin": "Dibuka dengan PIN orang tua",
+  "pinLockedAgainAt": "Terkunci lagi pukul {time}",
+  "pinLockNotConfirmed": "Seharusnya sudah terkunci lagi sejak {time}. Belum dikonfirmasi."
 }

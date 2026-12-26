@@ -3689,6 +3689,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get grantNotificationListener => 'Notification access';
 
   @override
+  String get grantNotifications => 'OSRA Kids notifications';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return 'Off since $time';
+  }
+
+  @override
   String get grantFullScreenIntent => 'Full-screen alerts';
 
   @override
@@ -6161,6 +6169,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutDeviceAppKids => 'OSRA Kids';
 
   @override
+  String get alertTitleNotificationsOff => 'OSRA Kids notifications are off';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.';
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'Battery setting needs attention';
 
@@ -6853,4 +6868,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get quotedMaskEmail => '[email address]';
+
+  @override
+  String pinOpenUntil(String time) {
+    return 'Open until $time';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks => 'Open until a parent locks it again';
+
+  @override
+  String get pinOpenedWithPin => 'Opened with the parent PIN';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return 'Locked again at $time';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return 'Should be locked again since $time. Not confirmed yet.';
+  }
 }

@@ -19,6 +19,7 @@ import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
+import '../children/pin_opening_notice.dart' show pinOpenUntilText;
 import '../children/phone_setup_section.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
@@ -292,6 +293,10 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'battery_exemption_lost':
       return l10n.alertBodyBatteryExemptionLost;
+    case 'alertBodyNotificationsOff':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'notifications_off':
+      return l10n.alertBodyNotificationsOff;
     case 'alertBodyChildDeleted':
       final who = stringParam('who');
       final child = stringParam('child');
@@ -1558,6 +1563,19 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           Text(
             body,
             key: const ValueKey('alertDetailBody'),
+            style: theme.textTheme.bodyLarge,
+          ),
+          const SizedBox(height: AppSpace.md),
+        ],
+        // #2248: the time that was chosen with the PIN. An older server sends no `openUntil`.
+        if (alert.metadata['type'] == 'unlocked_by_parent_pin' && alert.metadata.containsKey('openUntil')) ...[
+          Text(
+            pinOpenUntilText(
+              context,
+              DateTime.tryParse(alert.metadata['openUntil']?.toString() ?? ''),
+              now: nowProvider?.call(),
+            ),
+            key: const ValueKey('alertDetailPinOpenUntil'),
             style: theme.textTheme.bodyLarge,
           ),
           const SizedBox(height: AppSpace.md),

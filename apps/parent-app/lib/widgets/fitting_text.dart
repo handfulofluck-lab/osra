@@ -35,10 +35,11 @@ bool isLargeText(BuildContext context) => MediaQuery.textScalerOf(context).scale
 ///
 /// Flutter cuts a long title because the bar has a fixed height. This one measures the title in the reader's
 /// language and text size and makes the bar as tall as the title needs. A title that fits on one line gets
-/// the usual bar. [actions] are icon buttons.
+/// the usual bar. [subtitle] stands below it in small letters. [actions] are icon buttons.
 AppBar fittingAppBar(
   BuildContext context, {
   required String title,
+  String? subtitle,
   Widget? leading,
   bool automaticallyImplyLeading = true,
   List<Widget> actions = const [],
@@ -52,21 +53,38 @@ AppBar fittingAppBar(
       (hasLeading ? kToolbarHeight : 0) -
       actions.length * kMinInteractiveDimension -
       2 * NavigationToolbar.kMiddleSpacing;
-  final painter = _layOut(
-    context,
-    title,
-    style,
-    scaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: _titleMaxScale),
-    width: math.max(width, 0),
-  );
-  final severalLines = painter.computeLineMetrics().length > 1;
-  final height = severalLines ? math.max(kToolbarHeight, painter.height + AppSpace.lg) : kToolbarHeight;
-  painter.dispose();
+  final subtitleStyle = theme.textTheme.bodySmall;
+  (int, double) measure(String text, TextStyle? style) {
+    final painter = _layOut(
+      context,
+      text,
+      style,
+      scaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: _titleMaxScale),
+      width: math.max(width, 0),
+    );
+    final size = (painter.computeLineMetrics().length, painter.height);
+    painter.dispose();
+    return size;
+  }
+
+  final (titleLines, titleHeight) = measure(title, style);
+  final (subtitleLines, subtitleHeight) = subtitle == null ? (0, 0.0) : measure(subtitle, subtitleStyle);
+  final severalLines = titleLines > 1 || subtitleLines > 1;
+  final needed = titleHeight + subtitleHeight;
+  final height = severalLines || needed > kToolbarHeight ? math.max(kToolbarHeight, needed + AppSpace.lg) : kToolbarHeight;
+  Text whole(String text, [TextStyle? style]) =>
+      severalLines ? Text(text, style: style, softWrap: true, overflow: TextOverflow.visible) : Text(text, style: style);
   return AppBar(
     toolbarHeight: height.ceilToDouble(),
     leading: leading,
     automaticallyImplyLeading: automaticallyImplyLeading,
-    title: severalLines ? Text(title, softWrap: true, overflow: TextOverflow.visible) : Text(title),
+    title: subtitle == null
+        ? whole(title)
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [whole(title), whole(subtitle, subtitleStyle)],
+          ),
     actions: actions.isEmpty ? null : actions,
   );
 }
@@ -89,8 +107,17 @@ class FittingLabel extends StatelessWidget {
   final double? width;
 
   /// Width of a field that fills an [AlertDialog] with Flutter's usual margins.
-  static double dialogFieldWidth(BuildContext context) =>
-      math.max(0, MediaQuery.sizeOf(context).width - MediaQuery.viewInsetsOf(context).horizontal - 2 * 40 - 2 * AppSpace.xl);
+  static double dialogFieldWidth(BuildContext context) {
+    // An AlertDialog's own padding goes from 24 down to 8 as the text grows to 200 %.
+    final scale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 2.0);
+    final padding = AppSpace.xl * (1 - (scale - 1) * 2 / 3);
+    return math.max(
+      0,
+      MediaQuery.sizeOf(context).width - MediaQuery.viewInsetsOf(context).horizontal -
+          (DialogTheme.of(context).insetPadding ?? const EdgeInsets.symmetric(horizontal: 40)).horizontal -
+          2 * padding,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -152,6 +179,73 @@ class FittingDropdown<T> extends StatelessWidget {
       ),
       items: items,
       onChanged: onChanged,
+    );
+  }
+}
+
+/// Gives dialogs the width a large text needs: from 130 % text up, a dialog leaves 12 beside it instead of 40.
+///
+/// On a small phone the usual margins leave so little room that single words split in the middle.
+///
+/// Filled, raised and outlined buttons get room above and below their text. Flutter gives them none, so a second
+/// line touches the edge. Urdu gets twice as much, because its letters reach below their line.
+class LargeTextTheme extends StatelessWidget {
+  const LargeTextTheme({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final urdu = Localizations.maybeLocaleOf(context)?.languageCode == 'ur';
+    final button = ButtonStyle(
+      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10, vertical: urdu ? AppSpace.lg : AppSpace.sm)),
+    );
+    return Theme(
+      data: isLargeText(context)
+          ? theme.copyWith(
+              filledButtonTheme: FilledButtonThemeData(style: button.merge(theme.filledButtonTheme.style)),
+              elevatedButtonTheme: ElevatedButtonThemeData(style: button.merge(theme.elevatedButtonTheme.style)),
+              outlinedButtonTheme: OutlinedButtonThemeData(style: button.merge(theme.outlinedButtonTheme.style)),
+              // Rows with a picture or a switch leave the words more room.
+              listTileTheme: theme.listTileTheme.copyWith(horizontalTitleGap: AppSpace.sm),
+              // A message's button below its words, not beside them.
+              snackBarTheme: theme.snackBarTheme.copyWith(actionOverflowThreshold: 0),
+              dialogTheme: theme.dialogTheme.copyWith(
+                insetPadding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.xl),
+              ),
+            )
+          : theme,
+      child: child,
+    );
+  }
+}
+
+/// A chip whose name may take two lines at large text, where Flutter's own chip cuts it.
+class FittingChip extends StatelessWidget {
+  const FittingChip(this.name, {super.key});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final large = isLargeText(context);
+    final text = Text(
+      name,
+      softWrap: true,
+      maxLines: large ? 4 : 1,
+      style: Theme.of(context).textTheme.bodySmall,
+    );
+    if (!large) return Chip(visualDensity: VisualDensity.compact, label: text);
+    // Flutter measures the name without the chip's own margins, so here they belong to the name.
+    return Chip(
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      labelPadding: EdgeInsets.zero,
+      label: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.xs),
+        child: text,
+      ),
     );
   }
 }

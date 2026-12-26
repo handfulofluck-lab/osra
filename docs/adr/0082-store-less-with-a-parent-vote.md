@@ -26,3 +26,5 @@ asks OSRA to keep only what the vote needs. The evaluation uses the verdict, the
 - Less is stored about each child's message.
 - The evaluation can no longer compare languages or decision paths.
 - Votes stored before this change keep the old values until migration 0101 runs. The values cannot be brought back.
+- Copies of the database made before migration 0101 keep the old values until each copy reaches its deletion date. On the
+  test server these are the named snapshots.

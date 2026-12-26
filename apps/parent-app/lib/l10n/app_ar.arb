@@ -1240,6 +1240,8 @@
   "grantUsbDebugging": "إيقاف تصحيح أخطاء USB",
   "grantInstallUpdates": "السماح لتطبيق أسرة بتثبيت تحديثاته",
   "phoneSetupUpdateStale": "تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.",
+  "grantNotifications": "إشعارات تطبيق أسرة للأطفال",
+  "phoneSetupOffSince": "متوقفة منذ {time}",
   "phoneSetupRulesNotActive": "لم تُفعَّل أحدث قواعدك على هذا الآيفون بعد. افتح تطبيق أسرة للأطفال عليه وهو متصل بالإنترنت، وسيحاول مرة أخرى.",
   "grantNotificationListener": "الوصول إلى الإشعارات",
   "grantFullScreenIntent": "تنبيهات ملء الشاشة",
@@ -2275,6 +2277,8 @@
       }
     }
   },
+  "alertTitleNotificationsOff": "إشعارات تطبيق أسرة للأطفال متوقفة",
+  "alertBodyNotificationsOff": "لا يمكن لتطبيق أسرة للأطفال عرض إشعاره على هاتف طفلك، لأن إشعاراته متوقفة. افتح التطبيق على ذلك الهاتف وفعّل الإشعارات.",
   "alertTitleBatteryExemptionLost": "إعداد البطارية يحتاج إلى متابعة",
   "alertBodyBatteryExemptionLost": "هذا الهاتف لا يسمح لتطبيق أسرة للأطفال بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضبط البطارية على «بلا قيود».",
   "alertTitlePermissionMissing": "أحد الأذونات ناقص",
@@ -2470,5 +2474,10 @@
   "quotedMaskDate": "[تاريخ]",
   "quotedMaskNumber": "[رقم]",
   "quotedMaskPhone": "[رقم هاتف]",
-  "quotedMaskEmail": "[بريد إلكتروني]"
+  "quotedMaskEmail": "[بريد إلكتروني]",
+  "pinOpenUntil": "مفتوح حتى {time}",
+  "pinOpenUntilParentLocks": "مفتوح إلى أن يقفله أحد الوالدين من جديد",
+  "pinOpenedWithPin": "فُتح برمز PIN للوالدين",
+  "pinLockedAgainAt": "قُفل من جديد عند {time}",
+  "pinLockNotConfirmed": "يُفترض أنه مقفل من جديد منذ {time}. لم يتأكد ذلك بعد."
 }
