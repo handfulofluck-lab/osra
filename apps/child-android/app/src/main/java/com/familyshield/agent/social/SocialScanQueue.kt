@@ -66,6 +66,9 @@ class SocialScanQueue @Inject constructor(
     private val mutex = Mutex()
     private val dedupe = ScanDedupeTracker()
 
+    /** The pairing and the count of pauses that [dedupe] belongs to (ADR-0073). */
+    private var dedupeOwner: Pair<String, Long>? = null
+
     /** When new lines were sent, on the running clock: setting the phone's time must not stop the sending. */
     private val sendTimestamps = ArrayDeque<Long>()
 
@@ -282,7 +285,9 @@ class SocialScanQueue @Inject constructor(
      * pace only when it is sent. [source] is where the text came from (screen / notification);
      * [occurrenceId] distinguishes a genuinely new line from a redraw with the same text; null keeps
      * the legacy text-only same-source cooldown for callers without stable occurrence ids.
-     * [nowMs] is the phone's date, for the dedupe; [readAtMs] is the [readMoment], for the age (ADR-0094), and null means now.
+     * [readAtMs] is the [readMoment], for the age (ADR-0094), and null means now. [admittedAtMs] is the phone's date when
+     * it handled the copy, for the dedupe. [nowMs] differs from it for a notification: there it is the time it was posted.
+     * [arrivedAfterMs]: see [ScanDedupeTracker.canEnqueue].
      */
     fun enqueue(
         app: String,
@@ -294,6 +299,7 @@ class SocialScanQueue @Inject constructor(
         contactUncertain: Boolean = false,
         userId: Int = 0,
         direction: Direction? = null,
+        admittedAtMs: Long = nowMs,
         readAtMs: Long? = null,
     ) {
         if (text.isBlank()) return
@@ -309,6 +315,7 @@ class SocialScanQueue @Inject constructor(
                 contactUncertain,
                 userId = userId,
                 direction = direction,
+                admittedAtMs = admittedAtMs,
                 readAtMs = readAt,
             )
         }
@@ -331,6 +338,8 @@ class SocialScanQueue @Inject constructor(
         markerTimestampMs: Long = nowMs,
         userId: Int = 0,
         direction: Direction? = null,
+        admittedAtMs: Long = nowMs,
+        arrivedAfterMs: Long? = null,
         isValid: () -> Boolean = { true },
         readAtMs: Long? = null,
     ): Boolean {
@@ -338,7 +347,11 @@ class SocialScanQueue @Inject constructor(
         val readAt = readAtMs ?: readMoment(app)
         return mutex.withLock {
             if (!isValid()) return@withLock false
-            if (!deleteWaitingLocked() || consent.isPaused()) return@withLock false
+            if (!deleteWaitingLocked()) return@withLock false
+            if (consent.isPaused()) {
+                dedupe.clear() // the waiting lines stay, what the phone has checked is forgotten (ADR-0073)
+                return@withLock false
+            }
             val decision = resolveDecisionLocked(app)
             if (decision.scanScopeDecision == com.familyshield.agent.setup.ScanScopeDecision.Unpaired) {
                 clearPendingLocked(purgeAll = true)
@@ -350,8 +363,12 @@ class SocialScanQueue @Inject constructor(
             }
             // Read before a parent switched the app off, and only now its turn. It is done with: reading it again would bring it back.
             if (switchOffMarks.isBeforeOff(app, readAt)) return@withLock true
-            if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId)) return@withLock true
-            dedupe.prune(nowMs)
+            // The queue may not have run during a pause or between two pairings, so nothing emptied the memory then.
+            val owner = activeCollectScope to consent.pauseEpoch()
+            if (dedupeOwner != owner) dedupe.clear()
+            dedupeOwner = owner
+            if (!dedupe.canEnqueue(app, contact, text, admittedAtMs, source, occurrenceId, userId, arrivedAfterMs)) return@withLock true
+            dedupe.prune(admittedAtMs)
             val entity = com.familyshield.agent.data.db.PendingScanEntity(
                 app = app,
                 contact = contact,
@@ -377,7 +394,7 @@ class SocialScanQueue @Inject constructor(
                 droppedForRoom += dropped
                 Log.w(TAG, "waiting messages full: $droppedForRoom dropped since the app started")
             }
-            dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId)
+            dedupe.record(app, contact, text, admittedAtMs, source, occurrenceId, userId = userId)
             if (newlyInserted && decision.canSignAndUpload) {
                 if (contextEnabled && insertedRowId != null && !occurrenceId.isNullOrBlank()) {
                     synchronized(contextLock) {

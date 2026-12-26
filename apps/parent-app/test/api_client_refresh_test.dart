@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -293,6 +294,57 @@ void main() {
               .last
               .headers['Authorization'],
           'Bearer new-token');
+      expect(await const FlutterSecureStorage().read(key: 'jwt'), 'new-token');
+    });
+
+    // osra#2243: which failed renewals leave the parent signed in.
+    DioException transport(RequestOptions options, DioExceptionType type, [Object? error]) =>
+        DioException(requestOptions: options, type: type, error: error);
+    for (final (name, renewal, staysSignedIn) in <(String, FutureOr<ResponseBody> Function(RequestOptions), bool)>[
+      (
+        'the connection never opened',
+        (o) => throw transport(o, DioExceptionType.connectionError, const SocketException('no route')),
+        true
+      ),
+      ('connecting took too long', (o) => throw transport(o, DioExceptionType.connectionTimeout), true),
+      ('the balancer had no server', (_) => ResponseBody.fromString('<html></html>', 503), true),
+      ('the server was overloaded', (_) => jsonBody(503, {'error': 'overloaded'}), true),
+      ('there were too many requests', (_) => jsonBody(429, {'error': 'rate_limited'}), true),
+      ('the answer never came', (o) => throw transport(o, DioExceptionType.receiveTimeout), false),
+      ('the server failed after using it', (_) => jsonBody(503, {'error': 'temporarily_unavailable'}), false),
+      ('the renewal was refused', (_) => jsonBody(401, {'error': 'invalid_refresh_token'}), false),
+    ]) {
+      test('a renewal keeps the saved sign-in only when the token was surely not used: $name', () async {
+        final client = clientWith(_FakeAdapter((options) =>
+            options.path == '/v1/auth/token/refresh' ? renewal(options) : jsonBody(401, {'error': 'unauthorized'})));
+
+        late DioException failure;
+        try {
+          await client.raw.get('/v1/family/me');
+        } on DioException catch (e) {
+          failure = e;
+        }
+
+        const storage = FlutterSecureStorage();
+        expect(await storage.read(key: 'jwt'), staysSignedIn ? 'old-token' : isNull);
+        expect(await storage.read(key: 'refresh'), staysSignedIn ? 'refresh-1' : isNull);
+        expect(failure.response?.statusCode, staysSignedIn ? isNot(401) : 401,
+            reason: 'a 401 tells the app that it is signed out');
+        expect(failure.requestOptions.path, '/v1/family/me');
+      });
+    }
+
+    test('a connection lost right after a renewal is not a refused sign-in', () async {
+      final client = clientWith(_FakeAdapter((options) {
+        if (options.path == '/v1/auth/token/refresh') {
+          return jsonBody(200, {'token': 'new-token', 'refreshToken': 'refresh-2'});
+        }
+        if (options.headers['Authorization'] == 'Bearer old-token') return jsonBody(401, {'error': 'unauthorized'});
+        throw transport(options, DioExceptionType.connectionError, const SocketException('no route'));
+      }));
+
+      await expectLater(client.raw.get('/v1/family/me'),
+          throwsA(isA<DioException>().having((e) => e.type, 'type', DioExceptionType.connectionError)));
       expect(await const FlutterSecureStorage().read(key: 'jwt'), 'new-token');
     });
 

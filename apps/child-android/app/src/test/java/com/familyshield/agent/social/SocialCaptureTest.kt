@@ -2050,7 +2050,7 @@ class SocialCaptureTest {
             moment = 999L
             while (turns.isNotEmpty()) turns.removeFirst().run()
 
-            assertEquals(appKey, listOf(777L), enqueueInvocations(queue).map { it.arguments[11] })
+            assertEquals(appKey, listOf(777L), enqueueInvocations(queue).map { it.arguments[13] })
         }
     }
 

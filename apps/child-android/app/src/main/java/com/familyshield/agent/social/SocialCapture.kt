@@ -354,6 +354,7 @@ class SocialCapture @Inject constructor(
                             contactUncertain = assessed.contactUncertain,
                             userId = profileUserId,
                             direction = assessed.direction,
+                            arrivedAfterMs = assessed.arrivedAfterMs,
                             isValid = { trackerAtCapture.captureVersion() == versionAtCapture },
                             readAtMs = readAt,
                         )
