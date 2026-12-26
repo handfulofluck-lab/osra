@@ -15,7 +15,8 @@ public sealed class ForegroundActivityAccumulator : IEnrollmentActivityGate
     internal static readonly TimeSpan LongestGap = TimeSpan.FromMinutes(1);
 
     private readonly LocalRuleStore _store;
-    private readonly TimeZoneInfo _timeZone;
+    private readonly TimeZoneInfo? _givenZone;
+    private TimeZoneInfo Zone => _givenZone ?? _store.Zone;
     private readonly object _sampleGate = new();
     private bool _enrollmentSamplingPaused;
     private readonly Dictionary<(int SessionId, string ProcessName), double> _seconds = new();
@@ -26,7 +27,7 @@ public sealed class ForegroundActivityAccumulator : IEnrollmentActivityGate
     public ForegroundActivityAccumulator(LocalRuleStore store, TimeZoneInfo? timeZone = null)
     {
         _store = store;
-        _timeZone = timeZone ?? TimeZoneInfo.Local;
+        _givenZone = timeZone;
     }
 
     public bool EnrollmentSamplingPaused { get { lock (_sampleGate) return _enrollmentSamplingPaused; } }
@@ -83,7 +84,7 @@ public sealed class ForegroundActivityAccumulator : IEnrollmentActivityGate
         }
 
         var normalized = RuleSetMapper.NormalizeProcessName(processName);
-        var currentDay = UsageWindowSplitter.FormatLocalDate(nowUtc, _timeZone);
+        var currentDay = UsageWindowSplitter.FormatLocalDate(nowUtc, Zone);
         if (!_lastSampleUtc.TryGetValue(sessionId, out var previous))
         {
             ResetSessionIfDayChanged(sessionId, currentDay);
@@ -99,7 +100,7 @@ public sealed class ForegroundActivityAccumulator : IEnrollmentActivityGate
             return;
         }
 
-        var slices = UsageWindowSplitter.SplitAcrossLocalMidnights(previous, nowUtc, _timeZone);
+        var slices = UsageWindowSplitter.SplitAcrossLocalMidnights(previous, nowUtc, Zone);
         foreach (var (sliceDay, sliceStartUtc, sliceEndUtc) in slices)
         {
             ResetSessionIfDayChanged(sessionId, sliceDay);

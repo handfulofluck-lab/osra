@@ -1041,7 +1041,7 @@ write, delete and copy the file, before the update (it must get a yes, or the ch
 pages share one count: the fifth wrong PIN has a wait of a minute, which a restart of the service does not end. A
 store in the account's own folder must go, and must not decide about a page. A used-up daily limit
 must show the page until a parent gives more time, and again when that is used too; also for a program that starts in a
-time zone where it is another day. The run writes down whether a standard account may change the time zone. One damaged
+time zone where it is another day, also after a new start of the service. The run writes down whether a standard account may change the time zone. One damaged
 pairing file is written again from its copy; when neither can be read, a window asks for a parent. The removal
 must leave nothing in the folder. An OSRA folder that was there before the installation stays, empty: Windows
 Installer removes only what it made. So the script begins without one. The desktop there belongs to an administrator, and nothing is paired with the real server:
