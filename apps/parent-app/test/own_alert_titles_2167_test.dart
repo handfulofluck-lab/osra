@@ -56,6 +56,7 @@ void main() {
       (l) => l.alertTitleRestrictionNotSaved,
       (l) => l.alertBodyRestrictionNotSaved,
     ),
+    alertOf('parent_pin_count_reset'): ((l) => l.alertTitlePinPaused, (l) => l.alertBodyPinPaused),
   };
 
   // Mutant: take one type out of alertTitleFor, or one case out of formatGeneralAlertBody.
