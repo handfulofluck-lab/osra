@@ -269,8 +269,13 @@ public sealed class SosHotkey : BackgroundService
             {
                 _open?.Close();
                 _open = new SosToastForm(accepted);
-                _open.FormClosed += (_, __) => _open = null;
+                _open.FormClosed += (_, __) =>
+                {
+                    _open = null;
+                    LockOverlay.Above = IntPtr.Zero;
+                };
                 _open.Show();
+                LockOverlay.Above = _open.Handle;
             }
             catch (Exception)
             {
@@ -281,6 +286,9 @@ public sealed class SosHotkey : BackgroundService
 
     private sealed class SosToastForm : Form
     {
+        // Over the lock page it must not take the keys from somebody who types the PIN.
+        protected override bool ShowWithoutActivation => LockOverlay.IsOpen;
+
         public SosToastForm(bool? accepted)
         {
             Text = AgentStrings.SosToastTitle();

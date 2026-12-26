@@ -88,6 +88,7 @@ public static class DesktopRuntime
         services.AddSingleton<ITrayCommandSink>(provider => provider.GetRequiredService<TrayPipeClientWorker>());
         services.AddHostedService(provider => provider.GetRequiredService<TrayPipeClientWorker>());
         services.AddHostedService<TrayPairing>();
+        services.AddHostedService<PageReporter>();
         services.AddHostedService<ForegroundActivityReporter>();
         services.AddHostedService<DesktopCapabilitiesReporter>();
         services.AddHostedService<ScreenTimeEnforcer>();

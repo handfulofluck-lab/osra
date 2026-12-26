@@ -52,7 +52,7 @@ public sealed class ApiClientHeaderTests : IDisposable
         await client.PostTelemetry("device-unit", new TelemetryBatchDto());
         await client.PostActivityEvents("device-unit", new ActivityEventBatchDto());
         await client.PostAlert(new AlertDto { DeviceId = "device-unit", ChildId = "child-unit", Title = "test" });
-        await client.PostBonusReceipt("device-unit", "cmd-1", applied: true, CancellationToken.None);
+        await client.PostReceipt("device-unit", "cmd-1", applied: true, CancellationToken.None);
 
         Assert.Equal(7, handler.Requests.Count);
         Assert.All(handler.Requests, request => Assert.Equal(DesktopClientIdentity.Header, request.ClientHeader));

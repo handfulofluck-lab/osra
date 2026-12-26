@@ -62,6 +62,39 @@ public static class Ui {
     public static string Read(IntPtr window) { var text = new StringBuilder(1000); SendMessage(window, 0x000D, (IntPtr)1000, text); return text.ToString(); }
     public static void Type(IntPtr window, string text) { SendMessage(window, 0x000C, IntPtr.Zero, text); }
     public static void Press(IntPtr window) { PostMessage(window, 0x00F5, IntPtr.Zero, IntPtr.Zero); }
+
+    [StructLayout(LayoutKind.Sequential)] struct Place { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct Box { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Mode {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+        public ushort SpecVersion, DriverVersion, Size, DriverExtra; public uint Fields;
+        public int PositionX, PositionY; public uint Orientation, FixedOutput;
+        public short Color, Duplex, YResolution, TTOption, Collate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Form;
+        public ushort LogPixels; public uint Bits, Width, Height, Flags, Frequency, IcmMethod, IcmIntent, Media, Dither, Reserved1, Reserved2, PanningWidth, PanningHeight;
+    }
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Place place);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Box box);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string device, int index, ref Mode mode);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettings(ref Mode mode, uint flags);
+    [DllImport("ntdll.dll")] static extern int NtSuspendProcess(IntPtr process);
+    static uint OwnerOf(IntPtr window) { uint owner; GetWindowThreadProcessId(window, out owner); return owner; }
+    public static uint At(int x, int y) { return OwnerOf(WindowFromPoint(new Place { X = x, Y = y })); }
+    public static uint HasTheKeys() { return OwnerOf(GetForegroundWindow()); }
+    public static int[] Screen() { return new[] { GetSystemMetrics(0), GetSystemMetrics(1) }; }
+    public static int[] Area(IntPtr window) { Box b; GetWindowRect(window, out b); return new[] { b.Left, b.Top, b.Right - b.Left, b.Bottom - b.Top }; }
+    public static void Keys(params byte[] keys) {
+        foreach (var key in keys) keybd_event(key, 0, 0, UIntPtr.Zero);
+        for (var i = keys.Length - 1; i >= 0; i--) keybd_event(keys[i], 0, 2, UIntPtr.Zero);
+    }
+    static Mode Now() { var mode = new Mode(); mode.Size = (ushort)Marshal.SizeOf(typeof(Mode)); EnumDisplaySettings(null, -1, ref mode); return mode; }
+    // 0 means that Windows has done it.
+    public static int Resolution(int width, int height) { var mode = Now(); mode.Width = (uint)width; mode.Height = (uint)height; mode.Fields = 0x180000; return ChangeDisplaySettings(ref mode, 0); }
+    public static int Turn(uint orientation) { var mode = Now(); var width = mode.Width; mode.Width = mode.Height; mode.Height = width; mode.Orientation = orientation; mode.Fields = 0x180080; return ChangeDisplaySettings(ref mode, 0); }
+    public static int Freeze(IntPtr process) { return NtSuspendProcess(process); }
 }
 '@
 # The windows of the tray that the service talks to: those that a person can type into.
@@ -97,6 +130,46 @@ function Send-WrongPin($Window, [string]$Pin) {
         $script:said -ne 'nothing' }
     return $script:said
 }
+# #1133: the page is in front when a person sees it at each of these points, and what they type goes to it.
+function Get-InFrontOfThePage {
+    $trays = @(Get-Trays | ForEach-Object { [uint32]$_.ProcessId })
+    $page = @(Get-TypingWindows | Select-Object -First 1)
+    if ($page.Count -eq 0) { return 'there is no page' }
+    $screen = [Ui]::Screen(); $wide = $screen[0]; $high = $screen[1]
+    $points = [ordered]@{ 'the middle' = @([int]($wide / 2), [int]($high / 2)); 'the Start button' = @(20, ($high - 15))
+        'the middle of the taskbar' = @([int]($wide / 2), ($high - 15)); 'a corner' = @(($wide - 10), 10) }
+    foreach ($part in 'EDIT', 'BUTTON') {
+        $area = [Ui]::Area(@([Ui]::Parts($page[0], $part))[0])
+        $points[$part] = @(($area[0] + [int]($area[2] / 2)), ($area[1] + [int]($area[3] / 2)))
+    }
+    $other = @(foreach ($name in $points.Keys) {
+        $owner = [Ui]::At($points[$name][0], $points[$name][1])
+        if ($owner -notin $trays) { "${name}: $((Get-Process -Id $owner -ErrorAction SilentlyContinue).ProcessName)" } })
+    $keys = [Ui]::HasTheKeys()
+    if ($keys -notin $trays) { $other += "the keys: $((Get-Process -Id $keys -ErrorAction SilentlyContinue).ProcessName)" }
+    return $other -join ', '
+}
+# Within this time the page has to be in front, and it has to stay there.
+function Assert-InFront([string]$When, [int]$Seconds = 5, [Diagnostics.Stopwatch]$Since = [Diagnostics.Stopwatch]::StartNew()) {
+    $script:inFront = 'not looked'
+    do { $script:inFront = Get-InFrontOfThePage; if ($script:inFront) { Start-Sleep -Milliseconds 100 } } while ($script:inFront -and $Since.Elapsed.TotalSeconds -lt $Seconds)
+    $took = $Since.Elapsed.TotalSeconds
+    if (-not $script:inFront) { Start-Sleep 1; $script:inFront = Get-InFrontOfThePage }
+    Assert-Ok "${When}: the page is in front ($([Math]::Round($took, 1)) seconds; over it: $(if ($script:inFront) { $script:inFront } else { 'nothing' }))" (-not $script:inFront)
+}
+$opened = [Collections.Generic.List[object]]::new()
+# A window of another program, as $Code makes it, and its console. Hidden, Windows would hide the window as well. It has said that it is there before the row looks.
+function Open-Window([string]$Code) {
+    $ready = "$other\ready-$([Guid]::NewGuid().ToString('N'))"
+    $script = "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); $Code; `$f.Add_Shown({ `$f.Activate(); [IO.File]::WriteAllText('$ready', '') }); [Windows.Forms.Application]::Run(`$f)"
+    $p = Start-Process pwsh.exe -PassThru -ArgumentList '-NoProfile', '-STA', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script)))
+    $opened.Add($p)
+    Assert-Ok 'the check itself: the other window has opened' (Wait-Until 30 { Test-Path $ready })
+}
+function Close-Windows { foreach ($p in $opened) { if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() } }; $opened.Clear() }
+# Shift, Control, Windows and the arrow and function keys, by Windows' own numbers.
+$key = @{ Shift = 0x10; Control = 0x11; Enter = 0x0D; Left = 0x25; Right = 0x27; Windows = 0x5B; D = 0x44; F4 = 0x73; F11 = 0x7A }
+function Send-Keys([string[]]$Names) { [Ui]::Keys([byte[]]@($Names | ForEach-Object { $key[$_] })) }
 function Get-WrongPins {
     # The service may be writing it at this moment.
     $stream = $null
@@ -205,6 +278,81 @@ try {
     # Mutant: let the screen time's check, once a minute, close a page that is not its own.
     Show-Look 'the lock page has come'; Start-Sleep 65; Show-Look 'a minute later'
     Assert-Ok 'after the screen time has been checked, the lock page is still the same window' (@(Get-TypingWindows) -contains $page)
+
+    # The page stays in front. Mutants: open it without taking the front; take the front only once; look at one point only.
+    Assert-InFront 'when the lock page has come'
+    Open-Window "`$f.Text = 'a program'; `$f.WindowState = 'Maximized'"
+    Assert-InFront 'after another program was opened'
+    Start-Process cmd.exe -ArgumentList '/k', 'title a console'; Start-Sleep 2
+    Assert-InFront 'after a console was opened'
+    Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object CommandLine -like '*title a console*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    Send-Keys Windows; Start-Sleep 1
+    Assert-InFront 'after the Windows key'
+    # Mutant: raise the page above ordinary windows only.
+    Open-Window "`$f.TopMost = `$true; `$f.StartPosition = 'CenterScreen'"
+    Assert-InFront 'after a window that is always in front'
+    Open-Window "`$f.TopMost = `$true; `$f.FormBorderStyle = 'None'; `$f.WindowState = 'Maximized'"
+    Assert-InFront 'after a program that fills the screen'
+    Close-Windows
+
+    # Mutant: read the list of screens only when the reason changes.
+    $screen = [Ui]::Screen(); $sizes = @(@(1280, 720), @(1024, 768), @(800, 600) | Where-Object { $_[0] -ne $screen[0] -or $_[1] -ne $screen[1] })
+    $changed = $false
+    foreach ($size in $sizes) { if ([Ui]::Resolution($size[0], $size[1]) -eq 0) { $changed = $true; break } }
+    Assert-Ok "the check itself: this machine changes its resolution ($($screen -join ' x ') to $([Ui]::Screen() -join ' x '))" $changed
+    Assert-InFront 'after the resolution was changed'
+    $area = [Ui]::Area($page); $now = [Ui]::Screen()
+    Assert-Ok "the same window covers the screen ($($area -join ', '))" ($area[0] -eq 0 -and $area[1] -eq 0 -and $area[2] -eq $now[0] -and $area[3] -eq $now[1])
+    $turned = [Ui]::Turn(1)
+    if ($turned -eq 0) { Assert-InFront 'after the screen was turned'; $null = [Ui]::Turn(0) }
+    else { Write-Host "  this machine can't turn its screen ($turned): LockPageTests turns the list, and the hand check a real screen" }
+    $null = [Ui]::Resolution($screen[0], $screen[1])
+    Assert-InFront 'after the old resolution came back'
+
+    # Another virtual desktop, made during the lock. Mutant: a page that belongs to one desktop.
+    Send-Keys Windows, Control, D; Start-Sleep 2
+    Assert-InFront 'on a new virtual desktop'
+    Send-Keys Windows, Control, Left; Start-Sleep 2
+    Assert-InFront 'back on the first virtual desktop'
+
+    # SOS. Its answer lies over the page and doesn't take the keys. Mutants: cover it; let it take the keys.
+    $windowsBefore = @(Get-Trays | ForEach-Object { [Ui]::Windows([uint32]$_.ProcessId) })
+    Send-Keys Shift, F11
+    $answer = @()
+    $null = Wait-Until 5 { $script:answer = @(Get-Trays | ForEach-Object { [Ui]::Windows([uint32]$_.ProcessId) } | Where-Object { $_ -notin $windowsBefore }); $script:answer.Count -gt 0 }
+    Assert-Ok "the SOS key works on the lock page ($($script:answer.Count) new window)" ($script:answer.Count -eq 1)
+    Assert-InFront 'with the answer to the SOS'
+
+    # The program ends, and the program hangs. The second one is for the service to notice.
+    foreach ($how in 'was ended', 'hangs') {
+        $old = @(Get-Trays)[0].ProcessId
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        if ($how -eq 'hangs') { Assert-Ok 'the check itself: the program stands still' ([Ui]::Freeze((Get-Process -Id $old).Handle) -eq 0) }
+        else { Stop-Process -Id $old -Force }
+        $most = if ($how -eq 'hangs') { 60 } else { 30 }
+        $null = Wait-Until $most { @(Get-Trays | Where-Object ProcessId -eq $old).Count -eq 0 -and @(Get-TypingWindows).Count -ge 1 }
+        Assert-InFront "the program ${how}, and the page is back" $most $watch
+        Show-Look "the program ${how}"
+    }
+
+    # The PIN with real keys, at the speed of a person, while another program wants the front all the time.
+    # Mutants: empty the field or open a new window when the page takes the front back.
+    Open-Window "`$f.TopMost = `$true; `$t = [Windows.Forms.Timer]::new(); `$t.Interval = 300; `$t.Add_Tick({ `$f.TopMost = `$false; `$f.TopMost = `$true }); `$t.Start()"
+    Assert-InFront 'while another window wants to be in front all the time'
+    foreach ($digit in $digits.ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250 }
+    Send-Keys Enter
+    Assert-Ok 'the PIN that was typed meanwhile is complete and opens the page' (Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 })
+    Close-Windows
+    # The page comes while the second virtual desktop is there, and then somebody goes to it.
+    Stop-Service 'OSRA Service'; Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Start-Service 'OSRA Service'
+    Assert-Ok 'the lock page comes once more' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
+    Assert-InFront 'when it has come once more'
+    Send-Keys Windows, Control, Right; Start-Sleep 2
+    Assert-InFront 'on a virtual desktop that was there before the page'
+    Send-Keys Windows, Control, F4; Start-Sleep 2
+    Assert-InFront 'after that desktop was closed'
+    $page = @(Get-TypingWindows)[0]
+
     # Mutants: open for any PIN; open when nobody answers; say nothing.
     Send-Entry $page 'Unlock' @(-join ($digits.ToCharArray() | ForEach-Object { 9 - [int][string]$_ }))
     Assert-Ok 'a wrong PIN empties the field, and the page stays' ((Wait-Until 20 { [Ui]::Read(@([Ui]::Parts($page, 'EDIT'))[0]) -eq '' }) -and @(Get-TypingWindows) -contains $page)
@@ -268,6 +416,7 @@ try {
 }
 finally {
     [IO.File]::WriteAllBytes($hosts, $hostsBefore)
+    Close-Windows
     if ($stranger -and -not $stranger.HasExited) { $stranger.Kill(); $stranger.WaitForExit() }
     Remove-Item $other -Recurse -Force -ErrorAction SilentlyContinue
     Remove-LocalUser $account

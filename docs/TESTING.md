@@ -1032,6 +1032,7 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 OSRA is updated and then removed, each with Windows Installer's own small window. It fails when Windows stops to ask
 which applications to close, when a tray program or a file is left, or when the tray does not come back after the update.
 The two accounts share one desktop there; two people signed in at once are part of the check by hand.
+A row checks that the page is in front, and the log says after how many seconds.
 
 The same script checks who owns the pairing file (#1133, ADR-0093). It types into the real windows: the window that connects the
 computer gets an answer from the service with the server out of reach, and says so when the service is stopped; the lock page

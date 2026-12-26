@@ -92,6 +92,11 @@ internal sealed class DiscoveredTrayProcess(Process process) : ITrayProcess
 {
     public int ProcessId => process.Id;
     public bool HasExited => process.HasExited;
+    public void End()
+    {
+        process.Kill();
+        process.WaitForExit(5000);
+    }
     public void Dispose() => process.Dispose();
 }
 
@@ -105,6 +110,12 @@ internal sealed class NativeTrayProcess : ITrayProcess
     }
     public int ProcessId { get; }
     public bool HasExited => _handle == IntPtr.Zero || NativeMethods.WaitForSingleObject(_handle, 0) == 0;
+    public void End()
+    {
+        if (HasExited) return;
+        if (!NativeMethods.TerminateProcess(_handle, 1) && !HasExited) throw new Win32Exception(Marshal.GetLastWin32Error());
+        _ = NativeMethods.WaitForSingleObject(_handle, 5000);
+    }
     public void Dispose()
     {
         if (_handle != IntPtr.Zero) NativeMethods.CloseHandle(_handle);
@@ -287,4 +298,7 @@ internal static class NativeMethods
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool TerminateProcess(IntPtr handle, uint exitCode);
 }

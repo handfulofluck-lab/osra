@@ -25,7 +25,7 @@ public sealed class LockPageTests
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
         var closed = 0;
         using var page = new LockOverlay.OverlayForm(() => closed++, _ => Task.FromResult(new PinReply(PinAnswer.Wait, 15)),
-            AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!, showPinInput: true);
+            AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!.Bounds, showPinInput: true);
         page.Show();
         try
         {
@@ -97,6 +97,45 @@ public sealed class LockPageTests
         }
     }
 
+    // The list of screens is read again while the reason stays the same. Mutants: read it only for a new reason; open a new
+    // window for the PIN and lose what is typed; leave the window of a screen that has gone.
+    [Fact]
+    public void AScreenThatIsConnectedTurnedOrRemovedIsCoveredAndTheTypedPinStays()
+    {
+        static Task<PinReply> Check(string _) => Task.FromResult<PinReply>(PinAnswer.Wrong);
+        var screen = Screen.PrimaryScreen!.Bounds;
+        var left = screen with { Width = screen.Width / 2 };
+        var right = left with { X = left.Right };
+        var turned = new Rectangle(right.X, right.Y, right.Height / 2, right.Width);
+        IReadOnlyList<Rectangle> now = [left];
+        try
+        {
+            LockOverlay.Areas = () => now;
+            LockOverlay.Show(LockReason.Parent, "parent", "m", Check);
+            Assert.Equal([left], Covered());
+            LockOverlay.OnPages(pages => pages[0].Typed = "48");
+
+            foreach (var next in new Rectangle[][] { [left, right], [left, turned], [right, left], [left] })
+            {
+                now = next;
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                while (!Covered().SequenceEqual(next)) Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), string.Join(" ", Covered()));
+                Assert.Equal("48", LockOverlay.OnPages(pages => pages[0].Typed));
+                Assert.Equal(1, LockOverlay.OnPages(pages => pages.SelectMany(All).OfType<TextBox>().Count()));
+            }
+            now = []; // for a moment Windows may know no screen at all
+            Thread.Sleep(600);
+            Assert.Equal([left], Covered());
+        }
+        finally
+        {
+            LockOverlay.Areas = ScreenFront.Areas;
+            LockOverlay.HideAll();
+        }
+
+        static Rectangle[] Covered() => LockOverlay.OnPages(pages => pages.Select(page => page.Bounds).ToArray());
+    }
+
     private static void Try(string language)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
@@ -107,7 +146,7 @@ public sealed class LockPageTests
         {
             asked.Add(entered);
             return Task.FromResult<PinReply>(answers.Dequeue());
-        }, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!, showPinInput: true);
+        }, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!.Bounds, showPinInput: true);
         page.Show();
         try
         {

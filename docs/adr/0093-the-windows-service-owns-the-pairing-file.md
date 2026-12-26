@@ -34,6 +34,8 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
    starts a new count with a wait of an hour, and the parents get a message of its own. While the file cannot be opened or
    written, no PIN is checked. An unlock from the parents' phone never asks for the count.
 8. **A removal deletes the file, an update keeps it.** Windows Installer deletes it itself, so a removal that fails puts it back.
+9. **The tray program reports once a second whether its page is in front.** The service confirms a Lock or a Pause to the server
+   after that. A tray program that stops reporting is started again.
 
 ## Alternatives
 

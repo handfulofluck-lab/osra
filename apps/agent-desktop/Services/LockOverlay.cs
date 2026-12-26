@@ -38,6 +38,21 @@ internal static class LockOverlay
     /// <summary>The titles of the pages that are open now, for the tests.</summary>
     internal static string[] OpenTitles() => Instance.OpenTitles();
 
+    /// <summary>True while a page is open.</summary>
+    internal static bool IsOpen => Instance.IsOpen;
+
+    /// <summary>A small window of this program that lies over the page: the answer to an SOS.</summary>
+    internal static IntPtr Above;
+
+    /// <summary>The screens to cover, the main one first. Tests connect and turn them here.</summary>
+    internal static Func<IReadOnlyList<Rectangle>> Areas = ScreenFront.Areas;
+
+    /// <summary>What a person sees at this moment. It waits for the page's own thread, so it never answers when that one hangs.</summary>
+    internal static (bool Open, bool InFront) Look() => Instance.Look();
+
+    /// <summary>For tests: looks at the windows of the page on their own thread.</summary>
+    internal static T OnPages<T>(Func<IReadOnlyList<OverlayForm>, T> look) => Instance.OnPages(look);
+
     private sealed record Page(string Title, string Message, Func<string, Task<PinReply>> Check);
 
     private sealed class OverlayController : IDisposable
@@ -47,6 +62,12 @@ internal static class LockOverlay
         private readonly List<OverlayForm> _forms = new();
         private readonly SortedDictionary<LockReason, Page> _reasons = new();
         private LockReason _shown;
+        private System.Windows.Forms.Timer? _watch;
+        private bool _inFront;
+        private int _lost;
+        private volatile bool _open;
+
+        public bool IsOpen => _open;
         private SynchronizationContext? _context;
         private Thread? _thread;
 
@@ -84,6 +105,22 @@ internal static class LockOverlay
             return titles;
         }
 
+        public T OnPages<T>(Func<IReadOnlyList<OverlayForm>, T> look)
+        {
+            EnsureStarted();
+            T seen = default!;
+            _context!.Send(_ => seen = look(_forms), null);
+            return seen;
+        }
+
+        public (bool Open, bool InFront) Look()
+        {
+            EnsureStarted();
+            var seen = (false, false);
+            _context!.Send(_ => seen = (_open, _open && _inFront), null);
+            return seen;
+        }
+
         private void Change(Action change)
         {
             if (_context is null) return;
@@ -102,36 +139,119 @@ internal static class LockOverlay
         {
             if (_reasons.Count == 0)
             {
+                _open = _inFront = false;
+                _watch!.Stop();
                 Close(_forms);
+                _forms.Clear();
                 return;
             }
+            _open = true;
+            _watch!.Start();
             var (reason, page) = _reasons.First();
             if (_shown == reason && _forms.Count > 0 && _forms.All(f => !f.IsDisposed))
             {
-                foreach (var f in _forms)
-                {
-                    f.TopMost = true;
-                    f.BringToFront();
-                }
+                Watch();
                 return;
             }
 
-            var screens = Screen.AllScreens;
-            if (screens.Length == 0) return;
-            var before = _forms.ToList();
-            _forms.Clear();
             _shown = reason;
-            foreach (var screen in screens)
-            {
-                var form = new OverlayForm(CloseAll, page.Check, page.Title, page.Message, screen,
-                    showPinInput: screen.Primary || screens.Length == 1);
-                _forms.Add(form);
-                form.Show();
-            }
-            Close(before);
+            Open(page, Areas(), "");
         }
 
-        private static void Close(List<OverlayForm> forms)
+        /// <summary>New windows for the page, one for each screen. The first one has the PIN field.</summary>
+        private void Open(Page page, IReadOnlyList<Rectangle> areas, string typed)
+        {
+            if (areas.Count == 0) return;
+            var before = _forms.ToList();
+            _forms.Clear();
+            try
+            {
+                foreach (var area in areas) Add(page, area);
+                _forms[0].Typed = typed;
+                _lost = 0;
+                Watch();
+            }
+            finally
+            {
+                Close(before);
+            }
+        }
+
+        private void Add(Page page, Rectangle area)
+        {
+            var form = new OverlayForm(CloseAll, page.Check, page.Title, page.Message, area, showPinInput: _forms.Count == 0);
+            form.Deactivate += (_, _) =>
+            {
+                if (form.IsHandleCreated && !form.IsDisposed) form.BeginInvoke(Watch);
+            };
+            _forms.Add(form);
+            form.Show();
+        }
+
+        /// <summary>
+        /// Five times a second, and at once when the page loses the keys: the page covers every screen and is in front. The
+        /// PIN that somebody types stays in its field. Windows' own pages (sign-in, Ctrl+Alt+Del) are left alone.
+        /// </summary>
+        private void Watch()
+        {
+            try
+            {
+                lock (_forms) KeepInFront();
+            }
+            catch (Exception)
+            {
+                // Such as a screen that goes away at this moment. The next look is a fifth of a second away.
+                _inFront = false;
+            }
+        }
+
+        private void KeepInFront()
+        {
+            if (_reasons.Count == 0) return;
+            if (!ScreenFront.IsOurDesktop())
+            {
+                _inFront = false;
+                return;
+            }
+            if (_forms.Count == 0 || _forms.Any(f => f.IsDisposed))
+            {
+                Open(_reasons.First().Value, Areas(), "");
+                return;
+            }
+            Cover();
+            var main = _forms[0];
+            ScreenFront.Raise([.. new[] { Above }.Where(w => w != IntPtr.Zero), .. _forms.Select(f => f.Handle)]);
+            _inFront = ScreenFront.HasTheKeys() && ScreenFront.IsSeenAt(_forms.SelectMany(f => f.Points()));
+            if (_inFront)
+            {
+                _lost = 0;
+                return;
+            }
+            // After five seconds without success it goes on once in two seconds, so it doesn't keep the computer busy.
+            if (_lost++ > 25 && _lost % 10 != 0) return;
+            if (_lost % 5 == 0 && ScreenFront.IsOnAnotherDesktop(main.Handle))
+            {
+                Open(_reasons.First().Value, [.. _forms.Select(f => f.Bounds)], main.Typed);
+                return;
+            }
+            if (!ScreenFront.HasTheKeys()) ScreenFront.TakeTheKeys(main.Handle);
+        }
+
+        /// <summary>A screen was connected, removed, turned or changed. The window with the PIN field stays the same one.</summary>
+        private void Cover()
+        {
+            var areas = Areas();
+            if (areas.Count == 0 || areas.SequenceEqual(_forms.Select(f => f.Bounds))) return;
+            Close(_forms.Skip(areas.Count).ToList());
+            if (_forms.Count > areas.Count) _forms.RemoveRange(areas.Count, _forms.Count - areas.Count);
+            for (var i = 0; i < areas.Count; i++)
+            {
+                if (i < _forms.Count) _forms[i].Bounds = areas[i];
+                else Add(_reasons.First().Value, areas[i]);
+            }
+        }
+
+        private static void Close(IEnumerable<OverlayForm> forms)
         {
             foreach (var f in forms)
             {
@@ -144,7 +264,6 @@ internal static class LockOverlay
                     // already closed
                 }
             }
-            forms.Clear();
         }
 
         public void Dispose()
@@ -162,6 +281,8 @@ internal static class LockOverlay
         private void RunMessageLoop()
         {
             _context = new WindowsFormsSynchronizationContext();
+            _watch = new System.Windows.Forms.Timer { Interval = 200 };
+            _watch.Tick += (_, _) => Watch();
             _ready.Set();
             Application.Run(new ApplicationContext());
         }
@@ -173,13 +294,15 @@ internal static class LockOverlay
         private const int SC_CLOSE = 0xF060;
 
         private bool _allowClose;
+        private TextBox? _pinBox;
+        private Button? _unlock;
 
-        public OverlayForm(Action closeAll, Func<string, Task<PinReply>> check, string title, string message, Screen screen, bool showPinInput)
+        public OverlayForm(Action closeAll, Func<string, Task<PinReply>> check, string title, string message, Rectangle area, bool showPinInput)
         {
             Text = title;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
-            Bounds = screen.Bounds;
+            Bounds = area;
             TopMost = true;
             ShowInTaskbar = false;
             BackColor = Color.FromArgb(0x1F, 0x2A, 0x44);
@@ -260,6 +383,48 @@ internal static class LockOverlay
                 inputPanel.Controls.Add(pinBox);
                 inputPanel.Controls.Add(unlockButton);
                 Controls.Add(inputPanel);
+                _pinBox = pinBox;
+                _unlock = unlockButton;
+                ActiveControl = pinBox;
+            }
+        }
+
+        /// <summary>What is in the PIN field, for a new window of the same page.</summary>
+        public string Typed
+        {
+            get => _pinBox?.Text ?? "";
+            set
+            {
+                if (_pinBox is null) return;
+                _pinBox.Text = value;
+                _pinBox.SelectionStart = value.Length;
+            }
+        }
+
+        /// <summary>Where the page has to be seen: the middle, the corners, both places of the Start button, the PIN field and the button.</summary>
+        public IEnumerable<Point> Points()
+        {
+            var area = Bounds;
+            yield return new Point(area.Left + area.Width / 2, area.Top + area.Height / 2);
+            yield return new Point(area.Left + area.Width / 2, area.Bottom - 10);
+            yield return new Point(area.Left + 10, area.Top + 10);
+            yield return new Point(area.Right - 10, area.Top + 10);
+            yield return new Point(area.Left + 10, area.Bottom - 10);
+            yield return new Point(area.Right - 10, area.Bottom - 10);
+            foreach (var part in new Control?[] { _pinBox, _unlock })
+            {
+                if (part is not null) yield return part.PointToScreen(new Point(part.Width / 2, part.Height / 2));
+            }
+        }
+
+        // Not in Alt+Tab, and Windows shows it on every virtual desktop.
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var parameters = base.CreateParams;
+                parameters.ExStyle |= 0x00000080; // WS_EX_TOOLWINDOW
+                return parameters;
             }
         }
 
@@ -271,8 +436,8 @@ internal static class LockOverlay
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            // Intercept Alt+F4 and close requests by child (WIN-01)
-            if (!_allowClose && e.CloseReason == CloseReason.UserClosing)
+            // Intercept Alt+F4 and close requests by child (WIN-01), also from another program such as the Task Manager
+            if (!_allowClose && e.CloseReason is (CloseReason.UserClosing or CloseReason.TaskManagerClosing))
             {
                 e.Cancel = true;
                 return;

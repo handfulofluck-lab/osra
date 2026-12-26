@@ -119,9 +119,43 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             _restrictions.ObserveDevice(message, _clock());
             foreach (var session in sessions.Where(session => session.SessionId > 0 && session.IsActive))
                 _restrictions.Observe(session.SessionId, message, _clock());
-            foreach (var slot in _slots.Values) slot.Enqueue(message);
+            foreach (var slot in _slots.Values)
+            {
+                if (message.Kind is TrayMessageKind.@lock or TrayMessageKind.pause or TrayMessageKind.unlock or TrayMessageKind.resume)
+                    slot.ForgetPage();
+                slot.Enqueue(message);
+            }
         }
         return Task.CompletedTask;
+    }
+
+    public bool LockPageInFront
+    {
+        get
+        {
+            var active = ListSessions().Where(s => s.SessionId > 0 && s.IsActive).Select(s => s.SessionId).ToArray();
+            lock (_gate)
+                return active.Length > 0 && active.All(id => _slots.TryGetValue(id, out var slot) && slot.PageInFront);
+        }
+    }
+
+    /// <summary>A tray whose page's thread says nothing in four looks, so for 15 to 20 seconds, is ended and started again.</summary>
+    internal void RestartSilentTrays()
+    {
+        int[] silent;
+        lock (_gate) silent = _slots.Where(slot => slot.Value.IsSilent()).Select(slot => slot.Key).ToArray();
+        foreach (var sessionId in silent)
+        {
+            _log.LogWarning("The tray in session {SessionId} does not answer; starting it again", sessionId);
+            try
+            {
+                _processRegistry?.Restart(sessionId);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Could not start the tray in session {SessionId} again", sessionId);
+            }
+        }
     }
 
     public void Synchronize()
@@ -213,6 +247,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             {
                 _log.LogError(ex, "Could not supervise tray pipe sessions");
             }
+            RestartSilentTrays();
             try
             {
                 await EnforceFallback(stoppingToken);
@@ -424,6 +459,13 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         private Task? _runTask;
         private bool _stopDisposed;
         private volatile bool _completed;
+        private bool _connected;
+        private bool _busy;
+        private bool _heard;
+        private int _silentLooks;
+        private bool _inFront;
+        private bool _skipReport;
+        private long _reportedAt;
 
         public int SessionId => _session.SessionId;
         public bool IsCompleted => _completed;
@@ -439,6 +481,49 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             _log = log;
             _restrictions = restrictions ?? new DesktopRestrictionState();
             _clock = clock ?? (() => DateTime.UtcNow);
+        }
+
+        /// <summary>The tray reports once a second. An older report than three seconds says nothing about now.</summary>
+        public bool PageInFront
+        {
+            get
+            {
+                lock (_gate) return _connected && !_completed && _inFront && Environment.TickCount64 - _reportedAt < 3000;
+            }
+        }
+
+        /// <summary>The next report may have been on its way already, so it doesn't count.</summary>
+        public void ForgetPage()
+        {
+            lock (_gate)
+            {
+                _inFront = false;
+                _skipReport = true;
+            }
+        }
+
+        /// <summary>One look of the service's loop. Time in which the computer sleeps has no looks, so it doesn't count.</summary>
+        public bool IsSilent()
+        {
+            lock (_gate)
+            {
+                // While an SOS goes out over a slow network nobody reads the reports.
+                if (!_connected || _completed || _busy || _heard) _silentLooks = 0;
+                else _silentLooks++;
+                _heard = false;
+                return _silentLooks >= 4;
+            }
+        }
+
+        private void NotePage(JsonElement report)
+        {
+            lock (_gate)
+            {
+                _heard = true;
+                _reportedAt = Environment.TickCount64;
+                _inFront = !_skipReport && report.GetProperty("open").GetBoolean() && report.GetProperty("inFront").GetBoolean();
+                _skipReport = false;
+            }
         }
 
         public void Enqueue(TrayMessage message)
@@ -488,6 +573,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 _restrictions.MarkConnected(_session.SessionId, _clock());
                 foreach (var message in _restrictions.MessagesFor(_session.SessionId, _clock()))
                     await TrayProtocol.WriteAsync(connection.Stream, message, TrayDirection.ToTray, linked.Token);
+                lock (_gate) _connected = true;
                 var incoming = ReadIncoming(connection, linked.Token);
                 var outgoing = WriteOutgoing(connection, linked.Token);
                 var completed = await Task.WhenAny(incoming, outgoing);
@@ -526,8 +612,25 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             {
                 var message = await TrayProtocol.ReadAsync(connection.Stream, TrayDirection.ToService,
                     Timeout.InfiniteTimeSpan, cancellationToken);
-                if (await _handle(_session.SessionId, message, cancellationToken) is { } response)
-                    Enqueue(response);
+                if (message.Kind == TrayMessageKind.page)
+                {
+                    NotePage(message.Payload!.Value);
+                    continue;
+                }
+                lock (_gate) _busy = true;
+                try
+                {
+                    if (await _handle(_session.SessionId, message, cancellationToken) is { } response)
+                        Enqueue(response);
+                }
+                finally
+                {
+                    lock (_gate)
+                    {
+                        _busy = false;
+                        _heard = true;
+                    }
+                }
             }
         }
 

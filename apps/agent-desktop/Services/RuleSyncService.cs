@@ -13,6 +13,13 @@ public sealed class RuleSyncService : BackgroundService
     private readonly AgentConfig _config;
 
     private readonly ITrayCommandSink? _tray;
+    private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan LastRetry = TimeSpan.FromMinutes(10);
+    private readonly List<Receipt> _unconfirmed = [];
+    private bool _confirming;
+
+    internal Func<TimeSpan, CancellationToken, Task> ConfirmDelay = Task.Delay;
+    internal Task Confirming { get; private set; } = Task.CompletedTask;
 
     // Feature #20 test seam: production reads the NIC table; tests substitute a fake.
     internal Func<IReadOnlyList<TamperChecks.VpnInterfaceInfo>> VpnInterfacesReader = TamperChecks.ListInterfaces;
@@ -107,7 +114,7 @@ public sealed class RuleSyncService : BackgroundService
         }
 
         var commands = await _api.GetCommands(deviceId, ct);
-        OnPaused(commands.Paused);
+        OnPaused(commands.Paused, ct);
         foreach (var command in commands.Value ?? [])
         {
             // An old lock or pause from before the end is thrown away. Bonus time isn't confirmed, so it stays waiting.
@@ -120,11 +127,12 @@ public sealed class RuleSyncService : BackgroundService
             else
             {
                 Dispatch(command.Type, command.Payload, command.IssuedAt);
+                Confirm(deviceId, command, ct);
             }
         }
         foreach (var (commandId, applied) in _store.PendingBonusReceipts(deviceId))
         {
-            if (!await _api.PostBonusReceipt(deviceId, commandId, applied, ct)) break;
+            if (!await _api.PostReceipt(deviceId, commandId, applied, ct)) break;
             _store.CompleteBonusReceipt(deviceId, commandId, DateTime.Now);
         }
 
@@ -139,11 +147,77 @@ public sealed class RuleSyncService : BackgroundService
         }
     }
 
+    /// <summary>
+    /// A Lock or a Pause is confirmed to the parent only when the page has been seen in front. Until then the parent reads
+    /// that this computer has not confirmed it yet. What ends them is confirmed too: the Parent app shows the last confirmed one.
+    /// </summary>
+    private void Confirm(string deviceId, DeviceCommandDto command, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(command.Id)) return;
+        lock (_unconfirmed)
+        {
+            switch (command.Type)
+            {
+                case "lock" or "pause" when !_store.ServicePaused:
+                    _unconfirmed.Add(new Receipt(command.Id, NeedsPage: true));
+                    break;
+                case "unlock" or "resume":
+                    _unconfirmed.RemoveAll(receipt => receipt.NeedsPage);
+                    _unconfirmed.Add(new Receipt(command.Id, NeedsPage: false));
+                    break;
+                default:
+                    return;
+            }
+            if (_confirming) return;
+            _confirming = true;
+        }
+        Confirming = SendReceipts(deviceId, ct);
+    }
+
+    private async Task SendReceipts(string deviceId, CancellationToken ct)
+    {
+        var again = FirstRetry;
+        try
+        {
+            while (true)
+            {
+                await ConfirmDelay(TimeSpan.FromSeconds(1), ct);
+                var inFront = _tray?.LockPageInFront == true;
+                Receipt? next;
+                lock (_unconfirmed)
+                {
+                    if (_unconfirmed.Count == 0)
+                    {
+                        _confirming = false;
+                        return;
+                    }
+                    next = _unconfirmed.Find(receipt => inFront || !receipt.NeedsPage);
+                }
+                if (next is null) continue;
+                if (await _api.PostReceipt(deviceId, next.CommandId, true, ct))
+                {
+                    lock (_unconfirmed) _unconfirmed.Remove(next);
+                    again = FirstRetry;
+                    continue;
+                }
+                // Without a network, or while the server refuses: less and less often, at least every ten minutes.
+                await ConfirmDelay(again, ct);
+                again = again * 2 < LastRetry ? again * 2 : LastRetry;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // normal shutdown
+        }
+    }
+
+    private sealed record Receipt(string CommandId, bool NeedsPage);
+
     /// <summary>Reads the rules and applies the answer; false when there were none.</summary>
     private async Task<bool> SyncRules(string childId, CancellationToken ct)
     {
         var answer = await _api.GetRules(childId, ct);
-        OnPaused(answer.Paused);
+        OnPaused(answer.Paused, ct);
         if (answer.Value is not { } rules) return false;
         rules.LocalProtectionEnded = false;
         if (!_store.Sync(rules)) return true;
@@ -156,7 +230,7 @@ public sealed class RuleSyncService : BackgroundService
     /// A 428 to a signed-in read. The mark ends protection on this computer; the parent's waiting safe commands run
     /// with or without it. No network, a timeout or any other status never gets here with an answer.
     /// </summary>
-    private void OnPaused(PausedAnswer? answer)
+    private void OnPaused(PausedAnswer? answer, CancellationToken ct)
     {
         if (answer is null) return;
         if (answer.ProtectionEnded && !_store.ProtectionEnded)
@@ -165,7 +239,11 @@ public sealed class RuleSyncService : BackgroundService
             _store.EndProtection();
             LetGo();
         }
-        foreach (var command in answer.ReleaseCommands) Dispatch(command.Type);
+        foreach (var command in answer.ReleaseCommands)
+        {
+            Dispatch(command.Type);
+            if (_config.DeviceId is { Length: > 0 } deviceId) Confirm(deviceId, command, ct);
+        }
     }
 
     /// <summary>

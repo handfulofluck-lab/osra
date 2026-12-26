@@ -5,6 +5,9 @@ namespace FamilyShield.Agent.Services;
 public interface ITrayCommandSink
 {
     Task SendAsync(TrayMessage message, CancellationToken cancellationToken = default);
+
+    /// <summary>True when everybody who is signed in at the screen sees the lock page in front, as of the last moments.</summary>
+    bool LockPageInFront => false;
 }
 
 public static class TrayCommandRouter

@@ -130,7 +130,8 @@ public class ApiClient
     public Task<DeviceRead<List<DeviceCommandDto>>> GetCommands(string deviceId, CancellationToken ct = default) =>
         Read<List<DeviceCommandDto>>($"/v1/devices/{Uri.EscapeDataString(deviceId)}/commands?ack=bonus_time&release=1", ct);
 
-    internal async Task<bool> PostBonusReceipt(string deviceId, string commandId, bool applied, CancellationToken ct)
+    /// <summary>Whether a command was carried out. False only when it has to be sent again.</summary>
+    internal async Task<bool> PostReceipt(string deviceId, string commandId, bool applied, CancellationToken ct)
     {
         try
         {
