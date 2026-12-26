@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:familyshield_parent/api/models.dart' as models;
 import 'package:familyshield_parent/api/phone_mfa_api.dart';
 import 'package:familyshield_parent/features/auth/forgot_password_screen.dart';
@@ -294,6 +295,10 @@ final _child = [
   ScreenCase('child.device-menu', route: '/child/child-1', open: (d) => d.tap('deviceActionsMenu-dev-1')),
   ScreenCase('child.about-device-sheet', route: '/child/child-1', open: (d) => _deviceMenu(d, 'about')),
   ScreenCase('child.rename-device-sheet', route: '/child/child-1', open: (d) => _deviceMenu(d, 'rename')),
+  ScreenCase('child.reset-pin', route: '/child/child-1', open: (d) async {
+    await d.tap('deviceActionsMenu-dev-1');
+    await d.tap('resetPinMenuItem-dev-1');
+  }),
   ScreenCase('child.remove-device-dialog', route: '/child/child-1', open: (d) => _deviceMenu(d, 'remove')),
   ScreenCase('child.wind-down-dialog',
       route: '/child/child-1', open: (d) => d.tapOn(find.widgetWithText(OutlinedButton, d.l10n.windDown))),
@@ -502,6 +507,17 @@ final _settings = [
   const ScreenCase('settings', route: '/settings'),
   ScreenCase('settings.sign-out-everywhere-dialog',
       route: '/settings', open: (d) => d.tap('settingsRow-signOutAll')),
+  ScreenCase('settings.sign-out-failed',
+      route: '/settings',
+      secure: const {'jwt': 'made-up', 'refresh': 'made-up'},
+      routes: (_) => {
+            'POST /v1/auth/logout': (request) => throw DioException(
+                requestOptions: RequestOptions(path: request.path), type: DioExceptionType.connectionTimeout),
+          },
+      open: (d) async {
+        await d.tap('settingsRow-signOut');
+        await d.holdSnackBar();
+      }),
   ScreenCase('settings.time-zone-sheet', route: '/settings', open: (d) => d.tap('settingsRow-timeZone')),
   // The chosen zone would end OSRA for a child, so the server asks first.
   ScreenCase('settings.time-zone-ends-osra',

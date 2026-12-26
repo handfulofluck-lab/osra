@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../auth/sign_out.dart';
 import '../children/awaiting_restart_notice.dart';
 import '../children/pin_opening_notice.dart';
 import '../children/command_messages.dart';
@@ -466,8 +467,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
         2 => const FamilyScreen(),
         _ => _HomeSettingsTab(
             onSignOut: () async {
-              await ref.read(authProvider.notifier).logout();
-              if (context.mounted) context.go('/login');
+              if (await signOutOrExplain(context, ref) && context.mounted) context.go('/login');
             },
           ),
       },
@@ -1533,6 +1533,7 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
         'cyberbullying' => l10n.alertCategoryCyberbullying,
         'self_harm' => l10n.alertCategorySelfHarm,
         'helpline_visit' => l10n.alertCategoryHelplineVisit,
+        'device_pin_reset' => l10n.commandResetPin,
         'grooming' => l10n.alertCategoryGrooming,
         'web_threat' => l10n.alertCategoryWebThreat,
         'suggestive_site' => l10n.alertTitleSuggestiveSite,
@@ -2853,7 +2854,7 @@ class _ChildActionGroup extends StatelessWidget {
 }
 
 class _HomeSettingsTab extends ConsumerWidget {
-  final VoidCallback onSignOut;
+  final Future<void> Function() onSignOut;
 
   const _HomeSettingsTab({required this.onSignOut});
 
