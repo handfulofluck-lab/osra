@@ -10,7 +10,8 @@ import org.junit.Test
  * #484 (Flip4, 1 Nov): after the tamper gate fired, the screen left behind varied across runs — the admin
  * list, Home, or the gate still holding — because the service sent an asynchronous GLOBAL_ACTION_BACK just
  * before opening the gate, and it landed on either window. One end state now: the gate always opens over the
- * guarded screen, and every way out of it without the PIN goes Home.
+ * guarded screen, and every way out of it without the PIN goes Home. One exception: a gate the ring screen opened
+ * closes onto the ring screen while the ring runs.
  *
  * Source-text rows, the `UnlinkedOverlayWiringTest` shape: this is the ordering of two framework calls inside
  * an accessibility service and an activity a plain JVM test cannot start. The phone row on #484 proves the end
@@ -20,6 +21,8 @@ import org.junit.Test
  * sending BACK first]; make "Go back", hardware back or the fifth wrong PIN `finish()` instead of `goHome()` →
  * [every way out without the PIN goes Home]; drop the HOME intent from `goHome` → [goHome lands on Home];
  * never clear `GuardGateState.showing`, or go back to a bare time check → [the debounce asks the policy];
+ * drop the ring exception, put it after the HOME intent, or let the guard's gate use it → [a gate the ring screen
+ * opened closes onto the ring screen];
  * drop `resizeableActivity="false"` from the gate → [the gate never shares the screen].
  */
 class TamperGuardLandsHomeWiringTest {
@@ -59,6 +62,19 @@ class TamperGuardLandsHomeWiringTest {
         assertTrue(goHome.contains("Intent.ACTION_MAIN"))
         assertTrue(goHome.contains("Intent.CATEGORY_HOME"))
         assertTrue(goHome.contains("finish()"))
+    }
+
+    @Test
+    fun `a gate the ring screen opened closes onto the ring screen`() {
+        val goHome = gate.substringAfter("private fun goHome()", missingDelimiterValue = "").substringBefore("\n    }", missingDelimiterValue = "")
+        val exception = goHome.indexOf("if (returnsToRing()) {")
+        assertTrue("decided before the HOME intent", exception in 0 until goHome.indexOf("Intent.ACTION_MAIN"))
+        val branch = goHome.substring(exception).substringBefore("\n        }")
+        assertTrue("it closes and stops there", branch.contains("finish()") && branch.contains("return"))
+        val rule = gate.substringAfter("private fun returnsToRing(): Boolean =", missingDelimiterValue = "").substringBefore("\n\n")
+        assertTrue("never the guard's gate", rule.contains("!guardGate &&"))
+        assertTrue("only the ring screen's own gate", rule.contains("callingActivity?.className == com.familyshield.agent.commands.RingActivity::class.java.name"))
+        assertTrue("only while the ring runs", rule.contains("com.familyshield.agent.commands.Ringer.isRinging"))
     }
 
     @Test

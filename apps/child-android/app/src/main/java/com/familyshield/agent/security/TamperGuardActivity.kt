@@ -457,6 +457,12 @@ open class TamperGuardActivity : ComponentActivity() {
             finish()
             return
         }
+        if (returnsToRing()) {
+            // The ring screen that opened this gate is right underneath, in the same task. Closing the gate shows it
+            // at once; going Home first would leave its return to a window event of the launcher.
+            finish()
+            return
+        }
         startActivity(
             android.content.Intent(android.content.Intent.ACTION_MAIN)
                 .addCategory(android.content.Intent.CATEGORY_HOME)
@@ -464,6 +470,11 @@ open class TamperGuardActivity : ComponentActivity() {
         )
         finish()
     }
+
+    /** Only the gate the ring screen opened, and only while the ring still runs; every other gate goes Home. */
+    private fun returnsToRing(): Boolean =
+        !guardGate && callingActivity?.className == com.familyshield.agent.commands.RingActivity::class.java.name &&
+            com.familyshield.agent.commands.Ringer.isRinging
 
     /**
      * osra-security#7: true only for the gate the accessibility guard opens. An in-app gate protects an action
