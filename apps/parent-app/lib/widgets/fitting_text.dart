@@ -31,6 +31,40 @@ bool fitsOnOneLine(BuildContext context, String text, TextStyle? style, double w
 /// Whether the reader's text is large enough that things side by side need to go below each other.
 bool isLargeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(16) >= 16 * 1.3;
 
+/// A title that keeps every word whole: when its longest word is wider than the room, all of it gets smaller.
+///
+/// Flutter breaks such a word in the middle ("Kemungkina-n"). The title never gets smaller than 60 % of its size,
+/// so a word without an end, such as an app's technical name, still breaks.
+class FittingTitle extends StatelessWidget {
+  const FittingTitle(this.text, {super.key, this.textKey, required this.style});
+
+  final String text;
+
+  /// Key of the [Text] itself.
+  final Key? textKey;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final whole = DefaultTextStyle.of(context).style.merge(style);
+          final size = whole.fontSize ?? 14;
+          var fitting = size;
+          while (fitting > size * 0.6 && _longestWord(context, whole.copyWith(fontSize: fitting)) > constraints.maxWidth) {
+            fitting -= 0.5;
+          }
+          return Text(text, key: textKey, style: fitting == size ? style : style.copyWith(fontSize: fitting));
+        },
+      );
+
+  double _longestWord(BuildContext context, TextStyle style) {
+    final painter = _layOut(context, text, style);
+    final width = painter.minIntrinsicWidth;
+    painter.dispose();
+    return width;
+  }
+}
+
 /// An [AppBar] whose title goes on to a second or third line instead of ending in "…".
 ///
 /// Flutter cuts a long title because the bar has a fixed height. This one measures the title in the reader's
@@ -238,9 +272,22 @@ class LargeTextTheme extends StatelessWidget {
 
 /// A chip whose name may take two lines at large text, where Flutter's own chip cuts it.
 class FittingChip extends StatelessWidget {
-  const FittingChip(this.name, {super.key});
+  const FittingChip(
+    this.name, {
+    super.key,
+    this.style,
+    this.backgroundColor,
+    this.side,
+    this.materialTapTargetSize,
+  });
 
   final String name;
+
+  /// Style of the name, `bodySmall` when null.
+  final TextStyle? style;
+  final Color? backgroundColor;
+  final BorderSide? side;
+  final MaterialTapTargetSize? materialTapTargetSize;
 
   @override
   Widget build(BuildContext context) {
@@ -249,18 +296,22 @@ class FittingChip extends StatelessWidget {
       name,
       softWrap: true,
       maxLines: large ? 4 : 1,
-      style: Theme.of(context).textTheme.bodySmall,
+      style: style ?? Theme.of(context).textTheme.bodySmall,
     );
-    if (!large) return Chip(visualDensity: VisualDensity.compact, label: text);
-    // Flutter measures the name without the chip's own margins, so here they belong to the name.
+    // Flutter measures the name without the chip's own margins, so at large text they belong to the name.
     return Chip(
       visualDensity: VisualDensity.compact,
-      padding: EdgeInsets.zero,
-      labelPadding: EdgeInsets.zero,
-      label: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.xs),
-        child: text,
-      ),
+      materialTapTargetSize: materialTapTargetSize,
+      backgroundColor: backgroundColor,
+      side: side,
+      padding: large ? EdgeInsets.zero : null,
+      labelPadding: large ? EdgeInsets.zero : null,
+      label: large
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.xs),
+              child: text,
+            )
+          : text,
     );
   }
 }

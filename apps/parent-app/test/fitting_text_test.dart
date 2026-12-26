@@ -336,6 +336,39 @@ void main() {
     });
   });
 
+  group('FittingTitle', () {
+    const style = TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
+    Future<double> sizeOf(WidgetTester tester, String text, double width) async {
+      await show(
+        tester,
+        (c) => Scaffold(body: SizedBox(width: width, child: FittingTitle(text, textKey: const ValueKey('title'), style: style))),
+        width: 320,
+        scale: 2,
+      );
+      return tester.widget<Text>(find.byKey(const ValueKey('title'))).style!.fontSize!;
+    }
+
+    testWidgets('keeps its size while every word fits, also over several lines', (tester) async {
+      // Breaks when the title is made to fit on one line instead of keeping its words whole.
+      expect(await sizeOf(tester, 'one two three four five six', 250), 20);
+    });
+
+    testWidgets('gets just small enough to keep a long word whole', (tester) async {
+      await sizeOf(tester, 'Kemungkinan', 3000);
+      final word = tester.renderObject<RenderParagraph>(find.text('Kemungkinan'));
+      final room = word.getMinIntrinsicWidth(double.infinity) * 0.8;
+      final size = await sizeOf(tester, 'Kemungkinan risiko', room);
+      // Breaks when the title keeps its size: the word is then broken in the middle.
+      expect(cut(tester), isEmpty);
+      // Breaks when it gets smaller than it needs to be.
+      expect(size, inInclusiveRange(15, 16));
+    });
+
+    testWidgets('never gets smaller than 60 % for a word without an end', (tester) async {
+      expect(await sizeOf(tester, 'a' * 80, 250), 12);
+    });
+  });
+
   testWidgets('a FittingChip holds its whole name at every width, at 200 %', (tester) async {
     for (var width = 100.0; width <= 160; width += 4) {
       await show(

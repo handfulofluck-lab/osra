@@ -19,6 +19,7 @@ import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import '../children/pin_opening_notice.dart' show pinOpenUntilText;
 import '../children/phone_setup_section.dart';
 import '../coach/coach_card_section.dart';
@@ -1057,11 +1058,11 @@ class _SocialAlertDetailBodyState
             ),
             const SizedBox(width: AppSpace.sm),
             Expanded(
-              child: Text(
+              child: FittingTitle(
                 title,
-                key: const ValueKey('alertDetailTitle'),
-                style: theme.textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w700),
+                textKey: const ValueKey('alertDetailTitle'),
+                style: theme.textTheme.titleLarge!
+                    .copyWith(fontWeight: FontWeight.w700),
               ),
             ),
           ],
@@ -1081,18 +1082,15 @@ class _SocialAlertDetailBodyState
                   label: Text(ltrIsolate(appLabel)),
                 ),
               for (final tag in concernTypes)
-                Chip(
+                FittingChip(
+                  l10n.searchRiskCategory(tag),
                   key: ValueKey('alertDetailConcern-$tag'),
-                  visualDensity: VisualDensity.compact,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   backgroundColor: sevDot.withValues(alpha: 0.14),
                   side: BorderSide(color: sevDot.withValues(alpha: 0.4)),
-                  label: Text(
-                    l10n.searchRiskCategory(tag),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: sevText,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: sevText,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
             ],
@@ -1520,11 +1518,11 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
               ),
             const SizedBox(width: AppSpace.sm),
             Expanded(
-              child: Text(
+              child: FittingTitle(
                 title,
-                key: const ValueKey('alertDetailTitle'),
-                style: theme.textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w700),
+                textKey: const ValueKey('alertDetailTitle'),
+                style: theme.textTheme.titleLarge!
+                    .copyWith(fontWeight: FontWeight.w700),
               ),
             ),
           ],
