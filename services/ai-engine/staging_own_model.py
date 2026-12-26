@@ -129,7 +129,7 @@ def _invoke(version, text, trace, language, expires, deadline):
     return result
 
 
-def _validated(reply, version, pins, expected_language=None, allowed_languages=LANGUAGES):
+def _validated(reply, version, pins, expected_language=None, allowed_languages=LANGUAGES, labels=LABELS):
     fields = {"trace_id", "model", "language", "model_sha256", "thresholds_sha256", "probs", "flagged_categories", "verdict"}
     if set(reply) != fields or reply["model"] != version or (reply["model_sha256"], reply["thresholds_sha256"]) != pins[version]:
         raise ValueError("Unverified checkpoint")
@@ -137,11 +137,11 @@ def _validated(reply, version, pins, expected_language=None, allowed_languages=L
     if language not in allowed_languages[version] | {"uncertain"} or (expected_language is not None and language != expected_language):
         raise ValueError("Unexpected checkpoint language")
     probs, flagged = reply["probs"], reply["flagged_categories"]
-    if not isinstance(probs, dict) or set(probs) != set(LABELS) or not all(
+    if not isinstance(probs, dict) or set(probs) != set(labels) or not all(
         type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 1 for value in probs.values()
     ):
         raise ValueError("Invalid checkpoint probabilities")
-    if not isinstance(flagged, list) or any(label not in LABELS for label in flagged) or len(set(flagged)) != len(flagged):
+    if not isinstance(flagged, list) or any(label not in labels for label in flagged) or len(set(flagged)) != len(flagged):
         raise ValueError("Invalid checkpoint flags")
     if reply["verdict"] != ("flagged" if flagged else "safe"):
         raise ValueError("Inconsistent checkpoint verdict")
@@ -158,9 +158,11 @@ async def score_cpu(text, trace, expires, deadline, expected_region):
         cfg = get_registry().get_config()
         active_versions = cfg.active_tags
         allowed_languages = {tag: set(cfg.languages_for_tag(tag)) for tag in active_versions}
+        labels_by_version = {tag: cfg.labels_for_tag(tag) for tag in active_versions}
     else:
         active_versions = SAGEMAKER_VERSIONS
         allowed_languages = LANGUAGES
+        labels_by_version = {tag: LABELS for tag in active_versions}
 
     pins = _pins(active_versions)
     if datetime.now(timezone.utc) >= expires or monotonic() >= deadline:
@@ -201,14 +203,16 @@ async def score_cpu(text, trace, expires, deadline, expected_region):
     if version not in allowed_languages or reply["lang"] not in allowed_languages[version]:
         raise ValueError("Unexpected CPU checkpoint language")
     scores = reply["categories"]
-    if set(scores) != {*LABELS, "safe"} or type(reply["flagged"]) is not bool:
+    # Seven classes, or eight with gambling (#1637): the serving config decides per checkpoint.
+    labels = labels_by_version[version]
+    if set(scores) != {*labels, "safe"} or type(reply["flagged"]) is not bool:
         raise ValueError("Invalid CPU receipt")
-    # The CPU route adds a derived safe score. Only the seven native categories enter the receipt.
+    # The CPU route adds a derived safe score. Only the native categories enter the receipt.
     native = {"trace_id": trace, "model": version, "language": reply["lang"],
               "model_sha256": reply["model_sha256"], "thresholds_sha256": reply["thresholds_sha256"],
-              "probs": {label: scores[label] for label in LABELS}, "flagged_categories": reply["flagged_categories"],
+              "probs": {label: scores[label] for label in labels}, "flagged_categories": reply["flagged_categories"],
               "verdict": "flagged" if reply["flagged"] else "safe"}
-    result = _validated(native, version, pins, allowed_languages=allowed_languages)
+    result = _validated(native, version, pins, allowed_languages=allowed_languages, labels=labels)
     read, total = reply.get("parts_read", 1), reply.get("parts_total", 1)
     if type(read) is not int or type(total) is not int or not 1 <= read <= total:
         raise ValueError("Invalid CPU receipt parts")

@@ -19,6 +19,19 @@ The live alarm cut-offs agreed under `#1137` (deployed 26 Nov 2026 on `osra-stag
 
 Severity mapping remains unchanged (`own_model_service.py`): unflagged -> `info`, flagged with top flagged score `< 0.85` -> `warning`, flagged with top flagged score `>= 0.85` -> `critical`.
 
+### Gambling, the eighth class (#1637): format only, no level set
+
+A checkpoint may have the seven classes above, or those seven plus `gambling` in last place. The serving config names the eight-class tags, and every language on such a tag must have a `gambling` cut-off:
+
+```json
+"labels_by_tag": { "v11": ["cyberbullying", "self_harm", "grooming", "violence", "sexual_content", "substance_use", "hate_speech", "gambling"] }
+```
+
+- A tag that is not named stays on seven classes. Neither merged config names one, so nothing changes today.
+- No gambling cut-off is proposed here. The levels need a trained model, measured results and the maintainer's agreement.
+- Gambling alone is a `warning`, whatever its score. With a flagged self-harm, grooming or violence score at 0.85 or more the result stays `critical`.
+- Release order: the API first, then the engine with an eight-class config. An older API reads an eight-class reply as "unavailable".
+
 ## 2. Approved Staging v11 Per-Language Routing (#1305 `7328509743`, #1206)
 
 File: `services/ai-engine/serving-v11-swap-prep.json`

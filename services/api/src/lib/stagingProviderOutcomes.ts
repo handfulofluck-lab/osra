@@ -31,6 +31,8 @@ export type ProviderModelSnapshot = {
 };
 
 const harmful = ["cyberbullying", "self_harm", "grooming", "violence", "sexual_content", "substance_use", "hate_speech"];
+// #1637: an OSRA checkpoint has the seven classes above, or those seven plus gambling. Nothing in between.
+const harmfulWithGambling = [...harmful, "gambling"];
 const languages = new Set(["en", "id", "ms", "tr", "ur", "ar", "fr", "uncertain"]);
 const ownModels = new Set(["v9", "v9b", "v9+v9b", "v11", "v11b"]);
 const selected = (mode: ProviderMode): Provider[] => mode === "both" ? ["bedrock", "own"] : [mode];
@@ -61,12 +63,13 @@ function readOutcome(name: Provider, value: unknown, stockholmOwn: boolean): { r
       typeof flagged !== "boolean" || (severity !== "info" && severity !== "warning" && severity !== "critical") ||
       flagged !== (severity !== "info") || !record(categories) || !Array.isArray(flags)) return failed;
 
-  const labels = name === "bedrock" ? [...harmful, "safe"] : harmful;
+  const native = name === "own" && Object.hasOwn(categories, "gambling") ? harmfulWithGambling : harmful;
+  const labels = name === "bedrock" ? [...harmful, "safe"] : native;
   if (Object.keys(categories).length !== labels.length || !labels.every((label) => {
     const score = categories[label];
     return typeof score === "number" && Number.isFinite(score) && score >= 0 && score <= 1;
   })) return failed;
-  if (!flags.every((flag): flag is string => typeof flag === "string" && harmful.includes(flag)) ||
+  if (!flags.every((flag): flag is string => typeof flag === "string" && native.includes(flag)) ||
       new Set(flags).size !== flags.length || flagged !== (flags.length > 0)) return failed;
 
   // A provider owns its thresholds. A calibrated positive can have a score below 0.5.
@@ -183,13 +186,13 @@ export type OwnScanScoreReceipt = {
 /**
  * The flagged-only receipt keeps scores for flagged categories alone, so a scan that stayed quiet left no
  * way to tell a cut-off miss from text that never reached the model. This reads the validated own receipt:
- * the highest of the seven harm scores and the language. Never the text. The cut-off is not in the provider's
+ * the highest of the harm scores (seven, or eight with gambling) and the language. Never the text. The cut-off is not in the provider's
  * response contract (ai-engine ScoredOutcome); it stays in the serving config and alarm-levels notes, and
  * exposing it from the engine is after Saturday (Claude, #1227 7204404478).
  */
 export function readOwnScanScoreReceipt(data: unknown, receipt: ProviderReceipts["own"]): OwnScanScoreReceipt | undefined {
   // Codex (#1227): only a receipt the provider parser validated and scored (trace, mode, region, model and all
-  // seven scores in range) may be logged. The receipt keeps flagged scores only, so the quiet top score comes
+  // every score in range) may be logged. The receipt keeps flagged scores only, so the quiet top score comes
   // from the same raw outcome the parser just validated, plus its language.
   if (receipt?.status !== "scored") return undefined;
   if (!record(data) || !record(data.outcomes) || !record(data.outcomes.own)) return undefined;
@@ -197,7 +200,7 @@ export function readOwnScanScoreReceipt(data: unknown, receipt: ProviderReceipts
   let topCategory: string | null = null;
   let topScore: number | null = null;
   if (record(raw.categories)) {
-    for (const label of harmful) {
+    for (const label of harmfulWithGambling) {
       const score = raw.categories[label];
       if (typeof score === "number" && Number.isFinite(score) && score >= 0 && score <= 1 &&
           (topScore === null || score > topScore)) {
