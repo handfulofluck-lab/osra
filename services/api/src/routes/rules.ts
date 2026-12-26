@@ -33,6 +33,8 @@ const ScreenTimeSchema = z.object({
   bedtimeEnabled: z.boolean().optional(),
   // #1172: same for School hours. Off means no school-hours blocking; the days stay for the limits editor.
   schoolHoursEnabled: z.boolean().optional(),
+  // #1627: the parent's yes to school hours on an iPhone. Absent keeps the stored answer, as above.
+  schoolHoursOnIphone: z.boolean().optional(),
   schoolHours: z.object({
     start: z.string().regex(HHMM),
     end: z.string().regex(HHMM),
@@ -79,7 +81,21 @@ const RoutineSchema = z.object({
   days: z.array(z.number().int().min(1).max(7)),
   blockedApps: z.array(z.string()),
   allowedApps: z.array(z.string()),
+  // #1627: true blocks the whole iPhone during the routine, false nothing. Absent: the parent was not asked yet.
+  blocksIphone: z.boolean().optional(),
 });
+type RoutineInput = z.infer<typeof RoutineSchema>;
+
+/** #1627: an older parent app saves its routines without the iPhone answer. It must not take the answer away. */
+function keepIphoneAnswers(next: RoutineInput[], stored: unknown): RoutineInput[] {
+  const answers = new Map(
+    ((stored as RoutineInput[] | null) ?? []).map((r) => [r.id, r.blocksIphone] as const),
+  );
+  return next.map((r) => {
+    const answer = r.id === undefined ? undefined : answers.get(r.id);
+    return r.blocksIphone === undefined && answer !== undefined ? { ...r, blocksIphone: answer } : r;
+  });
+}
 
 const RuleSetInputSchema = z.object({
   screenTime: ScreenTimeSchema,
@@ -217,6 +233,7 @@ function toRow(
     bedtimeEnd: data.screenTime.bedtimeEnd,
     ...(data.screenTime.bedtimeEnabled === undefined ? {} : { bedtimeEnabled: data.screenTime.bedtimeEnabled }),
     ...(data.screenTime.schoolHoursEnabled === undefined ? {} : { schoolHoursEnabled: data.screenTime.schoolHoursEnabled }),
+    ...(data.screenTime.schoolHoursOnIphone === undefined ? {} : { schoolHoursOnIphone: data.screenTime.schoolHoursOnIphone }),
     schoolHoursStart: data.screenTime.schoolHours.start,
     schoolHoursEnd: data.screenTime.schoolHours.end,
     schoolDays: data.screenTime.schoolHours.days,
@@ -321,18 +338,19 @@ export async function rulesRoutes(app: FastifyInstance) {
         : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
       const conflict = rulesVersionConflict(parsed.data.expectedRulesVersion, existing);
       if (conflict) return { ok: false as const, status: 409 as const, body: conflict };
+      const data = { ...parsed.data, routines: keepIphoneAnswers(parsed.data.routines, previous.routines) };
       // #1863 / osra-security#157: an unversioned PUT (every Parent build before #1856) keeps the stored
       // in_app_search; only the revision-checked PUT above may change it. With no row yet there is nothing to keep.
       const input =
         parsed.data.expectedRulesVersion === undefined && existing
           ? {
-              ...parsed.data,
+              ...data,
               socialMonitoring: withStoredInAppSearch(
                 parsed.data.socialMonitoring,
                 previous.socialMonitoring as Record<string, boolean>,
               ),
             }
-          : parsed.data;
+          : data;
       // #1172: read the stored switches under the lock before checking overlap, so a legacy save that omits
       // them is checked against the routines actually in force.
       const effective = withEffectiveSwitches(input, previous.screenTime);
@@ -387,7 +405,7 @@ export async function rulesRoutes(app: FastifyInstance) {
         screenTime: { ...(current.screenTime as object), ...(patch.screenTime as object) },
         webFilter: { ...(current.webFilter as object), ...(patch.webFilter as object) },
         appRules: patch.appRules ?? current.appRules,
-        routines: patch.routines ?? current.routines,
+        routines: patch.routines ? keepIphoneAnswers(patch.routines as RoutineInput[], current.routines) : current.routines,
         appGroupRules: patch.appGroupRules ?? current.appGroupRules ?? [],
         alwaysAllowedApps: patch.alwaysAllowedApps ?? current.alwaysAllowedApps ?? [],
         // PATCH preserves the stored in_app_search even for an explicit selection; only a versioned PUT changes it.

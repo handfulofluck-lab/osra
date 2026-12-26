@@ -29,6 +29,7 @@ export const DEFAULT_RULESET = {
     bedtimeEnd: "07:00",
     bedtimeEnabled: false,
     schoolHoursEnabled: false,
+    schoolHoursOnIphone: false,
     schoolHours: { start: "08:00", end: "15:00", days: [1, 2, 3, 4, 5] },
   },
   webFilter: {
@@ -72,6 +73,7 @@ export function defaultRuleSetRow(childId: string) {
     bedtimeEnd: DEFAULT_RULESET.screenTime.bedtimeEnd,
     bedtimeEnabled: DEFAULT_RULESET.screenTime.bedtimeEnabled,
     schoolHoursEnabled: DEFAULT_RULESET.screenTime.schoolHoursEnabled,
+    schoolHoursOnIphone: DEFAULT_RULESET.screenTime.schoolHoursOnIphone,
     schoolHoursStart: DEFAULT_RULESET.screenTime.schoolHours.start,
     schoolHoursEnd: DEFAULT_RULESET.screenTime.schoolHours.end,
     schoolDays: DEFAULT_RULESET.screenTime.schoolHours.days,
