@@ -50,7 +50,8 @@ public sealed class PageInFrontTests : IDisposable
     {
         var server = new Server { Commands = """[{"id":"one","type":"lock","ts":"2026-12-26T10:00:00Z"},{"id":"two","type":"unlock","ts":"2026-12-26T10:00:01Z"}]""" };
         var sync = Sync(server, new Tray());
-        sync.ConfirmDelay = (_, _) => Task.CompletedTask;
+        // A real wait: the Lock looks for its page until the Unlock behind it is read.
+        sync.ConfirmDelay = (_, stop) => Task.Delay(1, stop);
         await sync.Tick(CancellationToken.None);
         await sync.Confirming.WaitAsync(Limit);
         Assert.Equal(["/v1/devices/device-1/commands/two/ack"], server.Receipts);
