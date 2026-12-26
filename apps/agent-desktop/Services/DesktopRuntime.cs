@@ -60,6 +60,15 @@ public static class DesktopRuntime
         return services;
     }
 
+    /// <summary>Once for the computer, beside the pipe that every page's question comes through.</summary>
+    public static void AddPinTries(IServiceCollection services)
+    {
+        services.AddSingleton<PinTries>();
+        services.AddHostedService(provider => new PinTriesService(provider.GetRequiredService<PinTries>(),
+            provider.GetRequiredService<ApiClient>(), provider.GetRequiredService<AgentConfig>(),
+            provider.GetRequiredService<ILogger<PinTriesService>>()));
+    }
+
     private static void AddRestrictionState(IServiceCollection services)
     {
         if (services.Any(descriptor => descriptor.ServiceType == typeof(IRestrictionStore))) return;
@@ -79,6 +88,7 @@ public static class DesktopRuntime
         services.AddSingleton<ITrayCommandSink>(provider => provider.GetRequiredService<TrayPipeClientWorker>());
         services.AddHostedService(provider => provider.GetRequiredService<TrayPipeClientWorker>());
         services.AddHostedService<TrayPairing>();
+        services.AddHostedService<PageReporter>();
         services.AddHostedService<ForegroundActivityReporter>();
         services.AddHostedService<DesktopCapabilitiesReporter>();
         services.AddHostedService<ScreenTimeEnforcer>();

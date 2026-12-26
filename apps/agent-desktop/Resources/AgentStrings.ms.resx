@@ -66,8 +66,38 @@
   <data name="PairingRefusedExpired" xml:space="preserve">
     <value>Kod tamat tempoh sebelum ibu bapa anda membenarkan PC ini. Minta kod baharu daripada mereka.</value>
   </data>
+  <data name="PinCannotCheck" xml:space="preserve">
+    <value>OSRA Kids tidak dapat menyemak PIN sekarang. Ibu bapa boleh membuka kunci komputer ini dari telefon mereka.</value>
+  </data>
+  <data name="PinWaitOne" xml:space="preserve">
+    <value>Terlalu banyak cubaan. Cuba lagi dalam 1 minit, atau tanya ibu bapa anda.</value>
+  </data>
+  <data name="PinWaitTwo" xml:space="preserve">
+    <value>Terlalu banyak cubaan. Cuba lagi dalam 2 minit, atau tanya ibu bapa anda.</value>
+  </data>
+  <data name="PinWaitFew" xml:space="preserve">
+    <value>Terlalu banyak cubaan. Cuba lagi dalam {0} minit, atau tanya ibu bapa anda.</value>
+  </data>
+  <data name="PinWaitMany" xml:space="preserve">
+    <value>Terlalu banyak cubaan. Cuba lagi dalam {0} minit, atau tanya ibu bapa anda.</value>
+  </data>
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids tidak bertindak balas. Tunggu seminit, kemudian cuba lagi. Jika masih tidak berjaya, mulakan semula komputer.</value>
+  </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>Program lain telah mengganggu. Tunggu sebentar, kemudian taip PIN semula.</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>Kebolehcapaian</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>Narator</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>Pembesar</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>Papan Kekunci Atas Skrin</value>
   </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Buka kunci</value>

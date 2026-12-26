@@ -83,6 +83,7 @@ public sealed class LocalRuleStore : IDisposable
     private const string ServicePausedStateKey = "servicePaused";
     private const string ServiceVersionStateKey = "serviceVersion";
     private const string ProtectionEndedStateKey = "protectionEnded";
+    private const string ConfirmedLockStateKey = "confirmedLock";
 
     private readonly Func<DateTime> _utcClock;
     private readonly TimeZoneInfo _timeZone;
@@ -150,6 +151,21 @@ public sealed class LocalRuleStore : IDisposable
         }
         AgentStatus.Write(paused, _filterRunning, _statusPath);
         FilterChanged?.Invoke();
+    }
+
+    /// <summary>Which Lock or Pause the server has as confirmed. Saved, so it can be taken back after a restart too.</summary>
+    internal string? ConfirmedLock
+    {
+        get
+        {
+            EnsureOpen();
+            lock (_gate) return ReadAgentState(ConfirmedLockStateKey);
+        }
+        set
+        {
+            EnsureOpen();
+            lock (_gate) WriteAgentState(ConfirmedLockStateKey, value ?? "");
+        }
     }
 
     /// <summary>The server said that protection has ended. Saved, so a restart without a network keeps it.</summary>
@@ -916,6 +932,7 @@ public sealed class LocalRuleStore : IDisposable
                 DeleteAgentState(ServicePausedStateKey, tx);
                 DeleteAgentState(ServiceVersionStateKey, tx);
                 DeleteAgentState(ProtectionEndedStateKey, tx);
+                DeleteAgentState(ConfirmedLockStateKey, tx);
             }
             WriteAgentState(CommittedEnrollmentIdStateKey, configEnrollmentId, tx);
             WriteAgentState(EnrollmentCutoverStateKey, outcome, tx);

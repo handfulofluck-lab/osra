@@ -741,7 +741,7 @@ detached signature that does not match `OSRA_FULL_UPDATE_STAGING_KEY` before any
 set through `GITHUB_ENV`, not the unavailable job-level `runner.temp` expression context.
 `scripts/staging-update-manifest.mjs` requires the named CI-test key for signing and the built-in `GITHUB_TOKEN`
 only for publication on `refs/heads/main`; local contract tests never create a release or use real key material. |
-| `agent-desktop.yml` | `apps/agent-desktop/**` | Debug and Release `dotnet test`, co-located self-contained win-x64 service/tray publishes and the unsigned `OSRA.Windows-W1-unsigned` artifact, on a Windows runner (billed above the Linux rate, about 1.67× at the 2026 rates). A second job, `web-filter`, runs `run-windows-web-filter.ps1` on a machine of its own. `windows-11` runs the unit tests, the pipe check, the installer rows and the web filter rows on GitHub's Windows 11 (`windows-11-arm`), once with the win-arm64 and once with the win-x64 package. That machine has an Arm processor, so win-x64 runs there through Windows' own translation. `oldest-windows` runs the installer and web filter rows on `windows-2022`, the oldest Windows GitHub offers, whose registry says Windows 10 meanwhile. It is a hint for Windows 10, not a check of it (#2287) |
+| `agent-desktop.yml` | `apps/agent-desktop/**` | Debug and Release `dotnet test`, co-located self-contained win-x64 service/tray publishes and the unsigned `OSRA.Windows-W1-unsigned` artifact, on a Windows runner (billed above the Linux rate, about 1.67× at the 2026 rates). A second job, `web-filter`, runs `run-windows-web-filter.ps1` and `run-windows-tray.ps1`, each on a machine of its own. `windows-11` runs the unit tests, the pipe check, the installer rows, the web filter rows and the tray rows on GitHub's Windows 11 (`windows-11-arm`), once with the win-arm64 and once with the win-x64 package. That machine has an Arm processor, so win-x64 runs there through Windows' own translation. `oldest-windows` runs the installer, web filter and tray rows on `windows-2022`, the oldest Windows GitHub offers, whose registry says Windows 10 meanwhile. It is a hint for Windows 10, not a check of it (#2287) |
 | `ai-engine.yml` | `services/ai-engine/**` | `pytest`, then the evaluation banks, the generated-set check and the regex-scorer evaluation |
 | `ios-ci.yml` | six path patterns: `apps/child-ios/**`, `apps/parent-app/ios/**`, the workflow itself, and the three API contract files (`services/api/src/routes/devices.ts`, `services/api/src/routes/alerts.ts`, `services/api/src/lib/internalAuth.ts`); `push` runs on `main` only, plus weekly Monday 01:23 and `workflow_dispatch` | The **child** agent's iOS gate (SwiftPM build + `generic/platform=iOS Simulator`). Since 2026-10-24 it is no longer the only iOS gate: the parent app's Flutter iOS build is the `parent-app-ios` job in `parent-app.yml` |
 | `api-image.yml` | PRs touching what the image is built from: `services/api/**`, `packages/**`, the root package files, `.dockerignore` | Builds `services/api/Dockerfile` from the repo root (`docker/build-push-action`, `push: false`, `linux/arm64` on GitHub's arm64 runner) and runs `services/api/scripts/verify-image.sh` inside the result, then migrates, seeds twice and boots the image against Postgres and Redis. `verify-image.sh` also checks that the single `eu-central-1` RDS root CA is at `/app/certs/rds-eu-central-1-rsa2048-g1.pem` (exactly one certificate, readable and not writable by the API's user, #919), that with `DATABASE_TLS_VERIFY=required` the image refuses to boot on an unverified database URL or on a multi-certificate `sslcert` bundle (`/app/certs/rds-global-bundle.pem`) without printing the URL (#766 item 3, #919), and runs `scripts/check-db-tls.mjs` inside the `linux/arm64` image against a local TLS PostgreSQL wire server to prove right-first 2-cert bundles connect while wrong-first 2-cert bundles are refused on OpenSSL (#924 review). The Dockerfile has no `|| true`, so a failed install or build fails the PR, and a build that cannot migrate or seed fails it too. ECR stores images rather than building them; publishing needs an OIDC role scoped to the one repository (#258) |
@@ -1032,12 +1032,30 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 OSRA is updated and then removed, each with Windows Installer's own small window. It fails when Windows stops to ask
 which applications to close, when a tray program or a file is left, or when the tray does not come back after the update.
 The two accounts share one desktop there; two people signed in at once are part of the check by hand.
+A row checks that the page is in front, and the log says after how many seconds. This script switches the lock page's own
+desktop off (`LockPageOnItsOwnDesktop` = 0 in `HKLM\SOFTWARE\OSRA`), so its rows are about the page of the tray.
 
-The same script checks who owns the pairing file (#1133, ADR-0093). It types into the real windows: the window that connects the
+`tests/run-windows-lock-screen.ps1` is about the page on its own desktop (#624), on a machine of its own. **It locks the
+computer: never run it on a PC that somebody uses.** This runner answers for OSRA's server, so the script locks and unlocks
+as the phone does and reads the receipts and alerts. A helper that runs as SYSTEM looks at the page, types and presses.
+Its rows: with which rights, variables and libraries the page runs; the PIN, SOS and Windows' three programs for
+accessibility on it; a program that keeps switching desktops; the end of the page, its helper and the service, one by one
+and together, each with a time until the ordinary desktop is back; Windows' keyboard after such a crash, and that none of the three
+programs that the page had started comes back later; a second Lock after an Unlock, for longer than 35 seconds; a tray that hangs during a second lock;
+on Windows 11 the page "Choose privacy settings for your device", which Windows shows at the first sign-in, and an ordinary app over the
+whole screen; Windows' own page for Ctrl+Alt+Del; all seven languages,
+also the answer to an SOS, with pictures in the run's artifacts for the look at the layout (the test sets the language with a
+small library that .NET runs before the page, because Windows takes only an installed one); an account that Windows refuses to sign in a second time; an
+account without a password; and a removal during a lock. The service writes down which page it shows and whether that one is
+in front (`%ProgramData%\OSRA\lock-page.json`, for administrators only), and the rows compare it with what is on the screen.
+What GitHub's machines can't show is part of the check by hand: a second screen, sign-out, sleep and real speech.
+
+`tests/run-windows-tray.ps1` also checks who owns the pairing file (#1133, ADR-0093). It types into the real windows: the window that connects the
 computer gets an answer from the service with the server out of reach, and says so when the service is stopped; the lock page
 stays for a wrong PIN and without the service, and opens for the PIN from before the update.
 It is still the same window after the screen time has been checked, once a minute. A standard account tries to read,
-write, delete and copy the file, before the update (it must get a yes, or the check proves nothing) and after it. The removal
+write, delete and copy the file, before the update (it must get a yes, or the check proves nothing) and after it. The PIN
+pages share one count: the fifth wrong PIN has a wait of a minute, which a restart of the service does not end. The removal
 must leave nothing in the folder. An OSRA folder that was there before the installation stays, empty: Windows
 Installer removes only what it made. So the script begins without one. The desktop there belongs to an administrator, and nothing is paired with the real server:
 pairing and the PIN in the child's own standard account are step 2 of the check by hand.
@@ -1082,6 +1100,9 @@ Commands are for PowerShell, opened as administrator.
 | 11 | Port taken: `Stop-Service 'OSRA Service'`, then `$u = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback, 53))`, then `Start-Service 'OSRA Service'` | Both sites open. On the phone: the alert "The web filter was disconnected", and "Not available" for the web filter on the computer's page | `$u.Close()`. Within 2 minutes the sites are right, and about 5 minutes later the phone says "Limited" |
 | 12 | `taskkill /F /IM OSRA.Service.exe` four times, each time after `Get-Service 'OSRA Service'` says Running again (after about 15 seconds, 1 minute and 5 minutes). Write down the time of the fourth | It stays stopped. Both sites open. 30 to 35 minutes later the phone gets "Device stopped reporting" | Restart the computer: within 2 minutes the sites are right |
 | 13 | As administrator: Settings, Apps, Installed apps, OSRA Kids, Uninstall | Both sites open at once, and again after a restart. `Get-DnsClientServerAddress` shows the same as `C:\dns-before.txt`, on the same Wi-Fi | None needed |
+
+At the first sign-in of the child's new account Windows 11 may show a page of its own, "Choose privacy settings for your
+device". Write down whether it came and what OSRA did then. OSRA doesn't cover it, and its own page comes after "Next".
 
 The waiting in step 12 is the longest part. Write the results down meanwhile: date, name, Windows version (`winver`), the
 workflow run, and for each step "as expected" or what happened instead. They go into #624.

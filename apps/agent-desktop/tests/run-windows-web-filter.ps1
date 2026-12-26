@@ -222,23 +222,27 @@ function Get-Requests($Browser) {
     if ($Browser.Name -eq 'Firefox') { return @() }
     return @(Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/se/log" @{ type = 'performance' } | ForEach-Object { ($_.message | ConvertFrom-Json).message })
 }
-# The page's address and title. A browser's error page has another title.
-function Get-Page($Browser, [string]$Site) {
+# The page's address and title. A browser's error page has another title. The blocked site is asked for by https: for an
+# http address Chrome and Edge try https first and may then stop the request themselves, which says nothing about its name.
+function Get-Page($Browser, [string]$Site, [string]$Scheme = 'http') {
     try {
         $null = Get-Requests $Browser # those of the page before
-        Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "http://$Site/" } | Out-Null
+        Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "${Scheme}://$Site/" } | Out-Null
         $page = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
                 script = 'return location.hostname + "|" + document.title;'; args = @() })
         if ($page -notlike 'chromewebdata|*') { return $page }
         # The browser's own error page, and its driver said nothing. The reason comes from the browser's record of its
         # requests, because the page itself stays empty now and then.
-        $script:requests = @(); $script:reason = ''
+        $script:requests = @(); $script:failures = @(); $script:reason = ''
         $null = Wait-Until 10 {
             $script:requests += @(Get-Requests $Browser)
-            $ids = @($script:requests | Where-Object { $_.method -eq 'Network.requestWillBeSent' -and ([Uri]$_.params.request.url).Host -eq $Site } | ForEach-Object { $_.params.requestId })
-            $script:reason = [string]($script:requests | Where-Object { $_.method -eq 'Network.loadingFailed' -and $ids -contains $_.params.requestId } | ForEach-Object { $_.params.errorText } | Select-Object -First 1)
+            $asked = @{}
+            $script:requests | Where-Object { $_.method -eq 'Network.requestWillBeSent' -and ([Uri]$_.params.request.url).Host -eq $Site } | ForEach-Object { $asked[[string]$_.params.requestId] = $_.params.request.url }
+            $script:failures = @($script:requests | Where-Object { $_.method -eq 'Network.loadingFailed' -and $asked.ContainsKey([string]$_.params.requestId) } | ForEach-Object { [pscustomobject]@{ Address = $asked[[string]$_.params.requestId]; Reason = [string]$_.params.errorText } })
+            $script:reason = [string]($script:failures | ForEach-Object Reason | Select-Object -First 1)
             $script:reason -cmatch '^net::ERR_[A-Z0-9_]+$'
         }
+        $script:failures | ForEach-Object { Write-Host "$($Browser.Name), a request that failed: $($_.Address) $($_.Reason)" }
         if ($script:reason) { return "error page: $($script:reason)" }
         return "error page without a reason: $(($script:requests | ForEach-Object method | Select-Object -Unique) -join ', ')"
     } catch {
@@ -452,7 +456,7 @@ try {
         $opened = Open-Browser $browser
         Assert-Ok "child: $($browser.Name) opens the allowed site" $opened
         if (-not $opened) { continue } # its other rows would prove nothing
-        $page = Get-Page $browser $blocked
+        $page = Get-Page $browser $blocked 'https'
         # On its page Chrome writes DNS_PROBE_FINISHED_NXDOMAIN for ERR_NAME_NOT_RESOLVED, once it has asked again itself.
         Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($page)" ($page -match 'ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|dnsNotFound|error page: DNS_PROBE_FINISHED_NXDOMAIN$')
     }
@@ -511,7 +515,7 @@ try {
         Assert-Ok "VPN: the blocked site stays closed and the allowed one opens ($took s)" ($took -gt 0)
         foreach ($browser in $browsers) {
             if (-not $browser.ContainsKey('Opened')) { continue }
-            $page = Get-Page $browser $blocked
+            $page = Get-Page $browser $blocked 'https'
             Assert-Ok "VPN, child: $($browser.Name) does not open the blocked site ($page)" ($page -match 'ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|dnsNotFound')
         }
         Disconnect-Vpn $vpn
@@ -520,7 +524,13 @@ try {
 
     # --- 4. The parent allows the site; the service stops and starts ----------------------------
     Stop-Service $serviceName
-    Assert-Ok "IPv6: the network's own DNS list is back once the service stops ($(Get-Dns6))" ((Get-Dns6) -eq $ipv6)
+    # Mutant: keep silent about a list that Windows doesn't take back.
+    $first = Get-Dns6; $took = Wait-Until 10 { (Get-Dns6) -eq $ipv6 }
+    $guid = (Get-NetAdapter -InterfaceIndex $connection).InterfaceGuid
+    $written = [string](Get-Item "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\$guid").GetValue('NameServer')
+    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-1) } -ErrorAction SilentlyContinue |
+        Where-Object { $_.Message -match 'did not put the DNS list back|DNS could not be' } | ForEach-Object { Write-Host "  $($_.Message)" }
+    Assert-Ok "IPv6: the network's own DNS list is back once the service stops ($took s; at first $first; now $(Get-Dns6); written down: $written)" ($took -gt 0)
     & netsh.exe interface ipv6 set dnsservers name=$connection source=dhcp | Out-Null
     Assert-Ok 'plan running, service stopped: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
     # What somebody chose after the filter started is theirs, so that is what comes back. Then the first list again.

@@ -23,6 +23,10 @@ public sealed class ServicePairingTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch (Exception) { }
     }
 
+    private PinTries Tries() => new(new ProtectedDataFile(Path.Combine(_dir, "tries", "pin-tries.json"), directoryIsTrusted: _ => true),
+        () => Environment.TickCount64, () => "this start",
+        new PinCountMark(() => false, () => { }), NullLogger.Instance);
+
     private string FilePath => Path.Combine(_dir, AgentConfig.FileName);
 
     private static AgentConfig Config(string? pin = Pin) => new()
@@ -36,12 +40,12 @@ public sealed class ServicePairingTests : IDisposable
     };
 
     private ServicePairing Service(ServicePairing.Claim? claim = null) => new(_dir, allowEnvironmentOverrides: false,
-        (session, _) => { _started.Add(session); return Task.CompletedTask; }, NullLogger.Instance,
+        (session, _) => { _started.Add(session); return Task.CompletedTask; }, Tries(), NullLogger.Instance,
         claim ?? ((_, _, _, _, _) => throw new InvalidOperationException("Nothing may be claimed here.")));
 
-    private static (bool Paired, bool PinSet) Said(TrayMessage state)
+    private static (bool Paired, bool PinSet) Said(TrayMessage? state)
     {
-        var said = TrayMessages.Read<TrayMessages.StatePayload>(state);
+        var said = TrayMessages.Read<TrayMessages.StatePayload>(state!);
         return (said.Paired, said.PinSet);
     }
 
@@ -51,21 +55,21 @@ public sealed class ServicePairingTests : IDisposable
     {
         var service = Service();
         Assert.Equal((false, false), Said(service.State()));
-        Assert.False(service.CheckPin(Pin));
+        Assert.Equal(PinAnswer.Wrong, service.CheckPin(Pin));
 
         Config(pin: null).Save(_dir);
         Assert.Equal((true, false), Said(service.State()));
-        Assert.False(service.CheckPin(Pin));
+        Assert.Equal(PinAnswer.Wrong, service.CheckPin(Pin));
 
         Config().Save(_dir);
         Assert.Equal((true, true), Said(service.State()));
-        Assert.True(service.CheckPin(Pin));
-        Assert.False(service.CheckPin("4822"));
+        Assert.Equal(PinAnswer.Right, service.CheckPin(Pin));
+        Assert.Equal(PinAnswer.Wrong, service.CheckPin("4822"));
 
         var weak = ParentPinPolicy.HashWithSalt(Pin, new byte[16], 1000);
         File.WriteAllText(FilePath, $$"""{"deviceJwt":"made-up","parentPin":"{{weak}}"}""");
         Assert.Equal((true, false), Said(service.State()));
-        Assert.False(service.CheckPin(Pin));
+        Assert.Equal(PinAnswer.Wrong, service.CheckPin(Pin));
     }
 
     // Mutant: put a field of the file into the state.
@@ -73,7 +77,117 @@ public sealed class ServicePairingTests : IDisposable
     public void TheStateHoldsTwoYesOrNoAndNothingElse()
     {
         Config().Save(_dir);
-        Assert.Equal("""{"paired":true,"pinSet":true}""", Service().State().Payload!.Value.GetRawText());
+        Assert.Equal("""{"paired":true,"pinSet":true}""", Service().State()!.Payload!.Value.GetRawText());
+    }
+
+    private FileStream Hold() => new(FilePath, FileMode.Open, FileAccess.Read, FileShare.None);
+
+    // Mutants: say "not paired" or "no PIN" while the file cannot be read; count a try; claim; forget what was known.
+    [Fact]
+    public async Task AFileThatCannotBeReadIsNeitherAYesNorANo()
+    {
+        Config().Save(_dir);
+        var before = File.ReadAllText(FilePath);
+        var known = Service();
+        Assert.Equal((true, true), Said(known.State()));
+        var justStarted = Service();
+        using (Hold())
+        {
+            Assert.Equal((true, true), Said(known.State()));
+            Assert.Null(justStarted.State());
+            foreach (var service in new[] { known, justStarted })
+            {
+                Assert.Equal(PinAnswer.CannotCheck, service.CheckPin(Pin));
+                Assert.Equal(new PairingAnswer(PairingStatus.failed),
+                    await service.PairAsync(7, "123456", "7391", administrator: true, () => { }, CancellationToken.None));
+            }
+        }
+        Assert.Equal(before, File.ReadAllText(FilePath));
+        Assert.Equal((true, true), Said(justStarted.State()));
+        Assert.Equal(PinAnswer.Right, justStarted.CheckPin(Pin));
+        Assert.Empty(_started);
+    }
+
+    // Mutant: whoever sits at the computer may pair it when the file is damaged.
+    [Theory]
+    [InlineData("")]
+    [InlineData("{\"deviceJwt\":\"ma")]
+    [InlineData("{}")]
+    public async Task ADamagedFileIsNeverReplacedFromTheWindow(string damaged)
+    {
+        File.WriteAllText(FilePath, damaged);
+        var service = Service();
+        Assert.Null(service.State());
+        Assert.Equal(new PairingAnswer(PairingStatus.failed),
+            await service.PairAsync(7, "123456", Pin, administrator: true, () => { }, CancellationToken.None));
+        Assert.Equal(damaged, File.ReadAllText(FilePath));
+    }
+
+    // The real pipe. Mutants: greet with "no PIN"; send the lock without a greeting; count the tray as connected meanwhile.
+    [Fact]
+    public async Task ALockComesWhenTheFileCanBeReadAgain()
+    {
+        using var gate = TrayPipeTestGate.Acquire();
+        using var process = Process.GetCurrentProcess();
+        var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, Path.Combine(_dir, "rules.db"), Path.Combine(_dir, "status.json"));
+        var limit = TimeSpan.FromSeconds(15);
+        Config().Save(_dir);
+        var restrictions = new DesktopRestrictionState();
+        restrictions.ObserveDevice(new TrayMessage(TrayMessageKind.@lock), DateTime.UtcNow);
+        var pairing = Service();
+        try
+        {
+            using var server = Server(restrictions, pairing, store, process);
+            var held = Hold();
+            try
+            {
+                await server.StartAsync(CancellationToken.None);
+                var (link, shown, client) = Tray();
+                using (client)
+                {
+                    await client.StartAsync(CancellationToken.None);
+                    await Task.Delay(TimeSpan.FromSeconds(3));
+                    Assert.False(link.Known.IsCompleted);
+                    Assert.False(shown.Task.IsCompleted);
+                    Assert.True(restrictions.NeedsFallback(process.SessionId, DateTime.UtcNow.AddMinutes(1)));
+                    held.Dispose();
+                    Assert.Equal(AgentStrings.OverlayLockedTitle(), await shown.Task.WaitAsync(limit));
+                    Assert.False(restrictions.NeedsFallback(process.SessionId, DateTime.UtcNow.AddMinutes(1)));
+                    await client.StopAsync(CancellationToken.None);
+                }
+
+                // Held again, for a tray that starts now: the service knows the pairing already.
+                held = Hold();
+                var (_, shownAgain, next) = Tray();
+                using (next)
+                {
+                    await next.StartAsync(CancellationToken.None);
+                    Assert.Equal(AgentStrings.OverlayLockedTitle(), await shownAgain.Task.WaitAsync(limit));
+                    await next.StopAsync(CancellationToken.None);
+                }
+            }
+            finally
+            {
+                held.Dispose();
+            }
+            await server.StopAsync(CancellationToken.None);
+        }
+        finally
+        {
+            store.Dispose();
+        }
+
+        (ServiceLink, TaskCompletionSource<string>, TrayPipeClientWorker) Tray()
+        {
+            var link = new ServiceLink(pairingFileExists: true);
+            var shown = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var actions = new TrayUserActions(link, store, NullLogger<TrayUserActions>.Instance)
+            {
+                ShowOverlay = (title, _) => shown.TrySetResult(title),
+            };
+            return (link, shown, new TrayPipeClientWorker(new TrayPipeClient(new AcceptingVerifier()), actions,
+                NullLogger<TrayPipeClientWorker>.Instance, link: link));
+        }
     }
 
     // Mutants: start before the file is written; pass the tray's own cancellation on; forget which account asked.
@@ -88,7 +202,7 @@ public sealed class ServicePairingTests : IDisposable
             Assert.False(ct.CanBeCanceled);
             _started.Add(session);
             return Task.CompletedTask;
-        }, NullLogger.Instance, (code, pin, account, onWaiting, _) =>
+        }, Tries(), NullLogger.Instance, (code, pin, account, onWaiting, _) =>
         {
             Assert.Equal(("123456", Pin), (code, pin));
             asked = account;
@@ -103,7 +217,7 @@ public sealed class ServicePairingTests : IDisposable
         Assert.Equal([7], _started);
         Assert.Equal(1, waiting);
         Assert.True(asked!.IsAdministrator);
-        Assert.True(service.CheckPin(Pin));
+        Assert.Equal(PinAnswer.Right, service.CheckPin(Pin));
     }
 
     // Mutant: leave the look at the file out. Whoever sits at the computer could then connect it to another family.
@@ -137,6 +251,20 @@ public sealed class ServicePairingTests : IDisposable
         Assert.Equal(new PairingAnswer(PairingStatus.declined), await service.PairAsync(2, "123456", Pin, false, () => { }, CancellationToken.None));
         Assert.False(File.Exists(FilePath));
         Assert.Empty(_started);
+    }
+
+    // Mutant: keep the old count for the new PIN.
+    [Fact]
+    public async Task ANewPairingBeginsWithANewCount()
+    {
+        Config().Save(_dir);
+        var service = Service((_, _, _, _, _) => Task.FromResult<AgentConfig?>(Config("7391")));
+        for (var i = 0; i < 5; i++) service.CheckPin("4822");
+        Assert.Equal(new PinReply(PinAnswer.Wait, 1), service.CheckPin(Pin));
+
+        File.Delete(FilePath);
+        Assert.Equal(PairingStatus.paired, (await service.PairAsync(1, "123456", "7391", false, () => { }, CancellationToken.None)).Status);
+        Assert.Equal(PinAnswer.Right, service.CheckPin("7391"));
     }
 
     [Fact]
@@ -210,7 +338,6 @@ public sealed class ServicePairingTests : IDisposable
         using var gate = TrayPipeTestGate.Acquire();
         var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, Path.Combine(_dir, "rules.db"), Path.Combine(_dir, "status.json"));
         using var process = Process.GetCurrentProcess();
-        var config = new AgentConfig { ApiBase = "https://unit.test" };
         var link = new ServiceLink(pairingFileExists: false);
         var actions = new TrayUserActions(link, store, NullLogger<TrayUserActions>.Instance);
         var shown = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -224,7 +351,7 @@ public sealed class ServicePairingTests : IDisposable
             Assert.Equal(PinAnswer.NoAnswer, await link.CheckPinAsync(Pin));
             await client.StartAsync(CancellationToken.None);
             var restrictions = new DesktopRestrictionState();
-            var server = Server(restrictions);
+            var server = Server(restrictions, pairing, store, process);
             await server.StartAsync(CancellationToken.None);
 
             await link.Known.WaitAsync(limit);
@@ -253,7 +380,7 @@ public sealed class ServicePairingTests : IDisposable
             newActions.ShowOverlay = (title, _) => shown.TrySetResult(title);
             using var newClient = new TrayPipeClientWorker(new TrayPipeClient(new AcceptingVerifier()), newActions,
                 NullLogger<TrayPipeClientWorker>.Instance, link: newLink);
-            using var newServer = Server(restrictions);
+            using var newServer = Server(restrictions, pairing, store, process);
             await newServer.StartAsync(CancellationToken.None);
             await newClient.StartAsync(CancellationToken.None);
             Assert.Equal(AgentStrings.OverlayLockedTitle(), await shown.Task.WaitAsync(limit));
@@ -264,8 +391,12 @@ public sealed class ServicePairingTests : IDisposable
         {
             store.Dispose();
         }
+    }
 
-        TrayServerWorker Server(DesktopRestrictionState restrictions) => new(
+    private static TrayServerWorker Server(DesktopRestrictionState restrictions, ServicePairing pairing, LocalRuleStore store, Process process)
+    {
+        var config = new AgentConfig { ApiBase = "https://unit.test" };
+        return new TrayServerWorker(
             new FakeSessions(process.SessionId, WindowsIdentity.GetCurrent().User!.Value), new RealServerFactory(),
             NullLogger<TrayServerWorker>.Instance, new ForegroundActivityAccumulator(store),
             new ApiClient(new HttpClient(new SuccessHandler()) { BaseAddress = new Uri(config.ApiBase!) }, config), config,

@@ -82,6 +82,16 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         TimeSpan.FromSeconds(60),
     ];
     private DateTime? _lastSosUtc;
+    private readonly SemaphoreSlim _oneSos = new(1, 1); // the page and the tray may both hear the keys, at the same moment
+    private bool _openedWithPin;
+    private static readonly TimeSpan FirstRestartPause = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan LastRestartPause = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan RestartsForgotten = TimeSpan.FromMinutes(30);
+    private readonly Dictionary<int, RestartState> _restarts = new();
+    private sealed record RestartState(int Count, TimeSpan At, TimeSpan Pause);
+
+    /// <summary>Time since the computer was started; a changed date doesn't touch it.</summary>
+    internal Func<TimeSpan> Uptime = () => TimeSpan.FromMilliseconds(Environment.TickCount64);
     private readonly Dictionary<int, SessionSlot> _slots = new();
     private readonly Dictionary<int, PipeFailureState> _pipeFailures = new();
     private readonly object _gate = new();
@@ -119,9 +129,132 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             _restrictions.ObserveDevice(message, _clock());
             foreach (var session in sessions.Where(session => session.SessionId > 0 && session.IsActive))
                 _restrictions.Observe(session.SessionId, message, _clock());
-            foreach (var slot in _slots.Values) slot.Enqueue(message);
+            foreach (var slot in _slots.Values)
+            {
+                if (message.Kind is TrayMessageKind.@lock or TrayMessageKind.pause or TrayMessageKind.unlock or TrayMessageKind.resume)
+                    slot.ForgetPage();
+                slot.Enqueue(message);
+            }
+            if (message.Kind is TrayMessageKind.@lock or TrayMessageKind.pause) _openedWithPin = false;
         }
         return Task.CompletedTask;
+    }
+
+    /// <summary>The pages on a desktop of their own. Where there is one, only it counts.</summary>
+    internal ILockScreens? Screens { get; set; }
+
+    /// <summary>What a person's lock page has to say now; null when nothing is locked, or when no PIN could open it.</summary>
+    internal PageReason? PageFor(int sessionId) =>
+        _restrictions.PageFor(sessionId, _clock()) is { } reason && _events.Pairing?.PinIsSet() == true ? reason : null;
+
+    /// <summary>A PIN or an SOS from a page on a desktop of its own. It goes the same way as one from the tray.</summary>
+    internal async Task<TrayMessage?> FromScreen(int sessionId, TrayMessage message, CancellationToken cancellationToken)
+    {
+        var answer = await HandleMessage(sessionId, message, cancellationToken);
+        // The tray's own page lies on the ordinary desktop meanwhile, and the PIN opens both.
+        if (answer?.Kind == TrayMessageKind.pin_result &&
+            TrayMessages.Read<TrayMessages.PinResultPayload>(answer).Answer == PinAnswer.Right)
+            lock (_gate) if (_slots.TryGetValue(sessionId, out var slot)) slot.Enqueue(new TrayMessage(TrayMessageKind.unlock));
+        return answer;
+    }
+
+    /// <summary>What the parent's phone goes by: true, false, or null for a page of Windows itself.</summary>
+    internal bool? PageInFrontIn(int sessionId)
+    {
+        lock (_gate) return InFrontFor(sessionId);
+    }
+
+    /// <summary>Whether something lies over the tray's own page; null when there is nothing to say.</summary>
+    internal bool? TrayPageCovered(int sessionId)
+    {
+        lock (_gate) return _slots.TryGetValue(sessionId, out var slot) ? slot.PageCovered : null;
+    }
+
+    /// <summary>The tray can't tell whose desktop is in front, so its word for a page of Windows counts only together with this.</summary>
+    internal Func<int, bool> WindowsShowsItsOwnPage = ProcessIdentityQuery.WindowsShowsItsOwnPage;
+
+    /// <summary>Known words, and at most once an hour: another program keeps taking the lock page away.</summary>
+    internal void ReportDisturbance()
+    {
+        lock (_gate)
+        {
+            var now = Uptime();
+            if (_disturbanceSaid is { } last && now - last < BetweenDisturbances) return;
+            _disturbanceSaid = now;
+        }
+        _ = PostTamperAlert("lock_page_disturbed",
+            "Another program on the computer keeps getting in the way of the lock screen. OSRA keeps bringing the lock screen back.");
+    }
+
+    private static readonly TimeSpan BetweenDisturbances = TimeSpan.FromHours(1);
+    private TimeSpan? _disturbanceSaid;
+
+    private int[] ActiveSessions() =>
+        [.. ListSessions().Where(s => s.SessionId > 0 && s.IsActive).Select(s => s.SessionId).Distinct()];
+
+    /// <summary>True, false, or null for a page of Windows itself.</summary>
+    private bool? InFrontFor(int sessionId) => (Screens?.StateOf(sessionId) ?? ScreenState.None) switch
+    {
+        ScreenState.InFront => true,
+        ScreenState.Starting or ScreenState.NotInFront => false,
+        ScreenState.WindowsOwn => null,
+        _ => !_slots.TryGetValue(sessionId, out var slot) ? false : slot.WindowsOwnPage ? (bool?)null : slot.PageInFront,
+    };
+
+    public bool LockPageDisturbed => Screens is { } screens && ActiveSessions().Any(screens.IsDisturbed);
+
+    public bool LockPageInFront
+    {
+        get
+        {
+            var active = ActiveSessions();
+            lock (_gate) return active.Length > 0 && active.All(id => InFrontFor(id) == true && Screens?.IsDisturbed(id) != true);
+        }
+    }
+
+    public bool? LockPageHolds
+    {
+        get
+        {
+            var active = ActiveSessions();
+            lock (_gate)
+            {
+                if (_openedWithPin) return null;
+                var seen = active.Select(InFrontFor).Where(inFront => inFront is not null).ToArray();
+                return seen.Length == 0 ? null : seen.All(inFront => inFront == true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A tray whose page's thread says nothing in four looks, so for 15 to 20 seconds, is ended and started again. After the
+    /// second time there is a pause of one minute, then of two and never more, because SOS waits as well: on a slow computer the page would only flicker, and
+    /// nobody could reach SOS.
+    /// </summary>
+    internal void RestartSilentTrays()
+    {
+        int[] silent;
+        lock (_gate) silent = _slots.Where(slot => slot.Value.IsSilent()).Select(slot => slot.Key).ToArray();
+        foreach (var sessionId in silent)
+        {
+            var now = Uptime();
+            if (!_restarts.TryGetValue(sessionId, out var last) || now - last.At > RestartsForgotten)
+                last = new RestartState(0, now, TimeSpan.Zero);
+            if (now - last.At < last.Pause) continue;
+            var pause = last.Count == 0 ? TimeSpan.Zero : last.Pause == TimeSpan.Zero ? FirstRestartPause : last.Pause * 2;
+            if (pause > LastRestartPause) pause = LastRestartPause;
+            _restarts[sessionId] = new RestartState(last.Count + 1, now, pause);
+            _log.LogWarning("The tray in session {SessionId} does not answer; starting it again (restart {Count}, the next one not before {Pause} seconds)",
+                sessionId, last.Count + 1, (int)pause.TotalSeconds);
+            try
+            {
+                _processRegistry?.Restart(sessionId);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Could not start the tray in session {SessionId} again", sessionId);
+            }
+        }
     }
 
     public void Synchronize()
@@ -185,7 +318,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                         _slots.Remove(session.SessionId);
                     }
                     var slot = new SessionSlot(session, server, HandleMessage, _log, _restrictions, _clock,
-                        _events.Pairing is { } pairing ? pairing.State : null);
+                        _events.Pairing is { } pairing ? pairing.State : null, () => WindowsShowsItsOwnPage(session.SessionId));
                     if (pending is not null)
                     {
                         foreach (var message in pending) slot.Enqueue(message);
@@ -213,6 +346,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             {
                 _log.LogError(ex, "Could not supervise tray pipe sessions");
             }
+            RestartSilentTrays();
             try
             {
                 await EnforceFallback(stoppingToken);
@@ -316,6 +450,23 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
     private sealed record PipeFailureState(int Count, DateTime NextRetryUtc);
 
+    private async Task<TrayMessage> SendSos(int sessionId, CancellationToken cancellationToken)
+    {
+        var now = _clock();
+        if (_lastSosUtc is { } lastSos && now - lastSos < TimeSpan.FromSeconds(60))
+        {
+            _log.LogInformation("SOS ignored inside the per-device 60-second window");
+            Screens?.SosResult(sessionId, true);
+            return new TrayMessage(TrayMessageKind.sos_result,
+                JsonSerializer.SerializeToElement(new { accepted = true }));
+        }
+        var accepted = await _api.PostAlert(SosHotkey.BuildAlert(_config), cancellationToken);
+        if (accepted) _lastSosUtc = now;
+        Screens?.SosResult(sessionId, accepted);
+        return new TrayMessage(TrayMessageKind.sos_result,
+            JsonSerializer.SerializeToElement(new { accepted }));
+    }
+
     private async Task<TrayMessage?> HandleMessage(int sessionId, TrayMessage message, CancellationToken cancellationToken)
     {
         switch (message.Kind)
@@ -324,20 +475,24 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 _activity.AddSample(sessionId, message.Payload!.Value.GetProperty("processName").GetString()!, DateTime.UtcNow);
                 break;
             case TrayMessageKind.sos:
-                var now = _clock();
-                if (_lastSosUtc is { } lastSos && now - lastSos < TimeSpan.FromSeconds(60))
+                await _oneSos.WaitAsync(cancellationToken);
+                try
                 {
-                    _log.LogInformation("SOS ignored inside the per-device 60-second window");
-                    return new TrayMessage(TrayMessageKind.sos_result,
-                        JsonSerializer.SerializeToElement(new { accepted = true }));
+                    return await SendSos(sessionId, cancellationToken);
                 }
-                var accepted = await _api.PostAlert(SosHotkey.BuildAlert(_config), cancellationToken);
-                if (accepted) _lastSosUtc = now;
-                return new TrayMessage(TrayMessageKind.sos_result,
-                    JsonSerializer.SerializeToElement(new { accepted }));
+                finally
+                {
+                    _oneSos.Release();
+                }
             case TrayMessageKind.pin_check:
                 var check = TrayMessages.Read<TrayMessages.PinCheckPayload>(message);
-                return TrayMessages.PinResult(check.Id!, _events.Pairing?.CheckPin(check.Entered!) == true);
+                var reply = _events.Pairing?.CheckPin(check.Entered!) ?? PinAnswer.Wrong;
+                if (reply.Answer == PinAnswer.Right)
+                {
+                    _restrictions.OpenedWithPin(sessionId);
+                    lock (_gate) _openedWithPin = true;
+                }
+                return TrayMessages.PinResult(check.Id!, reply);
             case TrayMessageKind.pair:
                 // The parent may take minutes to decide, and the pipe goes on meanwhile.
                 _ = Pair(sessionId, TrayMessages.Read<TrayMessages.PairPayload>(message), cancellationToken);
@@ -360,8 +515,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             // Everybody's tray learns it, so a second pairing window closes too. First the state: the PIN is set by then.
             if (answer.Status == PairingStatus.paired && _events.Pairing is { } paired)
             {
-                var state = paired.State();
-                lock (_gate) foreach (var slot in _slots.Values) slot.Enqueue(state);
+                if (paired.State() is { } state)
+                    lock (_gate) foreach (var slot in _slots.Values) slot.Enqueue(state);
             }
             Reply(answer);
         }
@@ -415,7 +570,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         private readonly ILogger<TrayServerWorker> _log;
         private readonly DesktopRestrictionState _restrictions;
         private readonly Func<DateTime> _clock;
-        private readonly Func<TrayMessage>? _greeting;
+        private readonly Func<TrayMessage?>? _greeting;
         private readonly Queue<TrayMessage> _responses = new();
         private readonly Queue<TrayMessage> _pending = new();
         private readonly object _gate = new();
@@ -424,14 +579,26 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         private Task? _runTask;
         private bool _stopDisposed;
         private volatile bool _completed;
+        private bool _connected;
+        private bool _busy;
+        private bool _heard;
+        private int _silentLooks;
+        private bool _inFront;
+        private bool _windowsOwn;
+        private bool _covered;
+        private readonly Func<bool> _windowsShowsItsOwnPage;
+        private bool _skipReport;
+        private long _reportedAt;
 
         public int SessionId => _session.SessionId;
         public bool IsCompleted => _completed;
 
         public SessionSlot(InteractiveSession session, ITrayServer server,
             Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
-            DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null, Func<TrayMessage>? greeting = null)
+            DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null, Func<TrayMessage?>? greeting = null,
+            Func<bool>? windowsShowsItsOwnPage = null)
         {
+            _windowsShowsItsOwnPage = windowsShowsItsOwnPage ?? (() => false);
             _greeting = greeting;
             _session = session;
             _server = server;
@@ -439,6 +606,74 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             _log = log;
             _restrictions = restrictions ?? new DesktopRestrictionState();
             _clock = clock ?? (() => DateTime.UtcNow);
+        }
+
+        /// <summary>The tray reports once a second. An older report than three seconds says nothing about now.</summary>
+        public bool PageInFront
+        {
+            get
+            {
+                lock (_gate) return _connected && !_completed && _inFront && Environment.TickCount64 - _reportedAt < 3000;
+            }
+        }
+
+        /// <summary>The same for a page of Windows itself, such as the sign-in.</summary>
+        public bool WindowsOwnPage
+        {
+            get
+            {
+                lock (_gate) return _connected && !_completed && _windowsOwn && Environment.TickCount64 - _reportedAt < 3000;
+            }
+        }
+
+        /// <summary>True when the page is open and something lies over it. Null: no page, no news, or a page of Windows itself.</summary>
+        public bool? PageCovered
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    if (!_connected || _completed || _windowsOwn || Environment.TickCount64 - _reportedAt >= 3000) return null;
+                    return _inFront ? false : _covered ? true : null;
+                }
+            }
+        }
+
+        /// <summary>The next report may have been on its way already, so it doesn't count.</summary>
+        public void ForgetPage()
+        {
+            lock (_gate)
+            {
+                _inFront = false;
+                _skipReport = true;
+            }
+        }
+
+        /// <summary>One look of the service's loop. Time in which the computer sleeps has no looks, so it doesn't count.</summary>
+        public bool IsSilent()
+        {
+            lock (_gate)
+            {
+                // While an SOS goes out over a slow network nobody reads the reports.
+                if (!_connected || _completed || _busy || _heard) _silentLooks = 0;
+                else _silentLooks++;
+                _heard = false;
+                return _silentLooks >= 4;
+            }
+        }
+
+        private void NotePage(JsonElement report)
+        {
+            var windowsOwn = report.TryGetProperty("windowsOwn", out var own) && own.GetBoolean() && _windowsShowsItsOwnPage();
+            lock (_gate)
+            {
+                _heard = true;
+                _reportedAt = Environment.TickCount64;
+                _inFront = !_skipReport && report.GetProperty("open").GetBoolean() && report.GetProperty("inFront").GetBoolean();
+                _windowsOwn = windowsOwn;
+                _covered = !_skipReport && !_inFront && report.GetProperty("open").GetBoolean();
+                _skipReport = false;
+            }
         }
 
         public void Enqueue(TrayMessage message)
@@ -477,12 +712,18 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
                 }
                 connection = await _server.AcceptAsync(linked.Token);
-                _restrictions.MarkConnected(_session.SessionId, _clock());
-                // First of all: a lock that follows can only be shown when the tray knows that a PIN is set.
+                // First of all: a lock that follows can only be shown when the tray knows that a PIN is set. While the service
+                // does not know it, the tray does not count as connected, so a lock comes as the lock screen of Windows.
                 if (_greeting is not null)
-                    await TrayProtocol.WriteAsync(connection.Stream, _greeting(), TrayDirection.ToTray, linked.Token);
+                {
+                    TrayMessage? greeting;
+                    while ((greeting = _greeting()) is null) await Task.Delay(TimeSpan.FromSeconds(1), linked.Token);
+                    await TrayProtocol.WriteAsync(connection.Stream, greeting, TrayDirection.ToTray, linked.Token);
+                }
+                _restrictions.MarkConnected(_session.SessionId, _clock());
                 foreach (var message in _restrictions.MessagesFor(_session.SessionId, _clock()))
                     await TrayProtocol.WriteAsync(connection.Stream, message, TrayDirection.ToTray, linked.Token);
+                lock (_gate) _connected = true;
                 var incoming = ReadIncoming(connection, linked.Token);
                 var outgoing = WriteOutgoing(connection, linked.Token);
                 var completed = await Task.WhenAny(incoming, outgoing);
@@ -521,8 +762,25 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             {
                 var message = await TrayProtocol.ReadAsync(connection.Stream, TrayDirection.ToService,
                     Timeout.InfiniteTimeSpan, cancellationToken);
-                if (await _handle(_session.SessionId, message, cancellationToken) is { } response)
-                    Enqueue(response);
+                if (message.Kind == TrayMessageKind.page)
+                {
+                    NotePage(message.Payload!.Value);
+                    continue;
+                }
+                lock (_gate) _busy = true;
+                try
+                {
+                    if (await _handle(_session.SessionId, message, cancellationToken) is { } response)
+                        Enqueue(response);
+                }
+                finally
+                {
+                    lock (_gate)
+                    {
+                        _busy = false;
+                        _heard = true;
+                    }
+                }
             }
         }
 

@@ -28,7 +28,14 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
    answer that comes later counts for nothing.
 5. **A computer that is paired is not paired again from the window.** To connect it to another family, an administrator removes OSRA Kids first.
 6. **A stored PIN hash with fewer than 120,000 rounds counts as no PIN.** OSRA has never written one.
-7. **A removal deletes the file, an update keeps it.** Windows Installer deletes it itself, so a removal that fails puts it back.
+7. **The PIN pages share one count, with Android's numbers** (`PinLockout.kt`). The service keeps it in
+   `%ProgramData%\OSRA\pin-tries.json`, writes each try before it checks it, and measures a wait with Windows' running clock,
+   never with the date. After a restart the wait that was left goes on. A file that is no count, or one that has gone,
+   starts a new count with a wait of an hour, and the parents get a message of its own. While the file cannot be opened or
+   written, no PIN is checked. An unlock from the parents' phone never asks for the count.
+8. **A removal deletes the file, an update keeps it.** Windows Installer deletes it itself, so a removal that fails puts it back.
+9. **The tray program reports once a second whether its page is in front.** The service confirms a Lock or a Pause to the server
+   after that. A tray program that stops reporting is started again.
 
 ## Alternatives
 
@@ -42,4 +49,6 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
 - A pairing now works from an account without administrator rights.
 - When the service is not running, the right PIN does not open the lock page either. The way out is a restart of the computer, and the page says so.
 - The service checks one PIN at a time for each signed-in person.
+- A pairing file that is there and cannot be read is neither a yes nor a no. The last known state stays, no PIN is checked, nothing is paired, and the service tries again. Only a missing file means "not paired".
+- Known limit: two accounts signed in at once, sleep, hibernation, and a shutdown with Windows' fast startup, are not covered by an automatic test of the shared count. They are rows of the check by hand.
 - A debug build does not protect the file, because a developer runs both programs without administrator rights.

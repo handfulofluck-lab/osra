@@ -1,4 +1,5 @@
 using FamilyShield.Agent.Services;
+using OSRA.Service.LockScreen;
 
 namespace OSRA.Service;
 
@@ -39,7 +40,7 @@ internal static class ServiceHostComposition
         }
         services.AddSingleton(serviceProvider => new ServicePairing(AppContext.BaseDirectory, allowEnvironmentOverrides,
             (sessionId, ct) => serviceProvider.GetRequiredService<RuntimeCoordinator>().StartPairedRuntime(sessionId, ct),
-            serviceProvider.GetRequiredService<ILogger<ServicePairing>>()));
+            serviceProvider.GetRequiredService<PinTries>(), serviceProvider.GetRequiredService<ILogger<ServicePairing>>()));
         services.AddSingleton(serviceProvider => new TrayServerEvents
         {
             Pairing = serviceProvider.GetRequiredService<ServicePairing>(),
@@ -50,5 +51,8 @@ internal static class ServiceHostComposition
             },
         });
         DesktopRuntime.AddServiceTransport(services, transportConfig);
+        DesktopRuntime.AddPinTries(services);
+        services.AddSingleton<LockScreenHost>();
+        services.AddHostedService(provider => provider.GetRequiredService<LockScreenHost>());
     }
 }

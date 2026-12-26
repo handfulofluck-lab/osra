@@ -48,6 +48,61 @@ public sealed class DesktopRestrictionStateTests
         Assert.True(state.MarkFallback(7, Start.AddSeconds(44)));
     }
 
+    // Mutants: forget the connection with the unlock of the computer, or of one session; keep it when the tray has gone.
+    [Theory]
+    [InlineData(TrayMessageKind.@lock, TrayMessageKind.unlock)]
+    [InlineData(TrayMessageKind.pause, TrayMessageKind.resume)]
+    public void TheNextLockStillKnowsThatTheTrayIsConnected(TrayMessageKind on, TrayMessageKind off)
+    {
+        var state = new DesktopRestrictionState();
+        void Send(TrayMessageKind kind, DateTime at)
+        {
+            state.ObserveDevice(new TrayMessage(kind), at);
+            state.Observe(7, new TrayMessage(kind), at);
+        }
+        state.MarkConnected(7, Start);
+        Send(on, Start);
+        Send(off, Start.AddMinutes(1));
+        Assert.Empty(state.MessagesFor(7, Start.AddMinutes(1)));
+        var again = Start.AddMinutes(2);
+        Send(on, again);
+        Assert.Equal(on, Assert.Single(state.MessagesFor(7, again)).Kind);
+        Assert.False(state.NeedsFallback(7, again.AddDays(1)));
+
+        // Now somebody really ends it.
+        state.MarkDisconnected(7, again.AddMinutes(1));
+        Assert.False(state.NeedsFallback(7, again.AddMinutes(1).AddSeconds(19.9)));
+        Assert.True(state.NeedsFallback(7, again.AddMinutes(1).AddSeconds(20)));
+
+        // Unlocked and locked again while it is away: 20 seconds again, as before.
+        Send(off, again.AddMinutes(2));
+        Send(on, again.AddMinutes(3));
+        Assert.False(state.NeedsFallback(7, again.AddMinutes(3).AddSeconds(19.9)));
+        Assert.True(state.NeedsFallback(7, again.AddMinutes(3).AddSeconds(20)));
+    }
+
+    // Mutants: count from the old end; begin again with each Lock, so that the fallback never comes.
+    [Fact]
+    public void ALockThatStartsANewRoundGivesTheTrayItsTwentySecondsAgain()
+    {
+        var state = new DesktopRestrictionState();
+        void Send(TrayMessageKind kind, DateTime at)
+        {
+            state.ObserveDevice(new TrayMessage(kind), at);
+            state.Observe(7, new TrayMessage(kind), at);
+        }
+        state.MarkConnected(7, Start);
+        Send(TrayMessageKind.@lock, Start);
+        Send(TrayMessageKind.unlock, Start.AddMinutes(1));
+        state.MarkDisconnected(7, Start.AddHours(1));
+        var again = Start.AddHours(2);
+        Send(TrayMessageKind.@lock, again);
+        Assert.False(state.NeedsFallback(7, again.AddSeconds(19.9)));
+        Send(TrayMessageKind.@lock, again.AddSeconds(15));
+        Send(TrayMessageKind.pause, again.AddSeconds(16));
+        Assert.True(state.NeedsFallback(7, again.AddSeconds(20)));
+    }
+
     [Fact]
     public void PipeFailureReportsOncePerEpisode()
     {

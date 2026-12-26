@@ -66,8 +66,38 @@
   <data name="PairingRefusedExpired" xml:space="preserve">
     <value>انتهت صلاحية الرمز قبل أن يسمح أهلك بإقران هذا الكمبيوتر. اطلب منهم رمزًا جديدًا.</value>
   </data>
+  <data name="PinCannotCheck" xml:space="preserve">
+    <value>تعذّر على تطبيق أسرة للأطفال التحقق من رمز PIN للوالدين الآن. يمكن لأهلك فتح قفل هذا الكمبيوتر من هاتفهم.</value>
+  </data>
+  <data name="PinWaitOne" xml:space="preserve">
+    <value>محاولات كثيرة. حاول مرة أخرى بعد دقيقة واحدة، أو اطلب المساعدة من والدك أو والدتك.</value>
+  </data>
+  <data name="PinWaitTwo" xml:space="preserve">
+    <value>محاولات كثيرة. حاول مرة أخرى بعد دقيقتين، أو اطلب المساعدة من والدك أو والدتك.</value>
+  </data>
+  <data name="PinWaitFew" xml:space="preserve">
+    <value>محاولات كثيرة. حاول مرة أخرى بعد {0} دقائق، أو اطلب المساعدة من والدك أو والدتك.</value>
+  </data>
+  <data name="PinWaitMany" xml:space="preserve">
+    <value>محاولات كثيرة. حاول مرة أخرى بعد {0} دقيقة، أو اطلب المساعدة من والدك أو والدتك.</value>
+  </data>
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>تطبيق أسرة للأطفال لا يستجيب. انتظر دقيقة، ثم حاول مرة أخرى. إذا لم ينفع ذلك، فأعد تشغيل الكمبيوتر.</value>
+  </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>قاطع برنامج آخر الكتابة. انتظر لحظة، ثم أدخل رمز PIN مرة أخرى.</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>إمكانية وصول ذوي الاحتياجات الخاصة</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>الراوي</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>المكبّر</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>لوحة المفاتيح على الشاشة</value>
   </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>فتح القفل</value>

@@ -8,6 +8,18 @@ public enum PinAnswer
     NoAnswer,
     Wrong,
     Right,
+
+    /// <summary>Too many wrong ones. No PIN is checked now, the right one included.</summary>
+    Wait,
+
+    /// <summary>The tries cannot be counted, so no PIN is checked.</summary>
+    CannotCheck,
+}
+
+/// <param name="Minutes">Only for <see cref="PinAnswer.Wait"/>, rounded up.</param>
+public readonly record struct PinReply(PinAnswer Answer, int Minutes = 0)
+{
+    public static implicit operator PinReply(PinAnswer answer) => new(answer);
 }
 
 /// <summary>What the service says about a pairing. The names travel over the pipe; the tray chooses the words.</summary>
@@ -38,7 +50,7 @@ public sealed class ServiceLink
     private readonly object _gate = new();
     private readonly TaskCompletionSource _known = NewSignal();
     private readonly TaskCompletionSource _saysPaired = NewSignal();
-    private (string Id, TaskCompletionSource<PinAnswer> Answer)? _pin;
+    private (string Id, TaskCompletionSource<PinReply> Answer)? _pin;
     private (string Id, TaskCompletionSource<PairingAnswer> Answer, Action Waiting)? _pair;
     private volatile bool _pinSet;
 
@@ -63,14 +75,14 @@ public sealed class ServiceLink
     public Task WhenPaired(CancellationToken cancellationToken) =>
         PairingFileExists ? Task.CompletedTask : SaysPaired.WaitAsync(cancellationToken);
 
-    public Task<PinAnswer> CheckPinAsync(string entered) => CheckPinAsync(entered, PinTimeout);
+    public Task<PinReply> CheckPinAsync(string entered) => CheckPinAsync(entered, PinTimeout);
 
-    internal async Task<PinAnswer> CheckPinAsync(string entered, TimeSpan timeout)
+    internal async Task<PinReply> CheckPinAsync(string entered, TimeSpan timeout)
     {
         var digits = ParentPinPolicy.NormalizeDigits(entered);
         if (!ParentPinPolicy.IsWellFormed(digits)) return PinAnswer.Wrong;
         var id = Guid.NewGuid().ToString("N");
-        var answer = new TaskCompletionSource<PinAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource<PinReply>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
         {
             _pin?.Answer.TrySetResult(PinAnswer.NoAnswer);
@@ -120,7 +132,7 @@ public sealed class ServiceLink
             case TrayMessageKind.pin_result:
                 var pin = TrayMessages.Read<TrayMessages.PinResultPayload>(message);
                 lock (_gate)
-                    if (_pin?.Id == pin.Id) _pin?.Answer.TrySetResult(pin.Accepted ? PinAnswer.Right : PinAnswer.Wrong);
+                    if (_pin?.Id == pin.Id) _pin?.Answer.TrySetResult(new PinReply(pin.Answer, pin.Minutes));
                 return true;
             case TrayMessageKind.pair_result:
                 var pair = TrayMessages.Read<TrayMessages.PairResultPayload>(message);
@@ -159,7 +171,8 @@ internal static class TrayMessages
 
     public static TrayMessage PinCheck(string id, string entered) => Make(TrayMessageKind.pin_check, new { id, entered });
 
-    public static TrayMessage PinResult(string id, bool accepted) => Make(TrayMessageKind.pin_result, new { id, accepted });
+    public static TrayMessage PinResult(string id, PinReply reply) =>
+        Make(TrayMessageKind.pin_result, new { id, answer = reply.Answer.ToString(), minutes = reply.Minutes });
 
     public static TrayMessage Pair(string id, string code, string entered, bool administrator) =>
         Make(TrayMessageKind.pair, new { id, code, entered, administrator });
@@ -188,7 +201,11 @@ internal static class TrayMessages
                 if (!ParentPinPolicy.IsWellFormed(check.Entered)) throw new InvalidDataException("Invalid PIN question.");
                 return true;
             case TrayMessageKind.pin_result:
-                RequireId(Read<PinResultPayload>(message).Id);
+                var reply = Read<PinResultPayload>(message);
+                RequireId(reply.Id);
+                if (reply.Answer == PinAnswer.NoAnswer || !Enum.IsDefined(reply.Answer) || reply.Minutes is < 0 or > 60 ||
+                    reply.Minutes > 0 != (reply.Answer == PinAnswer.Wait))
+                    throw new InvalidDataException("Invalid answer about a PIN.");
                 return true;
             case TrayMessageKind.pair:
                 var pair = Read<PairPayload>(message);
@@ -229,7 +246,8 @@ internal static class TrayMessages
     internal sealed class PinResultPayload
     {
         public string? Id { get; set; }
-        [System.Text.Json.Serialization.JsonRequired] public bool Accepted { get; set; }
+        [System.Text.Json.Serialization.JsonRequired] public PinAnswer Answer { get; set; }
+        [System.Text.Json.Serialization.JsonRequired] public int Minutes { get; set; }
     }
 
     internal sealed class PairPayload

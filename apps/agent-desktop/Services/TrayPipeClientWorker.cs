@@ -40,6 +40,11 @@ public sealed class TrayPipeClientWorker : BackgroundService, ITrayCommandSink
 
     public Task SendAsync(TrayMessage message, CancellationToken cancellationToken = default)
     {
+        if (message.Kind == TrayMessageKind.page)
+        {
+            Ask(message); // what was seen a moment ago is of no use on the next connection
+            return Task.CompletedTask;
+        }
         lock (_gate)
         {
             if (message.Kind == TrayMessageKind.sos)

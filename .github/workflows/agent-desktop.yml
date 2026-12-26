@@ -5,18 +5,22 @@ name: Agent desktop
 # 2026 rates); now it runs when the
 # agent changes, on main when it changes, and weekly on main whatever changed. The job reads
 # `apps/agent-desktop/` and runs the made-up-helper test of `scripts/windows-release/sign-msi.ps1`;
-# nothing else. `scripts/check-ci-paths.mjs` keeps the two lists identical and makes sure they name this file.
+# a unit test compares the PIN rule with the two Android files below (#1133); nothing else. `scripts/check-ci-paths.mjs` keeps the two lists identical and makes sure they name this file.
 on:
   push:
     branches: [main]
     paths:
       - "apps/agent-desktop/**"
       - "scripts/windows-release/**"
+      - "apps/child-android/app/src/main/java/com/familyshield/agent/security/PinLockout.kt"
+      - "apps/child-android/app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt"
       - ".github/workflows/agent-desktop.yml"
   pull_request:
     paths:
       - "apps/agent-desktop/**"
       - "scripts/windows-release/**"
+      - "apps/child-android/app/src/main/java/com/familyshield/agent/security/PinLockout.kt"
+      - "apps/child-android/app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt"
       - ".github/workflows/agent-desktop.yml"
   schedule:
     - cron: "11 2 * * 1"
@@ -37,8 +41,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
-      - run: dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo
-      - run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo
+      # A test that hangs ends the step after four minutes. The log names each test that ended, so the others can be found.
+      - run: dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo --blame-hang-timeout 4m --blame-hang-dump-type none --logger "console;verbosity=normal"
+      - run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo --blame-hang-timeout 4m --blame-hang-dump-type none --logger "console;verbosity=normal"
         env:
           OSRA_PICTURES: ${{ github.workspace }}/apps/agent-desktop/artifacts/pictures
       # #1133: for the people who review the words.
@@ -110,10 +115,15 @@ jobs:
           path: apps/agent-desktop/artifacts/msi-logs
           if-no-files-found: ignore
 
-  # #624. On its own machine, because it changes DNS, the firewall, accounts and browser policies.
+  # #624. Each part on its own machine, because it changes DNS, the firewall, accounts and browser policies. The tray's
+  # rows wait minutes on purpose, so they have a machine to themselves. The lock page's own part takes about 45 minutes.
   web-filter:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [web-filter, tray, lock-screen]
     defaults:
       run:
         working-directory: apps/agent-desktop
@@ -136,6 +146,7 @@ jobs:
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: Block sites for a child's account, then crash, update and remove
+        if: matrix.part == 'web-filter'
         shell: pwsh
         run: |
           $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
@@ -144,6 +155,7 @@ jobs:
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - name: Update and remove with a window, while two people run the tray
+        if: matrix.part == 'tray'
         shell: pwsh
         run: |
           $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
@@ -151,10 +163,18 @@ jobs:
           ./tests/run-windows-tray.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: Lock the computer, and try to get around the page
+        if: matrix.part == 'lock-screen'
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
+          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: OSRA.Windows-web-filter-logs
+          name: OSRA.Windows-${{ matrix.part }}-logs
           path: apps/agent-desktop/artifacts/web-filter-logs
           if-no-files-found: ignore
 
@@ -163,12 +183,12 @@ jobs:
   # Windows 11 is a hand check (docs/TESTING.md).
   windows-11:
     runs-on: windows-11-arm
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         rid: [win-arm64, win-x64]
-        part: [lifecycle, web-filter]
+        part: [lifecycle, web-filter, tray, lock-screen]
     env:
       DOTNET_ROLL_FORWARD: Major
     defaults:
@@ -190,7 +210,7 @@ jobs:
           Get-Service SharedAccess, Dnscache, mpssvc | Format-Table Name, Status, StartType
       - name: Unit tests
         if: matrix.part == 'lifecycle' && matrix.rid == 'win-arm64'
-        run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo
+        run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo --blame-hang-timeout 4m --blame-hang-dump-type none --logger "console;verbosity=normal"
       - name: Build the packages
         run: |
           foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
@@ -223,9 +243,30 @@ jobs:
           $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
           $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
           ./tests/run-windows-web-filter.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs -Windows11
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: Update and remove with a window, while two people run the tray
+        if: matrix.part == 'tray'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
           ./tests/run-windows-tray.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: Lock the computer, and try to get around the page
+        if: matrix.part == 'lock-screen'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      # The lock page in seven languages, for the people who look at its layout.
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.part == 'lock-screen'
+        with:
+          name: windows-11-${{ matrix.rid }}-lock-page-pictures
+          path: apps/agent-desktop/artifacts/logs/pictures
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -237,11 +278,11 @@ jobs:
   # of Windows 10, which is done by hand. The installer refuses this server, as it should; the registry says Windows 10 here.
   oldest-windows:
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        part: [lifecycle, web-filter]
+        part: [lifecycle, web-filter, tray, lock-screen]
     env:
       DOTNET_ROLL_FORWARD: Major
     defaults:
@@ -286,7 +327,21 @@ jobs:
           $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
           $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
           ./tests/run-windows-web-filter.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: Update and remove with a window, while two people run the tray
+        if: matrix.part == 'tray'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
           ./tests/run-windows-tray.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: Lock the computer, and try to get around the page
+        if: matrix.part == 'lock-screen'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - uses: actions/upload-artifact@v4
