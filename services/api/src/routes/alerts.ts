@@ -45,11 +45,15 @@ import {
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { computerNameInSentence } from "../lib/deviceDisplayName.js";
 import { resolveHelplineAlert } from "../lib/helplines.js";
 import { alertsFetchedByParent } from "../lib/push/unread-critical.js";
 import { recordSeenLines, SeenLinesSchema, withoutSkippedSummaries } from "../lib/seenLines.js";
 import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
+
+/** Alert `metadata.type`: the first parent PIN was set on a phone that was connected before. Only the phone sends it. */
+const PARENT_PIN_SET = "parent_pin_set";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -537,6 +541,13 @@ export async function alertsRoutes(app: FastifyInstance) {
       }
     }
 
+    // Only the child's own phone knows that its first parent PIN was set. The alert reaches every parent, also one who
+    // switched pushes off, so nobody else may send it.
+    if (metadata.type === PARENT_PIN_SET) {
+      if (!auth.device) return reply.code(403).send({ error: "parent_pin_set_device_only" });
+      if (category !== "tamper") return reply.code(400).send({ error: "parent_pin_set_requires_tamper" });
+    }
+
     // #2024: written by `POST /v1/devices/:id/pin-unlock` alone; it reaches parents who switched pushes off.
     if (metadata.type === UNLOCKED_BY_PARENT_PIN) {
       return reply.code(403).send({ error: "unlocked_by_parent_pin_server_only" });
@@ -723,6 +734,28 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "critical";
     }
 
+    // #628: a computer could not put up the lock screen. The server names it, so nothing the computer says
+    // about itself reaches the parent.
+    const lockScreenMissingOn =
+      category === "tamper" && acceptedMetadata.type === "lock_screen_missing" && auth.device
+        ? computerNameInSentence(auth.device as unknown as { displayName?: string | null; model?: string | null })
+        : null;
+    if (lockScreenMissingOn !== null) {
+      acceptedMetadata = { type: "lock_screen_missing" };
+      effectiveTitle = "The lock screen isn't showing";
+      effectiveBody = `OSRA can't show the lock screen on ${lockScreenMissingOn || "the computer"} right now and keeps trying. An error can cause this too. Please check the computer yourself.`;
+      effectiveSeverity = "warning";
+    }
+
+    // The words are the server's own: nothing the phone wrote reaches the parent.
+    const isParentPinSet = acceptedMetadata.type === PARENT_PIN_SET;
+    if (isParentPinSet) {
+      acceptedMetadata = { type: PARENT_PIN_SET };
+      effectiveTitle = "A parent PIN was set";
+      effectiveBody = `A parent PIN was set in OSRA Kids on ${child.displayName}'s phone. If no parent did this, change the PIN.`;
+      effectiveSeverity = "warning";
+    }
+
     if (isAccessibilityRestored) {
       acceptedMetadata = {
         type: "accessibility_restored",
@@ -809,7 +842,11 @@ export async function alertsRoutes(app: FastifyInstance) {
             ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
             : isUnpairedByParentPin
               ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
-              : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+              : lockScreenMissingOn
+                ? { bodyKey: "alertBodyLockScreenMissing" as const, params: { model: lockScreenMissingOn } }
+                : isParentPinSet
+                  ? { bodyKey: "alertBodyParentPinSet" as const, params: { childName: child.displayName } }
+                  : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
       // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
       // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it

@@ -22,3 +22,9 @@ owner_user_name           = "<owner-user-name>"
 owner_given_name          = "<given-name>"
 owner_family_name         = "<family-name>"
 owner_email               = "<owner-email>"
+
+# Roles the deployer user manages under other rules than this stack's own. Leave out unless a reviewed exception is live;
+# write the reason beside each one here, in the private file.
+# agent_role_exceptions = {
+#   "osra-<purpose>-*" = { sid = "<StatementName>", inline_policies = true, pass_only_to = ["<service>.amazonaws.com"] }
+# }

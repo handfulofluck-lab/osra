@@ -6,6 +6,7 @@ import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
 import { ALERT_LOCATION_KEYS } from "./alertLocation.js";
+import { alertsNamingTheSender, MESSAGE_RETENTION_DAYS, removeSenderName } from "./alertSenderNames.js";
 import { hostOf, isExcludedSiteHost, siteVisitRetentionDays, SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
 import {
@@ -48,6 +49,11 @@ const MS_PER_DAY = 86_400_000;
 export function retentionDays(env: NodeJS.ProcessEnv = process.env): number {
   const n = Number(env.RETENTION_DAYS ?? 90);
   return Number.isInteger(n) && n >= 7 ? n : 90;
+}
+
+/** ADR-0097: a message and the name of who wrote it go after 90 days, whatever RETENTION_DAYS was raised to. */
+export function messageRetentionDays(env: NodeJS.ProcessEnv = process.env): number {
+  return Math.min(MESSAGE_RETENTION_DAYS, retentionDays(env));
 }
 
 /**
@@ -1187,11 +1193,16 @@ export interface RetentionResult {
    * location keys were removed. The rows stay; only the place goes.
    */
   alertLocations: number;
+  /** ADR-0097: alerts whose sender name or number was removed. The rows stay. */
+  alertSenderNames: number;
+  /** ADR-0097: "Not concerning" entries whose time is over. */
+  expiredSenderMutes: number;
 }
 
 export type RetentionCategory =
   | "activity_events"
   | "activity_urls"
+  | "activity_messages"
   | "web_visits"
   | "social_events"
   | "social_lines_seen"
@@ -1200,7 +1211,9 @@ export type RetentionCategory =
   | "usage_local_days"
   | "usage_windows"
   | "alerts"
-  | "alert_locations";
+  | "alert_locations"
+  | "alert_sender_names"
+  | "expired_sender_mutes";
 
 /** The database error's short code (`P2024`, `ECONNRESET`), never its text, which can carry query values. */
 export function safeErrorCode(err: unknown): string {
@@ -1266,6 +1279,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
   // #830: site names keep their own, shorter window (90 days, named in the privacy notice and the
   // Play form). A raised RETENTION_DAYS must not extend them silently.
   const visitCutoff = new Date(at.getTime() - siteVisitRetentionDays(retentionDays(env)) * MS_PER_DAY);
+  const messageCutoff = new Date(at.getTime() - messageRetentionDays(env) * MS_PER_DAY);
   const locationCutoff = new Date(at.getTime() - locationRetentionDays(env) * MS_PER_DAY);
   const rollupCutoff = utcDay(new Date(at.getTime() - rollupRetentionDays(env) * MS_PER_DAY));
   const alertCutoff = new Date(at.getTime() - alertRetentionDays(env) * MS_PER_DAY);
@@ -1285,15 +1299,19 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
       return undefined;
     }
   };
-  const [a, url, w, s, , l, u, localUsage, tw, al] = await Promise.all([
+  const [a, url, messages, w, s, , mutes, l, u, localUsage, tw, al] = await Promise.all([
     attempt("activity_events", prisma.activityEvent.deleteMany({ where: { ts: { lt: rawCutoff } } })),
     // #830: `url` rows in the raw log are site names too, so they leave at the 90-day window rather
     // than the raw one. Gating at ingestion stops new ones; this removes the older rows.
     attempt("activity_urls", prisma.activityEvent.deleteMany({ where: { type: "url", ts: { lt: visitCutoff } } })),
+    // ADR-0097: a call or text message in the activity log holds the number, a text message also its beginning.
+    attempt("activity_messages", prisma.activityEvent.deleteMany({ where: { type: { in: ["call", "sms"] }, ts: { lt: messageCutoff } } })),
     attempt("web_visits", prisma.webVisit.deleteMany({ where: { ts: { lt: visitCutoff } } })),
-    attempt("social_events", prisma.socialEvent.deleteMany({ where: { createdAt: { lt: rawCutoff } } })),
+    attempt("social_events", prisma.socialEvent.deleteMany({ where: { createdAt: { lt: messageCutoff } } })),
     // ADR-0088: only the ten-minute summary reads these marks, for alerts of the last day.
     attempt("social_lines_seen", prisma.socialLineSeen.deleteMany({ where: { createdAt: { lt: new Date(at.getTime() - SEEN_LINES_RETENTION_MS) } } })),
+    // ADR-0097: `findActiveMute` no longer matches these. One without an end stays until the parent undoes it.
+    attempt("expired_sender_mutes", prisma.socialSenderMute.deleteMany({ where: { expiresAt: { lte: at } } })),
     attempt("location_pings", prisma.locationPing.deleteMany({ where: { timestamp: { lt: locationCutoff } } })),
     attempt("usage_days", prisma.appUsageDaily.deleteMany({ where: { day: { lt: rollupCutoff } } })),
     attempt("usage_local_days", prisma.appUsageLocalDaily.deleteMany({ where: { day: { lt: rollupCutoff } } })),
@@ -1327,9 +1345,13 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
       UPDATE "Alert" SET metadata = metadata - ${locationKeys}::text[]
       WHERE id = ${id} AND jsonb_typeof(metadata) = 'object' AND metadata ?| ${locationKeys}::text[]`,
   ));
+  const alertSenderNames = await attempt("alert_sender_names", cleanInPages(
+    (after) => alertsNamingTheSender(messageCutoff, after, RETENTION_PAGE_SIZE),
+    (alert) => removeSenderName(messageCutoff, alert),
+  ));
   if (failed.length > 0) throw new RetentionError(failed, reasons);
   return {
-    activityEvents: (a?.count ?? 0) + (url?.count ?? 0),
+    activityEvents: (a?.count ?? 0) + (url?.count ?? 0) + (messages?.count ?? 0),
     webVisits: w?.count ?? 0,
     socialEvents: s?.count ?? 0,
     locationPings: l?.count ?? 0,
@@ -1337,6 +1359,8 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     usageTelemetryWindows: tw?.count ?? 0,
     alerts: al?.count ?? 0,
     alertLocations: alertLocations ?? 0,
+    alertSenderNames: alertSenderNames ?? 0,
+    expiredSenderMutes: mutes?.count ?? 0,
   };
 }
 
