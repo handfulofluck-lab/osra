@@ -66,6 +66,7 @@ void main() {
       'bodyKey': 'alertBodyComputerZone',
       'bodyParams': {'newZone': 'Asia/Tokyo', 'oldZone': 'Asia/Dubai'},
     },
+    'parent_pin_count_reset': {'bodyKey': 'alertBodyPinPaused'},
   };
 
   Alert alertFor(String type) => Alert(

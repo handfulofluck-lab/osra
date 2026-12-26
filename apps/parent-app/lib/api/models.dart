@@ -488,6 +488,9 @@ class DeviceSetup {
   final bool updateStale;
   final PendingUpdate? pendingUpdate;
 
+  /// When OSRA Kids' own notifications went off; null while they are on or when the phone did not say.
+  final DateTime? notificationsOffSince;
+
   const DeviceSetup({
     this.reportedAt,
     this.stale = false,
@@ -498,9 +501,12 @@ class DeviceSetup {
     this.groups,
     this.updateStale = false,
     this.pendingUpdate,
+    this.notificationsOffSince,
   });
 
   factory DeviceSetup.fromJson(Map<String, dynamic> json) => DeviceSetup(
+        notificationsOffSince:
+            DateTime.tryParse(_str(json['notificationsOffSince'])),
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',
@@ -769,6 +775,30 @@ class ScreenTimeRule {
       schoolDays: hasSchoolDays ? days : const [1, 2, 3, 4, 5],
     );
   }
+
+  /// A copy with only the fields given changed.
+  ScreenTimeRule copyWith({
+    int? dailyLimitMinutes,
+    int? weekendLimitMinutes,
+    String? bedtimeStart,
+    String? bedtimeEnd,
+    bool? bedtimeEnabled,
+    bool? schoolHoursEnabled,
+    String? schoolStart,
+    String? schoolEnd,
+    List<int>? schoolDays,
+  }) =>
+      ScreenTimeRule(
+        dailyLimitMinutes: dailyLimitMinutes ?? this.dailyLimitMinutes,
+        weekendLimitMinutes: weekendLimitMinutes ?? this.weekendLimitMinutes,
+        bedtimeStart: bedtimeStart ?? this.bedtimeStart,
+        bedtimeEnd: bedtimeEnd ?? this.bedtimeEnd,
+        bedtimeEnabled: bedtimeEnabled ?? this.bedtimeEnabled,
+        schoolHoursEnabled: schoolHoursEnabled ?? this.schoolHoursEnabled,
+        schoolStart: schoolStart ?? this.schoolStart,
+        schoolEnd: schoolEnd ?? this.schoolEnd,
+        schoolDays: schoolDays ?? this.schoolDays,
+      );
 
   Map<String, dynamic> toJson() => {
         'dailyLimitMinutes': dailyLimitMinutes,
