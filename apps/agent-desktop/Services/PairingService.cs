@@ -20,6 +20,9 @@ public static class PairingService
     /// <summary>A code lives 600 s, so a claim cannot outlive it; this bounds the wait if the server never says.</summary>
     internal const int MaxPolls = 330;
 
+    /// <summary>For each request. Without it a parent on a bad connection would wait 100 seconds for a word.</summary>
+    internal static readonly TimeSpan RequestLimit = TimeSpan.FromSeconds(15);
+
     /// <summary>
     /// Claims <paramref name="code"/> at <paramref name="apiBase"/>, then waits for the parent's decision
     /// (plan 2.7: the parent approves each new device). The claim answers 202 with a claim id and a poll
@@ -40,7 +43,8 @@ public static class PairingService
         CancellationToken ct = default,
         HttpMessageHandler? handler = null,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
-        IAccountIdentity? account = null)
+        IAccountIdentity? account = null,
+        TimeSpan? requestLimit = null)
     {
         var baseUrl = (apiBase ?? string.Empty).Trim().TrimEnd('/');
         var pin = ParentPinPolicy.Validate(parentPin) is null ? ParentPinPolicy.Normalize(parentPin) : null;
@@ -62,6 +66,7 @@ public static class PairingService
 
         using var http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
         http.BaseAddress = baseUri;
+        http.Timeout = requestLimit ?? RequestLimit;
         if (DesktopClientIdentity.Header is { } clientHeader)
             http.DefaultRequestHeaders.TryAddWithoutValidation("X-OSRA-Client", clientHeader);
         var capabilities = DesktopCapabilities.Create(account ?? new WindowsAccountIdentity(),
@@ -105,6 +110,12 @@ public static class PairingService
             catch (HttpRequestException)
             {
                 // A missed poll, not an answer: the parent may still be deciding.
+                continue;
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // Missed too, by its time limit. It took as long as several polls, and the wait must not outlive the code.
+                attempt += (int)(RequestLimit / PollInterval);
                 continue;
             }
 

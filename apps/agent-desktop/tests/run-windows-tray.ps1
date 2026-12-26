@@ -76,7 +76,7 @@ function Show-Silence($Window, [DateTime]$Since) {
     Show-Look 'no answer'
     Write-Host "  services: $(@(Get-CimInstance Win32_Service -Filter "Name LIKE 'OSRA%'" | ForEach-Object { "$($_.Name) $($_.State) $($_.ProcessId)" }) -join '; ')"
     Write-Host "  the server's name leads to: $(try { [Net.Dns]::GetHostAddresses('api.osratech.com') -join ', ' } catch { $_.Exception.Message })"
-    Start-Sleep 30 # a request gives up after 100 seconds
+    Start-Sleep 20 # longer than a request may take
     Write-Host "  $([int]((Get-Date) - $Since).TotalSeconds) seconds after the button, the window says: $(Get-Words $Window)"
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $Since.AddMinutes(-1); Level = 1, 2, 3 } -ErrorAction SilentlyContinue | Sort-Object TimeCreated |
         ForEach-Object { Write-Host "  $($_.TimeCreated.ToUniversalTime().ToString('HH:mm:ss')) $($_.ProviderName): $($_.Message)" }
@@ -160,7 +160,10 @@ try {
     $pressed = Get-Date
     $answered = Wait-Until 90 { (Get-Words $window) -like '*Pairing failed:*' }
     Assert-Ok "the service answers the window ($(Get-Words $window))" $answered
-    if (-not $answered) { Show-Silence $window $pressed }
+    $seconds = [int]((Get-Date) - $pressed).TotalSeconds
+    Write-Host "  the answer took $seconds seconds"
+    # Nothing listens there, so it is quick. A slow one means that the request went somewhere else.
+    if ($seconds -gt 12) { Show-Silence $window $pressed }
     Assert-Ok 'and no pairing file is written' (-not (Test-Path $pairing))
     Stop-Service 'OSRA Service'; Start-Sleep 3
     Send-Entry $window 'Pair' @('123456', $digits, $digits)
