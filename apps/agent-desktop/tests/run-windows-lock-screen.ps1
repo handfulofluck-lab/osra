@@ -154,9 +154,13 @@ function Get-Sound { $lines = @(Get-SaidLines); if ($lines.Count) { return [int]
 function Start-Reach([string]$When) {
     $file = $When -replace ' ', '-' # Start-Process puts no quotes around a name with spaces
     $tray = @(Get-Programs 'OSRA.exe' '' | Where-Object CommandLine -notlike '*--lock-page*')[0].ProcessId
-    $null = Start-Other @('reach-low', $names, "$share\low-$file.txt", "$share\end-$file", "$tray")
-    $null = Start-Other @('reach', 'high', $names, "$share\high-$file.txt", "$share\end-$file", "$tray")
-    $started.Add((Start-Process "$share\probe\$(Split-Path $probe -Leaf)" -ArgumentList 'screen', 'reach', 'other', $names, "$share\other-$file.txt", "$share\end-$file", "$tray" -Credential $second `
+    # The keyboard that the person has started on their own desktop is theirs, and any of their programs may end it. The page's
+    # one is another program with another number, and that one must be seen and not reached.
+    $others = (@($tray) + @(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id)) -join ','
+    Write-Host "  not looked at: the tray and the person's own keyboard ($others)"
+    $null = Start-Other @('reach-low', $names, "$share\low-$file.txt", "$share\end-$file", $others)
+    $null = Start-Other @('reach', 'high', $names, "$share\high-$file.txt", "$share\end-$file", $others)
+    $started.Add((Start-Process "$share\probe\$(Split-Path $probe -Leaf)" -ArgumentList 'screen', 'reach', 'other', $names, "$share\other-$file.txt", "$share\end-$file", $others -Credential $second `
                 -LoadUserProfile -WorkingDirectory $share -PassThru -WindowStyle Hidden))
 }
 function Stop-Reach([string]$When, [string[]]$Must) {
