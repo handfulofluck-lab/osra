@@ -2388,6 +2388,7 @@ class PairingActivity : ComponentActivity() {
                         onCallParent = ::openParentDialer,
                         onRequestMoreTime = { minutes -> sendChildHomeTimeRequest(minutes) },
                         onSendSos = {
+                            com.familyshield.agent.sos.SosActivity.noteOpening()
                             runCatching {
                                 startActivity(
                                     Intent(this@PairingActivity, com.familyshield.agent.sos.SosActivity::class.java)

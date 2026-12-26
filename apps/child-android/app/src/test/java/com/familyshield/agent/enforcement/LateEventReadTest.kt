@@ -106,7 +106,7 @@ class LateEventReadTest {
         assertTrue(start.trimStart().startsWith("if (lateEvent?.pkg == pkg) return"))
         val read = body("private fun readLateEventAgain() {")
         assertTrue(read.indexOf("clearCache()") in 0 until read.indexOf("val snapshot = windowSnapshot()"))
-        assertTrue(read.contains("SosActivity.isShowing") && read.contains("consentState.isPaused()"))
+        assertTrue(read.contains("emergencyScreenOpen()") && read.contains("consentState.isPaused()"))
         assertTrue(read.contains("endLateEventReads(result.word)"))
         assertTrue(read.contains("enforceVisibleBlocks(snapshot, snapshot.activePackage ?: late.pkg, windowsReadAgain = true)"))
         assertEquals("the wait is cleared in one place, which logs", 1, Regex("lateEvent = null\\n").findAll(service).count())

@@ -35,6 +35,7 @@ import java.io.InputStreamReader
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -126,7 +127,15 @@ internal object EscapeTestSupport {
             .map { it.trim() }
             .take(4)
             .joinToString(" | ")
+            .let { if ("mCurrentFocus=null" in it) "$it | ${allWindows(instrumentation)}" else it }
     }.getOrDefault("unavailable")
+
+    /** No window has the focus: what there is, from top to bottom, and the activity on top. */
+    private fun allWindows(instrumentation: Instrumentation): String {
+        val windows = runShell(instrumentation, "dumpsys window windows").lineSequence().filter { "Window #" in it }
+        val top = runShell(instrumentation, "dumpsys activity activities").lineSequence().filter { "topResumedActivity" in it }
+        return (windows + top).map { it.trim() }.joinToString(" | ")
+    }
 
     /**
      * Grants SYSTEM_ALERT_WINDOW, enables Location (so LocationOffBlockActivity never intercepts),
@@ -390,6 +399,15 @@ internal class LocalRulesServer : Closeable {
     var silent: Boolean = false
 
     val alertPostCount: AtomicInteger = AtomicInteger(0)
+    val alertBodies: MutableList<String> = CopyOnWriteArrayList()
+
+    /** How long an alert is on its way before it counts as arrived. */
+    @Volatile
+    var alertDelayMs: Long = 0L
+
+    /** No network for alerts: the connection ends without an answer, and nothing arrives. */
+    @Volatile
+    var alertsOffline: Boolean = false
 
     /** The body of every pairing request. The parent's Allow follows at once. */
     val pairingBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
@@ -432,6 +450,9 @@ internal class LocalRulesServer : Closeable {
                     val poll = requestLine.contains("/v1/devices/pair/claims/$PAIRING_CLAIM_ID/poll")
                     if (claim) pairingBodies.add(posted)
                     if (requestLine.contains("/v1/alerts")) {
+                        if (alertsOffline) return@use
+                        if (alertDelayMs > 0L) Thread.sleep(alertDelayMs)
+                        alertBodies.add(posted)
                         alertPostCount.incrementAndGet()
                     }
                     if (silent) return@use
