@@ -337,6 +337,37 @@ class LockEscapeInstrumentedTest {
             .any { it.contains(" u0 NotificationShade}") || it.contains("NotificationShadeWindowView") }
     }
 
+    /**
+     * What the panel's window is at this moment, for the message of a failed round. Only yes, no and numbers leave this
+     * function: no text, no title and no name of another app.
+     */
+    private fun panelReport(): String = runCatching {
+        val own = targetContext.packageName
+        val window = EscapeTestSupport.runShell(instrumentation, "dumpsys window windows")
+            .split(Regex("(?m)^ *(?=Window #)")).firstOrNull { it.lineSequence().first().contains(" NotificationShade}") }
+        val flags = window?.lineSequence()?.firstOrNull { it.trim().startsWith("fl=") }.orEmpty()
+        val screen = device.displayWidth.toLong() * device.displayHeight
+        val touchable = window?.substringAfter("touchable region=", "")?.lineSequence()?.firstOrNull()?.let { region ->
+            Regex("""\((-?\d+),(-?\d+),(-?\d+),(-?\d+)\)""").findAll(region).sumOf { rect ->
+                val (left, top, right, bottom) = rect.groupValues.drop(1).map { it.toLong() }
+                (right - left) * (bottom - top)
+            } * 100 / screen
+        }
+        val systemUi = "dumpsys activity service com.android.systemui/.SystemUIService"
+        val state = EscapeTestSupport.runShell(instrumentation, "$systemUi NotificationShadeWindowControllerImpl NotificationPanelViewController")
+        val says = Regex("""\b(\w*(?:[Hh]eadsUp|[Pp]anel|[Ss]hade|[Qq]s|[Ee]xpan)\w*) ?[=:] ?(true|false|-?\d+(?:\.\d+)?)\b""")
+            .findAll(state).map { "${it.groupValues[1]}=${it.groupValues[2]}" }.distinct().take(40).toList()
+        val banners = EscapeTestSupport.runShell(instrumentation, "$systemUi HeadsUpManager").lineSequence()
+            .mapNotNull { Regex("""\d\|([\w.]+)\|""").find(it)?.groupValues?.get(1) }.toSet()
+        val service = com.familyshield.agent.services.AccessibilityMonitorService::class.java
+        val asked = service.getDeclaredField("activeInstance").apply { isAccessible = true }.get(null)?.let {
+            service.getDeclaredMethod("isAnyShadePanelWindowPresent").apply { isAccessible = true }.invoke(it)
+        }
+        "[window=${window != null} focusable=${"NOT_FOCUSABLE" !in flags} mayBeTouched=${"NOT_TOUCHABLE" !in flags} " +
+            "touchablePercent=$touchable bannerOfOurs=${own in banners} bannerOfAnother=${(banners - own).isNotEmpty()} " +
+            "serviceSeesPanel=$asked systemUi=$says]"
+    }.getOrElse { "[not read: ${it.javaClass.simpleName}]" }
+
     private fun isAnrFocusedNow(): Boolean {
         val dump = runCatching { EscapeTestSupport.runShell(instrumentation, "dumpsys window displays") }.getOrDefault("")
         return dump.lineSequence()
@@ -928,10 +959,15 @@ class LockEscapeInstrumentedTest {
                 val ok3s = focus3s && !panel3s && showing3s && active3s
                 var panel10s = panel3s
                 var ok10s = ok3s
+                // The round has failed by now. This only says more about it.
+                val report3s = if (ok3s) "" else panelReport()
+                val reportedAtMs = android.os.SystemClock.elapsedRealtime() - lastSwipeEndMs
+                var report10s = ""
                 if (!ok3s) {
                     awaitOffset(10_000L)
                     panel10s = isShadeVisibleNow()
                     ok10s = readActivityHasWindowFocus(lockActivity) && !panel10s && LockActivity.isShowing && LockState.isActive(app)
+                    report10s = panelReport()
                 }
 
                 val homeAt = com.familyshield.agent.services.AccessibilityMonitorService.e06HomeSentAtElapsedMsForTest()
@@ -964,7 +1000,7 @@ class LockEscapeInstrumentedTest {
                     "homeCount=$homeCount launcherSeen=${launcherAt > 0L} launcherMs=$effectiveLauncherMs " +
                     "homeToLockMs=$homeToLockMs limitMs=$ceilingMs isEmulator=$isEmulator " +
                     "homeOffsetMs=$homeOffsetMs lockOffsetMs=$lockOffsetMs"
-                if (!roundOk) failedRounds.add("round=$roundIdx focus3s=$focus3s showing3s=$showing3s active3s=$active3s $roundLine")
+                if (!roundOk) failedRounds.add("round=$roundIdx focus3s=$focus3s showing3s=$showing3s active3s=$active3s $roundLine at3s=$report3s readBy=$reportedAtMs at10s=$report10s")
                 android.util.Log.i(
                     "OSRA_E06_ROWS",
                     "OSRA_E06_QUICK100_ROUND attempt=$attempt round=$roundIdx outcome=${if (roundOk) "PASS" else "FAIL"} $roundLine",
@@ -990,9 +1026,16 @@ class LockEscapeInstrumentedTest {
             .toString(16).padStart(8, '0')
         val summary = "$body crc=$crc"
         android.util.Log.i("OSRA_E06_ROWS", summary)
+        if (failedRounds.isNotEmpty()) {
+            // To compare with: what the same report says about a panel that is closed, and about one that is open.
+            val closed = panelReport()
+            runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications") }
+            failedRounds.add(0, "to compare: closed=$closed open=${panelReport()}")
+            runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
+        }
 
         assertTrue(
-            "100-round 5-quick-swipe row failed ($summary) failed rounds: ${failedRounds.take(5)}",
+            "100-round 5-quick-swipe row failed ($summary) failed rounds: ${failedRounds.take(6)}",
             passed == targetRounds && failed == 0 && maxHomesPerRound <= 1 && seriesLimitOk,
         )
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
