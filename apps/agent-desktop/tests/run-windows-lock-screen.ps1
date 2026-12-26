@@ -480,8 +480,10 @@ try {
             Assert-Ok "our page on the ordinary desktop comes in front of $app" (Wait-Until 10 { Test-TrayPage })
             Assert-Ok 'the service says so, and the phone calls the lock done with it there' ((Wait-Until 5 { (Get-Record).inFront -eq $true }) -and (Wait-Receipt $lock 'ok' 40))
             $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
+            # Otherwise the first one stays over the whole screen, and the next one opens behind it.
+            Get-Process msedge, SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            $null = Wait-Until 10 { (Get-Front).program -ne $app }
         }
-        Get-Process msedge, SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
         Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop; $null = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
         $quiet = $false
     }
