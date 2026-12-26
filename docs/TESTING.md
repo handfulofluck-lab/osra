@@ -1047,10 +1047,18 @@ whole screen a program, Settings and an ordinary app that runs in the same progr
   the page on its own desktop;
 Windows' own page for Ctrl+Alt+Del; the tray's page with a PIN that has Escape between its numbers, and with another program that has the name of Windows' sign-in; all seven languages,
 also the answer to an SOS, with pictures in the run's artifacts for the look at the layout (the test sets the language with a
-small library that .NET runs before the page, because Windows takes only an installed one); an account that Windows refuses to sign in a second time; an
-account without a password; and a removal during a lock. The service writes down which page it shows and whether that one is
+small library that .NET runs before the page, because Windows takes only an installed one); an
+account without a password; and a removal during a lock. Three programs try all the time to get hold of the page, its helper,
+Windows' three programs and the desktop, also while the page and its helper start again after a crash and at a later lock: one
+of the same person with ordinary rights and one in a second standard account must get no right at all. The third runs as
+administrator and gets some. That is **not a pass but the known limit**: whoever is an administrator can switch OSRA off anyway.
+The same script has a second part (`-Part lock-help`, a job of its own): Windows doesn't let its three programs come to the
+page. The value `LockPageNotes` in `HKLM\SOFTWARE\OSRA`, which only an administrator can write, says how many of them still
+may, so every run has the refusal from the start and the one in the middle. The page then speaks by itself and has number keys;
+it never says a digit of the PIN, an SOS works while it speaks, and without a voice of its language it says so in a sentence. The service writes down which page it shows and whether that one is
 in front (`%ProgramData%\OSRA\lock-page.json`, for administrators only), and the rows compare it with what is on the screen.
-What GitHub's machines can't show is part of the check by hand: a second screen, sign-out, sleep and real speech.
+What GitHub's machines can't show is part of the check by hand: a second screen, sign-out, sleep, a second person signed in at the same time, and real speech: whether Narrator reads the page
+is the first line of the check on a laptop, and no family gets the Windows app before somebody has heard it there.
 
 `tests/run-windows-tray.ps1` also checks who owns the pairing file (#1133, ADR-0093). It types into the real windows: the window that connects the
 computer gets an answer from the service with the server out of reach, and says so when the service is stopped; the lock page

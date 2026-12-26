@@ -87,6 +87,21 @@
   <data name="PinTypeAgain" xml:space="preserve">
     <value>ایک اور پروگرام بیچ میں آ گیا۔ ذرا انتظار کریں، پھر PIN دوبارہ درج کریں۔</value>
   </data>
+  <data name="PinWrong" xml:space="preserve">
+    <value>غلط PIN۔</value>
+  </data>
+  <data name="ReadAloud" xml:space="preserve">
+    <value>بلند آواز سے پڑھیں</value>
+  </data>
+  <data name="NoVoice" xml:space="preserve">
+    <value>اس کمپیوٹر میں اس زبان کی کوئی آواز نہیں ہے، اس لیے یہ صفحہ بلند آواز سے نہیں پڑھا جا سکتا۔</value>
+  </data>
+  <data name="DigitEntered" xml:space="preserve">
+    <value>ہندسہ درج ہو گیا</value>
+  </data>
+  <data name="DigitDeleted" xml:space="preserve">
+    <value>ہندسہ حذف ہو گیا</value>
+  </data>
   <data name="Accessibility" xml:space="preserve">
     <value>رسائی</value>
   </data>

@@ -23,6 +23,8 @@ internal static class Screen
         ["closed", var seconds] => ClosedDesktop(int.Parse(seconds)),
         ["switch", var every, var seconds] => SwitchAway(int.Parse(every), int.Parse(seconds)),
         ["hear", var file, var seconds] => Hear(file, int.Parse(seconds)),
+        ["reach-low", .. var rest] => Reach.Start("low", string.Join(' ', rest.Select(part => $"\"{part}\""))),
+        ["reach", var level, var names, var file, var end, var tray] => Reach.Run(level, names, file, end, int.Parse(tray)),
         ["try", var desktop, var page] => Try(desktop, int.Parse(page)),
         _ => 64,
     };
@@ -88,8 +90,12 @@ internal static class Screen
         ["freeze", var pid] => new { done = NtSuspendProcess(Process.GetProcessById(int.Parse(pid)).Handle) == 0 },
         ["picture", .. var file] => OnInput(() => TakePicture(string.Join(' ', file))),
         ["box", var seconds] => ErrorBox(int.Parse(seconds)),
-        ["with", var pid, var mark, var desktop] => WithRightsOf(int.Parse(pid), mark, desktop),
-        ["watch", var group] => WatchFor(group),
+        ["with", var pid, var desktop] => WithRightsOf(int.Parse(pid), desktop),
+        ["names", .. var file] => WriteNames(string.Join(' ', file)),
+        ["thread", var pid] => new { list = ListOfFirstThread(int.Parse(pid)) },
+        ["click", .. var name] => OnInput(() => ClickOn(string.Join(' ', name))),
+        ["focus"] => OnInput(Focus),
+        ["watch"] => WatchForNote(),
         ["watched"] => Watched(),
         ["count"] => CountStarts(),
         ["counted"] => Counted(),
@@ -190,9 +196,10 @@ internal static class Screen
 
     /// <summary>
     /// With exactly the rights of that program: may it start another one, and may it open the desktop? The third answer is
-    /// the check of this check: a desktop that has its mark on the list opens.
+    /// the check of this check: a desktop that asks for this person and this note opens. The fourth: one that asks for another
+    /// number doesn't.
     /// </summary>
-    private static object WithRightsOf(int pid, string mark, string desktop)
+    private static object WithRightsOf(int pid, string desktop)
     {
         using var process = Process.GetProcessById(pid);
         Check(OpenProcessToken(process.Handle, 0x000F01FF, out var token), "OpenProcessToken");
@@ -201,31 +208,140 @@ internal static class Screen
         var refused = CreateProcessAsUser(copy, null, new StringBuilder($"\"{Environment.ProcessPath}\" screen open {desktop}"), IntPtr.Zero, IntPtr.Zero,
             false, 0x08000000, IntPtr.Zero, null, ref startup, out _) ? 0 : Marshal.GetLastWin32Error();
 
-        Check(ConvertStringSecurityDescriptorToSecurityDescriptor($"D:P(A;;GA;;;SY)(A;;GA;;;{mark})", 1, out var list, out _), "the list");
-        var security = new Security { Size = Marshal.SizeOf<Security>(), Descriptor = list };
-        var other = CreateDesktop("with-the-mark", IntPtr.Zero, IntPtr.Zero, 0, All, ref security);
-        Check(other != IntPtr.Zero, "CreateDesktop");
+        var note = NoteOf(token) ?? throw new InvalidOperationException("it has no note");
+        using var person = new WindowsIdentity(token);
+        IntPtr Make(string name, long number)
+        {
+            Check(ConvertStringSecurityDescriptorToSecurityDescriptor($"D:P(A;;GA;;;SY)(XA;;GA;;;{person.User!.Value};({NoteName} == {number}))", 1, out var list, out _), "the list");
+            var security = new Security { Size = Marshal.SizeOf<Security>(), Descriptor = list };
+            var made = CreateDesktop(name, IntPtr.Zero, IntPtr.Zero, 0, All, ref security);
+            Check(made != IntPtr.Zero, "CreateDesktop");
+            return made;
+        }
+        var (same, different) = (Make("with-the-note", note), Make("with-another-note", note - 1));
         Check(ImpersonateLoggedOnUser(copy), "ImpersonateLoggedOnUser");
-        int ours, marked;
+        int ours, noted, another;
         try
         {
             ours = OpenDesktop(desktop, 0, false, 0x0001) != IntPtr.Zero ? 0 : Marshal.GetLastWin32Error();
-            marked = OpenDesktop("with-the-mark", 0, false, 0x0001) != IntPtr.Zero ? 0 : Marshal.GetLastWin32Error();
+            noted = OpenDesktop("with-the-note", 0, false, 0x0001) != IntPtr.Zero ? 0 : Marshal.GetLastWin32Error();
+            another = OpenDesktop("with-another-note", 0, false, 0x0001) != IntPtr.Zero ? 0 : Marshal.GetLastWin32Error();
         }
         finally
         {
             if (!RevertToSelf()) Environment.FailFast("RevertToSelf");
         }
-        CloseDesktop(other);
-        return new { refused, ours, marked };
+        CloseDesktop(same);
+        CloseDesktop(different);
+        return new { refused, ours, noted, another };
+    }
+
+    private const string NoteName = "OSRA://LOCKPAGE";
+
+    /// <summary>The number that the service has written on a program's rights, or null.</summary>
+    private static long? NoteOf(IntPtr token)
+    {
+        _ = NtQuerySecurityAttributesToken(token, IntPtr.Zero, 0, IntPtr.Zero, 0, out var size);
+        if (size < 16) return null;
+        var all = Marshal.AllocHGlobal(size);
+        try
+        {
+            if (NtQuerySecurityAttributesToken(token, IntPtr.Zero, 0, all, size, out _) != 0) return null;
+            var first = Marshal.ReadIntPtr(all, 8);
+            for (var i = 0; i < Marshal.ReadInt32(all, 4); i++)
+            {
+                var one = first + i * 40;
+                if (Marshal.PtrToStringUni(Marshal.ReadIntPtr(one, 8), (ushort)Marshal.ReadInt16(one) / 2) == NoteName)
+                    return Marshal.ReadInt64(Marshal.ReadIntPtr(one, 32));
+            }
+            return null;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(all);
+        }
+    }
+
+    /// <summary>Who may do what with the program's first thread. It has a list of its own beside the program's.</summary>
+    private static string ListOfFirstThread(int pid)
+    {
+        using var process = Process.GetProcessById(pid);
+        var first = process.Threads.Cast<ProcessThread>().MinBy(thread => thread.StartTime)!.Id;
+        var handle = OpenThread(0x20000, false, first);
+        Check(handle != IntPtr.Zero, "OpenThread");
+        var place = Marshal.AllocHGlobal(4096);
+        Check(GetKernelObjectSecurity(handle, 0x14, place, 4096, out _), "GetKernelObjectSecurity");
+        Check(ConvertSecurityDescriptorToStringSecurityDescriptor(place, 1, 0x14, out var text, out _), "the list as text");
+        Marshal.FreeHGlobal(place);
+        CloseHandle(handle);
+        return Marshal.PtrToStringUni(text)!;
+    }
+
+    /// <summary>
+    /// From now on the names of the lock page's desktops stand in this file as soon as each one exists. Nobody else can ask
+    /// Windows for them, and a program that wants to open one has to know its name.
+    /// </summary>
+    private static object WriteNames(string file)
+    {
+        File.WriteAllText(file, "");
+        new Thread(() =>
+        {
+            using var writer = new StreamWriter(new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
+            var known = new HashSet<string>();
+            while (true)
+            {
+                EnumDesktops(GetProcessWindowStation(), (name, _) =>
+                {
+                    if (name.StartsWith("osra-", StringComparison.Ordinal) && known.Add(name)) writer.WriteLine(name);
+                    return true;
+                }, IntPtr.Zero);
+                Thread.Sleep(5);
+            }
+        }) { IsBackground = true }.Start();
+        return new { done = true };
+    }
+
+    /// <summary>A real click with the mouse, in the middle of the button with these words.</summary>
+    private static object ClickOn(string name)
+    {
+        var done = false;
+        EnumDesktopWindows(IntPtr.Zero, (window, _) =>
+        {
+            EnumChildWindows(window, (part, _) =>
+            {
+                if (done || !IsWindowVisible(part) || Read(part) != name) return true;
+                GetWindowRect(part, out var box);
+                done = SetCursorPos((box.Left + box.Right) / 2, (box.Top + box.Bottom) / 2);
+                return true;
+            }, IntPtr.Zero);
+            return true;
+        }, IntPtr.Zero);
+        if (!done) return new { done };
+        Thread.Sleep(80);
+        mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(60);
+        mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(60);
+        return new { done };
+    }
+
+    /// <summary>Which part of the window in front gets the keys.</summary>
+    private static object Focus()
+    {
+        var state = new ThreadState { Size = Marshal.SizeOf<ThreadState>() };
+        GetGUIThreadInfo(GetWindowThreadProcessId(GetForegroundWindow(), out _), ref state);
+        var kind = new StringBuilder(256);
+        GetClassName(state.Focus, kind, 256);
+        var field = kind.ToString().Contains("EDIT", StringComparison.OrdinalIgnoreCase);
+        return new { field, text = field ? "" : Read(state.Focus) };
     }
 
     private static readonly HashSet<string> Carriers = [];
     private static Thread? _watcher;
     private static volatile bool _watching;
 
-    /// <summary>From now on: the name of every program that has this group.</summary>
-    private static object WatchFor(string group)
+    /// <summary>From now on: the name of every program that has the note.</summary>
+    private static object WatchForNote()
     {
         lock (Carriers) Carriers.Clear();
         _watching = true;
@@ -240,8 +356,7 @@ internal static class Screen
                         if (handle == IntPtr.Zero) continue;
                         if (OpenProcessToken(handle, 10, out var token))
                         {
-                            using (var identity = new WindowsIdentity(token))
-                                if (identity.Groups!.Any(g => g.Value == group)) lock (Carriers) Carriers.Add(process.ProcessName);
+                            if (NoteOf(token) is not null) lock (Carriers) Carriers.Add(process.ProcessName);
                             CloseHandle(token);
                         }
                         CloseHandle(handle);
@@ -399,7 +514,7 @@ internal static class Screen
         Marshal.FreeHGlobal(buffer);
         return new
         {
-            user = identity.Name, groups = identity.Groups!.Select(g => g.Value).ToArray(), mark, assistive, onlyMicrosoft = (signed & 1) != 0,
+            user = identity.Name, note = NoteOf(token) is not null, mark, assistive, onlyMicrosoft = (signed & 1) != 0,
             administrator = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator),
             variables = Encoding.Unicode.GetString(bytes).Split('\0', StringSplitOptions.RemoveEmptyEntries)
                 .Where(line => line.IndexOf('=') > 0).Select(line => line[..line.IndexOf('=')]).ToArray(),
@@ -601,6 +716,19 @@ internal static class Screen
 
     [StructLayout(LayoutKind.Sequential)] private struct Security { public int Size; public IntPtr Descriptor; public int Inherit; }
 
+    [StructLayout(LayoutKind.Sequential)] private struct ThreadState { public int Size, Flags; public IntPtr Active, Focus, Capture, Menu, Move, Caret; public Box Place; }
+    [UnmanagedFunctionPointer(CallingConvention.Winapi, CharSet = CharSet.Unicode)] private delegate bool Named(string name, IntPtr unused);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "EnumDesktopsW")] private static extern bool EnumDesktops(IntPtr station, Named found, IntPtr unused);
+    [DllImport("user32.dll")] private static extern IntPtr GetProcessWindowStation();
+    [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint thread, ref ThreadState state);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+    [DllImport("ntdll.dll")]
+    private static extern int NtQuerySecurityAttributesToken(IntPtr token, IntPtr names, int count, IntPtr value, int size, out int needed);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenThread(uint access, bool inherit, int id);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool GetKernelObjectSecurity(IntPtr handle, uint what, IntPtr value, int size, out int needed);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "ConvertSecurityDescriptorToStringSecurityDescriptorW")]
+    private static extern bool ConvertSecurityDescriptorToStringSecurityDescriptor(IntPtr descriptor, int revision, uint what, out IntPtr text, out int length);
     [DllImport("sas.dll")] private static extern void SendSAS(bool asUser);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "ConvertStringSecurityDescriptorToSecurityDescriptorW")]

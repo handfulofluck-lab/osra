@@ -1,7 +1,7 @@
 # #624: the lock page on a desktop of its own, on a real Windows. The service locks, and a helper that runs as SYSTEM in the
 # session looks at that desktop, types and presses there as a person would. The programs that try to get in the way run as the
 # person at the computer, who is an administrator here: a child's standard account can do less.
-param([string]$MsiPath, [string]$ProbeExe, [string]$LogDir)
+param([string]$MsiPath, [string]$ProbeExe, [string]$LogDir, [ValidateSet('lock-screen', 'lock-help')][string]$Part = 'lock-screen')
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:OSRA_WINDOWS_WEB_FILTER_TEST -ne '1') { throw 'It locks the computer and changes accounts. Only on a disposable GitHub runner.' }
@@ -135,6 +135,48 @@ function Set-Refused([string]$Account) {
     Set-Content "$LogDir\rights.inf" "[Unicode]`r`nUnicode=yes`r`n[Version]`r`nsignature=`"`$CHICAGO`$`"`r`nRevision=1`r`n[Privilege Rights]`r`nSeDenyNetworkLogonRight = $Account" -Encoding unicode
     & secedit.exe /configure /db "$LogDir\rights.sdb" /cfg "$LogDir\rights.inf" /areas USER_RIGHTS /quiet | Out-Null
 }
+# From the page's next start on it has this language, and writes down what it says. Language.cs has the reason.
+function Use-Language([string]$Language) {
+    New-Item -ItemType Directory -Force $hook | Out-Null
+    if (-not (Test-Path "$hook\WebFilterProbe.dll")) { Copy-Item "$(Split-Path $probe)\WebFilterProbe.dll" "$hook\WebFilterProbe.dll" }
+    Set-Content "$hook\language.txt" $Language
+    $settings = Get-Content $program -Raw | ConvertFrom-Json
+    if (-not $settings.runtimeOptions.PSObject.Properties['configProperties']) { $settings.runtimeOptions | Add-Member configProperties ([pscustomobject]@{}) }
+    $settings.runtimeOptions.configProperties | Add-Member STARTUP_HOOKS "$hook\WebFilterProbe.dll" -Force
+    Set-Content $program ($settings | ConvertTo-Json -Depth 20) -Encoding utf8
+}
+# What the page that is there now has said, one sentence a line, and how much sound that was.
+function Get-SaidLines { return @(Get-Pages | ForEach-Object { Get-Content "C:\Windows\Temp\osra-said-$($_.ProcessId).txt" -Encoding utf8 -ErrorAction SilentlyContinue }) }
+function Get-Said { return , @(Get-SaidLines | ForEach-Object { ($_ -split '\|', 2)[1] }) }
+function Get-Sound { $lines = @(Get-SaidLines); if ($lines.Count) { return [int]($lines[-1] -split '\|', 2)[0] }; return 0 }
+# Three programs that try all the time to get hold of the page, its helper, the three and the desktop: one of the same person
+# with ordinary rights, one in another standard account, and one that was started as administrator.
+function Start-Reach([string]$When) {
+    $tray = @(Get-Programs 'OSRA.exe' '' | Where-Object CommandLine -notlike '*--lock-page*')[0].ProcessId
+    $null = Start-Other @('reach-low', $names, "$share\low-$When.txt", "$share\end-$When", "$tray")
+    $null = Start-Other @('reach', 'high', $names, "$share\high-$When.txt", "$share\end-$When", "$tray")
+    $started.Add((Start-Process "$share\probe\$(Split-Path $probe -Leaf)" -ArgumentList 'screen', 'reach', 'other', $names, "$share\other-$When.txt", "$share\end-$When", "$tray" -Credential $second `
+                -LoadUserProfile -WorkingDirectory $share -PassThru -WindowStyle Hidden))
+}
+function Stop-Reach([string]$When, [string[]]$Must) {
+    Set-Content "$share\end-$When" 'x'
+    foreach ($who in @('low', "the same person's ordinary programs"), @('other', 'a second standard account'), @('high', 'an administrator')) {
+        $file = "$share\$($who[0])-$When.txt"; $null = Wait-Until 30 { Test-Path $file }; Start-Sleep 1
+        $text = @(Get-Content $file -ErrorAction SilentlyContinue); $text | ForEach-Object { Write-Host "  $_" }
+        if ($who[0] -eq 'high') { Write-Host "  not a pass, a known limit: whoever is an administrator can switch us off anyway"; continue }
+        $missed = @($Must | Where-Object { $name = $_; @($text | Where-Object { $_ -like "  seen: $name *" }).Count -eq 0 })
+        Assert-Ok "the check itself, ${When}: that program sees all of them (not: $($missed -join ', ')), tries the desktop by its name, and can do it to itself" (
+            $text.Count -gt 0 -and $missed.Count -eq 0 -and $text[0] -match ', [1-9]\d* tries' -and @($text | Where-Object { $_ -like '  GOT ITSELF: end *' }).Count -eq 1)
+        # Mutants: a program or a thread without its list; leave the note out of the desktop's list; let the page's helper be ended,
+        # which would lead to the page on the ordinary desktop.
+        $got = @($text | Where-Object { $_ -like '  GOT *' -and $_ -notlike '  GOT ITSELF*' })
+        Assert-Ok "${When}: $($who[1]) get no right on the page, its helper, the three or the desktop ($($got.Count))" ($text.Count -gt 0 -and $got.Count -eq 0)
+    }
+}
+function Test-ThreadList([int]$Id) {
+    $list = (Ask "thread $Id").list; Write-Host "  the first thread of ${Id}: $list"
+    return $list -match "^D:P\(A;;(GA|0x1fffff);;;SY\)\(A;;0x100800;;;OW\)\(A;;0x100800;;;($([regex]::Escape($me))|LA)\)S:\w*\(ML;;(?=\w*NW)(?=\w*NR)(?=\w*NX)\w+;;;HI\)"
+}
 function ConvertTo-Keys([string]$Digits) { return ($Digits.ToCharArray() | ForEach-Object { '3' + $_ }) -join ' ' }
 function Start-Other([string[]]$Arguments) {
     $p = Start-Process $probe -ArgumentList (@('screen') + $Arguments) -PassThru -WindowStyle Hidden; $started.Add($p); return $p
@@ -179,12 +221,24 @@ try {
     Assert-Ok 'without a lock there is only the tray' ((Wait-Until 60 { @(Get-Programs 'OSRA.exe' '').Count -eq 1 }) -and @(Get-Pages).Count -eq 0)
 
     $null = Ask 'count'
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    # A second standard account, and a folder that it may use.
+    $share = "$env:PUBLIC\osra-reach"; New-Item -ItemType Directory -Force $share | Out-Null; & icacls.exe $share /grant '*S-1-1-0:(OI)(CI)M' | Out-Null
+    Copy-Item (Split-Path $probe) "$share\probe" -Recurse
+    $password = ConvertTo-SecureString ('Osra-' + [Guid]::NewGuid().ToString('N').Substring(0, 12) + 'A1!') -AsPlainText -Force
+    New-LocalUser 'OsraSecond' -Password $password | Out-Null; Add-LocalGroupMember -SID 'S-1-5-32-545' -Member 'OsraSecond' -ErrorAction SilentlyContinue
+    $second = [PSCredential]::new('OsraSecond', $password)
+    $names = "$share\names.txt"; $null = Ask "names $names"
+    $languages = [ordered]@{ en = 'en-US'; ar = 'ar-SA'; tr = 'tr-TR'; ur = 'ur-PK'; id = 'id-ID'; ms = 'ms-MY'; fr = 'fr-FR' }
+    $programBefore = [IO.File]::ReadAllBytes($program)
+    if ($Part -eq 'lock-screen') {
     # --- 1. The page, and what it runs with ---------------------------------------------------------------------------
     # Windows' keyboard runs already, as for a person who needs it.
     Start-Process "$env:SystemRoot\System32\osk.exe"; $null = Wait-Until 15 { @(Get-Process osk -ErrorAction SilentlyContinue).Count -eq 1 }
     $before = @(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id)
     $null = Wait-Until 10 { (Get-AidList) -eq 'osk' }; $listBefore = Get-AidList
     Assert-Ok "the check itself: Windows has the keyboard on its list, and nothing else ($listBefore)" ($listBefore -eq 'osk')
+    Start-Reach 'the first lock'
     # Mutants: confirm before the page is in front; confirm never.
     $lock = Send-Command 'lock'
     Assert-Ok 'the phone locks, and gets its confirmation' (Wait-Receipt $lock 'ok')
@@ -214,15 +268,15 @@ try {
     Assert-Ok "the page has loaded only OSRA's and Windows' libraries ($($foreign -join ', '))" ($foreign.Count -eq 0)
     Assert-Ok 'from now on Windows loads only signed libraries of Microsoft into it' $about.onlyMicrosoft
     $keyboard = Ask "program $($now[0])"
-    # The one group that only Windows' three programs have, and that opens our desktop.
-    $marks = @($keyboard.groups | Where-Object { $_ -notin $about.groups -and $_ -match '^S-1-5-21-(\d+-){3}\d+$' })
-    Assert-Ok "the check itself: the keyboard has one private mark, and the page doesn't ($($marks.Count))" ($marks.Count -eq 1)
-    # Mutants: let the three start other programs; leave the mark on the desktop's list.
-    Start-Sleep 5; $with = Ask "with $($now[0]) $($marks[0]) $desktop"
+    Assert-Ok "the check itself: the keyboard has the private note, and the page doesn't" ($keyboard.note -and -not $about.note)
+    # Mutants: let the three start other programs; leave the note on the desktop's list; let every program of this person in.
+    Start-Sleep 5; $with = Ask "with $($now[0]) $desktop"
     Assert-Ok "with the keyboard's rights Windows starts no other program ($($with.refused))" ($with.refused -eq 367)
-    Assert-Ok "the check itself: with them a desktop that has the mark on its list opens ($($with.marked))" ($with.marked -eq 0)
+    Assert-Ok "the check itself: with them a desktop that asks for this note opens ($($with.noted)), and one that asks for another number doesn't ($($with.another))" ($with.noted -eq 0 -and $with.another -eq 5)
     Assert-Ok "but not ours, once the keyboard is there ($($with.ours))" ($with.ours -eq 5)
-    $null = Ask "watch $($marks[0])"
+    # Mutant: give only the program a list. Its first thread waits before the first step, and must not be reached then either.
+    Assert-Ok "the first threads of the page and of the keyboard have their own lists" ((Test-ThreadList $page) -and (Test-ThreadList $now[0]))
+    $null = Ask 'watch'
     Assert-Ok "and the same for the keyboard ($($keyboard.user))" ($keyboard.onlyMicrosoft -and -not $keyboard.administrator -and 'OSRA_TEST_VARIABLE' -notin $keyboard.variables)
     # Mutants: put the person on the desktop's list; leave the page's own list out.
     $tries = @(& $probe screen try $desktop $page)
@@ -267,9 +321,10 @@ try {
         Assert-Ok "and Windows does not keep $($aid[0]) for later" (Wait-Until 5 { (Get-AidList) -eq $listBefore })
     }
     Assert-Page 'after that'
+    Stop-Reach 'the first lock' @('OSRA.exe', 'OSRA.Service.exe', 'osk.exe', 'Narrator.exe', 'Magnify.exe')
     # Mutant: let the three start programs of their own.
     $carriers = @((Ask 'watched').programs)
-    Assert-Ok "nothing but the three ever has the private mark ($($carriers -join ', '))" ($carriers.Count -ge 1 -and @($carriers | Where-Object { $_ -notin 'osk', 'Narrator', 'Magnify' }).Count -eq 0)
+    Assert-Ok "nothing but the three ever has the private note ($($carriers -join ', '))" ($carriers.Count -ge 1 -and @($carriers | Where-Object { $_ -notin 'osk', 'Narrator', 'Magnify' }).Count -eq 0)
     Unlock 'after a wrong one'
     # Mutant: keep the lock in the service's record, so the page comes back at the next look.
     Start-Sleep 5
@@ -373,6 +428,7 @@ try {
     # A person who needs the keyboard, and a crash of the page, then of the helper. Mutant: forget it with the crash.
     Unlock 'before the crashes with the keyboard'
     Start-Process "$env:SystemRoot\System32\osk.exe"; $null = Wait-Until 15 { @(Get-Process osk -ErrorAction SilentlyContinue).Count -eq 1 }
+    Start-Reach 'a later lock and two crashes'
     $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page 'with the keyboard' 10
     foreach ($what in 'page', 'helper') {
         $one = if ($what -eq 'page') { @(Get-Pages)[0].ProcessId } else { @(Get-Helpers)[0].ProcessId }
@@ -385,21 +441,15 @@ try {
     Assert-Ok 'the check itself: Narrator is on Windows'' list' (Wait-Until 20 { (Get-AidList) -like '*narrator*' })
     $one = @(Get-Helpers)[0].ProcessId; $null = Ask "end $one"
     Assert-Ok 'the helper was ended while Narrator ran: another one comes' (Wait-Until 30 { (Test-Page) -and $one -notin @(Get-Helpers | ForEach-Object ProcessId) })
+    Stop-Reach 'a later lock and two crashes' @('OSRA.exe', 'OSRA.Service.exe', 'osk.exe', 'Narrator.exe')
     Unlock 'after the crashes'
     Assert-Ok 'and the keyboard is back on the ordinary desktop' ((Wait-Until 15 { @((Ask 'on Default').windows | Where-Object program -eq 'osk').Count -ge 1 }) -and @(Get-Process osk).Count -eq 1)
     Assert-Ok "and only the keyboard ($(Get-AidList))" ((Wait-Until 10 { (Get-AidList) -eq 'osk' }) -and @(Get-Process Narrator -ErrorAction SilentlyContinue).Count -eq 0)
     Stop-Keyboard
     New-Item -ItemType Directory -Force "$LogDir\pictures" | Out-Null
-    $languages = [ordered]@{ en = 'en-US'; ar = 'ar-SA'; tr = 'tr-TR'; ur = 'ur-PK'; id = 'id-ID'; ms = 'ms-MY'; fr = 'fr-FR' }
     # Language.cs says why this is not a setting of Windows.
-    New-Item -ItemType Directory -Force $hook | Out-Null
-    Copy-Item "$(Split-Path $probe)\WebFilterProbe.dll" "$hook\WebFilterProbe.dll"
-    $programBefore = [IO.File]::ReadAllBytes($program); $settings = Get-Content $program -Raw | ConvertFrom-Json
-    if (-not $settings.runtimeOptions.PSObject.Properties['configProperties']) { $settings.runtimeOptions | Add-Member configProperties ([pscustomobject]@{}) }
-    $settings.runtimeOptions.configProperties | Add-Member STARTUP_HOOKS "$hook\WebFilterProbe.dll" -Force
-    Set-Content $program ($settings | ConvertTo-Json -Depth 20) -Encoding utf8
     foreach ($language in $languages.Keys) {
-        Set-Content "$hook\language.txt" $languages[$language]
+        Use-Language $languages[$language]
         $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page "in $language" 10
         $page = @(Get-Pages)[0].ProcessId; $front = Get-Front
         Assert-Ok "the page speaks $language" ($front.words -like "*$(Get-Word $language 'OverlayLockedMessage')*" -and (Get-Word $language 'Accessibility') -in $front.buttons)
@@ -516,41 +566,9 @@ try {
         $quiet = $false
     }
 
-    # --- 7. Windows refuses to sign the person in a second time, as it may for an account of a school or a company -------
-    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    Set-Refused "*$sid"
-    # Mutants: no page at all; a button that does nothing.
-    $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page 'without a second sign-in' 10
-    Start-Sleep 1; $front = Get-Front
-    Assert-Ok "the page has no button for accessibility then ($($front.buttons -join ', '))" ($front.buttons -contains 'Unlock' -and $front.buttons -notcontains 'Accessibility')
-    $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'; $null = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
-    Start-Process "$env:SystemRoot\System32\osk.exe"; $null = Wait-Until 15 { @(Get-Process osk -ErrorAction SilentlyContinue).Count -eq 1 }
-    # Mutant: shut the person who needs it out.
-    $lock = Send-Command 'lock'
-    # The service asks for commands once a minute. Until then the computer is open, as the phone's Unlock has left it, and the
-    # phone doesn't call the new Lock done. The ten seconds count from the lock.
-    $arrived = Wait-Until 90 { (Get-Record).page -ne '(none)' }; $since = [Diagnostics.Stopwatch]::StartNew()
-    Assert-Ok 'the check itself: the lock has come' $arrived
-    # Mutant: no page at all while a program for accessibility is open.
-    $page = Wait-Until 10 { $front = Get-Front; $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 }
-    Assert-Ok "with the keyboard running, a page is in front within ten seconds ($([Math]::Round($since.Elapsed.TotalSeconds, 1)))" $page
-    # From here on there is one at every look. Mutant: take it away while another one starts.
-    $gap = [TimeSpan]::Zero; $longest = $gap; $last = $since.Elapsed
-    while ($since.Elapsed.TotalSeconds -lt 40) {
-        $front = Get-Front; $now = $since.Elapsed
-        $gap = if ($front.program -eq 'OSRA' -and @($front.fields).Count -eq 1) { [TimeSpan]::Zero } else { $gap + ($now - $last) }
-        if ($gap -gt $longest) { $longest = $gap }
-        $last = $now; Start-Sleep -Milliseconds 500
-    }
-    Assert-Ok "and in 40 seconds never away for ten ($([Math]::Round($longest.TotalSeconds, 1)))" ($longest.TotalSeconds -lt 10)
-    Assert-Ok "and the phone calls the lock done only with it there" (Wait-Receipt $lock 'ok' 40)
-    Assert-Ok "with the keyboard running, the tray's page is the one in front, and the keyboard stays" ((Wait-Until 20 { (Get-Record).page -eq 'tray' }) -and (Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 }) -and (Ask 'input').input -eq 'Default' -and @(Get-Pages).Count -eq 0 -and @(Get-Process osk).Count -eq 1)
-    Set-Refused ''
-    Stop-Keyboard
-    $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
-    Set-Lock; Assert-Page 'and it is allowed again' 60
+    Set-Lock; Assert-Page 'before it is switched off' 60
 
-    # --- 8. Switched off, an account without a password, and a removal during a lock -----------------------------------
+    # --- 7. Switched off, an account without a password, and a removal during a lock -----------------------------------
     # Mutants: read the switch only at the start; leave the page there.
     if (-not (Test-Path HKLM:\SOFTWARE\OSRA)) { New-Item HKLM:\SOFTWARE\OSRA | Out-Null }
     Set-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop 0 -Type DWord
@@ -615,6 +633,103 @@ try {
     $took = (Ask 'until Default 5').took
     Assert-Ok "a removal during a lock ends on the ordinary desktop ($took ms, exit $($p.ExitCode))" ($p.ExitCode -eq 0 -and $took -ge 0)
     Assert-Ok 'and nothing of OSRA runs any more' (@(Get-CimInstance Win32_Process -Filter "Name LIKE 'OSRA%'").Count -eq 0)
+    } else {
+    # --- The other part: Windows doesn't let its three programs come to the page ------------------------------------------------------
+    # LockPageNotes says how many of them still get their note. Never the ordinary desktop then: the page speaks by itself.
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    if (-not (Test-Path HKLM:\SOFTWARE\OSRA)) { New-Item HKLM:\SOFTWARE\OSRA | Out-Null }
+    $aloud = Get-Word 'en' 'ReadAloud'; $label = (Get-Word 'en' 'PairingPinLabel').TrimEnd(':', ' '); $three = 'Narrator', 'Magnifier', 'On-Screen Keyboard'; $keys = '1', '2', '3', '4', '5', '6', '7', '8', '9', '0'
+    Use-Language 'en-US'
+    # The keyboard still gets its note, and Narrator doesn't. Windows also refuses this account a second sign-in, as it may for
+    # one of a school or a company: nothing here needs that any more. Mutants: leave the keyboard there, half of the help; stay silent.
+    Set-ItemProperty HKLM:\SOFTWARE\OSRA LockPageNotes 1 -Type DWord; Set-Refused "*$sid"
+    $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page 'with one note' 10
+    $null = Ask 'press Accessibility'; $null = Wait-Until 5 { 'On-Screen Keyboard' -in (Get-Front).buttons }; $null = Ask 'press On-Screen Keyboard'
+    Assert-Ok 'the keyboard comes to the page, also when Windows refuses a second sign-in' (Wait-Until 20 { @((Ask 'look').windows | Where-Object program -eq 'osk').Count -ge 1 })
+    Start-Sleep 3; $page = @(Get-Pages)[0].ProcessId; $null = Ask 'press Narrator'
+    Assert-Ok 'Narrator is refused: none of the three is left' (Wait-Until 15 { @(Get-Process Narrator, Magnify, osk -ErrorAction SilentlyContinue).Count -eq 0 -and $aloud -in (Get-Front).buttons })
+    $buttons = @((Get-Front).buttons)
+    Assert-Ok "the same page now helps by itself ($($buttons -join ', '))" ((Test-Page) -and @(Get-Pages)[0].ProcessId -eq $page -and '5' -in $buttons -and @(@($three) + 'Accessibility' | Where-Object { $_ -in $buttons }).Count -eq 0)
+    Assert-Ok 'and speaks at once, because Narrator was asked for' (Wait-Until 10 { ((Get-Said) -join ' ') -like "*$label*" })
+    Assert-Ok "and Windows keeps none of them for later ($(Get-AidList))" (Wait-Until 5 { (Get-AidList) -eq '' })
+    Unlock 'after the refusal in the middle'
+    Set-Refused ''
+
+    # None of them gets it, also not the first.
+    Start-Process "$env:SystemRoot\System32\osk.exe"; $null = Wait-Until 15 { @(Get-Process osk -ErrorAction SilentlyContinue).Count -eq 1 }
+    $before = @(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id)
+    Set-ItemProperty HKLM:\SOFTWARE\OSRA LockPageNotes 0 -Type DWord
+    $lock = Send-Command 'lock'
+    # The service asks for commands once a minute. Until then the computer is open, as the phone's Unlock has left it, and the
+    # phone doesn't call the new Lock done. The ten seconds count from the lock.
+    $arrived = Wait-Until 90 { (Get-Record).page -ne '(none)' }; $since = [Diagnostics.Stopwatch]::StartNew()
+    Assert-Ok 'the check itself: the lock has come' $arrived
+    # Mutants: no page at all while a program for accessibility is open; the ordinary desktop for whoever needs one.
+    Assert-Page 'no note, with the keyboard running' 10
+    # From here on there is one at every look. Mutant: take it away while another one starts.
+    $gap = [TimeSpan]::Zero; $longest = $gap; $last = $since.Elapsed
+    while ($since.Elapsed.TotalSeconds -lt 40) {
+        $there = Test-Page; $now = $since.Elapsed
+        $gap = if ($there) { [TimeSpan]::Zero } else { $gap + ($now - $last) }
+        if ($gap -gt $longest) { $longest = $gap }
+        $last = $now; Start-Sleep -Milliseconds 500
+    }
+    Assert-Ok "and in 40 seconds never away for ten ($([Math]::Round($longest.TotalSeconds, 1)))" ($longest.TotalSeconds -lt 10)
+    Assert-Ok 'and the phone calls the lock done only with it there' (Wait-Receipt $lock 'ok' 40)
+    # Mutants: buttons that lead to nothing; no number keys.
+    $buttons = @((Get-Front).buttons)
+    Assert-Ok "the page has number keys and a button to read it aloud, and none for the three ($($buttons -join ', '))" ($aloud -in $buttons -and @($keys | Where-Object { $_ -notin $buttons }).Count -eq 0 -and @(@($three) + 'Accessibility' | Where-Object { $_ -in $buttons }).Count -eq 0)
+    New-Item -ItemType Directory -Force "$LogDir\pictures" | Out-Null; $null = Ask "picture $LogDir\pictures\help-en.png"
+    # Mutant: speak without being asked, though nobody uses Narrator.
+    Assert-Ok 'it is silent until somebody asks for it' ((Get-Said).Count -eq 0)
+    $null = Ask "press $aloud"; $alerts = Get-Alerts '"sos"'
+    Assert-Ok 'then it says what it is and which part has the keys' (Wait-Until 10 { ((Get-Said) -join ' ') -like "*$(Get-Word 'en' 'OverlayLockedMessage')*$label*" })
+    # Mutants: the SOS waits for the end of the speech; it is only shown; it is said and then cut off by the next part.
+    $null = Ask 'type 100 10+7A'
+    Assert-Ok 'an SOS goes out while the page speaks' (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
+    Assert-Ok 'its answer is shown and said, as with Narrator' (Wait-Until 20 { (Get-Front).words -like "*$(Get-Word 'en' 'SosFeedbackSent')*" -and (Get-Word 'en' 'SosFeedbackSending') -in (Get-Said) -and (Get-Word 'en' 'SosFeedbackSent') -in (Get-Said) })
+    $null = Ask "press $(Get-Word 'en' 'SosToastOk')"; $null = Wait-Until 10 { Test-Page }
+    # With the mouse, as with a finger. Mutants: a key that does nothing; one that says its number.
+    $null = Ask "type 40 $(('08 ' * 8).Trim())"; $count = (Get-Said).Count
+    foreach ($digit in $wrong.ToCharArray()) { $null = Ask "click $digit" }
+    Assert-Ok 'the number keys write into the PIN field' (Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq $wrong.Length })
+    Assert-Ok 'for each of them the page says only that there was one' (@((Get-Said) | Select-Object -Skip $count | Where-Object { $_ -eq (Get-Word 'en' 'DigitEntered') }).Count -eq $wrong.Length)
+    $null = Ask "click $([char]0x232B)"
+    Assert-Ok 'the last key takes one away, and the page says so' ((Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq $wrong.Length - 1 }) -and (Get-Said)[-1] -eq (Get-Word 'en' 'DigitDeleted'))
+    $null = Ask "click $(Get-Word 'en' 'OverlayUnlockButton')"
+    Assert-Ok 'a wrong PIN is shown and said, and the page stays' ((Wait-Until 20 { (Get-Front).words -like "*$(Get-Word 'en' 'PinWrong')*" -and (Get-Word 'en' 'PinWrong') -in (Get-Said) }) -and (Test-Page))
+    # Mutants: say nothing; let the Tab key stop at the numbers.
+    $parts = @()
+    foreach ($i in 1..4) {
+        $null = Ask 'type 700 09'; $focus = Ask 'focus'; $stop = if ($focus.field) { $label } else { $focus.text }
+        $parts += "$stop$(if ((Get-Said)[-1] -ne $stop) { ' (said: ' + (Get-Said)[-1] + ')' })"
+    }
+    Assert-Ok "the Tab key goes through the parts, and each one is said ($($parts -join ', '))" (@($parts | Where-Object { $_ -notin $label, $aloud, (Get-Word 'en' 'OverlayUnlockButton') }).Count -eq 0 -and @($parts | Select-Object -Unique).Count -eq 3)
+    Assert-Ok "and there was sound ($(Get-Sound) bytes)" ((Get-Sound) -gt 10000)
+    Assert-Ok 'nothing it has said has a number in it' ((Get-Said).Count -gt 10 -and @((Get-Said) | Where-Object { $_ -match '\d' }).Count -eq 0)
+    # Mutant: the page after a crash is silent, for somebody who can't see it.
+    $page = @(Get-Pages)[0].ProcessId; $null = Ask "end $page"
+    Assert-Ok 'the page was ended: another one comes' (Wait-Until 30 { (Test-Page) -and @(Get-Pages)[0].ProcessId -ne $page })
+    Assert-Ok 'and it goes on speaking' (Wait-Until 10 { (Get-Said).Count -ge 1 })
+    Unlock 'without the note'
+    Assert-Ok "and the person's own keyboard is still the same program" ((@(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id) -join ',') -eq ($before -join ','))
+    Stop-Keyboard
+
+    # These machines have only English voices. Mutants: read with the wrong one; offer a button that leads to nothing; say nothing about it.
+    foreach ($language in 'ar', 'fr') {
+        Use-Language $languages[$language]
+        $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page "no voice, in $language" 10
+        $front = Get-Front; $null = Ask "picture $LogDir\pictures\help-$language.png"
+        Assert-Ok "a sentence says that the page can't be read aloud, and there is no button for it" ($front.words -like "*$(Get-Word $language 'NoVoice')*" -and (Get-Word $language 'ReadAloud') -notin $front.buttons -and '5' -in $front.buttons)
+        $null = Ask 'click 5'
+        Assert-Ok 'its number keys work' (Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq 1 })
+        Assert-Ok 'and it never speaks with a voice of another language' ((Get-Said).Count -eq 0)
+        $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'; $null = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
+    }
+    Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageNotes; [IO.File]::WriteAllBytes($program, $programBefore)
+    Set-Lock; Assert-Page 'and with the note again' 60
+    Assert-Ok 'its button for accessibility is there' (Wait-Until 10 { 'Accessibility' -in (Get-Front).buttons })
+    }
 }
 finally {
     [IO.File]::WriteAllBytes($hosts, $hostsBefore)
