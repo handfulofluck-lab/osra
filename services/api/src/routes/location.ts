@@ -1,4 +1,4 @@
-import type { Geofence, LocationPing } from "@prisma/client";
+import type { Geofence, LocationPing, Prisma } from "@prisma/client";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
@@ -10,6 +10,8 @@ import { registerRawBodyParser, authenticateInternalRequest } from "../lib/inter
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
+import { storeOneUploadAtATime, withoutStoredPings } from "../lib/repeatedUpload.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { deviceVerdict } from "../lib/deviceRevocation.js";
 import { isTransientDbError } from "../lib/errorHandler.js";
 
@@ -20,6 +22,8 @@ const SinglePingItemSchema = z.object({
   lng: z.number().min(-180).max(180),
   accuracyM: z.number().min(0).default(0),
   timestamp: z.string().datetime().optional(),
+  /** The settings period the ping was taken in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 });
 
 const PingBatchEnvelopeSchema = z.object({
@@ -113,12 +117,12 @@ function formatStaleGap(minutes: number): string {
 type GeofenceContext = { fences: Geofence[]; previous: LocationPing | null };
 
 /** What a crossing is judged against. Read before the upload is saved: afterwards the newest row is the upload itself. */
-async function loadGeofenceContext(childId: string, deviceId: string): Promise<GeofenceContext | null> {
-  const fences = await prisma.geofence.findMany({ where: { childId } });
+async function loadGeofenceContext(tx: Prisma.TransactionClient, childId: string, deviceId: string): Promise<GeofenceContext | null> {
+  const fences = await tx.geofence.findMany({ where: { childId } });
   if (fences.length === 0) return null;
   // Review API-9: scope the previous ping to THIS device — with multiple devices a
   // cross-device latest ping would misfire enter/exit transitions.
-  const previous = await prisma.locationPing.findFirst({
+  const previous = await tx.locationPing.findFirst({
     where: { childId, deviceId },
     orderBy: { timestamp: "desc" },
   });
@@ -296,6 +300,14 @@ export async function locationRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(effectiveChildId, reply))) return;
 
+    // Pings from an earlier settings period are left out; the rest of the upload counts. The answer stays 2xx, so
+    // the phone deletes what it sent and does not send it again.
+    const period = await loadConsentPeriod(effectiveChildId);
+    const uploaded = pingsList.length;
+    pingsList = pingsList.filter((p) => !fromEndedPeriod(period, { reference: p.consentPeriod, capturedAt: p.timestamp }));
+    const ended = uploaded - pingsList.length;
+    const refusal = ended > 0 ? { refused: ended, refusedReasons: { [CONSENT_PERIOD_ENDED]: ended } } : {};
+
     // Issue #243 review (F2): the upload is not in time order — the agent sends fresh in-memory
     // pings first, then older Room-buffered ones. `pickTransitionPair` sorts it by `timestamp` and
     // merges the stored previous ping; a ping with no `timestamp` is stored with the schema's
@@ -304,25 +316,30 @@ export async function locationRoutes(app: FastifyInstance) {
     let geofences: GeofenceContext | null;
     let createdPings: LocationPing[];
     try {
-      geofences = await loadGeofenceContext(effectiveChildId, effectiveDeviceId);
-      // One statement, so the upload is saved whole or not at all: after a 503 the phone sends all of it again.
-      createdPings = await prisma.locationPing.createManyAndReturn({
-        data: pingsList.map((p) => ({
-          childId: effectiveChildId,
-          deviceId: effectiveDeviceId,
-          lat: p.lat,
-          lng: p.lng,
-          accuracyM: p.accuracyM,
-          timestamp: p.timestamp ? new Date(p.timestamp) : undefined,
-        })),
-      });
+      ({ pingsList, geofences, createdPings } = await storeOneUploadAtATime(effectiveDeviceId, async (tx) => {
+        const fresh = await withoutStoredPings(tx, effectiveChildId, effectiveDeviceId, pingsList);
+        if (fresh.length === 0) return { pingsList: fresh, geofences: null, createdPings: [] };
+        const context = await loadGeofenceContext(tx, effectiveChildId, effectiveDeviceId);
+        // One statement, so the upload is saved whole or not at all: after a 503 the phone sends all of it again.
+        const created = await tx.locationPing.createManyAndReturn({
+          data: fresh.map((p) => ({
+            childId: effectiveChildId,
+            deviceId: effectiveDeviceId,
+            lat: p.lat,
+            lng: p.lng,
+            accuracyM: p.accuracyM,
+            timestamp: p.timestamp ? new Date(p.timestamp) : undefined,
+          })),
+        });
+        return { pingsList: fresh, geofences: context, createdPings: created };
+      }));
     } catch (error) {
       return replyToFailedSave(req, reply, error, effectiveDeviceId, effectiveChildId);
     }
 
     // Only after the save, so a repeated upload cannot announce the same arrival twice. When this fails the
     // positions are safe and the answer stays 201: a 503 would make the phone store them a second time.
-    if (geofences) {
+    if (geofences && createdPings.length > 0) {
       try {
         await evaluateGeofences(
           geofences,
@@ -357,6 +374,9 @@ export async function locationRoutes(app: FastifyInstance) {
       // best-effort: never flip status when the write fails
     }
 
+    // Every ping was refused or stored before: the phone is alive, but there is no position to announce or return.
+    if (createdPings.length === 0) return reply.code(200).send({ ping: null, pings: [], count: 0, ...refusal });
+
     const last = createdPings[createdPings.length - 1];
 
     // Issue #253: an open map has no way to learn that a ping arrived — the parent app's `location`
@@ -378,7 +398,7 @@ export async function locationRoutes(app: FastifyInstance) {
       ts: new Date().toISOString(),
     }).catch(() => undefined);
 
-    return reply.code(201).send({ ping: last, pings: createdPings, count: createdPings.length });
+    return reply.code(201).send({ ping: last, pings: createdPings, count: createdPings.length, ...refusal });
   });
 
   /** Return the child's most recent location ping. */

@@ -161,7 +161,7 @@ public actor SosDesk {
             case .refused: return finish(key, .refused, reason: " reason=server")
             case .retry:
                 change(key) { $0.attempts += 1 }
-                await nap(key, SosRules.delay(afterAttempts: press.attempts + 1, age: age, jitter: environment.jitter()))
+                await nap(key, SosDeliveryPolicy.delay(afterAttempts: press.attempts + 1, age: age, jitter: environment.jitter()))
             }
         }
     }

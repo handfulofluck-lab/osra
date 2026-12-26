@@ -9,6 +9,9 @@ import FamilyShieldAgent
 /// the rules and enforces none of them yet, and that field means "saved and applied" (#475). The parent's "not
 /// picked up yet" line therefore stays, truthfully, until the steps that enforce.
 public struct HeartbeatClient {
+    /// Not an HTTP status: the server refused a window (400) only because this Mac's clock is ahead.
+    static let clockAhead = -1
+
     private let session: URLSession
 
     public init(session: URLSession = .shared) {
@@ -33,18 +36,23 @@ public struct HeartbeatClient {
         return request
     }
 
-    /// Sends one heartbeat and returns the HTTP status (0 offline). A `device_revoked` answer unpairs this Mac
-    /// through the shared code (#690), exactly as on the iPhone.
+    /// Sends one heartbeat and returns the HTTP status (0 offline). A `device_revoked` answer is noted by
+    /// the shared code (#690); the command poll and the rules route then confirm it, exactly as on the iPhone.
     @discardableResult
     func send(_ identity: AgentIdentity, report: MacCapabilityReport, usage: [UsageWindow] = []) async -> Int {
         do {
             let (data, response) = try await session.data(for: Self.request(identity, report: report, usage: usage))
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             DeviceRevocation.handle(status: status, body: data)
-            return status
+            return Self.isClockAhead(status: status, body: data) ? Self.clockAhead : status
         } catch {
             return 0
         }
+    }
+
+    static func isClockAhead(status: Int, body: Data) -> Bool {
+        guard status == 400, let answer = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return false }
+        return answer["reason"] as? String == "future_window_timestamp"
     }
 }
 
@@ -55,12 +63,13 @@ enum UsageHeartbeat {
         let status = await heartbeat(windows)
         guard !windows.isEmpty else { return status }
         if status == 202 { await confirm(windows) }
-        guard status == 400 else { return status }
+        guard status == 400 || status == HeartbeatClient.clockAhead else { return status }
 
-        // The server refuses all of them for one bad window, so each goes by itself.
+        // The server refuses all of them for one bad window, so each goes by itself. A window that is only too early
+        // for the server's clock is kept and counts as no refusal.
         var isStored = false
         if windows.count == 1 {
-            await refuse(windows[0])
+            if status == 400 { await refuse(windows[0]) }
         } else {
             for window in windows {
                 switch await heartbeat([window]) {
@@ -68,6 +77,7 @@ enum UsageHeartbeat {
                     isStored = true
                     await confirm([window])
                 case 400: await refuse(window)
+                case HeartbeatClient.clockAhead: continue
                 case let other: return other
                 }
             }

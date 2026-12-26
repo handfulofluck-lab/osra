@@ -6,6 +6,7 @@ import 'package:familyshield_parent/features/onboarding/setup_pair_screen.dart';
 import 'package:familyshield_parent/features/pairing/pair_p05_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
+import 'package:familyshield_parent/widgets/play_protect_update_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -19,6 +20,10 @@ import 'test_app.dart';
 /// SetupPairScreen and app router with fake claims.
 
 void main() {
+  // The card exists only in builds that go with OSRA Kids Full.
+  setUp(() => debugFullChildHelp = true);
+  tearDown(() => debugFullChildHelp = false);
+
   installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
   late ProviderContainer container;

@@ -2443,6 +2443,17 @@ run "loadtest_runner_and_deadline_guard" {
     ])
     error_message = "the runner and the deadline guard are ECS tasks with their own ECS-only roles, armed for the given UTC time"
   }
+
+  # The failover drill (#1501): the runner asks the API through this stack's load balancer, and may force a failover
+  # of this stack's database and of no other. Mutant: Resource = "*" on the FailoverDrill statement.
+  assert {
+    condition = alltrue([
+      one([for x in jsondecode(aws_ecs_task_definition.loadtest_runner[0].container_definitions)[0].environment : x.value if x.name == "API_URL"]) == "http://${aws_lb.main.dns_name}",
+      one([for s in jsondecode(aws_iam_role_policy.loadtest_runner[0].policy).Statement : s.Resource if contains(flatten([s.Action]), "rds:RebootDBInstance")]) == aws_db_instance.main.arn,
+      alltrue([for s in jsondecode(aws_iam_role_policy.loadtest_runner[0].policy).Statement : length([for a in flatten([s.Action]) : a if startswith(a, "rds:") && !contains(["rds:RebootDBInstance", "rds:DescribeDBInstances"], a)]) == 0]),
+    ])
+    error_message = "the runner measures the drill through this stack's load balancer and can fail over only this stack's database"
+  }
 }
 
 run "production_refuses_loadtest_mode" {
@@ -3298,4 +3309,71 @@ run "staging_refuses_the_production_ai_engine" {
   }
 
   expect_failures = [var.ai_engine]
+}
+
+run "roles_have_no_upper_limit_by_default" {
+  command = apply
+
+  variables {
+    environment           = "loadtest"
+    api_image             = "example/api:test"
+    loadtest_mode         = true
+    allowed_cidrs         = ["203.0.113.7/32"]
+    base_state_key        = "loadtest/base/terraform.tfstate"
+    loadtest_deadline_utc = "2026-12-01T05:00:00"
+  }
+
+  assert {
+    condition     = aws_iam_role.loadtest_runner[0].permissions_boundary == null && aws_iam_role.loadtest_guard[0].permissions_boundary == null
+    error_message = "without the setting the roles stay as they are"
+  }
+}
+
+run "roles_take_the_upper_limit" {
+  command = apply
+
+  variables {
+    environment              = "loadtest"
+    api_image                = "example/api:test"
+    loadtest_mode            = true
+    allowed_cidrs            = ["203.0.113.7/32"]
+    base_state_key           = "loadtest/base/terraform.tfstate"
+    loadtest_deadline_utc    = "2026-12-01T05:00:00"
+    permissions_boundary_arn = "arn:aws:iam::000000000000:policy/team/test-limit"
+  }
+
+  assert {
+    condition = alltrue([for role in [aws_iam_role.loadtest_runner[0], aws_iam_role.loadtest_guard[0]] :
+      role.permissions_boundary == "arn:aws:iam::000000000000:policy/team/test-limit"
+    ])
+    error_message = "the load test's roles carry the upper limit"
+  }
+
+  # Mutant: a new role without the line. Counted in the source, so it also covers roles that are off in this run.
+  assert {
+    condition = alltrue([for f in fileset(path.module, "*.tf") :
+      length(regexall("(?m)^resource \"aws_iam_role\" ", file("${path.module}/${f}"))) == length(regexall("(?m)^  permissions_boundary += var\\.permissions_boundary_arn", file("${path.module}/${f}")))
+    ])
+    error_message = "every role of this stack takes the upper limit from permissions_boundary_arn"
+  }
+}
+
+run "role_upper_limit_must_be_a_policy_arn" {
+  command = plan
+
+  variables {
+    api_image                = "example/api:test"
+    permissions_boundary_arn = "osra-limit"
+  }
+  expect_failures = [var.permissions_boundary_arn]
+}
+
+run "role_upper_limit_needs_a_policy_name" {
+  command = plan
+
+  variables {
+    api_image                = "example/api:test"
+    permissions_boundary_arn = "arn:aws:iam::000000000000:policy/team/"
+  }
+  expect_failures = [var.permissions_boundary_arn]
 }

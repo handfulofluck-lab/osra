@@ -19,7 +19,7 @@ vi.mock("../src/lib/push/notify.js", () => ({
 }));
 vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
 
-const { recordBlockedAttempt } = await import("../src/lib/blockedAttemptWindow.js");
+const { blockedGroupPrefix, blockedSubject, recordBlockedAttempt } = await import("../src/lib/blockedAttemptWindow.js");
 const { runBlockedAttemptSummarySweep } = await import("../src/jobs/blockedAttemptSummary.js");
 const { getRedis } = await import("../src/redis.js");
 const { alertsRoutes } = await import("../src/routes/alerts.js");
@@ -735,5 +735,24 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     expect(rows[0].attemptCount).toBe(2);
     expect(rows[0].metadata).toMatchObject({ requestType: "time", reason: "daily_limit", minutes: "15" });
     expect(rows[0].metadata).not.toHaveProperty("requestId");
+  });
+});
+
+describe("#628 what counts as one blocked app", () => {
+  const group = (packageId: string) =>
+    blockedGroupPrefix("app", blockedSubject("app", { packageId }, true), "2026-12-25");
+
+  // Mutant: a hyphen makes the name unusable, so every such app shares one row and one limit for the day.
+  it("keeps two apps with a hyphen apart, also with a long name", () => {
+    expect(group("com.example.my-game")).toBe("grp:app:com.example.my-game:2026-12-25:");
+    expect(group("com.example.my-game")).not.toBe(group("com.example.my-chat"));
+    expect(blockedSubject("app", { packageId: "a".repeat(255) }, true)).toHaveLength(255);
+  });
+
+  // Mutant: a colon let through, which would forge the other parts of the group's name.
+  it("still takes a name with a space or a colon, or one that is too long, as no name", () => {
+    for (const packageId of ["com.example game", "com.example:2026-12-24", "a".repeat(256)]) {
+      expect(blockedSubject("app", { packageId }, true)).toBe("");
+    }
   });
 });

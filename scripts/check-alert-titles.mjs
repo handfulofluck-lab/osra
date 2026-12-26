@@ -26,21 +26,16 @@ const TEST_FILE = /(^|\/)(test|tests|androidTest|UITests|QaTool|[A-Za-z]*Test[A-
 
 /** Tamper types that show the generic title. Adding one is a wording decision: ask the UI/UX Bureau first. */
 export const GENERIC_TITLE = new Map([
-  ["miui_launch_blocked", "a Xiaomi phone refused to open a protection screen; no title written yet"],
-  ["device_replaced", "a newly paired phone replaced the previous one; no title written yet"],
   ["unlocked_by_parent_pin", "title comes with #2085"],
-  ["tray_pipe_create_failed", "Windows: the lock screen helper could not start; no title written yet"],
-  ["tray_offline_fallback", "Windows: the lock screen helper stopped; no title written yet"],
-  ["restriction_store_write_failed", "Windows: a lock or limit could not be saved; no title written yet"],
 ]);
 
 /** Other `type` values in the same files: live events, commands and alerts of another category. */
 export const NOT_AN_ALERT = new Set([
-  "alert", "alert_acknowledged", "command_acked", "command_delivered", "device_restarted", "device_revoked",
-  "live_activity", "rules_applied", "sos_dismissed", "update_blocked", "update_declined", "vpn_interface",
+  "alert", "alert_acknowledged", "command_acked", "command_delivered", "device_pin_reset",
+  "device_pin_reset_refused", "device_restarted", "device_revoked", "live_activity", "pin_opening_changed", "reset_pin", "rules_applied", "sos_dismissed", "update_blocked", "update_declined", "vpn_interface",
 ]);
 
-const CATEGORY = /\bcategory\s*[:=]\s*"tamper"/i;
+const CATEGORY = /\bcategory"?\s*[:=]\s*"tamper"/i; // category: "tamper", Category = "tamper", "category": "tamper"
 const VALUE = String.raw`(?:"([a-z][a-z0-9_]*)"|((?:[A-Za-z]+\.)*[A-Z][A-Z0-9_]*)\b)`;
 const TYPE_GIVEN = [
   new RegExp(String.raw`(?<![\w"])type\s*[:=]\s*${VALUE}`, "g"), // type: "x", type = X
@@ -123,7 +118,7 @@ function selftest() {
     ["the second name of a shared title passes", run("a.ts", 'category: "tamper", metadata: { type: "other" }'), 0],
     ["a new server type fails", run("a.ts", 'category: "tamper", metadata: { type: "fresh" }'), 1],
     ["a type mapped to the generic title fails", run("a.ts", 'category: "tamper", metadata: { type: "plain" }'), 1],
-    ["a type on the generic list passes", run("a.ts", 'category: "tamper", metadata: { type: "device_replaced" }'), 0],
+    ["a type on the generic list passes", run("a.ts", 'category: "tamper", metadata: { type: "unlocked_by_parent_pin" }'), 0],
     ["a live event in the same file passes", run("a.ts", 'category: "tamper", { type: "known" }, { type: "alert" }'), 0],
     ["a server constant is resolved", run("a.ts", 'const FRESH_ONE = "fresh"; category: "tamper", { type: FRESH_ONE }'), 1],
     ["a constant from another file is resolved", run("a.ts", 'category: "tamper", { type: FAR }', titles, [{ file: "b.ts", text: 'export const FAR = "fresh";' }]), 1],
@@ -133,6 +128,7 @@ function selftest() {
     ["an Android put fails", run("A.kt", 'category = "tamper"; put("type", Policy.TYPE)', titles, [{ file: "Policy.kt", text: 'const val TYPE = "fresh"' }]), 1],
     ["a Windows dictionary fails", run("A.cs", 'Category = "tamper", Metadata = new() { ["type"] = "fresh" }'), 1],
     ["a Windows helper call fails", run("A.cs", 'Category = "tamper"; PostTamperAlert("fresh", "body")'), 1],
+    ["a Swift dictionary fails", run("A.swift", '["category": "tamper", "metadata": ["type": "fresh"]]', titles, [{ file: "b.ts", text: 'category: "tamper", { type: "known" }' }]), 1],
     ["another category is left alone", run("a.ts", 'category: "sos", { type: "fresh" }', titles, [{ file: "b.ts", text: 'category: "tamper", { type: "known" }' }]), 0],
     ["a comment is not a sender", run("a.ts", '// { type: "fresh" }\ncategory: "tamper", { type: "known" }'), 0],
     ["no sender at all fails", run("a.ts", "nothing"), 1],

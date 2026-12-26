@@ -128,6 +128,13 @@ final class AppUsageTests: XCTestCase {
         isAllowed = true
         let used = await usage.usedToday()
         XCTAssertEqual(used, [:])
+
+        await use(10, usage, minutes: 3)
+        await usage.forgetUnlessAllowed()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.url.path), "paired: the count stays")
+        isAllowed = false
+        await usage.forgetUnlessAllowed()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.url.path), "also when no menu calls")
     }
 
     // Mutant: a window the server refuses for its age or its date, which would hold back all the others.
@@ -170,6 +177,7 @@ final class AppUsageTests: XCTestCase {
         let answer = await UsageHeartbeat.send(windows: ids.map(window), confirm: { stored += $0.map(\.id) },
                                                refuse: { refused.append($0.id) }) {
             sent.append($0.map(\.id))
+            if $0.contains(where: { $0.id == "early" }) { return HeartbeatClient.clockAhead }
             return $0.contains { $0.id == "bad" } ? 400 : status
         }
         return (answer, stored, refused, sent)
@@ -195,6 +203,25 @@ final class AppUsageTests: XCTestCase {
         XCTAssertEqual(alone.answer, 202)
         XCTAssertEqual(alone.refused, ["bad"])
         XCTAssertEqual(alone.sent, [["bad"], []])
+    }
+
+    // Mutant: minutes thrown away because this Mac's clock was ahead for a while; or the Mac looking switched off then.
+    func testAWindowFromAClockThatIsAheadIsKept() async {
+        let result = await upload(["a", "early", "b"])
+        XCTAssertEqual(result.answer, 202)
+        XCTAssertEqual(result.stored, ["a", "b"])
+        XCTAssertEqual(result.refused, [])
+        let alone = await upload(["early"])
+        XCTAssertEqual(alone.answer, 202)
+        XCTAssertEqual(alone.refused, [])
+
+        func isAhead(_ status: Int, _ reason: String) -> Bool {
+            HeartbeatClient.isClockAhead(status: status, body: Data(#"{"error":"invalid_usage_window","reason":"\#(reason)"}"#.utf8))
+        }
+        XCTAssertTrue(isAhead(400, "future_window_timestamp"))
+        XCTAssertFalse(isAhead(400, "overlapping_window"))
+        XCTAssertFalse(isAhead(500, "future_window_timestamp"))
+        XCTAssertFalse(HeartbeatClient.isClockAhead(status: 400, body: Data()))
     }
 
     // Mutant: a refused window kept for good, dropped at once, or stopping the next one from being made.

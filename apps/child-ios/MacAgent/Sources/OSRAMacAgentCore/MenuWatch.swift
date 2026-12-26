@@ -33,6 +33,12 @@ public actor MenuWatch {
 
     public init(_ environment: Environment) { self.environment = environment }
 
+    /// What `launchctl` is asked to start the menu anew. It is always loaded again from `plist`, and that starts it.
+    /// Only the last step has to succeed.
+    static func startSteps(for user: UInt32) -> [[String]] {
+        [["enable", "gui/\(user)/\(label)"], ["bootout", "gui/\(user)/\(label)"], ["bootstrap", "gui/\(user)", plist]]
+    }
+
     public func run() async {
         while !Task.isCancelled {
             look()
@@ -77,22 +83,27 @@ public actor MenuWatch {
 extension MenuWatch.Environment {
     public static func live(log: @escaping (String) -> Void = AgentLog.write) -> MenuWatch.Environment {
         MenuWatch.Environment(
-            childOnScreen: {
-                var user: uid_t = 0
-                guard let name = SCDynamicStoreCopyConsoleUser(nil, &user, nil) as String?, name != "loginwindow",
-                      // The test bed's build has no menu to start.
-                      FileManager.default.fileExists(atPath: MenuWatch.plist),
-                      ChildAccount.isChild(user: user, named: MacAgentState.childUser()) else { return nil }
-                return user
-            },
+            // The test bed's build has no menu to start.
+            childOnScreen: { FileManager.default.fileExists(atPath: MenuWatch.plist) ? childAtTheScreen() : nil },
             start: { user in
-                // Unloaded, it has to be loaded first, and that starts it as well.
-                launchctl(["kickstart", "-k", "gui/\(user)/\(MenuWatch.label)"])
-                    || launchctl(["bootstrap", "gui/\(user)", MenuWatch.plist])
+                let steps = MenuWatch.startSteps(for: user)
+                steps.dropLast().forEach { _ = launchctl($0) }
+                if launchctl(steps[steps.count - 1]) { return true }
+                // macOS may still be ending the old one.
+                Thread.sleep(forTimeInterval: 1)
+                return launchctl(steps[steps.count - 1])
             },
             now: { Date() },
             log: log
         )
+    }
+
+    /// The child's account when it is the one on the screen, whether or not a menu is installed.
+    static func childAtTheScreen() -> UInt32? {
+        var user: uid_t = 0
+        guard let name = SCDynamicStoreCopyConsoleUser(nil, &user, nil) as String?, name != "loginwindow",
+              ChildAccount.isChild(user: user, named: MacAgentState.childUser()) else { return nil }
+        return user
     }
 
     private static func launchctl(_ arguments: [String]) -> Bool {

@@ -142,15 +142,14 @@ public actor CoverWatch {
 
 extension CoverWatch.Environment {
     public static func live(screen: ScreenDesk, log: @escaping (String) -> Void = AgentLog.write) -> CoverWatch.Environment {
-        let console = MenuWatch.Environment.live(log: log)
         return CoverWatch.Environment(
             cover: { await screen.cover() },
-            isChildOnScreen: { console.childOnScreen() != nil },
+            isChildOnScreen: { MenuWatch.Environment.childAtTheScreen() != nil },
             identity: { AgentRuntime.loadIdentity() },
             send: { alert, identity in
                 guard let request = SosSender.request(payload: alert.payload(moment: .now()), identity: identity),
                       let (data, response) = try? await URLSession.shared.data(for: request) else { return .retry }
-                return SosRules.outcome(status: (response as? HTTPURLResponse)?.statusCode, body: data)
+                return SosDeliveryPolicy.outcome(status: (response as? HTTPURLResponse)?.statusCode, body: data)
             },
             load: { MacAgentState.coverCount() },
             save: { MacAgentState.setCoverCount($0) },

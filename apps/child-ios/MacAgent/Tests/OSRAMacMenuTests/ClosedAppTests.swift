@@ -12,7 +12,7 @@ final class ClosedAppTests: XCTestCase {
         var answer: ClosedApp? = ClosedApp(number: 3, pid: 30, name: "Old")
         var shown: [Int] = []
         var quit: [pid_t] = []
-        let model = ClosedAppModel(show: { shown.append($0.number) }, quit: { quit.append($0) }, ask: { answer })
+        let model = ClosedAppModel(show: { shown.append($0.number) }, quit: { quit.append($0) }, ask: { _ in answer })
         await model.step()
         XCTAssertEqual(shown, [], "closed before this menu started")
         answer = nil
@@ -25,6 +25,36 @@ final class ClosedAppTests: XCTestCase {
         answer = ClosedApp(number: 1, pid: 50, name: "Game")
         await model.step()
         XCTAssertEqual(shown, [4, 1], "the daemon was restarted and counts from one")
+    }
+
+    // Mutant: only the last of several apps told and asked to quit, so the others lose their work without a word.
+    func testAppsClosedTogetherAreEachShownAndAskedToQuit() async {
+        var apps = [ClosedApp(number: 1, pid: 10, name: "Old")]
+        var quit: [pid_t] = []
+        let model = ClosedAppModel(show: { _ in }, quit: { quit.append($0) }, ask: { number in
+            number < 0 ? apps.last : apps.first { $0.number > number } ?? apps.last
+        })
+        await model.step()
+        apps += [ClosedApp(number: 2, pid: 20, name: "Chess"), ClosedApp(number: 3, pid: 30, name: "Game")]
+        await model.step()
+        await model.step()
+        XCTAssertEqual(quit, [20, 30])
+    }
+
+    // Mutant: a second window over the first, or a new place each time the same app is opened.
+    func testSeveralWindowsStandSideBySide() {
+        XCTAssertEqual(ClosedAppWindow.place(for: "A", showing: [:]), 0)
+        XCTAssertEqual(ClosedAppWindow.place(for: "B", showing: [0: "A"]), 1)
+        XCTAssertEqual(ClosedAppWindow.place(for: "B", showing: [0: "A", 1: "B"]), 1)
+        XCTAssertEqual(ClosedAppWindow.place(for: "C", showing: [1: "B"]), 0)
+        XCTAssertEqual(ClosedAppWindow.place(for: "D", showing: [0: "A", 1: "B", 2: "C"]), 0)
+        let area = NSRect(x: 0, y: 0, width: 1280, height: 700)
+        let frames = (0..<3).map {
+            NSRect(origin: ClosedAppWindow.origin(of: NSSize(width: 320, height: 200), in: area, place: $0),
+                   size: NSSize(width: 320, height: 200))
+        }
+        XCTAssertTrue(frames.allSatisfy(area.contains))
+        XCTAssertFalse(frames[0].intersects(frames[1]) || frames[0].intersects(frames[2]) || frames[1].intersects(frames[2]))
     }
 
     // Mutant: "closes in a few seconds" gone before the app is, staying for ever, or said of an app that closed at once.

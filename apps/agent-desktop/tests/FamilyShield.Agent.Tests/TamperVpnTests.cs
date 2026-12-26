@@ -168,6 +168,23 @@ public sealed class TamperVpnTests : IDisposable
     }
 
     [Fact]
+    public void CheckTamperAndVpnSaysNothingWhileThePlanIsPaused()
+    {
+        // #2024. Mutant: drop the ServicePaused return.
+        var (api, sync) = CreateSync(
+            proxyRunning: true,
+            proxySettings: new Dictionary<string, object?> { ["ProxyEnable"] = 0, ["ProxyServer"] = "127.0.0.1:8877" },
+            interfaces: [new TamperChecks.VpnInterfaceInfo("tun0", "tun", IsUp: true)]);
+        _stores[^1].Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+        sync.CheckTamperAndVpn();
+        Assert.Empty(api.Alerts);
+
+        _stores[^1].Sync(new RuleSetDto { Service = "running", ServiceVersion = 2 });
+        sync.CheckTamperAndVpn();
+        Assert.Equal(2, api.Alerts.Count);
+    }
+
+    [Fact]
     public void CheckTamperAndVpnInvokesEnsureProxyEnforced()
     {
         var (api, sync) = CreateSync(
