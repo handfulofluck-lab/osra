@@ -75,16 +75,22 @@ public sealed class WebFilterServiceTests : IDisposable
         Assert.Empty(_api.Alerts);
     }
 
-    // Mutants: open the computer at the first failure; keep it without internet when the new filter can't run at all.
+    // Mutants: open the computer at the first failure; keep it without internet when the new filter can't run at all; tell
+    // the parent before the computer is open, or not again after that alert was lost.
     [Fact]
     public void AFilterThatCannotRunAfterAnUpdateOpensTheComputerAtTheSecondTry()
     {
         _filter.Firewall.Held = true;
         _filter.Server.Fails = new InvalidOperationException("made up");
+        _api.Held = () => _filter.Firewall.Held;
         _service.Tick(Now);
         Assert.True(_filter.Firewall.Held);
+        _api.Alerts.Clear(); // lost: nobody could reach the server
         _service.Tick(Now + WebFilterService.RetryAfterFailure);
         Assert.False(_filter.Firewall.Held);
+        Assert.Equal("proxy_failed", Assert.Single(_api.Alerts).Metadata!["type"]);
+        _service.Tick(Now + 2 * WebFilterService.RetryAfterFailure);
+        Assert.Single(_api.Alerts); // that one arrived
     }
 
     // Mutant: wait for the updater's word for ever, and an update that never came leaves its rules in Windows.
@@ -400,11 +406,13 @@ public sealed class WebFilterServiceTests : IDisposable
     {
         public List<AlertDto> Alerts { get; } = [];
         public bool Offline { get; set; }
+        /// <summary>During the hold of an update Windows finds no server by its name.</summary>
+        public Func<bool> Held { get; set; } = () => false;
 
         public override Task<bool> PostAlert(AlertDto alert, CancellationToken ct = default)
         {
             Alerts.Add(alert);
-            return Task.FromResult(!Offline);
+            return Task.FromResult(!Offline && !Held());
         }
     }
 }
