@@ -64,6 +64,8 @@ internal object ConversationCapturePolicy {
         val direction: Direction? = null,
         val verifiedChatKey: String? = null,
         val contactUncertain: Boolean = true,
+        /** Set when the chat was read at this moment without the line, so the line arrived later. */
+        val arrivedAfterMs: Long? = null,
     )
 
     fun parse(
@@ -450,6 +452,7 @@ internal object ConversationCapturePolicy {
                         conversation.messages[index],
                         "$key\u0000${nextId++}",
                         direction = conversation.directions.getOrNull(index),
+                        arrivedAfterMs = previous.touchedAtMs,
                     )
                 }
                 val grownHistory = (history + appendedIndexes.map { messageSignatures[it] })
@@ -485,6 +488,7 @@ internal object ConversationCapturePolicy {
                         text,
                         "$key\u0000${nextId++}",
                         direction = conversation.directions.getOrNull(index),
+                        arrivedAfterMs = previous?.touchedAtMs?.takeIf { index in appendedIndexes },
                     )
                 }
                 signatures += predecessor

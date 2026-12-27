@@ -1,6 +1,8 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../api/models.dart';
 import '../api/session_token_store.dart';
+import 'alert_notification.dart';
 
 Future<int?> readNotificationSessionGeneration({
   Future<int?> Function()? readCommitted,
@@ -117,6 +119,15 @@ class NotificationHistory {
       });
     final overflow = oldestFirst.length - _maxEntries;
     await prefs.clear(allowList: oldestFirst.take(overflow).toSet());
+  }
+
+  /// Remembers alerts the parent has seen in the open app. Best effort: a failure means one repeat.
+  Future<void> recordSeenInApp(Iterable<Alert> alerts, {DateTime? now}) async {
+    try {
+      final keys = seenInAppKeys(alerts, now: now);
+      if (keys.isEmpty) return;
+      await record(keys.difference(await read(keys)));
+    } catch (_) {}
   }
 
   Future<bool> hasAnyStoredState() async {

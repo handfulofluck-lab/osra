@@ -96,7 +96,7 @@ function makeSampleRow(index: number, overrides: Partial<TrainingFeedbackSampleR
     path: "own",
     severity: "high",
     consentTextVersion: "signup-v1",
-    child: { birthYear: 2010, family: { region: "UAE" } },
+    child: { birthDate: new Date("2010-06-15T00:00:00Z"), family: { region: "UAE" } },
     ...overrides,
   };
 }
@@ -121,14 +121,17 @@ describe("schema & migration invariants (#1305 item 8 / ADR-0050)", () => {
 describe("COPPA US under-13 and consent eligibility gate (#1305 item 8)", () => {
   const now = new Date("2026-11-29T00:00:00.000Z");
 
-  it("excludes US children where year - birthYear <= 13 (conservative year-only bound) and fails closed on missing birthYear", () => {
-    // Mutant: change <= 13 to < 13 or return false when birthYear is null for US.
-    expect(isUsUnderThirteen("US", 2015, now)).toBe(true);
-    expect(isUsUnderThirteen("us", 2013, now)).toBe(true); // 2026 - 2013 = 13: child may still be 12
+  it("excludes US children until the 13th birthday and fails closed without a date of birth", () => {
+    // Mutant: change < 13 to <= 13, or return false without a date for US.
+    const born = (day: string) => new Date(`${day}T00:00:00Z`);
+    expect(isUsUnderThirteen("US", born("2015-06-15"), now)).toBe(true);
+    expect(isUsUnderThirteen("us", born("2013-11-30"), now)).toBe(true);
     expect(isUsUnderThirteen("US", null, now)).toBe(true);
-    expect(isUsUnderThirteen("US", 2012, now)).toBe(false); // 2026 - 2012 = 14: guaranteed >= 13
-    expect(isUsUnderThirteen("UAE", 2016, now)).toBe(false);
-    expect(isUsUnderThirteen("EU", 2016, now)).toBe(false);
+    // The family's zone is not known here, so the day counts once it has started everywhere.
+    expect(isUsUnderThirteen("US", born("2013-11-29"), now)).toBe(true);
+    expect(isUsUnderThirteen("US", born("2013-11-28"), now)).toBe(false);
+    expect(isUsUnderThirteen("UAE", born("2016-06-15"), now)).toBe(false);
+    expect(isUsUnderThirteen("EU", born("2016-06-15"), now)).toBe(false);
   });
 
   it("requires ai_improvement consent, active child consent, non-US-under-13, and non-empty message", () => {
@@ -139,7 +142,7 @@ describe("COPPA US under-13 and consent eligibility gate (#1305 item 8)", () => 
       childConsentActive: true,
       childJurisdiction: "UAE",
       familyRegion: "UAE",
-      childBirthYear: 2015,
+      childBirthDate: new Date("2015-06-15T00:00:00Z"),
       messageText: "you are so stupid nobody likes you",
       now,
     };
@@ -156,11 +159,11 @@ describe("COPPA US under-13 and consent eligibility gate (#1305 item 8)", () => 
       eligible: false,
       reason: "child_consent_inactive",
     });
-    expect(evaluateTrainingEligibility({ ...base, familyRegion: "US", childBirthYear: 2014 })).toEqual({
+    expect(evaluateTrainingEligibility({ ...base, familyRegion: "US", childBirthDate: new Date("2014-06-15T00:00:00Z") })).toEqual({
       eligible: false,
       reason: "us_under_13_excluded",
     });
-    expect(evaluateTrainingEligibility({ ...base, childJurisdiction: "US", childBirthYear: 2013 })).toEqual({
+    expect(evaluateTrainingEligibility({ ...base, childJurisdiction: "US", childBirthDate: new Date("2013-12-15T00:00:00Z") })).toEqual({
       eligible: false,
       reason: "us_under_13_excluded",
     });
@@ -189,7 +192,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       topScore: 0.96,
       cutoff: 0.5,
       path: "own",
-      child: { id: "child-1", familyId: "fam-1", birthYear: 2011 },
+      child: { id: "child-1", familyId: "fam-1", birthDate: new Date("2011-06-15T00:00:00Z") },
     };
 
     prismaMock.socialEvent.findUnique.mockResolvedValue(event);
@@ -279,7 +282,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       topScore: 0.92,
       cutoff: 0.5,
       path: "own",
-      child: { id: "child-1", familyId: "fam-1", birthYear: 2011 },
+      child: { id: "child-1", familyId: "fam-1", birthDate: new Date("2011-06-15T00:00:00Z") },
     };
     const existingVote = {
       id: "fb-1",
@@ -359,7 +362,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       topScore: 0.9,
       cutoff: 0.5,
       path: "own",
-      child: { id: "child-1", familyId: "fam-1", birthYear: 2011 },
+      child: { id: "child-1", familyId: "fam-1", birthDate: new Date("2011-06-15T00:00:00Z") },
     };
 
     const ordinaryBefore = {
@@ -509,7 +512,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       cutoff: 0.5,
       path: "own",
       severity: "warning",
-      childBirthYear: 2010,
+      childBirthDate: new Date("2010-06-15T00:00:00Z"),
       familyRegion: "UAE",
     });
     expect(noConsent).toEqual({ stored: false, reason: "ai_consent_not_granted" });
@@ -545,7 +548,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       cutoff: 0.5,
       path: "own",
       severity: "warning",
-      childBirthYear: 2015,
+      childBirthDate: new Date("2015-06-15T00:00:00Z"),
       familyRegion: "US",
       now: new Date("2026-11-29T00:00:00Z"),
     });
@@ -613,7 +616,7 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     const withdrawnSample = makeSampleRow(9001, { parentId: "parent-withdrawn" });
     const usUnder13Sample = makeSampleRow(9002, {
       childId: "child-us-young",
-      child: { birthYear: 2016, family: { region: "US" } },
+      child: { birthDate: new Date("2016-06-15T00:00:00Z"), family: { region: "US" } },
     });
 
     prismaMock.trainingBatchRun.findUnique.mockResolvedValue(null);
@@ -772,7 +775,7 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     prismaMock.socialEvent.findUnique.mockResolvedValue({
       id: "event-1",
       childId: "child-1",
-      child: { id: "child-1", familyId: "fam-1", birthYear: 2011 },
+      child: { id: "child-1", familyId: "fam-1", birthDate: new Date("2011-06-15T00:00:00Z") },
     });
     prismaMock.parent.findUnique.mockResolvedValue({
       id: "parent-1",
@@ -877,7 +880,7 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
       cutoff: 0.5,
       path: "own",
       severity: "high",
-      childBirthYear: 2010,
+      childBirthDate: new Date("2010-06-15T00:00:00Z"),
       familyRegion: "UAE",
     });
     await readStarted;

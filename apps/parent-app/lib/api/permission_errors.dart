@@ -84,6 +84,20 @@ String? consentWriteError(AppLocalizations l10n, Object error) {
   return switch (code) {
     'parental_consent_required' => l10n.readErrorConsentMissing,
     'consent_jurisdiction_mismatch' => l10n.readErrorConsentRegion,
+    _ => childNotAvailableText(l10n, error),
+  };
+}
+
+/// #1372: the server keeps this child closed for a reason that is not a missing consent.
+///
+/// The pack asks for a neutral screen, so neither sentence gives the reason, and neither may send the
+/// parent to give consent again. Null when [error] is anything else.
+String? childNotAvailableText(AppLocalizations l10n, Object error) {
+  if (error is! DioException || error.response?.statusCode != 428) return null;
+  final body = error.response?.data;
+  return switch (body is Map ? body['error'] : null) {
+    'not_yet_available' => l10n.childNotAvailableYet,
+    'monitoring_ended' => l10n.childNoLongerAvailable,
     _ => null,
   };
 }
@@ -122,6 +136,14 @@ String regionLabel(AppLocalizations l10n, String code) => switch (code) {
 /// codes, and Dio types never appear on screen (R-ID-1).
 void logParentError(Object error) {
   debugPrint('OSRA parent error: $error');
+}
+
+/// True when the server gave no verdict on the request: no answer at all, or an answer that says "not now"
+/// (a server error, too many requests). Nothing it says about the sign-in can be read from it (osra#2243).
+bool isUnansweredDioError(DioException error) {
+  if (error.type == DioExceptionType.cancel) return false;
+  final status = error.response?.statusCode;
+  return status == null || status >= 500 || status == 429 || status == 408;
 }
 
 /// True when [error] looks like an offline socket, DNS, or timeout failure.
