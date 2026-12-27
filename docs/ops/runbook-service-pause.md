@@ -18,3 +18,18 @@ Run them as a one-off ECS task from the API image.
 - `node dist/ops/service-pause-cli.js --release` lets a stopped job go on.
 - `node dist/ops/service-pause-cli.js --resume <familyId>` ends a wrong pause at once. The same failed payment does not
   pause that family again.
+- `node dist/ops/service-pause-cli.js --after-restore` is for a restored database only, see below.
+
+## After a restore of the database, before the server answers again
+
+Every pause and every end of one has a number, and a device ignores a pause whose number is not above those it heard. A
+restore brings old numbers back, so every family's number is raised by 1,000,000. Whoever does the restore runs this,
+while the API and its jobs are still stopped:
+
+1. `node dist/ops/service-pause-cli.js --after-restore` changes nothing and prints how many families there are, how many
+   have a row and how many have none. Compare `families` with the number expected from the backup.
+2. `node dist/ops/service-pause-cli.js --after-restore --apply <families>` with that same number. It must print the same
+   number again as `raised`. With another number it changes nothing.
+3. Only then may the server answer.
+
+A second start by mistake does no harm: the numbers only go higher. No family is paused or started by this.
