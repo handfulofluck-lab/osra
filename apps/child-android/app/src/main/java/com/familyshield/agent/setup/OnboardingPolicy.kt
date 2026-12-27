@@ -15,10 +15,10 @@ import java.util.Locale
  * what the product does not work without — the accessibility service (every block and the tamper
  * guard), usage access (limits), display over other apps (the lock), device admin (uninstall
  * protection), the web filter consent (1.4), location (locate / geofences) and Private DNS off a
- * named host (otherwise the web filter is bypassed). Battery exemption and the notification
- * listener (2.6) are recommended: without them the agent is slower, not absent. USB debugging off
- * (#81) is recommended too: a phone with it on can have OSRA's data cleared from any computer, but
- * families switch it on for real reasons, so it warns rather than blocks.
+ * named host (otherwise the web filter is bypassed). The battery setting is required on every phone
+ * (ADR-0098), whoever made it. USB debugging off (#81) is recommended: a phone with it on can have
+ * OSRA's data cleared from any computer, but families switch it on for real reasons, so it warns
+ * rather than blocks.
  *
  * #709: the title and the reason are **resource ids**, resolved by the screen, so an Arabic phone reads
  * Arabic. The OEM hint is not: it quotes the phone maker's own menu, and the Arabic Language Bureau holds
@@ -58,6 +58,15 @@ object OnboardingPolicy {
             R.string.c05_grant_overlay_why,
             R.string.c05_grant_overlay_button,
         ),
+        // ADR-0098: asked before DEVICE_ADMIN. Android greys the setting out for an active device administrator.
+        BATTERY(
+            R.string.onboarding_grant_battery_title,
+            R.string.onboarding_grant_battery_why,
+            true,
+            R.string.c05_grant_battery_title,
+            R.string.c05_grant_battery_why,
+            R.string.c05_grant_battery_button,
+        ),
         DEVICE_ADMIN(
             R.string.onboarding_grant_device_admin_title,
             R.string.onboarding_grant_device_admin_why,
@@ -89,14 +98,6 @@ object OnboardingPolicy {
             R.string.c05_grant_private_dns_title,
             R.string.c05_grant_private_dns_why,
             R.string.c05_grant_private_dns_button,
-        ),
-        BATTERY(
-            R.string.onboarding_grant_battery_title,
-            R.string.onboarding_grant_battery_why,
-            false,
-            R.string.c05_grant_battery_title,
-            R.string.c05_grant_battery_why,
-            R.string.c05_grant_battery_button,
         ),
         USB_DEBUGGING(
             R.string.onboarding_grant_usb_title,
@@ -131,29 +132,39 @@ object OnboardingPolicy {
     data class ProgressLine(@StringRes val textRes: Int, val done: Int, val total: Int)
 
     /**
-     * osra-security#78: Xiaomi/Redmi/POCO requires unrestricted battery + Autostart (`Grant.BATTERY`)
-     * before setup can mark the phone protected, while non-Xiaomi families keep `Grant.BATTERY` optional.
-     */
-    fun isGrantRequired(grant: Grant, manufacturer: String? = null): Boolean =
-        grant.required || (grant == Grant.BATTERY && MiuiBackgroundPopupPolicy.isXiaomiFamily(manufacturer))
-
-    /**
      * The rows in the order the parent should grant them (cheapest and most important first).
      *
      * [notificationCaptureAvailable] is the build's capability, not the OS grant: the Play artefact has no
      * `NotificationListenerService`, so asking a Play parent for notification access would request a
      * permission the build cannot use — and a store reviewer sees the request (ADR-0016 §4). Full passes
      * `true`, Play `false`, from `BuildConfig.CAPTURE_NOTIFICATIONS`.
+     *
+     * [manufacturer] no longer changes anything (ADR-0098). [batterySwitchAvailable] is false on a phone whose
+     * settings have no battery switch for this app ([BatterySwitchPolicy]): there the row isn't shown.
      */
     fun rows(
         notificationCaptureAvailable: Boolean = true,
-        manufacturer: String? = null,
+        @Suppress("UNUSED_PARAMETER") manufacturer: String? = null,
+        batterySwitchAvailable: Boolean = true,
         granted: (Grant) -> Boolean,
     ): List<Row> =
         Grant.values()
             .filter { it != Grant.NOTIFICATION_LISTENER || notificationCaptureAvailable }
             .filter { it != Grant.INSTALL_UPDATES }
-            .map { Row(it, granted(it), required = isGrantRequired(it, manufacturer)) }
+            .filter { it != Grant.BATTERY || batterySwitchAvailable }
+            .map { Row(it, granted(it)) }
+
+    /**
+     * #442: usage access counts as done only once app information was agreed to, so a phone that has the grant already
+     * is still asked. After Not now the row stays open in the setup list and can ask again.
+     */
+    fun withAppInfoChoice(rows: List<Row>, choice: AppInfoSharing.Choice): List<Row> = rows.map { row ->
+        if (row.grant != Grant.USAGE_ACCESS) row
+        else row.copy(
+            granted = row.granted && choice == AppInfoSharing.Choice.AGREED,
+            required = row.required && !AppInfoSharing.setupMayFinishWithout(choice),
+        )
+    }
 
     /** Grants still missing among the required ones; empty means pairing may be called complete. */
     fun missingRequired(rows: List<Row>): List<Grant> = rows.filter { it.required && !it.granted }.map { it.grant }
@@ -255,6 +266,17 @@ object OnboardingPolicy {
     }
 
     /**
+     * ADR-0098: how to find OSRA on the list that the battery button opens. Android's list starts with the apps that are
+     * already allowed, so OSRA isn't on its first page. Null when the button opens anything else.
+     */
+    @StringRes
+    fun batteryListHintRes(buttonOpensList: Boolean, manufacturer: String?): Int? = when {
+        !buttonOpensList -> null
+        manufacturer.orEmpty().contains("samsung", ignoreCase = true) -> R.string.battery_list_hint_samsung
+        else -> R.string.battery_list_hint
+    }
+
+    /**
      * OEM hint for the grant, keyed on the manufacturer string (`Build.MANUFACTURER`, any case).
      * Samsung and Xiaomi are the two families that silently undo background work; the text tells the
      * parent where the hidden switch is. Null when there is nothing OEM-specific to say.
@@ -330,34 +352,17 @@ object OnboardingPolicy {
      * ADR-0021 B3 (and #95's sibling rule): a build that cannot capture something must **say so**, next to
      * the grants, instead of leaving the parent to discover a silent gap. Returns null when this build has
      * every capture path, so the caller renders nothing.
+     *
+     * The line says what this app does and stops there (#442). Google Play lets neither a monitoring app nor
+     * its listing point to a version outside the store, so it never names one.
      */
-    fun captureNotice(notificationCaptureAvailable: Boolean, callSmsCaptureAvailable: Boolean): String? {
-        val missing = missingCaptures(notificationCaptureAvailable, callSmsCaptureAvailable)
-        if (!missing.notifications && !missing.callSms) return null
-        val what = buildList {
-            if (missing.notifications) add("notification")
-            if (missing.callSms) add("call and SMS")
-        }.joinToString(" and ")
-        return "This build captures messages from the screen only. The sideloaded Full build adds $what capture."
-    }
+    fun captureNotice(notificationCaptureAvailable: Boolean, callSmsCaptureAvailable: Boolean): String? =
+        if (notificationCaptureAvailable && callSmsCaptureAvailable) null else CAPTURE_SCREEN_ONLY
 
-    /**
-     * The same notice as a resource, one whole line per case. The sweep forbids joining "notification",
-     * "call and SMS" and "and" in code: an Arabic sentence cannot be assembled from English pieces.
-     */
+    /** The same notice as a resource. */
     @StringRes
-    fun captureNoticeRes(notificationCaptureAvailable: Boolean, callSmsCaptureAvailable: Boolean): Int? {
-        val missing = missingCaptures(notificationCaptureAvailable, callSmsCaptureAvailable)
-        return when {
-            missing.notifications && missing.callSms -> R.string.onboarding_capture_both
-            missing.notifications -> R.string.onboarding_capture_notifications
-            missing.callSms -> R.string.onboarding_capture_call_sms
-            else -> null
-        }
-    }
+    fun captureNoticeRes(notificationCaptureAvailable: Boolean, callSmsCaptureAvailable: Boolean): Int? =
+        if (notificationCaptureAvailable && callSmsCaptureAvailable) null else R.string.onboarding_capture_screen_only
 
-    private data class MissingCaptures(val notifications: Boolean, val callSms: Boolean)
-
-    private fun missingCaptures(notificationCaptureAvailable: Boolean, callSmsCaptureAvailable: Boolean) =
-        MissingCaptures(notifications = !notificationCaptureAvailable, callSms = !callSmsCaptureAvailable)
+    private const val CAPTURE_SCREEN_ONLY = "This version captures messages from the screen only."
 }

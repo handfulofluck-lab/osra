@@ -90,6 +90,7 @@ instead of inferring "no record". `POST /v1/family/children/:id/consent/revoke` 
 devices and publishes the family event; from then on parent configuration writes and device
 ingestion/reads answer 428, while safe-direction actions stay available. Withdrawal itself deletes
 nothing: existing rows stay until the retention job (`RETENTION_DAYS`, default 90 for raw events;
+message texts, calls, text messages and the sender's name in an alert 90 days at most, ADR-0097;
 `LOCATION_RETENTION_DAYS`, default 30 for location pings, never above `RETENTION_DAYS` — ADR-0028
 decision 5; `ROLLUP_RETENTION_DAYS`, default 365 for usage summaries; `ALERT_RETENTION_DAYS`, default 365
 for alerts, which may be lowered but never raised — Play decision 10 B; device commands are kept until
@@ -726,7 +727,7 @@ POST /v1/devices/:id/apps       (device JWT only; requireFamily device + role `d
                                  active consent required — 428 when withdrawn)
   body: { version: 1,
           apps: [ { packageId, label, isSystem } ] }
-  bounds: ≤ 500 apps; packageId 1..255 chars matching [A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*;
+  bounds: ≤ 500 apps; packageId 1..255 chars matching [A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*;
           label ≤ 100 chars (trimmed; blank falls back to packageId);
           duplicate packageIds collapse to the first occurrence.
   → 202 { accepted: true, count, version }
@@ -887,6 +888,30 @@ plan change. `replaced_purchases` keeps that per family, apart from the purchase
 never grants again even if it expires in between or is first seen after its replacement, and even if the
 replacement is first seen when it has already ended. A replacement that was never paid replaces nothing. `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
 first is kept and logged as `billing.duplicate_family_plan`, nothing more.
+
+```
+POST /v1/billing/apple/verify         (owner JWT, verified email)  { signedTransaction }
+  → 200 { state, source: "app_store", productId, expiresAt, autoRenews } | 400 | 403 | 503
+POST /v1/billing/apple/notifications  (App Store Server Notifications V2)  { signedPayload }
+  → 204 applied, repeated or not ours | 400 malformed | 401 not signed by Apple for this app | 503 send again
+```
+
+Play access (#685) uses no Google key: the API signs a `GetCallerIdentity` request with its AWS task role, Google
+checks it with AWS and lets that one role act as one service account, for one hour, for the Play Developer API
+only. A missing setting or a refusal at any step answers 503 and changes no plan.
+
+App Store messages (#621) prove themselves by Apple's signature, checked with Apple's own library against a
+pinned Apple root, the bundle id and the app id; the server holds no Apple credential and makes no call to
+Apple. Certificate revocation is not checked online. A purchase binds to a family only by `appAccountToken`,
+which is `store_account_id` written as a UUID. Billing retry after store grace is `on_hold`. Apple keeps one
+purchase id for life, so a refund is remembered per paid period: refunding an earlier month leaves a later paid
+month alone, buying again after a refund works, and `REFUND_REVERSED` undoes the refund of its own period only.
+The row names its paid period (`period_ref`, `period_started_at`) apart from `expires_at`, which grace moves past
+the paid end. A message about an earlier period changes nothing; about the same period the store's newest message
+wins, whatever order they arrive in. While a refund holds the plan off, `held_coverage` keeps what the store last said
+about the period apart from the refund, so a reversal gives back that, or its own state if it is newer. A row without a period learns it from its next message. An expired
+transaction sent by the app never ends a purchase already followed; only Apple's notices do. Sandbox purchases
+are refused unless `APPLE_IAP_ALLOW_SANDBOX=true`, which App Review needs, and never share a row with real ones.
 
 `active` is eligible only before expiry. `grace` remains eligible while the store keeps
 that state, including after expiry, but only until `expires_at + 67 days`: the stores' documented

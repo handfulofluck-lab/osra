@@ -948,7 +948,7 @@ void main() {
                         'familyId': 'fam-1',
                         'displayName':
                             locale.languageCode == 'ar' ? 'سارة' : 'Sam',
-                        'birthYear': 2016,
+                        'birthDate': '2016-06-15',
                         'screenTimeTodayMinutes': 10,
                       },
                     ],

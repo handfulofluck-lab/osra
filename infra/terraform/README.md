@@ -303,6 +303,54 @@ is a new task-definition revision, which is what the re-run path (*Everyday use*
 
 On later sessions only `up.sh` is needed: base already has the repository, secrets and certificate.
 
+## Turning store payments on (#620, #621, #685)
+
+Nothing here is a secret and no key file is created at any point. If a page offers to create a service account
+key, stop: this setup does not use one. Do staging now. **Production waits:** its API cannot reach Google, so
+the exit service will make these calls with its own role (#637). Until it does, a production plan with
+`play_billing` fails, and nobody should run step 1 for production.
+
+**1. Google Cloud** (project owner; replace the CAPITALS). `ROLE_NAME` is the last part of the
+staging stack's `api_task_role_arn` output: its SMS and WhatsApp role, or `<name prefix>-api-billing` when it has
+neither, once `play_billing` is set. For production it is `osra-production-exit`, never the API's e-mail role.
+
+```bash
+gcloud services enable iam.googleapis.com androidpublisher.googleapis.com iamcredentials.googleapis.com sts.googleapis.com pubsub.googleapis.com
+gcloud iam service-accounts create play-billing --display-name="OSRA Play billing"
+gcloud iam service-accounts create play-push --display-name="OSRA Play notices"
+gcloud iam workload-identity-pools create osra-STAGE --location=global
+gcloud iam workload-identity-pools providers create-aws aws-STAGE --location=global \
+  --workload-identity-pool=osra-STAGE --account-id=AWS_ACCOUNT_ID \
+  --attribute-mapping="google.subject=assertion.arn,attribute.aws_role=assertion.arn.extract('assumed-role/{role}/')" \
+  --attribute-condition="assertion.arn.startsWith('arn:aws:sts::AWS_ACCOUNT_ID:assumed-role/ROLE_NAME/')"
+gcloud iam service-accounts add-iam-policy-binding play-billing@PROJECT_ID.iam.gserviceaccount.com \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/osra-STAGE/attribute.aws_role/ROLE_NAME"
+```
+
+Google wants 4 to 32 characters in the pool and provider names, so `aws` alone is refused.
+
+`play-billing` gets no role on the project. Its only power comes from step 2.
+
+**2. Play Console** (account owner). Users and permissions, invite `play-billing@PROJECT_ID.iam.gserviceaccount.com`,
+for the Parent app only, with two rights: **View financial data** and **Manage orders and subscriptions**. Google adds
+two read-only ones by itself, **View app information** and **View app quality information**, and locks the second on.
+So four rights on one app is correct. Anything more is not: no account rights, no other app, no release rights. The
+orders right includes refunds and cancelling, and Play does not tell staging orders from live ones.
+
+**3. Play notices.** Create a Pub/Sub topic, let `google-play-developer-notifications@system.gserviceaccount.com`
+publish to it, name the topic in Play Console under Monetisation setup, and add a push subscription to
+`https://API_HOST/v1/billing/google/rtdn` that authenticates as `play-push` with that same address as audience.
+Play Console takes **one topic per app**. While staging's topic is entered there, notices about real purchases go to
+staging. **Before the first real sale**, enter the production topic instead and send Play's test notification to
+prove it arrives; staging then gets no notices.
+
+**4. App Store Connect** (account holder). Copy the Parent app's numeric Apple ID. Set the production and sandbox
+server URLs to `https://API_HOST/v1/billing/apple/notifications`, version 2. Switch on Billing Grace Period.
+
+**5. The stack.** Put `play_billing` and `apple_iap` in its tfvars (see `store_billing.tf`), never in the repo, and apply.
+With one missing, that store's routes answer 503 and everything else works.
+
 ## Publishing the image
 
 ECR stores images; it does not build them. `.github/workflows/api-publish.yml` builds the ARM64 image
@@ -588,7 +636,8 @@ Run from a **separate worktree** that has only `production.tfvars` files: `up.sh
 
 0. **Organisation trail (once, from the management account).** `aws organizations enable-aws-service-access
    --service-principal cloudtrail.amazonaws.com`, then `org-audit/` with `backend/org-audit.hcl` and
-   `org-audit/org-audit.tfvars` (copied from the examples): plan to a file, read it, apply it.
+   `org-audit/org-audit.tfvars` (copied from the examples): plan to a file, read it, apply it. This was done in
+   November 2026. From then on, see "The organisation stack is applied in named steps" below.
 1. **State bucket.** `cp bootstrap-state/production.tfvars.example bootstrap-state/production.tfvars`, fill it, then
    `terraform -chdir=bootstrap-state init` and `plan -var-file=production.tfvars`. Apply creates the versioned,
    encrypted, TLS-only bucket `osra-terraform-state-<prod-account-id>-eu-central-1`.
@@ -639,6 +688,18 @@ without backups.
    connects as `osra_api` with `DATABASE_TLS_VERIFY=required` and Prisma's verifying TLS form.
 8. **Service phase:** `OSRA_PROD_PHASE=service`, plan, read, apply: creates the service or rolls it onto the new task
    definition.
+   Plan and apply first compare the **dates** of the stored values with `lib/secret-dates.sh` and refuse when a value is
+   older than the rule it must follow. No value is read. A change that alters the form of a stored value updates the
+   date there in the same pull request, and the value is written again before the next start.
+   **Before the first start, and after any stored value was written again,** prove it with two one-off tasks of the
+   service's own task definition (private subnets, API security group, not behind the load balancer):
+   - `node scripts/check-db-tls.mjs`: every row as expected, exit code 0;
+   - the server itself (`node dist/server.js`), asked from inside the same task for `/health`, `/health/deep` and
+     `/health/ready`: all 200, then the task is ended.
+
+   On 26 December 2026 the first start was refused because `database-url` was three days older than its rule: the task
+   exited at `assertDatabaseTls`, and the circuit breaker stopped after three tries. A failed first creation leaves the
+   service marked `tainted` in the state, so the next plan shows it **replaced** (1 destroy, 1 add).
 
 ### E-mail (production, `base/email.tf`)
 
@@ -679,6 +740,29 @@ role, and only after the parent wrote to support from another address or confirm
 3. Remove: `aws sesv2 delete-suppressed-destination --region eu-central-1 --email-address <address>`, then ask the
    parent to request the message again. If it bounces again, do not repeat this: change the account's address.
 4. Record the date, reason and who did it in the support case. Never put the address on GitHub.
+
+### Who may create an account (`signup_allowed`)
+
+Until families may join, production accepts sign-ups only from the addresses whose digests are in `signup_allowed`
+(`env/production.tfvars`); the guard refuses to plan without it. Keep the addresses themselves in the team's private
+list of test accounts, never on GitHub. A digest of a guessable address can be guessed, so treat the value as private too.
+
+- Digest of one address, in lower case: `printf '%s' "$ADDRESS" | sha256sum | cut -d' ' -f1`.
+- Adding or removing one is an ordinary service-phase plan and apply. Removing one stops a new account only. An
+  account that exists keeps working until it is deleted.
+- An invited second parent registers too, so that address must be listed as well.
+- Proof after each apply: a listed address can register; another one gets `403 signup_closed`.
+- `"open"` lets everyone sign up. It needs Ahmed's `Security-signoff:` on #637 and Karim's separate go.
+
+`allowed_cidrs` is the second lock, in front of the whole API. The list still holds when that one has to be wide,
+for example for store reviewers.
+
+### Names production may look up (`env/dns_allow_list.tf`)
+
+Production's network resolves only the names listed there. Every other lookup fails, is logged and rings
+`osra-production-dns-blocked`. A new provider therefore needs its name added first, by a reviewed change. After an
+apply, prove it from a one-off task in the API's subnets and security group: each listed name resolves, and
+`bedrock-runtime.eu-central-1.amazonaws.com` and `example.com` do not.
 
 ### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
 
@@ -784,7 +868,8 @@ Owner decision, rationale and runbook: osra-security#27 (private).
 - **Ahmed's six conditions for the access exception** (#637 comment 6881460052; Karim's OK 14 Nov 23:54 UAE):
   1. *No erasing evidence or backups:* the user's three managed deny policies here, and in osra-production the
      service control policy `osra-agent-cannot-erase-evidence` (`org-audit/agent_guardrails.tf`), which binds
-     every principal there except Karim's Identity Center roles, so a role the agents create there is bound too.
+     every principal there except the one role behind Karim's `OsraAdministrator` permission set, so a role the
+     agents create there is bound too. Renaming that permission set needs a change of the policy first.
      AWS Backup's own role may still expire recovery points, and no one but Karim may change it or create a role
      under `aws-reserved/`. The policy type must be enabled on the organisation root (checked 15 Nov: enabled).
      RDS deletion protection has no IAM condition key, so deleting the instance, snapshots, automated backups
@@ -807,6 +892,15 @@ Owner decision, rationale and runbook: osra-security#27 (private).
   **Apply order:** org-audit is applied once, at the head that carries all of this (not batch E first: its deny
   would stop this apply adding the boundary to the roles E created). The RDS replacement in batch D is applied
   before, because the policy forbids deleting the old instance afterwards.
+  **The organisation stack is applied in named steps.** Nobody applies it whole: a plan of everything stops at
+  `whole_stack_reviewed`, which is false. For a change, plan the approved resources with `-target`, check that the
+  plan holds only them, get the yes to that file's hash, and apply that file in the owner's session. For a read-only
+  trial plan of everything, add `-var whole_stack_reviewed=true` and don't apply it. A whole apply needs its
+  full change list approved first.
+  The switch stops an ordinary plan or apply of the whole stack, and that is all its test covers. It doesn't
+  promise to stop a plan that removes everything (`-destroy`), only refreshes (`-refresh-only`) or names targets.
+  Role names that the deployer user manages under other rules (`agent_role_exceptions`) stand only in the private
+  tfvars, each with its reason. The default is none.
 - `rotate-agent-key.sh` replaces the key without a gap: new key, written to the credentials file, proved,
   then the old one deleted; on any failure before that, the new key is deleted and the file restored.
 
@@ -849,8 +943,12 @@ and [date-condition variable restrictions](https://docs.aws.amazon.com/IAM/lates
 The approved operating procedure and private evidence must address the applicable timing and session
 requirements; these source files and unit tests do not establish live readiness.
 
-Supply the reviewed `mac_phase1_regions` and `mac_phase1_entry_role_names` alias mapping explicitly;
-neither has a default. The mapping resolves only into the existing configured production account.
+**Off by default.** `mac_agent_enabled` is false, and with it off the stack creates nothing for the Mac agent:
+no user, role, function, alarm or policy, and the guards leave out the statements that came with it, as they are
+live today. Turning it on is a change of its own, with the owner's written approval.
+
+When it is on, supply the reviewed `mac_phase1_regions` and `mac_phase1_entry_role_names` alias mapping
+explicitly; an empty value is refused. The mapping resolves only into the existing configured production account.
 The policy grants literal metadata actions for ECS/ECR, RDS infrastructure, ELB/VPC, CloudWatch,
 Backup and selected Config/CloudTrail status APIs. Content-returning APIs and broad managed read-only
 policies are excluded. No download-bucket grant or general data-read grant is included.

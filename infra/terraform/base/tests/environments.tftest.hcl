@@ -763,3 +763,64 @@ run "ai_release_store_is_production_only" {
     error_message = "ai_engine_enabled must create nothing outside production"
   }
 }
+
+run "roles_have_no_upper_limit_by_default" {
+  command = plan
+
+  variables {
+    github_repo     = "owner/repo"
+    github_owner_id = "1"
+    github_repo_id  = "2"
+  }
+
+  assert {
+    condition     = aws_iam_role.execution.permissions_boundary == null && aws_iam_role.publish[0].permissions_boundary == null
+    error_message = "without the setting the roles stay as they are"
+  }
+}
+
+run "roles_take_the_upper_limit" {
+  command = plan
+
+  variables {
+    allowed_account_ids                   = [format("%012d", 0)]
+    github_repo                           = "handfulofluck-lab/osra"
+    github_owner_id                       = "1"
+    github_repo_id                        = "2"
+    staging_qa_analyzer_publisher_enabled = true
+    permissions_boundary_arn              = "arn:aws:iam::000000000000:policy/team/test-limit"
+  }
+
+  assert {
+    condition = alltrue([for role in [aws_iam_role.execution, aws_iam_role.publish[0], aws_iam_role.bedrock_eval[0], aws_iam_role.staging_qa_analyzer_publish[0]] :
+      role.permissions_boundary == "arn:aws:iam::000000000000:policy/team/test-limit"
+    ])
+    error_message = "every role of the staging base stack carries the upper limit"
+  }
+
+  # Mutant: a new role without the line. Counted in the source, so it also covers roles that are off in this run.
+  assert {
+    condition = alltrue([for f in fileset(path.module, "*.tf") :
+      length(regexall("(?m)^resource \"aws_iam_role\" ", file("${path.module}/${f}"))) == length(regexall("(?m)^  permissions_boundary += var\\.permissions_boundary_arn", file("${path.module}/${f}")))
+    ])
+    error_message = "every role of this stack takes the upper limit from permissions_boundary_arn"
+  }
+}
+
+run "role_upper_limit_must_be_a_policy_arn" {
+  command = plan
+
+  variables {
+    permissions_boundary_arn = "osra-limit"
+  }
+  expect_failures = [var.permissions_boundary_arn]
+}
+
+run "role_upper_limit_needs_a_policy_name" {
+  command = plan
+
+  variables {
+    permissions_boundary_arn = "arn:aws:iam::000000000000:policy/team/"
+  }
+  expect_failures = [var.permissions_boundary_arn]
+}

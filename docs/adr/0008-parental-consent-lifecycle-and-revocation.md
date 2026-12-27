@@ -118,5 +118,32 @@ child under 13 (`not_yet_available`) and a child who may have reached legal adul
 using the reviewed constants in `services/api/src/lib/marketGate.ts`. Both are answered 428, so every agent
 already pauses, and no route can forget the check. The codes do not say why, because the answer reaches the
 child's phone. `GET /children/:id/consent` reads the record alone (`checkConsentRecord`), so a closed child
-still shows the consent its parent gave. Only a birth year is stored, so both limits err towards closed: under
-13 covers a year difference of 13, and adulthood starts on 1 January of the year the child turns 18.
+still shows the consent its parent gave. The full date of birth is stored since #1372, so
+both limits apply on the birthday itself, in the family's time zone. Without a usable zone each limit uses the day,
+anywhere on Earth, that keeps the child safe. A child stored before then without a date stays closed until a parent
+enters it. The consent record keeps only the age group on the day of consent.
+
+A corrected date that would close the child is first answered 409 `birth_date_closes_child`, and nothing is written.
+The family owner can send it again with `confirmEndsProtection`. Then it is saved, the child is closed and the other
+parents get a `protection_ended` alert, because SOS stops too. A closed child cannot be opened this way.
+
+## Amendment 2026-12-24: the device is told when protection has really ended
+
+A 428 alone only pauses a device. When the owner withdrew consent, the signed-in read of the rules or the commands also
+answers `protectionEnded: true` and `endKind`. The device then releases what it holds. `final` means that protection has
+ended for good, `pause` that it is expected back. Consent that was never given, has expired or belongs to another region
+comes without the mark, and so does a 428 to any upload.
+
+The commands read stays a 428 while protection is off, because installed agents resume collection after any successful
+read. The safe commands (`SAFE_DIRECTION_COMMANDS`) travel in it as `releaseCommands`: claimed, once, and none after its
+time. A device gets them only when it asks with `release=1`; for an older build they stay waiting. Commands that restrict or collect expire when consent is withdrawn, and once more before it is given again. Only a
+200 from the rules means that protection is back.
+
+Since #1372 an age rule can end protection too. `final`: the owner confirmed a date of birth or a time zone that ends OSRA for
+the child, or the child turned 18. `pause`: the server filled the family's time zone, that alone closed the child, and the
+owner has not answered. A child without a date of birth, or one who was never open, gets no mark.
+
+A new start stores `Child.protectionRestartedAt`: consent given again, the time zone put right, or a missing date of birth
+entered. A device that was paired before it and has not read anything since is answered with `awaitingRestart: true`, and the
+parent app then says that OSRA doesn't protect it yet. An iPhone keeps the mark until it reports the Screen Time permission.
+The silence watch counts from the same time.
