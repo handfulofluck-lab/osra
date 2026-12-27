@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:familyshield_parent/api/models.dart' as models;
 import 'package:familyshield_parent/api/phone_mfa_api.dart';
 import 'package:familyshield_parent/features/auth/forgot_password_screen.dart';
@@ -214,6 +215,29 @@ final _alerts = [
   ScreenCase('alerts.menu', route: '/alerts', open: (d) => d.tap('alerts-overflow-menu')),
   for (final id in ['sos', 'social', 'search', 'time', 'access', 'update', 'setup', 'web'])
     ScreenCase('alert-$id', route: '/alerts/al-$id'),
+  // The server had the site's name and deleted it after 90 days.
+  ScreenCase('alert-web.name-deleted',
+      route: '/alerts/al-web',
+      routes: (f) => f.routes(alerts: [
+            f.alert('al-web', 'warning', 'web_threat', const Duration(days: 95),
+                body: 'A blocked site was opened.', metadata: {'siteNameDeleted': true}),
+          ])),
+  // The server left the site's name out, because this parent's access doesn't include it.
+  ScreenCase('alert-web.name-withheld',
+      route: '/alerts/al-web',
+      routes: (f) => f.routes(alerts: [
+            f.alert('al-web', 'warning', 'web_threat', const Duration(minutes: 50),
+                body: 'A blocked site was opened.', metadata: {'siteNameWithheld': true}),
+          ])),
+  ScreenCase('alert-suggestive.name-withheld',
+      route: '/alerts/al-suggestive',
+      routes: (f) => f.routes(alerts: [
+            f.alert('al-suggestive', 'warning', 'suggestive_site', const Duration(minutes: 50), metadata: {
+              'siteNameWithheld': true,
+              'bodyKey': 'alertBodySuggestiveSite',
+              'bodyParams': {'childName': 'Omar'},
+            }),
+          ])),
   ScreenCase('alert-social.block-dialog', route: '/alerts/al-social', open: (d) => d.tap('p15Action-helpBlock')),
   ScreenCase('alert-search.reviewed', route: '/alerts/al-search', open: (d) => d.tapText(d.l10n.alertMarkReviewed)),
   // The answer is saved, but marking the alert as reviewed failed.
@@ -235,6 +259,10 @@ final _alerts = [
   ScreenCase('alert-computer-zone',
       route: '/alerts/al-computer-zone',
       routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer()]), alerts: [f.computerZoneAlert])),
+  ScreenCase('alert-child-removed',
+      route: '/alerts/al-child-removed', routes: (f) => f.routes(alerts: [f.childRemovedAlert])),
+  ScreenCase('alert-newer', route: '/alerts/al-newer', routes: (f) => f.routes(alerts: [f.newerAlert])),
+  ScreenCase('alerts.newer', route: '/alerts', routes: (f) => f.routes(alerts: [f.newerAlert])),
   const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
   // The advice for parents, one card after another as they look once opened.
   for (final (part, cards) in [CoachCardId.values.take(6), CoachCardId.values.skip(6)].indexed)
@@ -511,6 +539,17 @@ final _settings = [
   const ScreenCase('settings', route: '/settings'),
   ScreenCase('settings.sign-out-everywhere-dialog',
       route: '/settings', open: (d) => d.tap('settingsRow-signOutAll')),
+  ScreenCase('settings.sign-out-failed',
+      route: '/settings',
+      secure: const {'jwt': 'made-up', 'refresh': 'made-up'},
+      routes: (_) => {
+            'POST /v1/auth/logout': (request) => throw DioException(
+                requestOptions: RequestOptions(path: request.path), type: DioExceptionType.connectionTimeout),
+          },
+      open: (d) async {
+        await d.tap('settingsRow-signOut');
+        await d.holdSnackBar();
+      }),
   ScreenCase('settings.time-zone-sheet', route: '/settings', open: (d) => d.tap('settingsRow-timeZone')),
   // The chosen zone would end OSRA for a child, so the server asks first.
   ScreenCase('settings.time-zone-ends-osra',
