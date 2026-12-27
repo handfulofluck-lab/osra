@@ -11,6 +11,7 @@ import 'package:familyshield_parent/theme/app_theme.dart';
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
 import 'rules_editor_dirty.dart';
+import 'rules_sections.dart';
 
 /// #1221 frames for the UI/UX Bureau: Save disabled, Save enabled and the leave prompt, in EN and AR,
 /// light and dark, at 390 and at 320 with 200% text. Each row also asserts the state it draws.
@@ -63,6 +64,7 @@ void main() {
               expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
             }
             if (state == 'leave-dialog') {
+              await backToRules(tester);
               await tester.binding.handlePopRoute();
               await tester.pumpAndSettle();
               expect(find.byKey(const ValueKey('rules-discard-dialog')), findsOneWidget);

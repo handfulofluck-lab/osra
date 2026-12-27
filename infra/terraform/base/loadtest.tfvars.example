@@ -22,3 +22,6 @@ log_retention_days = 1
 budget_limit_usd      = 50
 alarm_email           = "<alerts-address>"
 alarm_email_secondary = "<second-alerts-address>"
+
+# Upper limit of every role this stack makes. Set it as soon as the roles carry one; a plan without it would take it off.
+# permissions_boundary_arn = "arn:aws:iam::<account-id>:policy/<limit-name>"
