@@ -34,6 +34,24 @@ public sealed class RuleSyncDispatchTests : IDisposable
         Assert.True(_store.Paused);
     }
 
+    // #2024. Mutants: let any of the four through; drop the ones that release, ring or refresh as well.
+    [Fact]
+    public void ACommandThatHoldsTheChildBackIsDroppedWhileThePlanIsPaused()
+    {
+        _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+        foreach (var type in new[] { "lock", "pause", "pause_internet" }) _sync.Dispatch(type);
+        _sync.Dispatch("wind_down", MinutesPayload(5));
+        Assert.Empty(_sink.Messages);
+        Assert.False(_store.Paused);
+
+        foreach (var type in new[] { "unlock", "resume", "ring" }) _sync.Dispatch(type);
+        Assert.Equal([TrayMessageKind.unlock, TrayMessageKind.resume, TrayMessageKind.ring], _sink.Messages.Select(m => m.Kind));
+
+        _store.Sync(new RuleSetDto { Service = "running", ServiceVersion = 2 });
+        _sync.Dispatch("lock");
+        Assert.Equal(TrayMessageKind.@lock, _sink.Messages[^1].Kind);
+    }
+
     [Fact]
     public void ResumeInternetClearsThePauseFlag()
     {
