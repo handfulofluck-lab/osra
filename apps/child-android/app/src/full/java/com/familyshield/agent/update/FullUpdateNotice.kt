@@ -37,7 +37,7 @@ internal object FullUpdateNotice {
         )
         val message = context.getString(text)
         val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setSmallIcon(R.drawable.ic_stat_osra)
             .setContentTitle(context.getString(titleRes))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))

@@ -72,6 +72,20 @@ describe("blocklist pack (Feature #1)", () => {
     const lgbt = body.categories.find((c: { category: string }) => c.category === "lgbt");
     expect(lgbt.paths).toContain("reddit.com/r/lgbt");
 
+    // Accessibility reads the browser's address for page rules, so a category that is ON for a new child must
+    // have some: adult communities on sites a family may allow (private osra-security#201).
+    // Mutant: drop `paths` from "pornography" and no default category has a page rule left.
+    const adult = body.categories.find((c: { category: string }) => c.category === "pornography");
+    expect(DEFAULT_BLOCKED_CATEGORIES as readonly string[]).toContain("pornography");
+    expect(adult.paths).toEqual(expect.arrayContaining(["reddit.com/r/nsfw", "boards.4chan.org/hc", "imgur.com/r/nsfw"]));
+    expect(new Set(adult.paths).size).toBe(adult.paths.length);
+    // Sex education and advice are not adult content, and no page may sit in two categories.
+    for (const open of ["reddit.com/r/sex", "reddit.com/r/sexeducation", "reddit.com/r/teenagers"]) {
+      expect(adult.paths).not.toContain(open);
+    }
+    const allPaths = body.categories.flatMap((c: { paths?: string[] }) => c.paths ?? []);
+    expect(new Set(allPaths).size).toBe(allPaths.length);
+
     // #1811: alert-only helplines are strictly disjoint from every blocked category (including lgbt)
     // and carry well-formed lowercase ids, domains, and host/path rules.
     // Mutant: copy a helpline domain into any blocked category (or copy an #1810 lgbt helpline into
@@ -185,7 +199,7 @@ describe("blocklist pack (Feature #1)", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Sam", birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "US" } },
+      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
     });
     expect(res.statusCode).toBe(201);
     expect(prismaMock.ruleSet.upsert).toHaveBeenCalledWith(

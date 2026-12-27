@@ -97,13 +97,14 @@ void main() {
     expect(mapIsAvailable(TargetPlatform.android, key: "", configured: true), isTrue);
   });
 
-  testWidgets("on iOS with no key compiled in, the map screen draws OpenStreetMap instead of a GoogleMap", (tester) async {
+  testWidgets("on iOS with no key compiled in, the map screen says so instead of constructing a GoogleMap", (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     try {
       await pumpWith(tester, const FamilyMapScreen(), const []);
-      // No GoogleMap is constructed, which is what crashed (#598). Karim 22 Nov: a parent still gets a real map.
+      // No GoogleMap is constructed, which is what crashed (#598), and no other map takes its place.
       expect(find.byType(GoogleMap), findsNothing);
-      expect(find.byType(fm.FlutterMap), findsOneWidget);
+      expect(find.byType(fm.FlutterMap), findsNothing);
+      expect(find.byKey(const ValueKey('mapUnavailable')), findsOneWidget);
       expect(find.text('Not available'), findsNothing);
       expect(tester.takeException(), isNull);
     } finally {
@@ -111,21 +112,22 @@ void main() {
     }
   });
 
-  /// Mutant: keep Android returning `true` from `mapIsAvailable` with no key -> `GoogleMap` mounts instead of `FlutterMap`.
-  testWidgets("on Android with no key compiled in, the map screen draws OpenStreetMap instead of a blank GoogleMap", (tester) async {
+  /// Mutant: keep Android returning `true` from `mapIsAvailable` with no key -> `GoogleMap` mounts.
+  testWidgets("on Android with no key compiled in, the map screen says so instead of a blank GoogleMap", (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
       await pumpWith(tester, const FamilyMapScreen(), const []);
       expect(find.byType(GoogleMap), findsNothing);
-      expect(find.byType(fm.FlutterMap), findsOneWidget);
+      expect(find.byType(fm.FlutterMap), findsNothing);
+      expect(find.byKey(const ValueKey('mapUnavailable')), findsOneWidget);
       expect(tester.takeException(), isNull);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
   });
 
-  /// Mutant: remove `_armLoadWatchdog` / `_handleGoogleMapLoadFailure` -> `GoogleMap` stays blank and `geo:` is never launched.
-  testWidgets("#1812: a GoogleMap load error on Android switches to OSM and opens the system map at the exact pin", (tester) async {
+  /// Mutants: remove the watchdog -> `GoogleMap` stays blank; open the map app by itself -> `launched` is not empty.
+  testWidgets("a GoogleMap load error on Android says so and opens the exact pin only when asked", (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final launched = <Uri>[];
     try {
@@ -164,7 +166,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
       await tester.pump();
       expect(find.byType(GoogleMap), findsNothing);
-      expect(find.byType(fm.FlutterMap), findsOneWidget);
+      expect(find.byType(fm.FlutterMap), findsNothing);
+      expect(find.byKey(const ValueKey('mapUnavailable')), findsOneWidget);
+      expect(find.text(l10n.mapLoadFailed), findsOneWidget);
+      expect(launched, isEmpty, reason: 'nothing opens by itself');
+      await tester.tap(find.text(l10n.alertOpenInMaps));
+      await tester.pump();
       expect(launched, hasLength(1));
       expect(launched.single.scheme, 'geo');
       // Ahmed R3 review #1822 (non-blocking #3): exact `q` check catches any child-name leak.
@@ -177,9 +184,9 @@ void main() {
 
   /// #1812 (Codex review 7660706040): controller creation (`onMapCreated` / `onMapReady`) can fire on
   /// Android even when tiles stay blank (e.g. bad SHA-1 key). Keep an explicit >= 48 dp "Open in Maps"
-  /// action reachable in that state; if no external map handler exists, tapping switches to OpenStreetMap.
+  /// action reachable in that state; without a map app on the phone it opens Google Maps' web page.
   /// Mutant: remove `family-map-open-external` from `_MapBodyState` -> finder returns 0 widgets and fails.
-  testWidgets("#1812: after GoogleMap controller creation with blank tiles, Open in Maps stays reachable and opens geo: or OSM", (tester) async {
+  testWidgets("#1812: after GoogleMap controller creation with blank tiles, Open in Maps stays reachable and opens geo: or the web page", (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final launched = <Uri>[];
     var launcherResult = true;
@@ -241,12 +248,15 @@ void main() {
       expect(launched.single.scheme, 'geo');
       expect(launched.single.queryParameters['q'], '25.1121357,55.1921357(Map preview)');
 
-      // If no external map app handles `geo:`, tapping falls back in-app to OpenStreetMap.
+      // No app handles `geo:`: the web page of the same point is next, and the map stays.
+      launched.clear();
       launcherResult = false;
       await tester.tap(action);
       await tester.pump();
-      expect(find.byType(GoogleMap), findsNothing);
-      expect(find.byType(fm.FlutterMap), findsOneWidget);
+      expect(launched.map((u) => u.scheme), ['geo', 'https']);
+      expect(launched.last.host, 'www.google.com');
+      expect(launched.last.queryParameters['query'], '25.1121357,55.1921357');
+      expect(find.byType(GoogleMap), findsOneWidget);
       expect(tester.takeException(), isNull);
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -310,11 +320,17 @@ void main() {
       expect(find.byKey(const ValueKey('family-map-open-external')), findsNothing);
       expect(unfocusedMap.padding, EdgeInsets.zero);
 
-      // Watchdog timeout falls back to OSM showing all children without opening an external app.
+      // After the timeout every child has a button with their own name, and nothing opens by itself.
       await tester.pump(const Duration(milliseconds: 60));
       await tester.pump();
-      expect(find.byType(fm.FlutterMap), findsOneWidget);
+      expect(find.byType(fm.FlutterMap), findsNothing);
+      expect(find.byKey(const ValueKey('mapUnavailable')), findsOneWidget);
       expect(launched, isEmpty);
+      expect(find.text(l10n.alertOpenInMaps), findsNothing);
+      await tester.tap(find.textContaining('Sam'));
+      await tester.pump();
+      expect(launched.single.queryParameters['q'], '30.1234,40.5678(Map preview)');
+      launched.clear();
 
       // 2. Focused on child-2 in the same 2-child family: opens child-2's exact coords, never child-1's.
       const focusChild2 = MapFocus(

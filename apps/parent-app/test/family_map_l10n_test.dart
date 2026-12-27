@@ -22,7 +22,7 @@ import 'test_app.dart';
 /// localization_test.dart renders the app bar only; these render the strings a parent reads after
 /// tapping a marker or "add".
 
-const child = Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2013);
+const child = Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex');
 const device = Device(
   id: 'dev-1',
   childId: 'child-1',
@@ -47,7 +47,7 @@ void main() {
     return api;
   }
 
-  testWidgets('the focused iPhone fallback map keeps the named pin visible at 200%', (tester) async {
+  testWidgets('the focused OpenStreetMap of a test build keeps the named pin visible at 200%', (tester) async {
     const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(pathProvider, (_) async => Directory.systemTemp.path);
@@ -65,6 +65,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api),
+        osmTestMapsProvider.overrideWithValue(true),
         locationProvider('child-1').overrideWith((ref) => ref.watch(latestPing)),
         geofencesProvider('child-1').overrideWith((_) => []),
         geofencesProvider('child-2').overrideWith((_) => []),
