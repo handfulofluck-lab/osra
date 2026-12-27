@@ -42,3 +42,6 @@ cors_origin = ""
 #   origination_identity    = "phone-4c6310c56c94479594eee67366a16efb"
 #   email_mirror_secret_arn = "arn:aws:secretsmanager:eu-north-1:<account-id>:secret:osra-staging/sms-email-mirror-Z95MQV"
 # }
+
+# Upper limit of every role this stack makes. Set it as soon as the roles carry one; a plan without it would take it off.
+# permissions_boundary_arn = "arn:aws:iam::<account-id>:policy/<limit-name>"

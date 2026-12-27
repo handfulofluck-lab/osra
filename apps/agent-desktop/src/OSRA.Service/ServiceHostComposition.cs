@@ -39,10 +39,27 @@ internal static class ServiceHostComposition
         }
         services.AddSingleton(serviceProvider => new TrayServerEvents
         {
-            PairingComplete = (sessionId, ct) => serviceProvider.GetRequiredService<RuntimeCoordinator>().StartPairedRuntime(sessionId, ct),
-            Capabilities = (report, ct) =>
+            PairingComplete = (sessionId, ct) =>
             {
-                serviceProvider.GetRequiredService<DesktopCapabilitiesStore>().Update(report);
+                // osra-security#241: the named account belongs to one pairing — the previous choice goes, and
+                // only a choice staged from this same sign-in session is adopted.
+                var child = serviceProvider.GetRequiredService<IChildAccountSource>();
+                if (!child.AdoptForPairing(sessionId))
+                    serviceProvider.GetService<ILogger<TrayServerWorker>>()?.LogWarning(
+                        "Could not save the child's account choice for this pairing; the report stays not known");
+                return serviceProvider.GetRequiredService<RuntimeCoordinator>().StartPairedRuntime(sessionId, ct);
+            },
+            ChildAccount = (sessionId, sid, ct) =>
+            {
+                // Staged in memory only; it becomes the named account when this session's pairing completes.
+                serviceProvider.GetRequiredService<IChildAccountSource>().Stage(sessionId, sid);
+                return Task.CompletedTask;
+            },
+            Capabilities = (userSid, report, ct) =>
+            {
+                // osra-security#241: the service decides from its own read of the local Administrators group.
+                var child = serviceProvider.GetRequiredService<IChildAccountSource>();
+                serviceProvider.GetRequiredService<DesktopCapabilitiesStore>().Update(report, userSid, child.ChildSid, sid => AdministratorsGroup.LocalState(sid));
                 return Task.CompletedTask;
             },
         });

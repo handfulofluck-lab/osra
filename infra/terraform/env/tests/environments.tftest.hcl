@@ -3521,3 +3521,70 @@ run "staging_refuses_the_production_ai_engine" {
 
   expect_failures = [var.ai_engine]
 }
+
+run "roles_have_no_upper_limit_by_default" {
+  command = apply
+
+  variables {
+    environment           = "loadtest"
+    api_image             = "example/api:test"
+    loadtest_mode         = true
+    allowed_cidrs         = ["203.0.113.7/32"]
+    base_state_key        = "loadtest/base/terraform.tfstate"
+    loadtest_deadline_utc = "2026-12-01T05:00:00"
+  }
+
+  assert {
+    condition     = aws_iam_role.loadtest_runner[0].permissions_boundary == null && aws_iam_role.loadtest_guard[0].permissions_boundary == null
+    error_message = "without the setting the roles stay as they are"
+  }
+}
+
+run "roles_take_the_upper_limit" {
+  command = apply
+
+  variables {
+    environment              = "loadtest"
+    api_image                = "example/api:test"
+    loadtest_mode            = true
+    allowed_cidrs            = ["203.0.113.7/32"]
+    base_state_key           = "loadtest/base/terraform.tfstate"
+    loadtest_deadline_utc    = "2026-12-01T05:00:00"
+    permissions_boundary_arn = "arn:aws:iam::000000000000:policy/team/test-limit"
+  }
+
+  assert {
+    condition = alltrue([for role in [aws_iam_role.loadtest_runner[0], aws_iam_role.loadtest_guard[0]] :
+      role.permissions_boundary == "arn:aws:iam::000000000000:policy/team/test-limit"
+    ])
+    error_message = "the load test's roles carry the upper limit"
+  }
+
+  # Mutant: a new role without the line. Counted in the source, so it also covers roles that are off in this run.
+  assert {
+    condition = alltrue([for f in fileset(path.module, "*.tf") :
+      length(regexall("(?m)^resource \"aws_iam_role\" ", file("${path.module}/${f}"))) == length(regexall("(?m)^  permissions_boundary += var\\.permissions_boundary_arn", file("${path.module}/${f}")))
+    ])
+    error_message = "every role of this stack takes the upper limit from permissions_boundary_arn"
+  }
+}
+
+run "role_upper_limit_must_be_a_policy_arn" {
+  command = plan
+
+  variables {
+    api_image                = "example/api:test"
+    permissions_boundary_arn = "osra-limit"
+  }
+  expect_failures = [var.permissions_boundary_arn]
+}
+
+run "role_upper_limit_needs_a_policy_name" {
+  command = plan
+
+  variables {
+    api_image                = "example/api:test"
+    permissions_boundary_arn = "arn:aws:iam::000000000000:policy/team/"
+  }
+  expect_failures = [var.permissions_boundary_arn]
+}
