@@ -2,7 +2,7 @@ import type { Geofence, LocationPing, Prisma } from "@prisma/client";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { storeAlertOnce } from "../lib/alerts.js";
+import { storeAlertOnce, type StoredAlert } from "../lib/alerts.js";
 import { geofenceTransition, pickTransitionPair, type GeofencePoint } from "../lib/geo.js";
 import { publishChildRules } from "../lib/ruleSync.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
@@ -130,6 +130,44 @@ async function loadGeofenceContext(tx: Prisma.TransactionClient, childId: string
 }
 
 /**
+ * Would the same row be refused again? PostgreSQL's classes 22 (value), 23 (constraint) and 42 (table or right) say so;
+ * a deadlock, a full disk or a shutdown is over at some time. Prisma has no code of its own for most of them and only
+ * quotes PostgreSQL's in the message.
+ */
+function isLastingFault(error: unknown): boolean {
+  if (isTransientDbError(error)) return false;
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  if (code === "P2034") return false; // write conflict or deadlock
+  const sqlState = /PostgresError \{ code: "(\w{5})"/.exec(String(message))?.[1];
+  return sqlState === undefined || ["22", "23", "42"].includes(sqlState.slice(0, 2));
+}
+
+/**
+ * A temporary fault is thrown: the phone sends the upload again and the alert comes with it. A lasting one would
+ * meet every repeat too and stop all later positions of the phone, so then only this alert is given up.
+ */
+async function storeAlertOrGoOn(
+  tx: Prisma.TransactionClient,
+  log: FastifyRequest["log"],
+  store: () => Promise<StoredAlert>,
+): Promise<(() => Promise<void>) | null> {
+  // PostgreSQL refuses everything after a failed statement until the transaction goes back to a savepoint.
+  await tx.$executeRaw`SAVEPOINT place_alert`;
+  try {
+    const { dispatch } = await store();
+    await tx.$executeRaw`RELEASE SAVEPOINT place_alert`;
+    return dispatch;
+  } catch (error) {
+    if (!isLastingFault(error)) throw error;
+    // Fails when the connection is gone, and then the whole upload is a temporary fault after all.
+    await tx.$executeRaw`ROLLBACK TO SAVEPOINT place_alert`;
+    // The code only: a database message can quote the row.
+    log.error({ prismaCode: (error as { code?: unknown } | null)?.code }, "place alert given up, positions kept");
+    return null;
+  }
+}
+
+/**
  * Store geofence transitions in the same transaction as the new fixes.
  *
  * `upload` is the batch as received, in whatever order the agent sent it: `pickTransitionPair` sorts
@@ -144,6 +182,7 @@ async function storeGeofenceTransitions(
   upload: GeofencePoint[],
   deviceId: string,
   receivedAt: Date,
+  log: FastifyRequest["log"],
 ) {
   const dispatch: Array<() => Promise<void>> = [];
   // Issue #243: `null` means the upload is not newer than what is stored; `{ baseline: true }` means
@@ -162,7 +201,7 @@ async function storeGeofenceTransitions(
     const gapNote = transition.gapMinutes === null
       ? ""
       : ` No location for ${formatStaleGap(transition.gapMinutes)} before this.`;
-    const stored = await storeAlertOnce({
+    const announce = await storeAlertOrGoOn(tx, log, () => storeAlertOnce({
       childId,
       familyId,
       deviceId,
@@ -186,8 +225,8 @@ async function storeGeofenceTransitions(
         label: fence.label,
         ...(transition.gapMinutes === null ? {} : { gapMinutes: transition.gapMinutes }),
       },
-    }, tx);
-    dispatch.push(stored.dispatch);
+    }, tx));
+    if (announce) dispatch.push(announce);
     // Feature #23: nudge rule sync for a routine entrance only after the ping commits.
     if (entered && fence.routineId) {
       dispatch.push(() => publishChildRules(childId, "geofence_routine"));
@@ -331,9 +370,9 @@ export async function locationRoutes(app: FastifyInstance) {
             receivedAt,
           })),
         });
-        // With the positions or not at all: a repeated upload finds them stored and would never raise a lost alert.
+        // In the same transaction: a repeated upload finds the positions stored and would never raise a lost alert.
         const alerts = context === null ? [] : await storeGeofenceTransitions(
-          tx, context, effectiveChildId, child.familyId, created, effectiveDeviceId, receivedAt,
+          tx, context, effectiveChildId, child.familyId, created, effectiveDeviceId, receivedAt, req.log,
         );
         return { createdPings: created, announcements: alerts };
       }));

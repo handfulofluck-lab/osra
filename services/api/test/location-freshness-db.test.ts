@@ -152,7 +152,7 @@ describe.skipIf(!schemaUrl)("location fix freshness on PostgreSQL (#1867)", () =
     }
   }, 20_000);
 
-  it("keeps position and alert together: when the alert cannot be stored, the retry raises it", async () => {
+  it("a temporary fault of the alert undoes the positions too, a lasting one costs only that alert", async () => {
     const family = await prisma.family.create({ data: { name: "Synthetic rollback test", region: "EU" } });
     const child = await prisma.child.create({ data: { familyId: family.id, displayName: "Synthetic Child", birthYear: 2015 } });
     const parent = await prisma.parent.create({
@@ -178,14 +178,68 @@ describe.skipIf(!schemaUrl)("location fix freshness on PostgreSQL (#1867)", () =
       expect((await upload(1.5, "2026-12-01T10:00:00.000Z")).statusCode).toBe(201);
       // Mutants: store the positions before the transaction (the retry finds the arrival known and stays
       // silent); store the alerts outside it (School is announced twice).
-      await prisma.$executeRawUnsafe(`ALTER TABLE "location_1867"."Alert" ADD CONSTRAINT "fixture_refuses" CHECK (title <> 'Entered Library') NOT VALID`);
+      const fault = (sqlState: string) => prisma.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION "location_1867".fixture_refuses()
+        RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.title LIKE '% Library' THEN
+        RAISE EXCEPTION 'fixture' USING ERRCODE = '${sqlState}'; END IF; RETURN NEW; END $$`);
+      await fault("40P01");
+      await prisma.$executeRawUnsafe(`CREATE TRIGGER fixture_refuses BEFORE INSERT ON "location_1867"."Alert"
+        FOR EACH ROW EXECUTE FUNCTION "location_1867".fixture_refuses()`);
+      const titles = async () => (await prisma.alert.findMany({
+        where: { deviceId: device.id, category: "geofence" }, orderBy: { title: "asc" },
+      })).map((alert) => alert.title);
       expect((await upload(1, "2026-12-01T10:05:00.000Z")).statusCode).toBe(503);
       expect(await prisma.locationPing.count({ where: { deviceId: device.id } })).toBe(1);
-      expect(await prisma.alert.count({ where: { deviceId: device.id } })).toBe(0);
-      await prisma.$executeRawUnsafe(`ALTER TABLE "location_1867"."Alert" DROP CONSTRAINT "fixture_refuses"`);
+      expect(await titles()).toEqual([]);
+
+      // Mutants: throw every fault (503 for good, no position ever again); no savepoint (the transaction stays
+      // aborted: 503); one savepoint for all places (School is lost too when it comes first).
+      await fault("23514");
       expect((await upload(1, "2026-12-01T10:05:00.000Z")).statusCode).toBe(201);
-      expect(await prisma.alert.count({ where: { deviceId: device.id, category: "geofence" } })).toBe(2);
+      expect((await upload(1, "2026-12-01T10:06:00.000Z")).statusCode).toBe(201);
+      expect(await prisma.locationPing.count({ where: { deviceId: device.id } })).toBe(3);
+      expect(await titles()).toEqual(["Entered School"]);
+
+      await prisma.$executeRawUnsafe(`DROP TRIGGER fixture_refuses ON "location_1867"."Alert"`);
+      expect((await upload(1.5, "2026-12-01T10:10:00.000Z")).statusCode).toBe(201);
+      expect(await titles()).toEqual(["Entered School", "Left Library", "Left School"]);
     } finally {
+      await app.close();
+    }
+  }, 20_000);
+
+  it("a place deleted while an upload is judged stops neither the position nor its alert", async () => {
+    const family = await prisma.family.create({ data: { name: "Synthetic deleted place", region: "EU" } });
+    const child = await prisma.child.create({ data: { familyId: family.id, displayName: "Synthetic Child", birthYear: 2015 } });
+    const parent = await prisma.parent.create({
+      data: { familyId: family.id, email: "location-deleted@example.test", passwordHash: "fixture", displayName: "Synthetic Parent" },
+    });
+    await prisma.consentRecord.create({
+      data: { childId: child.id, parentId: parent.id, method: "fixture", jurisdiction: "EU" },
+    });
+    const device = await prisma.device.create({
+      data: { childId: child.id, platform: "android", model: "Fixture", osVersion: "14", pairedAt: new Date() },
+    });
+    const place = await prisma.geofence.create({ data: { childId: child.id, label: "School", lat: 1, lng: 2, radiusM: 200 } });
+    const app = await buildApp(locationRoutes, "/v1/location");
+    const upload = (lat: number, timestamp: string) => app.inject({
+      method: "POST",
+      url: "/v1/location/ping",
+      headers: deviceHeader(app, { deviceId: device.id, childId: child.id, familyId: family.id }),
+      payload: { lat, lng: 2, accuracyM: 5, timestamp },
+    });
+    try {
+      expect((await upload(1.5, "2026-12-01T10:00:00.000Z")).statusCode).toBe(201);
+      // The place goes after the upload has read it and before its alert is written: the trigger runs in between.
+      // Mutant: give Alert a foreign key to Geofence (the alert is refused).
+      await prisma.$executeRawUnsafe(`CREATE FUNCTION "location_1867".fixture_deletes() RETURNS trigger LANGUAGE plpgsql AS
+        $$ BEGIN DELETE FROM "location_1867"."Geofence" WHERE id = '${place.id}'; RETURN NEW; END $$`);
+      await prisma.$executeRawUnsafe(`CREATE TRIGGER fixture_deletes BEFORE INSERT ON "location_1867"."Alert"
+        FOR EACH ROW EXECUTE FUNCTION "location_1867".fixture_deletes()`);
+      expect((await upload(1, "2026-12-01T10:05:00.000Z")).statusCode).toBe(201);
+      expect(await prisma.geofence.count({ where: { id: place.id } })).toBe(0);
+      expect(await prisma.alert.count({ where: { deviceId: device.id, category: "geofence" } })).toBe(1);
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS fixture_deletes ON "location_1867"."Alert"`);
       await app.close();
     }
   }, 20_000);
