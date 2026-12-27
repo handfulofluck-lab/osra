@@ -3946,7 +3946,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String alertYesterdayAtTime(String time) {
-    return 'کل بوقت $time';
+    return 'گزشتہ کل بوقت $time';
   }
 
   @override
@@ -5006,7 +5006,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get p14DayToday => 'آج';
 
   @override
-  String get p14DayYesterday => 'کل';
+  String get p14DayYesterday => 'گزشتہ کل';
 
   @override
   String get locationP13AllChildren => 'سب';
