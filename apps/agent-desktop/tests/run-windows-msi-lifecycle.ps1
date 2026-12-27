@@ -1,0 +1,412 @@
+<#
+.SYNOPSIS
+Installs the unsigned per-machine "OSRA Kids" MSI on a clean Windows runner and checks every product claim:
+fresh install with the service running without pairing, the exact service recovery sequence (from the SCM
+FailureActions value and sc qfailure), the full payload, the visible name, then an update from an older
+version that keeps pairing data and runs the new files, then a clean uninstall.
+Run only on a disposable runner (CI windows-latest); it changes Program Files and services. #625 rows.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][string]$MsiPath,
+
+    [Parameter(Mandatory = $true)][string]$PublishDir,
+
+    [string]$OldMsiPath = '',
+
+    [string]$OldChangedFile = 'OSRA.Service.deps.json',
+
+    [string]$OldOnlyFile = 'obsolete-0.0.9-test-only.txt',
+
+    [string]$LogDir = ''
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$msi = (Resolve-Path -Path $MsiPath).Path
+$publish = (Resolve-Path -Path $PublishDir).Path
+if ([string]::IsNullOrWhiteSpace($LogDir)) {
+    $LogDir = Join-Path (Split-Path -Parent $msi) 'logs'
+}
+New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+
+$serviceName = 'OSRA Service'
+$serviceKey = "HKLM:\SYSTEM\CurrentControlSet\Services\$serviceName"
+$installDir = Join-Path $env:ProgramFiles 'OSRA'
+$expectedRecovery = @('restart/15000', 'restart/60000', 'restart/300000', 'none')
+# reset 86400 s; reboot offset 0; command offset 0; 4 actions; actions offset 20;
+# RESTART/15000, RESTART/60000, RESTART/300000, NONE/0.
+$expectedRecoveryHex = '805101000000000000000000040000001400000001000000983a00000100000060ea000001000000e09304000000000000000000'
+
+function Invoke-Msi {
+    param([string[]]$MsiArguments)
+    $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList $MsiArguments -Wait -PassThru -NoNewWindow
+    return $proc.ExitCode
+}
+
+function Assert-Ok {
+    param([string]$What, [bool]$Condition)
+    if (-not $Condition) { throw "FAILED: $What" }
+    Write-Output "PASS: $What"
+}
+
+function Get-OsraService {
+    return Get-CimInstance Win32_Service -Filter "Name='$serviceName'" -ErrorAction SilentlyContinue
+}
+
+function Wait-ServiceState {
+    param([string]$State, [int]$Seconds = 60)
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $deadline) {
+        $svc = Get-OsraService
+        if ($null -ne $svc -and $svc.State -eq $State) { return $svc }
+        Start-Sleep -Seconds 2
+    }
+    return Get-OsraService
+}
+
+function Get-ArpEntry {
+    foreach ($item in @(Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue)) {
+        $name = $item.PSObject.Properties['DisplayName']
+        if ($null -ne $name -and $name.Value -eq 'OSRA Kids') { return $item }
+    }
+    return $null
+}
+
+function Get-ArpVersion {
+    $arp = Get-ArpEntry
+    if ($null -eq $arp) { return '' }
+    $version = $arp.PSObject.Properties['DisplayVersion']
+    if ($null -eq $version) { return '' }
+    return [string]$version.Value
+}
+
+function Get-ExpectedPayload {
+    param([string]$Root)
+    $prefix = (Resolve-Path -Path $Root).Path.TrimEnd('\')
+    return @(Get-ChildItem -Path $prefix -Recurse -File |
+        Where-Object { $_.Extension -ne '.pdb' -and $_.Name -ne 'agent.config.json' -and $_.Name -ne 'reset-proxy.bat' } |
+        ForEach-Object { $_.FullName.Substring($prefix.Length).TrimStart('\') } | Sort-Object)
+}
+
+function Get-InstalledPayload {
+    if (-not (Test-Path -Path $installDir)) { return @() }
+    $prefix = (Resolve-Path -Path $installDir).Path.TrimEnd('\')
+    return @(Get-ChildItem -Path $prefix -Recurse -File |
+        ForEach-Object { $_.FullName.Substring($prefix.Length).TrimStart('\') } | Sort-Object)
+}
+
+# --- ADR-0072 section 6 recovery: binary value parser, qfailure reader, validator, self-tests ----
+function Convert-HexToBytes {
+    param([string]$Hex)
+    $bytes = New-Object byte[] ($Hex.Length / 2)
+    for ($i = 0; $i -lt $bytes.Length; $i++) {
+        $bytes[$i] = [Convert]::ToByte($Hex.Substring($i * 2, 2), 16)
+    }
+    return $bytes
+}
+
+function Get-RecoveryConfigFromBinary {
+    param([byte[]]$Bytes)
+    if ($null -eq $Bytes -or $Bytes.Length -lt 20) {
+        return @{ Reset = -1; Actions = @(); Error = 'FailureActions value missing or shorter than its header' }
+    }
+    $reset = [BitConverter]::ToUInt32($Bytes, 0)
+    $count = [BitConverter]::ToUInt32($Bytes, 12)
+    $offset = [BitConverter]::ToUInt32($Bytes, 16)
+    if ($offset -lt 20 -or ($offset + ([long]$count * 8)) -gt $Bytes.Length) {
+        return @{ Reset = [int]$reset; Actions = @(); Error = 'action table out of range' }
+    }
+    $actions = @()
+    for ($i = 0; $i -lt $count; $i++) {
+        $type = [BitConverter]::ToUInt32($Bytes, [int]$offset + $i * 8)
+        $delay = [BitConverter]::ToUInt32($Bytes, [int]$offset + $i * 8 + 4)
+        switch ($type) {
+            0 { $actions += 'none' }
+            1 { $actions += "restart/$delay" }
+            2 { $actions += 'reboot' }
+            3 { $actions += 'run' }
+            default { $actions += "unknown/$type" }
+        }
+    }
+    return @{ Reset = [int]$reset; Actions = $actions; Error = '' }
+}
+
+function Get-QFailureConfig {
+    param([string[]]$Lines)
+    $reset = $null
+    $actions = @()
+    foreach ($line in $Lines) {
+        if ($line -match 'RESET_PERIOD.*:\s*(\d+)') { $reset = [int]$Matches[1] }
+        if ($line -match 'RESTART\s*--\s*(?:Delay\s*=\s*|DELAY:\s*)(\d+)\s*milliseconds') { $actions += "restart/$($Matches[1])" }
+        elseif ($line -match 'REBOOT\s*--') { $actions += 'reboot' }
+        elseif ($line -match 'RUN\s*--') { $actions += 'run' }
+    }
+    return @{ Reset = $reset; Actions = $actions }
+}
+
+function Test-RecoveryConfig {
+    param($Config)
+    if ($null -eq $Config -or $Config.Reset -ne 86400) { return $false }
+    if ($Config.Actions.Count -ne $expectedRecovery.Count) { return $false }
+    for ($i = 0; $i -lt $expectedRecovery.Count; $i++) {
+        if ($Config.Actions[$i] -ne $expectedRecovery[$i]) { return $false }
+    }
+    return $true
+}
+
+function Invoke-RecoverySelfTest {
+    $binaryGood = Get-RecoveryConfigFromBinary -Bytes (Convert-HexToBytes -Hex $expectedRecoveryHex)
+    $binaryOld = Get-RecoveryConfigFromBinary -Bytes (Convert-HexToBytes -Hex '805101000400000001000000983a00000100000060ea000001000000e09304000000000000000000')
+    $cases = @(
+        @{ Name = 'intended binary value decodes to reset 86400 with restart 15, 60, 300 s then none'; Config = $binaryGood; Expected = $true },
+        @{ Name = 'the earlier headerless 40-byte value is rejected'; Config = $binaryOld; Expected = $false },
+        @{ Name = 'missing terminal stop is rejected'; Config = @{ Reset = 86400; Actions = @('restart/15000', 'restart/60000', 'restart/300000') }; Expected = $false },
+        @{ Name = 'extra restart before the stop is rejected'; Config = @{ Reset = 86400; Actions = @('restart/15000', 'restart/60000', 'restart/300000', 'restart/300000', 'none') }; Expected = $false },
+        @{ Name = 'swapped delays are rejected'; Config = @{ Reset = 86400; Actions = @('restart/60000', 'restart/15000', 'restart/300000', 'none') }; Expected = $false },
+        @{ Name = 'three identical 5 s delays are rejected'; Config = @{ Reset = 86400; Actions = @('restart/5000', 'restart/5000', 'restart/5000', 'none') }; Expected = $false }
+    )
+    foreach ($case in $cases) {
+        $actual = Test-RecoveryConfig -Config $case.Config
+        Assert-Ok "recovery self-test: $($case.Name)" ($actual -eq $case.Expected)
+    }
+}
+
+function Assert-ServiceRecovery {
+    $bytes = @((Get-ItemProperty -Path $serviceKey -Name 'FailureActions' -ErrorAction Stop).FailureActions)
+    $hex = ([BitConverter]::ToString([byte[]]$bytes) -replace '-', '').ToLowerInvariant()
+    $binaryConfig = Get-RecoveryConfigFromBinary -Bytes ([byte[]]$bytes)
+    $qLines = @(& sc.exe qfailure $serviceName | ForEach-Object { [string]$_ })
+    $qConfig = Get-QFailureConfig -Lines $qLines
+    if (-not (Test-RecoveryConfig -Config $binaryConfig) -or $hex -ne $expectedRecoveryHex) {
+        Write-Output ("FailureActions hex: {0}" -f $hex)
+        Write-Output ("binary parsed: reset={0} actions={1} error={2}" -f $binaryConfig.Reset, ($binaryConfig.Actions -join ','), $binaryConfig.Error)
+    }
+    Assert-Ok "FailureActions value is the exact ADR-0072 sequence (reset 86400; restart 15 s, 60 s, 300 s; explicit none)" ((Test-RecoveryConfig -Config $binaryConfig) -and $hex -eq $expectedRecoveryHex)
+    $expectedQ = @('restart/15000', 'restart/60000', 'restart/300000')
+    $qOk = ($qConfig.Reset -eq 86400) -and ($qConfig.Actions.Count -eq $expectedQ.Count)
+    if ($qOk) {
+        for ($i = 0; $i -lt $expectedQ.Count; $i++) { if ($qConfig.Actions[$i] -ne $expectedQ[$i]) { $qOk = $false } }
+    }
+    if (-not $qOk) {
+        Write-Output '--- sc qfailure output ---'
+        $qLines | ForEach-Object { Write-Output $_ }
+        Write-Output ("qfailure parsed: reset={0} actions={1}" -f $qConfig.Reset, ($qConfig.Actions -join ','))
+    }
+    Assert-Ok "SCM reports reset 86400 and exactly restarts at 15000, 60000, 300000 ms (sc qfailure)" $qOk
+}
+
+function Stop-ServiceHardAndWaitForNewProcess {
+    param([int]$MinSeconds, [int]$MaxSeconds, [string]$Label)
+    $before = Get-OsraService
+    if ($null -eq $before -or $before.ProcessId -le 0) {
+        throw "FAILED: ${Label} - service or PID missing before the hard stop"
+    }
+    $oldPid = [int]$before.ProcessId
+    $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+    & taskkill.exe /F /PID $oldPid | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "FAILED: ${Label} - taskkill /F /PID $oldPid exited $LASTEXITCODE" }
+    $deadline = (Get-Date).AddSeconds($MaxSeconds + 10)
+    $restarted = $null
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+        $now = Get-OsraService
+        if ($null -ne $now -and $now.State -eq 'Running' -and [int]$now.ProcessId -gt 0 -and [int]$now.ProcessId -ne $oldPid) {
+            $restarted = $now
+            break
+        }
+    }
+    $stopwatch.Stop()
+    $elapsed = $stopwatch.Elapsed.TotalSeconds
+    if ($null -eq $restarted) {
+        throw "FAILED: ${Label} - service did not come back with a new PID within $($MaxSeconds + 10) s"
+    }
+    Write-Output ("{0}: PID {1} -> {2} after {3:N1} s" -f $Label, $oldPid, [int]$restarted.ProcessId, $elapsed)
+    Assert-Ok "${Label}: new PID and restarted not before $MinSeconds s, no later than $MaxSeconds s ($([math]::Round($elapsed, 1)) s)" ($elapsed -ge $MinSeconds -and $elapsed -le $MaxSeconds)
+}
+
+function Get-MsiVersionFromName {
+    param([string]$Path)
+    $name = Split-Path -Leaf $Path
+    if ($name -match '^OSRA-Kids-([0-9]+\.[0-9]+\.[0-9]+)-') { return $Matches[1] }
+    return ''
+}
+
+# --- 0. The recovery predicate, with its negative cases ---------------------------------------
+Invoke-RecoverySelfTest
+
+# --- 1. Fresh install of the current MSI, without pairing -------------------------------------
+$installLog = Join-Path $LogDir 'install.log'
+$installCode = Invoke-Msi -MsiArguments @('/i', $msi, '/qn', '/norestart', '/l*v', $installLog)
+if ($installCode -ne 0 -and $installCode -ne 3010) {
+    throw "msiexec install failed with $installCode; log: $installLog"
+}
+Write-Output "PASS: msiexec install exited $installCode"
+
+$svc = Wait-ServiceState -State 'Running'
+Assert-Ok "service '$serviceName' is installed" ($null -ne (Get-OsraService))
+Assert-Ok "service '$serviceName' is running after a fresh install without pairing" ($null -ne $svc -and $svc.State -eq 'Running')
+Assert-Ok "service '$serviceName' starts automatically" ($svc.StartMode -eq 'Auto')
+Assert-Ok "service '$serviceName' runs as LocalSystem" ($svc.StartName -match '^(LocalSystem|NT AUTHORITY\\SYSTEM)$')
+
+Assert-ServiceRecovery
+# Windows must act on the stored value: end the process the hard way twice and time SCM's restarts.
+Stop-ServiceHardAndWaitForNewProcess -MinSeconds 15 -MaxSeconds 30 -Label 'first crash (15 s restart)'
+Stop-ServiceHardAndWaitForNewProcess -MinSeconds 60 -MaxSeconds 90 -Label 'second crash (60 s restart)'
+
+$expectedPayload = Get-ExpectedPayload -Root $publish
+$installedPayload = Get-InstalledPayload
+Assert-Ok "installed payload file count equals the publish folder ($($expectedPayload.Count) files)" ($installedPayload.Count -eq $expectedPayload.Count -and $expectedPayload.Count -gt 0)
+$missing = @($expectedPayload | Where-Object { $installedPayload -notcontains $_ })
+$extra = @($installedPayload | Where-Object { $expectedPayload -notcontains $_ })
+if ($missing.Count -gt 0) { Write-Output ("missing from install: {0}" -f ($missing -join ', ')) }
+if ($extra.Count -gt 0) { Write-Output ("extra in install: {0}" -f ($extra -join ', ')) }
+Assert-Ok 'every published file is installed (no missing, no extra)' ($missing.Count -eq 0 -and $extra.Count -eq 0)
+
+$arp = Get-ArpEntry
+Assert-Ok "Windows' list of apps shows 'OSRA Kids'" ($null -ne $arp)
+$msiVersion = Get-MsiVersionFromName -Path $msi
+if (-not [string]::IsNullOrWhiteSpace($msiVersion)) {
+    Assert-Ok "Windows' list of apps records version $msiVersion" ((Get-ArpVersion) -eq $msiVersion)
+} else {
+    Assert-Ok "Windows' list of apps records a version" (-not [string]::IsNullOrWhiteSpace((Get-ArpVersion)))
+}
+
+$shortcut = Join-Path ([Environment]::GetFolderPath('CommonStartMenu')) 'Programs\OSRA Kids\OSRA Kids.lnk'
+Assert-Ok 'Start menu shortcut OSRA Kids is present' (Test-Path -Path $shortcut -PathType Leaf)
+Assert-Ok 'reset-proxy.bat is not installed by the package' (-not (Test-Path -Path (Join-Path $installDir 'reset-proxy.bat')))
+
+# A standard account repair (msiexec /fa) must be refused, and the recovery step must not run on repair:
+# the stored FailureActions value and sc qfailure stay exactly as installed.
+$probeUser = 'OsraMsiProbe'
+$plainProbePassword = 'Osra-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + 'A1!'
+$secureProbePassword = ConvertTo-SecureString -String $plainProbePassword -AsPlainText -Force
+$probeCreated = $false
+$createDetails = ''
+try {
+    $existingProbe = Get-LocalUser -Name $probeUser -ErrorAction SilentlyContinue
+    if ($null -ne $existingProbe) { Remove-LocalUser -Name $probeUser -ErrorAction Stop }
+    New-LocalUser -Name $probeUser -Password $secureProbePassword -PasswordNeverExpires -AccountNeverExpires -ErrorAction Stop | Out-Null
+    $probeCreated = $true
+} catch {
+    $createDetails = "New-LocalUser: $($_.Exception.Message)"
+    $netOut = & net.exe user $probeUser $plainProbePassword /add /expires:never /passwordchg:no 2>&1 | Out-String
+    if ($LASTEXITCODE -eq 0) { $probeCreated = $true } else { $createDetails = "$createDetails; net user exit $LASTEXITCODE : $netOut" }
+}
+if (-not $probeCreated) {
+    throw "FAILED: could not create the temporary standard account for the repair row ($createDetails)"
+}
+try {
+    $repairLog = Join-Path $LogDir 'repair-standard-account.log'
+    $productCode = [string](Get-ArpEntry).PSChildName
+    if ($productCode -notmatch '^\{[0-9A-Fa-f-]{36}\}$') {
+        throw "FAILED: could not read the installed product code for the repair row (got '$productCode')"
+    }
+    $probeCred = New-Object System.Management.Automation.PSCredential($probeUser, $secureProbePassword)
+    # Start the repair with the product code so Windows uses its own stored copy, not the MSI file path.
+    $repairProc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/fa', $productCode, '/qn', '/norestart', '/l*v', $repairLog) -Credential $probeCred -LoadUserProfile -Wait -PassThru -NoNewWindow
+    Write-Output ("standard-account repair by product code {0}: exit code {1}" -f $productCode, $repairProc.ExitCode)
+    if (Test-Path -Path $repairLog -PathType Leaf) {
+        Write-Output '--- last lines of the repair log ---'
+        Get-Content -Path $repairLog -Tail 15 | ForEach-Object { Write-Output $_ }
+    } else {
+        Write-Output 'repair log was not written'
+    }
+    $notFoundCodes = @(1605, 1608, 1612, 1619)
+    Assert-Ok "the repair did not fail because the file or product was not found (exit $($repairProc.ExitCode))" ($notFoundCodes -notcontains $repairProc.ExitCode)
+    $postRepairSvc = Get-OsraService
+    Assert-Ok "service '$serviceName' is still running after the repair attempt" ($null -ne $postRepairSvc -and $postRepairSvc.State -eq 'Running')
+} finally {
+    try { Remove-LocalUser -Name $probeUser -ErrorAction Stop } catch { & net.exe user $probeUser /delete 2>&1 | Out-Null }
+}
+Assert-ServiceRecovery
+
+# --- 2. Uninstall the fresh installation ------------------------------------------------------
+$uninstallLog = Join-Path $LogDir 'uninstall.log'
+$uninstallCode = Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart', '/l*v', $uninstallLog)
+if ($uninstallCode -ne 0 -and $uninstallCode -ne 3010) {
+    throw "msiexec uninstall failed with $uninstallCode; log: $uninstallLog"
+}
+Write-Output "PASS: msiexec uninstall exited $uninstallCode"
+
+$deadline = (Get-Date).AddSeconds(90)
+while ((Get-Date) -lt $deadline) {
+    if ($null -eq (Get-OsraService) -and -not (Test-Path -Path (Join-Path $installDir 'OSRA.Service.exe'))) { break }
+    Start-Sleep -Seconds 2
+}
+Assert-Ok "service '$serviceName' is removed" ($null -eq (Get-OsraService))
+Assert-Ok "the service registry key 'Services\$serviceName' is gone after removal" (-not (Test-Path -Path $serviceKey))
+Assert-Ok 'installed executables are removed' (-not (Test-Path -Path (Join-Path $installDir 'OSRA.Service.exe')))
+Assert-Ok "Windows' list of apps no longer shows 'OSRA Kids'" ($null -eq (Get-ArpEntry))
+Assert-Ok 'Start menu shortcut is removed' (-not (Test-Path -Path $shortcut))
+
+# --- 3. Update from an older version: service runs the new files, pairing data kept -----------
+if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
+    $oldMsi = (Resolve-Path -Path $OldMsiPath).Path
+    $oldVersion = Get-MsiVersionFromName -Path $oldMsi
+    $oldInstallLog = Join-Path $LogDir 'update-old-install.log'
+    $oldCode = Invoke-Msi -MsiArguments @('/i', $oldMsi, '/qn', '/norestart', '/l*v', $oldInstallLog)
+    if ($oldCode -ne 0 -and $oldCode -ne 3010) {
+        throw "msiexec install of the older MSI failed with $oldCode; log: $oldInstallLog"
+    }
+    Write-Output "PASS: older MSI installed (exit $oldCode)"
+    $oldSvc = Wait-ServiceState -State 'Running'
+    Assert-Ok "service '$serviceName' is running after the older install" ($null -ne $oldSvc -and $oldSvc.State -eq 'Running')
+    if (-not [string]::IsNullOrWhiteSpace($oldVersion)) {
+        Assert-Ok "older version $oldVersion is recorded before the update" ((Get-ArpVersion) -eq $oldVersion)
+    }
+
+    $changedPath = Join-Path $installDir $OldChangedFile
+    $oldOnlyPath = Join-Path $installDir $OldOnlyFile
+    Assert-Ok "older package installed the probe file $OldChangedFile" (Test-Path -Path $changedPath -PathType Leaf)
+    $oldChangedHash = (Get-FileHash -Path $changedPath -Algorithm SHA256).Hash
+    $newChangedHash = (Get-FileHash -Path (Join-Path $publish $OldChangedFile) -Algorithm SHA256).Hash
+    Assert-Ok "the probe file differs between the older and the new package" ($oldChangedHash -ne $newChangedHash)
+    Assert-Ok "older package installed its extra file $OldOnlyFile" (Test-Path -Path $oldOnlyPath -PathType Leaf)
+
+    $configPath = Join-Path $installDir 'agent.config.json'
+    [System.IO.File]::WriteAllText($configPath, '{"probe":"kept-across-update"}')
+    $configHash = (Get-FileHash -Path $configPath -Algorithm SHA256).Hash
+
+    $updateLog = Join-Path $LogDir 'update-install.log'
+    $updateCode = Invoke-Msi -MsiArguments @('/i', $msi, '/qn', '/norestart', '/l*v', $updateLog)
+    if ($updateCode -ne 0 -and $updateCode -ne 3010) {
+        throw "msiexec update failed with $updateCode; log: $updateLog"
+    }
+    Write-Output "PASS: msiexec update exited $updateCode"
+
+    $newSvc = Wait-ServiceState -State 'Running'
+    Assert-Ok "service '$serviceName' is running after the update, with no restart needed" ($null -ne $newSvc -and $newSvc.State -eq 'Running')
+    Assert-Ok "service '$serviceName' still runs as LocalSystem after the update" ($newSvc.StartName -match '^(LocalSystem|NT AUTHORITY\\SYSTEM)$')
+    Assert-ServiceRecovery
+    if (-not [string]::IsNullOrWhiteSpace($msiVersion)) {
+        Assert-Ok "Windows' list of apps records the new version $msiVersion" ((Get-ArpVersion) -eq $msiVersion)
+    }
+    $afterPayload = @(Get-InstalledPayload | Where-Object { $_ -ne 'agent.config.json' })
+    $missingAfter = @($expectedPayload | Where-Object { $afterPayload -notcontains $_ })
+    $extraAfter = @($afterPayload | Where-Object { $expectedPayload -notcontains $_ })
+    Assert-Ok "the new version's payload is installed after the update ($($expectedPayload.Count) files)" ($missingAfter.Count -eq 0 -and $extraAfter.Count -eq 0)
+    Assert-Ok 'pairing/config file in the install folder survives the update unchanged' ((Test-Path -Path $configPath) -and ((Get-FileHash -Path $configPath -Algorithm SHA256).Hash -eq $configHash))
+    $changedAfterHash = (Get-FileHash -Path $changedPath -Algorithm SHA256).Hash
+    Assert-Ok "the probe file kept its path and now holds the new package content ($OldChangedFile)" ((Test-Path -Path $changedPath -PathType Leaf) -and ($changedAfterHash -eq $newChangedHash))
+    Assert-Ok "the file present only in the older package is gone after the update ($OldOnlyFile)" (-not (Test-Path -Path $oldOnlyPath))
+    Assert-Ok 'reset-proxy.bat is not installed by the package after the update' (-not (Test-Path -Path (Join-Path $installDir 'reset-proxy.bat')))
+
+    $updateUninstallLog = Join-Path $LogDir 'update-uninstall.log'
+    $updateUninstallCode = Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart', '/l*v', $updateUninstallLog)
+    if ($updateUninstallCode -ne 0 -and $updateUninstallCode -ne 3010) {
+        throw "msiexec uninstall after the update failed with $updateUninstallCode; log: $updateUninstallLog"
+    }
+    Write-Output "PASS: msiexec uninstall after the update exited $updateUninstallCode"
+    $deadline = (Get-Date).AddSeconds(90)
+    while ((Get-Date) -lt $deadline) {
+        if ($null -eq (Get-OsraService) -and -not (Test-Path -Path (Join-Path $installDir 'OSRA.Service.exe'))) { break }
+        Start-Sleep -Seconds 2
+    }
+    Assert-Ok "service '$serviceName' is removed after the update run" ($null -eq (Get-OsraService))
+    Assert-Ok "the service registry key 'Services\$serviceName' is gone after the update removal" (-not (Test-Path -Path $serviceKey))
+    Assert-Ok "Windows' list of apps no longer shows 'OSRA Kids' after the update run" ($null -eq (Get-ArpEntry))
+}
+
+Write-Output 'MSI lifecycle test finished.'

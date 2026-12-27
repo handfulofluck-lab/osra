@@ -124,7 +124,7 @@ class LocationService : Service() {
             ) {
                 com.familyshield.agent.location.LocationOffController.evaluate(
                     context = applicationContext,
-                    paired = settings.isPairedSync(),
+                    paired = settings.isManagedToStartNewSync(),
                     deviceId = settings.deviceIdSync(),
                     consentPaused = consentState.isPaused(),
                     launchBlockIfOff = true,
@@ -209,7 +209,7 @@ class LocationService : Service() {
         runCatching {
             com.familyshield.agent.location.LocationOffController.evaluate(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedToStartNewSync(),
                 deviceId = settings.deviceIdSync(),
                 consentPaused = consentState.isPaused(),
                 launchBlockIfOff = true,
@@ -219,7 +219,7 @@ class LocationService : Service() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
                 consentPaused = consentState.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
             )
@@ -289,7 +289,7 @@ class LocationService : Service() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
                 consentPaused = consentState.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
@@ -314,7 +314,7 @@ class LocationService : Service() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
                 consentPaused = consentState.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
@@ -568,6 +568,7 @@ class LocationService : Service() {
         val deviceId = settings.deviceId() ?: return
         try {
             val response = commandPoller.fetchCommands(deviceId)
+            val serverClock = com.familyshield.agent.commands.ServerClock.from(response.headers())
             // Issue #465: this poll is the one a paired phone actually runs, so the revoked answer has to
             // reach the shared path or the unlink never fires.
             if (commandPoller.onPollAnswer(response)) return
@@ -587,7 +588,10 @@ class LocationService : Service() {
                 dispatchOne = { command ->
                     val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
                     // Issue #132: the row id lets a refused locate_now report a `failed` ack.
-                    dispatcher.dispatchAndAck(command.type, data, command.id, issuedAtIso = command.ts)
+                    dispatcher.dispatchAndAck(
+                        command.type, data, command.id,
+                        issuedAtIso = command.ts, expiresAtIso = command.expiresAt, serverClock = serverClock,
+                    )
                 },
                 onFailure = { command, error ->
                     Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
@@ -614,7 +618,7 @@ class LocationService : Service() {
      * errors are logged, never thrown.
      */
     private suspend fun tamperChecksOnce() {
-        if (!settings.isPaired()) return
+        if (!settings.isManagedWhenAlreadyActive()) return
         val nowMs = System.currentTimeMillis()
         runCatching { accessibilityOffReceiver.checkOnce(this, api, settings, nowMs) }
             .onFailure { Log.w(TAG, "accessibility tamper check failed", it) }
@@ -622,6 +626,8 @@ class LocationService : Service() {
             .onFailure { Log.w(TAG, "vpn check failed", it) }
         runCatching { deviceAdminCheckOnce() }
             .onFailure { Log.w(TAG, "device admin check failed", it) }
+        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.enqueueIfSaved(this) }
+            .onFailure { Log.w(TAG, "saved notice check failed", it) }
         runCatching { privateDnsCheckOnce(nowMs) }
             .onFailure { Log.w(TAG, "private dns check failed", it) }
         runCatching { overlayCheckOnce(nowMs) }
@@ -643,7 +649,7 @@ class LocationService : Service() {
         )
         val lastWorkerAt = com.familyshield.agent.recovery.WorkerHeartbeat.lastCompletedElapsedMs()
         if (!com.familyshield.agent.recovery.WorkerStallWatchdogPolicy.shouldRecover(
-                paired = settings.isPairedSync(),
+                paired = settings.isSignAndUploadAllowedSync(),
                 consentPaused = consentState.isPaused(),
                 online = online,
                 lastWorkerCompletedElapsedMs = lastWorkerAt,
