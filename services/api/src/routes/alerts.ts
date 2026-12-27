@@ -12,11 +12,12 @@ import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
 import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
 import {
   incompleteDedupeKey,
+  permissionTurnedOff,
   PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN,
   shouldHoldTamperDuringSetup,
   type SetupDevice,
 } from "../lib/deviceSetup.js";
-import { AWAIT_REPORT, raisePhoneSetupNotice, SETUP_WINDOW_OPEN } from "../lib/deviceSetupTransitions.js";
+import { AWAIT_REPORT, raisePermissionAct, raisePhoneSetupNotice, SETUP_WINDOW_OPEN } from "../lib/deviceSetupTransitions.js";
 import { updateBlockedDedupeKey, updateDeclinedDedupeKey } from "../jobs/outdatedFullUpdate.js";
 import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocation.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
@@ -248,6 +249,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         previewCipher: string;
         concernTypes: string[];
         createdAt: Date;
+        capturedAt: Date | null;
       }> = [];
 
       if (linkedIds.length > 0) {
@@ -288,6 +290,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         severity: row.severity,
         concernTypes: row.concernTypes,
         createdAt: row.createdAt,
+        capturedAt: row.capturedAt ?? null,
       }));
 
       return { alertId: alert.id, childId: alert.childId, engine, items };
@@ -527,6 +530,9 @@ export async function alertsRoutes(app: FastifyInstance) {
       pushDeliveries: _pushDeliveries,
       eventNotices: _eventNotices,
       summaryGroupedInto: _summaryGroupedInto,
+      openGrant: _openGrant,
+      openGrantRang: _openGrantRang,
+      awaitingAct: _awaitingAct,
       ...rawClientMetadata
     } = parsed.data.metadata ?? {};
     const metadata = stripReservedSosMetadata(rawClientMetadata) ?? {};
@@ -878,7 +884,17 @@ export async function alertsRoutes(app: FastifyInstance) {
       if (!outcome) return reply.code(200).send({ dropped: "setup_complete" });
       return reply.code(outcome.deduplicated ? 200 : 201).send({ alert: outcome.alert });
     }
-    const { alert, deduplicated } = await raiseAlertOnce(input);
+    // #2299: a permission turned off on the phone and the notice that it is missing are one thing for the parent.
+    const turnedOff = auth.device && !heldDuringSetup && input.attemptCount === undefined
+      ? permissionTurnedOff(category, acceptedMetadata.type)
+      : null;
+    const { alert, deduplicated } = auth.device && turnedOff
+      ? await raisePermissionAct(
+          { id: auth.device.id, pairedAt: (auth.device as unknown as SetupDevice).pairedAt },
+          turnedOff,
+          input,
+        )
+      : await raiseAlertOnce(input);
     return reply.code(deduplicated ? 200 : 201).send({ alert });
   });
 
