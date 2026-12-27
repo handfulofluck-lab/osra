@@ -22,4 +22,4 @@
 "block_window_bedtime" = "Waktu tidur";
 /* For the whole computer (Antigravity, 27 December 2026, #2198). */
 "bedtime_title" = "Sudah tiba waktu tidur";
-"bedtime_body" = "Komputer ini dibuka semula pada %@.";
+"bedtime_body" = "Komputer ini dibuka semula pada pukul %@.";
