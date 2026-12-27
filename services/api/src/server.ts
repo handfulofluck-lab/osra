@@ -229,7 +229,8 @@ startUploadReceiptPurgeScheduler();
 // Plan 1.9 finding: a wiped or removed agent cannot alert; the server notices the silence instead.
 startDeviceSilenceScheduler();
 // ADR-0031: the 24-hour witness deadline and the 12-month retention of MFA reset rows.
-startMfaResetExpiryScheduler();
+startMfaResetExpiryScheduler((parentId, requestId) =>
+  app.jwt.sign({ sub: parentId, purpose: "mfa_reset_cancel", requestId }, { expiresIn: "7d" }));
 // ADR-0032: single-logout records are pruned once the token they revoked could no longer be shown.
 startRevokedTokenPruneScheduler();
 // #760 redesign: re-push an un-acked ring command every 30 s so a locked/suspended iPhone keeps

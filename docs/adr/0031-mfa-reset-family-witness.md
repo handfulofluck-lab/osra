@@ -335,3 +335,19 @@ record did not say:
 3. `status` with another parent's valid `requestId` and the caller's own credentials answers `404 request_not_found`.
 4. `pending` lists neither the caller's own request nor any other family's. A `guardian` gets `403 role_not_allowed`.
 5. Neither response contains `codeHash`, the plaintext code or `witnessRef`.
+
+## Amendment 2026-12-27 — Claude, on #2397: the emails
+
+**Status:** proposed, in review with #2397. The rules above don't change. This says how decision 4 is built.
+
+1. **Four emails:** the link (decision 2.2), the start of the wait, the last 24 hours, the end. The first goes only to the
+   parent it is about. The others also go to every other `owner` and `co-parent`.
+2. **The last one has no cancel link.** Decision 4 names one for every message, but at the end nothing is left to cancel. It
+   says instead what to do if it was somebody else.
+3. **"Check your email" only when it went out.** If the first email can't be sent, `request` answers `503 reset_unavailable`.
+   That attempt leaves no row, doesn't count as one of the three, and doesn't end an older open request.
+4. **A failed notice is sent again** by the expiry job, every five minutes while its stage lasts. It never stops or
+   delays the reset. An address the provider refuses for good is tried once per stage.
+5. **Language:** the app's language on the request, else the one stored with the newest consent, else English and Arabic.
+6. **Support:** `docs/ops/support-account-access.md`. Support never resets or deletes anything because of an email.
+7. **Not in this change:** the push messages.

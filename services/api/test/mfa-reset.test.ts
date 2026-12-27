@@ -1,7 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import argon2 from "argon2";
 import { createHash } from "node:crypto";
 import { authRoutes } from "../src/routes/auth.js";
+import { linkPageRoutes } from "../src/routes/linkPages.js";
+import { sendDueResetNotices, settleResetNotices } from "../src/lib/mfaResetNotices.js";
+import { setEmailSender, type EmailMessage, type EmailResult } from "../src/lib/email/index.js";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { encryptSecret } from "../src/lib/secretVault.js";
 import { totpAtCounter } from "../src/lib/totp.js";
@@ -109,7 +112,10 @@ const subject = () => parents.find((p) => p.email === SUBJECT_EMAIL)!;
 
 /** Install the stateful mocks. `familyDevices` is how many paired devices fam-1 has. */
 async function setup(opts: { familyDevices?: number; mfaEnabled?: boolean } = {}) {
-  const app = await buildApp(authRoutes, "/v1/auth");
+  const app = await buildApp(async (root) => {
+    await root.register(authRoutes, { prefix: "/v1/auth" });
+    await root.register(linkPageRoutes);
+  }, "");
   seq = 0;
   parents = [];
   resets = [];
@@ -165,9 +171,15 @@ async function setup(opts: { familyDevices?: number; mfaEnabled?: boolean } = {}
   // `pending` names the requester from one `findMany` over the parents it found, never one lookup per
   // request. The default `parent.findMany` (helpers.ts) answers `[]`, which would make every display name
   // an empty string — so the filter and `select` are modelled here as Prisma applies them.
-  prismaMock.parent.findMany.mockImplementation(async ({ where, select }: { where?: { id?: { in: string[] } }; select?: Record<string, boolean> } = {}) =>
+  type ParentWhere = { id?: string | { in: string[] }; familyId?: string; role?: { in: string[] }; OR?: ParentWhere[] };
+  const parentMatches = (p: ParentRow, where: ParentWhere = {}): boolean =>
+    (!where.OR || where.OR.some((one) => parentMatches(p, one))) &&
+    (where.id === undefined || (typeof where.id === "string" ? p.id === where.id : where.id.in.includes(p.id))) &&
+    (!where.familyId || p.familyId === where.familyId) &&
+    (!where.role || where.role.in.includes(p.role));
+  prismaMock.parent.findMany.mockImplementation(async ({ where, select }: { where?: ParentWhere; select?: Record<string, boolean> } = {}) =>
     parents
-      .filter((p) => !where?.id?.in || where.id.in.includes(p.id))
+      .filter((p) => parentMatches(p, where))
       .map((p) =>
         select
           ? Object.fromEntries(Object.keys(select).filter((key) => select[key]).map((key) => [key, (p as unknown as Record<string, unknown>)[key]]))
@@ -218,7 +230,11 @@ async function setup(opts: { familyDevices?: number; mfaEnabled?: boolean } = {}
       ),
   );
   const matches = (r: ResetRow, where: Record<string, any>): boolean => {
-    if (where.id && r.id !== where.id) return false;
+    if (typeof where.id === "string" && r.id !== where.id) return false;
+    if (where.id?.in && !where.id.in.includes(r.id)) return false;
+    if (where.windowEndsAt?.gt && !(r.windowEndsAt && r.windowEndsAt > where.windowEndsAt.gt)) return false;
+    if (where.windowEndsAt?.lte && !(r.windowEndsAt && r.windowEndsAt <= where.windowEndsAt.lte)) return false;
+    if (where.completedAt?.gt && !(r.completedAt && r.completedAt > where.completedAt.gt)) return false;
     if (where.parentId) {
       if (typeof where.parentId === "string") {
         if (r.parentId !== where.parentId) return false;
@@ -247,7 +263,7 @@ async function setup(opts: { familyDevices?: number; mfaEnabled?: boolean } = {}
   });
   prismaMock.mfaResetRequest.deleteMany.mockImplementation(async ({ where }: { where: Record<string, any> }) => {
     const before = resets.length;
-    resets = resets.filter((r) => !(where.outcomeAt?.lt && r.outcomeAt && r.outcomeAt < where.outcomeAt.lt));
+    resets = resets.filter((r) => !(where.id ? matches(r, where) : where.outcomeAt?.lt && r.outcomeAt && r.outcomeAt < where.outcomeAt.lt));
     return { count: before - resets.length };
   });
   // The witness counter is a single atomic increment + RETURNING, as in lib/deviceCommands.ts.
@@ -322,7 +338,11 @@ async function setup(opts: { familyDevices?: number; mfaEnabled?: boolean } = {}
   const { getRedis } = await import("../src/redis.js");
   const redis = getRedis() as unknown as Record<string, ReturnType<typeof vi.fn>>;
   redis.get!.mockImplementation(async (k: string) => store.get(k) ?? null);
-  redis.set!.mockImplementation(async (k: string, v: string) => { store.set(k, String(v)); return "OK"; });
+  redis.set!.mockImplementation(async (k: string, v: string, ...args: unknown[]) => {
+    if (args.includes("NX") && store.has(k)) return null;
+    store.set(k, String(v));
+    return "OK";
+  });
   redis.del!.mockImplementation(async (...ks: string[]) => ks.reduce((n, k) => n + (store.delete(k) ? 1 : 0), 0));
   redis.eval!.mockImplementation(async (s: string, _n: number, key: string, floorArg?: string, allowCreateArg?: string) => {
     const sv = evalSessionVersionScript(
@@ -1430,6 +1450,213 @@ describe("MFA reset — the co-parent's read (amendment 2026-10-23, claims 4, 5)
     expect(familyView.statusCode).toBe(200);
     expect((familyView.json().requests as Array<{ requestId: string }>).map((r) => r.requestId)).toEqual([requestId]);
     expect(JSON.stringify(familyView.json())).not.toContain("parent-2");
+    await app.close();
+  });
+});
+
+/**
+ * #2397: the emails. Mutants these rows are for:
+ * - answer 200 when the email failed, or keep the failed attempt -> E2 fails.
+ * - end the old request before the new email is out -> E2 fails.
+ * - drop the claim (NX) -> E3 fails. Keep the claim after a failure -> E4 fails.
+ * - send to guardians or to another family -> E1 fails.
+ * - don't read the state again before sending -> E5 fails.
+ */
+describe("MFA reset — the emails (#2397, ADR-0031 decision 4)", () => {
+  let mails: EmailMessage[];
+  let answer: (message: EmailMessage) => EmailResult;
+  const HOUR = 60 * 60 * 1000;
+  const FORM = { "content-type": "application/x-www-form-urlencoded" };
+
+  beforeEach(() => {
+    resetPrismaMock();
+    mails = [];
+    answer = () => ({ ok: true });
+    setEmailSender({ name: "test", send: async (message) => {
+      const result = answer(message);
+      if (result.ok) mails.push(message);
+      return result;
+    } });
+  });
+  afterEach(() => setEmailSender(null));
+
+  const to = (address: string) => mails.filter((mail) => mail.to === address);
+  const path = (mail: EmailMessage, page: "confirm" | "cancel") => {
+    const link = new RegExp(`https?://[^\\s]+(/mfa/reset/${page}\\?token=\\S+)`).exec(mail.text);
+    if (!link) throw new Error(`no ${page} link in the email`);
+    return link[1];
+  };
+  /** Open the page a link leads to and press its button, as a parent does. */
+  async function press(app: Awaited<ReturnType<typeof setup>>["app"], url: string) {
+    const opened = await app.inject({ method: "GET", url });
+    expect(opened.statusCode).toBe(200);
+    const token = new URL(url, "http://localhost").searchParams.get("token")!;
+    return app.inject({ method: "POST", url: url.split("?")[0], headers: FORM, payload: new URLSearchParams({ token }).toString() });
+  }
+  const signer = (app: Awaited<ReturnType<typeof setup>>["app"]) => (parentId: string, requestId: string) =>
+    app.jwt.sign({ sub: parentId, purpose: "mfa_reset_cancel", requestId }, { expiresIn: "7d" });
+
+  it("E1: the whole way, by the links in the emails: request, link, code, 72 hours, new authenticator", async () => {
+    const { app } = await setup();
+    const requested = await request(app);
+    expect(requested.statusCode).toBe(200);
+    const requestId = requested.json().requestId as string;
+    expect(mails.map((mail) => mail.to)).toEqual([SUBJECT_EMAIL]);
+
+    const pressed = await press(app, path(mails[0], "confirm"));
+    expect(pressed.statusCode).toBe(200);
+    expect(pressed.body).toContain("A code is now shown on your child's phone.");
+    const code = commands.find((command) => command.payload.requestId === requestId)!.payload.code as string;
+    expect((await witness(app, requestId, code)).statusCode).toBe(200);
+    await settleResetNotices();
+
+    // The start: the parent and the other co-parent. Not the guardian, not another family.
+    expect(mails.slice(1).map((mail) => mail.to).sort()).toEqual([CO_PARENT_EMAIL, SUBJECT_EMAIL]);
+    expect(to(SUBJECT_EMAIL)[1].subject).toContain("The 72-hour wait has started");
+    const other = to(CO_PARENT_EMAIL)[0];
+    expect(other.subject).toContain("A parent asked to reset two-step verification");
+    expect(other.subject).not.toContain("Subject Parent");
+    expect(other.text).toContain("Subject Parent");
+    for (const mail of mails) expect(mail.text).not.toContain("@example.com");
+
+    // Two days later: nothing. In the last 24 hours: the reminder, once.
+    const end = resets[0].windowEndsAt!.getTime();
+    expect(await sendDueResetNotices(signer(app), new Date(end - 25 * HOUR))).toBe(0);
+    expect(await sendDueResetNotices(signer(app), new Date(end - 24 * HOUR))).toBe(2);
+    expect(to(SUBJECT_EMAIL)[2].subject).toContain("Your two-step verification can be reset soon");
+    expect(await sendDueResetNotices(signer(app), new Date(end - 23 * HOUR))).toBe(0);
+    // On the last day only the reminder is looked at, never a late "the wait has started".
+    for (const key of [...store.keys()]) if (key.includes(":started:")) store.delete(key);
+    expect(await sendDueResetNotices(signer(app), new Date(end - 22 * HOUR))).toBe(0);
+
+    resets[0].windowEndsAt = new Date(Date.now() - 1000);
+    const finished = await complete(app, requestId);
+    expect(finished.statusCode).toBe(200);
+    await settleResetNotices();
+    expect(to(SUBJECT_EMAIL)).toHaveLength(4);
+    expect(to(CO_PARENT_EMAIL)).toHaveLength(3);
+    expect(to(SUBJECT_EMAIL)[3].subject).toContain("Your two-step verification was reset");
+    // It is done: there is nothing left to cancel.
+    expect(to(SUBJECT_EMAIL)[3].text).not.toContain("/mfa/reset/");
+    expect(to(CO_PARENT_EMAIL)[2].text).not.toContain("/mfa/reset/");
+    expect(mails.some((mail) => mail.to === GUARDIAN_EMAIL || mail.to === FOREIGN_EMAIL)).toBe(false);
+
+    const headers = { authorization: `Bearer ${finished.json().recoveryToken}` };
+    const secret = (await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers, payload: {} })).json().secret as string;
+    const verified = await app.inject({ method: "POST", url: "/v1/auth/mfa/verify", headers, payload: { code: totpAtCounter(secret, currentCounter() + 1) } });
+    expect(verified.statusCode).toBe(200);
+    await app.close();
+  });
+
+  it.each([
+    ["the provider refuses it", () => ({ ok: false as const, reason: "refused", retryable: true })],
+    ["the sender throws", () => { throw new Error("down"); }],
+  ])("E2: when %s, the app is told, nothing counts, and the older request stays open", async (_name, fail) => {
+    const { app } = await setup();
+    const { requestId } = await reachMailboxStep(app);
+    answer = fail;
+    for (let i = 0; i < 4; i++) {
+      const res = await request(app);
+      expect(res.statusCode).toBe(503);
+      expect(res.json()).toEqual({ error: "reset_unavailable" });
+    }
+    expect(resets.map((row) => [row.id, row.state])).toEqual([[requestId, "mailbox_confirmed"]]);
+    expect([...store.keys()].filter((key) => key.startsWith("mfa:reset:confirm:"))).toEqual([]);
+
+    answer = () => ({ ok: true });
+    expect((await request(app)).statusCode).toBe(200);
+    expect(resets.map((row) => row.state)).toEqual(["expired", "requested"]);
+    await app.close();
+  });
+
+  it("E2a: in production, a server without an email provider doesn't say that an email is on its way", async () => {
+    const { app } = await setup();
+    answer = () => ({ ok: true, delivered: false });
+    vi.stubEnv("NODE_ENV", "production");
+    const res = await request(app).finally(() => vi.unstubAllEnvs());
+    expect(res.statusCode).toBe(503);
+    expect(resets).toEqual([]);
+    await app.close();
+  });
+
+  it("E2b: a witness that passes while the new email is on its way keeps its wait", async () => {
+    const { app } = await setup();
+    await reachMailboxStep(app);
+    answer = () => { resets[0].state = "witness_passed"; return { ok: true }; };
+    const res = await request(app);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: "reset_already_pending" });
+    expect(resets.map((row) => row.state)).toEqual(["witness_passed", "expired"]);
+    await app.close();
+  });
+
+  it("E3: two servers at the same time send each email once", async () => {
+    const { app } = await setup();
+    await reachWindow(app);
+    await settleResetNotices();
+    mails = [];
+    const at = new Date(resets[0].windowEndsAt!.getTime() - HOUR);
+    await Promise.all([sendDueResetNotices(signer(app), at), sendDueResetNotices(signer(app), at)]);
+    expect(mails.map((mail) => mail.to).sort()).toEqual([CO_PARENT_EMAIL, SUBJECT_EMAIL]);
+    await app.close();
+  });
+
+  it("E4: a failed notice changes nothing about the reset, and the job sends it later", async () => {
+    const { app } = await setup();
+    const log = { error: vi.fn() };
+    const { requestId, code } = await reachMailboxStep(app);
+    mails = [];
+    answer = (message) => message.to === SUBJECT_EMAIL ? { ok: false, reason: "busy", retryable: true } : { ok: true };
+    expect((await witness(app, requestId, code!)).statusCode).toBe(200);
+    await settleResetNotices();
+    expect(mails.map((mail) => mail.to)).toEqual([CO_PARENT_EMAIL]);
+
+    answer = () => ({ ok: true });
+    expect(await sendDueResetNotices(signer(app), new Date(), log)).toBe(1);
+    expect(mails.map((mail) => mail.to)).toEqual([CO_PARENT_EMAIL, SUBJECT_EMAIL]);
+
+    // An address the provider never takes is tried once per stage, not every five minutes.
+    const at = new Date(resets[0].windowEndsAt!.getTime() - HOUR);
+    const tried: unknown[] = [];
+    answer = (message) => { tried.push(message.to); return { ok: false, reason: "bad address", retryable: false }; };
+    await sendDueResetNotices(signer(app), at, log);
+    await sendDueResetNotices(signer(app), at, log);
+    expect(tried).toHaveLength(2);
+    await app.close();
+  });
+
+  it("E5: the cancel link of another parent's email stops the reset, and nothing is sent after that", async () => {
+    const { app } = await setup();
+    await reachWindow(app);
+    await settleResetNotices();
+    const pressed = await press(app, path(to(CO_PARENT_EMAIL)[0], "cancel"));
+    expect(pressed.body).toContain("The reset was cancelled");
+    expect(resets[0].state).toBe("cancelled_by_link");
+
+    mails = [];
+    const at = new Date(resets[0].windowEndsAt!.getTime() - HOUR);
+    // Cancelled between the job's list and the email.
+    prismaMock.mfaResetRequest.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: resets[0].id }]);
+    expect(await sendDueResetNotices(signer(app), at)).toBe(0);
+    expect(mails).toEqual([]);
+    await app.close();
+  });
+
+  it("E6: the language is the app's on the request, else the one of the newest consent, else English and Arabic", async () => {
+    const { app } = await setup();
+    prismaMock.parentConsentEvent.findFirst.mockImplementation(async ({ where }: { where: { parentId: string } }) =>
+      where.parentId === "parent-2" ? { locale: "fr-FR" } : null);
+    const res = await app.inject({
+      method: "POST", url: "/v1/auth/mfa/reset/request", headers: { "accept-language": "tr-TR" },
+      payload: { email: SUBJECT_EMAIL, password: PASSWORD },
+    });
+    expect(mails[0].subject).toBe("İki adımlı doğrulamanın sıfırlanmasını onaylayın");
+    await confirm(app, confirmTokenFor(app, res));
+    const code = commands[0].payload.code as string;
+    await witness(app, res.json().requestId, code);
+    await settleResetNotices();
+    expect(to(CO_PARENT_EMAIL)[0].subject).toBe("Un parent a demandé à réinitialiser la vérification en deux étapes");
+    expect(to(SUBJECT_EMAIL)[1].subject).toBe("The 72-hour wait has started · بدأت فترة الانتظار (72 ساعة)");
     await app.close();
   });
 });
