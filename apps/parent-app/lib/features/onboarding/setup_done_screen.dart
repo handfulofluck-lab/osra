@@ -138,6 +138,10 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                   final complete = isAndroid &&
                       device.capabilityFlavour.isNotEmpty &&
                       confirmed == requiredGrants.length;
+                  // The heading says that all is done only when nothing on this page is left to do.
+                  final allSet = (complete || isIos) &&
+                      confirmed == requiredGrants.length &&
+                      device.capabilityGrants['battery'] != 'missing';
                   return SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(AppSpace.xl),
@@ -158,8 +162,10 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                           Semantics(
                             header: true,
                             child: Text(
-                              l10n.p06ProgressTitle(
-                                  firstStrongIsolate(childName)),
+                              allSet
+                                  ? l10n.onboardingDoneTitle
+                                  : l10n.p06ProgressTitle(
+                                      firstStrongIsolate(childName)),
                               key: const ValueKey('onboardingDoneTitle'),
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),

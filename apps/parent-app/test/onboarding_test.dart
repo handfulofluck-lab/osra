@@ -24,6 +24,7 @@ import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
+import 'package:familyshield_parent/push/push_registration.dart';
 
 import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
@@ -148,7 +149,10 @@ void main() {
   Future<void> pumpApp(WidgetTester tester, FakeApiClient api) async {
     await tester.pumpWidget(SessionScope(
       controller: SessionScopeController(tokenStore: api.sessionTokenStore),
-      overrides: [apiClientProvider.overrideWithValue(api)],
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        pushTokenSourceProvider.overrideWithValue(const UnavailablePushTokenSource()),
+      ],
       child: const FamilyShieldApp(),
     ));
     await flush(tester);
@@ -678,7 +682,7 @@ void main() {
     expect(sentMap['whatsapp'], isTrue);
 
     expect(currentPath(), '/setup/done');
-    expect(find.textContaining('Finish setting up'), findsOneWidget);
+    expect(find.text("You're all set"), findsOneWidget);
     expect(find.byKey(const ValueKey('onboardingDoneTitle')), findsOneWidget);
 
     await scrollTo(tester, find.byKey(const ValueKey('onboardingFinish')));
@@ -795,6 +799,28 @@ void main() {
       await flush(tester);
       expect(find.byType(DashboardScreen), findsOneWidget);
     });
+
+    for (final (name, device, allSet) in [
+      ('all seven Play grants', () => p06Device(states: {'battery': 'granted'}), true),
+      ('all eight Full grants', () => p06Device(flavour: 'full', states: {'battery': 'granted'}), true),
+      ('an iPhone with both grants', () => p06Device(platform: 'ios', states: {'battery': 'granted'}), true),
+      ('one grant missing', () => p06Device(states: {'battery': 'granted', 'location': 'missing'}), false),
+      ('an app edition that is not known', () => p06Device(flavour: 'bogus', states: {'battery': 'granted'}), false),
+      ('a phone that may stop OSRA Kids to save battery', () => p06Device(), false),
+    ]) {
+      testWidgets('the heading with $name says ${allSet ? 'that all is done' : 'that something is left'}',
+          (tester) async {
+        await p06Prefs();
+        final api = FakeApiClient(onboardingRoutes(
+          children: [childJson('child-1', 'Alex')],
+          devices: [device()],
+        ));
+        await pumpStep(tester, const SetupDoneScreen(), api);
+        expect(find.text("You're all set"), allSet ? findsOneWidget : findsNothing);
+        expect(find.textContaining('Finish setting up'), allSet ? findsNothing : findsOneWidget);
+        await unmount(tester);
+      });
+    }
 
     testWidgets(
         'Full lists nine required grants and waits for notification access',
