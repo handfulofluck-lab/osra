@@ -3425,6 +3425,18 @@ class AppLocalizationsId extends AppLocalizations {
       'Nama situs belum dikumpulkan, sehingga hanya pemblokiran yang ditampilkan.';
 
   @override
+  String get blockedSiteNameDeleted => 'Nama situs dihapus setelah 90 hari.';
+
+  @override
+  String get blockedSiteNameWithheld =>
+      'Pemilik keluarga dapat memberi Anda akses ke nama situs.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName membuka situs yang mungkin tidak sesuai usianya.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Batas harian tercapai';
 
   @override
@@ -3463,6 +3475,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertTitleAppUninstalled => 'OSRA Kids dicopot pemasangannya';
+
+  @override
+  String get alertTitleLockScreenMissing => 'Layar kunci tidak muncul';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -4298,6 +4313,11 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return 'Pemasangan OSRA Kids dicopot dari $model milik $childName.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA saat ini tidak dapat menampilkan layar kunci di $model dan terus mencoba. Kesalahan teknis juga dapat menyebabkan hal ini. Harap periksa sendiri komputer tersebut.';
   }
 
   @override
@@ -5463,6 +5483,11 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertBodyChildDeletedNoName(String who) {
+    return '$who menghapus seorang anak dari keluarga Anda di OSRA. Data anak tersebut telah dihapus dan perangkatnya tidak lagi terlindungi. Daftar keluarga Anda menunjukkan siapa yang masih ada. Jika ini kekeliruan, $who dapat menambahkan anak tersebut lagi dan memasangkan perangkatnya.';
+  }
+
+  @override
   String get alertTitleLocationDisabled => 'Lokasi dinonaktifkan';
 
   @override
@@ -5837,6 +5862,10 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertBodyGeneric => 'Buka OSRA untuk meninjau peringatan ini.';
 
   @override
+  String get alertOnlyInEnglish =>
+      'Peringatan ini belum tersedia dalam bahasa Anda, sehingga ditampilkan dalam bahasa Inggris. Pembaruan aplikasi OSRA mungkin mengubah hal ini.';
+
+  @override
   String alertBodyDeviceSilent(String model, int minutes) {
     return '$model belum melapor selama $minutes menit.';
   }
@@ -6013,6 +6042,14 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String alertBodyUnlockedByParentPin(String device) {
     return '$device dibuka dengan PIN orang tua. Jika bukan orang tua yang melakukannya, ganti PIN-nya.';
+  }
+
+  @override
+  String get alertTitleParentPinSet => 'PIN orang tua telah dibuat';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'PIN orang tua telah dibuat di OSRA Kids pada ponsel $childName. Jika bukan orang tua yang melakukannya, ganti PIN-nya.';
   }
 
   @override
@@ -7127,6 +7164,10 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get noConnectionStaysSignedIn =>
       'Ponsel ini tetap masuk. OSRA terus mencoba terhubung.';
+
+  @override
+  String get signOutFailed =>
+      'Tidak dapat keluar. Periksa koneksi Anda dan coba lagi.';
 
   @override
   String get insightsTimeByAppTitle => 'Waktu menurut aplikasi dan kategori';

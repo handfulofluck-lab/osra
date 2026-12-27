@@ -1921,6 +1921,10 @@
     }
   },
   "blockedSiteNamesNotCollected": "Site names aren't collected yet, so only the block is shown.",
+  "blockedSiteNameDeleted": "The site's name is deleted after 90 days.",
+  "blockedSiteNameWithheld": "Your family owner can give you access to site names.",
+  "alertBodySuggestiveSiteNoName": "{childName} opened a site that may not suit their age.",
+  "@alertBodySuggestiveSiteNoName": {"placeholders": {"childName": {"type": "String"}}},
   "alertTitleDailyLimit": "Daily limit reached",
   "alertTitleAppBlocked": "App blocked",
   "alertTitleTimeRequest": "Request for more time",
@@ -1940,6 +1944,7 @@
   },
   "alertTitleDataCleared": "OSRA Kids' data was cleared on a phone",
   "alertTitleAppUninstalled": "OSRA Kids was uninstalled",
+  "alertTitleLockScreenMissing": "The lock screen isn't showing",
   "alertTitleProtectionRemovedForUninstall": "OSRA protection turned off",
   "alertTitleVpnDetected": "VPN detected",
   "alertTitleInstallRequest": "App install request",
@@ -2599,6 +2604,14 @@
     }
   },
   "alertBodyAppUninstalled": "OSRA Kids was uninstalled from {childName}'s {model}.",
+  "alertBodyLockScreenMissing": "OSRA can't show the lock screen on {model} right now and keeps trying. An error can cause this too. Please check the computer yourself.",
+  "@alertBodyLockScreenMissing": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyProtectionRemovedForUninstall": "The parent PIN was used to turn off OSRA's protection on your child's device, so the app can now be uninstalled. If you or another parent didn't do this, check the device.",
   "@alertBodyAppUninstalled": {
     "placeholders": {
@@ -3593,6 +3606,14 @@
       }
     }
   },
+  "alertBodyChildDeletedNoName": "{who} removed a child from your family on OSRA. The child's data was deleted, and their devices are no longer protected. Your family list shows who is still there. If this was a mistake, {who} can add the child again and pair their devices.",
+  "@alertBodyChildDeletedNoName": {
+    "placeholders": {
+      "who": {
+        "type": "String"
+      }
+    }
+  },
   "alertTitleLocationDisabled": "Location turned off",
   "alertBodyLocationDisabled": "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
   "alertTitleLocationRestored": "Location turned back on",
@@ -3911,6 +3932,7 @@
   "alertBodyUnknownContact": "Your child was contacted by an unknown person.",
   "alertBodyRingGeneric": "There is an update about a phone ring.",
   "alertBodyGeneric": "Open OSRA to review this alert.",
+  "alertOnlyInEnglish": "This alert isn't in your language yet, so you see it in English. An update of the OSRA app may change that.",
   "alertBodyDeviceSilent": "{model} has not reported for {minutes} minutes.",
   "@alertBodyDeviceSilent": {
     "placeholders": {
@@ -4061,6 +4083,16 @@
     "description": "Alert body when somebody opened a locked child phone with the parent PIN, perhaps earlier and offline (#2024). Every parent reads it, also the one who did it.",
     "placeholders": {
       "device": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTitleParentPinSet": "A parent PIN was set",
+  "alertBodyParentPinSet": "A parent PIN was set in OSRA Kids on {childName}'s phone. If no parent did this, change the PIN.",
+  "@alertBodyParentPinSet": {
+    "description": "Alert body when the first parent PIN was set on a child phone that was connected before. Every parent reads it, also the one who did it.",
+    "placeholders": {
+      "childName": {
         "type": "String"
       }
     }
@@ -4796,6 +4828,10 @@
   "noConnectionStaysSignedIn": "This phone stays signed in. OSRA keeps trying to connect.",
   "@noConnectionStaysSignedIn": {
     "description": "osra#2243: page shown when the app opens with a saved sign-in but cannot reach OSRA. Under the sentence that says why; above the Try again and Sign out buttons."
+  },
+  "signOutFailed": "Couldn't sign out. Check your connection and try again.",
+  "@signOutFailed": {
+    "description": "Shown for a moment when the parent taps Sign out and the server cannot be reached. The parent is still signed in."
   },
   "insightsTimeByAppTitle": "Time by app and category",
   "@insightsTimeByAppTitle": {
