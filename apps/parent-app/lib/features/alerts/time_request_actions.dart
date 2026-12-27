@@ -231,6 +231,26 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
                 parent.permissions.contains('rules')));
     if (!canDecide) return Text(l10n.readPermissionRequired);
 
+    // Enlarged, the answers stand one under the other like "Allow" and "Keep blocked".
+    final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final buttons = [
+      // #1577: the child may ask for an hour; grant it alongside the two short options.
+      for (final minutes in [15, 30, 60])
+        FilledButton.tonal(
+          key: ValueKey('time-request-grant-$minutes'),
+          style: _actionSize,
+          onPressed: _saving ? null : () => _submit(minutes),
+          child:
+              Text(l10n.timeRequestGrant(ltrIsolate(normalizeDigits('$minutes')))),
+        ),
+      OutlinedButton(
+        key: const ValueKey('time-request-decline'),
+        style: _actionSize,
+        onPressed: _saving ? null : () => _submit(null),
+        child: Text(l10n.timeRequestDecline),
+      ),
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -239,27 +259,17 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
             liveRegion: true,
             child: Text(_declining ? l10n.acknowledgeFailed : l10n.bonusFailed),
           ),
-        Wrap(
-          spacing: AppSpace.sm,
-          runSpacing: AppSpace.xs,
-          children: [
-            // #1577: the child may ask for an hour; grant it alongside the two short options.
-            for (final minutes in [15, 30, 60])
-              FilledButton.tonal(
-                key: ValueKey('time-request-grant-$minutes'),
-                style: _actionSize,
-                onPressed: _saving ? null : () => _submit(minutes),
-                child: Text(l10n
-                    .timeRequestGrant(ltrIsolate(normalizeDigits('$minutes')))),
-              ),
-            OutlinedButton(
-              key: const ValueKey('time-request-decline'),
-              style: _actionSize,
-              onPressed: _saving ? null : () => _submit(null),
-              child: Text(l10n.timeRequestDecline),
-            ),
-          ],
-        ),
+        if (stacked)
+          for (final (i, button) in buttons.indexed) ...[
+            if (i > 0) const SizedBox(height: AppSpace.sm),
+            SizedBox(width: double.infinity, child: button),
+          ]
+        else
+          Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.xs,
+            children: buttons,
+          ),
       ],
     );
   }
