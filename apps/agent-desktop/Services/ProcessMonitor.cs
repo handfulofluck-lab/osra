@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
-using System.Text;
 
 namespace FamilyShield.Agent.Services;
 
@@ -61,8 +59,6 @@ public sealed class ProcessMonitor : BackgroundService
         var rules = RulesToEnforce();
         if (rules is null) return;
 
-        // Tracked for reporting (e.g. alert metadata and trace logs).
-        var foregroundTitle = GetForegroundWindowTitle();
         var countedThisTick = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // Feature #9/#11: while the internet is paused, terminate every user process whose name
@@ -81,8 +77,7 @@ public sealed class ProcessMonitor : BackgroundService
             {
                 _ = SendAlertAsync(processName, "app_blocked",
                     $"Blocked app started: {processName}",
-                    $"OSRA terminated '{processName}' during a scheduled routine window.",
-                    foregroundTitle);
+                    $"OSRA terminated '{processName}' during a scheduled routine window.");
             }
         }
 
@@ -132,8 +127,7 @@ public sealed class ProcessMonitor : BackgroundService
                     KillAll(processes, rule.ProcessName);
                     _ = SendAlertAsync(rule.ProcessName, "app_blocked",
                         $"Blocked app started: {rule.AppName}",
-                        $"OSRA terminated the blocked process '{rule.ProcessName}'.",
-                        foregroundTitle);
+                        $"OSRA terminated the blocked process '{rule.ProcessName}'.");
                 }
                 else if (rule.Action == "time_limit" && processes.Count > 0)
                 {
@@ -144,8 +138,7 @@ public sealed class ProcessMonitor : BackgroundService
                         KillAll(processes, rule.ProcessName);
                         _ = SendAlertAsync(rule.ProcessName, "screen_time_exceeded",
                             $"Time limit reached: {rule.AppName}",
-                            $"OSRA terminated '{rule.ProcessName}' after it used its daily limit of {rule.DailyLimitMinutes} minutes.",
-                            foregroundTitle);
+                            $"OSRA terminated '{rule.ProcessName}' after it used its daily limit of {rule.DailyLimitMinutes} minutes.");
                     }
                 }
             }
@@ -158,10 +151,7 @@ public sealed class ProcessMonitor : BackgroundService
         // 3. Blocklist pack apps (Feature #1): any running user process whose name is listed
         // in the downloaded pack under a blocked category is terminated like an AppRule "block"
         // entry. Alerts reuse the shared 5-min per-process throttle in SendAlertAsync.
-        EnforceBlocklistApps(rules, foregroundTitle);
-
-        if (!string.IsNullOrEmpty(foregroundTitle))
-            _log.LogTrace("Foreground window: {Title}", foregroundTitle);
+        EnforceBlocklistApps(rules);
     }
 
     /// <summary>Feature #9: true when a paused agent must kill the process — never when
@@ -224,7 +214,7 @@ public sealed class ProcessMonitor : BackgroundService
     }
 
     /// <summary>Kills every running user process listed in blocklist_apps under a blocked category.</summary>
-    private void EnforceBlocklistApps(RuleSetSnapshot rules, string? foregroundTitle)
+    private void EnforceBlocklistApps(RuleSetSnapshot rules)
     {
         var selfId = Environment.ProcessId;
         Process[] all;
@@ -253,8 +243,7 @@ public sealed class ProcessMonitor : BackgroundService
                     _log.LogInformation("Blocklist: terminated {Process} (category {Category})", process.ProcessName, category);
                     _ = SendAlertAsync(process.ProcessName, "app_blocked",
                         $"Blocked app started: {process.ProcessName}",
-                        $"OSRA terminated '{process.ProcessName}' (blocklist category '{category}').",
-                        foregroundTitle);
+                        $"OSRA terminated '{process.ProcessName}' (blocklist category '{category}').");
                 }
                 catch (Exception ex)
                 {
@@ -399,7 +388,7 @@ public sealed class ProcessMonitor : BackgroundService
         }
     }
 
-    private async Task SendAlertAsync(string processName, string category, string title, string body, string? windowTitle)
+    private async Task SendAlertAsync(string processName, string category, string title, string body)
     {
         if (_lastAlert.TryGetValue(processName, out var last) &&
             DateTime.UtcNow - last < AlertThrottle)
@@ -421,7 +410,6 @@ public sealed class ProcessMonitor : BackgroundService
                 Metadata = new Dictionary<string, object>
                 {
                     ["process"] = processName,
-                    ["windowTitle"] = windowTitle ?? "",
                 },
             });
         }
@@ -435,24 +423,4 @@ public sealed class ProcessMonitor : BackgroundService
     internal static string ForegroundAppLabel(string? processName) =>
         string.IsNullOrEmpty(processName) ? "idle" : processName;
 
-    private static string? GetForegroundWindowTitle()
-    {
-        try
-        {
-            var handle = GetForegroundWindow();
-            if (handle == IntPtr.Zero) return null;
-            var buffer = new StringBuilder(512);
-            return GetWindowText(handle, buffer, buffer.Capacity) > 0 ? buffer.ToString() : null;
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetForegroundWindow();
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
 }
