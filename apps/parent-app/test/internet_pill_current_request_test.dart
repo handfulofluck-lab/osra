@@ -15,7 +15,7 @@ import 'fake_api_client.dart';
 import 'test_app.dart';
 
 void main() {
-  final child = Child.fromJson({'id': 'child-1', 'displayName': 'Test child', 'birthYear': 2015});
+  final child = Child.fromJson({'id': 'child-1', 'displayName': 'Test child', 'birthDate': '2015-06-15'});
 
   const route = '/v1/controls/children/child-1';
   Map<String, Object> receipt(String id, {String status = 'pending'}) => {

@@ -477,7 +477,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
-            if (!_loading && _unavailableText == null) ...[
+            if (showsFullChildHelp && !_loading && _unavailableText == null) ...[
               const SizedBox(height: AppSpace.lg),
               PlayProtectUpdateCard.pairing(childName: widget.childName),
             ],
