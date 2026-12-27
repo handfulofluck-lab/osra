@@ -1,0 +1,33 @@
+# Throwaway, never merged: how often one timing row passes, with and without its repair (osra#2181).
+name: tmp-sos-row-repeat
+on:
+  push:
+    branches: [claude/tmp-sos-row-repeat]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Repeat the row
+        working-directory: apps/child-ios/MacAgent
+        run: |
+          XCODE="$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE"
+          ROW=SosDeskTests/testAnSosCutOffDuringTheCountdownGoesOutAfterwards
+          FILE=Tests/OSRAMacAgentCoreTests/SosDeskTests.swift
+          count() {
+            swift build --build-tests > build.log 2>&1 || { tail -40 build.log; exit 1; }
+            ok=0; bad=0
+            for i in $(seq 1 100); do
+              if swift test --skip-build --filter "$ROW" > run.log 2>&1 && grep -q "Executed 1 test, with 0 failures" run.log; then ok=$((ok+1)); else bad=$((bad+1)); cp run.log bad.log; fi
+            done
+            echo "RESULT $1: $ok passed, $bad failed of 100"
+            if [ "$bad" -gt 0 ]; then grep -m2 "error:" bad.log || tail -20 bad.log; fi
+          }
+          count repaired
+          git show d1f0add4b6a9a7440a0157d7534b343efc36f6d7:apps/child-ios/MacAgent/$FILE > $FILE
+          count before-the-repair
