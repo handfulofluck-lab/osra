@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../api/push_api.dart';
 
 /// The answer to the OS permission prompt.
@@ -18,7 +20,8 @@ abstract class PushTokenSource {
   /// Ask the OS. Must not throw: a refusal is [PushPermission.denied].
   Future<PushPermission> requestPermission();
 
-  /// The token to forward, or null when none has been minted yet.
+  /// The token to forward, or null when this phone surely has none. Throws when the SDK can't say: signing out
+  /// must not take that for "nothing to take off the push list".
   Future<String?> token();
 }
 
@@ -36,6 +39,10 @@ class UnavailablePushTokenSource implements PushTokenSource {
 /// The `platform` value `POST /v1/me/push-token` expects for a running target.
 PushPlatform pushPlatformFor(TargetPlatform target) =>
     target == TargetPlatform.iOS ? PushPlatform.ios : PushPlatform.android;
+
+/// Set on the phone before the first push token goes to the server, cleared once a sign-out has surely taken it off.
+/// It belongs to the phone and not to an account, so a change of account leaves it alone.
+const kPushTokenSentPreferenceKey = 'push.tokenSent';
 
 /// What one registration attempt did. Every path returns one; none throws.
 enum PushRegistrationOutcome {
@@ -69,6 +76,7 @@ class PushRegistration {
     PushPlatform? platform,
     String? appVersion,
     Future<bool> Function()? canPostRefreshedToken,
+    this.tokenLookupTimeout = const Duration(seconds: 10),
   })  : _api = api,
         _source = source,
         _platform = platform ?? pushPlatformFor(defaultTargetPlatform),
@@ -110,7 +118,7 @@ class PushRegistration {
     if (permission == PushPermission.unavailable) return PushRegistrationOutcome.unavailable;
     if (permission == PushPermission.denied) return PushRegistrationOutcome.denied;
 
-    final token = await _source.token();
+    final token = await _tokenIfAny();
     if (_sessionEpoch != epoch) return PushRegistrationOutcome.unavailable;
     if (token == null || token.isEmpty) return PushRegistrationOutcome.noToken;
 
@@ -141,7 +149,7 @@ class PushRegistration {
       return PushRegistrationOutcome.denied;
     }
 
-    final token = await _source.token();
+    final token = await _tokenIfAny();
     if (_sessionEpoch != epoch) return PushRegistrationOutcome.unavailable;
     if (token == null || token.isEmpty) {
       return PushRegistrationOutcome.noToken;
@@ -153,6 +161,14 @@ class PushRegistration {
     return _postTokenForEpoch(token: token, epoch: epoch);
   }
 
+  Future<String?> _tokenIfAny() async {
+    try {
+      return await _source.token();
+    } catch (_) {
+      return null;
+    }
+  }
+
   static bool _isAuthoritativeServerRefusal(Object error) =>
       error is PushFailure &&
       (error.kind == PushFailureKind.validation ||
@@ -162,6 +178,9 @@ class PushRegistration {
     required String token,
     required int epoch,
   }) async {
+    if (_sessionEpoch != epoch) return PushRegistrationOutcome.unavailable;
+    // Before the request, because a lost answer can still have left a row on the server.
+    await _rememberTokenSent(true);
     if (_sessionEpoch != epoch) return PushRegistrationOutcome.unavailable;
     final req = _api.register(
       token: token,
@@ -196,7 +215,58 @@ class PushRegistration {
 
   /// Removes every token owned by this session. Call it **before** the session is
   /// cleared: the route authenticates as the parent it is removing the token for.
-  Future<bool> unregister() async {
+  Future<bool> unregister() async => (await _removeTokens()).removedAny;
+
+  /// How long [removeFromServer] waits for the push SDK to name this phone's token.
+  final Duration tokenLookupTimeout;
+
+  /// Takes this phone off the parent's push list. Unlike [unregister] it also asks the SDK for the phone's token: a
+  /// parent can sign out before this run of the app has registered, while the row of an earlier run is still on the
+  /// server. Tokens whose removal failed are kept for the next try.
+  ///
+  /// `certain` is false when a row may be left: a removal without an answer, or an SDK that can't name the token of
+  /// a phone that has sent one before. A phone that never sent one (no Google services) is not held up.
+  /// `wasListed` says that the phone was, or may have been, on the list, so it has to go back if the parent stays.
+  Future<({bool certain, bool wasListed})> removeFromServer() async {
+    final wasRegistered = _registeredToken != null;
+    final sentBefore = await _tokenSentBefore();
+    String? current;
+    var unknown = false;
+    try {
+      current = await _source.token().timeout(tokenLookupTimeout);
+    } catch (_) {
+      unknown = true;
+    }
+    final result = await _removeTokens(current: current);
+    _ownedTokens.addAll(result.unconfirmed);
+    final certain = result.unconfirmed.isEmpty && !(unknown && sentBefore && !wasRegistered);
+    if (certain) await _rememberTokenSent(false);
+    return (certain: certain, wasListed: wasRegistered || sentBefore || result.removedAny);
+  }
+
+  /// True as well when the phone can't read its own note.
+  Future<bool> _tokenSentBefore() async {
+    try {
+      return (await SharedPreferences.getInstance()).getBool(kPushTokenSentPreferenceKey) ?? false;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> _rememberTokenSent(bool sent) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (sent) {
+        await prefs.setBool(kPushTokenSentPreferenceKey, true);
+      } else {
+        await prefs.remove(kPushTokenSentPreferenceKey);
+      }
+    } catch (_) {
+      // Push never stands in the way of being signed in or out.
+    }
+  }
+
+  Future<({bool removedAny, Set<String> unconfirmed})> _removeTokens({String? current}) async {
     final cleanupEpoch = ++_sessionEpoch;
 
     // Snapshot already-owned tokens BEFORE awaiting any in-flight request so an
@@ -205,6 +275,7 @@ class PushRegistration {
       ..._ownedTokens,
       if (_registeredToken != null && _registeredToken!.isNotEmpty)
         _registeredToken!,
+      if (current != null && current.isNotEmpty) current,
     };
 
     while (_inFlight.isNotEmpty) {
@@ -229,18 +300,22 @@ class PushRegistration {
       if (_sessionEpoch == cleanupEpoch) {
         _registeredToken = null;
       }
-      return false;
+      return (removedAny: false, unconfirmed: const <String>{});
     }
 
     var removedAny = false;
+    final unconfirmed = <String>{};
     try {
       for (final token in cleanupTokens) {
         try {
           final removed = await _api.remove(token);
           if (removed > 0) removedAny = true;
-        } catch (_) {}
+        } catch (e) {
+          // A session the server has ended can't ask for anything any more, so there is nothing left to try.
+          if (!_isAuthoritativeServerRefusal(e)) unconfirmed.add(token);
+        }
       }
-      return removedAny;
+      return (removedAny: removedAny, unconfirmed: unconfirmed);
     } finally {
       // Clear local session state so a subsequent sign-in on the same app run
       // re-registers cleanly even if the sign-out happened offline.

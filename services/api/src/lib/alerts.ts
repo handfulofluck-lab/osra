@@ -75,12 +75,14 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodySetupIncomplete: ["childName", "count"],
   alertBodyDataCleared: ["model"],
   alertBodyAppUninstalled: ["childName", "model"],
+  alertBodyLockScreenMissing: ["model"],
   alertBodyProtectionRemovedForUninstall: [],
   alertBodyProtectionEnded: ["who", "child"],
   alertBodyTimeZoneEnded: ["child"],
   alertBodyTimeZoneCheck: ["child", "zone"],
   alertBodyProtectionOnAgain: ["child"],
   alertBodyUnpairedByParentPin: ["childName"],
+  alertBodyParentPinSet: ["childName"],
   alertBodyUnlockedByParentPin: ["model"],
   alertBodyChildDeleted: ["who", "child"],
   alertBodyRingChildDismissed: ["ringId", "dismissalCount"],
@@ -204,6 +206,7 @@ function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> 
   return (
     record.type === "app_uninstalled" ||
     record.type === "unpaired_by_parent_pin" ||
+    record.type === "parent_pin_set" ||
     record.type === "protection_ended" ||
     record.type === "time_zone_check" ||
     record.type === "protection_on_again" ||

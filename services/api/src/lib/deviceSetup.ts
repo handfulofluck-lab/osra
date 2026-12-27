@@ -11,12 +11,13 @@ export const ANDROID_REQUIRED_GRANTS = [
   "web_filter",
   "location",
   "private_dns",
+  "battery",
 ] as const satisfies readonly GrantKey[];
 
 /**
  * osra-security#82 (26 Nov): the Full build asks for notification access as a required grant (#1208), so the
  * server waits for it too, or the phone and the server disagree about when protection starts. Play has no
- * notification listener at all and keeps its seven. The flavour comes from the capabilities contract.
+ * notification listener at all and keeps its eight. The flavour comes from the capabilities contract.
  * A pairing that already completed keeps its completion: nothing here re-opens it (completion is only ever
  * set, never cleared, by a report).
  */
@@ -28,11 +29,15 @@ export const ANDROID_FULL_REQUIRED_GRANTS = [
 /**
  * `notifications` (OSRA's own notice can be shown) is required only of a phone that reports it. Child builds from
  * before the key never send it, and they must still be able to finish setup.
+ *
+ * `battery` is required on every Android phone (ADR-0098), except on one that reports `not_applicable`: its settings
+ * have no such switch.
  */
 export function requiredGrantsFor(capabilities: Pick<Capabilities, "client" | "grants">): readonly GrantKey[] {
   const base: readonly GrantKey[] =
     capabilities.client.flavour === "full" ? ANDROID_FULL_REQUIRED_GRANTS : ANDROID_REQUIRED_GRANTS;
-  return capabilities.grants.notifications === undefined ? base : [...base, "notifications"];
+  const required = capabilities.grants.battery === "not_applicable" ? base.filter((grant) => grant !== "battery") : base;
+  return capabilities.grants.notifications === undefined ? required : [...required, "notifications"];
 }
 
 const TAMPER_GRANT: Readonly<Record<string, GrantKey>> = {
@@ -137,6 +142,14 @@ export function withoutParentRemovedAdmin(
   protectionRemovedAt: Date | null | undefined,
 ): string[] {
   return protectionRemovedAt ? missing.filter((grant) => grant !== "device_admin") : missing;
+}
+
+/**
+ * ADR-0098: after setup, a lost battery setting has its own notice on the phone and its own alert
+ * (`battery_exemption_lost`), so the "A permission is missing" notice leaves it out.
+ */
+export function withoutOwnAlert(missing: GrantKey[]): GrantKey[] {
+  return missing.filter((grant) => grant !== "battery");
 }
 
 export function setupIncompleteDue(device: SetupDevice, now: Date): boolean {
