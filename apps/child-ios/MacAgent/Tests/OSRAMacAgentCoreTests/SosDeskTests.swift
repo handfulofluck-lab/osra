@@ -177,13 +177,14 @@ final class SosDeskTests: XCTestCase {
         _ = await makeDesk(world).press(by: Self.child)
         XCTAssertEqual(file().map(\.stage), [.counting])
 
-        world.holdsSleeps = false
-        world.restart(after: 90)
-        let desk = makeDesk(world)
+        // The new start has a world of its own: the first desk ended with its Mac, so its clock must never go on.
+        let restarted = World(.paired(identity()))
+        restarted.restart(after: 90)
+        let desk = makeDesk(restarted)
         await desk.resume()
         await reach(.sent, desk)
-        XCTAssertEqual(world.sent.count, 1)
-        XCTAssertNil(world.sent[0].waited, "after a restart the waiting time is not certain")
+        XCTAssertEqual(restarted.sent.count, 1)
+        XCTAssertNil(restarted.sent[0].waited, "after a restart the waiting time is not certain")
     }
 
     // Mutant: "sent" before the server confirmed it, a new key per try, or giving up during an outage (#1507).
