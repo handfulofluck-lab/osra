@@ -3101,7 +3101,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'Jika anda kehilangan apl pengesah dan setiap kod ini, anda hanya boleh masuk semula dengan saksi keluarga: peranti anak yang digandingkan atau pemilik lain atau ibu bapa bersama.';
+      'Jika anda kehilangan cara log masuk dan semua kod ini, anda hanya boleh masuk semula dengan bantuan keluarga: kod pada telefon anak yang digandingkan, atau kelulusan pemilik lain atau ibu bapa bersama.';
 
   @override
   String get mfaResetWaitingTitle => 'Penetapan semula sedang berjalan';
@@ -3908,7 +3908,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'Pengesahan dua langkah telah ditetapkan semula tetapi belum selesai. Buka \"Hilang apl pengesah anda?\" jika skrin persediaan masih dibuka; jika tidak, hubungi sokongan.';
+      'Pengesahan dua langkah anda telah ditetapkan semula, tetapi apl pengesah baharu belum disediakan. Ketik \"Hilang pengesah anda?\" dan minta penetapan semula sekali lagi.';
 
   @override
   String get familyInviteFailed =>
