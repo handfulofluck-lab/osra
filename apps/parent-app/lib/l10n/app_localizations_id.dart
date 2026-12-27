@@ -3429,6 +3429,9 @@ class AppLocalizationsId extends AppLocalizations {
       'Nama situs belum dikumpulkan, sehingga hanya pemblokiran yang ditampilkan.';
 
   @override
+  String get blockedSiteNameDeleted => 'Nama situs dihapus setelah 90 hari.';
+
+  @override
   String get alertTitleDailyLimit => 'Batas harian tercapai';
 
   @override

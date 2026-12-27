@@ -3458,6 +3458,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.';
 
   @override
+  String get blockedSiteNameDeleted =>
+      'Le nom du site est supprimé après 90 jours.';
+
+  @override
   String get alertTitleDailyLimit => 'Limite quotidienne atteinte';
 
   @override

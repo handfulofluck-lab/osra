@@ -5646,6 +5646,12 @@ abstract class AppLocalizations {
   /// **'Site names aren\'t collected yet, so only the block is shown.'**
   String get blockedSiteNamesNotCollected;
 
+  /// No description provided for @blockedSiteNameDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'The site\'s name is deleted after 90 days.'**
+  String get blockedSiteNameDeleted;
+
   /// No description provided for @alertTitleDailyLimit.
   ///
   /// In en, this message translates to:

@@ -3433,6 +3433,9 @@ class AppLocalizationsMs extends AppLocalizations {
       'Nama laman belum dikumpulkan lagi, jadi hanya sekatan ditunjukkan.';
 
   @override
+  String get blockedSiteNameDeleted => 'Nama laman dipadamkan selepas 90 hari.';
+
+  @override
   String get alertTitleDailyLimit => 'Had harian dicapai';
 
   @override

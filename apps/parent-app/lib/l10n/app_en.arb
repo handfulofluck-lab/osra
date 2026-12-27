@@ -1922,6 +1922,7 @@
     }
   },
   "blockedSiteNamesNotCollected": "Site names aren't collected yet, so only the block is shown.",
+  "blockedSiteNameDeleted": "The site's name is deleted after 90 days.",
   "alertTitleDailyLimit": "Daily limit reached",
   "alertTitleAppBlocked": "App blocked",
   "alertTitleTimeRequest": "Request for more time",
