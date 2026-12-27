@@ -6262,7 +6262,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertBodyBatterySettingOpened =>
-      'PIN ibu bapa telah digunakan pada peranti anak anda untuk menukar tetapan bateri OSRA. Pentadbir peranti, yang melindungi OSRA daripada dibuang, dimatikan sehingga langkah terakhir selesai. Jika bukan anda atau ibu bapa lain yang melakukannya, semak peranti itu.';
+      'PIN ibu bapa telah digunakan pada peranti anak anda untuk menukar tetapan bateri OSRA. Pentadbir peranti, yang melindungi OSRA daripada dialih keluar, dimatikan sehingga langkah terakhir selesai. Jika bukan anda atau ibu bapa lain yang melakukannya, semak peranti itu.';
 
   @override
   String get alertBodyBatterySettingOpenedAdminOn =>
