@@ -40,8 +40,8 @@ import '../social/social_direction.dart';
 
 /// U45: formats the alert detail dialog timestamp using the #889 time keys
 /// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), 24-hour
-/// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation. A late notification
-/// uses it too (osra#2088), so both say the same time.
+/// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation. The SOS notification (#2027)
+/// and a late notification (osra#2088) use it too, so all say the same time.
 String formatAlertDetailTime(
   DateTime createdAt, {
   required AppLocalizations l10n,
@@ -259,6 +259,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
           .read(apiClientProvider)
           .raw
           .get('/v1/alerts', queryParameters: {'page': _page + 1, 'limit': 20});
+      if (!mounted) return; // the parent left the page, or signed out, before the answer came
       final pageData = AlertsPage.fromJson(res.data);
       final isFirstPage = _page == 0;
       setState(() {

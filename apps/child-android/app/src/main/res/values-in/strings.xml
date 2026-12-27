@@ -299,7 +299,7 @@
     <string name="overlay_part2_title">Pop-up latar belakang dan layar kunci</string>
     <string name="overlay_part2_why">Tampilkan di atas aplikasi lain sudah aktif. Sekarang izinkan pop-up latar belakang dan Tampilkan di Layar kunci agar layar OSRA tetap muncul meski ponsel terkunci.</string>
     <string name="overlay_part2_button">Izinkan pop-up dan layar kunci</string>
-    <string name="notification_paused_internet_body">Aplikasi offline tetap berfungsi saat internet dijeda.</string>
+    <string name="notification_paused_internet_body">Aplikasi offline dan aplikasi yang selalu diizinkan orang tuamu tetap berfungsi.</string>
     <string name="lock_always_allowed_heading">Selalu diizinkan</string>
     <string name="lock_emergency_call">Panggilan darurat</string>
     <string name="c02_paused_title">%1$s sedang dijeda</string>
@@ -498,6 +498,8 @@
     <string name="pin_error_digits_only">PIN hanya boleh berisi angka.</string>
     <string name="pin_error_same_digit">Pilih PIN yang tidak terdiri dari angka yang sama semua.</string>
     <string name="pin_error_weak">Pilih PIN yang tidak mudah ditebak.</string>
+    <string name="battery_list_hint">Daftar aplikasi akan terbuka. Pilih \"Semua aplikasi\" di bagian atas, ketuk OSRA Kids, pilih \"Jangan optimalkan\", lalu ketuk \"Selesai\".</string>
+    <string name="battery_list_hint_samsung">Daftar aplikasi akan terbuka. Pilih \"Semua\" di bagian atas, cari OSRA Kids, lalu matikan tombol di sebelahnya.</string>
     <string name="oem_hint_samsung_battery">Samsung: Pengaturan › Baterai › Batas penggunaan latar belakang → tambahkan \"OSRA Kids\" ke daftar aplikasi yang tidak pernah dinonaktifkan otomatis, lalu matikan \"Nonaktifkan apl yg tdk dipakai\".</string>
     <string name="oem_hint_samsung_accessibility">Samsung: Pengaturan › Aksesibilitas › Aplikasi terinstal › \"OSRA Kids\" → Aktif. Jika mati sendiri, tambahkan \"OSRA Kids\" ke daftar aplikasi yang tidak pernah dinonaktifkan otomatis (Pengaturan › Baterai › Batas penggunaan latar belakang).</string>
     <string name="oem_hint_huawei_battery">Huawei: buka pengaturan peluncuran aplikasi di baterai untuk \"OSRA Kids\", matikan pengelolaan otomatis, lalu izinkan peluncuran otomatis, peluncuran sekunder, dan berjalan di latar belakang.</string>
