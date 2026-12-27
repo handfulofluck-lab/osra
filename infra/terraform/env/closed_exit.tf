@@ -134,8 +134,9 @@ resource "aws_cloudwatch_log_group" "exit" {
 resource "aws_iam_role" "exit_execution" {
   count = var.closed_exit ? 1 : 0
 
-  name               = "${local.exit_name}-execution"
-  assume_role_policy = local.ai_engine_trust
+  name                 = "${local.exit_name}-execution"
+  permissions_boundary = var.permissions_boundary_arn
+  assume_role_policy   = local.ai_engine_trust
 }
 
 resource "aws_iam_role_policy_attachment" "exit_execution" {
@@ -357,7 +358,8 @@ resource "aws_cloudwatch_log_group" "blocked" {
 resource "aws_iam_role" "blocked_log" {
   count = var.closed_exit ? 1 : 0
 
-  name = "${local.name_prefix}-blocked-log"
+  name                 = "${local.name_prefix}-blocked-log"
+  permissions_boundary = var.permissions_boundary_arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
