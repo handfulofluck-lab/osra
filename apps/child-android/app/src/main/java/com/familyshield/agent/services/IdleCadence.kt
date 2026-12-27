@@ -17,8 +17,8 @@ package com.familyshield.agent.services
  *    (#673): those states are short, and a parent lifting one is waiting in front of the phone.
  *  - **Live activity** (Feature #29) is posted only while the screen is on, plus once on the first
  *    tick after it turns off, so the parent's "now using" line ends on "idle" instead of the last app.
- *  - **Stationary location** is flushed when the oldest buffered ping is [STATIONARY_FLUSH_AGE_MS]
- *    old: two 5-minute fixes per request. Moving, `locate_now`, a consent pause (which discards) and
+ *  - **Stationary location** is flushed when the oldest buffered ping, or the last upload, is
+ *    [STATIONARY_FLUSH_AGE_MS] old: two 5-minute fixes per request, one request per 10 minutes. Moving, `locate_now`, a consent pause (which discards) and
  *    a batch waiting in Room after a failed upload flush on the next tick, as before.
  *  - **The WorkManager poll** ([workerShouldPoll]) skips its periodic run while this service is
  *    running; a push-woken run still fetches.
@@ -68,7 +68,12 @@ object IdleCadence {
     /** How often the poll loop wakes to check [pollDue]; a tick with nothing due sends nothing. */
     const val POLL_TICK_MS: Long = 15L * 1000L
 
-    /** A stationary batch goes up when its oldest ping has waited this long. */
+    /**
+     * A stationary batch goes up when its oldest ping has waited this long, or when the last upload is
+     * this long ago (#1867). Counting only from the oldest ping made it one upload every 15 minutes: the
+     * first ping after an upload comes up to 5 minutes later, and the parent's newest position was up to
+     * 16 minutes old before the next one arrived.
+     */
     const val STATIONARY_FLUSH_AGE_MS: Long = 10L * 60L * 1000L
 
     /**
@@ -149,18 +154,22 @@ object IdleCadence {
      * @param bufferedSinceMs when the oldest ping still in memory was buffered, on the same monotonic
      *   clock as [nowMs] (`SystemClock.elapsedRealtime()`), or null when the memory buffer is empty.
      * @param hasStoredBatch a batch is waiting in Room after a failed upload.
+     * @param lastUploadMs when this service last uploaded a ping, on the same clock, or null when it has
+     *   not yet: the first position after a start goes up on the next tick.
      */
     fun shouldFlushPings(
         moving: Boolean,
         paused: Boolean,
         bufferedSinceMs: Long?,
         hasStoredBatch: Boolean,
+        lastUploadMs: Long?,
         nowMs: Long,
     ): Boolean {
         if (paused) return true // flushPings discards while paused (ADR-0008 §3); never hold pings
         if (hasStoredBatch) return true
         if (bufferedSinceMs == null) return false
-        if (moving) return true
+        if (moving || lastUploadMs == null) return true
+        if (nowMs - lastUploadMs >= STATIONARY_FLUSH_AGE_MS) return true
         return nowMs - bufferedSinceMs >= STATIONARY_FLUSH_AGE_MS
     }
 }
