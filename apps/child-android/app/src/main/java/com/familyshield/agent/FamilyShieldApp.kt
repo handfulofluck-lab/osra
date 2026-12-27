@@ -17,6 +17,8 @@ class FamilyShieldApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // ADR-0094: as early as possible after a restart, so a date changed later can't count as time that has passed.
+        appScope.launch { runCatching { com.familyshield.agent.data.WaitingClock.get(this@FamilyShieldApp).now() } }
         // #1240 (B2): upgrade migration — drop any retired pre-#1183 "paused_internet" full-screen
         // overlay mode immediately on app startup while keeping network-only VPN pause intact.
         LockState.clearLegacyPausedOverlay(this)
