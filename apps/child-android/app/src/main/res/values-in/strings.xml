@@ -495,6 +495,7 @@
     <string name="battery_way_out_why">Di ponsel ini, pengaturan baterai OSRA hanya bisa diubah saat admin perangkat nonaktif. Lakukan ketiga langkah sekarang. Perlu sekitar satu menit.</string>
     <string name="battery_way_out_admin_off">Nonaktifkan admin perangkat</string>
     <string name="battery_way_out_admin_on">Aktifkan admin perangkat</string>
+    <string name="battery_way_out_last_step">Pengaturan baterai sudah aktif. Sekarang aktifkan lagi admin perangkat agar OSRA bisa melindungi ponsel ini.</string>
     <string name="battery_way_out_done">Selesai. OSRA bisa berjalan di latar belakang, dan admin perangkat aktif lagi.</string>
     <string name="battery_way_out_still_off">Pengaturan baterai masih nonaktif. Coba lagi, atau aktifkan admin perangkat sekarang dan lakukan ini nanti.</string>
     <string name="battery_way_out_admin_still_off">Admin perangkat masih nonaktif. Aktifkan lagi agar OSRA bisa melindungi ponsel ini.</string>

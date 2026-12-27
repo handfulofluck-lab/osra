@@ -1,4 +1,3 @@
-import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { getRedis } from "../redis.js";
@@ -67,6 +66,13 @@ function metadataRecord(raw: unknown): Record<string, unknown> {
   return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 }
 
+/** Adds one detail and leaves the others as they are now, also when somebody changed the alert a moment ago. */
+async function addToOpenAlert(id: string, detail: Record<string, unknown>): Promise<number> {
+  return prisma.$executeRaw`
+    UPDATE "Alert" SET "metadata" = "metadata" || ${JSON.stringify(detail)}::jsonb
+    WHERE "id" = ${id} AND "metadata"->>'adminOnAgainAt' IS NULL`;
+}
+
 /**
  * The phone's own report about Device admin. Off: noted on the alert, so the next "on" is known to be the end of the
  * steps. On: the alert says so and the pause ends. Right after the PIN Device admin is still on because step 1 hasn't
@@ -94,18 +100,11 @@ export async function noteAdminAfterBatterySetting(input: {
     if (metadata.type !== BATTERY_SETTING_OPENED || metadata.adminOnAgainAt) continue;
     if (admin === "missing") {
       if (metadata.adminOff === true) continue;
-      await prisma.alert.updateMany({
-        where: { id: row.id },
-        data: { metadata: { ...metadata, adminOff: true } as Prisma.InputJsonValue },
-      });
+      await addToOpenAlert(row.id, { adminOff: true });
       continue;
     }
     if (metadata.adminOff !== true && now.getTime() - row.createdAt.getTime() <= STEP_ONE_ALLOWED_MS) continue;
-    const { count } = await prisma.alert.updateMany({
-      where: { id: row.id },
-      data: { metadata: { ...metadata, adminOnAgainAt: now.toISOString() } as Prisma.InputJsonValue },
-    });
-    if (count === 0) continue;
+    if ((await addToOpenAlert(row.id, { adminOnAgainAt: now.toISOString() })) === 0) continue;
     ended += 1;
     const updated = await prisma.alert.findUnique({ where: { id: row.id } });
     if (updated) {

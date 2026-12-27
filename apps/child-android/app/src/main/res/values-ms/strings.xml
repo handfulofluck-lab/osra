@@ -495,6 +495,7 @@
     <string name="battery_way_out_why">Pada telefon ini, tetapan bateri OSRA hanya boleh diubah semasa pentadbir peranti dimatikan. Lakukan ketiga-tiga langkah sekarang. Ini mengambil masa kira-kira seminit.</string>
     <string name="battery_way_out_admin_off">Matikan pentadbir peranti</string>
     <string name="battery_way_out_admin_on">Hidupkan pentadbir peranti</string>
+    <string name="battery_way_out_last_step">Tetapan bateri sudah dihidupkan. Sekarang hidupkan semula pentadbir peranti supaya OSRA boleh melindungi telefon ini.</string>
     <string name="battery_way_out_done">Selesai. OSRA boleh berjalan di latar belakang, dan pentadbir peranti dihidupkan semula.</string>
     <string name="battery_way_out_still_off">Tetapan bateri masih dimatikan. Cuba lagi, atau hidupkan pentadbir peranti sekarang dan lakukan ini kemudian.</string>
     <string name="battery_way_out_admin_still_off">Pentadbir peranti masih dimatikan. Hidupkan semula supaya OSRA boleh melindungi telefon ini.</string>

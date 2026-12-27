@@ -611,6 +611,7 @@
     <string name="battery_way_out_why">على هذا الهاتف، لا يمكن تغيير إعداد البطارية لتطبيق أسرة للأطفال إلا عند إيقاف مسؤول الجهاز. أكمل الخطوات الثلاث الآن. يستغرق ذلك نحو دقيقة.</string>
     <string name="battery_way_out_admin_off">إيقاف مسؤول الجهاز</string>
     <string name="battery_way_out_admin_on">تفعيل مسؤول الجهاز</string>
+    <string name="battery_way_out_last_step">إعداد البطارية مفعّل. فعّل مسؤول الجهاز من جديد الآن ليتمكن تطبيق أسرة للأطفال من حماية هذا الهاتف.</string>
     <string name="battery_way_out_done">تم. يمكن لتطبيق أسرة للأطفال العمل في الخلفية، ومسؤول الجهاز مفعّل من جديد.</string>
     <string name="battery_way_out_still_off">إعداد البطارية ما زال متوقفًا. حاول مرة أخرى، أو فعّل مسؤول الجهاز الآن وأكمل هذا لاحقًا.</string>
     <string name="battery_way_out_admin_still_off">مسؤول الجهاز ما زال متوقفًا. فعّله من جديد ليتمكن تطبيق أسرة للأطفال من حماية هذا الهاتف.</string>

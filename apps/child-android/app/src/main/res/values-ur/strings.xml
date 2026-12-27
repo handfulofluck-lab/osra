@@ -541,6 +541,7 @@
     <string name="battery_way_out_why">اس فون پر OSRA کی بیٹری کی ترتیب صرف اس وقت بدلی جا سکتی ہے جب ڈیوائس ایڈمن بند ہو۔ تینوں مراحل ابھی مکمل کریں۔ اس میں تقریباً ایک منٹ لگتا ہے۔</string>
     <string name="battery_way_out_admin_off">ڈیوائس ایڈمن بند کریں</string>
     <string name="battery_way_out_admin_on">ڈیوائس ایڈمن آن کریں</string>
+    <string name="battery_way_out_last_step">بیٹری کی ترتیب آن ہے۔ اب ڈیوائس ایڈمن دوبارہ آن کریں تاکہ OSRA اس فون کی حفاظت کر سکے۔</string>
     <string name="battery_way_out_done">ہو گیا۔ OSRA پسِ منظر میں چل سکتا ہے، اور ڈیوائس ایڈمن دوبارہ آن ہے۔</string>
     <string name="battery_way_out_still_off">بیٹری کی ترتیب ابھی بھی بند ہے۔ دوبارہ کوشش کریں، یا ابھی ڈیوائس ایڈمن آن کریں اور یہ بعد میں کریں۔</string>
     <string name="battery_way_out_admin_still_off">ڈیوائس ایڈمن ابھی بھی بند ہے۔ اسے دوبارہ آن کریں تاکہ OSRA اس فون کی حفاظت کر سکے۔</string>

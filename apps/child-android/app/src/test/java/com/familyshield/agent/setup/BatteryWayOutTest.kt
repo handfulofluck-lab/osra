@@ -25,6 +25,7 @@ import com.familyshield.agent.security.TamperScreenPolicy
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.setup.BatteryWayOutPolicy.Page
 import com.familyshield.agent.setup.BatteryWayOutSteps.AdminOff
+import com.familyshield.agent.ui.pairing.hintFirst
 import java.util.concurrent.Executors
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -280,6 +281,16 @@ class BatteryWayOutTest {
         for (reason in listOf(TamperGuardActivity.REASON_SETTINGS, TamperGuardActivity.REASON_PARENT_SETTINGS, TamperGuardActivity.REASON_REMOVE)) {
             assertTrue(reason, TamperGuardActivity.opensSettings(reason))
         }
+    }
+
+    // Mutants: hide "still off" under the hint at large text; repeat the first explanation before the last step.
+    @Test
+    fun `each page says first what is new on it`() {
+        fun copy(page: Page) = batteryWayOutCopy(context, page)
+        assertTrue(hintFirst(copy(Page.OPEN_LIST), fontScale = 2f))
+        assertFalse(hintFirst(copy(Page.STILL_OFF), fontScale = 2f))
+        assertTrue(copy(Page.STILL_OFF).listHint != null)
+        assertTrue(copy(Page.TURN_ADMIN_ON).whyOneSentence.startsWith("The battery setting is on."))
     }
 
     // Mutant: keep the old words on a phone with "Finish setup".

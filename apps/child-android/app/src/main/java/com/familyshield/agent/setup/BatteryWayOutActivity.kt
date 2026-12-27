@@ -200,6 +200,7 @@ internal fun batteryWayOutCopy(context: Context, shown: BatteryWayOutPolicy.Page
         whyOneSentence = context.getString(
             when (shown) {
                 BatteryWayOutPolicy.Page.STILL_OFF -> R.string.battery_way_out_still_off
+                BatteryWayOutPolicy.Page.TURN_ADMIN_ON -> R.string.battery_way_out_last_step
                 BatteryWayOutPolicy.Page.DONE -> R.string.battery_way_out_done
                 else -> R.string.battery_way_out_why
             },
@@ -217,6 +218,7 @@ internal fun batteryWayOutCopy(context: Context, shown: BatteryWayOutPolicy.Page
         } else {
             null
         },
+        reasonFirst = shown == BatteryWayOutPolicy.Page.STILL_OFF,
         skipLabel = if (shown == BatteryWayOutPolicy.Page.STILL_OFF) context.getString(R.string.battery_way_out_admin_on) else null,
     )
 }

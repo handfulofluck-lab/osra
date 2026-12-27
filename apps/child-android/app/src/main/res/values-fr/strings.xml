@@ -494,6 +494,7 @@
     <string name="battery_way_out_why">Sur ce téléphone, le réglage de batterie d’OSRA ne peut être modifié que lorsque l’administrateur de l’appareil est désactivé. Faites les 3 étapes maintenant. Cela prend environ une minute.</string>
     <string name="battery_way_out_admin_off">Désactiver l’administrateur de l’appareil</string>
     <string name="battery_way_out_admin_on">Activer l’administrateur de l’appareil</string>
+    <string name="battery_way_out_last_step">Le réglage de batterie est activé. Réactivez maintenant l’administrateur de l’appareil pour qu’OSRA puisse protéger ce téléphone.</string>
     <string name="battery_way_out_done">C’est fait. OSRA peut fonctionner en arrière-plan et l’administrateur de l’appareil est de nouveau activé.</string>
     <string name="battery_way_out_still_off">Le réglage de batterie est toujours désactivé. Réessayez, ou activez l’administrateur de l’appareil maintenant et faites-le plus tard.</string>
     <string name="battery_way_out_admin_still_off">L’administrateur de l’appareil est toujours désactivé. Réactivez-le pour qu’OSRA puisse protéger ce téléphone.</string>

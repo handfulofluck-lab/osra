@@ -184,6 +184,24 @@ describeDatabase("the battery setting opened with the parent PIN (ADR-0098)", ()
     expect(await told()).toEqual(["device_admin"]);
   });
 
+  /** Mutant: write back all the details that were read before. */
+  it("keeps a detail that somebody else adds at the same moment", async () => {
+    await openWithPin();
+    const real = prisma.alert.findMany.bind(prisma.alert);
+    const between = vi.spyOn(prisma.alert, "findMany").mockImplementationOnce((async (args: never) => {
+      const rows = await real(args);
+      await prisma.$executeRaw`UPDATE "Alert" SET "metadata" = "metadata" || '{"seen":"yes"}'::jsonb WHERE "deviceId" = ${phone.id}`;
+      return rows;
+    }) as never);
+    await noteAdminAfterBatterySetting({
+      deviceId: phone.id, familyId: phone.child.familyId, admin: "granted", now: new Date(start.getTime() + 3 * MINUTE),
+    });
+    expect(between).toHaveBeenCalledTimes(1);
+    // Not mockRestore(): the client's models are proxies and would be left without the function.
+    (prisma.alert as { findMany: unknown }).findMany = real;
+    expect(await opened()).toMatchObject({ type: BATTERY_SETTING_OPENED, seen: "yes", adminOnAgainAt: expect.any(String) });
+  });
+
   /** Mutant: take the first "on" for the end. It comes before step 1. */
   it("a report from before step 1 ends nothing", async () => {
     await openWithPin();

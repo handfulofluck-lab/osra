@@ -544,6 +544,7 @@
     <string name="battery_way_out_why">Bu telefonda OSRA\'nın pil ayarı yalnızca cihaz yöneticisi kapalıyken değiştirilebilir. 3 adımın hepsini şimdi yapın. Yaklaşık bir dakika sürer.</string>
     <string name="battery_way_out_admin_off">Cihaz yöneticisini kapat</string>
     <string name="battery_way_out_admin_on">Cihaz yöneticisini aç</string>
+    <string name="battery_way_out_last_step">Pil ayarı açık. OSRA\'nın bu telefonu koruyabilmesi için şimdi cihaz yöneticisini yeniden açın.</string>
     <string name="battery_way_out_done">Tamam. OSRA arka planda çalışabilir ve cihaz yöneticisi yeniden açık.</string>
     <string name="battery_way_out_still_off">Pil ayarı hâlâ kapalı. Tekrar deneyin ya da cihaz yöneticisini şimdi açıp bunu daha sonra yapın.</string>
     <string name="battery_way_out_admin_still_off">Cihaz yöneticisi hâlâ kapalı. OSRA\'nın bu telefonu koruyabilmesi için yeniden açın.</string>
