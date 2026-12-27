@@ -422,11 +422,19 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
     });
     prismaMock.parentPushToken.deleteMany.mockResolvedValue({ count: 1 });
 
+    // One real session for the whole flow, signed once before the change. `authHeader()` signs a new token on every
+    // call, without a version, so its outcome depended on the second it was signed in (osra-security#140).
+    const signed = (claims: { sv?: number; iat?: number }) => ({
+      authorization: `Bearer ${app.jwt.sign({ sub: "parent-1", familyId: "fam-1", role: "parent", ...claims })}`,
+    });
+    const beforeChange = signed({ sv: 0 });
+    const legacyBeforeChange = signed({ iat: Math.floor(Date.now() / 1000) - 60 });
+
     // Without password -> 401 reauth_required, zero SMS sent.
     const noReauth = await app.inject({
       method: "POST",
       url: "/v1/auth/phone/start",
-      headers: authHeader(app),
+      headers: beforeChange,
       payload: { phoneNumber: "+971509998877" },
     });
     expect(noReauth.statusCode).toBe(401);
@@ -437,7 +445,7 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
     const startChange = await app.inject({
       method: "POST",
       url: "/v1/auth/phone/start",
-      headers: authHeader(app),
+      headers: beforeChange,
       payload: { phoneNumber: "+971509998877", password: "CorrectHorseBatteryStaple1!" },
     });
     expect(startChange.statusCode).toBe(200);
@@ -449,7 +457,7 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
     const confirmChange = await app.inject({
       method: "POST",
       url: "/v1/auth/phone/confirm",
-      headers: authHeader(app),
+      headers: beforeChange,
       payload: { challengeId: startChange.json().challengeId, code: newCode },
     });
     expect(confirmChange.statusCode).toBe(200);
@@ -468,13 +476,13 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
       "fam-1",
       expect.objectContaining({ type: "session_revoked" }),
     );
-    // Existing pre-change access token (sv=0) is rejected immediately after /phone/confirm (#1252).
-    const staleTokenCheck = await app.inject({
-      method: "GET",
-      url: "/v1/auth/mfa/status",
-      headers: authHeader(app),
-    });
-    expect(staleTokenCheck.statusCode).toBe(401);
+    // The session from before the change (sv=0) is refused immediately after /phone/confirm (#1252), and so is a
+    // token from before sessions carried a version. A session of the new version works.
+    const statusWith = async (headers: { authorization: string }) =>
+      (await app.inject({ method: "GET", url: "/v1/auth/mfa/status", headers })).statusCode;
+    expect(await statusWith(beforeChange)).toBe(401);
+    expect(await statusWith(legacyBeforeChange)).toBe(401);
+    expect(await statusWith(signed({ sv: 1 }))).toBe(200);
 
     await app.close();
   });
