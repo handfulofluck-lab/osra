@@ -248,6 +248,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         previewCipher: string;
         concernTypes: string[];
         createdAt: Date;
+        capturedAt: Date | null;
       }> = [];
 
       if (linkedIds.length > 0) {
@@ -288,6 +289,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         severity: row.severity,
         concernTypes: row.concernTypes,
         createdAt: row.createdAt,
+        capturedAt: row.capturedAt ?? null,
       }));
 
       return { alertId: alert.id, childId: alert.childId, engine, items };
