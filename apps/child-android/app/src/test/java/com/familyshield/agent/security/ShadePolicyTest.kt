@@ -257,7 +257,7 @@ class ShadePolicyTest {
     @Test
     fun `AL01 E06 - a refused dismissal re-syncs the focused SystemUI panel, bounded and never over a protected screen`() {
         fun resync(
-            followUps: Int = 2,
+            followUps: Int = 1,
             dismissed: Boolean = false,
             shadeWindow: Boolean = true,
             lock: Boolean = true,
@@ -289,7 +289,9 @@ class ShadePolicyTest {
         assertFalse("no resync expand when panel marker is absent (AO02)", resync(hasPanelMarker = false))
         // Ahmed 7988687523 point 3: once Home fallback ran in an episode, no further re-sync may reopen the shade.
         assertFalse("no re-sync after Home fallback in the same episode", resync(followUps = 5, done = 1, homeFallbacks = 1))
-        assertFalse("the first follow-up only dismisses", resync(followUps = 1))
+        // Mutant: raising SHADE_RESYNC_FROM_FOLLOWUP back to 2 breaks resync(followUps = 1) and adds +1 s to stuck-shade recovery.
+        assertTrue("first follow-up (1 s) may resync once immediate pulses failed", resync(followUps = 1))
+        assertFalse("never before the first follow-up", resync(followUps = 0))
         assertFalse("not when SystemUI accepted the dismissal", resync(dismissed = true))
         assertFalse("not when the focused window is not SystemUI's panel", resync(shadeWindow = false))
         assertFalse("not when Lock is not on screen", resync(lock = false))
@@ -359,7 +361,7 @@ class ShadePolicyTest {
         assertEquals("none", ShadePolicy.actionIdsForTrace(emptyList()))
         assertEquals("4+8+4096", ShadePolicy.actionIdsForTrace(listOf(4096, 8, 4, 8)))
         assertEquals(ShadePolicy.MAX_TRACE_ACTION_IDS, ShadePolicy.actionIdsForTrace((1..30).toList()).split("+").size)
-        assertEquals(2, ShadePolicy.SHADE_RESYNC_FROM_FOLLOWUP)
+        assertEquals(1, ShadePolicy.SHADE_RESYNC_FROM_FOLLOWUP)
         assertEquals(2, ShadePolicy.MAX_SHADE_RESYNCS)
 
         val source = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
