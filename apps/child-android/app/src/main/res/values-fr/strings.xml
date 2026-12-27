@@ -498,6 +498,8 @@
     <string name="pin_error_digits_only">Le code PIN ne doit contenir que des chiffres.</string>
     <string name="pin_error_same_digit">Choisissez un code PIN dont tous les chiffres ne sont pas identiques.</string>
     <string name="pin_error_weak">Choisissez un code PIN moins prévisible.</string>
+    <string name="battery_list_hint">Une liste d’applications s’ouvre. Choisissez « Toutes les applis » en haut, appuyez sur OSRA Kids, choisissez « Ne pas optimiser », puis appuyez sur « Terminé ».</string>
+    <string name="battery_list_hint_samsung">Une liste d’applications s’ouvre. Choisissez « Tout » en haut, trouvez OSRA Kids et désactivez l’interrupteur à côté.</string>
     <string name="oem_hint_samsung_battery">Samsung : Paramètres › Batterie › Limites utilisation arrière-plan → ajoutez « OSRA Kids » à la liste des applications jamais mises en veille, puis désactivez « Mise en veille applis inutilisées ».</string>
     <string name="oem_hint_samsung_accessibility">Samsung : Paramètres › Accessibilité › Applications installées › « OSRA Kids » → Activé. Si le service se désactive seul, ajoutez « OSRA Kids » à la liste des applications jamais mises en veille (Paramètres › Batterie › Limites utilisation arrière-plan).</string>
     <string name="oem_hint_huawei_battery">Huawei : ouvrez les paramètres de lancement d’application dans la batterie pour « OSRA Kids », désactivez la gestion automatique et autorisez le lancement automatique, le lancement secondaire et l’exécution en arrière-plan.</string>

@@ -467,7 +467,7 @@ object TamperState {
                     .putString(KEY_PROTECTION_REMOVED_PENDING_EVENT_ID, eventId)
                     .putBoolean(KEY_PROTECTION_REMOVED_PENDING_OBSERVED_INACTIVE, pending.observedInactive)
                     .putBoolean(KEY_PROTECTION_REMOVED_PENDING_SUSPENDED, pending.suspended)
-                    .apply()
+                    .commit() // On the disk before its job is queued, because the job reads it from here.
             }
         }
 

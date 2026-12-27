@@ -8,6 +8,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -28,10 +33,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.familyshield.agent.ui.pairing.ChecklistCopy
@@ -407,7 +414,11 @@ class PairingActivity : ComponentActivity() {
     private val grants: GrantChecks by lazy { GrantChecks(this, deviceAdmin) }
 
     private fun currentOnboardingRows(): List<OnboardingPolicy.Row> {
-        val rows = OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS, Build.MANUFACTURER) { grants.isGranted(it) }
+        val rows = OnboardingPolicy.rows(
+            BuildConfig.CAPTURE_NOTIFICATIONS,
+            Build.MANUFACTURER,
+            batterySwitchAvailable = grants.batterySwitchAvailable(),
+        ) { grants.isGranted(it) }
             .let { OnboardingPolicy.withAppInfoChoice(it, AppInfoSharing.choice(this)) }
         val update = ChildUpdateSchedule.reportState(this) ?: return rows
         return rows + OnboardingPolicy.Row(OnboardingPolicy.Grant.INSTALL_UPDATES, update.installPermission)
@@ -440,22 +451,24 @@ class PairingActivity : ComponentActivity() {
     private var shownUpdate: String? = null
     private lateinit var root: LinearLayout
 
+    /** The page's own margin inside the bars; Compose pages bring their own and use 0. */
+    private var pagePadding = 0
+    private var systemBars = androidx.core.graphics.Insets.NONE
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = (16 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
             // #440 follow-up: Android 15 is edge to edge at targetSdk 35; keep the title clear of the clock.
-            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
-                val bars = insets.getInsets(
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+                systemBars = insets.getInsets(
                     androidx.core.view.WindowInsetsCompat.Type.systemBars() or
                         androidx.core.view.WindowInsetsCompat.Type.displayCutout() or
                         androidx.core.view.WindowInsetsCompat.Type.ime(),
                 )
-                val p = SystemBarPadding.of(pad, bars.left, bars.top, bars.right, bars.bottom)
-                view.setPadding(p.left, p.top, p.right, p.bottom)
-                insets
+                padRoot(pagePadding)
+                // The root has made the room, so a Compose page inside must not add it a second time.
+                androidx.core.view.WindowInsetsCompat.CONSUMED
             }
         }
         setContentView(root)
@@ -1954,6 +1967,7 @@ class PairingActivity : ComponentActivity() {
                         !row.required -> getString(R.string.setup_recommended)
                         else -> null
                     },
+                    listHint = listHint(g),
                     oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) },
                     grantLabel = when {
                         overlayPart2 -> getString(R.string.overlay_part2_button)
@@ -2050,19 +2064,23 @@ class PairingActivity : ComponentActivity() {
         // ("Background pop-ups") and, if the OS still reads the switch as off, say why.
         val miuiStillOff = overlayPart2 &&
             MiuiBackgroundPopupPolicy.currentState(this) == MiuiPopupState.DENIED
+        // On a Xiaomi phone without the maker's own battery screen the second part opens Android's list, which has no
+        // "No restrictions". The page then keeps the usual words, and the hint names the list's.
+        val listHint = listHint(g)
+        val miuiSaverNext = miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT && listHint == null
         val copy = PermissionStepCopy(
             brandLabel = brand,
             progressLine = progressLine(rows),
             title = when {
                 overlayPart2 -> getString(R.string.overlay_part2_title)
-                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                miuiSaverNext ->
                     getString(R.string.miui_battery_saver_title)
                 c05 -> getString(g.c05TitleRes)
                 else -> getString(g.titleRes)
             },
             whyOneSentence = when {
                 overlayPart2 -> getString(R.string.overlay_part2_why)
-                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                miuiSaverNext ->
                     getString(R.string.miui_battery_saver_why)
                 miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
                     getString(R.string.miui_battery_confirm_why)
@@ -2085,6 +2103,7 @@ class PairingActivity : ComponentActivity() {
                 !row.required -> getString(R.string.setup_recommended)
                 else -> null
             },
+            listHint = listHint,
             oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) },
             restrictedSettingsGuide = restrictedGuide,
             confirmHint = when {
@@ -2286,6 +2305,10 @@ class PairingActivity : ComponentActivity() {
         }
     }
 
+    private fun listHint(g: OnboardingPolicy.Grant): String? =
+        if (g != OnboardingPolicy.Grant.BATTERY) null
+        else OnboardingPolicy.batteryListHintRes(grants.batteryButtonOpensList(), Build.MANUFACTURER)?.let { getString(it) }
+
     private fun addGrantRow(container: LinearLayout, row: OnboardingPolicy.Row) {
         val g = row.grant
         val mark = if (row.granted) "✓" else if (row.required) "⚠️" else "○"
@@ -2297,6 +2320,7 @@ class PairingActivity : ComponentActivity() {
         )
         if (row.granted) return
         container.addView(label(getString(g.whyRes)))
+        listHint(g)?.let { container.addView(label(it)) }
         OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { container.addView(label(getString(it))) }
         val button = Button(this).apply {
             text = getString(R.string.setup_grant_button, getString(g.titleRes))
@@ -2409,7 +2433,7 @@ class PairingActivity : ComponentActivity() {
                 val initialCopy = buildChildHomeCopy()
                 childHomeCopyState.value = initialCopy
                 startChildHomeRefresh()
-                replaceWithCompose {
+                replaceWithCompose(tabBar = true) {
                     com.familyshield.agent.ui.home.ChildHomeScreen(
                         copy = childHomeCopyState.value ?: initialCopy,
                         onCallParent = ::openParentDialer,
@@ -3272,19 +3296,56 @@ class PairingActivity : ComponentActivity() {
         repairButtonView = null
         repairErrorView = null
         val pad = (16 * resources.displayMetrics.density).toInt()
-        root.setPadding(pad, pad, pad, pad)
+        padRoot(pad)
         root.removeAllViews()
+        // These pages use the plain light window theme, also when the phone is in dark mode.
+        val background = obtainStyledAttributes(intArrayOf(android.R.attr.colorBackground))
+        paintBars(background.getColor(0, Color.WHITE), light = true)
+        background.recycle()
         root.build()
     }
 
-    private fun replaceWithCompose(content: @androidx.compose.runtime.Composable () -> Unit) {
+    /** Also used when a page is replaced: Android reports the bars only when they change, not for each page. */
+    private fun padRoot(pad: Int) {
+        pagePadding = pad
+        val p = SystemBarPadding.of(pad, systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
+        root.setPadding(p.left, p.top, p.right, p.bottom)
+    }
+
+    /**
+     * The bars take the colour of the page, with icons that can be read on it. Up to Android 14 they had colours of
+     * their own, grey and black (UI/UX Bureau, #1992). From Android 15 they are see-through and show [root], which
+     * is padded by their height. [bottom] differs from [color] only on child home, where it continues the tab bar.
+     */
+    @Suppress("DEPRECATION")
+    private fun paintBars(color: Int, light: Boolean, bottom: Int = color) {
+        root.background = object : ColorDrawable(color) {
+            private val strip = Paint().apply { this.color = bottom }
+
+            override fun draw(canvas: Canvas) {
+                super.draw(canvas)
+                val b = bounds
+                canvas.drawRect(b.left.toFloat(), (b.bottom - root.paddingBottom).toFloat(), b.right.toFloat(), b.bottom.toFloat(), strip)
+            }
+        }
+        window.statusBarColor = color
+        window.navigationBarColor = bottom
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = light
+        controller.isAppearanceLightNavigationBars = light
+    }
+
+    private fun replaceWithCompose(tabBar: Boolean = false, content: @androidx.compose.runtime.Composable () -> Unit) {
         accessibilityBindObserver.stop()
         retryScreenShown = false
         pinPageShown = false
         repairButtonView = null
         repairErrorView = null
-        root.setPadding(0, 0, 0, 0)
+        padRoot(0)
         root.removeAllViews()
+        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val palette = OsraTheme.paletteFor(dark)
+        paintBars(palette.page.toArgb(), light = !dark, bottom = (if (tabBar) palette.card else palette.page).toArgb())
         root.addView(
             ComposeView(this).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
