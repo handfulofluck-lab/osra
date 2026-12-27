@@ -24,6 +24,7 @@ import '../../theme/app_tokens.dart';
 import '../children/child_detail_screen.dart' show AlertTile;
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
+import '../../widgets/english_text.dart';
 import '../../widgets/error_retry_view.dart';
 import 'alert_review.dart';
 import 'alert_detail_screen.dart';
@@ -490,7 +491,22 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                           'owner',
                     );
                     if (localizedBody.isEmpty) return const SizedBox.shrink();
-                    return Text(localizedBody);
+                    if (!isAlertTextOnlyInEnglish(alert, localizedBody, dialogContext.localeName)) {
+                      return Text(localizedBody);
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        EnglishText(localizedBody),
+                        const SizedBox(height: AppSpace.sm),
+                        Text(
+                          l10n.alertOnlyInEnglish,
+                          style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
+                                color: Theme.of(dialogContext).hintColor,
+                              ),
+                        ),
+                      ],
+                    );
                   }),
                   // #672: where, in words and in the Bureau's sentence, in the alert the parent opened
                   // deliberately — the lock screen carries neither. The coordinates are isolated (LRI/PDI)
