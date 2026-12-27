@@ -232,10 +232,13 @@ public enum AgentCLI {
 
     /// Clears this Mac's side only (a test-bed and reinstall hook). The parent removes the device in the app.
     private static func unpair() -> Int32 {
-        AgentIdentityStore.clear()
-        AgentIdentityStore.clearOrphanedSecrets()
-        MacAgentState.clear()
+        let released = AgentRuntime.unpair(MacInternetPause(log: AgentLog.write))
         AgentLog.write("event=unpaired_on_command_line")
+        // The daemon tries again on every cycle; without one, run the command again.
+        guard released else {
+            say("error: filter_rules_not_cleared")
+            return Exit.failed
+        }
         say("unpaired")
         return Exit.ok
     }

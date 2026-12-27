@@ -1,7 +1,9 @@
 package com.familyshield.agent.security
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.SystemClock
+import java.util.WeakHashMap
 
 /**
  * Tiny persisted flag set by [GuardianAdminReceiver.onDisabled] and read by the tamper check, so a
@@ -33,6 +35,15 @@ object TamperState {
     private const val KEY_PROTECTION_REMOVED_PENDING_AT_MS = "protection_removed_pending_at_ms"
     private const val KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY = "protection_removed_pending_enrollment_key"
     private const val KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID = "protection_removed_pending_device_id"
+    private const val KEY_PROTECTION_REMOVED_PENDING_EVENT_ID = "protection_removed_pending_event_id"
+    private const val KEY_PROTECTION_REMOVED_PENDING_OBSERVED_INACTIVE = "protection_removed_pending_observed_inactive"
+    private const val KEY_PROTECTION_REMOVED_PENDING_SUSPENDED = "protection_removed_pending_suspended"
+    private const val KEY_PROTECTION_REMOVED_DELIVERED_ENROLLMENT_KEY = "protection_removed_delivered_enrollment_key"
+    private const val KEY_PROTECTION_REMOVED_DELIVERED_EVENT_IDS = "protection_removed_delivered_event_ids"
+    private const val KEY_PROTECTION_REMOVED_REJECTED_ENROLLMENT_KEY = "protection_removed_rejected_enrollment_key"
+    private const val KEY_PROTECTION_REMOVED_REJECTED_EVENT_IDS = "protection_removed_rejected_event_ids"
+    private const val KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_KEY = "protection_removed_active_enrollment_key"
+    private const val KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_NONCE = "protection_removed_active_enrollment_nonce"
     private const val KEY_PROTECTION_REMOVED_SENT_AT_MS = "protection_removed_sent_at_ms"
     private const val KEY_GUARD_WINDOW_START_MS = "guard_window_start_ms"
     private const val KEY_GUARD_WINDOW_COUNT = "guard_window_count"
@@ -40,6 +51,9 @@ object TamperState {
 
     /** How many accepted dedupe keys are kept; a retry only ever needs the newest one. */
     private const val MAX_POSTED_KEYS = 4
+
+    /** Bounded per-enrolment set size for delivered and rejected protection-removed event IDs (D1/D2/D3.1). */
+    internal const val MAX_TRACKED_PROTECTION_REMOVED_EVENT_IDS = 16
 
     /** Serializes read/write/compare-and-clear on the protection-removed queue across threads. */
     private val PROTECTION_REMOVED_LOCK = Any()
@@ -240,115 +254,529 @@ object TamperState {
     }
 
     /**
-     * #1419: queued PIN-authorized protection removal bound to the originating enrollment
-     * (`enrollmentKey` + `deviceId`). Returns null if cleared or missing enrollment identity.
+     * #1419: queued PIN-authorized protection removal bound
+     * to the originating enrollment (`enrollmentKey` + `deviceId`) and a persisted 128-bit local
+     * `eventId` alongside per-event `observedInactive` / `suspended` hold flags.
      */
     fun pendingProtectionRemoved(context: Context): PendingProtectionRemoved? =
-        synchronized(PROTECTION_REMOVED_LOCK) {
-            readPendingProtectionRemovedLocked(context)
-        }
-
-    private fun readPendingProtectionRemovedLocked(context: Context): PendingProtectionRemoved? {
-        val p = prefs(context)
-        val atMs = p.getLong(KEY_PROTECTION_REMOVED_PENDING_AT_MS, 0L)
-        val enrollmentKey = p.getString(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY, null)?.trim()
-        val deviceId = p.getString(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID, null)?.trim()
-        if (atMs <= 0L || enrollmentKey.isNullOrEmpty() || deviceId.isNullOrEmpty()) return null
-        return PendingProtectionRemoved(
-            atMs = atMs,
-            enrollmentKey = enrollmentKey,
-            deviceId = deviceId,
-        )
-    }
+        protectionRemovedStore(context).readPending()
 
     fun setPendingProtectionRemoved(context: Context, pending: PendingProtectionRemoved) {
-        synchronized(PROTECTION_REMOVED_LOCK) {
-            val enrollmentKey = pending.enrollmentKey.trim()
-            val deviceId = pending.deviceId.trim()
-            if (pending.atMs <= 0L || enrollmentKey.isEmpty() || deviceId.isEmpty()) {
-                clearPendingProtectionRemovedLocked(context)
-                return
-            }
-            prefs(context).edit()
-                .putLong(KEY_PROTECTION_REMOVED_PENDING_AT_MS, pending.atMs)
-                .putString(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY, enrollmentKey)
-                .putString(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID, deviceId)
-                .apply()
-        }
+        protectionRemovedStore(context).setPending(pending)
     }
 
-    /** Clears any queued protection-removed notice so it cannot be dispatched or revived. */
+    /** Clears any queued protection-removed notice so it cannot be dispatched or revived (e.g. `onEnabled`). */
     fun clearPendingProtectionRemoved(context: Context) {
-        synchronized(PROTECTION_REMOVED_LOCK) {
-            clearPendingProtectionRemovedLocked(context)
-        }
-    }
-
-    private fun clearPendingProtectionRemovedLocked(context: Context) {
-        prefs(context).edit()
-            .remove(KEY_PROTECTION_REMOVED_PENDING_AT_MS)
-            .remove(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY)
-            .remove(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID)
-            .apply()
+        protectionRemovedStore(context).clearPending()
     }
 
     /**
-     * Serialized compare-and-clear: removes the queued pending record ONLY when it still equals
-     * [expected] (exact `atMs`, `enrollmentKey`, `deviceId`). A newer replacement queued while an
-     * earlier dispatch was in flight is preserved for its own worker.
+     * Serialized compare-and-clear by event identity (`eventId` + `enrollmentKey` + `deviceId`,
+     * ignoring hold flags). A newer replacement queued while an earlier dispatch was in flight is
+     * preserved for its own worker.
      */
     fun clearPendingProtectionRemovedIfMatches(context: Context, expected: PendingProtectionRemoved): Boolean =
-        synchronized(PROTECTION_REMOVED_LOCK) {
-            if (readPendingProtectionRemovedLocked(context) != expected) return false
-            clearPendingProtectionRemovedLocked(context)
+        protectionRemovedStore(context).clearPendingIfMatches(expected)
+
+    /**
+     * Matching-record transition persisting that Device Admin was observed inactive for [expected].
+     * Never carries over to a replacement event and never lifts an existing suspension.
+     */
+    fun markPendingProtectionRemovedObservedInactiveIfMatches(
+        context: Context,
+        expected: PendingProtectionRemoved,
+    ): Boolean = protectionRemovedStore(context).markObservedInactiveIfMatches(expected)
+
+    /**
+     * Reconciles a pending parent-removal notice when an unauthorized disable (`TAMPER_ALERT`)
+     * arrives for [currentEnrollmentKey]:
+     * - Unreadable / null / blank enrolment: suspends only the pending notice under lock without
+     *   inferring a match, erasing it, or affecting any replacement.
+     * - Known different enrolment: leaves pending notice untouched (dispatcher drops on mismatch).
+     * - Confirmed same enrolment + `observedInactive == true`: supersedes (clears) the provably older notice.
+     * - Confirmed same enrolment + `observedInactive == false`: keeps notice stored and marks `suspended = true`.
+     * Never suppresses or alters the separate tamper alert path.
+     */
+    fun handleUnauthorizedAdminDisabled(
+        context: Context,
+        currentEnrollmentKey: String?,
+    ): UnauthorizedDisablePendingAction =
+        protectionRemovedStore(context).handleUnauthorizedAdminDisabled(currentEnrollmentKey)
+
+    /** True iff [eventId] was already delivered for [enrollmentKey] (D1/D2; never compares wall clock). */
+    fun isProtectionRemovedEventDelivered(
+        context: Context,
+        enrollmentKey: String,
+        eventId: String,
+    ): Boolean = protectionRemovedStore(context).isEventDelivered(enrollmentKey, eventId)
+
+    /** True iff [eventId] was permanently rejected (4xx) for [enrollmentKey] (D3.1; separate from delivered). */
+    fun isProtectionRemovedEventRejected(
+        context: Context,
+        enrollmentKey: String,
+        eventId: String,
+    ): Boolean = protectionRemovedStore(context).isEventRejected(enrollmentKey, eventId)
+
+    /**
+     * Serialized compare-and-update on delivery success (D1/D2/in-flight rules):
+     * under [PROTECTION_REMOVED_LOCK], verifies [currentEnrollmentKey] still matches
+     * [delivered.enrollmentKey], records [delivered.eventId] in the enrolment-scoped delivered set
+     * (even if hold/suspended status changed in flight), and clears pending ONLY if it still
+     * matches [delivered] by event identity. Writes nothing if enrolment changed while in flight.
+     */
+    fun recordProtectionRemovedSentIfMatches(
+        context: Context,
+        delivered: PendingProtectionRemoved,
+        currentEnrollmentKey: String?,
+    ): Boolean = protectionRemovedStore(context).recordSentAndClearIfMatches(delivered, currentEnrollmentKey)
+
+    /**
+     * Serialized compare-and-update on definitive permanent 4xx rejection (D3.1):
+     * under [PROTECTION_REMOVED_LOCK], verifies [currentEnrollmentKey] still matches
+     * [rejected.enrollmentKey], never undoes a previously recorded acknowledgement, records
+     * [rejected.eventId] separately from delivered receipts, and retires pending ONLY if it still
+     * matches [rejected] by event identity. Never touches `adminRemovedByParent`.
+     */
+    fun recordProtectionRemovedRejectedIfMatches(
+        context: Context,
+        rejected: PendingProtectionRemoved,
+        currentEnrollmentKey: String?,
+    ): Boolean = protectionRemovedStore(context).recordRejectedAndClearIfMatches(rejected, currentEnrollmentKey)
+
+    /** Clears all enrollment-scoped protection-removed state on unpair / re-pair. */
+    fun clearProtectionRemovedForRepair(context: Context) {
+        protectionRemovedStore(context).clearForRepair()
+    }
+
+    /** Records the active enrolment key under [PROTECTION_REMOVED_LOCK] after `savePairing` commits. */
+    fun setActiveProtectionRemovedEnrollmentKey(context: Context, enrollmentKey: String) {
+        protectionRemovedStore(context).setActiveEnrollmentKey(enrollmentKey)
+    }
+
+    /**
+     * Final atomic pre-send eligibility check under [PROTECTION_REMOVED_LOCK] (called from
+     * `AgentSettings.confirmProtectionRemovedPreSend` while `transitionMutex` is held, preserving
+     * `transitionMutex -> PROTECTION_REMOVED_LOCK` lock order).
+     */
+    fun confirmProtectionRemovedPreSend(
+        context: Context,
+        expected: PendingProtectionRemoved,
+        freshPairingState: com.familyshield.agent.setup.PairingLifecycleState,
+        freshDeviceId: String?,
+        freshEnrollmentKey: String?,
+        hasDurableEnrollmentKey: Boolean,
+    ): PreSendGateDecision = protectionRemovedStore(context).confirmPreSendEligibility(
+        expected = expected,
+        freshPairingState = freshPairingState,
+        freshDeviceId = freshDeviceId,
+        freshEnrollmentKey = freshEnrollmentKey,
+        hasDurableEnrollmentKey = hasDurableEnrollmentKey,
+    )
+
+    internal fun protectionRemovedStore(context: Context): SharedPrefsProtectionRemovedStore =
+        SharedPrefsProtectionRemovedStore(prefs(context), PROTECTION_REMOVED_LOCK)
+
+    /**
+     * SharedPreferences-backed implementation of the single-lock enrolment-scoped protection-removed
+     * store (exposed `internal` so JVM unit tests exercise the exact production persistence logic).
+     */
+    internal class SharedPrefsProtectionRemovedStore(
+        private val prefs: SharedPreferences,
+        private val lock: Any = Any(),
+        private val maxTrackedEventIds: Int = MAX_TRACKED_PROTECTION_REMOVED_EVENT_IDS,
+    ) {
+        fun readPending(): PendingProtectionRemoved? = synchronized(lock) {
+            readPendingLocked()
+        }
+
+        private fun readPendingLocked(): PendingProtectionRemoved? {
+            val atMs = prefs.getLong(KEY_PROTECTION_REMOVED_PENDING_AT_MS, 0L)
+            val enrollmentKey = prefs.getString(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY, null)?.trim()
+            val deviceId = prefs.getString(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID, null)?.trim()
+            if (atMs <= 0L || enrollmentKey.isNullOrEmpty() || deviceId.isNullOrEmpty()) return null
+            var eventId = prefs.getString(KEY_PROTECTION_REMOVED_PENDING_EVENT_ID, null)?.trim()
+            val observedInactive = prefs.getBoolean(KEY_PROTECTION_REMOVED_PENDING_OBSERVED_INACTIVE, false)
+            val suspended = prefs.getBoolean(KEY_PROTECTION_REMOVED_PENDING_SUSPENDED, false)
+            val unconfirmedId = getUnconfirmedMigratedId(prefs)
+            if (eventId.isNullOrEmpty() || (unconfirmedId != null && eventId == unconfirmedId)) {
+                // Safe upgrade migration for a pending notice stored before D1 event IDs existed: persist synchronously via checked commit() +
+                // read-back. Android's SharedPreferencesImpl mutates its in-memory map before
+                // waiting on disk flush AND skips disk writes when committing an equal value
+                // (changesMade == false), so on retry after a failed commit we track the
+                // unconfirmed value per SharedPreferences instance and always mint a fresh 128-bit
+                // candidate until commit() + read-back durably succeeds.
+                var candidate = ProtectionRemovedEventId.generate()
+                if (candidate == eventId) {
+                    candidate = ProtectionRemovedEventId.generate()
+                }
+                val committed = runCatching {
+                    prefs.edit().putString(KEY_PROTECTION_REMOVED_PENDING_EVENT_ID, candidate).commit()
+                }.getOrDefault(false)
+                val readBack = if (committed) {
+                    runCatching {
+                        prefs.getString(KEY_PROTECTION_REMOVED_PENDING_EVENT_ID, null)?.trim()
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                if (!committed || readBack != candidate) {
+                    setUnconfirmedMigratedId(prefs, candidate)
+                    return PendingProtectionRemoved(
+                        atMs = atMs,
+                        enrollmentKey = enrollmentKey,
+                        deviceId = deviceId,
+                        eventId = "",
+                        observedInactive = observedInactive,
+                        suspended = suspended,
+                        idPersisted = false,
+                    )
+                }
+                clearUnconfirmedMigratedId(prefs)
+                eventId = candidate
+            }
+            return PendingProtectionRemoved(
+                atMs = atMs,
+                enrollmentKey = enrollmentKey,
+                deviceId = deviceId,
+                eventId = eventId,
+                observedInactive = observedInactive,
+                suspended = suspended,
+                idPersisted = true,
+            )
+        }
+
+        fun setPending(pending: PendingProtectionRemoved) {
+            synchronized(lock) {
+                val enrollmentKey = pending.enrollmentKey.trim()
+                val deviceId = pending.deviceId.trim()
+                val eventId = pending.eventId.trim()
+                if (pending.atMs <= 0L || enrollmentKey.isEmpty() || deviceId.isEmpty() || eventId.isEmpty() || eventId.contains('|')) {
+                    clearPendingLocked()
+                    return
+                }
+                clearUnconfirmedMigratedId(prefs)
+                prefs.edit()
+                    .putLong(KEY_PROTECTION_REMOVED_PENDING_AT_MS, pending.atMs)
+                    .putString(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY, enrollmentKey)
+                    .putString(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID, deviceId)
+                    .putString(KEY_PROTECTION_REMOVED_PENDING_EVENT_ID, eventId)
+                    .putBoolean(KEY_PROTECTION_REMOVED_PENDING_OBSERVED_INACTIVE, pending.observedInactive)
+                    .putBoolean(KEY_PROTECTION_REMOVED_PENDING_SUSPENDED, pending.suspended)
+                    .apply()
+            }
+        }
+
+        fun clearPending() {
+            synchronized(lock) {
+                clearPendingLocked()
+            }
+        }
+
+        private fun clearPendingLocked() {
+            clearUnconfirmedMigratedId(prefs)
+            prefs.edit()
+                .remove(KEY_PROTECTION_REMOVED_PENDING_AT_MS)
+                .remove(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY)
+                .remove(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID)
+                .remove(KEY_PROTECTION_REMOVED_PENDING_EVENT_ID)
+                .remove(KEY_PROTECTION_REMOVED_PENDING_OBSERVED_INACTIVE)
+                .remove(KEY_PROTECTION_REMOVED_PENDING_SUSPENDED)
+                .apply()
+        }
+
+        fun clearPendingIfMatches(expected: PendingProtectionRemoved): Boolean = synchronized(lock) {
+            if (readPendingLocked()?.sameEventAs(expected) != true) return false
+            clearPendingLocked()
             true
         }
 
-    /**
-     * Serialized compare-and-update on delivery success: advances `lastProtectionRemovedSentAtMs`
-     * monotonically for [delivered] and clears the pending queue ONLY if it still matches
-     * [delivered], preserving any newer replacement queued while the POST was in flight.
-     */
-    fun recordProtectionRemovedSentIfMatches(context: Context, delivered: PendingProtectionRemoved): Boolean =
-        synchronized(PROTECTION_REMOVED_LOCK) {
-            val p = prefs(context)
-            val prevSent = p.getLong(KEY_PROTECTION_REMOVED_SENT_AT_MS, 0L)
-            val nextSent = maxOf(prevSent, delivered.atMs)
-            val current = readPendingProtectionRemovedLocked(context)
-            val editor = p.edit().putLong(KEY_PROTECTION_REMOVED_SENT_AT_MS, nextSent)
-            val matched = current == delivered
+        fun markObservedInactiveIfMatches(expected: PendingProtectionRemoved): Boolean = synchronized(lock) {
+            val current = readPendingLocked() ?: return false
+            if (!current.sameEventAs(expected)) return false
+            if (!current.observedInactive) {
+                prefs.edit()
+                    .putBoolean(KEY_PROTECTION_REMOVED_PENDING_OBSERVED_INACTIVE, true)
+                    .apply()
+            }
+            true
+        }
+
+        fun handleUnauthorizedAdminDisabled(currentEnrollmentKey: String?): UnauthorizedDisablePendingAction =
+            synchronized(lock) {
+                val current = readPendingLocked() ?: return UnauthorizedDisablePendingAction.NO_PENDING
+                if (!current.canCompareEnrollment(currentEnrollmentKey)) {
+                    // a failed/null/blank enrolment, or a
+                    // device id standing in for the key on either side, suspends only the pending
+                    // event under lock (never infers match, never erases).
+                    prefs.edit()
+                        .putBoolean(KEY_PROTECTION_REMOVED_PENDING_SUSPENDED, true)
+                        .apply()
+                    return UnauthorizedDisablePendingAction.SUSPENDED
+                }
+                if (current.enrollmentKey.trim() != currentEnrollmentKey?.trim()) {
+                    return UnauthorizedDisablePendingAction.UNCHANGED_ENROLLMENT_UNKNOWN_OR_MISMATCH
+                }
+                if (current.observedInactive) {
+                    clearPendingLocked()
+                    UnauthorizedDisablePendingAction.SUPERSEDED
+                } else {
+                    prefs.edit()
+                        .putBoolean(KEY_PROTECTION_REMOVED_PENDING_SUSPENDED, true)
+                        .apply()
+                    UnauthorizedDisablePendingAction.SUSPENDED
+                }
+            }
+
+        fun isEventDelivered(enrollmentKey: String, eventId: String): Boolean = synchronized(lock) {
+            val enrol = enrollmentKey.trim()
+            val id = eventId.trim()
+            if (enrol.isEmpty() || id.isEmpty()) return false
+            val storedEnrol = prefs.getString(KEY_PROTECTION_REMOVED_DELIVERED_ENROLLMENT_KEY, null)?.trim()
+            if (storedEnrol != enrol) return false
+            decodeIdList(prefs.getString(KEY_PROTECTION_REMOVED_DELIVERED_EVENT_IDS, null)).contains(id)
+        }
+
+        fun isEventRejected(enrollmentKey: String, eventId: String): Boolean = synchronized(lock) {
+            val enrol = enrollmentKey.trim()
+            val id = eventId.trim()
+            if (enrol.isEmpty() || id.isEmpty()) return false
+            val storedEnrol = prefs.getString(KEY_PROTECTION_REMOVED_REJECTED_ENROLLMENT_KEY, null)?.trim()
+            if (storedEnrol != enrol) return false
+            decodeIdList(prefs.getString(KEY_PROTECTION_REMOVED_REJECTED_EVENT_IDS, null)).contains(id)
+        }
+
+        fun recordSentAndClearIfMatches(
+            delivered: PendingProtectionRemoved,
+            currentEnrollmentKey: String?,
+        ): Boolean = synchronized(lock) {
+            val enrol = delivered.enrollmentKey.trim()
+            val id = delivered.eventId.trim()
+            if (enrol.isEmpty() || id.isEmpty() || id.contains('|')) return false
+            if (!isEnrollmentStillActiveLocked(enrol, currentEnrollmentKey)) return false
+
+            val storedEnrol = prefs.getString(KEY_PROTECTION_REMOVED_DELIVERED_ENROLLMENT_KEY, null)?.trim()
+            val ids = if (storedEnrol == enrol) {
+                decodeIdList(prefs.getString(KEY_PROTECTION_REMOVED_DELIVERED_EVENT_IDS, null))
+            } else {
+                mutableListOf()
+            }
+            if (!ids.contains(id)) {
+                ids.add(id)
+            }
+            val bounded = ids.takeLast(maxTrackedEventIds)
+            val matched = readPendingLocked()?.sameEventAs(delivered) == true
+            val editor = prefs.edit()
+                .putString(KEY_PROTECTION_REMOVED_DELIVERED_ENROLLMENT_KEY, enrol)
+                .putString(KEY_PROTECTION_REMOVED_DELIVERED_EVENT_IDS, bounded.joinToString("|"))
             if (matched) {
-                editor
-                    .remove(KEY_PROTECTION_REMOVED_PENDING_AT_MS)
-                    .remove(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY)
-                    .remove(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID)
+                removePendingKeys(editor)
             }
             editor.apply()
             matched
         }
 
-    /** Clears all enrollment-scoped protection-removed state on unpair / re-pair. */
-    fun clearProtectionRemovedForRepair(context: Context) {
-        synchronized(PROTECTION_REMOVED_LOCK) {
-            prefs(context).edit()
+        fun recordRejectedAndClearIfMatches(
+            rejected: PendingProtectionRemoved,
+            currentEnrollmentKey: String?,
+        ): Boolean = synchronized(lock) {
+            val enrol = rejected.enrollmentKey.trim()
+            val id = rejected.eventId.trim()
+            if (enrol.isEmpty() || id.isEmpty() || id.contains('|')) return false
+            if (!isEnrollmentStillActiveLocked(enrol, currentEnrollmentKey)) return false
+
+            val matched = readPendingLocked()?.sameEventAs(rejected) == true
+            // D3.1: a late permanent rejection must NEVER undo or shadow a recorded acknowledgement.
+            val deliveredEnrol = prefs.getString(KEY_PROTECTION_REMOVED_DELIVERED_ENROLLMENT_KEY, null)?.trim()
+            val alreadyDelivered = deliveredEnrol == enrol &&
+                decodeIdList(prefs.getString(KEY_PROTECTION_REMOVED_DELIVERED_EVENT_IDS, null)).contains(id)
+            if (alreadyDelivered) {
+                if (matched) {
+                    clearPendingLocked()
+                }
+                return matched
+            }
+
+            val storedRejectedEnrol = prefs.getString(KEY_PROTECTION_REMOVED_REJECTED_ENROLLMENT_KEY, null)?.trim()
+            val ids = if (storedRejectedEnrol == enrol) {
+                decodeIdList(prefs.getString(KEY_PROTECTION_REMOVED_REJECTED_EVENT_IDS, null))
+            } else {
+                mutableListOf()
+            }
+            if (!ids.contains(id)) {
+                ids.add(id)
+            }
+            val bounded = ids.takeLast(maxTrackedEventIds)
+            val editor = prefs.edit()
+                .putString(KEY_PROTECTION_REMOVED_REJECTED_ENROLLMENT_KEY, enrol)
+                .putString(KEY_PROTECTION_REMOVED_REJECTED_EVENT_IDS, bounded.joinToString("|"))
+            if (matched) {
+                removePendingKeys(editor)
+            }
+            editor.apply()
+            matched
+        }
+
+        fun clearForRepair() {
+            synchronized(lock) {
+                clearUnconfirmedMigratedId(prefs)
+                clearUnconfirmedActiveMarker(prefs)
+                val editor = prefs.edit()
+                removePendingKeys(editor)
+                editor
+                    .remove(KEY_PROTECTION_REMOVED_DELIVERED_ENROLLMENT_KEY)
+                    .remove(KEY_PROTECTION_REMOVED_DELIVERED_EVENT_IDS)
+                    .remove(KEY_PROTECTION_REMOVED_REJECTED_ENROLLMENT_KEY)
+                    .remove(KEY_PROTECTION_REMOVED_REJECTED_EVENT_IDS)
+                    .remove(KEY_PROTECTION_REMOVED_SENT_AT_MS)
+                    .remove(KEY_SANCTIONED_PIN_VERIFIED)
+                    .remove(KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_NONCE)
+                    // Empty sentinel blocks any in-flight late write or backfill from a prior enrolment under this lock.
+                    .putString(KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_KEY, "")
+                    .apply()
+            }
+        }
+
+        fun setActiveEnrollmentKey(enrollmentKey: String) {
+            synchronized(lock) {
+                clearUnconfirmedActiveMarker(prefs)
+                val trimmed = enrollmentKey.trim()
+                prefs.edit()
+                    .putString(KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_KEY, trimmed)
+                    .apply()
+            }
+        }
+
+        /**
+         * Final atomic pre-send eligibility check under [lock] immediately before HTTP transport.
+         *
+         * Predicate:
+         * 1. Current durable pending record must exist, have [PendingProtectionRemoved.idPersisted],
+         *    match [expected] via `sameEventAs` (ignoring ordinary `observedInactive` flip), and NOT
+         *    be suspended.
+         * 2. Fresh pairing state must be `PAIRED` with matching non-blank `freshDeviceId` and
+         *    `freshEnrollmentKey`.
+         * 3. Active enrolment marker (`KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_KEY`):
+         *    - `""` (explicit repair/clear sentinel) -> NEVER backfill -> `HOLD_RETRY`.
+         *    - Non-null different key -> `HOLD_RETRY`.
+         *    - Absent (`null`) or previously unconfirmed backfill:
+         *      - Requires `hasDurableEnrollmentKey == true` (real DataStore `KEY_ENROLLMENT_KEY`,
+         *        NEVER inferred from device ID alone). Otherwise `HOLD_RETRY` without discarding.
+         *      - Backfills synchronously via checked `.commit()` + fresh nonce (defeating Android
+         *        `SharedPreferencesImpl`'s `changesMade == false` short-circuit on retry) + read-back;
+         *        on failure records unconfirmed marker and returns `HOLD_RETRY`.
+         *    - Matching confirmed durable key -> `ALLOW_SEND`.
+         */
+        fun confirmPreSendEligibility(
+            expected: PendingProtectionRemoved,
+            freshPairingState: com.familyshield.agent.setup.PairingLifecycleState,
+            freshDeviceId: String?,
+            freshEnrollmentKey: String?,
+            hasDurableEnrollmentKey: Boolean,
+        ): PreSendGateDecision = synchronized(lock) {
+            val current = readPendingLocked() ?: return PreSendGateDecision.STALE_OR_REPLACED
+            if (!current.idPersisted) return PreSendGateDecision.HOLD_RETRY
+            if (!current.sameEventAs(expected)) return PreSendGateDecision.STALE_OR_REPLACED
+            if (current.suspended) return PreSendGateDecision.HOLD_SUSPENDED
+            if (freshPairingState != com.familyshield.agent.setup.PairingLifecycleState.PAIRED) {
+                return PreSendGateDecision.HOLD_RETRY
+            }
+            val expectedDev = expected.deviceId.trim()
+            val expectedEnrol = expected.enrollmentKey.trim()
+            val liveDev = freshDeviceId?.trim()
+            val liveEnrol = freshEnrollmentKey?.trim()
+            if (liveDev.isNullOrEmpty() || liveEnrol.isNullOrEmpty()) {
+                return PreSendGateDecision.HOLD_RETRY
+            }
+            if (liveDev != expectedDev || liveEnrol != expectedEnrol) {
+                return PreSendGateDecision.HOLD_RETRY
+            }
+
+            val storedActive = prefs.getString(KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_KEY, null)
+            if (storedActive != null && storedActive.isEmpty()) {
+                // Deliberate clearForRepair sentinel (""): never backfill.
+                return PreSendGateDecision.HOLD_RETRY
+            }
+            if (storedActive != null && storedActive != expectedEnrol) {
+                return PreSendGateDecision.HOLD_RETRY
+            }
+
+            val unconfirmedActive = getUnconfirmedActiveMarker(prefs)
+            if (storedActive == null || (unconfirmedActive != null && storedActive == unconfirmedActive)) {
+                // Missing active marker on an older in-place upgrade (or prior backfill commit failed).
+                // Never infer continuity from deviceId alone: require verified durable KEY_ENROLLMENT_KEY.
+                if (!hasDurableEnrollmentKey) {
+                    return PreSendGateDecision.HOLD_RETRY
+                }
+                val nonce = ProtectionRemovedEventId.generate()
+                val committed = runCatching {
+                    prefs.edit()
+                        .putString(KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_KEY, expectedEnrol)
+                        .putString(KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_NONCE, nonce)
+                        .commit()
+                }.getOrDefault(false)
+                val readBack = if (committed) {
+                    runCatching {
+                        prefs.getString(KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_KEY, null)
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                if (!committed || readBack != expectedEnrol) {
+                    setUnconfirmedActiveMarker(prefs, expectedEnrol)
+                    return PreSendGateDecision.HOLD_RETRY
+                }
+                clearUnconfirmedActiveMarker(prefs)
+            }
+
+            PreSendGateDecision.ALLOW_SEND
+        }
+
+        private fun isEnrollmentStillActiveLocked(targetEnrollmentKey: String, currentEnrollmentKey: String?): Boolean {
+            val current = currentEnrollmentKey?.trim()
+            if (current.isNullOrEmpty() || current != targetEnrollmentKey) return false
+            val storedActive = prefs.getString(KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_KEY, null)
+            return storedActive == null || storedActive == targetEnrollmentKey
+        }
+
+        private fun removePendingKeys(editor: SharedPreferences.Editor) {
+            editor
                 .remove(KEY_PROTECTION_REMOVED_PENDING_AT_MS)
                 .remove(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY)
                 .remove(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID)
-                .remove(KEY_PROTECTION_REMOVED_SENT_AT_MS)
-                .remove(KEY_SANCTIONED_PIN_VERIFIED)
-                .apply()
-        }
-    }
-
-    /** #1419: last PIN-authorized removal instant successfully accepted by the server; guarantees once-only delivery. */
-    fun lastProtectionRemovedSentAtMs(context: Context): Long =
-        synchronized(PROTECTION_REMOVED_LOCK) {
-            prefs(context).getLong(KEY_PROTECTION_REMOVED_SENT_AT_MS, 0L)
+                .remove(KEY_PROTECTION_REMOVED_PENDING_EVENT_ID)
+                .remove(KEY_PROTECTION_REMOVED_PENDING_OBSERVED_INACTIVE)
+                .remove(KEY_PROTECTION_REMOVED_PENDING_SUSPENDED)
         }
 
-    fun setLastProtectionRemovedSentAt(context: Context, atMs: Long) {
-        synchronized(PROTECTION_REMOVED_LOCK) {
-            prefs(context).edit().putLong(KEY_PROTECTION_REMOVED_SENT_AT_MS, atMs).apply()
+        private fun decodeIdList(raw: String?): MutableList<String> =
+            raw?.split('|')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toMutableList()
+                ?: mutableListOf()
+
+        companion object {
+            private val unconfirmedMigratedEventIds = WeakHashMap<SharedPreferences, String>()
+            private val unconfirmedActiveMarkers = WeakHashMap<SharedPreferences, String>()
+
+            private fun getUnconfirmedMigratedId(prefs: SharedPreferences): String? =
+                synchronized(unconfirmedMigratedEventIds) { unconfirmedMigratedEventIds[prefs] }
+
+            private fun setUnconfirmedMigratedId(prefs: SharedPreferences, eventId: String) {
+                synchronized(unconfirmedMigratedEventIds) { unconfirmedMigratedEventIds[prefs] = eventId }
+            }
+
+            private fun clearUnconfirmedMigratedId(prefs: SharedPreferences) {
+                synchronized(unconfirmedMigratedEventIds) { unconfirmedMigratedEventIds.remove(prefs) }
+            }
+
+            private fun getUnconfirmedActiveMarker(prefs: SharedPreferences): String? =
+                synchronized(unconfirmedActiveMarkers) { unconfirmedActiveMarkers[prefs] }
+
+            private fun setUnconfirmedActiveMarker(prefs: SharedPreferences, enrollmentKey: String) {
+                synchronized(unconfirmedActiveMarkers) { unconfirmedActiveMarkers[prefs] = enrollmentKey }
+            }
+
+            private fun clearUnconfirmedActiveMarker(prefs: SharedPreferences) {
+                synchronized(unconfirmedActiveMarkers) { unconfirmedActiveMarkers.remove(prefs) }
+            }
         }
     }
 

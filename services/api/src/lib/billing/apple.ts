@@ -22,6 +22,7 @@ import { PurchaseRejected, type VerifiedPurchase } from "./google.js";
 
 export interface AppStorePurchase extends VerifiedPurchase {
   periodRef: string;
+  periodStart: string;
   /** When Apple signed this, in ms: the order of two messages about one purchase. */
   signedAt: number;
 }
@@ -76,7 +77,7 @@ function describe(
   now: number,
 ): AppStorePurchase {
   if (tx.type !== "Auto-Renewable Subscription") throw new PurchaseRejected("not_a_subscription");
-  if (!tx.originalTransactionId || !tx.transactionId || !tx.productId || !tx.expiresDate || !signedAt) {
+  if (!tx.originalTransactionId || !tx.transactionId || !tx.productId || !tx.purchaseDate || !tx.expiresDate || !signedAt) {
     throw new PurchaseRejected("incomplete_transaction");
   }
   let state: EntitlementState;
@@ -95,6 +96,7 @@ function describe(
     state,
     storeRef: `${series}${tx.originalTransactionId}`,
     periodRef: `${series}${tx.transactionId}`,
+    periodStart: new Date(tx.purchaseDate).toISOString(),
     expiryTime: new Date(expires).toISOString(),
     productId: tx.productId,
     linkedStoreRef: null,

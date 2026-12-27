@@ -25,6 +25,7 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 });
 builder.Services.AddWindowsService(options => options.ServiceName = "OSRA Service");
 ServiceHostComposition.ConfigureServices(builder.Services, config);
+SteadyLog.Use(builder.Services);
 if (config is not null)
     AppDomain.CurrentDomain.ProcessExit += (_, _) => WebFilterProxy.ResetSystemProxyIfSet(8877);
 await builder.Build().RunAsync();

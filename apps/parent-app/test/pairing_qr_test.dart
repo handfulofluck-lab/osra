@@ -332,7 +332,7 @@ void main() {
 
       expect(find.text('جهاز يطلب الانضمام'), findsOneWidget);
       expect(
-          find.text('يطلب هاتف سام الإقران. اسمح به فقط إذا كان هو الهاتف الذي أمامك.'),
+          find.text('يطلب هاتف سام الإقران. اسمح به فقط إذا كان هو الجهاز الذي أمامك.'),
           findsOneWidget);
       expect(find.text('رفض'), findsOneWidget);
       // #929 (Arabic Language Bureau): the Allow label became «السماح» — the word Android itself
