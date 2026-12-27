@@ -5646,6 +5646,12 @@ abstract class AppLocalizations {
   /// **'Site names aren\'t collected yet, so only the block is shown.'**
   String get blockedSiteNamesNotCollected;
 
+  /// No description provided for @blockedSiteNameDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'The site\'s name is deleted after 90 days.'**
+  String get blockedSiteNameDeleted;
+
   /// No description provided for @alertTitleDailyLimit.
   ///
   /// In en, this message translates to:
@@ -9241,6 +9247,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open OSRA to review this alert.'**
   String get alertBodyGeneric;
+
+  /// No description provided for @alertOnlyInEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'This alert isn\'t in your language yet, so you see it in English. An update of the OSRA app may change that.'**
+  String get alertOnlyInEnglish;
 
   /// No description provided for @alertBodyDeviceSilent.
   ///

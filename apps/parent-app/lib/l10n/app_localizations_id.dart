@@ -3429,6 +3429,9 @@ class AppLocalizationsId extends AppLocalizations {
       'Nama situs belum dikumpulkan, sehingga hanya pemblokiran yang ditampilkan.';
 
   @override
+  String get blockedSiteNameDeleted => 'Nama situs dihapus setelah 90 hari.';
+
+  @override
   String get alertTitleDailyLimit => 'Batas harian tercapai';
 
   @override
@@ -5852,6 +5855,10 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertBodyGeneric => 'Buka OSRA untuk meninjau peringatan ini.';
+
+  @override
+  String get alertOnlyInEnglish =>
+      'Peringatan ini belum tersedia dalam bahasa Anda, sehingga ditampilkan dalam bahasa Inggris. Pembaruan aplikasi OSRA mungkin mengubah hal ini.';
 
   @override
   String alertBodyDeviceSilent(String model, int minutes) {

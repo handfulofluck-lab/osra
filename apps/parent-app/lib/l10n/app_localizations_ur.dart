@@ -3436,6 +3436,10 @@ class AppLocalizationsUr extends AppLocalizations {
       'سائٹ کے نام ابھی جمع نہیں کیے جا رہے، اس لیے صرف بلاک دکھایا گیا ہے۔';
 
   @override
+  String get blockedSiteNameDeleted =>
+      'سائٹ کا نام 90 دن بعد حذف کر دیا جاتا ہے۔';
+
+  @override
   String get alertTitleDailyLimit => 'روزانہ حد مکمل ہو گئی';
 
   @override
@@ -5862,6 +5866,10 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get alertBodyGeneric => 'اس الرٹ کا جائزہ لینے کے لیے OSRA کھولیں۔';
+
+  @override
+  String get alertOnlyInEnglish =>
+      'یہ الرٹ ابھی آپ کی زبان میں دستیاب نہیں ہے، اس لیے یہ انگریزی میں دکھایا جا رہا ہے۔ OSRA ایپ کی اپ ڈیٹ سے یہ بدل سکتا ہے۔';
 
   @override
   String alertBodyDeviceSilent(String model, int minutes) {

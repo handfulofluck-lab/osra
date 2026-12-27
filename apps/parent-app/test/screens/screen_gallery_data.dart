@@ -123,6 +123,11 @@ class GalleryFamily {
         'deviceId': null,
       };
 
+  /// The server knows a kind of alert that this app has no text for.
+  Map<String, dynamic> get newerAlert => alert('al-newer', 'warning', 'child_deleted', const Duration(hours: 1),
+      body: "Maya's profile was moved to another family (a made-up text). Ask the other parent about it.",
+      metadata: {'bodyKey': 'alertBodyFromALaterVersion'});
+
   Map<String, dynamic> get computerZoneAlert =>
       alert('al-computer-zone', 'warning', 'tamper', const Duration(minutes: 4), metadata: {
         'type': 'computer_zone_changed',

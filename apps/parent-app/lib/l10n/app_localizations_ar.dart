@@ -3597,6 +3597,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.';
 
   @override
+  String get blockedSiteNameDeleted =>
+      'يُحذف اسم الموقع الإلكتروني بعد 90 يومًا.';
+
+  @override
   String get alertTitleDailyLimit => 'تم بلوغ الحد اليومي';
 
   @override
@@ -6160,6 +6164,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertBodyGeneric => 'افتح تطبيق أسرة لمراجعة هذا التنبيه.';
+
+  @override
+  String get alertOnlyInEnglish =>
+      'هذا التنبيه غير متاح بلغتك بعد، لذلك يظهر بالإنجليزية. قد يتغيّر ذلك بعد تحديث تطبيق أسرة.';
 
   @override
   String alertBodyDeviceSilent(String model, int minutes) {

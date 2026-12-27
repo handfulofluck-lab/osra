@@ -3419,6 +3419,9 @@ class AppLocalizationsTr extends AppLocalizations {
       'Site adları henüz toplanmadığı için yalnızca engelleme bilgisi gösterilir.';
 
   @override
+  String get blockedSiteNameDeleted => 'Sitenin adı 90 gün sonra silinir.';
+
+  @override
   String get alertTitleDailyLimit => 'Günlük sınıra ulaşıldı';
 
   @override
@@ -5837,6 +5840,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertBodyGeneric => 'Bu uyarıyı incelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertOnlyInEnglish =>
+      'Bu uyarı henüz dilinizde mevcut olmadığı için İngilizce olarak gösteriliyor. OSRA uygulamasının bir güncellemesi bunu değiştirebilir.';
 
   @override
   String alertBodyDeviceSilent(String model, int minutes) {
