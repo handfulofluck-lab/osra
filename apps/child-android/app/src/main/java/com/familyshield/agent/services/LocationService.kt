@@ -622,6 +622,8 @@ class LocationService : Service() {
             .onFailure { Log.w(TAG, "vpn check failed", it) }
         runCatching { deviceAdminCheckOnce() }
             .onFailure { Log.w(TAG, "device admin check failed", it) }
+        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.enqueueIfSaved(this) }
+            .onFailure { Log.w(TAG, "saved notice check failed", it) }
         runCatching { privateDnsCheckOnce(nowMs) }
             .onFailure { Log.w(TAG, "private dns check failed", it) }
         runCatching { overlayCheckOnce(nowMs) }

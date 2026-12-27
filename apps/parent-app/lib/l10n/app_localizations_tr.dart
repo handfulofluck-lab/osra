@@ -71,10 +71,6 @@ class AppLocalizationsTr extends AppLocalizations {
       'Şifre veya kod kabul edilmedi. Hiçbir şey silinmedi.';
 
   @override
-  String get deleteAccountMfaReenroll =>
-      'Hesabınız iki adımlı doğrulama gerektiriyor ancak kurulu bir kimlik doğrulayıcı yok. Önce bir tane kurun.';
-
-  @override
   String get deleteAccountConsentHeld =>
       'Başka bir ailedeki bir çocuk için onay kayıtlarınız bulunduğundan bu hesap henüz silinemez.';
 
@@ -7261,4 +7257,12 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz.';
+
+  @override
+  String get authenticatorNeeded =>
+      'Bu adım için bir kimlik doğrulayıcı uygulamasına ihtiyacınız var. Bir kez kurun, sonra buraya dönün.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.';
 }
