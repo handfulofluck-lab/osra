@@ -6264,7 +6264,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get alertBodyBatteryExemptionLostSteps =>
-      'OSRA Kids اس فون پر پسِ منظر میں مسلسل نہیں چل سکتی، اس لیے تحفظ رک سکتا ہے۔ فون پر OSRA Kids کھولیں، \"سیٹ اپ مکمل کریں\" پر ٹیپ کریں اور اپنا والدین کا PIN درج کریں۔ ایپ آپ کو مراحل دکھائے گی۔';
+      'OSRA Kids اس فون پر پسِ منظر میں مسلسل نہیں چل سکتی، اس لیے تحفظ رک سکتا ہے۔ فون پر OSRA Kids کھولیں، \"سیٹ اپ مکمل کریں\" پر ٹیپ کریں اور والدین کا PIN درج کریں۔ ایپ آپ کو مراحل دکھائے گی۔';
 
   @override
   String get alertTitleBatterySettingOpened =>
