@@ -1696,6 +1696,20 @@ describe("MFA reset — the emails (#2397, ADR-0031 decision 4)", () => {
     await app.close();
   });
 
+  // Mutant: cancel without looking at the state -> both rows fail.
+  it.each(["completed", "expired"])("E5c: the first email's cancel link, opened after the request ended (%s), changes nothing and says so", async (state) => {
+    const { app } = await setup();
+    await reachWindow(app);
+    await settleResetNotices();
+    Object.assign(resets[0], { state, ...(state === "completed" ? { completedAt: new Date() } : {}) });
+    const before = { ...resets[0] };
+    const answered = await press(app, path(to(SUBJECT_EMAIL)[0], "cancel"));
+    expect(answered.body).not.toContain("The reset was cancelled");
+    expect(answered.body).toContain("This request is already closed");
+    expect(resets[0]).toEqual(before);
+    await app.close();
+  });
+
   it("E6: the language is the app's on the request, else the one of the newest consent, else English and Arabic", async () => {
     const { app } = await setup();
     prismaMock.parentConsentEvent.findFirst.mockImplementation(async ({ where }: { where: { parentId: string } }) =>
