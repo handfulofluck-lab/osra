@@ -85,6 +85,8 @@ class ProtectionRemovedEventsTest {
     private class MemoryBeforeDiskFakePrefs(
         val diskMap: MutableMap<String, Any?>,
         val failDiskWrites: AtomicBoolean = AtomicBoolean(false),
+        /** False: an `apply()` has not reached the disk yet. */
+        val applyReachesDisk: Boolean = true,
     ) : SharedPreferences {
         val memoryMap: MutableMap<String, Any?> = HashMap(diskMap)
 
@@ -135,7 +137,13 @@ class ProtectionRemovedEventsTest {
                 diskMap.putAll(memoryMap)
                 return true
             }
-            override fun apply() { commit() }
+            override fun apply() {
+                if (applyReachesDisk) {
+                    commit()
+                } else {
+                    staged.forEach { (k, v) -> if (v == null) memoryMap.remove(k) else memoryMap[k] = v }
+                }
+            }
         }
     }
 
@@ -1215,6 +1223,16 @@ class ProtectionRemovedEventsTest {
         )
         assertEquals(1, posts.get())
         assertNull(failStore.readPending())
+    }
+
+    @Test
+    fun `a notice is on the disk before its job is queued`() {
+        val prefs = MemoryBeforeDiskFakePrefs(diskMap = mutableMapOf(), applyReachesDisk = false)
+        val pending = PendingProtectionRemoved(atMs = 1_766_001_700_000L, enrollmentKey = "enrol-disk", deviceId = "dev-disk")
+        TamperState.SharedPrefsProtectionRemovedStore(prefs).setPending(pending)
+        val afterRestart = TamperState.SharedPrefsProtectionRemovedStore(prefs.recreateFromDisk()).readPending()
+        assertEquals(pending.eventId, afterRestart?.eventId)
+        assertEquals(pending.atMs, afterRestart?.atMs)
     }
 
     @Test
