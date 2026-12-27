@@ -19,6 +19,7 @@ import 'package:familyshield_parent/theme/app_tokens.dart';
 import 'package:familyshield_parent/widgets/error_retry_view.dart';
 
 import 'fake_api_client.dart';
+import 'insights_rows.dart';
 
 /// Insights v2 (#1305 item 14): per-category views sortable by time or category,
 /// category donut, daily trend line, chronological timeline, daily + per-app
@@ -346,19 +347,24 @@ void main() {
   testWidgets('Insights opens calls and texts without visiting Social',
       (tester) async {
     final api = await pumpInsights(tester);
-    final callsAndTexts =
-        find.widgetWithText(ExpansionTile, 'Phone calls & texts');
-    final dailyTimeline = find.byKey(const ValueKey('insightsTimelineSection'));
-
-    expect(callsAndTexts, findsOneWidget);
-    expect(dailyTimeline, findsOneWidget);
-    expect(tester.getTopLeft(callsAndTexts).dy,
-        lessThan(tester.getTopLeft(dailyTimeline).dy));
+    await tester.scrollUntilVisible(
+      find.byKey(insightsCallsRow),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    // The row says how many there are before it is opened.
+    expect(
+      find.descendant(
+        of: find.byKey(insightsCallsRow),
+        matching: find.text('2 calls, 3 SMS'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(insightsTimelineRow), findsOneWidget);
     expect(api.calls('GET', '/v1/social/events'), isEmpty);
     expect(api.calls('GET', '/v1/reports/activity'), isEmpty);
 
-    await tester.tap(callsAndTexts);
-    await tester.pumpAndSettle();
+    await tapInsightsRow(tester, insightsCallsRow);
 
     final activityRequests = api.calls('GET', '/v1/reports/activity');
     expect(activityRequests.map((r) => r.query['type']),
@@ -373,8 +379,15 @@ void main() {
 
     final firstWindow =
         DateTime.parse(activityRequests.first.query['from'] as String);
+    await tester.scrollUntilVisible(
+      find.text('14d'),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('14d'));
     await tester.pumpAndSettle();
+    // The row the parent opened is still open for the new number of days.
     final changedWindow = DateTime.parse(
       api.calls('GET', '/v1/reports/activity').last.query['from'] as String,
     );
@@ -392,8 +405,7 @@ void main() {
         {'error': 'permission_required', 'permission': 'social'},
       ),
     );
-    await tester.tap(find.text('Phone calls & texts'));
-    await tester.pumpAndSettle();
+    await tapInsightsRow(tester, insightsCallsRow);
 
     expect(find.text('Your family owner can give you access to this.'),
         findsOneWidget);
@@ -419,7 +431,9 @@ void main() {
         find.byKey(const ValueKey('appLimitRing-com.google.android.youtube')),
         findsOneWidget);
 
-    // Category donut + filter chips.
+    // Category donut + filter chips, under their named row.
+    expect(find.byKey(const ValueKey('insightsCategoryDonut')), findsNothing);
+    await tapInsightsRow(tester, insightsAppsRow);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('insightsCategoryDonut')),
       200,
@@ -473,19 +487,15 @@ void main() {
     // Trend line chart & chronological timeline.
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('insightsTrendLineChart')),
-      250,
+      -250,
       scrollable: scrollable,
     );
     await tester.pumpAndSettle();
     expect(
         find.byKey(const ValueKey('insightsTrendLineChart')), findsOneWidget);
 
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('insightsTimelineSection')),
-      -250,
-      scrollable: scrollable,
-    );
-    await tester.pumpAndSettle();
+    await tapInsightsRow(tester, insightsTimelineRow);
+    expect(find.byKey(const ValueKey('insightsTimelineSection')), findsOneWidget);
     expect(find.byKey(const ValueKey('timelineItem-t-1')), findsOneWidget);
     expect(
         find.text(ltrIsolateHost('blocked-site.example.co.uk')), findsWidgets);
@@ -513,6 +523,7 @@ void main() {
     expect(find.byType(CupertinoSlidingSegmentedControl<int>), findsOneWidget);
 
     final scrollable = find.byType(Scrollable).first;
+    await tapInsightsRow(tester, insightsAppsRow);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('insightsSortSelectorIos')),
       250,
@@ -537,6 +548,7 @@ void main() {
 
   testWidgets('timeline expands cleanly beyond 8 entries', (tester) async {
     await pumpInsights(tester, timelineCount: 12);
+    await tapInsightsRow(tester, insightsTimelineRow);
     final scrollable = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('insightsTimelineToggle')),
@@ -574,21 +586,13 @@ void main() {
       insightsOverride: payload,
     );
 
-    // Calls and texts carries the Bureau wording (#857), whose longer title wraps onto more lines at
-    // 320 px / 200 % and pushes the limit rings card below the fold, so check the screen as first
-    // drawn, then scroll the card into view before reading it.
-    expect(find.text(AppLocalizationsAr().callsAndTexts), findsOneWidget);
-    expect(find.textContaining('·'), findsNothing);
-    expect(tester.takeException(), isNull);
+    // Today comes first, so it is on the screen as first drawn.
     final ringsCard = find.byKey(const ValueKey('insightsLimitRingsSection'));
-    await tester.scrollUntilVisible(
-      ringsCard,
-      150,
-      scrollable: find.byType(Scrollable).first,
+    expect(ringsCard, findsOneWidget);
+    expect(
+      find.descendant(of: ringsCard, matching: find.text('اليوم')),
+      findsOneWidget,
     );
-    await tester.pumpAndSettle();
-
-    expect(find.text('حدود اليوم'), findsOneWidget);
     expect(find.text('المسجَّل: 4 ساعات و45 دقيقة'), findsOneWidget);
     expect(find.text('الحد: ساعتان'), findsOneWidget);
     expect(find.text('يشمل وقتًا إضافيًا: 15 دقيقة'), findsOneWidget);
@@ -597,6 +601,19 @@ void main() {
       findsNothing,
     );
     expect(tester.takeException(), isNull);
+
+    // Every row opens at this size too, with the Bureau wording (#857) on its longest title.
+    for (final row in const [
+      insightsTimelineRow,
+      insightsAppsRow,
+      insightsWebRow,
+      insightsCallsRow,
+      insightsSocialRow,
+    ]) {
+      await tapInsightsRow(tester, row);
+      expect(tester.takeException(), isNull, reason: '$row');
+    }
+    expect(find.text(AppLocalizationsAr().callsAndTexts), findsOneWidget);
   });
 
   testWidgets(
@@ -674,6 +691,17 @@ void main() {
 
     final scrollable = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(
+      find.byKey(insightsTimelineRow),
+      200,
+      scrollable: scrollable,
+    );
+    // The closed row says that the newest item is a message to check.
+    expect(
+      find.text('Latest: ${ltrIsolate('Instagram')} (Message to check)'),
+      findsOneWidget,
+    );
+    await tapInsightsRow(tester, insightsTimelineRow);
+    await tester.scrollUntilVisible(
       find.byKey(const ValueKey('timelineTap-soc-c-99')),
       250,
       scrollable: scrollable,
@@ -687,13 +715,21 @@ void main() {
 
     router.pop();
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('timelineTap-call-1')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('timelineTap-call-1')));
     await tester.pumpAndSettle();
-    expect(find.text('No phone calls or texts yet'), findsOneWidget);
+    // Tapping a call opens the row further down and brings it into view.
+    expect(
+      find.text('No phone calls or texts yet').hitTestable(),
+      findsOneWidget,
+    );
     expect(pushed, hasLength(1));
 
-    await tester.tap(find.text('Phone calls & texts'));
-    await tester.pumpAndSettle();
+    await tapInsightsRow(tester, insightsCallsRow);
+    expect(find.text('No phone calls or texts yet'), findsNothing);
     await tester.ensureVisible(find.byKey(const ValueKey('timelineTap-sms-1')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('timelineTap-sms-1')));
@@ -749,11 +785,12 @@ void main() {
     await pumpInsights(tester, insightsOverride: payload);
     final scrollable = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('insightsTimelineSection')),
+      find.byKey(insightsSocialRow),
       300,
       scrollable: scrollable,
     );
     await tester.pumpAndSettle();
+    expect(find.byKey(insightsWebRow), findsNothing);
     expect(find.text('blocked-site.example.co.uk'), findsNothing);
     expect(
         find.byKey(const ValueKey('blockedDomain-blocked-site.example.co.uk')),
