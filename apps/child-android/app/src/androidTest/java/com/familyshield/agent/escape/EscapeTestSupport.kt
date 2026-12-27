@@ -391,6 +391,9 @@ internal class LocalRulesServer : Closeable {
 
     val alertPostCount: AtomicInteger = AtomicInteger(0)
 
+    /** The first line of every POST, in order. */
+    val posts = java.util.concurrent.CopyOnWriteArrayList<String>()
+
     /** The body of every pairing request. The parent's Allow follows at once. */
     val pairingBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
 
@@ -427,6 +430,7 @@ internal class LocalRulesServer : Closeable {
                         }
                         posted = String(buf, 0, read)
                     }
+                    if (requestLine.startsWith("POST")) posts.add(requestLine)
                     if (requestLine.contains("/telemetry")) telemetryBodies.add(posted)
                     val claim = requestLine.contains("/v1/devices/pair/claim ")
                     val poll = requestLine.contains("/v1/devices/pair/claims/$PAIRING_CLAIM_ID/poll")
