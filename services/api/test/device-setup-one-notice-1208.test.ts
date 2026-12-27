@@ -290,7 +290,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
   });
 
   describe("#2299: the phone's alert about an act, through the route", () => {
-    const ALL = { ...SEVEN, notification_listener: "granted" };
+    const ALL: Record<string, string> = Object.fromEntries(FULL_STEPS.map((step) => [step, "granted"]));
 
     async function post(metadata: Record<string, unknown>, extra: Record<string, unknown> = {}) {
       const app = await buildApp(alertsRoutes, "/v1/alerts");
