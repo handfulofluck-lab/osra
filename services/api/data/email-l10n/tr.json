@@ -122,7 +122,7 @@
   "mfaResetNotYou": "Siz değilseniz birisi şifrenizi biliyor. Sıfırlamayı buradan iptal edin, ardından OSRA uygulamasında şifrenizi değiştirin.",
   "mfaResetCancelCta": "Sıfırlamayı iptal et",
   "mfaResetStartedTitle": "İki adımlı doğrulamanızı sıfırlama işlemi başladı",
-  "mfaResetStartedBody": "72 saatlik bir bekleme süresi var. Sıfırlama şu andan itibaren OSRA uygulamasında tamamlanabilir: {when}. Tüm cihazlardan çıkış yapıldı.",
+  "mfaResetStartedBody": "72 saatlik bir bekleme süresi var. Sıfırlama {when} tarihinden itibaren OSRA uygulamasında tamamlanabilir. Tüm cihazlardan çıkış yapıldı.",
   "mfaResetStartedNext": "Bunu siz istediyseniz o zamana kadar bir şey yapmanız gerekmez.",
   "mfaResetReminderTitle": "İki adımlı doğrulamanız yakında sıfırlanabilir",
   "mfaResetReminderBody": "72 saatlik bekleme süresinin bitişi: {when}. Bundan sonra sıfırlamayı OSRA uygulamasında tamamlamak için {days} gün vardır.",

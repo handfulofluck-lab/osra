@@ -213,6 +213,11 @@ async function setup(opts: { familyDevices?: number; mfaEnabled?: boolean } = {}
     resets.push(row);
     return { ...row };
   });
+  prismaMock.mfaResetRequest.findFirst.mockImplementation(async ({ where }: { where: { parentId: string; state: string } }) =>
+    resets
+      .filter((r) => r.parentId === where.parentId && r.state === where.state && r.completedAt)
+      .sort((a, b) => b.completedAt!.getTime() - a.completedAt!.getTime())[0] ?? null,
+  );
   prismaMock.mfaResetRequest.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) =>
     resets.find((r) => r.id === where.id) ?? null,
   );
@@ -543,6 +548,34 @@ describe("MFA reset — request (ADR-0031 claim 1a, 7)", () => {
     expect(res.statusCode).toBe(409);
     expect(res.json()).toEqual({ error: "mfa_not_enabled" });
     expect(resets).toHaveLength(0);
+    await app.close();
+  });
+
+  // Mutant: count from 30 days ago only -> the first row fails. The second row is the old rule, unchanged.
+  it.each([
+    { third: "completed", answer: 200 },
+    { third: "cancelled_by_signin", answer: 429 },
+  ])("limits: after three requests, the third $third, a fourth is answered $answer", async ({ third, answer }) => {
+    const { app } = await setup();
+    const HOUR = 60 * 60 * 1000;
+    for (const [index, state] of ["expired", "cancelled_by_link", third].entries()) {
+      const at = new Date(Date.now() - (30 - index * 10) * HOUR);
+      resets.push({
+        id: `old-${index}`, parentId: "parent-1", familyId: "fam-1", state, createdAt: at, emailConfirmedAt: at,
+        witnessKind: null, witnessRef: null, witnessAt: null, windowEndsAt: null, failedCodeAttempts: 0, codeHash: null,
+        codeExpiresAt: null, completedAt: state === "completed" ? new Date(at.getTime() + HOUR) : null, cancelledReason: null,
+        outcomeAt: new Date(at.getTime() + HOUR),
+      });
+    }
+    // The way of the last email: a new password first.
+    subject().passwordHash = await argon2.hash("AnotherLongPassphrase!");
+    expect((await request(app, { password: "AnotherLongPassphrase!" })).statusCode).toBe(answer);
+    if (answer === 200) {
+      // The new count is three again, not without an end.
+      expect((await request(app, { password: "AnotherLongPassphrase!" })).statusCode).toBe(200);
+      expect((await request(app, { password: "AnotherLongPassphrase!" })).statusCode).toBe(200);
+      expect((await request(app, { password: "AnotherLongPassphrase!" })).statusCode).toBe(429);
+    }
     await app.close();
   });
 

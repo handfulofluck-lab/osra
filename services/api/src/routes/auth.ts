@@ -1038,8 +1038,16 @@ export async function authRoutes(app: FastifyInstance) {
     // The limit is counted before anything is superseded: a request that is about to be refused as the
     // fourth in 30 days must not first expire the open one it then cannot replace. Rows are never
     // deleted by a supersede, so a superseded attempt still counts (decision 7, three per 30 days).
+    // Requests from before a completed reset don't count (amendment 2026-12-27): a stranger who finished one
+    // would otherwise have used up the attempts the real parent needs to get back in.
+    const lastCompleted = await prisma.mfaResetRequest.findFirst({
+      where: { parentId: parent.id, state: "completed", completedAt: { not: null } },
+      orderBy: { completedAt: "desc" },
+      select: { completedAt: true },
+    });
+    const countFrom = new Date(Math.max(Date.now() - MFA_RESET_REQUEST_WINDOW_MS, lastCompleted?.completedAt?.getTime() ?? 0));
     const recent = await prisma.mfaResetRequest.count({
-      where: { parentId: parent.id, createdAt: { gt: new Date(Date.now() - MFA_RESET_REQUEST_WINDOW_MS) } },
+      where: { parentId: parent.id, createdAt: { gt: countFrom } },
     });
     if (recent >= MFA_RESET_MAX_PER_WINDOW) return reply.code(429).send({ error: "reset_limit_reached" });
 

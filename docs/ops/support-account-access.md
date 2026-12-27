@@ -58,7 +58,7 @@ For everybody who answers support@osratech.com. Decided in #2379 and ADR-0031.
 
 ### Français
 
-**Objet:** Votre compte OSRA
+**Objet :** Votre compte OSRA
 
 > Bonjour,
 >
