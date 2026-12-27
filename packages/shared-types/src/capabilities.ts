@@ -163,7 +163,7 @@ export interface DeviceCapabilitiesV1 {
   updateStatus?: "update_stale";
   /** #1646: verified Child Full update waiting for install on the child's phone. Full Android only. */
   pendingUpdate?: PendingUpdateReport;
-  /** ADR-0060 (#1683): the self-updater's last check. Full Android and the Mac (#628). */
+  /** ADR-0060 (#1683): the self-updater's last check. Full Android, the Mac (#628) and Windows (#626). */
   update?: SelfUpdateReport;
 }
 
@@ -196,7 +196,7 @@ export const UPDATE_FAILURE_CODES = [
   "storage",
   "install_session",
   "install_denied",
-  // The Mac's own (#628, ADR-0041's amendment of 2026-12-25).
+  // The Mac's own (#628, ADR-0041's amendment of 2026-12-25), also used by Windows (#626).
   "expired_manifest",
   "wrong_platform",
   "no_team",
@@ -204,6 +204,8 @@ export const UPDATE_FAILURE_CODES = [
   "gatekeeper_off",
   "wrong_contents",
   "installer_failed",
+  // Windows below the installer's own limit (#2287, #626): asked again at every check, uses no try.
+  "windows_too_old",
   "not_started",
   "interrupted",
   "other",
@@ -217,7 +219,7 @@ export interface SelfUpdateReport {
   lastResult: UpdateResult;
   /** Present only when `lastResult` is `failed`. */
   failureCode?: UpdateFailureCode | null;
-  /** #628: the build the result is about, when a verified manifest named one. Not the build that runs. */
+  /** #628, #626: the build the result is about, when a verified manifest named one. Not the build that runs. */
   build?: number;
 }
 

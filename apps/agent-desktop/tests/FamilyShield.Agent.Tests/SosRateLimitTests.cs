@@ -82,6 +82,7 @@ public sealed class SosRateLimitTests
     private sealed class FakeSessions(IReadOnlyList<InteractiveSession> sessions) : IInteractiveSessionSource
     {
         public IReadOnlyList<InteractiveSession> List() => sessions;
+        public bool AnybodySignedIn() => sessions.Any(session => session.SessionId > 0 && !string.IsNullOrEmpty(session.UserSid));
     }
 
     private sealed class FakeProcessRegistry : ITrayProcessRegistry

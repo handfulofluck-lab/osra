@@ -84,6 +84,19 @@ public sealed class PinTries
         return reply;
     }
 
+    /// <summary>
+    /// #241: true while a wait after wrong PINs is still running. A count that cannot be read or written is not this
+    /// question's to reset: it throws, and the caller counts an answer it cannot read as closed.
+    /// </summary>
+    public bool IsWaiting()
+    {
+        lock (_gate)
+        {
+            var state = Load();
+            return Now(state).LeftMs > 0;
+        }
+    }
+
     /// <summary>A new pairing has a new PIN.</summary>
     public void Clear()
     {

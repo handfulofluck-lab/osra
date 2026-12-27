@@ -100,6 +100,37 @@ function Get-InstalledPayload {
         ForEach-Object { $_.FullName.Substring($prefix.Length).TrimStart('\') } | Sort-Object)
 }
 
+# #626 (lead 8087955081): the builds the updater compares after a restart — the assembly revision of OSRA.Agent.dll
+# and the FileVersion revision of OSRA.exe and OSRA.Service.exe (Directory.Build.props stamps all three). 0 = missing
+# or unreadable.
+function Get-ProgramBuilds {
+    param([string]$Directory)
+    $agent = 0
+    $dll = Join-Path $Directory 'OSRA.Agent.dll'
+    if (Test-Path -Path $dll) { try { $agent = [System.Reflection.AssemblyName]::GetAssemblyName($dll).Version.Revision } catch { $agent = 0 } }
+    $tray = 0
+    $trayExe = Join-Path $Directory 'OSRA.exe'
+    if (Test-Path -Path $trayExe) { try { $tray = ([version]([System.Diagnostics.FileVersionInfo]::GetVersionInfo($trayExe).FileVersion)).Revision } catch { $tray = 0 } }
+    $service = 0
+    $serviceExe = Join-Path $Directory 'OSRA.Service.exe'
+    if (Test-Path -Path $serviceExe) { try { $service = ([version]([System.Diagnostics.FileVersionInfo]::GetVersionInfo($serviceExe).FileVersion)).Revision } catch { $service = 0 } }
+    return [pscustomobject]@{ Agent = $agent; TrayExe = $tray; ServiceExe = $service }
+}
+
+# #626 (Codex 8088751810, lead 8087955081): the real ProductVersion of an MSI (its Property table) as Windows Installer
+# and the updater's MsiPackage.ReadProduct see it.
+function Get-MsiProductVersion {
+    param([string]$Path)
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $database = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($Path, 0))
+    $view = $database.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $database, @("SELECT Value FROM Property WHERE Property = 'ProductVersion'"))
+    [void]$view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+    $record = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
+    $value = $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, 1)
+    [void]$view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
+    return [string]$value
+}
+
 # --- ADR-0072 section 6 recovery: binary value parser, qfailure reader, validator, self-tests ----
 function Convert-HexToBytes {
     param([string]$Hex)
@@ -434,6 +465,30 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
         Assert-Ok "older version $oldVersion is recorded before the update" ((Get-ArpVersion) -eq $oldVersion)
     }
 
+    # #626 (leads 8087955081, 8087889331): the two input builds must really differ before the upgrade starts, and the
+    # three published programs must carry the same new build.
+    $newBuilds = Get-ProgramBuilds -Directory $publish
+    $oldBuildsBefore = Get-ProgramBuilds -Directory $installDir
+    Assert-Ok "the three published programs carry the same new build (agent $($newBuilds.Agent), OSRA.exe $($newBuilds.TrayExe), OSRA.Service.exe $($newBuilds.ServiceExe))" ($newBuilds.Agent -gt 0 -and $newBuilds.Agent -eq $newBuilds.TrayExe -and $newBuilds.Agent -eq $newBuilds.ServiceExe)
+    Assert-Ok "the older installed programs differ from the new build before the upgrade (old agent $($oldBuildsBefore.Agent), OSRA.exe $($oldBuildsBefore.TrayExe), OSRA.Service.exe $($oldBuildsBefore.ServiceExe) vs new $($newBuilds.Agent))" ($oldBuildsBefore.Agent -ne $newBuilds.Agent -and $oldBuildsBefore.TrayExe -ne $newBuilds.TrayExe -and $oldBuildsBefore.ServiceExe -ne $newBuilds.ServiceExe)
+
+    # #626 (Codex 8088751810): the normally packaged MSIs (no -Version override) carry ProductVersion major.minor.<build>
+    # from the shared build number; that is the same string a manifest for that build must say (UpdateManifest: three
+    # parts, third == build), so the updater's WrongPackage check passes for the real package.
+    $newMsiVersion = Get-MsiProductVersion -Path $msi
+    $oldMsiVersion = Get-MsiProductVersion -Path $oldMsi
+    $expectedNewMsi = "0.1.$($newBuilds.Agent)"
+    $expectedOldMsi = "0.1.$($oldBuildsBefore.Agent)"
+    Write-Output "MSI PRODUCT VERSION: older $oldMsiVersion (expected $expectedOldMsi), new $newMsiVersion (expected $expectedNewMsi; the manifest version for build $($newBuilds.Agent))"
+    Assert-Ok "the new MSI ProductVersion $newMsiVersion is major.minor.<build> = $expectedNewMsi, the version a manifest for build $($newBuilds.Agent) must carry" ($newMsiVersion -eq $expectedNewMsi)
+    Assert-Ok "the older MSI ProductVersion $oldMsiVersion is major.minor.<build> = $expectedOldMsi" ($oldMsiVersion -eq $expectedOldMsi)
+    Assert-Ok "the older MSI ProductVersion $oldMsiVersion is lower than the new $newMsiVersion" ([version]$oldMsiVersion -lt [version]$newMsiVersion)
+    $newTrayFileVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $publish 'OSRA.exe')).FileVersion
+    $newServiceFileVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $publish 'OSRA.Service.exe')).FileVersion
+    $newAgentVersionText = [System.Reflection.AssemblyName]::GetAssemblyName((Join-Path $publish 'OSRA.Agent.dll')).Version.ToString()
+    $expectedFileVersion = "$expectedNewMsi.$($newBuilds.Agent)"
+    Assert-Ok "the published files carry major.minor.<build>.<build> = $expectedFileVersion (OSRA.exe $newTrayFileVersion, OSRA.Service.exe $newServiceFileVersion, OSRA.Agent.dll $newAgentVersionText)" ($newTrayFileVersion -eq $expectedFileVersion -and $newServiceFileVersion -eq $expectedFileVersion -and $newAgentVersionText -eq $expectedFileVersion)
+
     $changedPath = Join-Path $installDir $OldChangedFile
     $oldOnlyPath = Join-Path $installDir $OldOnlyFile
     Assert-Ok "older package installed the probe file $OldChangedFile" (Test-Path -Path $changedPath -PathType Leaf)
@@ -479,6 +534,72 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     Assert-Ok "the probe file kept its path and now holds the new package content ($OldChangedFile)" ((Test-Path -Path $changedPath -PathType Leaf) -and ($changedAfterHash -eq $newChangedHash))
     Assert-Ok "the file present only in the older package is gone after the update ($OldOnlyFile)" (-not (Test-Path -Path $oldOnlyPath))
     Assert-Ok 'reset-proxy.bat is not installed by the package after the update' (-not (Test-Path -Path (Join-Path $installDir 'reset-proxy.bat')))
+
+    # #626 (lead 8087955081 point 4): with two really different builds, after the update all three installed files must
+    # carry the new number — here it shows whether Windows Installer really replaces OSRA.exe and OSRA.Service.exe too.
+    $afterBuilds = Get-ProgramBuilds -Directory $installDir
+    Write-Output "UPDATE BUILDS: old agent $($oldBuildsBefore.Agent) / OSRA.exe $($oldBuildsBefore.TrayExe) / OSRA.Service.exe $($oldBuildsBefore.ServiceExe) -> new $($newBuilds.Agent) / $($newBuilds.TrayExe) / $($newBuilds.ServiceExe) -> installed $($afterBuilds.Agent) / $($afterBuilds.TrayExe) / $($afterBuilds.ServiceExe)"
+    Assert-Ok "after the update OSRA.exe carries the new build $($newBuilds.TrayExe) (installed $($afterBuilds.TrayExe))" ($afterBuilds.TrayExe -eq $newBuilds.TrayExe)
+    Assert-Ok "after the update OSRA.Service.exe carries the new build $($newBuilds.ServiceExe) (installed $($afterBuilds.ServiceExe))" ($afterBuilds.ServiceExe -eq $newBuilds.ServiceExe)
+    Assert-Ok "after the update OSRA.Agent.dll carries the new build $($newBuilds.Agent) (installed $($afterBuilds.Agent))" ($afterBuilds.Agent -eq $newBuilds.Agent)
+
+    # #626 (leads 8086921417 point 3, 8087955081; Codex 8087889331): the update run where somebody starts OSRA.exe from
+    # the install folder while the update is under way. Windows Installer cannot be made to lose this race on purpose,
+    # so this row starts OSRA.exe repeatedly during one older -> new update and writes down: the msiexec exit code, the
+    # builds of the three programs (OSRA.Agent.dll assembly revision, OSRA.exe and OSRA.Service.exe FileVersion
+    # revision), and which tray process runs afterwards. A file still in use makes msiexec return 3010 and schedule it
+    # for the next restart; the updater's handling of 3010 is the row in WindowsUpdate626Tests. When msiexec returns 0
+    # all three installed files must carry the new build; the row fails if the update leaves no usable service.
+    $relaunchSetupLog = Join-Path $LogDir 'relaunch-old-install.log'
+    $gone = Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart')
+    $deadline = (Get-Date).AddSeconds(90)
+    while ((Get-Date) -lt $deadline) {
+        if ($null -eq (Get-OsraService) -and -not (Test-Path -Path (Join-Path $installDir 'OSRA.Service.exe'))) { break }
+        Start-Sleep -Seconds 1
+    }
+    $relaunchOldCode = Invoke-Msi -MsiArguments @('/i', $oldMsi, '/qn', '/norestart', '/l*v', $relaunchSetupLog)
+    Assert-Ok "the older MSI is installed again for the OSRA.exe-during-update row (exit $relaunchOldCode)" ($relaunchOldCode -in 0, 3010)
+    $null = Wait-ServiceState -State 'Running'
+    $relaunchOldBuilds = Get-ProgramBuilds -Directory $installDir
+    $relaunchNewBuilds = Get-ProgramBuilds -Directory $publish
+    Assert-Ok "the OSRA.exe-during-update row starts from two really different builds (old agent $($relaunchOldBuilds.Agent) / exe $($relaunchOldBuilds.TrayExe) / service $($relaunchOldBuilds.ServiceExe), new $($relaunchNewBuilds.Agent) / $($relaunchNewBuilds.TrayExe) / $($relaunchNewBuilds.ServiceExe))" ($relaunchOldBuilds.Agent -ne $relaunchNewBuilds.Agent -and $relaunchOldBuilds.TrayExe -ne $relaunchNewBuilds.TrayExe -and $relaunchOldBuilds.ServiceExe -ne $relaunchNewBuilds.ServiceExe)
+    $relaunchLog = Join-Path $LogDir 'update-relaunch.log'
+    $updateProc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$relaunchLog`"") -PassThru -WindowStyle Hidden
+    $startedPids = New-Object System.Collections.Generic.List[int]
+    $attempts = 0
+    $deadline = (Get-Date).AddSeconds(180)
+    while (-not $updateProc.HasExited -and (Get-Date) -lt $deadline -and $attempts -lt 12) {
+        $exe = Join-Path $installDir 'OSRA.exe'
+        if (Test-Path -Path $exe) {
+            try {
+                $attempts += 1
+                $p = Start-Process -FilePath $exe -PassThru
+                $startedPids.Add($p.Id)
+            } catch { }
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    if (-not $updateProc.HasExited) {
+        if (-not $updateProc.WaitForExit(180000)) { throw 'msiexec did not finish in the OSRA.exe-during-update row' }
+    }
+    $relaunchCode = $updateProc.ExitCode
+    $relaunchSvc = Wait-ServiceState -State 'Running'
+    $trayAfter = @(Get-Process -Name 'OSRA' -ErrorAction SilentlyContinue)
+    $traySummary = @($trayAfter | ForEach-Object {
+        $mine = if ($startedPids -contains $_.Id) { 'started-during-update' } else { 'other' }
+        "PID $($_.Id) started $($_.StartTime.ToString('HH:mm:ss')) [$mine]"
+    }) -join '; '
+    $relaunchInstalled = Get-ProgramBuilds -Directory $installDir
+    Write-Output "RELAUNCH ROW: msiexec exit $relaunchCode; OSRA.exe start attempts $attempts (PIDs $($startedPids -join ',')); builds old agent $($relaunchOldBuilds.Agent) / OSRA.exe $($relaunchOldBuilds.TrayExe) / OSRA.Service.exe $($relaunchOldBuilds.ServiceExe) -> new $($relaunchNewBuilds.Agent) / $($relaunchNewBuilds.TrayExe) / $($relaunchNewBuilds.ServiceExe) -> installed after update agent $($relaunchInstalled.Agent) / OSRA.exe $($relaunchInstalled.TrayExe) / OSRA.Service.exe $($relaunchInstalled.ServiceExe); service $(if ($null -ne $relaunchSvc) { $relaunchSvc.State } else { 'absent' }); tray processes after: $(if ($traySummary) { $traySummary } else { 'none' })"
+    Assert-Ok 'the OSRA.exe-during-update row left a running service and the installed OSRA.Agent.dll' ($null -ne $relaunchSvc -and (Test-Path -Path (Join-Path $installDir 'OSRA.Agent.dll')))
+    if ($relaunchCode -eq 3010) {
+        Write-Output 'RELAUNCH ROW: msiexec returned 3010 — a file in use was scheduled for the next restart (the updater then waits for the restart; see WindowsUpdate626Tests)'
+    }
+    if ($relaunchCode -eq 0) {
+        Assert-Ok "the relaunch row ended with exit 0, so all three installed files carry the new build (agent $($relaunchInstalled.Agent), OSRA.exe $($relaunchInstalled.TrayExe), OSRA.Service.exe $($relaunchInstalled.ServiceExe); new $($relaunchNewBuilds.Agent))" ($relaunchInstalled.Agent -eq $relaunchNewBuilds.Agent -and $relaunchInstalled.TrayExe -eq $relaunchNewBuilds.TrayExe -and $relaunchInstalled.ServiceExe -eq $relaunchNewBuilds.ServiceExe)
+    } else {
+        Write-Output "RELAUNCH ROW: msiexec exited $relaunchCode; installed builds agent $($relaunchInstalled.Agent) / OSRA.exe $($relaunchInstalled.TrayExe) / OSRA.Service.exe $($relaunchInstalled.ServiceExe) against new $($relaunchNewBuilds.Agent) - recorded, not asserted"
+    }
 
     $updateUninstallLog = Join-Path $LogDir 'update-uninstall.log'
     # #2287: on a Windows that is too old, OSRA can still be removed. Mutant: leave "Installed" out of the condition.

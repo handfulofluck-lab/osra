@@ -42,6 +42,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         var aStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var bRecovered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var bHostAttempts = 0;
+        var log = new RecordingLogger();
 
         using var coordinator = CreateCoordinator(
             () => stored,
@@ -54,6 +55,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
                 return result;
             },
             retryDelays.DelayAsync,
+            logger: log,
             hostFactoryHook: host =>
             {
                 if (host.Config.LocalEnrollmentId == "enroll-a")
@@ -74,7 +76,11 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
             });
 
         await coordinator.StartAsync(CancellationToken.None);
-        await aStarted.Task.WaitAsync(TestWatchdog);
+        // #626 (Codex 8090253666, run 51930398172): on .NET 10 BackgroundService.StartAsync returns at once and
+        // ExecuteAsync is queued as a task (breaking change, .NET 10), so host A's start now waits for the thread
+        // pool. Under the full Release suite it took longer than TestWatchdog (2 s). This one wait has its own
+        // deadline; a timeout reports whether the coordinator faulted or went to backoff, or was not scheduled yet.
+        await WaitForFirstHostAsync(aStarted.Task, coordinator, hosts, log);
 
         stored = Config("enroll-b", "device-b");
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -1222,6 +1228,31 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         await coordinator.StopAsync(CancellationToken.None).WaitAsync(TestWatchdog);
     }
 
+    /// <summary>
+    /// #626 (Codex 8090253666): the first host start is queued by .NET 10's BackgroundService.StartAsync, so it gets a
+    /// deadline that tolerates the thread pool under suite load. On timeout the failure says what became of the
+    /// coordinator: a fault or a backoff is in its log; nothing in the log and no host made means it was not scheduled.
+    /// </summary>
+    private static readonly TimeSpan FirstHostWatchdog = TimeSpan.FromSeconds(30);
+
+    private static async Task WaitForFirstHostAsync(Task started, RuntimeCoordinator coordinator, List<FakeHost> hosts,
+        RecordingLogger log)
+    {
+        try
+        {
+            await started.WaitAsync(FirstHostWatchdog);
+        }
+        catch (TimeoutException)
+        {
+            var told = string.Join(" | ", log.Entries.Select(e =>
+                $"{e.Level}: {e.Message}{(e.Exception is null ? "" : $" :: {e.Exception.GetType().Name}: {e.Exception.Message}")}"));
+            var calls = string.Join(",", hosts.Select(h => $"{h.Config.LocalEnrollmentId}:start{h.StartCalls}"));
+            throw new TimeoutException(
+                $"host A did not start within {FirstHostWatchdog.TotalSeconds:0} s: RuntimeStarted={coordinator.RuntimeStarted}, " +
+                $"loop iterations={coordinator.ExecuteLoopIterationsForTests}, hosts=[{calls}], log=[{told}]");
+        }
+    }
+
     private RuntimeCoordinator CreateCoordinator(
         Func<AgentConfig?> load,
         List<FakeHost> hosts,
@@ -1360,6 +1391,34 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
     private sealed class FakeSink : ITrayCommandSink
     {
         public Task SendAsync(TrayMessage message, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    /// <summary>Keeps what the coordinator logged, so a watchdog timeout can say fault, backoff or not scheduled.</summary>
+    private sealed class RecordingLogger : ILogger<RuntimeCoordinator>
+    {
+        private readonly object _gate = new();
+        private readonly List<(LogLevel Level, string Message, Exception? Exception)> _entries = new();
+
+        public IReadOnlyList<(LogLevel Level, string Message, Exception? Exception)> Entries
+        {
+            get { lock (_gate) return _entries.ToArray(); }
+        }
+
+        public IDisposable BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            lock (_gate) _entries.Add((logLevel, formatter(state, exception), exception));
+        }
+
+        private sealed class NullScope : IDisposable
+        {
+            public static readonly NullScope Instance = new();
+            public void Dispose() { }
+        }
     }
 
     private sealed class FakeActivityGate : IEnrollmentActivityGate

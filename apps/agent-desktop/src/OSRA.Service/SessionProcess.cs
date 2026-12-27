@@ -149,15 +149,24 @@ internal sealed class NativeProcessLauncher : INativeProcessLauncher
 
 internal sealed class WtsInteractiveSessionSource : IInteractiveSessionSource
 {
+    /// <summary>The Windows error ERROR_NO_TOKEN: the session has no user token (the empty sign-in page, for example).</summary>
+    internal const int ErrorNoToken = 1008;
+
     private readonly Func<IReadOnlyList<InteractiveSession>> _listSessions;
     private readonly Func<int, string> _tokenUserSid;
+    private readonly Func<IReadOnlyList<int>> _allSessions;
+    private readonly Func<int, int> _userTokenResult;
 
     public WtsInteractiveSessionSource(
         Func<IReadOnlyList<InteractiveSession>>? listSessions = null,
-        Func<int, string>? tokenUserSid = null)
+        Func<int, string>? tokenUserSid = null,
+        Func<IReadOnlyList<int>>? allSessions = null,
+        Func<int, int>? userTokenResult = null)
     {
         _listSessions = listSessions ?? ListNativeSessions;
         _tokenUserSid = tokenUserSid ?? TokenUserSid;
+        _allSessions = allSessions ?? ListAllNativeSessionIds;
+        _userTokenResult = userTokenResult ?? QueryUserTokenResult;
     }
 
     public IReadOnlyList<InteractiveSession> List()
@@ -175,6 +184,34 @@ internal sealed class WtsInteractiveSessionSource : IInteractiveSessionSource
             }
         }
         return sessions;
+    }
+
+    /// <summary>
+    /// #626 / osra#241 (lead 8093386387 point 1; Windows thread 8093484448): is somebody signed in at the computer
+    /// right now? Not built on <see cref="List"/>: that keeps active sessions only and drops one whose user cannot be
+    /// read. Every session with a user counts here, whatever its state — in front, locked, in the background, over
+    /// Remote Desktop; session 0 and the empty sign-in page do not. WTSQueryUserToken's "no token" (1008) is the only
+    /// answer that counts as nobody; any other error — a session that ends between the list and the question, for one —
+    /// counts as signed in, and so does a reading that fails.
+    /// </summary>
+    public bool AnybodySignedIn()
+    {
+        try
+        {
+            foreach (var sessionId in _allSessions())
+            {
+                if (sessionId <= 0) continue; // session 0 is the services
+                var error = _userTokenResult(sessionId);
+                if (error == 0) return true;       // the session has a user
+                if (error != ErrorNoToken) return true; // cannot be read: counts as signed in
+                // ErrorNoToken: no user in this session (the empty sign-in page) — not a person
+            }
+            return false;
+        }
+        catch (SystemException)
+        {
+            return true; // the reading failed: counts as signed in
+        }
     }
 
     private static IReadOnlyList<InteractiveSession> ListNativeSessions()
@@ -197,6 +234,40 @@ internal sealed class WtsInteractiveSessionSource : IInteractiveSessionSource
             NativeMethods.WTSFreeMemory(buffer);
         }
         return sessions;
+    }
+
+    /// <summary>Every session Windows lists, whatever its state (active, disconnected, …); session 0 is skipped by the caller.</summary>
+    private static IReadOnlyList<int> ListAllNativeSessionIds()
+    {
+        var ids = new List<int>();
+        if (!NativeMethods.WTSEnumerateSessions(IntPtr.Zero, 0, 1, out var buffer, out var count))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        try
+        {
+            var size = Marshal.SizeOf<NativeMethods.SessionInfo>();
+            for (var i = 0; i < count; i++)
+            {
+                var info = Marshal.PtrToStructure<NativeMethods.SessionInfo>(buffer + i * size);
+                if (info.SessionId <= 0) continue;
+                ids.Add(info.SessionId);
+            }
+        }
+        finally
+        {
+            NativeMethods.WTSFreeMemory(buffer);
+        }
+        return ids;
+    }
+
+    /// <summary>0 when the session has a user token (closed at once); otherwise the Win32 error of WTSQueryUserToken.</summary>
+    private static int QueryUserTokenResult(int sessionId)
+    {
+        if (NativeMethods.WTSQueryUserToken(sessionId, out var token))
+        {
+            NativeMethods.CloseHandle(token);
+            return 0;
+        }
+        return Marshal.GetLastWin32Error();
     }
 
     private static string TokenUserSid(int sessionId)

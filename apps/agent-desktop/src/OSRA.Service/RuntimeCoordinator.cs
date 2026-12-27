@@ -19,6 +19,7 @@ internal sealed class RuntimeCoordinator : BackgroundService
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly TimeSpan _cleanupStopTimeout;
     private readonly ILogger<RuntimeCoordinator> _logger;
+    private readonly ClosedComputer? _closed;
     private readonly SemaphoreSlim _transition = new(1, 1);
     private readonly object _gate = new();
     private CancellationTokenSource _lifetime = new();
@@ -42,8 +43,9 @@ internal sealed class RuntimeCoordinator : BackgroundService
         DesktopCapabilitiesStore capabilities, Func<AgentConfig?>? load = null, Func<AgentConfig, IHost>? hostFactory = null,
         IEnrollmentActivityGate? activity = null, Func<AgentConfig, bool, EnrollmentBoundaryResult>? commit = null,
         Func<TimeSpan, CancellationToken, Task>? delay = null, TimeSpan? cleanupStopTimeout = null,
-        ILogger<RuntimeCoordinator>? logger = null)
+        ILogger<RuntimeCoordinator>? logger = null, ClosedComputer? closed = null)
     {
+        _closed = closed;
         _transportConfig = transportConfig;
         _store = store;
         _sink = sink;
@@ -768,7 +770,7 @@ internal sealed class RuntimeCoordinator : BackgroundService
         {
             ContentRootPath = AppContext.BaseDirectory,
         });
-        DesktopRuntime.AddService(builder.Services, config, _sink, _store, _capabilities);
+        DesktopRuntime.AddService(builder.Services, config, _sink, _store, _capabilities, _closed);
         return builder.Build();
     }
 

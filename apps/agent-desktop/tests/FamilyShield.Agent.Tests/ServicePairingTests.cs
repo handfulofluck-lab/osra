@@ -461,6 +461,7 @@ public sealed class ServicePairingTests : IDisposable
     private sealed class FakeSessions(int sessionId, string sid) : IInteractiveSessionSource
     {
         public IReadOnlyList<InteractiveSession> List() => [new InteractiveSession(sessionId, sid, true)];
+        public bool AnybodySignedIn() => sessionId > 0 && !string.IsNullOrEmpty(sid);
     }
 
     private sealed class FakeRegistry(int pid) : ITrayProcessRegistry
