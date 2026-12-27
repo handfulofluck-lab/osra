@@ -1,6 +1,7 @@
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/map/child_location_view.dart';
+import 'package:familyshield_parent/features/map/map_engine.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
 import 'package:flutter/material.dart';
@@ -254,14 +255,15 @@ void main() {
     container.dispose();
   });
 
-  testWidgets('the profile map follows a new fix; after a manual pan a recentre button brings it back',
+  testWidgets('test-build OpenStreetMap: the profile map follows a new fix; after a manual pan a recentre button brings it back',
       (tester) async {
     final far = LocationPing(deviceId: 'dev-1', lat: 25.2048, lng: 55.2708, accuracyM: 18, timestamp: now);
     final farther = LocationPing(deviceId: 'dev-1', lat: 25.0657, lng: 55.1713, accuracyM: 18, timestamp: now);
     final current = ValueNotifier(ping);
     addTearDown(current.dispose);
     await tester.pumpWidget(ProviderScope(
-      overrides: overrides(marks: const [Placemark(locality: 'Dubai')]),
+      overrides: overrides(marks: const [Placemark(locality: 'Dubai')])
+        ..add(osmTestMapsProvider.overrideWithValue(true)),
       child: localizedTestApp(Scaffold(
         body: ValueListenableBuilder<LocationPing>(
           valueListenable: current,

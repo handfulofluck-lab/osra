@@ -10,3 +10,5 @@
   - **What changes on deploy, even with SOS texts off:** SOS emails go out in one language once it is known (#2036), the app alert repeats for up to 24 hours, a second and third email follow after 15 and 30 minutes, and sign-in codes by SMS stop at $75 a month. An SOS raised before the deploy keeps its old, short repeats, so it does not start ringing again.
   - **Known limit:** while Redis is down, the app repeats and the later emails and texts do not go out. The first alert, email and text still do, and the team is alarmed at the first repeat that is held up.
   - On Android the SOS notification starts with when the SOS was pressed ("SOS pressed at 14:05."), so a late or repeated one is not taken for a new SOS. The iPhone notification keeps its general text. In the app both show the time.
+  - A repeat that one server sent is no longer reported to the team as missed when another server could not read the SOS at that moment.
+  - A position whose age is impossible counts as "time not known". The SOS email and text still go out, and the app says that the time is not known instead of "1 min ago" (#2036).
