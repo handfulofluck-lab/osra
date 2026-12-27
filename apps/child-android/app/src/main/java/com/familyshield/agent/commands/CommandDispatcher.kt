@@ -81,7 +81,7 @@ class CommandDispatcher @Inject constructor(
      * always `ok` and carry `detail.screen = dismissed|not_showing` instead (issue #233 review).
      */
     fun dispatch(type: String, data: Map<String, String>, commandId: String? = null, issuedAtIso: String? = null, expiresAtIso: String? = null) {
-        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso)
+        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso, serverClock = null)
         reportOutcome(commandId, outcome)
     }
 
@@ -96,8 +96,9 @@ class CommandDispatcher @Inject constructor(
         commandId: String? = null,
         issuedAtIso: String? = null,
         expiresAtIso: String? = null,
+        serverClock: ServerClock? = null,
     ) {
-        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso)
+        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso, serverClock)
         val id = commandId?.takeIf { it.isNotBlank() } ?: return
         val ack = CommandAckPolicy.ackFor(id, outcome) ?: return
         ackSender.sendOnce(id, ack)
@@ -109,6 +110,7 @@ class CommandDispatcher @Inject constructor(
         commandId: String?,
         issuedAtIso: String?,
         expiresAtIso: String?,
+        serverClock: ServerClock?,
     ): CommandOutcome {
         // An old Lock, ring or pause that arrives after the end must not act on a phone that has let go.
         if (!ProtectionEnd.mayRun(ended = consent.protectionEnd() != null, type = type)) {
@@ -125,7 +127,7 @@ class CommandDispatcher @Inject constructor(
             return CommandOutcome.Applied()
         }
         return CommandAckPolicy.outcomeOf(
-            { runHandler(type, data, commandId, issuedAtIso, expiresAtIso) },
+            { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
             onFailure = { Log.w(TAG, "command '$type' failed", it) },
         )
     }
@@ -137,6 +139,7 @@ class CommandDispatcher @Inject constructor(
         commandId: String?,
         issuedAtIso: String?,
         expiresAtIso: String?,
+        serverClock: ServerClock?,
     ): CommandOutcome =
         when (type) {
             "lock" -> lock()
@@ -290,7 +293,7 @@ class CommandDispatcher @Inject constructor(
                 commandId = commandId,
                 issuedAtIso = issuedAtIso,
                 expiresAtIso = expiresAtIso,
-                now = Instant.now(),
+                now = serverClock?.now() ?: Instant.now(),
                 store = parentPin::setPrehashed,
                 onStored = ::postPinResetNotification,
             )
@@ -675,6 +678,8 @@ class CommandDispatcher @Inject constructor(
                 .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.lock_paused_internet_title))
                 .setContentText(context.getString(R.string.notification_paused_internet_body))
+                // Closed, the notice cuts the sentence after one line; opened, it shows all of it.
+                .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.notification_paused_internet_body)))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setOngoing(true)
