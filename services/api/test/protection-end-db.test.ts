@@ -42,7 +42,7 @@ vi.mock("ioredis", async () => {
 vi.mock("../src/lib/push/notify.js", async (original) => ({ ...(await original<object>()), wakeDeviceDetached: vi.fn() }));
 
 const { prisma } = await import("../src/db.js");
-const { claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands, peekReleaseCommands } = await import("../src/lib/deviceCommands.js");
+const { ackDeviceCommand, claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, enqueueResetPin, expireCommandsBeforeNewStart, expireEndedCommands, listDeviceCommands, peekReleaseCommands } = await import("../src/lib/deviceCommands.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 const apiRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -128,6 +128,28 @@ describeDatabase("commands around the end of protection, on real Postgres", () =
     await enqueueDeviceCommand(d.id, "lock");
     await expireCommandsBeforeNewStart(d.childId);
     expect(await claimPendingCommands(d.id, { ackCapable: true })).toEqual([]);
+  });
+
+  // #1108. Mutant: leaving `reset_pin` out of the end lets a PIN chosen before it change the phone after a new start.
+  it("a PIN reset ends with the protection: no hash stays, and nothing changes the PIN after a new start", async () => {
+    const [waiting, taken, other] = [await device(), await device(), await device()];
+    for (const d of [waiting, taken, other]) expect((await enqueueResetPin(d.id, "synthetic-hash", { requestedBy: "p" })).ok).toBe(true);
+    expect(types(await claimPendingCommands(taken.id, { ackCapable: true }))).toEqual(["reset_pin"]);
+    await later();
+    for (const d of [waiting, taken]) {
+      await expireEndedCommands(d.childId);
+      await expireCommandsBeforeNewStart(d.childId);
+      expect(await claimPendingCommands(d.id, { ackCapable: true })).toEqual([]);
+    }
+    const row = (d: { id: string }) => prisma.deviceCommand.findFirstOrThrow({ where: { deviceId: d.id, type: "reset_pin" } });
+    expect((await row(waiting)).payload).toEqual({});
+    expect((await row(taken)).payload).toEqual({});
+    // Never taken: not delivered. Taken without an answer: the PIN may have changed, so it isn't called undelivered.
+    expect((await listDeviceCommands(waiting.id))[0].status).toBe("expired");
+    expect((await listDeviceCommands(taken.id))[0].status).toBe("unconfirmed");
+    // A late answer still counts, and another child's reset is untouched.
+    expect((await ackDeviceCommand(taken.id, (await row(taken)).id, "ok"))?.status).toBe("acked");
+    expect((await row(other)).payload).toEqual({ pinHash: "synthetic-hash" });
   });
 
   // The server is released before the app, so an installed build without `release=1` must not lose the Unlock.
