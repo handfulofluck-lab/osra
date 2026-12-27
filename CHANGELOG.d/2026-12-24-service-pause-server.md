@@ -4,3 +4,4 @@
 - Every parent gets an e-mail and a push at least 48 hours before, with the reason, the day and the time. Without them nothing pauses.
 - A payment starts protection again at once. If unusually many families would pause within a day, the job stops itself.
 - No device acts on it yet. `PLAN_PAUSE_ENABLED` stays off, and the production check refuses it.
+- Plan numbers stay in order after a restore: one command, with a dry run and a count, before the server answers again.

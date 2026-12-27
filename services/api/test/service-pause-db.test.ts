@@ -368,6 +368,46 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
     expect(await servicePauseCommand(["--status"])).toMatchObject({ paused: [], announced: [] });
   });
 
+  describe("after the database was restored", () => {
+    const raise = (families: number) => servicePauseCommand(["--after-restore", "--apply", String(families)], now);
+
+    // Mutants: change something in the dry run; accept any count.
+    it("counts first, and changes nothing without the right count", async () => {
+      const [withRow, without] = [await pausedFamily(), await family()];
+      const before = await pauseOf(withRow);
+      expect(await servicePauseCommand(["--after-restore"], now)).toEqual({ event: "service_pause.after_restore", dryRun: true, families: 2, rows: 1, missing: 1 });
+      await expect(raise(3)).rejects.toThrow("nothing changed: 2 families, not 3");
+      for (const wrong of [["--apply"], ["--apply", "2x"], ["--apply", "2", "3"], ["2"]]) {
+        await expect(servicePauseCommand(["--after-restore", ...wrong], now)).rejects.toThrow("usage");
+      }
+      expect([await pauseOf(withRow), await pauseOf(without)]).toEqual([before, null]);
+    });
+
+    // Mutants: raise only the rows there are; set the number instead of adding to it; also change the state.
+    it("raises a family with a row and one without, and only higher when it is started twice", async () => {
+      const [paused, without] = [await pausedFamily(), await family()];
+      const before = await pauseOf(paused);
+      expect(await raise(2)).toMatchObject({ dryRun: false, families: 2, created: 1, raised: 2 });
+      expect(await pauseOf(paused)).toEqual({ ...before, version: 1_000_001 });
+      expect(await pauseOf(without)).toMatchObject({ state: "running", version: 1_000_000, pausesAt: null, lastPausedAt: null });
+      expect(await raise(2)).toMatchObject({ created: 0, raised: 2 });
+      expect([(await pauseOf(paused))?.version, (await pauseOf(without))?.version]).toEqual([2_000_001, 2_000_000]);
+    });
+
+    it.each([["a row from the backup", 4], ["no row in the backup", null]])("a new pause reaches a device that had heard a higher number, with %s", async (_name, restored) => {
+      const heard = 6;
+      const id = await heldFamily();
+      if (restored !== null) await prisma.servicePause.create({ data: { familyId: id, version: restored, since: now } });
+      await raise(1);
+      await runAt(MONDAY);
+      await runAt(THURSDAY_TEN);
+      const pause = await pauseOf(id);
+      expect(pause?.state).toBe("paused");
+      // The devices' rule: "paused" counts only above every "running" they heard.
+      expect(pause!.version).toBeGreaterThan(heard);
+    });
+  });
+
   it("switched off, it warns and pauses nobody, and ends every pause there is", async () => {
     const id = await pausedFamily();
     const other = await heldFamily();
