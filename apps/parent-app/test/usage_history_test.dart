@@ -148,6 +148,20 @@ void main() {
       }
     });
 
+    testWidgets('at 200% text the days stand below the bar and still choose the window', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final api = trendApi();
+      await pumpScreen(tester, const UsageHistoryScreen(childId: 'child-1'), api, surface: const Size(320, 640));
+      final choice = find.byKey(const ValueKey('usageWindowSelector'));
+      // Breaks when the choice goes back into the bar, whose fixed height cuts Urdu words at this size.
+      expect(find.descendant(of: find.byType(AppBar), matching: choice), findsNothing);
+      await tester.tap(find.descendant(of: choice, matching: find.text('14d')));
+      await tester.pumpAndSettle();
+      // Breaks when the choice on the page does not change the days.
+      expect(api.calls('GET', '/v1/reports/usage').last.query['days'], 14);
+    });
+
     testWidgets('a 30-day series renders 30 bars, an honest total and a per-day list', (tester) async {
       final api = trendApi(usageMinutes: List.generate(30, (i) => i + 1));
       await pumpScreen(tester, const UsageHistoryScreen(childId: 'child-1'), api);

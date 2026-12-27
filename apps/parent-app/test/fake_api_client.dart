@@ -1,3 +1,5 @@
+import 'dart:io' show HttpDate;
+
 import 'package:dio/dio.dart';
 
 import 'package:familyshield_parent/api/client.dart';
@@ -35,6 +37,13 @@ class FakeHttpError {
 /// A transport failure (no response), for the "cannot reach the server" paths.
 class FakeNetworkError {
   const FakeNetworkError();
+}
+
+/// An answer with a `Date` header, for what is judged by the server's clock.
+class FakeDated {
+  final Object? body;
+  final DateTime date;
+  const FakeDated(this.body, this.date);
 }
 
 /// A response that arrives when the row says so, for "still loading" rows. Complete [result] before
@@ -116,6 +125,12 @@ class FakeApiClient extends ApiClient {
           type: DioExceptionType.connectionError,
           error: 'connection refused',
           message: 'The connection errored: Connection refused',
+        ));
+      } else if (result is FakeDated) {
+        handler.resolve(Response(
+          requestOptions: options,
+          data: result.body,
+          headers: Headers.fromMap({'date': [HttpDate.format(result.date)]}),
         ));
       } else {
         handler.resolve(Response(requestOptions: options, data: result));
