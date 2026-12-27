@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the macOS Installer shows and checks. It holds no sentence of ours: the Installer's own words come in the
+     Mac's language. `scripts/build-installer.sh` fills in @VERSION@. -->
+<installer-gui-script minSpecVersion="2">
+    <title>OSRA</title>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <allowed-os-versions>
+        <os-version min="14.0"/>
+    </allowed-os-versions>
+    <choices-outline>
+        <line choice="osra"/>
+    </choices-outline>
+    <choice id="osra" title="OSRA">
+        <pkg-ref id="com.osratech.agent.pkg"/>
+    </choice>
+    <pkg-ref id="com.osratech.agent.pkg" version="@VERSION@">OSRA-component.pkg</pkg-ref>
+</installer-gui-script>

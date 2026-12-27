@@ -100,7 +100,40 @@ private final class ExtensionRequest: NSObject, OSSystemExtensionRequestDelegate
     }
 }
 
+/// An update that was installed while nobody was logged in could not replace the running web filter, because only an app
+/// in somebody's session can ask macOS for that. The menu does it at its next start. It asks nobody: a filter that is
+/// not there or not allowed yet is left to `activate`, and one that macOS allowed before is replaced without a question.
+private final class FilterUpdate: NSObject, OSSystemExtensionRequestDelegate {
+    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+
+    func start() { submit(.propertiesRequest(forExtensionWithIdentifier: extensionIdentifier, queue: .main)) }
+
+    private func submit(_ request: OSSystemExtensionRequest) {
+        request.delegate = self
+        OSSystemExtensionManager.shared.submitRequest(request)
+    }
+
+    func request(_ request: OSSystemExtensionRequest, foundProperties properties: [OSSystemExtensionProperties]) {
+        let running = properties.filter { $0.isEnabled && !$0.isUninstalling }
+        guard !running.isEmpty, !running.contains(where: { $0.bundleVersion == version }) else { return }
+        submit(.activationRequest(forExtensionWithIdentifier: extensionIdentifier, queue: .main))
+    }
+
+    func request(_ request: OSSystemExtensionRequest,
+                 actionForReplacingExtension existing: OSSystemExtensionProperties,
+                 withExtension ext: OSSystemExtensionProperties) -> OSSystemExtensionRequest.ReplacementAction { .replace }
+
+    func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {}
+    func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {}
+
+    // The old filter goes on with the same rules, and the next start of the menu tries again.
+    func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
+        NSLog("event=filter_update_failed error=%@", describe(error))
+    }
+}
+
 // Kept for the life of the process: the request holds its delegate weakly.
+private let filterUpdate = FilterUpdate()
 private var pending: ExtensionRequest?
 
 switch CommandLine.arguments.dropFirst().first {
@@ -123,6 +156,7 @@ case "status":
     }
 case .none:
     MenuDoor.wait()
+    filterUpdate.start()
     OSRAMenuApp.main()
 default:
     finish("usage: OSRAMacHost [activate | status | deactivate]", code: 2)

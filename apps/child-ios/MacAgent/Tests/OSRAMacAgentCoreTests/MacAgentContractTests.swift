@@ -6,8 +6,8 @@ import FamilyShieldAgent
 /// `services/api/src/lib/clientHeader.ts` and `ClaimSchema` in `services/api/src/routes/devices.ts`.
 final class MacAgentContractTests: XCTestCase {
 
-    // #775: "Use the staging API only, never production." Mutant: any other host, or http.
-    func testTheOnlyServerIsStagingOverHTTPS() {
+    // Only the installer's script may choose the live server; a plain build is staging. Mutant: any other host, or http.
+    func testAPlainBuildTalksToStagingOnlyOverHTTPS() {
         XCTAssertEqual(MacAgentServer.builtIn.absoluteString, "https://api.staging.osratech.com")
         XCTAssertTrue(MacAgentServer.isBuiltIn(URL(string: "https://API.staging.osratech.com/")!))
         for other in ["https://api.osratech.com", "http://api.staging.osratech.com", "https://api.staging.osratech.com:8443",
