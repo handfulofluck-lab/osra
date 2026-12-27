@@ -952,7 +952,7 @@
   "alertSosReceivedToday": "Ulaşma saati: {time}.",
   "alertSosReceivedYesterday": "Ulaşma saati: dün {time}.",
   "alertSosReceivedDate": "Ulaşma saati: {date} {time}.",
-  "alertSosReceivedWhen": "SOS uyarısı {when} ulaştı.",
+  "alertSosReceivedWhen": "SOS uyarısı ulaştı ({when}).",
   "alertSosLocationNoTime": "Bu konumun alındığı zaman bilinmiyor. Haritada görmek için dokunun.",
   "alertSosWhereNoTime": "Son konum: {coords}. Bu konumun alındığı zaman bilinmiyor.",
   "alertSosPressedWhen": "SOS düğmesine basıldı ({when}).",

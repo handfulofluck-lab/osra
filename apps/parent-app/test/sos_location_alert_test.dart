@@ -298,7 +298,7 @@ void main() {
         'fr': ('Reçue à $clock.', 'SOS reçu à $clock.'),
         'id': ('Diterima pukul $clock.', 'SOS diterima pukul $clock.'),
         'ms': ('Diterima pada $clock.', 'SOS diterima pada $clock.'),
-        'tr': ('Ulaşma saati: $clock.', 'SOS uyarısı saat $clock ulaştı.'),
+        'tr': ('Ulaşma saati: $clock.', 'SOS uyarısı ulaştı (saat $clock).'),
         'ur': ('$clock پر پہنچا۔', 'SOS کا الرٹ بوقت $clock پہنچا۔'),
       };
       // `sosArrivedLate` alone is not from our server, and an unreadable time is no time.

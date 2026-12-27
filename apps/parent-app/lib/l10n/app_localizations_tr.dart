@@ -3560,7 +3560,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertSosReceivedWhen(String when) {
-    return 'SOS uyarısı $when ulaştı.';
+    return 'SOS uyarısı ulaştı ($when).';
   }
 
   @override
