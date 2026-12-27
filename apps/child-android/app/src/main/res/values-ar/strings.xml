@@ -329,6 +329,7 @@
     <string name="pin_gate_reason_ring">إيقاف الرنين يتطلب رمز PIN للوالدين.</string>
     <string name="pin_gate_reason_settings">تغيير هذا الإعداد يتطلب رمز PIN للوالدين.\nأُرسل تنبيه إلى والدك أو والدتك.</string>
     <string name="pin_gate_reason_parent_settings">فتح إعدادات الوالدين يتطلب رمز PIN للوالدين.</string>
+    <string name="pin_gate_reason_already_set">سبق تعيين رمز PIN للوالدين في تطبيق أسرة. أدخل هذا الرمز.</string>
 
     <string name="ring_title">🔔 هذا الهاتف يرنّ بطلب من والدك أو والدتك</string>
     <string name="ring_body">سيستمر الرنين إلى أن يوقفه أحد الوالدين.</string>
