@@ -361,7 +361,7 @@
     <string name="overlay_part2_title">پسِ منظر کے پاپ اپس اور لاک اسکرین</string>
     <string name="overlay_part2_why">دیگر ایپس کے اوپر دکھانے کی اجازت آن ہے۔ اب پسِ منظر کے پاپ اپس اور \"لاک اسکرین پر دکھائیں\" کی اجازت دیں تاکہ فون لاک ہونے پر بھی OSRA کی اسکرینیں دکھائی دے سکیں۔</string>
     <string name="overlay_part2_button">پاپ اپس اور لاک اسکرین کی اجازت دیں</string>
-    <string name="notification_paused_internet_body">انٹرنیٹ روکے جانے کے دوران آف لائن ایپس اب بھی کام کرتی ہیں۔</string>
+    <string name="notification_paused_internet_body">آف لائن ایپس اور وہ ایپس جن کی آپ کے والدین ہمیشہ اجازت دیتے ہیں، اب بھی کام کرتی ہیں۔</string>
     <string name="lock_always_allowed_heading">ہمیشہ اجازت یافتہ</string>
     <string name="lock_emergency_call">ہنگامی کال</string>
 
