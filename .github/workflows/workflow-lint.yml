@@ -24,7 +24,7 @@ jobs:
           fetch-tags: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       # osra-security#26, #609: no secret in the history or the tree. gitleaks is built from its Go module
       # at a pinned version (the Go checksum database verifies it), with the repo's own `.gitleaks.toml`
       # (default rules plus two reviewed fixtures) and `.gitleaksignore` (one reviewed historical line).

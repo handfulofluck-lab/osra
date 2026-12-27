@@ -31,8 +31,8 @@ public struct HeartbeatClient {
         return request
     }
 
-    /// Sends one heartbeat and returns the HTTP status (0 offline). A `device_revoked` answer unpairs this Mac
-    /// through the shared code (#690), exactly as on the iPhone.
+    /// Sends one heartbeat and returns the HTTP status (0 offline). A `device_revoked` answer is noted by
+    /// the shared code (#690); the command poll and the rules route then confirm it, exactly as on the iPhone.
     @discardableResult
     public func send(_ identity: AgentIdentity, report: MacCapabilityReport = MacCapabilityReport()) async -> Int {
         do {

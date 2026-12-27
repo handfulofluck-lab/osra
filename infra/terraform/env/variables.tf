@@ -598,8 +598,35 @@ variable "ai_engine" {
   }
 }
 
+variable "closed_exit" {
+  description = "Production: the API's tasks get no route to the internet, only a small service that sends the push messages (closed_exit.tf, ADR-0077 D1). It uses the network pieces that come with ai_engine."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.closed_exit || (var.environment == "production" && var.ai_engine != null)
+    error_message = "closed_exit is for production only and needs ai_engine, whose private AWS endpoints it uses."
+  }
+
+  validation {
+    condition     = !var.closed_exit || var.push_enabled
+    error_message = "closed_exit needs push_enabled: the exit's only task is to send pushes, and it does not start without the Google key."
+  }
+}
+
 variable "test_plan_time" {
   description = "For the tests only: the moment a plan counts as made (RFC 3339). Empty = now."
   type        = string
   default     = ""
+}
+
+variable "permissions_boundary_arn" {
+  description = "Upper limit (IAM permissions boundary) of every role this stack makes. Null = none. Once the roles carry one, keep it set: a plan with null would take it off again."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.permissions_boundary_arn == null || can(regex("^arn:aws:iam::[0-9]{12}:policy/([A-Za-z0-9+=,.@_-]+/)*[A-Za-z0-9+=,.@_-]+$", var.permissions_boundary_arn))
+    error_message = "Give the full ARN of a policy in the account that this stack is applied to, or leave it out."
+  }
 }
