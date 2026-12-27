@@ -35,14 +35,13 @@
 "status_paired" = "Terpasang";
 /* The Parent app's p06AdminWarning, unchanged. */
 "pair_account_admin" = "Akun %@ di komputer ini adalah administrator, sehingga dapat menonaktifkan OSRA. Gunakan akun standar untuk perlindungan penuh.";
-/* The Mac's own. Waiting for the Bureau, 25 December 2026: left out until then. */
-"pair_account_question" = "";
-"pair_error_failed" = "";
-/* Waiting for the Bureau, 25 December 2026: these still speak to a child, like the iPhone's. */
-"pair_parent_hint" = "Minta kode pemasangan yang tampil di aplikasi orang tua OSRA kepada orang tuamu.";
-"pair_parent_waiting" = "Menunggu orang tuamu mengetuk Izinkan di ponsel mereka…";
-"pair_parent_error_invalid" = "Kode tidak valid atau sudah kedaluwarsa. Minta kode baru kepada orang tuamu.";
-"pair_parent_error_claimed" = "Kode ini sudah digunakan oleh perangkat lain. Minta kode baru kepada orang tua Anda.";
-"pair_parent_error_denied" = "Orang tua Anda menolak PC ini. Jika itu kesalahan, minta kode baru kepada mereka.";
-"pair_parent_error_expired" = "Kode kedaluwarsa sebelum orang tua Anda mengizinkan PC ini. Minta kode baru kepada mereka.";
-"pair_parent_error_consent" = "Orang tua Anda perlu memberikan persetujuan di aplikasi OSRA sebelum PC ini dapat dipasangkan.";
+/* The Mac's own. From Antigravity (#2198). */
+"pair_account_question" = "Akun mana yang digunakan anak Anda?";
+"pair_error_failed" = "Komputer ini tidak dapat dipasangkan. Periksa koneksi internet Anda, lalu coba lagi dengan kode baru.";
+"pair_parent_hint" = "Masukkan kode pemasangan dari aplikasi OSRA di ponsel Anda.";
+"pair_parent_waiting" = "Menunggu Anda mengetuk Izinkan di aplikasi OSRA di ponsel Anda…";
+"pair_parent_error_invalid" = "Kode ini salah atau sudah kedaluwarsa. Buat kode baru di aplikasi OSRA.";
+"pair_parent_error_claimed" = "Perangkat lain sudah menggunakan kode ini. Buat kode baru di aplikasi OSRA.";
+"pair_parent_error_denied" = "Komputer ini ditolak di aplikasi OSRA. Jika itu kesalahan, buat kode baru dan coba lagi.";
+"pair_parent_error_expired" = "Kode kedaluwarsa sebelum Anda mengetuk Izinkan. Buat kode baru di aplikasi OSRA.";
+"pair_parent_error_consent" = "Berikan persetujuan Anda di aplikasi OSRA terlebih dahulu. Setelah itu, Anda dapat memasangkan komputer ini.";
