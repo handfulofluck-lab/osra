@@ -86,6 +86,7 @@ final class ClosedAppTests: XCTestCase {
             let open = ClosedApp(number: 1, pid: 1, name: "Chess", wasOpen: true)
             let routine = ClosedApp(number: 2, pid: 2, name: "Chess", routine: "Homework", until: "18:00")
             XCTAssertFalse(text.reason(parent).isEmpty, language)
+            XCTAssertNotNil(text.saveNow(open), language)
             XCTAssertTrue(text.reason(routine).contains("Homework") && text.reason(routine).contains("18:00"), language)
             for (name, app) in [("parent", parent), ("parent-was-open", open), ("routine", routine)] {
                 let renderer = ImageRenderer(content: ClosedAppPanel(app: app, text: text) {})
