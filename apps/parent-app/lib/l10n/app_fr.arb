@@ -6,7 +6,7 @@
   "deleteAccountSelfWarning": "Cela supprime votre compte et vous déconnecte. La famille et ses enfants restent.",
   "deleteAccountFamilyStopsTitle": "Ce qui est supprimé",
   "deleteAccountFamilyStopsData": "Données de chaque enfant : historique de localisation, activité sur les applications et le Web et analyses de chat.",
-  "deleteAccountFamilyStopsDevices": "Chaque appareil associé est dissocié et l’agent cesse la surveillance.",
+  "deleteAccountFamilyStopsDevices": "Chaque appareil associé est dissocié et OSRA Kids cesse la surveillance.",
   "deleteAccountFamilyStopsParents": "Le compte de tous les parents, y compris le vôtre.",
   "deleteAccountSelfStopsTitle": "Ce qui est supprimé",
   "deleteAccountSelfStopsAccount": "Votre compte et vos identifiants de connexion. La famille continue de fonctionner sans vous.",
@@ -24,7 +24,6 @@
   "deleteAccountBusy": "Suppression…",
   "deleteAccountPasswordRequired": "Entrez votre mot de passe. Un code seul ne peut pas supprimer un compte.",
   "deleteAccountReauthFailed": "Ce mot de passe ou code n’a pas été accepté. Rien n’a été supprimé.",
-  "deleteAccountMfaReenroll": "Votre compte nécessite la vérification en deux étapes, mais aucune application d’authentification n’est configurée. Configurez-en une d’abord.",
   "deleteAccountConsentHeld": "Vous détenez des preuves de consentement pour un enfant d’une autre famille ; ce compte ne peut donc pas encore être supprimé.",
   "deleteAccountOnlyOwner": "Seul le propriétaire de la famille peut supprimer la famille.",
   "deleteAccountOwnerMustUseFamily": "Ce compte est propriétaire de la famille, alors utilisez plutôt la suppression de la famille.",
@@ -1839,6 +1838,9 @@
   "alertActionBlockSiteDone": "Bloqué pour {childName}",
   "alertActionBlockSiteFailed": "Impossible de bloquer ce site. Réessayez.",
   "blockedSiteNamesNotCollected": "Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.",
+  "blockedSiteNameDeleted": "Le nom du site est supprimé après 90 jours.",
+  "blockedSiteNameWithheld": "Le propriétaire de votre famille peut vous donner accès aux noms des sites.",
+  "alertBodySuggestiveSiteNoName": "{childName} a ouvert un site qui pourrait ne pas convenir à son âge.",
   "alertTitleDailyLimit": "Limite quotidienne atteinte",
   "alertTitleAppBlocked": "App bloquée",
   "alertTitleTimeRequest": "Demande de temps supplémentaire",
@@ -3336,6 +3338,7 @@
       }
     }
   },
+  "alertBodyChildDeletedNoName": "{who} a retiré un enfant de votre famille sur OSRA. Les données de cet enfant ont été supprimées et ses appareils ne sont plus protégés. Votre liste familiale indique qui y figure encore. S’il s’agit d’une erreur, {who} peut ajouter cet enfant de nouveau et associer ses appareils.",
   "alertTitleLocationDisabled": "Localisation désactivée",
   "alertBodyLocationDisabled": "Les services de localisation ont été désactivés sur cet appareil. Les autres applications sont bloquées jusqu’à ce que la localisation soit réactivée.",
   "alertTitleLocationRestored": "Localisation réactivée",
@@ -3629,6 +3632,7 @@
   "alertBodyUnknownContact": "Votre enfant a été contacté par une personne inconnue.",
   "alertBodyRingGeneric": "Une mise à jour concerne la sonnerie du téléphone.",
   "alertBodyGeneric": "Ouvrez OSRA pour consulter cette alerte.",
+  "alertOnlyInEnglish": "Cette alerte n’est pas encore disponible dans votre langue ; elle s’affiche donc en anglais. Une mise à jour de l’application OSRA pourrait changer cela.",
   "alertBodyDeviceSilent": "{model} n’a pas envoyé de nouvelles depuis {minutes} minutes.",
   "alertBodyGeofenceEnter": "Votre enfant est arrivé à {label}.",
   "alertBodyGeofenceExit": "Votre enfant a quitté {label}.",
@@ -4054,5 +4058,7 @@
   "computerZoneKeep": "Garder {zone}",
   "computerZoneKept": "L’horloge de cet ordinateur indique {newZone}. L’heure du coucher et les limites de temps suivent {oldZone}.",
   "alertTitlePinPaused": "Le code parental est en pause sur cet ordinateur",
-  "alertBodyPinPaused": "OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment."
+  "alertBodyPinPaused": "OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment.",
+  "authenticatorNeeded": "Pour cette étape, il vous faut une application d’authentification. Configurez-la une seule fois, puis revenez ici.",
+  "resetPinAfterAuthenticator": "Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification."
 }
