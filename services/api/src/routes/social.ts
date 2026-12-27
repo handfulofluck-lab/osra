@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { normalizeSocialDirection, recordFlaggedSocialAlert, socialContactKey } from "../lib/socialAlertWindow.js";
+import { messageTimeOf, normalizeSocialDirection, recordFlaggedSocialAlert, showLateRead, socialContactKey } from "../lib/socialAlertWindow.js";
 import { applyVoteMute, findActiveMute, mayMute, muteKindForVote, templateHash, undoVoteMutes } from "../lib/senderMute.js";
 import {
   decryptSocialContext,
@@ -47,10 +47,11 @@ import {
   previewTokens,
   previewUploadRefusal,
   provesLegacyFull,
+  recordPreviewReport,
 } from "../lib/incomingPreviews.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { cutPreview } from "../lib/previewCut.js";
-import { replayKey } from "../lib/messageReplay.js";
+import { messageTimes, replayKey } from "../lib/messageReplay.js";
 import {
   EVENT_ID_REUSED,
   UPLOAD_UNFINISHED,
@@ -72,6 +73,8 @@ import { keepMostSerious } from "../lib/concernTypes.js";
 
 /** The largest time a JavaScript date can hold. */
 const MAX_DATE_MS = 8.64e15;
+/** What waits on a phone is kept for 7 days (ADR-0094), and a line is compared with the 48 hours before it (ADR-0096). */
+const MAX_CAPTURED_AGO_MS = 10 * 24 * 60 * 60_000;
 
 const ScanSchema = z.object({
   childId: z.string().min(1),
@@ -100,12 +103,28 @@ const ScanSchema = z.object({
    */
   messageAt: z.number().int().positive().max(MAX_DATE_MS).nullish().catch(null),
   messageIndex: z.number().int().min(0).max(999).nullish().transform((v): number | null => v ?? 0).catch(null),
+  /** ADR-0096: how long ago the phone read this message, by its running clock. An unusable value counts as absent. */
+  capturedAgoMs: z.number().int().min(0).max(MAX_CAPTURED_AGO_MS).nullish().catch(null),
+  /**
+   * ADR-0096: the phone may have read this line of an open chat before, but the line is at most this old. When the
+   * phone knows no limit it sends 48 hours plus the time the line waited. An unusable value counts as absent, so the
+   * message notifies.
+   */
+  maybeReadWithinMs: z.number().int().min(0).max(MAX_CAPTURED_AGO_MS).nullish().catch(null),
   /** #1603: the phone's own ID for this item, the same in every attempt. An unusable one counts as absent. */
   eventId: z.string().uuid().transform((id): string | null => id.toLowerCase()).nullish().catch(null),
 });
 
-/** ADR-0076 (#1981): the permission check names the phone and nothing else, not even the app a message came from. */
-const PreviewPermissionSchema = z.object({ deviceId: z.string().min(1) }).strict();
+/**
+ * ADR-0090 (#1981): the permission check names the phone and what it says about itself: the notice that was passed on
+ * it, and Android's notification access. Nothing about a message, not even the app it came from. A phone that leaves
+ * either one out has said nothing, and nothing is stored.
+ */
+const PreviewPermissionSchema = z.object({
+  deviceId: z.string().min(1),
+  passedDisclosureId: z.string().max(128).nullable().optional(),
+  notificationAccess: z.boolean().optional(),
+}).strict();
 
 /**
  * #490: an agent sends a flush as one request of up to [SCAN_BATCH_MAX] items instead of one request per
@@ -250,6 +269,8 @@ type ScanItemResult =
       muted?: boolean;
       /** #1981: the same message was already stored and its alert dealt with, so nothing was added. */
       repeated?: boolean;
+      /** ADR-0096: the line stands in the alert of the first message, and no notification was sent for it. */
+      shownOnly?: boolean;
     }
   | { ok: false; reason: string; status: number; body?: Record<string, unknown> };
 
@@ -341,7 +362,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
 async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder, log: FastifyRequest["log"] | undefined, batchDeadline: number, requestFlavour?: string): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod, messageAt, messageIndex } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod, messageAt, messageIndex, capturedAgoMs, maybeReadWithinMs } = parsed.data;
   holder.eventId = parsed.data.eventId ?? undefined;
   const isSmsApp = appName.trim().toLowerCase() === "sms";
   const isSmsSource = source === "sms";
@@ -388,11 +409,11 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     return { ok: false, reason: "social_monitoring_disabled", status: 403 };
   }
 
-  // ADR-0076 (#1981): a message preview from the Play edition needs consent, both preview switches on, and the
+  // ADR-0090 (#1981): a message preview from the Play edition needs every condition in lib/incomingPreviews.ts and the
   // current permission token. All of it is read from the server's own records. Checked before any analyzer, usage counter, vault write or alert, for a single item and for each item of a batch.
   const isPlayPreview = previewSwitchesApply({ source, storedFlavour: device?.clientFlavour, requestFlavour });
   const previewRefusal = async () => isPlayPreview
-    ? previewUploadRefusal(await loadPreviewPermission(childId), { deviceId: device?.id, childId, app: appName, token: previewToken })
+    ? previewUploadRefusal(await loadPreviewPermission(childId), { deviceId: device?.id, app: appName, token: previewToken })
     : null;
   if (device && !isPlayPreview) {
     if (editionUnconfirmed(source, device)) return { ok: false, reason: EDITION_UNCONFIRMED, status: 403 };
@@ -527,6 +548,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     path: rulesOnly ? "rules" : model?.path ?? null,
     ...aiStatusColumns(aiStatus),
     ...(replay ? { replayKey: replay } : {}),
+    ...messageTimes(messageAt, capturedAgoMs),
   };
   const store = () => receipt || claim ? prisma.$transaction(async (tx) => {
     const created = await tx.socialEvent.create({ data: eventData });
@@ -594,6 +616,35 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
 
   const category = GAMING_APPS.has(appName.toLowerCase()) ? "gaming_chat" : "social_concern";
   const attribution = ai.providers && flaggedProviders(ai.providers);
+  // Only for a line from an open chat: that is where the phone reads a message again.
+  if (typeof maybeReadWithinMs === "number" && source === "screen" && event?.id) {
+    let shownOnly = false;
+    try {
+      shownOnly = await showLateRead({
+        childId,
+        familyId: child.familyId,
+        sourceEventId: event.id,
+        childName: child.displayName,
+        appName,
+        contact,
+        secondCopy,
+        templateHash: templateHash(childId, text),
+        capturedAt: event.capturedAt ?? null,
+        maybeReadWithinMs,
+        flaggedDirection: direction,
+        severity: verdict.severity,
+        concernTypes: verdict.concernTypes,
+        attribution: attribution && Object.keys(attribution).length > 0 ? attribution : undefined,
+      });
+    } catch (err) {
+      // In doubt it notifies.
+      log?.warn({ err }, "late read not matched");
+    }
+    if (shownOnly) {
+      await settle();
+      return { ok: true, flagged: true, severity: verdict.severity, concernTypes: verdict.concernTypes, shownOnly: true };
+    }
+  }
   const alertOutcome = await recordFlaggedSocialAlert({
     childId,
     familyId: child.familyId,
@@ -610,6 +661,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     category,
     severity: verdict.severity,
     concernTypes: verdict.concernTypes,
+    message: messageTimeOf(event),
     attribution: attribution && Object.keys(attribution).length > 0 ? attribution : undefined,
   });
   const alertId = alertOutcome.alertId;
@@ -619,6 +671,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
   if (qaProof) log?.info({ ...qaProof, socialEventId: event?.id, alertId, throttled, bypassed: alertOutcome.bypassed, flaggedCount: alertOutcome.flaggedCount }, "staging QA scan resolved");
   const boundDeviceId = device?.id;
   const contextReceipt = contextEnabled &&
+      !isPlayPreview &&
       isSocialMonitoringAppEnabled(child.ruleSet?.socialMonitoring, appName) &&
       event?.id &&
       boundDeviceId
@@ -664,9 +717,10 @@ export async function socialRoutes(app: FastifyInstance) {
   registerRawBodyParser(app);
 
   /**
-   * ADR-0076 (#1981): what a Play phone may read right now. One token per allowed app and the disclosure id; an app
-   * that is off is absent. The phone asks at start and again after a message arrives, before it reads the message,
-   * so the answer must never be cached. Signed like a scan, and it carries no message content.
+   * ADR-0090 (#1981): what a Play phone may read right now. One token per allowed app and the disclosure id; an app
+   * that is off is absent, and the id is null while previews are not offered to this phone. The phone asks at start,
+   * after "Agree and continue", when notification access changes, with its regular report, and after a message arrives,
+   * before it reads the message. So the answer must never be cached. Signed like a scan, without message content.
    */
   app.post("/preview-permission", async (req, reply) => {
     const auth = await authenticateInternalRequest(
@@ -687,10 +741,15 @@ export async function socialRoutes(app: FastifyInstance) {
       storedFlavour: clientFlavour,
       requestFlavour: parseClientHeader(req.headers["x-osra-client"])?.flavour,
     })) return { tokens: {}, disclosureId: null };
-    const state = await loadPreviewPermission(childId);
+    const { passedDisclosureId, notificationAccess } = parsed.data;
+    const state = passedDisclosureId === undefined || notificationAccess === undefined
+      ? await loadPreviewPermission(childId)
+      : await recordPreviewReport(childId, deviceId, { passedDisclosureId, notificationAccess });
     return {
-      tokens: previewTokens(state, deviceId, childId),
-      disclosureId: previewDisclosureId(state, deviceId, childId),
+      tokens: previewTokens(state, deviceId),
+      disclosureId: previewDisclosureId(state, deviceId),
+      // A phone that isn't sure whether it checked a message before a restart may send it again: `replayKey` stops a second alert.
+      repeatsKnown: true,
     };
   });
 
@@ -765,7 +824,7 @@ export async function socialRoutes(app: FastifyInstance) {
     }
     const parsed = SocialContextUploadSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const { deviceId, receipt, before, after, previewToken, consentPeriod } = parsed.data;
+    const { deviceId, receipt, before, after, consentPeriod } = parsed.data;
 
     if (deviceId !== auth.device.id) {
       return reply.code(400).send({ error: "device_mismatch" });
@@ -843,13 +902,8 @@ export async function socialRoutes(app: FastifyInstance) {
         return { status: 403, error: "social_monitoring_disabled" };
       }
 
-      // ADR-0076 (#1981): lines around a Play preview are previews too, so they need the same current permission.
-      if (event.origin === PLAY_PREVIEW_ORIGIN) {
-        const refused = previewUploadRefusal(await loadPreviewPermission(childId, tx), {
-          deviceId: auth.device!.id, childId, app: event.app, token: previewToken,
-        });
-        if (refused) return { status: 403, error: refused };
-      }
+      // ADR-0076 (#1981): the family is told that no preview is kept except a flagged one, so its neighbours never are.
+      if (event.origin === PLAY_PREVIEW_ORIGIN) return { status: 403, error: "preview_context_not_kept" };
 
       if (!isWithinPostContextWindow(event.createdAt)) {
         return { status: 409, error: "context_window_closed" };
@@ -1090,6 +1144,8 @@ export async function socialRoutes(app: FastifyInstance) {
         ...(context.after.length > 0 ? { contextAfter: context.after } : {}),
         concernTypes: row.concernTypes,
         createdAt: row.createdAt,
+        capturedAt: row.capturedAt ?? null,
+        writtenAt: row.writtenAt ?? null,
         latestFeedback: row.feedback?.[0] ? feedbackView(row.feedback[0]) : null,
         ownFeedback: row.feedback?.find((vote) => vote.parentId === parentId) ? feedbackView(row.feedback.find((vote) => vote.parentId === parentId)!) : null,
       };
