@@ -6,6 +6,8 @@ import SwiftUI
 struct SosPanel: View {
     let status: SosStatus
     let wasCancelled: Bool
+    /// The daemon hasn't taken the SOS yet.
+    var canCancel = false
     let text: MenuText
     /// 1 in the menu; more on the lock screen, which is read from an arm's length.
     var scale: CGFloat = 1
@@ -74,14 +76,9 @@ struct SosPanel: View {
         case .idle:
             sosButton
         case .counting:
-            Button {
-                if CancelKeys.allow(NSApp?.currentEvent) { act(.cancel) }
-            } label: { plainLabel("sos_cancel") }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.cancelAction)
-                .focusable(false) // never preselected; VoiceOver still reaches it
+            cancelButton
         case .sending:
-            EmptyView()
+            if canCancel { cancelButton }
         case .waiting:
             // After a minute a new press is a second alert; before that it changes nothing (#2032).
             sosButton
@@ -91,6 +88,15 @@ struct SosPanel: View {
             sosButton
             plain("sos_close", .close)
         }
+    }
+
+    private var cancelButton: some View {
+        Button {
+            if CancelKeys.allow(NSApp?.currentEvent) { act(.cancel) }
+        } label: { plainLabel("sos_cancel") }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.cancelAction)
+            .focusable(false) // never preselected; VoiceOver still reaches it
     }
 
     private var sosButton: some View {

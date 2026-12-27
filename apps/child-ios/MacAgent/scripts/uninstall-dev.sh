@@ -11,10 +11,12 @@ PLIST="/Library/LaunchDaemons/$LABEL.plist"
 MENU="$LABEL.menu"
 
 if launchctl print "system/$LABEL" >/dev/null 2>&1; then launchctl bootout "system/$LABEL" || true; fi
+launchctl bootout "system/$LABEL.update" 2>/dev/null || true
 if [ -x "$BINARY" ]; then "$BINARY" unpair || true; fi
 launchctl bootout "gui/$(stat -f %u /dev/console)/$MENU" 2>/dev/null || true
 rm -f "$BINARY" "$PLIST" "/Library/LaunchAgents/$MENU.plist"
 # An SOS that never got out has nobody to go to once the agent is gone (#2032). An update keeps it.
 rm -f "/Library/Application Support/OSRA/sos-pending.json" "/Library/Application Support/OSRA/screen-lock.json" \
   "/Library/Application Support/OSRA/app-usage.json"
+rm -rf "/Library/Application Support/OSRA/updates"
 echo "removed"

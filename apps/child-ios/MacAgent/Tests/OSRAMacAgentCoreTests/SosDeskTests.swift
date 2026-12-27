@@ -121,6 +121,28 @@ final class SosDeskTests: XCTestCase {
 
     private func file() -> [SosPress] { store.load() }
 
+    // Mutant: an update that restarts the daemon during a countdown, or while the disk keeps no SOS.
+    func testAnUpdateWaitsForAnSosAndForTheDisk() async throws {
+        let desk = makeDesk(World(.paired(identity())))
+        var isSettled = await desk.isSettledOnDisk()
+        XCTAssertTrue(isSettled)
+        XCTAssertEqual(file().count, 0)
+
+        let world = World(.paired(identity()))
+        world.holdsSleeps = true
+        let counting = makeDesk(world)
+        _ = await counting.press(by: Self.child)
+        isSettled = await counting.isSettledOnDisk()
+        XCTAssertFalse(isSettled)
+        XCTAssertEqual(file().count, 1)
+        _ = await counting.cancel(by: Self.child)
+
+        try FileManager.default.removeItem(at: directory)
+        try Data().write(to: directory)
+        isSettled = await desk.isSettledOnDisk()
+        XCTAssertFalse(isSettled)
+    }
+
     // Mutant: sending at the press, without the seconds in which the child can cancel.
     func testAPressCountsDownThenSendsOnce() async throws {
         let world = World(.paired(identity()))

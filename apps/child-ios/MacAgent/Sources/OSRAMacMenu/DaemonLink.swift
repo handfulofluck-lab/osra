@@ -5,11 +5,13 @@ import OSRAMacMenuLink
 /// so a program of the child's account cannot stand in for the daemon.
 public final class DaemonLink: @unchecked Sendable {
     private static let patience: TimeInterval = 5
+    /// `SosModel` asks again, and until then the child sees nothing happen.
+    private static let patienceForPress: TimeInterval = 2
 
     public init() {}
 
     public func ask(_ question: SosModel.Question) async -> SosStatus? {
-        await call { daemon, done in
+        await call(patience: question == .press ? Self.patienceForPress : Self.patience) { daemon, done in
             let answer: (String, Int) -> Void = { phase, seconds in
                 done(SosStatus.Phase(rawValue: phase).map { SosStatus($0, secondsLeft: seconds) })
             }
@@ -60,7 +62,8 @@ public final class DaemonLink: @unchecked Sendable {
     }
 
     /// One question on its own connection; nil when the daemon does not answer in time.
-    private func call<Answer>(_ question: (MenuService, @escaping (Answer?) -> Void) -> Void) async -> Answer? {
+    private func call<Answer>(patience: TimeInterval = DaemonLink.patience,
+                              _ question: (MenuService, @escaping (Answer?) -> Void) -> Void) async -> Answer? {
         let connection = NSXPCConnection(machServiceName: SosLink.machService, options: .privileged)
         connection.remoteObjectInterface = SosLink.interface()
         connection.resume()
@@ -69,7 +72,7 @@ public final class DaemonLink: @unchecked Sendable {
             let once = Once(continuation)
             guard let daemon = connection.remoteObjectProxyWithErrorHandler({ _ in once.resume(nil) }) as? MenuService
             else { return once.resume(nil) }
-            DispatchQueue.global().asyncAfter(deadline: .now() + Self.patience) { once.resume(nil) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + patience) { once.resume(nil) }
             question(daemon) { once.resume($0) }
         }
     }

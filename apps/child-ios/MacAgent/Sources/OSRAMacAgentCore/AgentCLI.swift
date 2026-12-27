@@ -11,6 +11,7 @@ import FamilyShieldAgent
 ///     osra-agent status
 ///     osra-agent unpair
 ///     osra-agent version
+///     osra-agent install-update   (only launchd starts it, see `UpdateJob`)
 ///
 /// `pair` takes the pairing code and nothing else about the server (ADR-0041 D5): there is no server option.
 public enum AgentCLI {
@@ -27,6 +28,7 @@ public enum AgentCLI {
         case status
         case unpair
         case version
+        case installUpdate
     }
 
     /// Parses the arguments; nil is a usage error. Pure.
@@ -38,6 +40,7 @@ public enum AgentCLI {
         case "status": return rest.isEmpty ? .status : nil
         case "unpair": return rest.isEmpty ? .unpair : nil
         case "version": return rest.isEmpty ? .version : nil
+        case "install-update": return rest.isEmpty ? .installUpdate : nil
         case "pair":
             var code: String?
             var childUser: String?
@@ -107,6 +110,7 @@ public enum AgentCLI {
         case .status: return await status()
         case .unpair: return unpair()
         case .version: return Exit.ok
+        case .installUpdate: return await UpdateJob().install()
         }
     }
 
@@ -129,7 +133,9 @@ public enum AgentCLI {
         Task { await watch.run() }
         let cover = CoverWatch(.live(screen: screen))
         Task { await cover.run() }
-        let loop = AgentLoop(.live(sos: sos, screen: screen, usage: usage, menu: watch, cover: cover))
+        let updater = Updater.live(sos: sos, screen: screen)
+        let loop = AgentLoop(.live(sos: sos, screen: screen, usage: usage, menu: watch, cover: cover, updater: updater))
+        Task { await updater.run() }
         while true {
             let wait = await loop.tick()
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))

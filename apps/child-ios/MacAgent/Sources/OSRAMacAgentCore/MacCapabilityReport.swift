@@ -31,6 +31,9 @@ public struct MacCapabilityReport: Equatable {
     public var isMenuSilent: Bool
     /// Whether the signed rows for Lock and for usage have passed. None has, so every build says `unavailable`.
     var isMenuProven = false
+    /// How the last check for an update ended; nil while updates are off. A server that does not know it from a
+    /// Mac yet would refuse the whole report.
+    var update: UpdateReport?
 
     public init(version: String = "0.1.0",
                 build: Int = 1,
@@ -53,11 +56,13 @@ public struct MacCapabilityReport: Equatable {
     /// The JSON object the server's strict `CapabilitiesSchema` accepts. No Mac grant is in the vocabulary yet,
     /// so `grants` is empty.
     public var json: [String: Any] {
-        [
+        var json: [String: Any] = [
             "client": ["app": Self.app, "version": version, "build": build, "flavour": flavour] as [String: Any],
             "grants": [String: String](),
             "features": features,
         ]
+        json["update"] = update?.json
+        return json
     }
 
     var features: [String: String] {

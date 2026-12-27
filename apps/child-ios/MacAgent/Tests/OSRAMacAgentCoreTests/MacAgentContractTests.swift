@@ -24,7 +24,7 @@ final class MacAgentContractTests: XCTestCase {
                        .pair(code: "123456", childUser: "sara", deviceName: "Study Mac"))
         for refused in [["pair", "123456", "--server", "https://example.org"], ["pair", "--url=https://example.org"],
                         ["pair", "123456", "https://example.org"], ["pair", "--child-user"], ["run", "extra"], [],
-                        ["pair", "-s", "x"], ["serve"]] {
+                        ["pair", "-s", "x"], ["serve"], ["install-update", "/tmp/other.pkg"]] {
             XCTAssertNil(AgentCLI.parse(refused), "\(refused)")
         }
     }

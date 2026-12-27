@@ -120,6 +120,8 @@ public actor ScreenDesk: DeviceShielding {
         return "\(parts.year ?? 0)-\(parts.month ?? 0)-\(parts.day ?? 0)"
     }
 
+    func reason() -> ScreenNotice.Reason { wanted().reason }
+
     private func wanted() -> ScreenNotice {
         let now = environment.now()
         if let lock = environment.store.read() {
