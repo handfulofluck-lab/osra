@@ -27,3 +27,21 @@
 /* For the whole computer (Antigravity, 27 December 2026, #2198). */
 "bedtime_title" = "Sudah tiba waktu tidur";
 "bedtime_body" = "Komputer ini dibuka semula pada pukul %@.";
+/* The pairing window (#628). A parent reads it. These are the iPhone's lines, unchanged. */
+"pair_title" = "Gandingkan peranti";
+"pair_code_field" = "Kod gandingan 6 digit";
+"pair_button" = "Gandingkan peranti ini";
+"pair_button_busy" = "Menggandingkan…";
+"status_paired" = "Digandingkan";
+/* The Parent app's p06AdminWarning, unchanged. */
+"pair_account_admin" = "Akaun %@ pada komputer ini ialah pentadbir, jadi ia boleh mematikan OSRA. Gunakan akaun standard untuk perlindungan penuh.";
+/* The Mac's own. From Antigravity (#2198). */
+"pair_account_question" = "Akaun manakah yang digunakan oleh anak anda?";
+"pair_error_failed" = "Komputer ini tidak dapat digandingkan. Semak sambungan internet dan cuba lagi dengan kod baharu.";
+"pair_parent_hint" = "Masukkan kod gandingan daripada apl OSRA pada telefon anda.";
+"pair_parent_waiting" = "Menunggu anda mengetik Benarkan dalam apl OSRA pada telefon anda…";
+"pair_parent_error_invalid" = "Kod ini salah atau telah tamat tempoh. Buat kod baharu dalam apl OSRA.";
+"pair_parent_error_claimed" = "Peranti lain sudah menggunakan kod ini. Buat kod baharu dalam apl OSRA.";
+"pair_parent_error_denied" = "Komputer ini telah ditolak dalam apl OSRA. Jika itu satu kesilapan, buat kod baharu dan cuba lagi.";
+"pair_parent_error_expired" = "Kod tamat tempoh sebelum anda mengetik Benarkan. Buat kod baharu dalam apl OSRA.";
+"pair_parent_error_consent" = "Berikan persetujuan anda dalam apl OSRA terlebih dahulu. Kemudian anda boleh menggandingkan komputer ini.";

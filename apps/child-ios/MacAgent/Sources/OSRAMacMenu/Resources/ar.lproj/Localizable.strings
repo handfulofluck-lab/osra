@@ -27,3 +27,21 @@
 /* The Mac's own, from the Arabic Bureau. The two characters around the time keep it in one piece. */
 "bedtime_title" = "حان وقت النوم";
 "bedtime_body" = "يعود هذا الكمبيوتر متاحًا الساعة \U2068%@\U2069.";
+/* The pairing window (#628). A parent reads it. These are the iPhone's lines, unchanged. */
+"pair_title" = "إقران الجهاز";
+"pair_code_field" = "رمز الإقران المكوّن من 6 أرقام";
+"pair_button" = "أقرن هذا الجهاز";
+"pair_button_busy" = "جارٍ الإقران…";
+"status_paired" = "مقترن";
+/* The Parent app's p06AdminWarning. The two characters around the name keep it in one piece. */
+"pair_account_admin" = "حساب \U2068%@\U2069 على هذا الكمبيوتر حساب مسؤول، لذا يمكنه إيقاف تطبيق أسرة للأطفال. استخدم حسابًا قياسيًا لحماية كاملة.";
+/* The Mac's own, from the Arabic Bureau (#2198). */
+"pair_account_question" = "ما الحساب الذي يستخدمه طفلك؟";
+"pair_error_failed" = "تعذّر إقران هذا الكمبيوتر. تحقّق من اتصال الإنترنت، ثم حاول مرة أخرى برمز جديد.";
+"pair_parent_hint" = "أدخل رمز الإقران الظاهر في تطبيق أسرة على هاتفك.";
+"pair_parent_waiting" = "بانتظار أن تضغط «السماح» في تطبيق أسرة على هاتفك…";
+"pair_parent_error_invalid" = "هذا الرمز غير صحيح أو انتهت صلاحيته. أنشئ رمزًا جديدًا في تطبيق أسرة.";
+"pair_parent_error_claimed" = "يستخدم جهاز آخر هذا الرمز بالفعل. أنشئ رمزًا جديدًا في تطبيق أسرة.";
+"pair_parent_error_denied" = "رُفض إقران هذا الكمبيوتر في تطبيق أسرة. إذا حدث ذلك بالخطأ، فأنشئ رمزًا جديدًا وحاول مرة أخرى.";
+"pair_parent_error_expired" = "انتهت صلاحية الرمز قبل أن تضغط «السماح». أنشئ رمزًا جديدًا في تطبيق أسرة.";
+"pair_parent_error_consent" = "امنح موافقتك في تطبيق أسرة أولًا، ثم يمكنك إقران هذا الكمبيوتر.";

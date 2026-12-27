@@ -47,6 +47,18 @@ public final class DaemonLink: @unchecked Sendable {
         await call { daemon, done in daemon.isOtherAccount { done($0) } }
     }
 
+    func pairing() async -> PairingState? {
+        await call { daemon, done in
+            daemon.pairing { done(try? JSONDecoder().decode(PairingState.self, from: $0)) }
+        }
+    }
+
+    func pair(code: String, childUser: String) async -> PairingState? {
+        await call { daemon, done in
+            daemon.pair(code: code, childUser: childUser) { done(try? JSONDecoder().decode(PairingState.self, from: $0)) }
+        }
+    }
+
     /// One question on its own connection; nil when the daemon does not answer in time.
     private func call<Answer>(_ question: (MenuService, @escaping (Answer?) -> Void) -> Void) async -> Answer? {
         let connection = NSXPCConnection(machServiceName: SosLink.machService, options: .privileged)

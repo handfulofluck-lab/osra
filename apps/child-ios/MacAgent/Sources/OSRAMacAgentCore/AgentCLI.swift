@@ -2,10 +2,9 @@ import Darwin
 import Foundation
 import FamilyShieldAgent
 
-/// The `osra-agent` commands. `run` is the launch daemon; the rest are the root-only hooks the test bed and,
-/// later, the installer use. This step has no screen: the pairing window, the parent PIN and every sentence a
-/// family reads belong to the menu-bar app (ADR-0036 step iv) and go through the Bureaus there. What these
-/// commands print is fixed machine words (`paired`, `error: code_expired`), not copy.
+/// The `osra-agent` commands. `run` is the launch daemon; the rest are root-only hooks for the test bed. A family
+/// pairs in the menu-bar app's window (`PairingDesk`), and every sentence it reads is there. What these commands
+/// print is fixed machine words (`paired`, `error: code_expired`), not copy.
 ///
 ///     osra-agent run
 ///     osra-agent pair [<6-digit code>] [--child-user <account>] [--device-name <name>]
@@ -124,7 +123,8 @@ public enum AgentCLI {
         let apps = AppGuard(.live(usage: usage))
         Task { await apps.run() }
         let watch = MenuWatch(.live())
-        let menu = SosListener(desk: sos, screen: screen, apps: apps, usage: usage, watch: watch)
+        let menu = SosListener(desk: sos, screen: screen, apps: apps, usage: usage, watch: watch,
+                               pairing: PairingDesk(.live()))
         menu.start()
         Task { await watch.run() }
         let cover = CoverWatch(.live(screen: screen))
@@ -155,44 +155,11 @@ public enum AgentCLI {
             }
             childKind = kind
         }
-        // Before the code is spent: a keychain that refuses the daemon would leave the server with a device
-        // this Mac cannot be.
-        guard SystemKeychainSecretStore().selfTest() else {
-            say("error: keychain_unavailable")
+        if let failure = await MacPairing.run(code: code, childUser: childUser, deviceName: deviceName,
+                                              willWait: { say("waiting_for_parent") }) {
+            say("error: \(failure.word)")
             return Exit.failed
         }
-
-        say("waiting_for_parent")
-        let identity: AgentIdentity
-        do {
-            identity = try await PairingClient().claim(baseURL: MacAgentServer.builtIn, code: code,
-                                                       deviceName: deviceName ?? MacDevice.computerName(),
-                                                       device: MacDevice.claimDevice(report: MacCapabilityReport(childAccount: childKind)))
-        } catch {
-            say("error: \(word(for: error))")
-            return Exit.failed
-        }
-
-        // Nothing is stored, and nothing says "paired", until the server has accepted this Mac's signature.
-        switch await proveWithRetries(identity) {
-        case .accepted:
-            break
-        case .refused(let reason):
-            say("error: secret_refused \(reason)")
-            return Exit.failed
-        case .clockSkew:
-            say("error: secret_unverified clock_skew")
-            return Exit.failed
-        case .inconclusive(let status):
-            say("error: secret_unverified status_\(status)")
-            return Exit.failed
-        }
-        guard AgentIdentityStore.saveNewPairing(identity) else {
-            say("error: store_failed")
-            return Exit.failed
-        }
-        MacAgentState.setRulesVersion(nil)
-        MacAgentState.setChildUser(childUser)
         AgentLog.write("event=paired_on_command_line")
         say("paired")
         switch childKind {
