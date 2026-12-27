@@ -48,7 +48,8 @@ locals {
 resource "aws_iam_role" "db_admin_execution" {
   count = local.db_admin_enabled ? 1 : 0
 
-  name = "${local.name_prefix}-db-admin-execution"
+  name                 = "${local.name_prefix}-db-admin-execution"
+  permissions_boundary = var.permissions_boundary_arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{

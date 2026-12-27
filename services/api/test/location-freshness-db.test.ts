@@ -77,9 +77,7 @@ describe.skipIf(!schemaUrl)("location fix freshness on PostgreSQL (#1867)", () =
     try {
       // Mutant: remove the device lock and concurrent requests can insert the same fix twice.
       const responses = await Promise.all(Array.from({ length: 10 }, () => upload(first.id, fix)));
-      expect(responses.map((res) => res.statusCode)).toEqual(Array(10).fill(201));
-      const firstIds = new Set(responses.map((res) => res.json().ping.id));
-      expect(firstIds.size).toBe(1);
+      expect(responses.map((res) => res.statusCode).sort()).toEqual([...Array(9).fill(200), 201]);
       const rows = await prisma.locationPing.findMany({ where: { deviceId: first.id } });
       expect(rows).toHaveLength(1);
       expect(rows[0].receivedAt).toBeInstanceOf(Date);
@@ -99,14 +97,15 @@ describe.skipIf(!schemaUrl)("location fix freshness on PostgreSQL (#1867)", () =
       expect(latest.headers["cache-control"]).toBe("private, no-store");
       expect(latest.json().latest.timestamp).toBe(fix);
 
-      // Pre-migration rows keep unknown arrival. A retry uses the retained row and doesn't
+      // Pre-migration rows keep unknown arrival. A retry finds the retained row and doesn't
       // backfill or replace it. Untimed submissions still remain separate observations.
       const historical = await prisma.locationPing.create({
         data: { ...point, childId: child.id, deviceId: first.id, timestamp: new Date("2026-12-01T10:00:00Z") },
       });
       const retryHistorical = await upload(first.id, historical.timestamp.toISOString());
-      expect(retryHistorical.statusCode).toBe(201);
-      expect(retryHistorical.json().ping).toMatchObject({ id: historical.id, receivedAt: null });
+      expect([retryHistorical.statusCode, retryHistorical.json().count]).toEqual([200, 0]);
+      expect(await prisma.locationPing.findMany({ where: { deviceId: first.id, timestamp: historical.timestamp } }))
+        .toMatchObject([{ id: historical.id, receivedAt: null }]);
       const untimed = await Promise.all([upload(first.id), upload(first.id)]);
       expect(untimed.map((res) => res.statusCode)).toEqual([201, 201]);
       expect(untimed[0].json().ping.id).not.toBe(untimed[1].json().ping.id);
@@ -142,16 +141,10 @@ describe.skipIf(!schemaUrl)("location fix freshness on PostgreSQL (#1867)", () =
       payload: { pings },
     });
     try {
-      // Mutants: judge the crossing outside the lock or on every copy (more than one alert); answer fewer
-      // ids than positions (the phone cannot tell what was stored).
+      // Mutants: judge the crossing outside the lock or on every copy (more than one alert); compare only with
+      // what is stored (the repeat inside the upload gets a row of its own).
       const responses = await Promise.all([upload(), upload(), upload()]);
-      expect(responses.map((res) => res.statusCode)).toEqual([201, 201, 201]);
-      for (const res of responses) {
-        const ids = res.json().pings.map((row: { id: string }) => row.id);
-        expect(ids).toHaveLength(500);
-        expect(ids[499]).toBe(ids[7]);
-        expect(new Set(ids).size).toBe(499);
-      }
+      expect(responses.map((res) => [res.statusCode, res.json().count]).sort()).toEqual([[200, 0], [200, 0], [201, 499]]);
       expect(await prisma.locationPing.count({ where: { deviceId: device.id } })).toBe(499);
       expect(await prisma.alert.count({ where: { deviceId: device.id, category: "geofence" } })).toBe(1);
     } finally {

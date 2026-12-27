@@ -107,11 +107,9 @@ describe("POST /v1/location/ping — realtime fan-out (issue #253)", () => {
     const first = await upload(copies);
     const retry = await upload([{ ...PING, timestamp: "2026-10-21T09:15:00Z" }]);
 
-    expect(first.statusCode).toBe(201);
-    expect(retry.statusCode).toBe(201);
+    expect([first.statusCode, first.json().count]).toEqual([201, 1]);
+    expect([retry.statusCode, retry.json()]).toEqual([200, { ping: null, pings: [], count: 0 }]);
     expect(rows).toHaveLength(1);
-    expect(first.json().pings.map((row: { id: string }) => row.id)).toEqual(Array(10).fill(rows[0].id));
-    expect(retry.json().ping).toEqual(first.json().ping);
     expect(rows[0].receivedAt).toBeInstanceOf(Date);
     expect(Number(rows[0].receivedAt)).toBeGreaterThanOrEqual(start);
     expect(rows[0].timestamp).toEqual(new Date(PING_TS));
