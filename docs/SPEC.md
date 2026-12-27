@@ -90,6 +90,7 @@ instead of inferring "no record". `POST /v1/family/children/:id/consent/revoke` 
 devices and publishes the family event; from then on parent configuration writes and device
 ingestion/reads answer 428, while safe-direction actions stay available. Withdrawal itself deletes
 nothing: existing rows stay until the retention job (`RETENTION_DAYS`, default 90 for raw events;
+message texts, calls, text messages and the sender's name in an alert 90 days at most, ADR-0097;
 `LOCATION_RETENTION_DAYS`, default 30 for location pings, never above `RETENTION_DAYS` — ADR-0028
 decision 5; `ROLLUP_RETENTION_DAYS`, default 365 for usage summaries; `ALERT_RETENTION_DAYS`, default 365
 for alerts, which may be lowered but never raised — Play decision 10 B; device commands are kept until
@@ -726,7 +727,7 @@ POST /v1/devices/:id/apps       (device JWT only; requireFamily device + role `d
                                  active consent required — 428 when withdrawn)
   body: { version: 1,
           apps: [ { packageId, label, isSystem } ] }
-  bounds: ≤ 500 apps; packageId 1..255 chars matching [A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*;
+  bounds: ≤ 500 apps; packageId 1..255 chars matching [A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*;
           label ≤ 100 chars (trimmed; blank falls back to packageId);
           duplicate packageIds collapse to the first occurrence.
   → 202 { accepted: true, count, version }

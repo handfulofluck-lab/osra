@@ -19,8 +19,8 @@ resource "terraform_data" "production_guard" {
       error_message = "production: staging_sms must be null (SMS simulator and email mirror are staging-only)."
     }
     precondition {
-      condition     = var.db_backup_retention_days >= 7
-      error_message = "production: db_backup_retention_days must be 7 or more."
+      condition     = var.db_backup_retention_days == 14
+      error_message = "production: db_backup_retention_days must be exactly 14 (the published backup period, legal pack Schedule 5.1)."
     }
     precondition {
       condition     = var.db_deletion_protection
@@ -76,6 +76,10 @@ resource "terraform_data" "production_guard" {
       # Without the exit, Google would have to trust the API's own role, and the API has no route to Google (#637, #685).
       condition     = var.play_billing == null || var.closed_exit
       error_message = "production: play_billing needs closed_exit, because the exit service makes the Google Play calls (#637, #685)."
+    }
+    precondition {
+      condition     = var.signup_allowed != ""
+      error_message = "production: signup_allowed must say who may create an account: the digests of the allowed addresses, or \"open\"."
     }
     precondition {
       condition     = var.alb_deletion_protection

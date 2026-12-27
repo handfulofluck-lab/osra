@@ -22,7 +22,7 @@ can check it. It describes the design. It does not describe any unfixed weakness
 |---|---|---|---|
 | A1 | A child's location history | Says where a child is and has been | PostgreSQL, 30 days (ADR-0028 decision 5) |
 | A2 | Flagged message excerpts and search text | A child's private words | PostgreSQL, encrypted with `VAULT_KEY` before it is stored (ADR-0006); 90 days |
-| A3 | Activity, app use, alerts, rules | A family's daily life | PostgreSQL; 90 days for events, 365 for daily totals, 12 months for alerts |
+| A3 | Activity, app use, alerts, rules | A family's daily life | PostgreSQL; 90 days for events, 365 for daily totals, 12 months for alerts (the sender's name goes after 90 days, ADR-0097) |
 | A10 | The family's subscription state | A forged entitlement gives the paid product away; a forged cancellation takes it from a paying family | PostgreSQL; the truth is Google Play's (ADR-0041) |
 | A4 | Parent accounts: e-mail, password hash, MFA secret, sessions | Whoever holds one controls a child's device | PostgreSQL (argon2 hashes; MFA secret encrypted), Redis (session caches) |
 | A5 | Per-device secrets | Whoever holds one can speak as that child's device | PostgreSQL, encrypted with `VAULT_KEY` before it is stored (#839; [ADR-0003](../../adr/0003-per-device-hmac-agent-auth.md)) |
@@ -163,7 +163,7 @@ What the child can do on the device itself belongs to the client gates and the c
 
 | Threat | Control | Check |
 |---|---|---|
-| A real child's text sent to a model provider outside the EU, or outside our account | At launch no scorer is deployed: `AI_ENGINE_URL` is unset in production and the API scores with its own rules, so **no child's text leaves the API**. When the ADR-0033 service exists it is private to the VPC and calls Bedrock in the EU only | `src/routes/content.ts` (`analyzeContentWithAi` returns `null` without the variable); `check-production-taskdef.mjs` refuses a public `AI_ENGINE_URL` (#778) |
+| A real child's text sent to a model provider outside the EU, or outside our account | At launch no scorer is deployed: `AI_ENGINE_URL` is unset in production and the API scores with its own rules, so **no child's text leaves the API**. When the service exists it is private to the VPC and runs OSRA's own models only (ADR-0077). The API refuses an answer whose model and serving configuration it was not told to accept | `src/lib/aiEngine.ts` (`askAiEngine` has no verdict without the variable, or without the accepted identity); `check-production-taskdef.mjs` refuses a public `AI_ENGINE_URL` (#778) |
 | The AI service itself leaks a child's text (a bad dependency, a tampered model or image) | Its subnets have no internet route. It reaches only ECR, logs and S3 through VPC endpoints, and its role only reads released archives. Image, release record and every model file are pinned by digest | `env/ai_engine.tf`; `production_ai_engine_is_private_and_pinned`; `check-production-taskdef.mjs --file` on its task definition |
 | Model measurement run against production data | The evaluation role exists in staging only | `base/production_guard.tf` (`bedrock_eval_role_enabled` must be false) |
 
