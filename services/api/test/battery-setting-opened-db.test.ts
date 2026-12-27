@@ -62,6 +62,7 @@ vi.mock("../src/lib/push/notify.js", () => ({
 
 const { prisma } = await import("../src/db.js");
 const { alertMissingPermissionsFromReport, raisePermissionAct } = await import("../src/lib/deviceSetupTransitions.js");
+const { precursorDeviceIds, runDeviceSilenceCheck } = await import("../src/jobs/deviceSilence.js");
 const { BATTERY_SETTING_OPENED, noteAdminAfterBatterySetting, startAdminPause } = await import("../src/lib/batterySettingOpened.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
@@ -243,6 +244,48 @@ describeDatabase("the battery setting opened with the parent PIN (ADR-0098)", ()
     await openWithPin();
     await report(2 * MINUTE + 1);
     expect(await opened()).toHaveProperty("adminOnAgainAt");
+  });
+
+  /** The phone goes quiet at `lastSeen` and the silence check runs 40 minutes later. Returns the type of its alert. */
+  const goesSilent = async (lastSeen: Date) => {
+    const parent = await prisma.parent.create({
+      data: { familyId: phone.child.familyId, email: `${phone.id}@example.test`, displayName: "Test Parent", passwordHash: "x" },
+    });
+    await prisma.consentRecord.create({
+      data: { childId: phone.childId, parentId: parent.id, method: "account_owner_attestation", jurisdiction: "EU", grantedAt: phone.pairedAt as Date },
+    });
+    await prisma.device.update({ where: { id: phone.id }, data: { status: "online", lastSeen } });
+    const before = new Set((await prisma.alert.findMany({ where: { deviceId: phone.id } })).map((row) => row.id));
+    const now = new Date(lastSeen.getTime() + 40 * MINUTE);
+    redisStub.now = now.getTime();
+    await runDeviceSilenceCheck(now);
+    const rows = await prisma.alert.findMany({ where: { deviceId: phone.id } });
+    return rows.filter((row) => !before.has(row.id)).map((row) => (row.metadata as { type: string }).type);
+  };
+
+  /** Mutants: count this alert as a sign of a removal also when Device admin is on again; the same in the quick probe. */
+  it("all steps done, then the phone is switched off: the ordinary alert, not a removal", async () => {
+    await openWithPin();
+    await report(30_000, ["device_admin"]);
+    expect(await precursorDeviceIds([phone.id], new Date(start.getTime() + 40_000))).toEqual(new Set([phone.id]));
+    await report(60_000);
+    expect(await precursorDeviceIds([phone.id], new Date(start.getTime() + 70_000))).toEqual(new Set());
+    expect(await goesSilent(new Date(start.getTime() + 5 * MINUTE))).toEqual(["device_silent"]);
+  });
+
+  it("stopped after step 1, then silent: the alert about a removal", async () => {
+    await openWithPin();
+    await report(30_000, ["device_admin"]);
+    expect(await goesSilent(new Date(start.getTime() + 5 * MINUTE))).toEqual(["app_uninstalled"]);
+  });
+
+  /** Mutant: look only at the newest alert. After ten minutes that one is "A permission is missing". */
+  it("stopped after step 1 and told about it after ten minutes, then silent: still the alert about a removal", async () => {
+    await openWithPin();
+    await report(30_000, ["device_admin"]);
+    await report(11 * MINUTE, ["device_admin"]);
+    expect(await told()).toEqual(["device_admin"]);
+    expect(await goesSilent(new Date(start.getTime() + 12 * MINUTE))).toEqual(["app_uninstalled"]);
   });
 
   it("starts a second pause only after an hour", async () => {

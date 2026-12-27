@@ -53,7 +53,8 @@ Two things in Android's own code matter for a required step (Settings and Settin
      admin. The time is counted on the phone's running clock. After a restart there is no such pause.
    - Turning Device admin on again never needs the PIN. If the page is left halfway, OSRA Kids' home page says that Device
      admin is still off and leads straight to it, also after a restart.
-   - It isn't a removal of OSRA: the phone stays connected and everything else goes on.
+   - It isn't a removal of OSRA: the phone stays connected and everything else goes on. A phone that goes silent within
+     24 hours counts as "OSRA was removed" only while Device admin isn't on again.
 8. **The list is protected after setup.** While OSRA has the setting, Android's list asks for the parent PIN, whichever
    apps it shows, like the pages of the other permissions.
 
