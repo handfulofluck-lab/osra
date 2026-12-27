@@ -26,7 +26,7 @@
 "block_window_bedtime" = "Waktu tidur";
 /* For the whole computer (Antigravity, 27 December 2026, #2198). */
 "bedtime_title" = "Sudah tiba waktu tidur";
-"bedtime_body" = "Komputer ini dibuka semula pada %@.";
+"bedtime_body" = "Komputer ini dibuka semula pada pukul %@.";
 /* The pairing window (#628). A parent reads it. These are the iPhone's lines, unchanged. */
 "pair_title" = "Gandingkan peranti";
 "pair_code_field" = "Kod gandingan 6 digit";
