@@ -287,7 +287,9 @@ export async function runSosReminderSweep(
           if (claimed || (await claim(claimKey))) reportMissed("app", dueMs);
         } else if (retry) {
           if (claimed) await release(claimKey);
-          await redisOrThrow(() => redis.set(failedKey, String(dueMs), "EX", claimTtlSeconds, "NX"));
+          const marked = await redisOrThrow(() => redis.set(failedKey, String(dueMs), "EX", claimTtlSeconds, "NX"));
+          // Another server may have sent it while this one could not read it. Then nothing is missing.
+          if (marked === "OK" && (await redisOrThrow(() => redis.get(claimKey))) !== null) await release(failedKey);
         }
         continue;
       }
@@ -307,7 +309,8 @@ export async function runSosReminderSweep(
           bypassPrefs: true,
         }),
       ]);
-      if (failedRaw !== null) await release(failedKey);
+      // Always, because another server may have set it after this one looked.
+      await release(failedKey);
       pushed.push({ alertId: row.id, childId: candidate.childId, seq });
     }
 

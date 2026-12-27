@@ -121,6 +121,35 @@ public sealed class TrayProtocolTests
     }
 
     [Fact]
+    public async Task ChildAccountSidIsStrictAndOnlyFlowsToTheService()
+    {
+        const string sid = "S-1-5-21-1000-2000-3000-1001";
+        await using var stream = new MemoryStream();
+        var message = new TrayMessage(TrayMessageKind.child_account, Payload("{\"sid\":\"" + sid + "\"}"));
+        await TrayProtocol.WriteAsync(stream, message, TrayDirection.ToService);
+        stream.Position = 0;
+        var decoded = await TrayProtocol.ReadAsync(stream, TrayDirection.ToService);
+        Assert.Equal(TrayMessageKind.child_account, decoded.Kind);
+        Assert.Equal(sid, decoded.Payload!.Value.GetProperty("sid").GetString());
+
+        // Mutant: allowing the message toward the tray, accepting a non-SID, an extra field or no payload.
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => TrayProtocol.WriteAsync(
+            new MemoryStream(), message, TrayDirection.ToTray));
+        await Assert.ThrowsAsync<InvalidDataException>(() => TrayProtocol.WriteAsync(new MemoryStream(),
+            new TrayMessage(TrayMessageKind.child_account, Payload("{\"sid\":\"not-a-sid\"}")), TrayDirection.ToService));
+        await Assert.ThrowsAsync<InvalidDataException>(() => TrayProtocol.WriteAsync(new MemoryStream(),
+            new TrayMessage(TrayMessageKind.child_account), TrayDirection.ToService));
+        await using var extra = Frame("{\"kind\":\"child_account\",\"payload\":{\"sid\":\"" + sid + "\",\"extra\":\"x\"}}");
+        await Assert.ThrowsAsync<JsonException>(() => TrayProtocol.ReadAsync(extra, TrayDirection.ToService));
+        await using var numeric = Frame("{\"kind\":\"child_account\",\"payload\":{\"sid\":123}}");
+        await Assert.ThrowsAsync<JsonException>(() => TrayProtocol.ReadAsync(numeric, TrayDirection.ToService));
+        await using var missing = Frame("{\"kind\":\"child_account\",\"payload\":{}}");
+        await Assert.ThrowsAsync<JsonException>(() => TrayProtocol.ReadAsync(missing, TrayDirection.ToService));
+        await using var nullSid = Frame("{\"kind\":\"child_account\",\"payload\":{\"sid\":null}}");
+        await Assert.ThrowsAsync<InvalidDataException>(() => TrayProtocol.ReadAsync(nullSid, TrayDirection.ToService));
+    }
+
+    [Fact]
     public async Task ValidWindDownRoundTripsExactly()
     {
         await using var stream = new MemoryStream();

@@ -38,7 +38,8 @@ export function withFresherLocation(
   if (pingMs > now.getTime() + MAX_CLOCK_SKEW_MS || pingMs < sosMs - MAX_BEFORE_SOS_MS) return null;
 
   const stored = readAlertLocation(alert.metadata, now.getTime());
-  if (stored) {
+  // A place without a known time may be of any age, so any dated position is better.
+  if (stored && (stored.takenAt || stored.ageSeconds !== undefined)) {
     const storedMs = stored.takenAt?.getTime() ?? sosMs - (stored.ageSeconds ?? 0) * 1000;
     if (pingMs <= storedMs) return null;
   }

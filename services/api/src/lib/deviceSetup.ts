@@ -25,8 +25,14 @@ export const ANDROID_FULL_REQUIRED_GRANTS = [
   "notification_listener",
 ] as const satisfies readonly GrantKey[];
 
-export function requiredGrantsFor(capabilities: Pick<Capabilities, "client">): readonly GrantKey[] {
-  return capabilities.client.flavour === "full" ? ANDROID_FULL_REQUIRED_GRANTS : ANDROID_REQUIRED_GRANTS;
+/**
+ * `notifications` (OSRA's own notice can be shown) is required only of a phone that reports it. Child builds from
+ * before the key never send it, and they must still be able to finish setup.
+ */
+export function requiredGrantsFor(capabilities: Pick<Capabilities, "client" | "grants">): readonly GrantKey[] {
+  const base: readonly GrantKey[] =
+    capabilities.client.flavour === "full" ? ANDROID_FULL_REQUIRED_GRANTS : ANDROID_REQUIRED_GRANTS;
+  return capabilities.grants.notifications === undefined ? base : [...base, "notifications"];
 }
 
 const TAMPER_GRANT: Readonly<Record<string, GrantKey>> = {
@@ -37,6 +43,7 @@ const TAMPER_GRANT: Readonly<Record<string, GrantKey>> = {
   overlay_revoked: "overlay",
   usage_access_off: "usage_access",
   notification_listener_off: "notification_listener",
+  notifications_off: "notifications",
   location_disabled: "location",
 };
 
@@ -64,6 +71,13 @@ export function reportedMissingAndroidGrants(raw: unknown): GrantKey[] {
   const capabilities = parsedCapabilities(raw);
   if (!capabilities || capabilities.client.app !== "child-android") return [];
   return requiredGrantsFor(capabilities).filter((grant) => capabilities.grants[grant] === "missing");
+}
+
+/** The grants the phone says it has. A grant it could not read is in neither this list nor the missing one. */
+export function grantedAndroidGrants(raw: unknown): GrantKey[] {
+  const capabilities = parsedCapabilities(raw);
+  if (!capabilities || capabilities.client.app !== "child-android") return [];
+  return requiredGrantsFor(capabilities).filter((grant) => capabilities.grants[grant] === "granted");
 }
 
 export function shouldHoldTamperDuringSetup(

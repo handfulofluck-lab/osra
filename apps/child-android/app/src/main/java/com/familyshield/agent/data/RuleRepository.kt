@@ -1,5 +1,6 @@
 package com.familyshield.agent.data
 
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.db.UsageEventDao
 import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.PackageFacts
@@ -146,7 +147,7 @@ class RuleRepository @Inject constructor(
      */
     fun verdict(packageId: String): Verdict {
         val ruleSet = ensureDiskLoadedSync()
-        val paired = settings.isPairedSync()
+        val paired = settings.isManagedWhenAlreadyActiveSync()
         return decideWithReason(
             packageId = packageId,
             ruleSet = ruleSet,
@@ -220,7 +221,7 @@ class RuleRepository @Inject constructor(
 
     /** Public read-only VPN-app classification matching [verdict] for C-02 block explanation. */
     fun declaresVpnServiceSnapshot(packageId: String): Boolean =
-        settings.isPairedSync() && packageFacts.declaresVpnService(packageId)
+        settings.isManagedWhenAlreadyActiveSync() && packageFacts.declaresVpnService(packageId)
 
     private fun resetBonusIfNewDayLocked(today: LocalDate) {
         if (bonusDay != today) {
@@ -315,15 +316,18 @@ class RuleRepository @Inject constructor(
         val childId = settings.childId() ?: return cached
         return refreshMutex.withLock {
             val updated = try {
-                api.getRules(childId)
+                OptionalWebCategories.forBuild(api.getRules(childId), fullBuild = BuildConfig.CAPTURE_CALL_SMS)
             } catch (e: CancellationException) {
                 throw e // NOTE: never swallow coroutine cancellation
             } catch (e: Exception) {
                 // ADR-0008 §3: a 428 here means consent was withdrawn — pause, keep the cached rules dormant.
-                consent.onPollFailure(e)
+                val refused = e as? retrofit2.HttpException
+                if (refused != null) {
+                    consent.onReadRefused(refused.code(), runCatching { refused.response()?.errorBody()?.string() }.getOrNull())
+                }
                 return@withLock cached
             }
-            consent.onPollStatus(200)
+            consent.onRulesRead()
             // Issue #475 & #1151 review: persist before advancing the in-memory cache or applied version.
             // An unpersisted fetch is not a successful refresh and must not replace the last durable cache;
             // the paired-empty case returns null so RulesSyncWorker retries.
@@ -359,6 +363,9 @@ class RuleRepository @Inject constructor(
     fun refreshAsync() {
         appScope.launch { refresh() }
     }
+
+    /** Open block, limit and bedtime screens check themselves again: the rules stayed, but whether they apply changed. */
+    fun recheckOpenScreens() = notifyRulesChanged()
 
     private fun notifyRulesChanged() {
         for (listener in rulesChangedListeners) {

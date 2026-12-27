@@ -165,7 +165,7 @@ class Phase1PolicyTests(unittest.TestCase):
         protected = (ROOT / "access.tf").read_text()
         self.assertIn("policy/osra-mac-phase1-metadata", protected)
         self.assertIn("policy/osra-mac-phase1-ceiling", protected)
-        self.assertIn("aws_organizations_policy.mac_phase1_ceiling.arn", protected)
+        self.assertIn("aws_organizations_policy.mac_phase1_ceiling[*].arn", protected)
 
 
 if __name__ == "__main__":
