@@ -31,7 +31,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyStopsDevices =>
-      'Chaque appareil associé est dissocié et l’agent cesse la surveillance.';
+      'Chaque appareil associé est dissocié et OSRA Kids cesse la surveillance.';
 
   @override
   String get deleteAccountFamilyStopsParents =>
@@ -69,10 +69,6 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get deleteAccountReauthFailed =>
       'Ce mot de passe ou code n’a pas été accepté. Rien n’a été supprimé.';
-
-  @override
-  String get deleteAccountMfaReenroll =>
-      'Votre compte nécessite la vérification en deux étapes, mais aucune application d’authentification n’est configurée. Configurez-en une d’abord.';
 
   @override
   String get deleteAccountConsentHeld =>
@@ -7356,4 +7352,12 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment.';
+
+  @override
+  String get authenticatorNeeded =>
+      'Pour cette étape, il vous faut une application d’authentification. Configurez-la une seule fois, puis revenez ici.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.';
 }

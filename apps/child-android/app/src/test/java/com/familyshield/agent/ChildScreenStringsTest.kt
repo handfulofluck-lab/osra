@@ -111,7 +111,7 @@ class ChildScreenStringsTest {
         assertEquals(string("onboarding_progress_complete"), OnboardingPolicy.progressLine(granted))
         val noOverlay = OnboardingPolicy.rows(notificationCaptureAvailable = true) { it != OnboardingPolicy.Grant.OVERLAY }
         assertEquals(
-            string("onboarding_progress", OnboardingPolicy.formatWesternInt(7), OnboardingPolicy.formatWesternInt(8)),
+            string("onboarding_progress", OnboardingPolicy.formatWesternInt(8), OnboardingPolicy.formatWesternInt(9)),
             OnboardingPolicy.progressLine(noOverlay),
         )
 
