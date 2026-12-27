@@ -99,6 +99,23 @@ class InstallCatchUpTest {
         assertEquals(now, state.recordedScanAt ?: -1L)
     }
 
+    /** Mutant: drop the `appInfoShared()` line in `InstallAlertDelivery.deliver`, and the alert goes out. */
+    @Test
+    fun `without Agree an install is neither posted nor kept for later`() = runBlocking {
+        val catchUp = seededCatchUp(InstallCatchUp.FeedSnapshot.Changed(6L, listOf(CANDIDATE)))
+        state.shared = false
+        val info: PackageInfo = mock(PackageInfo::class.java)
+        info.firstInstallTime = now - 1_000L
+        info.lastUpdateTime = now - 1_000L
+        `when`(pm.getPackageInfo(CANDIDATE, 0)).thenReturn(info)
+
+        catchUp.scan()
+
+        verifyNoInteractions(api)
+        assertNull(state.alertAt(CANDIDATE))
+        assertEquals("the scan moves on", now, state.recordedScanAt ?: -1L)
+    }
+
     @Test
     fun `an update of an app installed before the scan posts nothing`() = runBlocking {
         val catchUp = seededCatchUp(InstallCatchUp.FeedSnapshot.Changed(6L, listOf(CANDIDATE)))
@@ -144,6 +161,8 @@ class InstallCatchUpTest {
         private val alertTimes = mutableMapOf<String, Long>()
 
         override suspend fun childId(): String? = pairedChildId
+        var shared = true
+        override suspend fun appInfoShared(): Boolean = shared
         override suspend fun deviceId(): String? = "device-1"
         override suspend fun installAlertTimestamp(packageId: String): Long? = alertTimes[packageId]
         override suspend fun recordInstallAlert(packageId: String, nowMs: Long) {
