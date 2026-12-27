@@ -21,6 +21,10 @@ interface PendingPingDao {
     /** Deletes every pending ping (called after a successful upload). */
     @Query("DELETE FROM pending_pings")
     suspend fun clear()
+
+    /** Deletes the pings of one uploaded part (#1867); at most 500 ids, below SQLite's 999 variables. */
+    @Query("DELETE FROM pending_pings WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 }
 
 /** Data access for raw foreground usage events. */
