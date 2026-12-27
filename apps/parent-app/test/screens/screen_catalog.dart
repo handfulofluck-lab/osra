@@ -15,6 +15,8 @@ import 'package:familyshield_parent/features/coach/coach_content.dart';
 import 'package:familyshield_parent/features/content/snippet_vault_modal.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
+import 'package:familyshield_parent/features/plan/family_plan.dart';
+import 'package:familyshield_parent/features/plan/store_billing.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
@@ -526,8 +528,45 @@ const _endsForMaya = {
   'otherParents': true,
 };
 
+/// A store with made-up prices. Nothing can be bought in a picture.
+class _PictureStore implements StoreBilling {
+  const _PictureStore();
+  @override
+  PlanStore get store => PlanStore.googlePlay;
+  @override
+  Stream<List<StorePurchase>> get purchases => const Stream.empty();
+  @override
+  Future<List<PlanOffer>> offers() async => const [
+        PlanOffer(period: PlanPeriod.monthly, price: r'$1.23'),
+        PlanOffer(period: PlanPeriod.yearly, price: r'$12.34'),
+      ];
+  @override
+  Future<bool> buy(PlanOffer offer, {required String accountId}) async => false;
+  @override
+  Future<void> restore() async {}
+  @override
+  Future<void> finish(StorePurchase purchase) async {}
+  @override
+  Future<bool> manage() async => false;
+}
+
+/// A build that can sell the family plan.
+final _planOn = [
+  planEnabledProvider.overrideWithValue(true),
+  storeBillingProvider.overrideWithValue(const _PictureStore()),
+];
+
+Map<String, dynamic> _noPlan({bool owner = true}) => {
+      'plan': null, 'status': 'none', 'until': null, 'auto_renews': false, 'source': null, 'manage_on': null,
+      if (owner) 'store_account_id': '0123456789abcdef0123456789abcdef',
+    };
+
 final _settings = [
   const ScreenCase('settings', route: '/settings'),
+  ScreenCase('settings-plan',
+      route: '/settings/plan',
+      overrides: _planOn,
+      routes: (_) => {'GET /v1/family/entitlement': (_) => _noPlan()}),
   ScreenCase('settings.sign-out-everywhere-dialog',
       route: '/settings', open: (d) => d.tap('settingsRow-signOutAll')),
   ScreenCase('settings.sign-out-failed',
