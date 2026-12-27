@@ -1015,7 +1015,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
                     host.OnDispose = () =>
                     {
                         disposeEntered.TrySetResult();
-                        allowDisposeExit.Wait(TestWatchdog);
+                        allowDisposeExit.Wait(TestWatchdog * 5); // longer than the second waiter waits below
                     };
                 }
             });
