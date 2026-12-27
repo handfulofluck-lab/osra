@@ -4313,6 +4313,16 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertBodyLockScreenMissingAt(String model, String when) {
+    return 'OSRA, $model cihazında kilit ekranını en az iki dakika boyunca gösteremedi ($when). Buna bir hata da neden olabilir. Lütfen bilgisayarı kendiniz kontrol edin.';
+  }
+
+  @override
+  String alertBodyLockScreenWasMissing(String model) {
+    return 'OSRA en az iki dakika boyunca $model cihazında kilit ekranını gösteremedi. Buna bir hata da neden olabilir. Lütfen bilgisayarı kendiniz kontrol edin.';
+  }
+
+  @override
   String get alertBodyProtectionRemovedForUninstall =>
       'Çocuğunuzun cihazında OSRA korumasını kapatmak için ebeveyn PIN\'i kullanıldı; uygulama artık kaldırılabilir. Bunu siz veya başka bir ebeveyn yapmadıysa cihazı kontrol edin.';
 

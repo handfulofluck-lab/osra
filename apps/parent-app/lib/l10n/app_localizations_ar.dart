@@ -4538,6 +4538,16 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertBodyLockScreenMissingAt(String model, String when) {
+    return 'تعذّر على تطبيق أسرة إظهار شاشة القفل على $model لمدة دقيقتين على الأقل ($when). وقد يكون السبب أيضًا خطأ تقنيًا. يُرجى التحقّق من الكمبيوتر بنفسك.';
+  }
+
+  @override
+  String alertBodyLockScreenWasMissing(String model) {
+    return 'تعذّر على تطبيق أسرة إظهار شاشة القفل على $model لمدة دقيقتين على الأقل. وقد يكون السبب أيضًا خطأ تقنيًا. يُرجى التحقّق من الكمبيوتر بنفسك.';
+  }
+
+  @override
   String get alertBodyProtectionRemovedForUninstall =>
       'استُخدم رمز PIN للوالدين لإيقاف حماية تطبيق أسرة على جهاز طفلك، ويمكن الآن إلغاء تثبيت التطبيق. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.';
 

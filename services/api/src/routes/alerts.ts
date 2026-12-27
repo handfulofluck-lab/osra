@@ -46,6 +46,7 @@ import { guardianPermissions, requireFamily, requireGuardianRead, requireParent,
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
 import { computerNameInSentence } from "../lib/deviceDisplayName.js";
+import { lockScreenAlertText } from "../lib/lockScreenAlert.js";
 import { resolveHelplineAlert } from "../lib/helplines.js";
 import { alertsFetchedByParent } from "../lib/push/unread-critical.js";
 import { recordSeenLines, SeenLinesSchema, withoutSkippedSummaries } from "../lib/seenLines.js";
@@ -741,10 +742,12 @@ export async function alertsRoutes(app: FastifyInstance) {
       category === "tamper" && acceptedMetadata.type === "lock_screen_missing" && auth.device
         ? computerNameInSentence(auth.device as unknown as { displayName?: string | null; model?: string | null })
         : null;
-    if (lockScreenMissingOn !== null) {
+    const lockScreenText =
+      lockScreenMissingOn === null ? null : lockScreenAlertText(lockScreenMissingOn, acceptedMetadata.waitedMs);
+    if (lockScreenText) {
       acceptedMetadata = { type: "lock_screen_missing" };
       effectiveTitle = "The lock screen isn't showing";
-      effectiveBody = `OSRA can't show the lock screen on ${lockScreenMissingOn || "the computer"} right now and keeps trying. An error can cause this too. Please check the computer yourself.`;
+      effectiveBody = lockScreenText.body;
       effectiveSeverity = "warning";
     }
 
@@ -843,8 +846,8 @@ export async function alertsRoutes(app: FastifyInstance) {
             ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
             : isUnpairedByParentPin
               ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
-              : lockScreenMissingOn
-                ? { bodyKey: "alertBodyLockScreenMissing" as const, params: { model: lockScreenMissingOn } }
+              : lockScreenText
+                ? { bodyKey: lockScreenText.bodyKey, params: lockScreenText.params }
                 : isParentPinSet
                   ? { bodyKey: "alertBodyParentPinSet" as const, params: { childName: child.displayName } }
                   : ringAlertFields(category, acceptedMetadata, dedupeKey)),
