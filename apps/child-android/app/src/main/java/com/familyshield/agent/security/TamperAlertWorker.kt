@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
@@ -39,6 +40,10 @@ import java.util.concurrent.TimeUnit
  * count so a higher count is posted while a retry of the same work is a no-op.
  */
 class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    /** The same as [com.familyshield.agent.commands.CommandPollWorker], also for a job that is already stored. */
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        com.familyshield.agent.commands.CommandPollWorker.jobNotice(applicationContext)
 
     override suspend fun doWork(): Result {
         return try {
@@ -192,7 +197,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             // slow down to a 15-minute delayed re-enqueue cadence indefinitely instead of returning
             // Result.failure().
             val tlsError = isTlsException(e)
-            val networkError = !tlsError && e is java.io.IOException
+            val networkError = !tlsError && failedOnTheWay(e)
             val tlsSlowMode = inputData.getBoolean(KEY_TLS_SLOW_MODE, false)
             when (
                 retryActionFor(
@@ -289,7 +294,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         RETRY_LINEAR,
         /** Slow 15-minute delayed re-enqueue cadence for persistent TLS errors — never drops the alert. */
         SLOW_BACKOFF_REENQUEUE,
-        /** Stop retrying (non-network, non-TLS server/client error past [MAX_ATTEMPTS_PER_ALERT]). */
+        /** Stop retrying (the server refused the alert itself, past [MAX_ATTEMPTS_PER_ALERT]). */
         GIVE_UP,
     }
 
@@ -483,9 +488,22 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         }
 
         /**
+         * #1900: whether a try failed before the server judged the alert itself: no connection, a server fault
+         * (5xx), or an answer that only asks to come back later (408, 429) or is about the phone's signature
+         * (401). Such a try is repeated like an offline one. Any other 4xx is a refusal and counts.
+         */
+        internal fun failedOnTheWay(error: Throwable): Boolean = when (error) {
+            is java.io.IOException -> true
+            is retrofit2.HttpException -> error.code() >= 500 || error.code() in RETRY_LATER_STATUSES
+            else -> false
+        }
+
+        private val RETRY_LATER_STATUSES = setOf(401, 408, 429)
+
+        /**
          * Decides how failing attempt N should proceed:
          *
-         * - Plain offline/network failures (`networkError = true`, `tlsError = false`) retry linearly
+         * - Failures on the way, see [failedOnTheWay] (`networkError = true`, `tlsError = false`), retry linearly
          *   without cap so an offline phone delivers promptly when connectivity returns.
          * - TLS/SSL failures (`tlsError = true`, Ahmed #1659 / osra-security#149) retry linearly for
          *   the first [MAX_TLS_ATTEMPTS_PER_ALERT] attempts (10 linear 60 s steps: 1+2+...+9 = ~45 min),

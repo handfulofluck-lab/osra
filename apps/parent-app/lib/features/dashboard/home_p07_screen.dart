@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../auth/sign_out.dart';
 import '../children/awaiting_restart_notice.dart';
 import '../children/pin_opening_notice.dart';
 import '../children/command_messages.dart';
@@ -14,6 +15,8 @@ import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
 import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
+import '../plan/family_plan.dart';
+import '../plan/plan_screen.dart';
 import '../alerts/alert_acknowledge_button.dart' show kAckAccessibleUndoWindow, kAckUndoWindow;
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -466,8 +469,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
         2 => const FamilyScreen(),
         _ => _HomeSettingsTab(
             onSignOut: () async {
-              await ref.read(authProvider.notifier).logout();
-              if (context.mounted) context.go('/login');
+              if (await signOutOrExplain(context, ref) && context.mounted) context.go('/login');
             },
           ),
       },
@@ -614,6 +616,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
+              const PlanBanner(),
               if (showAlertsOff)
                 const AlertsOffBanner(
                   margin: EdgeInsetsDirectional.only(bottom: AppSpace.md),
@@ -1533,6 +1536,7 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
         'cyberbullying' => l10n.alertCategoryCyberbullying,
         'self_harm' => l10n.alertCategorySelfHarm,
         'helpline_visit' => l10n.alertCategoryHelplineVisit,
+        'device_pin_reset' => l10n.commandResetPin,
         'grooming' => l10n.alertCategoryGrooming,
         'web_threat' => l10n.alertCategoryWebThreat,
         'suggestive_site' => l10n.alertTitleSuggestiveSite,
@@ -2853,7 +2857,7 @@ class _ChildActionGroup extends StatelessWidget {
 }
 
 class _HomeSettingsTab extends ConsumerWidget {
-  final VoidCallback onSignOut;
+  final Future<void> Function() onSignOut;
 
   const _HomeSettingsTab({required this.onSignOut});
 
@@ -2871,6 +2875,13 @@ class _HomeSettingsTab extends ConsumerWidget {
       );
     }
     final items = <(Key, IconData, String, VoidCallback)>[
+      if (ref.watch(planEnabledProvider))
+        (
+          const ValueKey('homeSettingsPlan'),
+          Icons.workspace_premium_outlined,
+          l10n.planTitle,
+          () => context.push('/settings/plan'),
+        ),
       (
         const ValueKey('homeSettingsPermissions'),
         Icons.fact_check_outlined,
