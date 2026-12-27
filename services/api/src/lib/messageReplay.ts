@@ -14,6 +14,9 @@ export interface ReplayKeyInput {
   messageIndex?: number | null;
 }
 
+/** What waits on a phone is kept for 7 days (ADR-0094), and a line is compared with the 48 hours before it (ADR-0096). */
+export const MAX_CAPTURED_AGO_MS = 10 * 24 * 60 * 60_000;
+
 /** An app that gives an older time for a message that was just read is not believed. */
 const WRITTEN_BACK_MS = 7 * 24 * 60 * 60_000;
 
