@@ -25,6 +25,7 @@ object SosPendingRequeue {
 
     fun schedule(context: Context) {
         val app = context.applicationContext
+        SosReconnect.attach(app)
         scope.launch {
             val pending = runCatching { SosPendingStore.pending(app) }.getOrElse {
                 Log.w(TAG, "sos pending records could not be read")
