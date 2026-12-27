@@ -24,7 +24,6 @@
   "deleteAccountBusy": "جارٍ الحذف…",
   "deleteAccountPasswordRequired": "أدخل كلمة المرور. لا يكفي الرمز وحده لحذف الحساب.",
   "deleteAccountReauthFailed": "لم تُقبل كلمة المرور أو الرمز. لم يُحذف أي شيء.",
-  "deleteAccountMfaReenroll": "يتطلب حسابك التحقق بخطوتين، لكنك لم تُعدّ تطبيق مصادقة بعد. أعدّ تطبيق المصادقة أولًا.",
   "deleteAccountConsentHeld": "لديك سجلات موافقة لطفل في عائلة أخرى، لذا لا يمكن حذف هذا الحساب الآن.",
   "deleteAccountOnlyOwner": "مدير العائلة فقط يمكنه حذف العائلة.",
   "deleteAccountOwnerMustUseFamily": "هذا الحساب هو حساب مدير العائلة، لذا استخدم حذف العائلة بدلًا من ذلك.",
@@ -1104,6 +1103,9 @@
   "alertActionBlockSiteDone": "تم حظر الموقع على {childName}",
   "alertActionBlockSiteFailed": "تعذّر حظر هذا الموقع. حاول مرة أخرى.",
   "blockedSiteNamesNotCollected": "لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.",
+  "blockedSiteNameDeleted": "يُحذف اسم الموقع الإلكتروني بعد 90 يومًا.",
+  "blockedSiteNameWithheld": "يمكن لمدير العائلة منحك حق الوصول إلى أسماء المواقع الإلكترونية.",
+  "alertBodySuggestiveSiteNoName": "فُتح على جهاز {childName} موقع إلكتروني قد لا يناسب عمر طفلك.",
   "alertTitleDailyLimit": "تم بلوغ الحد اليومي",
   "alertTitleAppBlocked": "تم حظر تطبيق",
   "alertTitleTimeRequest": "طلب وقت إضافي",
@@ -1117,6 +1119,7 @@
   "alertCallBypassNote": "تم حظر تطبيق المكالمات، لكن المكالمة استمرت خلف شاشة الحظر. لا يستطيع تطبيق أسرة للأطفال إنهاء مكالمة تطبيق آخر، لذا تبقى الشاشة محظورة حتى تنتهي المكالمة.",
   "alertTitleDataCleared": "مُسحت بيانات تطبيق أسرة للأطفال على أحد الهواتف",
   "alertTitleAppUninstalled": "أُزيل تطبيق أسرة",
+  "alertTitleLockScreenMissing": "شاشة القفل لا تظهر",
   "alertTitleProtectionRemovedForUninstall": "أُوقفت حماية تطبيق أسرة",
   "alertTitleVpnDetected": "تم اكتشاف شبكة VPN",
   "alertTitleInstallRequest": "طلب تثبيت تطبيق",
@@ -1430,6 +1433,7 @@
     }
   },
   "alertBodyAppUninstalled": "أُزيل تطبيق أسرة من جهاز {model} الخاص بـ {childName}.",
+  "alertBodyLockScreenMissing": "يتعذّر على تطبيق أسرة الآن إظهار شاشة القفل على {model}، وهو يواصل المحاولة. وقد يكون السبب أيضًا خطأ تقنيًا. يُرجى التحقّق من الكمبيوتر بنفسك.",
   "alertBodyProtectionRemovedForUninstall": "استُخدم رمز PIN للوالدين لإيقاف حماية تطبيق أسرة على جهاز طفلك، ويمكن الآن إلغاء تثبيت التطبيق. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.",
   "@alertBodyAppUninstalled": {
     "placeholders": {
@@ -1969,7 +1973,8 @@
   "deleteChildDone": "تمت إزالة {child}، ولم تعد الهواتف التي كانت مقترنة محمية.",
   "alertCategoryChildDeleted": "إزالة طفل",
   "alertTitleChildDeleted": "تمت إزالة {child}",
-  "alertBodyChildDeleted": "تمت إزالة {child} من عائلتك في خدمة أسرة بطلب من {who}. حُذفت بيانات {child}، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان {who} إضافة {child} من جديد وإقران الهواتف.",
+  "alertBodyChildDeleted": "تمت إزالة {child} من عائلتك في تطبيق أسرة بطلب من {who}. حُذفت بيانات {child}، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان {who} إضافة {child} من جديد وإقران الهواتف.",
+  "alertBodyChildDeletedNoName": "تمت إزالة طفل من عائلتك في تطبيق أسرة بطلب من {who}. حُذفت بيانات هذا الطفل، ولم تعد أجهزته محمية. تُظهر قائمة العائلة من بقي فيها. إن حدث ذلك بالخطأ، فبإمكان {who} إضافة الطفل من جديد وإقران الأجهزة.",
   "alertTitleLocationDisabled": "تم إيقاف الموقع",
   "alertBodyLocationDisabled": "تم إيقاف خدمات الموقع على هذا الهاتف. ستبقى التطبيقات الأخرى محجوبة حتى يُعاد تشغيل الموقع.",
   "alertTitleLocationRestored": "أُعيد تشغيل الموقع",
@@ -2060,6 +2065,7 @@
   "alertBodyUnknownContact": "تواصل شخص غير معروف مع طفلك.",
   "alertBodyRingGeneric": "يوجد تحديث بخصوص رنين الهاتف.",
   "alertBodyGeneric": "افتح تطبيق أسرة لمراجعة هذا التنبيه.",
+  "alertOnlyInEnglish": "هذا التنبيه غير متاح بلغتك بعد، لذلك يظهر بالإنجليزية. قد يتغيّر ذلك بعد تحديث تطبيق أسرة.",
   "alertBodyDeviceSilent": "لم يُرسِل {model} أي تحديث منذ {minutes} دقيقة.",
   "alertBodyGeofenceEnter": "دخل طفلك {label}.",
   "alertBodyGeofenceExit": "غادر طفلك {label}.",
@@ -2154,6 +2160,8 @@
   "playProtectAnimDone": "تم التحديث",
   "alertTitleUnlockedByParentPin": "فُتح القفل برمز PIN للوالدين",
   "alertBodyUnlockedByParentPin": "فُتح قفل {device} برمز PIN للوالدين. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.",
+  "alertTitleParentPinSet": "تم تعيين رمز PIN للوالدين",
+  "alertBodyParentPinSet": "تم تعيين رمز PIN للوالدين في تطبيق أسرة للأطفال على هاتف {childName}. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.",
   "alertTitleUnpairedByParentPin": "تم فصل الهاتف",
   "alertBodyUnpairedByParentPin": "تم فصل هاتف {childName}. لن يعمل القفل أو الرنين أو التنبيهات عليه حتى تعيد إقرانه.",
   "socialAppSecondCopy": "{app} (النسخة الثانية)",
@@ -2543,5 +2551,7 @@
   "computerZoneKeep": "الاحتفاظ بتوقيت {zone}",
   "computerZoneKept": "تعرض ساعة هذا الكمبيوتر توقيت {newZone}. أما وقت النوم والحدود الزمنية فتتبع توقيت {oldZone}.",
   "alertTitlePinPaused": "رمز PIN للوالدين متوقف مؤقتًا على هذا الكمبيوتر",
-  "alertBodyPinPaused": "تعذّر على تطبيق أسرة للأطفال قراءة عدد محاولات إدخال رمز PIN للوالدين. ومن باب الاحتياط، لن يعمل الرمز إلا بعد ساعة. يمكنك فتح قفل الكمبيوتر من هاتفك في أي وقت."
+  "alertBodyPinPaused": "تعذّر على تطبيق أسرة للأطفال قراءة عدد محاولات إدخال رمز PIN للوالدين. ومن باب الاحتياط، لن يعمل الرمز إلا بعد ساعة. يمكنك فتح قفل الكمبيوتر من هاتفك في أي وقت.",
+  "authenticatorNeeded": "تتطلب هذه الخطوة تطبيق مصادقة. أعدّه مرة واحدة، ثم ارجع إلى هنا.",
+  "resetPinAfterAuthenticator": "يمكنك إعادة تعيين رمز PIN بعد 24 ساعة من إعداد تطبيق المصادقة."
 }

@@ -66,6 +66,13 @@ variable at a dedicated `osra_test_*` database on loopback, with trust-only loca
 with passwords, runs the real migrations, seed and cleanup, and leaves an empty schema. Never point it
 at a shared, staging or production database.
 
+For location freshness (#1867), run `test/location-freshness-db.test.ts` with the same database
+settings. It uses the isolated `location_1867` schema and checks ten concurrent retries, a full upload of
+500 positions sent three times at once (499 rows, one geofence alert), an upload whose alert meets a
+temporary fault (503, nothing kept) or a lasting one (201, only that alert is missing), a place deleted meanwhile, legacy rows, device scope, server arrival
+times and an uncached latest-position response. Taking out the device lock (`storeOneUploadAtATime`) must turn red.
+The test does not require a handset or staging access.
+
 `test/social-feedback-db.test.ts` is a second, independently destructive integration suite for #1065. It
 requires the exact loopback database name `osra_feedback_1065`; CI creates that database in `api.yml` and
 sets `OSRA_FEEDBACK_DATABASE_URL`. For a local run, create that dedicated database once, then run:
@@ -1818,6 +1825,11 @@ its count and has a later activity time: it rings once, a resent notification do
 more than 50 alerts arrive while the feed is open and the parent marks them read there, those beyond the
 first 50 stay on the bell until the next visit.
 
+**One act, one notification (ADR-0092).** On the server run `test/one-act-one-notice-2299-db.test.ts` (needs
+`OSRA_TEST_DATABASE_URL`) and `test/device-setup-one-notice-1208.test.ts`. The first covers both orders, the act and two
+reports at the same moment, pushes that reach no phone, and every case that must still ring. A new alert type for a required permission belongs in
+`TAMPER_GRANT` (`src/lib/deviceSetup.ts`), or it rings next to the notice.
+
 **What became of a review (#1908).** Run
 `flutter test test/alert_review_outcomes_1908_test.dart test/child_alerts_older_1824_test.dart`. Each failure has
 its own sentence in the footer, and Retry only where it can help. "Reviewed" shows after the server's answer.
@@ -1848,7 +1860,8 @@ rows that still need work.
 `test/alert-sender-names-2378-db.test.ts` checks ADR-0097 the same way: 90 days after its last message an alert no longer
 holds the sender's name, number or the digest of it anywhere in its row, and everything else in it is unchanged. New
 alerts in it are written by the server's own code, so a new place for the name turns the test red.
-It also covers alerts about a flagged video (channel, title, video id) and the deletion of ended "Not concerning" entries.
+It also covers alerts about a flagged video (channel, title, video id) and the deletion of ended "Not concerning" entries,
+and the name of a help service.
 
 `test/rollup-day-pages-2297-db.test.ts` does the same for the nightly summary of app minutes: one very full day gives
 exactly the minutes that one read of the whole day gives, every child is reached, and one that fails doesn't stop the
