@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 
 namespace FamilyShield.Agent.Services;
 
@@ -11,19 +13,29 @@ internal interface IFirewallBackend
     /// <summary>True while every rule is still in place.</summary>
     bool IsActive();
 
+    /// <summary>Keeps port 53 of this computer for the service, also while it is not running. Never throws.</summary>
+    void ReservePort();
+
+    /// <summary>Gives the port back to everybody. Never throws.</summary>
+    void FreePort();
+
     /// <summary>Takes the rules away. Safe from any thread at any time, and never waits for the filter's own lock.</summary>
     void Release();
 }
 
 /// <summary>
 /// Windows Filtering Platform rules (#624, ADR-0083): ports 53 and 853 are closed for every program, IPv4 and IPv6,
-/// except this one and traffic inside the computer.
+/// except this one in the service's own account, and traffic inside the computer.
 /// <para>
-/// The session is dynamic, so Windows itself deletes the rules when this process ends for any reason. Nothing is
-/// written to disk and nothing is left to clean after a crash or a removal.
+/// The session is dynamic, so Windows itself deletes these rules when this process ends for any reason. Nothing is
+/// left that could keep the computer from its internet.
+/// </para>
+/// <para>
+/// Only the reservation of the port stays. It closes no connection: it says who may listen on port 53 here, and looking
+/// a name up never needs that. The end of protection and the uninstaller remove it.
 /// </para>
 /// </summary>
-internal sealed class WfpFirewall : IFirewallBackend
+internal sealed class WfpFirewall(ILogger log) : IFirewallBackend
 {
     private static readonly Guid Provider = new("6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a6241");
     private static readonly Guid SubLayer = new("6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a6242");
@@ -33,10 +45,26 @@ internal sealed class WfpFirewall : IFirewallBackend
     private static readonly Guid AppId = new("d78e1e87-8644-4ea5-9437-d809ecefc971");
     private static readonly Guid Flags = new("632ce23b-5167-435c-86d7-e903684aa80c");
 
+    private static readonly Guid UserId = new("af043a0a-b34d-4f86-979c-c90371af6e66");
+    private static readonly Guid LocalPort = new("0c1ba1af-5765-453f-af22-a8f791ac775b");
+    private static readonly Guid ListenV4 = new("1247d66d-0b60-4a15-8d44-7155d0f53a0c");
+    private static readonly Guid ListenV6 = new("55a650e1-5f0a-4eca-a653-88f53b26aa8c");
+    private static readonly (Guid Key, Guid Layer)[] Reservations =
+    [
+        (new("6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a6243"), ListenV4),
+        (new("6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a6244"), ListenV6),
+    ];
+
+    /// <summary>Everybody but Windows' own service accounts, services and administrators. A deny means "not matched".</summary>
+    private const string OrdinaryAccounts =
+        "O:SYG:SYD:(D;;CC;;;SY)(D;;CC;;;LS)(D;;CC;;;NS)(D;;CC;;;SU)(D;;CC;;;BA)(A;;CC;;;WD)";
+
+    private const uint Persistent = 0x1;
+    private const uint AlreadyExists = 0x80320009, NotFound = 0x80320003;
     private const uint DynamicSession = 0x1;
     private const uint Block = 0x1001;
     private const uint Permit = 0x1002;
-    private const uint TypeUInt8 = 1, TypeUInt16 = 2, TypeUInt32 = 3, TypeByteBlob = 12;
+    private const uint TypeUInt8 = 1, TypeUInt16 = 2, TypeUInt32 = 3, TypeByteBlob = 12, TypeSecurity = 14;
     private const uint MatchEqual = 0, MatchAllFlags = 6;
     private const uint IsLoopback = 0x1;
 
@@ -49,9 +77,11 @@ internal sealed class WfpFirewall : IFirewallBackend
         var session = new Session { Display = new Display { Name = "OSRA web filter" }, Flags = DynamicSession };
         Check(FwpmEngineOpen0(null, uint.MaxValue, IntPtr.Zero, in session, out var engine), "open");
         var app = IntPtr.Zero;
+        var service = IntPtr.Zero;
         try
         {
             Check(FwpmGetAppIdFromFileName0(Environment.ProcessPath!, out app), "app id");
+            using (var me = WindowsIdentity.GetCurrent()) service = Accounts($"O:SYG:SYD:(A;;CC;;;{me.User!.Value})");
             Check(FwpmTransactionBegin0(engine, 0), "begin");
             var provider = new ProviderEntry { Key = Provider, Display = new Display { Name = "OSRA" } };
             Check(FwpmProviderAdd0(engine, in provider, IntPtr.Zero), "provider");
@@ -67,7 +97,8 @@ internal sealed class WfpFirewall : IFirewallBackend
                 Check(FwpmSubLayerAdd0(engine, in layer, IntPtr.Zero), "sublayer");
                 foreach (var where in new[] { ConnectV4, ConnectV6 })
                 {
-                    Add(where, 15, Permit, new Condition { Field = AppId, Match = MatchEqual, Type = TypeByteBlob, Value = (ulong)app });
+                    Add(where, 15, Permit, new Condition { Field = AppId, Match = MatchEqual, Type = TypeByteBlob, Value = (ulong)app },
+                        new Condition { Field = UserId, Match = MatchEqual, Type = TypeSecurity, Value = (ulong)service });
                     Add(where, 14, Permit, new Condition { Field = Flags, Match = MatchAllFlags, Type = TypeUInt32, Value = IsLoopback });
                     Add(where, 8, Block, new Condition { Field = RemotePort, Match = MatchEqual, Type = TypeUInt16, Value = 53 });
                     Add(where, 8, Block, new Condition { Field = RemotePort, Match = MatchEqual, Type = TypeUInt16, Value = 853 });
@@ -85,32 +116,21 @@ internal sealed class WfpFirewall : IFirewallBackend
             }
             _engine = engine;
 
-            void Add(Guid where, byte weight, uint action, Condition condition)
+            void Add(Guid where, byte weight, uint action, params Condition[] conditions)
             {
-                var memory = Marshal.AllocHGlobal(Marshal.SizeOf<Condition>());
-                try
+                var filter = new FilterEntry
                 {
-                    Marshal.StructureToPtr(condition, memory, false);
-                    var filter = new FilterEntry
-                    {
-                        Key = Guid.NewGuid(),
-                        Display = new Display { Name = action == Block ? "OSRA: DNS only through the filter" : "OSRA: allowed DNS" },
-                        ProviderKey = providerKey,
-                        Layer = where,
-                        SubLayer = SubLayer,
-                        WeightType = TypeUInt8,
-                        Weight = weight,
-                        ConditionCount = 1,
-                        Conditions = memory,
-                        Action = action,
-                    };
-                    Check(FwpmFilterAdd0(engine, in filter, IntPtr.Zero, out _), "filter");
-                    added.Add(filter.Key);
-                }
-                finally
-                {
-                    Marshal.FreeHGlobal(memory);
-                }
+                    Key = Guid.NewGuid(),
+                    Display = new Display { Name = action == Block ? "OSRA: DNS only through the filter" : "OSRA: allowed DNS" },
+                    ProviderKey = providerKey,
+                    Layer = where,
+                    SubLayer = SubLayer,
+                    WeightType = TypeUInt8,
+                    Weight = weight,
+                    Action = action,
+                };
+                Check(AddFilter(engine, filter, conditions), "filter");
+                added.Add(filter.Key);
             }
         }
         catch
@@ -121,6 +141,95 @@ internal sealed class WfpFirewall : IFirewallBackend
         finally
         {
             if (app != IntPtr.Zero) FwpmFreeMemory0(ref app);
+            Marshal.FreeHGlobal(service);
+        }
+    }
+
+    private static uint AddFilter(IntPtr engine, FilterEntry filter, params Condition[] conditions)
+    {
+        var size = Marshal.SizeOf<Condition>();
+        var memory = Marshal.AllocHGlobal(size * conditions.Length);
+        try
+        {
+            for (var i = 0; i < conditions.Length; i++) Marshal.StructureToPtr(conditions[i], memory + i * size, false);
+            filter.ConditionCount = (uint)conditions.Length;
+            filter.Conditions = memory;
+            return FwpmFilterAdd0(engine, in filter, IntPtr.Zero, out _);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(memory);
+        }
+    }
+
+    /// <summary>The accounts a rule is for, as Windows wants them: a blob that points to a security descriptor. The caller frees it.</summary>
+    private static IntPtr Accounts(string sddl)
+    {
+        var descriptor = new RawSecurityDescriptor(sddl);
+        var header = Marshal.SizeOf<Blob>();
+        var bytes = new byte[descriptor.BinaryLength];
+        descriptor.GetBinaryForm(bytes, 0);
+        var memory = Marshal.AllocHGlobal(header + bytes.Length);
+        Marshal.StructureToPtr(new Blob { Size = (uint)bytes.Length, Data = memory + header }, memory, false);
+        Marshal.Copy(bytes, 0, memory + header, bytes.Length);
+        return memory;
+    }
+
+    public void ReservePort() => Reservation("kept", engine =>
+    {
+        var ordinary = Accounts(OrdinaryAccounts);
+        try
+        {
+            foreach (var (key, layer) in Reservations)
+            {
+                var error = AddFilter(engine, new FilterEntry
+                {
+                    Key = key,
+                    Display = new Display { Name = "OSRA: port 53 on this computer is for the web filter" },
+                    Flags = Persistent,
+                    Layer = layer,
+                    WeightType = TypeUInt8,
+                    Weight = 15,
+                    Action = Block,
+                },
+                new Condition { Field = LocalPort, Match = MatchEqual, Type = TypeUInt16, Value = 53 },
+                new Condition { Field = UserId, Match = MatchEqual, Type = TypeSecurity, Value = (ulong)ordinary });
+                if (error != AlreadyExists) Check(error, "port");
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(ordinary);
+        }
+    });
+
+    public void FreePort() => Reservation("given back", engine =>
+    {
+        foreach (var (key, _) in Reservations)
+        {
+            var error = FwpmFilterDeleteByKey0(engine, in key);
+            if (error != NotFound) Check(error, "free port");
+        }
+    });
+
+    private void Reservation(string what, Action<IntPtr> change)
+    {
+        try
+        {
+            var session = new Session { Display = new Display { Name = "OSRA web filter port" } };
+            Check(FwpmEngineOpen0(null, uint.MaxValue, IntPtr.Zero, in session, out var engine), "open");
+            try
+            {
+                change(engine);
+            }
+            finally
+            {
+                FwpmEngineClose0(engine);
+            }
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning("Port 53 could not be {What}: {Error}", what, ex.Message);
         }
     }
 
@@ -253,6 +362,9 @@ internal sealed class WfpFirewall : IFirewallBackend
 
     [DllImport("fwpuclnt.dll")]
     private static extern uint FwpmFilterAdd0(IntPtr engine, in FilterEntry filter, IntPtr security, out ulong id);
+
+    [DllImport("fwpuclnt.dll")]
+    private static extern uint FwpmFilterDeleteByKey0(IntPtr engine, in Guid key);
 
     [DllImport("fwpuclnt.dll")]
     private static extern uint FwpmFilterGetByKey0(IntPtr engine, in Guid key, out IntPtr filter);
