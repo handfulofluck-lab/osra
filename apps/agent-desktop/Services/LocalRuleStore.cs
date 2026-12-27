@@ -726,10 +726,15 @@ public sealed class LocalRuleStore : IDisposable
         }
     }
 
-    /// <summary>Appends a request to the local URL log.</summary>
+    /// <summary>
+    /// Appends a request to the local URL log. osra-security#231 row 4: the row keeps the domain only — no path, no
+    /// query, no search words — in <c>host</c> and in <c>url</c> (as <c>https://&lt;domain&gt;/</c>), before and after
+    /// the upload; the server cuts an address to its host on arrival anyway (#841).
+    /// </summary>
     public void LogUrl(string host, string url, string? category, bool blocked)
     {
         if (ServicePaused) return;
+        var domain = DomainOnly(host, url);
         EnsureOpen();
         lock (_gate)
         {
@@ -739,12 +744,23 @@ public sealed class LocalRuleStore : IDisposable
                 VALUES ($ts, $host, $url, $cat, $blocked)
                 """;
             cmd.Parameters.AddWithValue("$ts", UsageWindowSplitter.EnsureUtc(_utcClock()).ToString("O"));
-            cmd.Parameters.AddWithValue("$host", host);
-            cmd.Parameters.AddWithValue("$url", url);
+            cmd.Parameters.AddWithValue("$host", domain);
+            cmd.Parameters.AddWithValue("$url", domain.Length == 0 ? string.Empty : $"https://{domain}/");
             cmd.Parameters.AddWithValue("$cat", (object?)category ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$blocked", blocked ? 1 : 0);
             cmd.ExecuteNonQuery();
         }
+    }
+
+    /// <summary>The domain of a request, never its path or query (osra-security#231 row 4).</summary>
+    internal static string DomainOnly(string host, string url)
+    {
+        var candidate = string.IsNullOrWhiteSpace(host) ? url : host;
+        if (string.IsNullOrWhiteSpace(candidate)) return string.Empty;
+        if (Uri.TryCreate(candidate, UriKind.Absolute, out var absolute)) return absolute.Host.ToLowerInvariant();
+        if (Uri.TryCreate("https://" + candidate.Trim().TrimEnd('/'), UriKind.Absolute, out var bare)) return bare.Host.ToLowerInvariant();
+        if (Uri.TryCreate(url, UriKind.Absolute, out var fromUrl)) return fromUrl.Host.ToLowerInvariant();
+        return candidate.Trim().TrimEnd('.').ToLowerInvariant();
     }
 
     /// <summary>Adds minutes to today's usage counter for a process.</summary>
