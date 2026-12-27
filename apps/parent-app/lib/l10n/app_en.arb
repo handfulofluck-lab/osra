@@ -6,7 +6,7 @@
   "deleteAccountSelfWarning": "This deletes your account and signs you out. The family and its children stay.",
   "deleteAccountFamilyStopsTitle": "What is deleted",
   "deleteAccountFamilyStopsData": "Every child's data: location history, app and web activity, and chat scans.",
-  "deleteAccountFamilyStopsDevices": "Every paired device is unlinked, and the agent stops monitoring.",
+  "deleteAccountFamilyStopsDevices": "Every paired device is unlinked, and OSRA Kids stops monitoring.",
   "deleteAccountFamilyStopsParents": "Every parent's account, including yours.",
   "deleteAccountSelfStopsTitle": "What is deleted",
   "deleteAccountSelfStopsAccount": "Your account and your sign-in. The family keeps working without you.",
@@ -24,7 +24,6 @@
   "deleteAccountBusy": "Deleting…",
   "deleteAccountPasswordRequired": "Enter your password. A code alone cannot delete an account.",
   "deleteAccountReauthFailed": "That password or code was not accepted. Nothing was deleted.",
-  "deleteAccountMfaReenroll": "Your account needs two-step verification, but no authenticator is set up. Set one up first.",
   "deleteAccountConsentHeld": "You hold consent records for a child in another family, so this account cannot be deleted yet.",
   "deleteAccountOnlyOwner": "Only the family owner can delete the family.",
   "deleteAccountOwnerMustUseFamily": "This account owns the family, so use the family deletion instead.",
@@ -1922,6 +1921,10 @@
     }
   },
   "blockedSiteNamesNotCollected": "Site names aren't collected yet, so only the block is shown.",
+  "blockedSiteNameDeleted": "The site's name is deleted after 90 days.",
+  "blockedSiteNameWithheld": "Your family owner can give you access to site names.",
+  "alertBodySuggestiveSiteNoName": "{childName} opened a site that may not suit their age.",
+  "@alertBodySuggestiveSiteNoName": {"placeholders": {"childName": {"type": "String"}}},
   "alertTitleDailyLimit": "Daily limit reached",
   "alertTitleAppBlocked": "App blocked",
   "alertTitleTimeRequest": "Request for more time",
@@ -3624,6 +3627,14 @@
       }
     }
   },
+  "alertBodyChildDeletedNoName": "{who} removed a child from your family on OSRA. The child's data was deleted, and their devices are no longer protected. Your family list shows who is still there. If this was a mistake, {who} can add the child again and pair their devices.",
+  "@alertBodyChildDeletedNoName": {
+    "placeholders": {
+      "who": {
+        "type": "String"
+      }
+    }
+  },
   "alertTitleLocationDisabled": "Location turned off",
   "alertBodyLocationDisabled": "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
   "alertTitleLocationRestored": "Location turned back on",
@@ -3942,6 +3953,7 @@
   "alertBodyUnknownContact": "Your child was contacted by an unknown person.",
   "alertBodyRingGeneric": "There is an update about a phone ring.",
   "alertBodyGeneric": "Open OSRA to review this alert.",
+  "alertOnlyInEnglish": "This alert isn't in your language yet, so you see it in English. An update of the OSRA app may change that.",
   "alertBodyDeviceSilent": "{model} has not reported for {minutes} minutes.",
   "@alertBodyDeviceSilent": {
     "placeholders": {
@@ -4981,5 +4993,13 @@
   "alertBodyPinPaused": "OSRA Kids couldn't read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.",
   "@alertBodyPinPaused": {
     "description": "The sentence below alertTitlePinPaused."
+  },
+  "authenticatorNeeded": "For this step you need an authenticator app. Set it up once, then come back here.",
+  "@authenticatorNeeded": {
+    "description": "Shown instead of the password and code fields on Remove device, Delete child and Reset PIN, to a parent who uses text-message codes and has no authenticator app. Button below: mfaSetupAuthenticator."
+  },
+  "resetPinAfterAuthenticator": "You can reset a PIN 24 hours after you set up the authenticator app.",
+  "@resetPinAfterAuthenticator": {
+    "description": "Only on Reset PIN, below authenticatorNeeded: a new authenticator starts a 24-hour wait."
   }
 }

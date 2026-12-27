@@ -37,6 +37,7 @@ const _allServerAlertBodyKeys = <String>[
   'alertBodyLockScreenWasMissing',
   'alertBodyProtectionRemovedForUninstall',
   'alertBodyChildDeleted',
+  'alertBodyChildDeletedNoName',
   'alertBodyProtectionEnded',
   'alertBodyRingChildDismissed',
   'alertBodyRingPinStopped',
