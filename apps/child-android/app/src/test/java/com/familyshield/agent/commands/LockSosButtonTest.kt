@@ -68,7 +68,7 @@ class LockSosButtonTest {
         )
 
         // U30 / Build Condition 5: no red/danger color on Lock screen.
-        val overlayBody = lockSrc.substringAfter("private fun OverlayScreen(")
+        val overlayBody = lockSrc.substringAfter("internal fun OverlayScreen(")
         val emergencyIdx = overlayBody.indexOf("R.string.lock_emergency_call")
         val callParentIdx = overlayBody.indexOf("R.string.c02_call_parent")
         val sendSosIdx = overlayBody.indexOf("R.string.c02_send_sos_row")

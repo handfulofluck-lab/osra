@@ -591,9 +591,9 @@ class LockEnforcementPolicyTest {
             "LockActivity must stay on public SDK (no @SystemApi createLaunchEmergencyDialerIntent)",
             lockSrc.contains("createLaunchEmergencyDialerIntent"),
         )
-        val overlayBody = lockSrc.substringAfter("private fun OverlayScreen(")
-        val afterAlwaysAllowed = overlayBody.substringAfter("alwaysAllowedApps.chunked(3)")
-            .substringAfter("        }")
+        val overlayBody = lockSrc.substringAfter("internal fun OverlayScreen(")
+        val afterAlwaysAllowed = overlayBody.substringAfter("LockAllowedApps(alwaysAllowedApps, onOpenAllowedApp)")
+            .substringAfter("                }\n")
         assertTrue(
             "Emergency call and Call a parent buttons must render outside if (alwaysAllowedApps.isNotEmpty())",
             afterAlwaysAllowed.contains("onClick = onEmergencyCall") &&
@@ -602,13 +602,14 @@ class LockEnforcementPolicyTest {
                 afterAlwaysAllowed.contains("R.string.c02_call_parent") &&
                 afterAlwaysAllowed.contains("R.string.lock_emergency_note"),
         )
+        val appsSrc = java.io.File(mainRoot, "java/com/familyshield/agent/commands/LockAllowedApps.kt").readText()
         assertTrue(
             "LockActivity must load real launcher icons via PackageManager.getApplicationIcon and render them in AllowedAppIconTile (#1305 item 1)",
             lockSrc.contains("packageManager.getApplicationIcon(packageId)") &&
                 lockSrc.contains(".toBitmap(APP_ICON_PX, APP_ICON_PX") &&
                 lockSrc.contains(".asImageBitmap()") &&
-                lockSrc.contains("AllowedAppIconTile(") &&
-                lockSrc.contains("bitmap = app.icon"),
+                appsSrc.contains("AllowedAppIconTile(") &&
+                appsSrc.contains("bitmap = app.icon"),
         )
         val openAllowedFn = lockSrc.substringAfter("private fun openAllowedApp(")
             .substringBefore("private fun openEmergencyDialer()")
