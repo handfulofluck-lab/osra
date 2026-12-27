@@ -202,6 +202,24 @@ void main() {
       expect(notifier.shown.length, 1);
     });
 
+    // Mutant: start the ordinary wake for an SOS push.
+    test('an SOS push while the app is open is announced as an SOS', () async {
+      final started = <String>[];
+      final bridge = ForegroundPushBridge(
+        runWake: () async {
+          started.add('alert');
+          return WakeOutcome.shown;
+        },
+        runSosWake: () async {
+          started.add('sos');
+          return WakeOutcome.shown;
+        },
+      );
+      await bridge.handleMessage(data: {'t': 'alert', 's': '1'});
+      await bridge.handleMessage(data: {'t': 'alert'});
+      expect(started, ['sos', 'alert']);
+    });
+
     test(
         'overlapping background wake and foreground wake held at readShown present once (Finding 1)',
         () async {
