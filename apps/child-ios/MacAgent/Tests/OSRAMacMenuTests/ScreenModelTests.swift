@@ -76,11 +76,10 @@ final class ScreenModelTests: XCTestCase {
             let locked = text.title(ScreenNotice(.locked))
             XCTAssertFalse(locked.isEmpty || locked.contains("_"), language)
             XCTAssertNotNil(text.detail(ScreenNotice(.locked)), language)
-            let bedtime = text.title(ScreenNotice(.bedtime, until: "07:00"))
-            XCTAssertFalse(bedtime.isEmpty, language)
-            let all = bedtime + (text.detail(ScreenNotice(.bedtime, until: "07:00")) ?? "")
-            XCTAssertTrue(all.contains("07:00"), "\(language): \(all)")
-            XCTAssertFalse(all.contains("%"), "\(language): \(all)")
+            XCTAssertNotNil(text.line("bedtime_title"), language)
+            let end = text.detail(ScreenNotice(.bedtime, until: "07:00")) ?? ""
+            XCTAssertTrue(end.contains("07:00"), "\(language): \(end)")
+            XCTAssertFalse(end.contains("%"), "\(language): \(end)")
         }
     }
 
