@@ -15,12 +15,14 @@ namespace FamilyShield.Agent.Tests;
 public sealed class WindowAlertPrivacy231Tests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "osra-window-alert-231", Guid.NewGuid().ToString("N"));
+    private readonly string _dbPath;
     private readonly LocalRuleStore _store;
 
     public WindowAlertPrivacy231Tests()
     {
         Directory.CreateDirectory(_dir);
-        _store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, Path.Combine(_dir, "rules.db"), Path.Combine(_dir, "status.json"));
+        _dbPath = Path.Combine(_dir, "rules.db");
+        _store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, _dbPath, Path.Combine(_dir, "status.json"));
         _store.Initialize();
     }
 
@@ -80,6 +82,40 @@ public sealed class WindowAlertPrivacy231Tests : IDisposable
         Assert.DoesNotContain("private", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("token", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("q=", text, StringComparison.Ordinal);
+    }
+
+    // osra-security#231 row 4, the storage contract: an address with no usable host is dropped before the insert —
+    // the input never lands in host or url, and no empty domain goes to the activity batch. Valid rows still store.
+    // Fails on the parent tree: the unparseable input was stored, lower-cased, in both fields.
+    [Fact]
+    public void TheUrlLogDropsAnAddressWithNoUsableDomain()
+    {
+        _store.LogUrl("not an address (no host)", "just words, no scheme or host", "custom", true);
+        _store.LogUrl("", "", null, false);
+        _store.LogUrl("good.example", "https://good.example/private/page?q=secret", "custom", true);
+
+        var batch = _store.GetUnuploadedTelemetry();
+        var row = Assert.Single(batch.Urls);
+        Assert.Equal("good.example", row.Host);
+        Assert.Equal("https://good.example/", row.Url);
+        Assert.True(row.Blocked);
+        Assert.Equal("custom", row.Category);
+
+        using var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_dbPath}");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT host, url, category FROM url_log";
+        var stored = new List<string>();
+        using (var reader = cmd.ExecuteReader())
+            while (reader.Read())
+                stored.Add($"{reader.GetString(0)}|{reader.GetString(1)}|{(reader.IsDBNull(2) ? "" : reader.GetString(2))}");
+
+        var only = Assert.Single(stored);
+        Assert.Equal("good.example|https://good.example/|custom", only);
+        Assert.DoesNotContain(stored, r => r.Contains("not an address", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(stored, r => r.Contains("just words", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(stored, r => r.StartsWith('|') || r.Contains("||", StringComparison.Ordinal));
+        Assert.DoesNotContain(batch.Urls, u => string.IsNullOrEmpty(u.Host) || string.IsNullOrEmpty(u.Url));
     }
 
     public void Dispose()
