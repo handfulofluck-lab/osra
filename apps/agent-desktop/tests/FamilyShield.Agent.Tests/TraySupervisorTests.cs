@@ -122,7 +122,7 @@ public sealed class TraySupervisorTests
         Assert.Contains(typeof(SosHotkey), hosted);
         Assert.DoesNotContain(typeof(ProcessMonitor), hosted);
         Assert.DoesNotContain(typeof(RuleSyncService), hosted);
-        Assert.DoesNotContain(typeof(WebFilterProxy), hosted);
+        Assert.DoesNotContain(typeof(WebFilterService), hosted);
     }
 
     private sealed class FakeSessions(IReadOnlyList<InteractiveSession> sessions) : IInteractiveSessionSource

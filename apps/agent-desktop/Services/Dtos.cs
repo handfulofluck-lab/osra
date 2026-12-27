@@ -106,6 +106,12 @@ public sealed class RuleSetDto
     /// <summary>Rises with every change of <see cref="Service"/>.</summary>
     [JsonPropertyName("serviceVersion")] public int? ServiceVersion { get; set; }
 
+    /// <summary>
+    /// #1218: the server's switch for site names. Only while it is true may a blocked site's name leave this computer.
+    /// Missing means off.
+    /// </summary>
+    [JsonPropertyName("siteNames")] public bool SiteNames { get; set; }
+
     /// <summary>Between the service and its tray only: protection has ended. Never taken from the server's rules.</summary>
     [JsonPropertyName("localProtectionEnded")] public bool LocalProtectionEnded { get; set; }
 }
@@ -196,6 +202,11 @@ public sealed class AlertDto
     [JsonPropertyName("dedupeKey")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? DedupeKey { get; set; }
+
+    /// <summary>How often this happened today, for an alert that the server groups (#830). Omitted when null.</summary>
+    [JsonPropertyName("attemptCount")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? AttemptCount { get; set; }
 }
 
 /// <summary>One buffered URL log row.</summary>
@@ -419,6 +430,9 @@ public sealed class RuleSetSnapshot
     /// <summary>Normalized process names that always beat blocks/limits (Feature #9).</summary>
     public List<string> AlwaysAllowedApps { get; init; } = [];
 
+    /// <summary>#1218: a blocked site's name may go to the server. False when the field is absent.</summary>
+    public bool SiteNames { get; init; }
+
     /// <summary>Extra screen-time minutes granted today (Feature #10); 0 when the field is absent.</summary>
     public int BonusMinutesToday { get; init; }
 
@@ -508,6 +522,7 @@ public static class RuleSetMapper
                 .Select(NormalizeProcessName)
                 .ToList(),
             BonusMinutesToday = Math.Max(0, dto.BonusMinutesToday),
+            SiteNames = dto.SiteNames,
         };
     }
 
