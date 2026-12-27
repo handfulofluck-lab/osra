@@ -47,7 +47,7 @@ public sealed class ProcessMonitorProtectionTests
                     new ApiClient(new HttpClient(), new AgentConfig()), new AgentConfig(), process => process.Id == child.Id);
 
                 Invoke(monitor, "EnforcePauseAllowlist", store.Current!);
-                Invoke(monitor, "EnforceBlocklistApps", store.Current!, null);
+                Invoke(monitor, "EnforceBlocklistApps", store.Current!);
                 Invoke(monitor, "KillAll", new[] { child }, child.ProcessName);
                 Invoke(monitor, "KillByName", child.ProcessName);
                 Invoke(monitor, "Tick");
