@@ -21,14 +21,34 @@ variable "agent_trusted_ip_prefixes" {
   type        = map(list(string))
 
   validation {
-    condition = toset(keys(var.agent_trusted_ip_prefixes)) == toset(var.agent_user_names) && alltrue([
+    condition = toset(keys(var.agent_trusted_ip_prefixes)) == toset([for user in var.agent_user_names : user if user != "osra-codex-mac" || var.mac_agent_enabled]) && alltrue([
       for prefixes in values(var.agent_trusted_ip_prefixes) : length(prefixes) > 0 && alltrue([
         for p in prefixes : can(regex("^[0-9]{1,3}\\.([0-9]{1,3}\\.){0,2}$", p)) && alltrue([
           for octet in split(".", trimsuffix(p, ".")) : try(tonumber(octet) <= 255, false)
         ])
       ])
     ])
-    error_message = "Give every agent its own nonempty list of valid IPv4 prefixes ending in a dot."
+    error_message = "Give every agent this stack manages (the Mac agent only while it is enabled) its own nonempty list of valid IPv4 prefixes ending in a dot."
+  }
+}
+
+variable "agent_role_exceptions" {
+  description = "Role names (ending in *) that the deployer user manages under other rules than this stack's own roles. Private tfvars only, each with its reason; none by default."
+  type = map(object({
+    sid              = string
+    without_boundary = optional(bool, false)
+    inline_policies  = optional(bool, false)
+    pass_only_to     = list(string)
+  }))
+  default  = {}
+  nullable = false
+
+  validation {
+    condition = alltrue([for name, rule in var.agent_role_exceptions :
+      can(regex("^osra-[a-z0-9-]+-\\*$", name)) && can(regex("^[A-Za-z0-9]+$", rule.sid)) &&
+      length(rule.pass_only_to) > 0 && alltrue([for service in rule.pass_only_to : can(regex("^[a-z-]+\\.amazonaws\\.com$", service))])
+    ])
+    error_message = "Every exception needs a name like osra-<purpose>-*, a statement name, and at least one AWS service its roles may be passed to."
   }
 }
 
@@ -54,7 +74,15 @@ variable "access_log_retention_days" {
 }
 
 locals {
-  agent_user_arns = { for user in toset(var.agent_user_names) : user => "arn:aws:iam::${local.account_id}:user/${user}" }
+  # Who gets filters, alarms and policy attachments, and whose rights the denies protect.
+  active_agents = toset([for user in var.agent_user_names : user if user != "osra-codex-mac" || var.mac_agent_enabled])
+  # One agent alone is covered by the umbrella alarm; the per-user one tells two agents apart.
+  agents_told_apart   = var.mac_agent_enabled ? local.active_agents : toset([])
+  agent_user_arns     = { for user in toset(var.agent_user_names) : user => "arn:aws:iam::${local.account_id}:user/${user}" }
+  protected_user_arns = [for user, arn in local.agent_user_arns : arn if contains(local.active_agents, user)]
+  # Statements that came with the Mac agent. They are written below with the others and left out while it is off, so that
+  # the guards read as they are live.
+  mac_only_statements = ["ExpiryStays", "AccessDeadlineStays", "KeysOnlyForOwnUser", "NoRoleKeyManagement", "NoKeysWithoutUsername"]
   # Explicit current account, root user path, and IAM's caller variable: never a shared key exemption.
   agent_own_key_arn = "arn:aws:iam::${local.account_id}:user/$${aws:username}"
   legacy_agent      = "osra-staging-deployer"
@@ -74,7 +102,7 @@ locals {
     for user, arn in local.agent_user_arns : user => "(($.userIdentity.arn = \"${arn}\") || (($.userIdentity.type = \"AssumedRole\") && ($.userIdentity.sessionContext.sourceIdentity = \"${user}\")))"
   }
   agent_ip_clauses_by_user = {
-    for user in toset(var.agent_user_names) : user => join(" && ", concat(
+    for user in local.active_agents : user => join(" && ", concat(
       [for p in lookup(var.agent_trusted_ip_prefixes, user, []) : "($.sourceIPAddress != \"${p}*\")"],
       ["($.sourceIPAddress != \"*.amazonaws.com\")", "($.sourceIPAddress != \"AWS Internal\")"],
     ))
@@ -208,7 +236,7 @@ resource "aws_cloudwatch_metric_alarm" "agent_key_unexpected_source" {
 }
 
 resource "aws_cloudwatch_log_metric_filter" "agent_key_changed" {
-  for_each       = toset(var.agent_user_names)
+  for_each       = local.active_agents
   name           = each.key == local.legacy_agent ? "osra-agent-key-changed" : "osra-agent-key-changed-${each.key}"
   log_group_name = aws_cloudwatch_log_group.trail.name
   pattern        = "{ ${local.agent_key_changes[each.key]} }"
@@ -222,7 +250,7 @@ resource "aws_cloudwatch_log_metric_filter" "agent_key_changed" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "agent_key_changed" {
-  for_each            = toset(var.agent_user_names)
+  for_each            = local.active_agents
   alarm_name          = each.key == local.legacy_agent ? "osra-agent-key-changed" : "osra-agent-key-changed-${each.key}"
   alarm_description   = "A key of ${each.key} was created, disabled or deleted. Expected during approved rotation; otherwise investigate."
   namespace           = "OSRA/Access"
@@ -237,7 +265,7 @@ resource "aws_cloudwatch_metric_alarm" "agent_key_changed" {
 }
 
 resource "aws_cloudwatch_log_metric_filter" "agent_new_principals" {
-  for_each       = toset(var.agent_user_names)
+  for_each       = local.active_agents
   name           = each.key == local.legacy_agent ? "osra-agent-new-principals" : "osra-agent-new-principals-${each.key}"
   log_group_name = aws_cloudwatch_log_group.trail.name
   pattern        = "{ ${local.agent_new_principals[each.key]} }"
@@ -251,7 +279,7 @@ resource "aws_cloudwatch_log_metric_filter" "agent_new_principals" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "agent_new_principals" {
-  for_each            = toset(var.agent_user_names)
+  for_each            = local.active_agents
   alarm_name          = each.key == local.legacy_agent ? "osra-agent-new-principals" : "osra-agent-new-principals-${each.key}"
   alarm_description   = "${each.key} or a SourceIdentity-attributed session changed an IAM principal or trust; inspect the private runbook."
   namespace           = "OSRA/Access"
@@ -274,32 +302,39 @@ locals {
     [for alarm in aws_cloudwatch_metric_alarm.agent_key_unexpected_source_by_user : alarm.arn],
     [for alarm in aws_cloudwatch_metric_alarm.agent_key_changed : alarm.arn],
     [for alarm in aws_cloudwatch_metric_alarm.agent_new_principals : alarm.arn],
-    [aws_cloudwatch_metric_alarm.mac_expiry_failure.arn],
+    [for alarm in aws_cloudwatch_metric_alarm.mac_expiry_failure : alarm.arn],
     [for alarm in aws_cloudwatch_metric_alarm.mac_expiry_health : alarm.arn],
   )
   watched_detector_arns = [
     aws_guardduty_detector.management.arn, "${aws_guardduty_detector.management.arn}/*",
     aws_guardduty_detector.management_us_east_1.arn, "${aws_guardduty_detector.management_us_east_1.arn}/*",
   ]
-  watched_rule_arns = [
+  watched_rule_arns = concat([
     aws_cloudwatch_event_rule.management_guardduty_high.arn,
     aws_cloudwatch_event_rule.management_guardduty_forward.arn,
     aws_cloudwatch_event_rule.access_key_too_old.arn,
-    aws_cloudwatch_event_rule.mac_expiry.arn,
-  ]
+  ], aws_cloudwatch_event_rule.mac_expiry[*].arn)
 }
 
 # Three customer-managed policies, not one inline policy: an IAM user's inline policies are limited to 2,048
 # characters in total, and a managed policy to 6,144. Split by purpose.
 locals {
-  agent_deny_policy_arns = [
+  agent_deny_policy_arns = concat([
     "arn:aws:iam::${local.account_id}:policy/osra-agent-keep-watchers",
     "arn:aws:iam::${local.account_id}:policy/osra-agent-no-escalation",
     "arn:aws:iam::${local.account_id}:policy/osra-agent-keep-backups-and-config",
     "arn:aws:iam::${local.account_id}:policy/osra-management-role-boundary",
+    ], var.mac_agent_enabled ? [
     "arn:aws:iam::${local.account_id}:policy/osra-mac-phase1-metadata",
     "arn:aws:iam::${local.account_id}:policy/osra-mac-phase1-ceiling",
-  ]
+  ] : [])
+
+  stack_services     = ["cloudtrail.amazonaws.com", "events.amazonaws.com", "backup.amazonaws.com", "config.amazonaws.com"]
+  role_arn_prefix    = "arn:aws:iam::${local.account_id}:role/"
+  roles_no_boundary  = [for name, rule in var.agent_role_exceptions : "${local.role_arn_prefix}${name}" if rule.without_boundary]
+  roles_inline       = [for name, rule in var.agent_role_exceptions : "${local.role_arn_prefix}${name}" if rule.inline_policies]
+  inline_rule_alone  = length(local.roles_no_boundary) + length(local.roles_inline) > 0
+  roles_own_services = [for name, rule in var.agent_role_exceptions : "${local.role_arn_prefix}${name}"]
 }
 
 resource "aws_iam_policy" "agent_keep_watchers" {
@@ -377,7 +412,7 @@ resource "aws_iam_policy" "agent_keep_backups" {
   description = "The deployer user cannot erase the off-site backup copies or switch off AWS Config (Ahmed control 1)."
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = [for statement in [
       {
         # The expiry guard is another non-removable control. Keep it in this existing direct
         # policy so the watcher policy stays under its unchanged 4,500-character safety budget.
@@ -417,7 +452,7 @@ resource "aws_iam_policy" "agent_keep_backups" {
         Action   = ["iam:DeleteRole", "iam:DeleteRolePolicy", "iam:PutRolePolicy", "iam:UpdateAssumeRolePolicy", "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:PutRolePermissionsBoundary"]
         Resource = aws_iam_role.config.arn
       },
-    ]
+    ] : statement if var.mac_agent_enabled || !contains(local.mac_only_statements, statement.Sid)]
   })
 }
 
@@ -426,13 +461,13 @@ resource "aws_iam_policy" "agent_no_escalation" {
   description = "The deployer user cannot widen its own rights, act through new identities or roles here, or detach the organisation's controls (Ahmed control 2)."
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = [for statement in concat([
       {
         # The member-account half of the same rule (agent_guardrails.tf) stays attached and unchanged.
         Sid      = "KeepTheServiceControlPolicy"
         Effect   = "Deny"
         Action   = ["organizations:DetachPolicy", "organizations:DeletePolicy", "organizations:UpdatePolicy"]
-        Resource = [aws_organizations_policy.agent_cannot_erase_evidence.arn, aws_organizations_policy.mac_phase1_ceiling.arn]
+        Resource = concat([aws_organizations_policy.agent_cannot_erase_evidence.arn], aws_organizations_policy.mac_phase1_ceiling[*].arn)
       },
       {
         Sid      = "KeepServiceControlPoliciesOn"
@@ -444,11 +479,24 @@ resource "aws_iam_policy" "agent_no_escalation" {
         # Fable's two remaining variants (osra-security#27 comment 6883240283): a role trusted by an outside
         # account, or handed to a service. Any role this user creates or gives a policy must carry the
         # boundary (role_boundary.tf); the boundary stays; roles go only to the services this stack uses.
-        Sid       = "RolesCarryTheBoundary"
-        Effect    = "Deny"
-        Action    = ["iam:CreateRole", "iam:PutRolePolicy", "iam:AttachRolePolicy", "iam:PutRolePermissionsBoundary"]
-        Resource  = local.management_roles
-        Condition = { StringNotEquals = { "iam:PermissionsBoundary" = local.boundary_arn } }
+        # A named exception (agent_role_exceptions) is carved out by name, and never widens to other roles.
+        Sid    = "RolesCarryTheBoundary"
+        Effect = "Deny"
+        Action = concat(["iam:CreateRole", "iam:AttachRolePolicy", "iam:PutRolePermissionsBoundary"], local.inline_rule_alone ? [] : ["iam:PutRolePolicy"])
+        # Exactly one of the two keys: everything, or everything but the named roles.
+        Resource    = length(local.roles_no_boundary) == 0 ? local.management_roles : null
+        NotResource = length(local.roles_no_boundary) == 0 ? null : local.roles_no_boundary
+        Condition   = { StringNotEquals = { "iam:PermissionsBoundary" = local.boundary_arn } }
+      },
+      {
+        # On its own as soon as there is an exception to either rule: a role freed from the boundary rule isn't
+        # freed here too. Left out while there is none: the statement above covers the action then.
+        Sid         = "InlineRolePoliciesOnlyOnStagingRoles"
+        Effect      = "Deny"
+        Action      = "iam:PutRolePolicy"
+        Resource    = length(local.roles_inline) == 0 ? local.management_roles : null
+        NotResource = length(local.roles_inline) == 0 ? null : local.roles_inline
+        Condition   = { StringNotEquals = { "iam:PermissionsBoundary" = local.boundary_arn } }
       },
       {
         # Fable seat 2, E5: a role trusted by an identity provider this user registered.
@@ -486,11 +534,12 @@ resource "aws_iam_policy" "agent_no_escalation" {
         Resource = "*"
       },
       {
-        Sid       = "PassRoleOnlyToThisStacksServices"
-        Effect    = "Deny"
-        Action    = "iam:PassRole"
-        Resource  = local.management_roles
-        Condition = { StringNotEquals = { "iam:PassedToService" = ["cloudtrail.amazonaws.com", "events.amazonaws.com", "backup.amazonaws.com", "config.amazonaws.com"] } }
+        Sid         = "PassRoleOnlyToThisStacksServices"
+        Effect      = "Deny"
+        Action      = "iam:PassRole"
+        Resource    = length(local.roles_own_services) == 0 ? local.management_roles : null
+        NotResource = length(local.roles_own_services) == 0 ? null : local.roles_own_services
+        Condition   = { StringNotEquals = { "iam:PassedToService" = local.stack_services } }
       },
       {
         Sid      = "DrillRoleTrust"
@@ -517,8 +566,8 @@ resource "aws_iam_policy" "agent_no_escalation" {
       {
         Sid         = "NoKeysForOthers"
         Effect      = "Deny"
-        Action      = ["iam:CreateAccessKey", "iam:DeleteAccessKey", "iam:UpdateAccessKey", "iam:ListAccessKeys"]
-        NotResource = local.agent_own_key_arn
+        Action      = concat(["iam:CreateAccessKey", "iam:DeleteAccessKey", "iam:UpdateAccessKey"], var.mac_agent_enabled ? ["iam:ListAccessKeys"] : [])
+        NotResource = var.mac_agent_enabled ? local.agent_own_key_arn : local.agent_user_arns[local.legacy_agent]
       },
       {
         Sid      = "OrganisationKeepsTheTrail"
@@ -531,13 +580,13 @@ resource "aws_iam_policy" "agent_no_escalation" {
         Sid      = "OwnPolicies"
         Effect   = "Deny"
         Action   = ["iam:PutUserPolicy", "iam:DeleteUserPolicy", "iam:AttachUserPolicy", "iam:DetachUserPolicy", "iam:PutUserPermissionsBoundary", "iam:DeleteUserPermissionsBoundary", "iam:AddUserToGroup", "iam:RemoveUserFromGroup"]
-        Resource = values(local.agent_user_arns)
+        Resource = local.protected_user_arns
       },
       {
         Sid       = "AccessDeadlineStays"
         Effect    = "Deny"
         Action    = ["iam:TagUser", "iam:UntagUser"]
-        Resource  = values(local.agent_user_arns)
+        Resource  = local.protected_user_arns
         Condition = { "ForAnyValue:StringEqualsIgnoreCase" = { "aws:TagKeys" = ["osra:access-expires-at"] } }
       },
       {
@@ -547,25 +596,33 @@ resource "aws_iam_policy" "agent_no_escalation" {
         Action   = ["iam:CreatePolicyVersion", "iam:SetDefaultPolicyVersion", "iam:DeletePolicyVersion", "iam:DeletePolicy", "iam:TagPolicy", "iam:UntagPolicy"]
         Resource = local.agent_deny_policy_arns
       },
+      ], [for name, rule in var.agent_role_exceptions : {
+        Sid       = rule.sid
+        Effect    = "Deny"
+        Action    = "iam:PassRole"
+        Resource  = "${local.role_arn_prefix}${name}"
+        Condition = { StringNotEquals = { "iam:PassedToService" = rule.pass_only_to } }
+      }]) : { for key, value in statement : key => value if value != null }
+      if(var.mac_agent_enabled || !contains(local.mac_only_statements, statement.Sid)) && (local.inline_rule_alone || statement.Sid != "InlineRolePoliciesOnlyOnStagingRoles")
     ]
   })
 }
 
 resource "aws_iam_user_policy_attachment" "agent_keep_watchers" {
-  for_each   = toset(var.agent_user_names)
-  user       = each.key == "osra-codex-mac" ? aws_iam_user.codex_mac.name : each.key
+  for_each   = local.active_agents
+  user       = each.key == "osra-codex-mac" ? aws_iam_user.codex_mac[0].name : each.key
   policy_arn = aws_iam_policy.agent_keep_watchers.arn
 }
 
 resource "aws_iam_user_policy_attachment" "agent_keep_backups" {
-  for_each   = toset(var.agent_user_names)
-  user       = each.key == "osra-codex-mac" ? aws_iam_user.codex_mac.name : each.key
+  for_each   = local.active_agents
+  user       = each.key == "osra-codex-mac" ? aws_iam_user.codex_mac[0].name : each.key
   policy_arn = aws_iam_policy.agent_keep_backups.arn
 }
 
 resource "aws_iam_user_policy_attachment" "agent_no_escalation" {
-  for_each   = toset(var.agent_user_names)
-  user       = each.key == "osra-codex-mac" ? aws_iam_user.codex_mac.name : each.key
+  for_each   = local.active_agents
+  user       = each.key == "osra-codex-mac" ? aws_iam_user.codex_mac[0].name : each.key
   policy_arn = aws_iam_policy.agent_no_escalation.arn
 
   # Identity Center is set up by this same apply, before this policy takes it away (IdentityCenterStays).

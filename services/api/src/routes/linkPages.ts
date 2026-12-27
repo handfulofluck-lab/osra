@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import argon2 from "argon2";
 import { prisma } from "../db.js";
 import { checkReauth } from "../lib/accountDeletion.js";
+import { CODE_PATTERN, normalizeDigits } from "../lib/digits.js";
 import { BUTTON, INPUT, PRIMARY, err, esc, h, p, page, sendPage } from "../lib/htmlPage.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { isEmailVerificationTokenLive } from "../lib/emailVerification.js";
@@ -248,7 +249,7 @@ function invitePage(token: string, error?: InviteError): string {
   const form = (en: boolean) => `<form method="post" action="/invite/accept">
       ${hidden(token)}
       <label style="display:block">${en ? "Password" : "كلمة المرور"}<input type="password" name="password" required maxlength="256" autocomplete="current-password" style="${INPUT}"></label>
-      <label style="display:block">${en ? "Authenticator code (if you use one)" : "رمز تطبيق المصادقة (إن كنت تستخدمه)"}<input name="mfaCode" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" style="${INPUT}"></label>
+      <label style="display:block">${en ? "Authenticator code (if you use one)" : "رمز تطبيق المصادقة (إن كنت تستخدمه)"}<input name="mfaCode" inputmode="numeric" pattern="${CODE_PATTERN}" maxlength="7" autocomplete="one-time-code" style="${INPUT}"></label>
       ${submit(en ? "Join the family" : "الانضمام إلى العائلة")}
     </form>`;
   return page(
@@ -469,7 +470,8 @@ export async function linkPageRoutes(app: FastifyInstance) {
     if (!password) return sendPage(reply, 400, invitePage(token, "password_required"));
     // A browser sends an empty field for an unused input, and people type a code as "123 456". A code
     // that is not six digits is treated as no code: it then fails exactly where a wrong one does.
-    const typed = str(body.mfaCode)?.replace(/\s+/g, "") ?? "";
+    // Arabic and Persian or Urdu keyboards type other digits for the same code (#771).
+    const typed = normalizeDigits(str(body.mfaCode)?.replace(/\s+/g, "") ?? "") ?? "";
     const mfaCode = /^\d{6}$/.test(typed) ? typed : undefined;
 
     const parent = await prisma.parent.findUnique({ where: { email: found.email.toLowerCase() } });

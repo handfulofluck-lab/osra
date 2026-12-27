@@ -10,7 +10,7 @@ Start here. This page is the map: what each document is for, and which one to re
 | Deciding who does what | [`../AGENTS.md`](../AGENTS.md) §1 — the live split: Kimi Code implements and merges, Claude (KCL lead) decides architecture, Antigravity verifies, the maintainer holds the trade-offs and the final call |
 | Setting the test environment up | [`TESTING.md`](TESTING.md) → [`test-guides/INSTALLATION-GUIDE.md`](test-guides/INSTALLATION-GUIDE.md) |
 | Running or interpreting tests | [`TESTING.md`](TESTING.md) |
-| Verifying Android search capture for release | [ADR-0065](adr/0065-android-search-in-both-editions.md) · [R6 test procedure](TESTING.md#android-search-capture-in-full-and-play-adr-0039-r6) |
+| Verifying Android search capture for release | [ADR-0065](adr/0065-android-search-in-both-editions.md) · [ADR-0069](adr/0069-in-app-search-default-on-new-children.md) · [R6 test procedure](TESTING.md#android-search-capture-in-full-and-play-adr-0039-r6) |
 | Starting a live two-device test | [`testing/pre-test-checklist.md`](testing/pre-test-checklist.md) — all eight start gates must be green for every child device |
 | Needing the one physical test phone (Galaxy Z Flip4, `R5CW116Y6GF`) | [`../AGENTS.md`](../AGENTS.md) §9 — who may hold it, the lease and its expiry, release and takeover → [`TESTING.md`](TESTING.md) §5.0 — claim text, pre-flight checks and reset commands → [`QA/DEVICE-REGISTER.md`](QA/DEVICE-REGISTER.md) — the durable per-device register, run checklist and recovery order; local helper [`../scripts/hardware/phone-claim.ps1`](../scripts/hardware/phone-claim.ps1) |
 | Touching an agent (human or AI) | [`../AGENTS.md`](../AGENTS.md) — roles, definition of done, PR rules, hygiene |
@@ -58,6 +58,7 @@ Start here. This page is the map: what each document is for, and which one to re
 | [Consented staging own-model scoring](adr/0046-consented-staging-own-model-scoring.md) | #1144 staging-only analyzer routing, quotas and rollout guards |
 | [Parent email verification](adr/0051-parent-email-verification.md) | #1305 item 12: uniform registration, durable single-use links, legacy migration, recovery and server-side verification guards |
 | [Bounded Mac metadata access](adr/0043-bounded-mac-metadata-access.md) | Proposed implementation record for #893; reviewed inputs, operating limits and private evidence prerequisites |
+| [Permission notice after setup](adr/0087-setup-notice-follows-the-permissions.md) | #2167: when the parent gets a new notice about a missing permission |
 | [`../CHANGELOG.md`](../CHANGELOG.md) | What changed on which day, with the PR/issue that carried it, and the verification state |
 | [`../CHANGELOG.d/`](../CHANGELOG.d/README.md) | One changelog fragment per change — where entries are written now, and why the shared `[Unreleased]` block was replaced |
 | [`../AGENTS.md`](../AGENTS.md) | Binding working agreement: the role split and the merge rule (§1), definition of done (§3), hard rules (§4), PR/review protocol (§6), device hygiene (§7) |

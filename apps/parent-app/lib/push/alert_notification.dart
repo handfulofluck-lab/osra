@@ -48,6 +48,10 @@ class NotificationPlan {
 /// Identifies a grouped push already assigned to the native iOS presenter.
 bool isNativeGroupedWakeData(Map<String, dynamic> data) => data['g'] == '1';
 
+/// The content-free marker of an SOS push (`buildParentAlertMessage` in services/api).
+bool isSosWakeData(Map<String, dynamic> data) =>
+    data['s']?.toString().trim() == '1';
+
 bool hasGroupedDeliveryMetadata(Alert alert) =>
     alert.metadata.containsKey('pushDeliveryId') ||
     alert.metadata.containsKey('pushDeliverySeq') ||
@@ -140,6 +144,24 @@ Set<String> notificationHistoryKeys(Iterable<Alert> alerts) => {
             delivery.rememberKey,
           },
     };
+
+/// An alert this young is still being announced by the push that brought it.
+const kSeenInAppAfter = Duration(minutes: 1);
+
+/// osra#2088: the history keys of alerts the parent has just seen in the app, so a later wake does not ring for
+/// them. An SOS keeps its own rules and always rings. A very new alert is left out: its own push may still be
+/// on its way to the shade, and an open list on a phone nobody holds must not silence it.
+Set<String> seenInAppKeys(Iterable<Alert> alerts, {DateTime? now}) {
+  final reference = now ?? DateTime.now();
+  return {
+    for (final alert in alerts)
+      if (!alert.acknowledged && alert.category != 'sos')
+        for (final delivery in _deliveriesFor(alert))
+          if (delivery.createdAt != null &&
+              reference.difference(delivery.createdAt!) >= kSeenInAppAfter)
+            delivery.rememberKey,
+  };
+}
 
 int _compareDeliveries(NotificationDelivery a, NotificationDelivery b) {
   final at = a.createdAt;

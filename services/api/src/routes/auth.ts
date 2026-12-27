@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import type { MfaResetRequest as MfaResetRequestRow } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
+import { fillFamilyTimeZone } from "../lib/familyTimeZone.js";
 import { appPublicUrl, emailConfigured, getEmailSender } from "../lib/email/index.js";
 import {
   emailVerificationEmail,
@@ -89,6 +90,7 @@ import { encryptSecret, isEncryptedSecret } from "../lib/secretVault.js";
 import { verifyTotpFresh } from "../lib/mfaVerify.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
+import { signupAllowed } from "../lib/signupList.js";
 
 const RegisterSchema = z.object({
   email: z.string().email().transform((e) => e.trim().toLowerCase()),
@@ -372,6 +374,9 @@ export async function authRoutes(app: FastifyInstance) {
     const { email: rawEmail, password, displayName, familyName, region, timezone } = parsed.data;
     const email = rawEmail.trim().toLowerCase();
 
+    // Before any lookup, so an address that is not on the list gets the same answer whether it has an account or not.
+    if (!signupAllowed(email)) return reply.code(403).send({ error: "signup_closed" });
+
     // ADR-0059 D3: the text and its hash come from the copy the server serves, never from the request.
     const consent = consentEventFor(parsed.data.consents);
     if (!consent.ok) return reply.code(400).send({ error: consent.reason });
@@ -565,10 +570,7 @@ export async function authRoutes(app: FastifyInstance) {
     // there is no read-then-write race with a parent saving an explicit choice at the same moment.
     const zone = parsed.data.timezone;
     if (zone && isValidTimeZone(zone)) {
-      await prisma.family.updateMany({
-        where: { id: parent.familyId, timezoneSource: "default" },
-        data: { timezone: zone, timezoneSource: "device" },
-      }).catch((err) => req.log.warn({ err }, "timezone fill failed"));
+      await fillFamilyTimeZone(parent.familyId, zone).catch((err) => req.log.warn({ err }, "timezone fill failed"));
     }
     // ADR-0031 decision 3: a successful sign-in by the parent is the main defence of a pending MFA
     // reset — whoever can sign in is not locked out, so the request was not theirs. It is cancelled
@@ -744,7 +746,12 @@ export async function authRoutes(app: FastifyInstance) {
     const secret = generateTotpSecret();
     const updated = await prisma.parent.update({
       where: { id: parent.id },
-      data: { mfaSecret: encryptSecret(secret) },
+      data: {
+        mfaSecret: encryptSecret(secret),
+        // #894: with two-step verification on, the new secret counts at once, so this changes the account's second
+        // factor. A first set-up, and its repeat after a bad scan, changes nothing that protected the account.
+        ...(parent.mfaEnabled ? { lastSecurityChangeAt: new Date() } : {}),
+      },
     });
     const otpauthUrl = `otpauth://totp/OSRA:${encodeURIComponent(updated.email)}?secret=${secret}&issuer=OSRA`;
     return { secret, otpauthUrl };
@@ -937,7 +944,7 @@ export async function authRoutes(app: FastifyInstance) {
       });
       // #183 + ADR-0052: clear the bound factor(s) (`mfaSecret` and `mfaSmsEnabled`), leaving `mfaEnabled`
       // on so `/login` refuses password-only sign-in until deliberate re-enrolment; verified phone stays.
-      await tx.parent.update({ where: { id: parent.id }, data: { mfaSecret: null, mfaSmsEnabled: false } });
+      await tx.parent.update({ where: { id: parent.id }, data: { mfaSecret: null, mfaSmsEnabled: false, lastSecurityChangeAt: usedAt } });
       return true;
     });
     if (!consumed) {
@@ -1411,7 +1418,7 @@ export async function authRoutes(app: FastifyInstance) {
       if (claimed.count !== 1) return false;
       await tx.parentMfaRecoveryCode.deleteMany({ where: { parentId: parent.id } });
       // #183 + ADR-0052: clear TOTP secret and SMS login factor alike while retaining verified phone.
-      await tx.parent.update({ where: { id: parent.id }, data: { mfaEnabled: true, mfaSecret: null, mfaSmsEnabled: false } });
+      await tx.parent.update({ where: { id: parent.id }, data: { mfaEnabled: true, mfaSecret: null, mfaSmsEnabled: false, lastSecurityChangeAt: completedAt } });
       return true;
     });
     if (!consumed) {
@@ -1731,7 +1738,7 @@ export async function authRoutes(app: FastifyInstance) {
     let committed: number | null;
     try {
       committed = await revokeAllRefreshTokens(payload.sub, async (tx) => {
-        await tx.parent.update({ where: { id: payload.sub }, data: { passwordHash } });
+        await tx.parent.update({ where: { id: payload.sub }, data: { passwordHash, lastSecurityChangeAt: new Date() } });
         await verifyEmailFromRecovery(payload.sub, tx);
         await tx.phoneVerificationChallenge.updateMany({
           where: { parentId: payload.sub, purpose: "login", usedAt: null, invalidatedAt: null },
@@ -1919,7 +1926,7 @@ export async function authRoutes(app: FastifyInstance) {
           });
           if (claimed.count !== 1) throw codeSpent;
         }
-        await tx.parent.update({ where: { id: parent.id }, data: { passwordHash } });
+        await tx.parent.update({ where: { id: parent.id }, data: { passwordHash, lastSecurityChangeAt: new Date() } });
         await tx.phoneVerificationChallenge.updateMany({
           where: { parentId: parent.id, purpose: "login", usedAt: null, invalidatedAt: null },
           data: { invalidatedAt: new Date() },
@@ -2414,6 +2421,7 @@ export async function authRoutes(app: FastifyInstance) {
           data: {
             mfaSmsEnabled: false,
             mfaEnabled: keepMfaEnabled,
+            lastSecurityChangeAt: new Date(),
             sessionVersion: { increment: 1 },
           },
         });
@@ -2494,12 +2502,7 @@ export async function authRoutes(app: FastifyInstance) {
 
     const zone = parsed.data.timezone;
     if (zone && isValidTimeZone(zone)) {
-      await prisma.family
-        .updateMany({
-          where: { id: parent.familyId, timezoneSource: "default" },
-          data: { timezone: zone, timezoneSource: "device" },
-        })
-        .catch((err) => req.log.warn({ err }, "timezone fill failed"));
+      await fillFamilyTimeZone(parent.familyId, zone).catch((err) => req.log.warn({ err }, "timezone fill failed"));
     }
 
     const openBeforeSignIn =
