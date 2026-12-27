@@ -24,7 +24,6 @@
   "deleteAccountBusy": "جارٍ الحذف…",
   "deleteAccountPasswordRequired": "أدخل كلمة المرور. لا يكفي الرمز وحده لحذف الحساب.",
   "deleteAccountReauthFailed": "لم تُقبل كلمة المرور أو الرمز. لم يُحذف أي شيء.",
-  "deleteAccountMfaReenroll": "يتطلب حسابك التحقق بخطوتين، لكنك لم تُعدّ تطبيق مصادقة بعد. أعدّ تطبيق المصادقة أولًا.",
   "deleteAccountConsentHeld": "لديك سجلات موافقة لطفل في عائلة أخرى، لذا لا يمكن حذف هذا الحساب الآن.",
   "deleteAccountOnlyOwner": "مدير العائلة فقط يمكنه حذف العائلة.",
   "deleteAccountOwnerMustUseFamily": "هذا الحساب هو حساب مدير العائلة، لذا استخدم حذف العائلة بدلًا من ذلك.",
@@ -1105,6 +1104,8 @@
   "alertActionBlockSiteFailed": "تعذّر حظر هذا الموقع. حاول مرة أخرى.",
   "blockedSiteNamesNotCollected": "لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.",
   "blockedSiteNameDeleted": "يُحذف اسم الموقع الإلكتروني بعد 90 يومًا.",
+  "blockedSiteNameWithheld": "يمكن لمدير العائلة منحك حق الوصول إلى أسماء المواقع الإلكترونية.",
+  "alertBodySuggestiveSiteNoName": "فُتح على جهاز {childName} موقع إلكتروني قد لا يناسب عمر طفلك.",
   "alertTitleDailyLimit": "تم بلوغ الحد اليومي",
   "alertTitleAppBlocked": "تم حظر تطبيق",
   "alertTitleTimeRequest": "طلب وقت إضافي",
@@ -2550,5 +2551,7 @@
   "computerZoneKeep": "الاحتفاظ بتوقيت {zone}",
   "computerZoneKept": "تعرض ساعة هذا الكمبيوتر توقيت {newZone}. أما وقت النوم والحدود الزمنية فتتبع توقيت {oldZone}.",
   "alertTitlePinPaused": "رمز PIN للوالدين متوقف مؤقتًا على هذا الكمبيوتر",
-  "alertBodyPinPaused": "تعذّر على تطبيق أسرة للأطفال قراءة عدد محاولات إدخال رمز PIN للوالدين. ومن باب الاحتياط، لن يعمل الرمز إلا بعد ساعة. يمكنك فتح قفل الكمبيوتر من هاتفك في أي وقت."
+  "alertBodyPinPaused": "تعذّر على تطبيق أسرة للأطفال قراءة عدد محاولات إدخال رمز PIN للوالدين. ومن باب الاحتياط، لن يعمل الرمز إلا بعد ساعة. يمكنك فتح قفل الكمبيوتر من هاتفك في أي وقت.",
+  "authenticatorNeeded": "تتطلب هذه الخطوة تطبيق مصادقة. أعدّه مرة واحدة، ثم ارجع إلى هنا.",
+  "resetPinAfterAuthenticator": "يمكنك إعادة تعيين رمز PIN بعد 24 ساعة من إعداد تطبيق المصادقة."
 }

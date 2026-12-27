@@ -17,7 +17,6 @@
   "deleteAccountBusy": "Siliniyor…",
   "deleteAccountPasswordRequired": "Şifrenizi girin. Hesap tek başına bir kodla silinemez.",
   "deleteAccountReauthFailed": "Şifre veya kod kabul edilmedi. Hiçbir şey silinmedi.",
-  "deleteAccountMfaReenroll": "Hesabınız iki adımlı doğrulama gerektiriyor ancak kurulu bir kimlik doğrulayıcı yok. Önce bir tane kurun.",
   "deleteAccountConsentHeld": "Başka bir ailedeki bir çocuk için onay kayıtlarınız bulunduğundan bu hesap henüz silinemez.",
   "deleteAccountOnlyOwner": "Aileyi yalnızca aile sahibi silebilir.",
   "deleteAccountOwnerMustUseFamily": "Bu hesap ailenin sahibidir; bunun yerine aile silme seçeneğini kullanın.",
@@ -919,6 +918,8 @@
   "alertActionBlockSiteFailed": "Site engellenemedi. Tekrar dene.",
   "blockedSiteNamesNotCollected": "Site adları henüz toplanmadığı için yalnızca engelleme bilgisi gösterilir.",
   "blockedSiteNameDeleted": "Sitenin adı 90 gün sonra silinir.",
+  "blockedSiteNameWithheld": "Aile sahibiniz size site adlarına erişim verebilir.",
+  "alertBodySuggestiveSiteNoName": "{childName}, yaşına uygun olmayabilecek bir site açtı.",
   "alertTitleDailyLimit": "Günlük sınıra ulaşıldı",
   "alertTitleAppBlocked": "Uygulama engellendi",
   "alertTitleTimeRequest": "Ek süre isteği",
@@ -1996,5 +1997,7 @@
   "computerZoneKeep": "{zone} kalsın",
   "computerZoneKept": "Bu bilgisayarın saati {newZone} saat dilimini gösteriyor. Uyku vakti ve süre sınırları {oldZone} saat dilimine göre.",
   "alertTitlePinPaused": "Bu bilgisayarda ebeveyn PIN’i duraklatıldı",
-  "alertBodyPinPaused": "OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz."
+  "alertBodyPinPaused": "OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz.",
+  "authenticatorNeeded": "Bu adım için bir kimlik doğrulayıcı uygulamasına ihtiyacınız var. Bir kez kurun, sonra buraya dönün.",
+  "resetPinAfterAuthenticator": "Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz."
 }

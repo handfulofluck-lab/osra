@@ -6,7 +6,7 @@
   "deleteAccountSelfWarning": "Tindakan ini menghapus akun Anda dan mengeluarkan Anda. Keluarga dan anak-anak tetap ada.",
   "deleteAccountFamilyStopsTitle": "Yang akan dihapus",
   "deleteAccountFamilyStopsData": "Data setiap anak: riwayat lokasi, aktivitas aplikasi dan web, serta pemindaian obrolan.",
-  "deleteAccountFamilyStopsDevices": "Semua perangkat yang dipasangkan akan diputus, dan agen berhenti memantau.",
+  "deleteAccountFamilyStopsDevices": "Semua perangkat yang dipasangkan akan diputus, dan OSRA Kids berhenti memantau.",
   "deleteAccountFamilyStopsParents": "Akun setiap orang tua, termasuk milik Anda.",
   "deleteAccountSelfStopsTitle": "Yang akan dihapus",
   "deleteAccountSelfStopsAccount": "Akun dan akses masuk Anda. Keluarga tetap berjalan tanpa Anda.",
@@ -17,7 +17,6 @@
   "deleteAccountBusy": "Menghapus…",
   "deleteAccountPasswordRequired": "Masukkan kata sandi Anda. Kode saja tidak dapat digunakan untuk menghapus akun.",
   "deleteAccountReauthFailed": "Kata sandi atau kode tersebut tidak diterima. Tidak ada yang dihapus.",
-  "deleteAccountMfaReenroll": "Akun Anda memerlukan verifikasi dua langkah, tetapi belum ada autentikator yang diatur. Atur terlebih dahulu.",
   "deleteAccountConsentHeld": "Anda memegang catatan persetujuan untuk anak di keluarga lain, sehingga akun ini belum dapat dihapus.",
   "deleteAccountOnlyOwner": "Hanya pemilik keluarga yang dapat menghapus keluarga.",
   "deleteAccountOwnerMustUseFamily": "Akun ini adalah pemilik keluarga, jadi gunakan penghapusan keluarga.",
@@ -919,6 +918,8 @@
   "alertActionBlockSiteFailed": "Tidak dapat memblokir situs ini. Coba lagi.",
   "blockedSiteNamesNotCollected": "Nama situs belum dikumpulkan, sehingga hanya pemblokiran yang ditampilkan.",
   "blockedSiteNameDeleted": "Nama situs dihapus setelah 90 hari.",
+  "blockedSiteNameWithheld": "Pemilik keluarga dapat memberi Anda akses ke nama situs.",
+  "alertBodySuggestiveSiteNoName": "{childName} membuka situs yang mungkin tidak sesuai usianya.",
   "alertTitleDailyLimit": "Batas harian tercapai",
   "alertTitleAppBlocked": "Aplikasi diblokir",
   "alertTitleTimeRequest": "Permintaan waktu tambahan",
@@ -1947,5 +1948,7 @@
   "computerZoneKeep": "Tetap gunakan {zone}",
   "computerZoneKept": "Jam komputer ini menunjukkan {newZone}. Waktu tidur dan batas waktu mengikuti {oldZone}.",
   "alertTitlePinPaused": "PIN orang tua dijeda di komputer ini",
-  "alertBodyPinPaused": "OSRA Kids tidak dapat membaca jumlah percobaan PIN-nya. Demi keamanan, PIN orang tua akan berfungsi kembali dalam 1 jam. Anda dapat membuka kunci komputer dari ponsel Anda kapan saja."
+  "alertBodyPinPaused": "OSRA Kids tidak dapat membaca jumlah percobaan PIN-nya. Demi keamanan, PIN orang tua akan berfungsi kembali dalam 1 jam. Anda dapat membuka kunci komputer dari ponsel Anda kapan saja.",
+  "authenticatorNeeded": "Untuk langkah ini, Anda memerlukan aplikasi autentikator. Atur sekali saja, lalu kembali ke sini.",
+  "resetPinAfterAuthenticator": "Anda dapat mengatur ulang PIN 24 jam setelah autentikator diatur."
 }
