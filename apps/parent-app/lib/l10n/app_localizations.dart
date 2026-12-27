@@ -147,7 +147,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAccountFamilyStopsDevices.
   ///
   /// In en, this message translates to:
-  /// **'Every paired device is unlinked, and the agent stops monitoring.'**
+  /// **'Every paired device is unlinked, and OSRA Kids stops monitoring.'**
   String get deleteAccountFamilyStopsDevices;
 
   /// No description provided for @deleteAccountFamilyStopsParents.
@@ -209,12 +209,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That password or code was not accepted. Nothing was deleted.'**
   String get deleteAccountReauthFailed;
-
-  /// No description provided for @deleteAccountMfaReenroll.
-  ///
-  /// In en, this message translates to:
-  /// **'Your account needs two-step verification, but no authenticator is set up. Set one up first.'**
-  String get deleteAccountMfaReenroll;
 
   /// No description provided for @deleteAccountConsentHeld.
   ///
@@ -5646,6 +5640,24 @@ abstract class AppLocalizations {
   /// **'Site names aren\'t collected yet, so only the block is shown.'**
   String get blockedSiteNamesNotCollected;
 
+  /// No description provided for @blockedSiteNameDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'The site\'s name is deleted after 90 days.'**
+  String get blockedSiteNameDeleted;
+
+  /// No description provided for @blockedSiteNameWithheld.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family owner can give you access to site names.'**
+  String get blockedSiteNameWithheld;
+
+  /// No description provided for @alertBodySuggestiveSiteNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'{childName} opened a site that may not suit their age.'**
+  String alertBodySuggestiveSiteNoName(String childName);
+
   /// No description provided for @alertTitleDailyLimit.
   ///
   /// In en, this message translates to:
@@ -8696,6 +8708,12 @@ abstract class AppLocalizations {
   /// **'{who} removed {child} from your family on OSRA. {child}\'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones.'**
   String alertBodyChildDeleted(String who, String child);
 
+  /// No description provided for @alertBodyChildDeletedNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} removed a child from your family on OSRA. The child\'s data was deleted, and their devices are no longer protected. Your family list shows who is still there. If this was a mistake, {who} can add the child again and pair their devices.'**
+  String alertBodyChildDeletedNoName(String who);
+
   /// No description provided for @alertTitleLocationDisabled.
   ///
   /// In en, this message translates to:
@@ -9235,6 +9253,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open OSRA to review this alert.'**
   String get alertBodyGeneric;
+
+  /// No description provided for @alertOnlyInEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'This alert isn\'t in your language yet, so you see it in English. An update of the OSRA app may change that.'**
+  String get alertOnlyInEnglish;
 
   /// No description provided for @alertBodyDeviceSilent.
   ///
@@ -11395,6 +11419,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA Kids couldn\'t read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.'**
   String get alertBodyPinPaused;
+
+  /// Shown instead of the password and code fields on Remove device, Delete child and Reset PIN, to a parent who uses text-message codes and has no authenticator app. Button below: mfaSetupAuthenticator.
+  ///
+  /// In en, this message translates to:
+  /// **'For this step you need an authenticator app. Set it up once, then come back here.'**
+  String get authenticatorNeeded;
+
+  /// Only on Reset PIN, below authenticatorNeeded: a new authenticator starts a 24-hour wait.
+  ///
+  /// In en, this message translates to:
+  /// **'You can reset a PIN 24 hours after you set up the authenticator app.'**
+  String get resetPinAfterAuthenticator;
 }
 
 class _AppLocalizationsDelegate

@@ -25,16 +25,16 @@ const CHILD = { id: "child-1", familyId: "fam-1", displayName: "Child One" };
 const SECRET = randomBytes(32).toString("hex");
 const START = new Date(Date.now() - 31 * 60_000);
 const EXPIRY = new Date(START.getTime() + 30 * 60_000);
-const SEVEN = {
+const EIGHT = {
   accessibility: "granted",
   usage_access: "granted",
   overlay: "granted",
   device_admin: "granted",
   web_filter: "granted",
   location: "granted",
-  private_dns: "granted",
+  private_dns: "granted", battery: "granted",
 } as const;
-const FULL_STEPS = [...Object.keys(SEVEN), "notification_listener"] as const;
+const FULL_STEPS = [...Object.keys(EIGHT), "notification_listener"] as const;
 
 function caps(grants: Record<string, string>, flavour: "full" | "play" = "full") {
   return { client: { app: "child-android", version: "0.2.0", build: 42, flavour }, grants, features: {} };
@@ -99,7 +99,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
       internalSecret: SECRET,
       pairedAt: START,
       setupCompletedAt: null,
-      capabilities: caps({ ...SEVEN, notification_listener: "missing" }),
+      capabilities: caps({ ...EIGHT, notification_listener: "missing" }),
     };
     prismaMock.child.findUnique.mockResolvedValue(CHILD);
     prismaMock.device.findUnique.mockImplementation(async () => ({ ...deviceRow }));
@@ -152,7 +152,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     const alertsApp = await buildApp(alertsRoutes, "/v1/alerts");
     deviceRow.child = CHILD;
     deviceRow.setupCompletedAt = new Date(START.getTime() + 1_000);
-    deviceRow.capabilities = caps({ ...SEVEN, notification_listener: "granted" });
+    deviceRow.capabilities = caps({ ...EIGHT, notification_listener: "granted" });
     prismaMock.device.update.mockImplementation(async ({ data }) => {
       Object.assign(deviceRow, data);
       return deviceRow;
@@ -168,7 +168,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
         method: "POST" as const,
         url: "/v1/devices/dev-1/telemetry",
         headers: deviceHeader(app),
-        payload: { capabilities: caps({ ...SEVEN, accessibility: "missing", notification_listener: "granted" }) },
+        payload: { capabilities: caps({ ...EIGHT, accessibility: "missing", notification_listener: "granted" }) },
       };
       expect((await app.inject(telemetry)).statusCode).toBe(202);
       expect((await app.inject(telemetry)).statusCode).toBe(202);
@@ -193,7 +193,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
 
   describe("the notice follows the permissions", () => {
     type Grants = Record<string, string>;
-    const ALL: Grants = { ...SEVEN, notification_listener: "granted" };
+    const ALL: Grants = { ...EIGHT, notification_listener: "granted" };
 
     /** A completed Full phone with one parent phone; `report` is one authenticated telemetry upload. */
     async function completedPhone(run: (report: (grants: Grants) => Promise<void>) => Promise<void>) {
@@ -233,6 +233,18 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
         expect(setupNotices()[0].acknowledged).toBe(false);
         expect(missingNow()).toEqual(expect.arrayContaining(["overlay", grant]));
         expect((setupNotices()[0].metadata as Record<string, unknown>).pushDeliverySeq).toBe(2);
+      });
+    });
+
+    // ADR-0098. Mutant: `withoutOwnAlert` returns the list unchanged, and the parent reads of one loss twice.
+    it("the battery setting missing after setup: no second notice, its own alert tells the parent", async () => {
+      await completedPhone(async (report) => {
+        await report({ ...ALL, battery: "missing" });
+        expect(setupNotices()).toHaveLength(0);
+        expect(deviceRow.setupCompletedAt).toBe(START);
+        await report({ ...ALL, battery: "missing", overlay: "missing" });
+        expect(missingNow()).toEqual(["overlay"]);
+        expect(send).toHaveBeenCalledTimes(1);
       });
     });
 
@@ -377,7 +389,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     deviceRow.setupCompletedAt = new Date(START.getTime() + 1_000);
     deviceRow.pairedAt = START;
     deviceRow.protectionRemovedAt = new Date(START.getTime() + 2_000);
-    deviceRow.capabilities = caps({ ...SEVEN, notification_listener: "granted" });
+    deviceRow.capabilities = caps({ ...EIGHT, notification_listener: "granted" });
     prismaMock.device.update.mockImplementation(async ({ data }) => {
       Object.assign(deviceRow, data);
       return deviceRow;
@@ -388,7 +400,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
         method: "POST",
         url: "/v1/devices/dev-1/telemetry",
         headers: deviceHeader(app),
-        payload: { capabilities: caps({ ...SEVEN, device_admin: "missing", notification_listener: "granted" }) },
+        payload: { capabilities: caps({ ...EIGHT, device_admin: "missing", notification_listener: "granted" }) },
       });
       expect(res.statusCode).toBe(202);
       // The authorised removal explains the missing admin: no "setup needs attention", no push.
@@ -406,7 +418,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     deviceRow.setupCompletedAt = new Date(START.getTime() + 1_000);
     deviceRow.pairedAt = START;
     deviceRow.protectionRemovedAt = new Date(START.getTime() + 2_000);
-    deviceRow.capabilities = caps({ ...SEVEN, notification_listener: "granted" });
+    deviceRow.capabilities = caps({ ...EIGHT, notification_listener: "granted" });
     prismaMock.device.update.mockImplementation(async ({ data }) => {
       Object.assign(deviceRow, data);
       return deviceRow;
@@ -418,7 +430,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
         method: "POST",
         url: "/v1/devices/dev-1/telemetry",
         headers: deviceHeader(app),
-        payload: { capabilities: caps({ ...SEVEN, device_admin: "missing", accessibility: "missing", notification_listener: "granted" }) },
+        payload: { capabilities: caps({ ...EIGHT, device_admin: "missing", accessibility: "missing", notification_listener: "granted" }) },
       });
       expect(res.statusCode).toBe(202);
       // Only the admin grant is excused; the phone still needs attention for the other one.
@@ -475,21 +487,21 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it("a Play pairing completes on its seven, without notification access", async () => {
-    expect(await completeDeviceSetupIfReady(transitionDevice(), caps({ ...SEVEN, notification_listener: "missing" }, "play"), START))
+  it("a Play pairing completes on its eight, without notification access", async () => {
+    expect(await completeDeviceSetupIfReady(transitionDevice(), caps({ ...EIGHT, notification_listener: "missing" }, "play"), START))
       .toBe(true);
     expect(protectedNotices()).toHaveLength(1);
   });
 
   it("upgrade: a completed pairing the server sees missing a newly required grant gets one notice, latch intact", async () => {
     const app = await buildApp(alertsRoutes, "/v1/alerts");
-    // Completed before this change, on the old seven; the server-validated report still lacks notification access.
+    // Completed before this change, on the old list; the server-validated report still lacks notification access.
     const completedAt = new Date(START.getTime() + 5_000);
     deviceRow.setupCompletedAt = completedAt;
-    const stillSeven = caps({ ...SEVEN, notification_listener: "missing" });
-    deviceRow.capabilities = stillSeven;
-    expect(await completeDeviceSetupIfReady(transitionDevice(), stillSeven, new Date())).toBe(false);
-    expect(await evaluateDeviceSetupIncomplete({ ...transitionDevice(), capabilities: stillSeven } as never, EXPIRY))
+    const stillEight = caps({ ...EIGHT, notification_listener: "missing" });
+    deviceRow.capabilities = stillEight;
+    expect(await completeDeviceSetupIfReady(transitionDevice(), stillEight, new Date())).toBe(false);
+    expect(await evaluateDeviceSetupIncomplete({ ...transitionDevice(), capabilities: stillEight } as never, EXPIRY))
       .toEqual({ due: false, deduplicated: true });
 
     const { raw, headers } = phoneNotice();
@@ -527,7 +539,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
   it("a finished phone whose own notices are off names them as the Parent app does", async () => {
     const app = await buildApp(alertsRoutes, "/v1/alerts");
     deviceRow.setupCompletedAt = new Date(START.getTime() + 5_000);
-    deviceRow.capabilities = caps({ ...SEVEN, notification_listener: "granted", notifications: "missing" });
+    deviceRow.capabilities = caps({ ...EIGHT, notification_listener: "granted", notifications: "missing" });
 
     const { raw, headers } = phoneNotice();
     const posted = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
@@ -553,7 +565,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     });
     const completedAt = new Date(START.getTime() + 5_000);
     deviceRow.setupCompletedAt = completedAt;
-    deviceRow.capabilities = caps({ ...SEVEN, notification_listener: "missing" });
+    deviceRow.capabilities = caps({ ...EIGHT, notification_listener: "missing" });
     const { raw, headers } = phoneNotice();
     const posted = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
     expect(posted.statusCode).toBe(201);
@@ -591,7 +603,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     });
     const completedAt = new Date(START.getTime() + 5_000);
     deviceRow.setupCompletedAt = completedAt;
-    deviceRow.capabilities = caps({ ...SEVEN, notification_listener: "missing" });
+    deviceRow.capabilities = caps({ ...EIGHT, notification_listener: "missing" });
 
     const posted = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers: phoneNotice().headers, payload: phoneNotice().raw });
     expect(posted.statusCode).toBe(201);
@@ -630,7 +642,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     expect(send).not.toHaveBeenCalled();
 
     // The telemetry reporting the missing grant is stored; the phone's retry is now the upgrade notice.
-    deviceRow.capabilities = caps({ ...SEVEN, notification_listener: "missing" });
+    deviceRow.capabilities = caps({ ...EIGHT, notification_listener: "missing" });
     deviceRow.capabilitiesReportedAt = new Date(Date.now() + 1_000);
     const retried = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers: phoneNotice().headers, payload: phoneNotice().raw });
     expect(retried.statusCode).toBe(201);
@@ -793,7 +805,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
       const pairedAt = new Date(Date.now() - 5 * 60_000);
       deviceRow.pairedAt = pairedAt;
       deviceRow.setupCompletedAt = new Date(pairedAt.getTime() + 60_000);
-      deviceRow.capabilities = caps({ ...SEVEN, device_admin: "missing", notification_listener: "granted" });
+      deviceRow.capabilities = caps({ ...EIGHT, device_admin: "missing", notification_listener: "granted" });
       const raw = JSON.stringify({
         childId: CHILD.id, deviceId: "dev-1", severity: "critical", category: "tamper",
         title: "Device admin was removed", body: "Synthetic", metadata: { type: "device_admin_removed" },

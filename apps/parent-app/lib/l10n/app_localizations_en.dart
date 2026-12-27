@@ -31,7 +31,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyStopsDevices =>
-      'Every paired device is unlinked, and the agent stops monitoring.';
+      'Every paired device is unlinked, and OSRA Kids stops monitoring.';
 
   @override
   String get deleteAccountFamilyStopsParents =>
@@ -69,10 +69,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get deleteAccountReauthFailed =>
       'That password or code was not accepted. Nothing was deleted.';
-
-  @override
-  String get deleteAccountMfaReenroll =>
-      'Your account needs two-step verification, but no authenticator is set up. Set one up first.';
 
   @override
   String get deleteAccountConsentHeld =>
@@ -3403,6 +3399,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'Site names aren\'t collected yet, so only the block is shown.';
 
   @override
+  String get blockedSiteNameDeleted =>
+      'The site\'s name is deleted after 90 days.';
+
+  @override
+  String get blockedSiteNameWithheld =>
+      'Your family owner can give you access to site names.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName opened a site that may not suit their age.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Daily limit reached';
 
   @override
@@ -5436,6 +5445,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertBodyChildDeletedNoName(String who) {
+    return '$who removed a child from your family on OSRA. The child\'s data was deleted, and their devices are no longer protected. Your family list shows who is still there. If this was a mistake, $who can add the child again and pair their devices.';
+  }
+
+  @override
   String get alertTitleLocationDisabled => 'Location turned off';
 
   @override
@@ -5802,6 +5816,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertBodyGeneric => 'Open OSRA to review this alert.';
+
+  @override
+  String get alertOnlyInEnglish =>
+      'This alert isn\'t in your language yet, so you see it in English. An update of the OSRA app may change that.';
 
   @override
   String alertBodyDeviceSilent(String model, int minutes) {
@@ -7198,4 +7216,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids couldn\'t read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.';
+
+  @override
+  String get authenticatorNeeded =>
+      'For this step you need an authenticator app. Set it up once, then come back here.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'You can reset a PIN 24 hours after you set up the authenticator app.';
 }

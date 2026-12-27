@@ -17,6 +17,7 @@ import '../../providers/family_provider.dart';
 import '../../push/app_read_alerts.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/time_entry.dart';
+import '../../widgets/english_text.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/child_detail_screen.dart' show AlertTile;
 import '../settings/notification_levels_screen.dart' show NotificationLevelsScreen;
@@ -951,15 +952,21 @@ class _P14AlertRowCard extends ConsumerWidget {
               ),
               if (subtitle != null && subtitle.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  // Same rule as AlertTile: only the ring line keeps its two-line limit.
-                  maxLines: alert.category == 'ring' ? 2 : null,
-                  overflow: alert.category == 'ring' ? TextOverflow.ellipsis : null,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                if (isAlertTextOnlyInEnglish(alert, subtitle, context.localeName))
+                  EnglishText(
+                    subtitle,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  )
+                else
+                  Text(
+                    subtitle,
+                    // Same rule as AlertTile: only the ring line keeps its two-line limit.
+                    maxLines: alert.category == 'ring' ? 2 : null,
+                    overflow: alert.category == 'ring' ? TextOverflow.ellipsis : null,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
               ],
               if (suggestiveSiteDomain(alert) != null)
                 Padding(
