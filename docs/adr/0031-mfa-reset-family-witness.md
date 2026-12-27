@@ -353,6 +353,5 @@ record did not say:
 6. **Support:** `docs/ops/support-account-access.md`. Support never resets or deletes anything because of an email.
 7. **Not in this change:** the push messages.
 8. **Decision 7's limit starts again after a completed reset** (Ahmed, 2026-12-27). Requests from before it don't count
-   for the next one. Otherwise somebody who finished a reset with a parent's password could have used all three, and the
-   real parent, sent to a reset of their own by the last email, would be refused for up to 30 days. It gives a stranger
-   nothing: each round still needs the password, the mailbox, a witness and 72 hours.
+   for the next one, so a parent can always ask again after a reset. Each round still needs the password, the mailbox, a
+   witness and 72 hours.
