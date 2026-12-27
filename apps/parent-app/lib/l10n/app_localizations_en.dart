@@ -3498,8 +3498,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get alertSosPositionTimeUnknown =>
-      'The time of this position is not known.';
+  String get alertSosLocationNoTime =>
+      'The time of this position is not known. Tap to see it on the map.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Last location: $coords. The time of this position is not known.';
+  }
 
   @override
   String alertSosPressedWhen(String when) {

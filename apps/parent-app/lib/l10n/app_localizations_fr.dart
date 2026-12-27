@@ -3557,8 +3557,13 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get alertSosPositionTimeUnknown =>
-      'L’heure de cette position est inconnue.';
+  String get alertSosLocationNoTime =>
+      'L’heure de cette position est inconnue. Touchez pour l’afficher sur la carte.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Dernière position : $coords. L’heure de cette position est inconnue.';
+  }
 
   @override
   String alertSosPressedWhen(String when) {

@@ -5796,11 +5796,17 @@ abstract class AppLocalizations {
   /// **'{n, plural, =1{Last location: {coords}, more than 1 hour ago} other{Last location: {coords}, more than {n} hours ago}}'**
   String alertSosWhereHours(int n, String coords);
 
-  /// #2036: under the coordinates of an SOS when the alert does not say when the phone was there. The same sentence as sosPositionTimeUnknown in the SOS email.
+  /// No description provided for @alertSosLocationNoTime.
   ///
   /// In en, this message translates to:
-  /// **'The time of this position is not known.'**
-  String get alertSosPositionTimeUnknown;
+  /// **'The time of this position is not known. Tap to see it on the map.'**
+  String get alertSosLocationNoTime;
+
+  /// No description provided for @alertSosWhereNoTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Last location: {coords}. The time of this position is not known.'**
+  String alertSosWhereNoTime(String coords);
 
   /// #2027: first sentence of the SOS notification, so that a late or repeated one is not taken for a new SOS. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime.
   ///

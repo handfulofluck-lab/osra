@@ -3532,7 +3532,13 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
-  String get alertSosPositionTimeUnknown => 'اس مقام کا وقت معلوم نہیں۔';
+  String get alertSosLocationNoTime =>
+      'اس مقام کا وقت معلوم نہیں۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'آخری مقام: $coords۔ اس مقام کا وقت معلوم نہیں۔';
+  }
 
   @override
   String alertSosPressedWhen(String when) {

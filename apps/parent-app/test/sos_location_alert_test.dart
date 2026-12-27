@@ -124,12 +124,12 @@ void main() {
       expect(fix.age, isNull);
       final text = SosFixText.of(alert, fix, alertAt);
       expect(text.locationLine(en, fix.isolatedCoords),
-          '\u206625.27690, 51.52110\u2069\nThe time of this position is not known.');
+          'Last location: \u206625.27690, 51.52110\u2069. The time of this position is not known.');
       expect(text.locationLine(ar, fix.isolatedCoords),
-          '\u206625.27690, 51.52110\u2069\nوقت تحديد هذا الموقع غير معروف.');
+          'آخر موقع: \u206625.27690, 51.52110\u2069. وقت تحديد هذا الموقع غير معروف.');
       expect(text.pinCaption(en, 'SOS'), 'SOS');
       expect(VisibleAlert.from(alert, l10n: en, isEnglish: true, now: alertAt).body,
-          endsWith('Your child sent an SOS alert. Open OSRA to check on them.'));
+          endsWith('The time of this position is not known. Tap to see it on the map.'));
     });
   }
 
@@ -208,7 +208,7 @@ void main() {
         'fr': 'SOS déclenché à $clock. ',
         'id': 'SOS ditekan pukul $clock. ',
         'ms': 'SOS ditekan pada $clock. ',
-        'tr': 'SOS düğmesine saat $clock basıldı. ',
+        'tr': 'SOS düğmesine basıldı (saat $clock). ',
         'ur': 'SOS بوقت $clock دبایا گیا۔ ',
       };
       for (final MapEntry(key: locale, value: sentence) in first.entries) {
