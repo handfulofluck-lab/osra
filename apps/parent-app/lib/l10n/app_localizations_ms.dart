@@ -31,7 +31,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyStopsDevices =>
-      'Setiap peranti yang digandingkan akan dinyahpaut dan ejen akan berhenti memantau.';
+      'Setiap peranti yang digandingkan akan dinyahpaut dan OSRA Kids akan berhenti memantau.';
 
   @override
   String get deleteAccountFamilyStopsParents =>
@@ -69,10 +69,6 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get deleteAccountReauthFailed =>
       'Kata laluan atau kod tersebut tidak diterima. Tiada apa-apa yang dipadam.';
-
-  @override
-  String get deleteAccountMfaReenroll =>
-      'Akaun anda memerlukan pengesahan dua langkah, tetapi tiada pengesah disediakan. Sediakan satu pengesah dahulu.';
 
   @override
   String get deleteAccountConsentHeld =>
@@ -3433,6 +3429,18 @@ class AppLocalizationsMs extends AppLocalizations {
       'Nama laman belum dikumpulkan lagi, jadi hanya sekatan ditunjukkan.';
 
   @override
+  String get blockedSiteNameDeleted => 'Nama laman dipadamkan selepas 90 hari.';
+
+  @override
+  String get blockedSiteNameWithheld =>
+      'Pemilik keluarga anda boleh memberi anda akses kepada nama laman.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName membuka laman yang mungkin tidak sesuai dengan usianya.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Had harian dicapai';
 
   @override
@@ -3471,6 +3479,9 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertTitleAppUninstalled => 'OSRA Kids telah dinyahpasang';
+
+  @override
+  String get alertTitleLockScreenMissing => 'Skrin kunci tidak dipaparkan';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -4303,6 +4314,11 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return 'OSRA Kids telah dinyahpasang daripada $model milik $childName.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA tidak dapat memaparkan skrin kunci pada $model sekarang dan terus mencuba. Ralat juga boleh menyebabkannya. Sila periksa sendiri komputer itu.';
   }
 
   @override
@@ -5465,6 +5481,11 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String alertBodyChildDeletedNoName(String who) {
+    return '$who mengalih keluar seorang anak daripada keluarga anda di OSRA. Data anak ini telah dipadamkan dan perantinya tidak dilindungi lagi. Senarai keluarga anda menunjukkan siapa yang masih ada. Jika ini satu kesilapan, $who boleh menambah anak ini semula dan menggandingkan perantinya.';
+  }
+
+  @override
   String get alertTitleLocationDisabled => 'Lokasi dimatikan';
 
   @override
@@ -5842,6 +5863,10 @@ class AppLocalizationsMs extends AppLocalizations {
   String get alertBodyGeneric => 'Buka OSRA untuk menyemak amaran ini.';
 
   @override
+  String get alertOnlyInEnglish =>
+      'Amaran ini belum tersedia dalam bahasa anda, jadi ia dipaparkan dalam bahasa Inggeris. Kemas kini apl OSRA mungkin mengubah perkara ini.';
+
+  @override
   String alertBodyDeviceSilent(String model, int minutes) {
     return '$model tidak melapor selama $minutes minit.';
   }
@@ -6018,6 +6043,14 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String alertBodyUnlockedByParentPin(String device) {
     return '$device telah dibuka dengan PIN ibu bapa. Jika bukan ibu bapa yang melakukannya, tukar PIN itu.';
+  }
+
+  @override
+  String get alertTitleParentPinSet => 'PIN ibu bapa telah ditetapkan';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'PIN ibu bapa telah ditetapkan dalam OSRA Kids pada telefon $childName. Jika bukan ibu bapa yang melakukannya, tukar PIN itu.';
   }
 
   @override
@@ -7133,6 +7166,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Telefon ini kekal log masuk. OSRA terus cuba menyambung.';
 
   @override
+  String get signOutFailed =>
+      'Tidak dapat log keluar. Semak sambungan anda dan cuba lagi.';
+
+  @override
   String get insightsTimeByAppTitle => 'Masa mengikut apl dan kategori';
 
   @override
@@ -7240,4 +7277,12 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids tidak dapat membaca bilangan cubaan PIN. Demi keselamatan, PIN ibu bapa akan berfungsi semula dalam 1 jam. Anda boleh membuka kunci komputer daripada telefon anda pada bila-bila masa.';
+
+  @override
+  String get authenticatorNeeded =>
+      'Untuk langkah ini, anda memerlukan apl pengesah. Sediakan sekali sahaja, kemudian kembali ke sini.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'Anda boleh menetapkan semula PIN 24 jam selepas pengesah disediakan.';
 }
