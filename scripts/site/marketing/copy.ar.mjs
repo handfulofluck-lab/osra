@@ -127,7 +127,7 @@ export default {
     product: "التطبيق", support: "الدعم", legal: "الشؤون القانونية", follow: "تابعنا",
     links: {
       features: "المزايا", how: "كيف يعمل", download: "التنزيل", guide: "الدليل",
-      email: "support@osratech.com", del: "حذف الحساب (بالإنجليزية)", privacy: "سياسة الخصوصية (بالإنجليزية)", terms: "شروط الاستخدام (بالإنجليزية)",
+      email: "support@osratech.com", del: "حذف الحساب", privacy: "سياسة الخصوصية (بالإنجليزية)", terms: "شروط الاستخدام (بالإنجليزية)",
     },
     copy: "© 2026 OSRA",
     notAffiliated: "تطبيق أسرة غير تابع للتطبيقات التي يساعدك على الإشراف عليها.",
