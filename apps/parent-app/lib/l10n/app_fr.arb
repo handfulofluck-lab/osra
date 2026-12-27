@@ -1840,6 +1840,8 @@
   "alertActionBlockSiteFailed": "Impossible de bloquer ce site. Réessayez.",
   "blockedSiteNamesNotCollected": "Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.",
   "blockedSiteNameDeleted": "Le nom du site est supprimé après 90 jours.",
+  "blockedSiteNameWithheld": "Le propriétaire de votre famille peut vous donner accès aux noms des sites.",
+  "alertBodySuggestiveSiteNoName": "{childName} a ouvert un site qui pourrait ne pas convenir à son âge.",
   "alertTitleDailyLimit": "Limite quotidienne atteinte",
   "alertTitleAppBlocked": "App bloquée",
   "alertTitleTimeRequest": "Demande de temps supplémentaire",

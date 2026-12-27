@@ -3440,6 +3440,15 @@ class AppLocalizationsUr extends AppLocalizations {
       'سائٹ کا نام 90 دن بعد حذف کر دیا جاتا ہے۔';
 
   @override
+  String get blockedSiteNameWithheld =>
+      'خاندان کا مالک آپ کو سائٹ کے ناموں تک رسائی دے سکتا ہے۔';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName نے ایسی سائٹ کھولی جو شاید ان کی عمر کے لیے مناسب نہ ہو۔';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'روزانہ حد مکمل ہو گئی';
 
   @override
