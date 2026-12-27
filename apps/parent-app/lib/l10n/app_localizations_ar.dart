@@ -7259,6 +7259,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get resetPinChanged => 'تم تغيير رمز PIN';
 
   @override
+  String resetPinStillOpen(String name) {
+    return 'فُتح هاتف $name بالرمز القديم، وربما لا يزال مفتوحًا. يمكنك قفله الآن.';
+  }
+
+  @override
+  String get resetPinLockNow => 'قفل الآن';
+
+  @override
   String get resetPinNotDelivered => 'لم يصل إلى الهاتف';
 
   @override
