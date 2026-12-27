@@ -27,10 +27,10 @@ class SosFixText {
 
   /// False when the alert does not say when the phone was there. Then no line gives an age: "1 min ago" would
   /// send a parent to an old place (#2036).
-  final bool timeKnown;
+  final bool ageKnown;
 
   const SosFixText._(
-      {required this.ageMinutes, required this.ageHours, required this.underAnHour, required this.timeKnown});
+      {required this.ageMinutes, required this.ageHours, required this.underAnHour, required this.ageKnown});
 
   /// The fix's age at [now]: from the platform time when the alert dated it, else the phone's own figure
   /// plus the time since the alert (see [AlertFix.ageAt]).
@@ -43,19 +43,19 @@ class SosFixText {
     // fresh the place is.
     final floored = age.inMinutes ~/ 60;
     final hours = floored < 1 ? 1 : floored;
-    return SosFixText._(ageMinutes: minutes, ageHours: hours, underAnHour: age.inMinutes < 60, timeKnown: known != null);
+    return SosFixText._(ageMinutes: minutes, ageHours: hours, underAnHour: age.inMinutes < 60, ageKnown: known != null);
   }
 
   /// The **notification body**: that a location exists, how old it is, and that a tap shows it. No
   /// coordinates — a lock screen is for anyone to read (#672 UI/UX review, #410's reason).
-  String notificationBody(AppLocalizations l10n) => !timeKnown
-      ? l10n.alertBodySos
+  String notificationBody(AppLocalizations l10n) => !ageKnown
+      ? l10n.alertSosLocationNoTime
       : underAnHour ? l10n.alertSosLocationMinutes(ageMinutes) : l10n.alertSosLocationHours(ageHours);
 
   /// The **detail's location line**, the Arabic Bureau's sentence: the coordinates and the age, in the
   /// alert the parent opened deliberately. [coords] must already be isolated (see [AlertFix.isolatedCoords]).
-  String locationLine(AppLocalizations l10n, String coords) => !timeKnown
-      ? '$coords\n${l10n.alertSosPositionTimeUnknown}'
+  String locationLine(AppLocalizations l10n, String coords) => !ageKnown
+      ? l10n.alertSosWhereNoTime(coords)
       : underAnHour ? l10n.alertSosWhereMinutes(ageMinutes, coords) : l10n.alertSosWhereHours(ageHours, coords);
 
   /// "accurate to about 20 m", or null when the fix carries no accuracy.
@@ -72,7 +72,7 @@ class SosFixText {
   /// fresher than it is), so the pin says "more than" too — otherwise the same fix reads «قبل ساعتين» on the
   /// pin and «قبل نحو ساعتين» in the detail beside it (Arabic Bureau, #743 second review).
   String pinCaption(AppLocalizations l10n, String title) {
-    if (!timeKnown) return title;
+    if (!ageKnown) return title;
     final age = underAnHour ? l10n.relativeMinutesAgo(ageMinutes) : l10n.relativeOverHoursAgo(ageHours);
     return '$title · $age';
   }
