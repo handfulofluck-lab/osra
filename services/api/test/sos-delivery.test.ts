@@ -1243,6 +1243,26 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     expect(mail("none@example.invalid").subject).toContain(" · ");
   });
 
+  // Mutant: count back from any age. The email then throws on the date, and the parent gets no SOS email.
+  it("still sends the email and the text when the age of the position is impossible (#2036)", async () => {
+    const sms = new CaptureSmsSender();
+    const email = new CaptureEmailSender();
+    setSmsSender(sms);
+    setEmailSender(email);
+    setSosPhoneResolver(() => "+971501112233");
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p1", email: "a@example.invalid", role: "owner", permissions: [], language: "en" },
+    ]);
+    const outcome = await dispatchSosOutOfBandChannels(
+      "fam-1",
+      { id: "sos-age", childId: "c1", category: "sos", metadata: { lat: 25.11, lng: 55.2, ageSeconds: 10_000_000_000_000 } },
+      "Lina",
+    );
+    expect(outcome).toMatchObject({ emailSent: 1, emailFailed: 0, smsAccepted: 1 });
+    expect(email.sent[0].text).toContain("The time of this position is not known.");
+    expect(sms.sent[0].body).toBe("OSRA SOS: Lina needs help. Open OSRA to see where.");
+  });
+
   // Mutant: name the child without looking at the family, or let that look-up stop the SOS.
   it("tells two children with the same first name apart, and never waits for it (#2027)", async () => {
     const send = async (id: string) => {

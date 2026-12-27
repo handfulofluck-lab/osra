@@ -3514,6 +3514,10 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get alertSosPositionTimeUnknown =>
+      'Bu konumun alındığı zaman bilinmiyor.';
+
+  @override
   String alertSosPressedWhen(String when) {
     return 'SOS düğmesine $when basıldı.';
   }

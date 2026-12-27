@@ -3527,6 +3527,10 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String get alertSosPositionTimeUnknown =>
+      'Masa kedudukan ini tidak diketahui.';
+
+  @override
   String alertSosPressedWhen(String when) {
     return 'SOS ditekan $when.';
   }

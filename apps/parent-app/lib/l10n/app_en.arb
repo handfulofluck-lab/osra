@@ -1975,6 +1975,10 @@
       }
     }
   },
+  "alertSosPositionTimeUnknown": "The time of this position is not known.",
+  "@alertSosPositionTimeUnknown": {
+    "description": "#2036: under the coordinates of an SOS when the alert does not say when the phone was there. The same sentence as sosPositionTimeUnknown in the SOS email."
+  },
   "alertSosPressedWhen": "SOS pressed {when}.",
   "@alertSosPressedWhen": {
     "description": "#2027: first sentence of the SOS notification, so that a late or repeated one is not taken for a new SOS. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime.",

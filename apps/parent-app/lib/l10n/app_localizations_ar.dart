@@ -3699,6 +3699,9 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get alertSosPositionTimeUnknown => 'وقت تحديد هذا الموقع غير معروف.';
+
+  @override
   String alertSosPressedWhen(String when) {
     return 'تم الضغط على زر الاستغاثة $when.';
   }

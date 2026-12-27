@@ -3532,6 +3532,9 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get alertSosPositionTimeUnknown => 'اس مقام کا وقت معلوم نہیں۔';
+
+  @override
   String alertSosPressedWhen(String when) {
     return 'SOS $when دبایا گیا۔';
   }
