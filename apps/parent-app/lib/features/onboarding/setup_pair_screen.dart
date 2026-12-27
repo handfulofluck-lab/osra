@@ -103,6 +103,12 @@ class SetupPairScreen extends ConsumerWidget {
           },
           onSkip: () {
             ref.read(onboardingProvider.notifier).pairingSkipped(childId: child.id);
+            if (overview.hasConnectedDevice) {
+              // osra#2355: the family had a connected device before this page, so there is no setup left to finish.
+              ref.read(onboardingProvider.notifier).completeSetup();
+              context.go('/');
+              return;
+            }
             // A parent who skips pairing has no phone to monitor yet, so the app choice would write to nothing.
             context.go('/setup/done');
           },
