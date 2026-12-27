@@ -704,6 +704,7 @@ void main() {
       'web_filter',
       'location',
       'private_dns',
+      'battery',
     ];
 
     String expectedCount(int confirmed, int total) =>
@@ -730,7 +731,6 @@ void main() {
                 states['notification_listener'] ?? 'granted',
             'family_controls': states['family_controls'] ?? 'granted',
             'background_refresh': states['background_refresh'] ?? 'granted',
-            'battery': states['battery'] ?? 'missing',
             if (states.containsKey('notifications'))
               'notifications': states['notifications'],
           },
@@ -769,8 +769,8 @@ void main() {
 
       expect(find.textContaining('Finish setting up'), findsOneWidget);
       expect(find.text('Confirmed'), findsOneWidget);
-      expect(find.text('Waiting'), findsNWidgets(6));
-      expect(find.text(expectedCount(1, 7)), findsOneWidget);
+      expect(find.text('Waiting'), findsNWidgets(7));
+      expect(find.text(expectedCount(1, 8)), findsOneWidget);
       expect(find.text('Done'), findsNothing);
       expect(find.text('Show me how'), findsOneWidget);
       expect(find.byKey(const ValueKey('onboardingFinish')), findsOneWidget);
@@ -779,7 +779,7 @@ void main() {
       expect(find.text('Send reminder'), findsNothing);
     });
 
-    testWidgets('all seven Play grants unlock Done', (tester) async {
+    testWidgets('all eight Play grants unlock Done', (tester) async {
       await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
@@ -791,7 +791,7 @@ void main() {
       );
       expect(indicator.minHeight, 4);
       expect(tester.getSize(find.byType(LinearProgressIndicator)).height, 4);
-      expect(find.text(expectedCount(7, 7)), findsOneWidget);
+      expect(find.text(expectedCount(8, 8)), findsOneWidget);
       expect(find.text('Done'), findsOneWidget);
       await tester
           .ensureVisible(find.byKey(const ValueKey('onboardingFinish')));
@@ -823,7 +823,7 @@ void main() {
     }
 
     testWidgets(
-        'Full lists eight required grants and waits for notification access',
+        'Full lists nine required grants and waits for notification access',
         (tester) async {
       await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
@@ -834,7 +834,7 @@ void main() {
         ],
       ));
       await pumpStep(tester, const SetupDoneScreen(), api);
-      expect(find.text(expectedCount(7, 8)), findsOneWidget);
+      expect(find.text(expectedCount(8, 9)), findsOneWidget);
       expect(find.text('Waiting'), findsOneWidget);
       expect(find.byKey(const ValueKey('p06-grant-notification_listener')),
           findsOneWidget);
@@ -851,21 +851,42 @@ void main() {
         ],
       ));
       await pumpStep(tester, const SetupDoneScreen(), api);
-      expect(find.text(expectedCount(7, 8)), findsOneWidget);
+      expect(find.text(expectedCount(8, 9)), findsOneWidget);
       expect(find.byKey(const ValueKey('p06-grant-notifications')),
           findsOneWidget);
       expect(find.text('Done'), findsNothing);
     });
 
-    testWidgets('all eight Full grants unlock Done', (tester) async {
+    testWidgets('all nine Full grants unlock Done', (tester) async {
       await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [p06Device(flavour: 'full')],
       ));
       await pumpStep(tester, const SetupDoneScreen(), api);
-      expect(find.text(expectedCount(8, 8)), findsOneWidget);
+      expect(find.text(expectedCount(9, 9)), findsOneWidget);
       expect(find.text('Done'), findsOneWidget);
+    });
+
+    testWidgets(
+        'battery is a required step, except on a phone that has no such switch',
+        (tester) async {
+      for (final (state, count, done) in [
+        ('missing', expectedCount(7, 8), findsNothing),
+        ('not_applicable', expectedCount(7, 7), findsOneWidget),
+      ]) {
+        await p06Prefs();
+        final api = FakeApiClient(onboardingRoutes(
+          children: [childJson('child-1', 'Alex')],
+          devices: [
+            p06Device(states: {'battery': state})
+          ],
+        ));
+        await pumpStep(tester, const SetupDoneScreen(), api);
+        expect(find.text(count), findsOneWidget, reason: state);
+        expect(find.text('Done'), done, reason: state);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('unknown or differently-cased flavours never unlock Done',

@@ -35,6 +35,8 @@ class SetupDoneScreen extends ConsumerStatefulWidget {
 
   static List<String> _requiredGrantsFor(Device device) => [
         ..._androidRequiredGrants,
+        // ADR-0098: every Android phone, except one whose settings have no such switch.
+        if (device.capabilityGrants['battery'] != 'not_applicable') 'battery',
         if (device.capabilityFlavour == 'full') 'notification_listener',
         // Only a phone that reports it: older child builds never send this key and must still finish.
         if (device.capabilityGrants.containsKey('notifications'))
