@@ -83,6 +83,8 @@ class ChildSystemStringsTest {
             "oem_hint_samsung_accessibility",
             "oem_hint_huawei_battery",
             "oem_hint_coloros_battery",
+            "battery_list_hint",
+            "battery_list_hint_samsung",
         ).forEach { key ->
             val v = arabic.getValue(key)
             assertTrue("Arabic '$key' must name «أسرة للأطفال»: $v", v.contains("«أسرة للأطفال»"))
@@ -90,6 +92,24 @@ class ChildSystemStringsTest {
         }
         val a11yFallback = arabic.getValue("setup_accessibility_settings_unavailable")
         assertTrue(a11yFallback.contains("«أسرة للأطفال»") && a11yFallback.contains("«OSRA Kids»"))
+    }
+
+    /** ADR-0098. Android's own words in its Settings, android10-release to android14-release: All apps, Don't optimize, Done. */
+    @Test
+    fun `the battery list hint quotes the words that Android shows in that language`() {
+        val words = mapOf(
+            "" to listOf("All apps", "Don't optimize", "Done"),
+            "-ar" to listOf("جميع التطبيقات", "أسرة للأطفال", "عدم تحسين", "تم"),
+            "-fr" to listOf("Toutes les applis", "Ne pas optimiser", "Terminé"),
+            "-tr" to listOf("Tüm uygulamalar", "Optimize etme", "Bitti"),
+            "-ur" to listOf("سبھی ایپس", "بہترین مت بنائیں", "ہوگیا"),
+            "-in" to listOf("Semua aplikasi", "Jangan optimalkan", "Selesai"),
+            "-ms" to listOf("Semua apl", "Jangan optimumkan", "Selesai"),
+        )
+        words.forEach { (language, expected) ->
+            val hint = stringsFrom("src/main/res/values$language/strings.xml").getValue("battery_list_hint").replace("\\", "")
+            assertEquals(language, expected, Regex("[\"«](.+?)[\"»]").findAll(hint).map { it.groupValues[1].trim() }.toList())
+        }
     }
 
     @Test
