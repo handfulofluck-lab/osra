@@ -634,7 +634,7 @@ export function accountDeletedEmail(
 /** A moment in the family's time zone, with the zone's name: the page and the mail of a web deletion say it alike. */
 export function timeWithZone(lang: EmailLanguage, at: Date, timeZone: string | null | undefined): string {
   const zone = resolveValidTimeZone(timeZone);
-  return `${formatSosTimestamp(lang, at, zone)} (${zone})`;
+  return `${formatSosTimestamp(lang, at, zone)}${interpolateText(catalogFor(lang).sosZoneSuffix, { timeZone: zone })}`;
 }
 
 function resolveValidTimeZone(tz: string | null | undefined): string {
