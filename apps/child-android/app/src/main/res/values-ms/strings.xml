@@ -148,9 +148,6 @@
     <string name="c05_grant_battery_button">Benarkan penggunaan latar belakang</string>
     <string name="c05_grant_usb_title">Nyahpepijat USB</string>
     <string name="c05_grant_usb_button">Buka Pilihan pembangun</string>
-    <string name="c05_grant_notification_title">Akses pemberitahuan</string>
-    <string name="c05_grant_notification_why">Membenarkan OSRA menyemak mesej daripada apl sembang demi keselamatan.</string>
-    <string name="c05_grant_notification_button">Benarkan akses pemberitahuan</string>
     <string name="setup_protect_title">Lindungi peranti ini</string>
     <string name="setup_protect_body">Pada skrin seterusnya, ketik \"Aktifkan\" untuk memberi OSRA hak pentadbir peranti. Dengannya, apl ini tidak boleh dinyahpasang tanpa PIN ibu bapa dan ibu bapa anda boleh mengunci peranti dari jauh. Tanpanya, perlindungan hanyalah amaran sahaja.</string>
     <string name="setup_activate_admin">Aktifkan pentadbir peranti</string>
@@ -159,9 +156,6 @@
     <string name="setup_continue_without">Teruskan tanpa perlindungan</string>
     <string name="setup_complete_title">Persediaan selesai</string>
     <string name="setup_complete_body">Ejen kini memantau peranti ini.</string>
-    <string name="setup_call_sms_invite">Pilihan: benarkan OSRA menyemak panggilan dan SMS demi keselamatan</string>
-    <string name="setup_grant_call_sms">Benarkan panggilan dan SMS</string>
-    <string name="setup_call_sms_done">✓ Panggilan dan SMS: aktif</string>
     <string name="setup_open_status">Buka status</string>
     <string name="setup_checklist_first_title">Lengkapkan perlindungan peranti ini</string>
     <string name="setup_checklist_title">Senarai semak perlindungan</string>
@@ -193,11 +187,6 @@
     <string name="setup_error_unfinished">gandingan tidak selesai</string>
     <string name="onboarding_grant_accessibility_title">Perkhidmatan kebolehcapaian</string>
     <string name="onboarding_grant_accessibility_why">Menyekat apl, mengawal had masa, melindungi skrin nyahpasang, serta menyemak carian dan teks pada skrin dalam apl sembang, media sosial dan video, melainkan ibu bapa anda mematikannya. Tiada apa-apa yang dapat berfungsi tanpanya.</string>
-    <string name="restricted_settings_step_1">Ketik %1$s sekali. Android akan memaparkan \"Tetapan terhad\". Ketik OK.</string>
-    <string name="restricted_settings_open_app_info">Buka maklumat apl</string>
-    <string name="restricted_settings_step_2">Ketik ⋮ (kanan atas), kemudian \"Benarkan tetapan terhad\", lalu sahkan.</string>
-    <string name="restricted_settings_step_3">Kembali ke Kebolehcapaian dan hidupkan %1$s.</string>
-    <string name="restricted_settings_waiting">Menunggu %1$s dihidupkan…</string>
     <string name="onboarding_grant_usage_title">Akses penggunaan</string>
     <string name="onboarding_grant_usage_why">Mengira masa skrin bagi setiap apl supaya had harian dan laporan tepat.</string>
     <string name="onboarding_grant_overlay_title">Papar di atas apl lain</string>
@@ -214,8 +203,6 @@
     <string name="onboarding_grant_battery_why">Tanpanya telefon mungkin menghentikan ejen di latar belakang dan arahan tiba lewat.</string>
     <string name="onboarding_grant_usb_title">Nyahpepijat USB dimatikan</string>
     <string name="onboarding_grant_usb_why">Jika nyahpepijat USB dihidupkan, sesiapa yang mempunyai komputer boleh mengosongkan data OSRA pada telefon ini. Matikannya dalam Pilihan pembangun.</string>
-    <string name="onboarding_grant_notification_title">Akses pemberitahuan</string>
-    <string name="onboarding_grant_notification_why">Membaca pemberitahuan daripada apl yang dipantau untuk imbasan keselamatan.</string>
     <string name="onboarding_progress">%1$s daripada %2$s langkah selesai</string>
     <string name="onboarding_progress_complete">Semua selesai. Telefon anda dilindungi.</string>
     <string name="onboarding_capture_screen_only">Binaan ini hanya merakam mesej daripada skrin.</string>
@@ -424,9 +411,6 @@
     <string name="c03_sent_to_line">Dihantar kepada %1$s · %2$s</string>
     <string name="c03_no_daily_limit">Tiada had masa skrin harian aktif buat masa ini.</string>
     <string name="c03_footer_honest">Anda akan melihat jawapannya dalam Permintaan. Satu permintaan pada satu masa.</string>
-    <string name="onboarding_grant_updates_title">Benarkan OSRA memasang kemas kininya</string>
-    <string name="onboarding_grant_updates_why">Pastikan apl anak ini sentiasa terkini tanpa memuat turun setiap versi sendiri.</string>
-    <string name="onboarding_grant_updates_button">Buka tetapan</string>
     <string name="c01_parent_settings">Tetapan ibu bapa</string>
     <string name="c01_parent_settings_subtitle">Gandingkan semula atau alih keluar perlindungan (PIN ibu bapa)</string>
     <string name="c01_finish_setup_title">Selesaikan persediaan</string>

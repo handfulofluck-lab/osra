@@ -165,9 +165,6 @@
     <string name="c05_grant_battery_button">Autoriser l’utilisation en arrière-plan</string>
     <string name="c05_grant_usb_title">Débogage USB</string>
     <string name="c05_grant_usb_button">Ouvrir les options pour les développeurs</string>
-    <string name="c05_grant_notification_title">Accès aux notifications</string>
-    <string name="c05_grant_notification_why">Permet à OSRA de vérifier les messages des applications de chat pour plus de sécurité.</string>
-    <string name="c05_grant_notification_button">Autoriser l’accès aux notifications</string>
     <string name="setup_protect_title">Protégez cet appareil</string>
     <string name="setup_protect_body">Sur l’écran suivant, appuyez sur « Activer » pour donner à OSRA les droits d’administrateur de l’appareil. Avec cette autorisation, cette application ne peut pas être désinstallée sans le code parental et votre parent peut verrouiller l’appareil à distance. Sans elle, la protection se limite aux alertes.</string>
     <string name="setup_activate_admin">Activer l’administrateur de l’appareil</string>
@@ -176,9 +173,6 @@
     <string name="setup_continue_without">Continuer sans protection</string>
     <string name="setup_complete_title">Configuration terminée</string>
     <string name="setup_complete_body">L’agent surveille maintenant cet appareil.</string>
-    <string name="setup_call_sms_invite">Facultatif : autorisez OSRA à vérifier vos appels et vos SMS pour votre sécurité.</string>
-    <string name="setup_grant_call_sms">Autoriser les appels et les SMS</string>
-    <string name="setup_call_sms_done">✓ Appels et SMS : activés</string>
     <string name="setup_open_status">Ouvrir l’état</string>
     <string name="setup_checklist_first_title">Terminer la protection de cet appareil</string>
     <string name="setup_checklist_title">Liste de contrôle de la protection</string>
@@ -214,11 +208,6 @@
     </plurals>
     <string name="onboarding_grant_accessibility_title">Service d’accessibilité</string>
     <string name="onboarding_grant_accessibility_why">Bloque les applications, applique les limites, protège les écrans de désinstallation et vérifie les recherches ainsi que le texte affiché à l’écran dans les applications de discussion, sociales et vidéo, sauf si votre parent a désactivé cette option. Rien ne fonctionne sans ce service.</string>
-    <string name="restricted_settings_step_1">Appuyez une fois sur %1$s. Android dira « Paramètres restreints ». Appuyez sur OK.</string>
-    <string name="restricted_settings_open_app_info">Ouvrir les informations sur l’application</string>
-    <string name="restricted_settings_step_2">Appuyez sur ⋮ (en haut à droite), puis sur « Autoriser les paramètres restreints », puis confirmez.</string>
-    <string name="restricted_settings_step_3">Retournez dans Accessibilité et activez %1$s.</string>
-    <string name="restricted_settings_waiting">En attente de l’activation de %1$s…</string>
     <string name="onboarding_grant_usage_title">Accès aux données d’utilisation</string>
     <string name="onboarding_grant_usage_why">Compte le temps d’écran par application afin que les limites quotidiennes et les rapports soient corrects.</string>
     <string name="onboarding_grant_overlay_title">Afficher par-dessus d’autres applis</string>
@@ -235,8 +224,6 @@
     <string name="onboarding_grant_battery_why">Sans cela, le téléphone peut mettre l’agent en pause en arrière-plan et les commandes arrivent en retard.</string>
     <string name="onboarding_grant_usb_title">Débogage USB désactivé</string>
     <string name="onboarding_grant_usb_why">Avec le débogage USB activé, toute personne disposant d’un ordinateur peut effacer les données d’OSRA sur ce téléphone. Désactivez-le dans les Options pour les développeurs.</string>
-    <string name="onboarding_grant_notification_title">Accès aux notifications</string>
-    <string name="onboarding_grant_notification_why">Lit les notifications des applications surveillées pour l’analyse de sécurité.</string>
     <string name="onboarding_progress">%1$s étape(s) sur %2$s terminée(s)</string>
     <string name="onboarding_progress_complete">Votre téléphone est protégé.</string>
     <string name="onboarding_capture_screen_only">Cette version capture uniquement les messages affichés à l’écran.</string>
@@ -465,9 +452,6 @@
     <string name="c03_sent_to_line">Envoyée à %1$s · %2$s</string>
     <string name="c03_no_daily_limit">Aucune limite quotidienne de temps d’écran n’est active en ce moment.</string>
     <string name="c03_footer_honest">Vous verrez la réponse dans Demandes. Une demande à la fois.</string>
-    <string name="onboarding_grant_updates_title">Autoriser OSRA à installer ses mises à jour</string>
-    <string name="onboarding_grant_updates_why">Gardez cette application enfant à jour sans télécharger chaque version vous-même.</string>
-    <string name="onboarding_grant_updates_button">Ouvrir les paramètres</string>
     <string name="c01_parent_settings">Paramètres parent</string>
     <string name="c01_parent_settings_subtitle">Associer à nouveau ou retirer la protection (code parental)</string>
     <string name="c01_finish_setup_title">Terminer la configuration</string>

@@ -55,7 +55,7 @@ class ArabicChildAppName1814Test {
 
     @Test
     fun `main strings values-ar matches Arabic Bureau verbatim copy (#1814)`() {
-        val ar = parseStrings(resFile("src/main/res/values-ar/strings.xml"))
+        val ar = parseStrings(resFile(MAIN_AR)) + parseStrings(resFile(FULL_SETUP_AR))
         val expected = mapOf(
             "c05_checks_title" to "ما الذي يتابعه تطبيق أسرة للأطفال",
             "c05_grant_accessibility_why" to "تتيح لتطبيق أسرة للأطفال حظر التطبيقات وتطبيق الحدود وفحص عمليات البحث والنصوص الظاهرة على الشاشة في تطبيقات المحادثة والتواصل والفيديو، ما لم يوقف أهلك هذا الفحص. لا يعمل التطبيق بدونها.",
@@ -86,7 +86,7 @@ class ArabicChildAppName1814Test {
             "call_parent_no_number_body",
         )
         val offenders = mutableListOf<String>()
-        for (path in listOf("src/full/res/values-ar/full_update_strings.xml", MAIN_AR)) {
+        for (path in listOf("src/full/res/values-ar/full_update_strings.xml", FULL_SETUP_AR, MAIN_AR)) {
             for ((key, value) in parseStrings(resFile(path))) {
                 if (path == MAIN_AR && key in serverKeys) continue
                 if (key !in parentOrServiceKeys && barePhrase.containsMatchIn(value)) {
@@ -120,6 +120,7 @@ class ArabicChildAppName1814Test {
 
     private companion object {
         const val MAIN_AR = "src/main/res/values-ar/strings.xml"
+        const val FULL_SETUP_AR = "src/full/res/values-ar/full_setup_strings.xml"
         val barePhrase = Regex("تطبيق أسرة(?! للأطفال)")
         val serverKeys = setOf(
             "disclosure_accessibility_point_apps",

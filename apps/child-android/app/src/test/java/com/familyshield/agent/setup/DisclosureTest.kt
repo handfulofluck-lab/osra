@@ -145,6 +145,7 @@ class DisclosureTest {
                 R.string.disclosure_accessibility_point_web,
                 R.string.disclosure_accessibility_point_text,
                 R.string.disclosure_accessibility_point_search,
+                R.string.disclosure_accessibility_point_calls,
             ),
             DisclosureTopic.ACCESSIBILITY.pointRes,
         )

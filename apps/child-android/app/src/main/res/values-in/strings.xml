@@ -148,9 +148,6 @@
     <string name="c05_grant_battery_button">Izinkan penggunaan latar belakang</string>
     <string name="c05_grant_usb_title">Debugging USB</string>
     <string name="c05_grant_usb_button">Buka Opsi pengembang</string>
-    <string name="c05_grant_notification_title">Akses notifikasi</string>
-    <string name="c05_grant_notification_why">Memungkinkan OSRA memeriksa pesan dari aplikasi obrolan demi keamanan.</string>
-    <string name="c05_grant_notification_button">Izinkan akses notifikasi</string>
     <string name="setup_protect_title">Lindungi perangkat ini</string>
     <string name="setup_protect_body">Di layar berikutnya, ketuk \"Aktifkan\" untuk memberi OSRA hak admin perangkat. Dengan ini, aplikasi tidak bisa dicopot tanpa PIN orang tua dan orang tua dapat mengunci perangkat dari jarak jauh. Tanpanya, perlindungan hanya berupa peringatan.</string>
     <string name="setup_activate_admin">Aktifkan admin perangkat</string>
@@ -159,9 +156,6 @@
     <string name="setup_continue_without">Lanjutkan tanpa perlindungan</string>
     <string name="setup_complete_title">Penyiapan selesai</string>
     <string name="setup_complete_body">Agen kini memantau perangkat ini.</string>
-    <string name="setup_call_sms_invite">Opsional: izinkan OSRA memeriksa panggilan dan SMS demi keamanan</string>
-    <string name="setup_grant_call_sms">Izinkan panggilan dan SMS</string>
-    <string name="setup_call_sms_done">✓ Panggilan dan SMS: aktif</string>
     <string name="setup_open_status">Buka status</string>
     <string name="setup_checklist_first_title">Selesaikan perlindungan perangkat ini</string>
     <string name="setup_checklist_title">Daftar periksa perlindungan</string>
@@ -193,11 +187,6 @@
     <string name="setup_error_unfinished">pemasangan tidak selesai</string>
     <string name="onboarding_grant_accessibility_title">Layanan aksesibilitas</string>
     <string name="onboarding_grant_accessibility_why">Memblokir aplikasi, menjaga batas waktu, melindungi layar pencopotan, serta memeriksa pencarian dan teks di layar pada aplikasi obrolan, media sosial, dan video, kecuali jika orang tuamu menonaktifkannya. Tidak ada yang bisa bekerja tanpanya.</string>
-    <string name="restricted_settings_step_1">Ketuk %1$s sekali. Android akan menampilkan \"Pengaturan terbatas\". Ketuk OK.</string>
-    <string name="restricted_settings_open_app_info">Buka info aplikasi</string>
-    <string name="restricted_settings_step_2">Ketuk ⋮ (kanan atas), lalu \"Izinkan pengaturan terbatas\", lalu konfirmasi.</string>
-    <string name="restricted_settings_step_3">Kembali ke Aksesibilitas lalu aktifkan %1$s.</string>
-    <string name="restricted_settings_waiting">Menunggu %1$s diaktifkan…</string>
     <string name="onboarding_grant_usage_title">Akses penggunaan</string>
     <string name="onboarding_grant_usage_why">Menghitung durasi layar per aplikasi agar batas harian dan laporan akurat.</string>
     <string name="onboarding_grant_overlay_title">Tampilkan di atas aplikasi lain</string>
@@ -214,8 +203,6 @@
     <string name="onboarding_grant_battery_why">Tanpa ini, ponsel dapat menjeda agen di latar belakang sehingga perintah tiba terlambat.</string>
     <string name="onboarding_grant_usb_title">Debugging USB nonaktif</string>
     <string name="onboarding_grant_usb_why">Jika debugging USB aktif, siapa pun yang memiliki komputer dapat menghapus data OSRA di ponsel ini. Nonaktifkan di Opsi pengembang.</string>
-    <string name="onboarding_grant_notification_title">Akses notifikasi</string>
-    <string name="onboarding_grant_notification_why">Membaca notifikasi dari aplikasi yang dipantau untuk pemeriksaan keamanan.</string>
     <string name="onboarding_progress">%1$s dari %2$s langkah selesai</string>
     <string name="onboarding_progress_complete">Semua selesai. Ponselmu sudah terlindungi.</string>
     <string name="onboarding_capture_screen_only">Versi ini hanya menangkap pesan dari layar.</string>
@@ -424,9 +411,6 @@
     <string name="c03_sent_to_line">Terkirim ke %1$s · %2$s</string>
     <string name="c03_no_daily_limit">Tidak ada batas durasi layar harian yang aktif sekarang.</string>
     <string name="c03_footer_honest">Kamu akan melihat jawabannya di Permintaan. Satu permintaan dalam satu waktu.</string>
-    <string name="onboarding_grant_updates_title">Izinkan OSRA memasang pembaruannya</string>
-    <string name="onboarding_grant_updates_why">Agar aplikasi anak ini selalu terbaru tanpa perlu mengunduh setiap versi sendiri.</string>
-    <string name="onboarding_grant_updates_button">Buka pengaturan</string>
     <string name="c01_parent_settings">Pengaturan orang tua</string>
     <string name="c01_parent_settings_subtitle">Pasangkan ulang atau hapus perlindungan (PIN orang tua)</string>
     <string name="c01_finish_setup_title">Selesaikan penyiapan</string>

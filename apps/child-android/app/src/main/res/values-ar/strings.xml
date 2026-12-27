@@ -221,9 +221,6 @@
     <string name="c05_grant_battery_button">السماح بالعمل في الخلفية</string>
     <string name="c05_grant_usb_title">تصحيح USB</string>
     <string name="c05_grant_usb_button">فتح خيارات المطوّرين</string>
-    <string name="c05_grant_notification_title">الوصول إلى الإشعارات</string>
-    <string name="c05_grant_notification_why">يتيح لتطبيق أسرة للأطفال فحص الرسائل الواردة من تطبيقات الدردشة حفاظًا على سلامتك.</string>
-    <string name="c05_grant_notification_button">السماح بالوصول إلى الإشعارات</string>
 
     <string name="setup_protect_title">احمِ هذا الجهاز</string>
     <string name="setup_protect_body">في الشاشة التالية، اضغط زر التفعيل ليصبح تطبيق أسرة للأطفال مسؤول الجهاز. بذلك لا يمكن إلغاء تثبيته دون رمز PIN للوالدين، ويمكن قفل الجهاز عن بُعد من تطبيق الوالدين. وبدونه تقتصر الحماية على التنبيه.</string>
@@ -233,9 +230,6 @@
     <string name="setup_continue_without">المتابعة دون حماية</string>
     <string name="setup_complete_title">اكتمل الإعداد</string>
     <string name="setup_complete_body">بدأ تطبيق أسرة للأطفال مراقبة هذا الجهاز.</string>
-    <string name="setup_call_sms_invite">اختياري: السماح لتطبيق أسرة للأطفال بفحص المكالمات والرسائل القصيرة حفاظًا على سلامتك.</string>
-    <string name="setup_grant_call_sms">السماح بالمكالمات والرسائل القصيرة</string>
-    <string name="setup_call_sms_done">✓ المكالمات والرسائل القصيرة: مفعّلة</string>
     <string name="setup_open_status">فتح الحالة</string>
     <string name="setup_checklist_first_title">أكمل حماية هذا الجهاز</string>
     <string name="setup_checklist_title">قائمة الحماية</string>
@@ -283,11 +277,6 @@
     <string name="onboarding_grant_accessibility_title">خدمة إمكانية الوصول</string>
     <string name="onboarding_grant_accessibility_why">تحظر التطبيقات وتطبّق الحدود وتحمي شاشات إلغاء التثبيت، وتفحص عمليات البحث والنصوص الظاهرة على الشاشة في تطبيقات المحادثة والتواصل والفيديو، ما لم يوقف أهلك هذا الفحص. لا يعمل شيء بدونها.</string>
     <!-- Issue #1131: Arabic Language Bureau staged copy (#1131 comment 7168407917). -->
-    <string name="restricted_settings_step_1">اضغط على «%1$s» مرة واحدة. ستظهر رسالة «إعداد محظور». اضغط «حسنًا».</string>
-    <string name="restricted_settings_open_app_info">فتح معلومات التطبيق</string>
-    <string name="restricted_settings_step_2">اضغط على زر القائمة ⋮ في أعلى الشاشة، ثم «السماح بالإعدادات المحظورة»، ثم أكّد.</string>
-    <string name="restricted_settings_step_3">عُد إلى إعدادات سهولة الاستخدام وفعّل «%1$s».</string>
-    <string name="restricted_settings_waiting">في انتظار تفعيل «%1$s»…</string>
     <string name="onboarding_grant_usage_title">الوصول إلى بيانات الاستخدام</string>
     <string name="onboarding_grant_usage_why">يحسب وقت الشاشة لكل تطبيق، لتكون الحدود اليومية والتقارير صحيحة.</string>
     <string name="onboarding_grant_overlay_title">الظهور فوق التطبيقات الأخرى</string>
@@ -306,8 +295,6 @@
     <string name="onboarding_grant_battery_why">بدونه قد يوقف الهاتف تطبيق أسرة للأطفال في الخلفية، فتتأخر الأوامر.</string>
     <string name="onboarding_grant_usb_title">إيقاف تصحيح أخطاء USB</string>
     <string name="onboarding_grant_usb_why">إذا كان «تصحيح أخطاء USB» مفعّلًا، يستطيع أي شخص معه كمبيوتر مسح بيانات تطبيق أسرة للأطفال على هذا الهاتف. أوقفه من «خيارات المطورين».</string>
-    <string name="onboarding_grant_notification_title">الوصول إلى الإشعارات</string>
-    <string name="onboarding_grant_notification_why">يقرأ إشعارات التطبيقات المراقَبة من أجل فحص الأمان.</string>
 
     <string name="onboarding_progress">الخطوات المكتملة: %1$s من %2$s</string>
     <string name="onboarding_progress_complete">اكتمل كل شيء. هاتفك محمي الآن.</string>
@@ -576,9 +563,6 @@
     <string name="c03_sent_to_line">أُرسل إلى %1$s · %2$s</string>
     <string name="c03_no_daily_limit">لا يوجد حد يومي مفعّل لوقت الشاشة حاليًا.</string>
     <string name="c03_footer_honest">سيظهر الرد في «الطلبات». يمكن إرسال طلب واحد فقط في كل مرة.</string>
-    <string name="onboarding_grant_updates_title">السماح لتطبيق أسرة للأطفال بتثبيت تحديثاته</string>
-    <string name="onboarding_grant_updates_why">حافظ على تحديث تطبيق الطفل دون الحاجة إلى تنزيل كل إصدار بنفسك.</string>
-    <string name="onboarding_grant_updates_button">فتح الإعدادات</string>
     <!-- #1304: Remove protection reachable in the final UX -->
     <string name="c01_parent_settings">إعدادات الوالدين</string>
     <string name="c01_parent_settings_subtitle">إعادة الربط أو إزالة الحماية (رمز PIN للوالدين)</string>

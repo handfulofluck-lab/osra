@@ -109,20 +109,20 @@ object OnboardingPolicy {
         ),
         // osra-security#78: required on the Full build (rows() omits it on Play via BuildConfig.CAPTURE_NOTIFICATIONS).
         NOTIFICATION_LISTENER(
-            R.string.onboarding_grant_notification_title,
-            R.string.onboarding_grant_notification_why,
+            FullSetupTexts.notificationAccessTitle,
+            FullSetupTexts.notificationAccessWhy,
             true,
-            R.string.c05_grant_notification_title,
-            R.string.c05_grant_notification_why,
-            R.string.c05_grant_notification_button,
+            FullSetupTexts.c05NotificationAccessTitle,
+            FullSetupTexts.c05NotificationAccessWhy,
+            FullSetupTexts.c05NotificationAccessButton,
         ),
         INSTALL_UPDATES(
-            R.string.onboarding_grant_updates_title,
-            R.string.onboarding_grant_updates_why,
+            FullSetupTexts.updatesTitle,
+            FullSetupTexts.updatesWhy,
             false,
-            R.string.onboarding_grant_updates_title,
-            R.string.onboarding_grant_updates_why,
-            R.string.onboarding_grant_updates_button,
+            FullSetupTexts.updatesTitle,
+            FullSetupTexts.updatesWhy,
+            FullSetupTexts.updatesButton,
         ),
     }
 
