@@ -474,7 +474,7 @@ describe("auth routes", () => {
     expect(byPassword.json().secret).not.toBe(oldSecret);
     expect(prismaMock.parent.update).toHaveBeenCalledWith({
       where: { id: "parent-1" },
-      data: { mfaSecret: expect.stringMatching(/^enc1:/) },
+      data: { mfaSecret: expect.stringMatching(/^enc1:/), lastSecurityChangeAt: expect.any(Date) },
     });
 
     // A current TOTP code from the existing authenticator is the alternative.

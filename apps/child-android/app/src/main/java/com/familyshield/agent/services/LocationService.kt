@@ -587,7 +587,7 @@ class LocationService : Service() {
                 dispatchOne = { command ->
                     val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
                     // Issue #132: the row id lets a refused locate_now report a `failed` ack.
-                    dispatcher.dispatchAndAck(command.type, data, command.id, issuedAtIso = command.ts)
+                    dispatcher.dispatchAndAck(command.type, data, command.id, issuedAtIso = command.ts, expiresAtIso = command.expiresAt)
                 },
                 onFailure = { command, error ->
                     Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
@@ -622,6 +622,8 @@ class LocationService : Service() {
             .onFailure { Log.w(TAG, "vpn check failed", it) }
         runCatching { deviceAdminCheckOnce() }
             .onFailure { Log.w(TAG, "device admin check failed", it) }
+        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.enqueueIfSaved(this) }
+            .onFailure { Log.w(TAG, "saved notice check failed", it) }
         runCatching { privateDnsCheckOnce(nowMs) }
             .onFailure { Log.w(TAG, "private dns check failed", it) }
         runCatching { overlayCheckOnce(nowMs) }
