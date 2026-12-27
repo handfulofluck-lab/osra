@@ -67,7 +67,8 @@ locals {
 resource "aws_iam_role" "api_billing" {
   count = local.billing_role_needed ? 1 : 0
 
-  name = "${local.name_prefix}-api-billing"
+  name                 = "${local.name_prefix}-api-billing"
+  permissions_boundary = var.permissions_boundary_arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
