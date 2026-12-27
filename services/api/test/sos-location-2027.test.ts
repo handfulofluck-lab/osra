@@ -47,6 +47,16 @@ describe("fresh location on an open SOS (#2027)", () => {
     expect(withFresherLocation(alertRow({}), ping(8), at(10))).toMatchObject({ lat: 25.2, lng: 55.3 });
   });
 
+  // Mutant: take an unknown time for the moment of the SOS. The place nobody can date would stay.
+  it("replaces a place whose time is not known, also with a position from just before the SOS", () => {
+    const undated = { lat: 25.1, lng: 55.1, ageSeconds: 10_000_000_000_000 };
+    expect(withFresherLocation(alertRow(undated), ping(-60), at(10))).toMatchObject({
+      lat: 25.2,
+      takenAt: at(-60).toISOString(),
+      ageSeconds: 60,
+    });
+  });
+
   // Mutant: take whatever ping came last. The phone uploads buffered, older pings too.
   it("ignores a ping that is older than the stored place, long before the SOS, or from the future", () => {
     const fresh = alertRow({ ...OLD_PLACE, takenAt: at(20).toISOString() });
