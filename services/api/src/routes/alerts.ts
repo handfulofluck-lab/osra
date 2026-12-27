@@ -249,6 +249,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         previewCipher: string;
         concernTypes: string[];
         createdAt: Date;
+        capturedAt: Date | null;
       }> = [];
 
       if (linkedIds.length > 0) {
@@ -289,6 +290,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         severity: row.severity,
         concernTypes: row.concernTypes,
         createdAt: row.createdAt,
+        capturedAt: row.capturedAt ?? null,
       }));
 
       return { alertId: alert.id, childId: alert.childId, engine, items };
@@ -519,8 +521,9 @@ export async function alertsRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const { childId, deviceId, severity, category, title, body, dedupeKey: rawDedupeKey, attemptCount } = parsed.data;
     const dedupeKey = rawDedupeKey ?? undefined;
-    // Provider attribution and delivery identity are assigned by the server.
+    // Provider attribution and delivery identity are assigned by the server. `windowTitle` is nothing a parent needs.
     const {
+      windowTitle: _windowTitle,
       providerOutcomes: _providerOutcomes,
       pushDeliveryId: _pushDeliveryId,
       pushDeliverySeq: _pushDeliverySeq,
