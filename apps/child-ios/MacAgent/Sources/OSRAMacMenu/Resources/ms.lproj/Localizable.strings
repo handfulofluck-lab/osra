@@ -16,8 +16,7 @@
 "sos_expired_body" = "Komputer ini terlalu lama tiada internet. Jika anda masih perlukan bantuan, tekan SOS sekali lagi atau hubungi nombor kecemasan.";
 "sos_close" = "Tutup";
 "block_title_blocked" = "Apl ini disekat oleh ibu bapa anda";
-/* Waiting for the Bureau, 29 December 2026. Until then the line is left out. */
-"closed_app_save_now" = "";
+"closed_app_save_now" = "Simpan kerja anda sekarang. Apl akan ditutup dalam beberapa saat.";
 /* The Android app's c02_subtitle_app_limit, unchanged. */
 "app_limit_reached" = "Anda telah mencapai had hari ini untuk %@.";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
