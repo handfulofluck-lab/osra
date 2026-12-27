@@ -17,6 +17,12 @@ on:
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
+      - "scripts/extract-e06-diag.py"
+      - "scripts/test-extract-e06-diag.py"
+      - "scripts/report-e06-switch-off.py"
+      - "scripts/test-report-e06-switch-off.py"
+      - "scripts/run-e06-2004-rows.py"
+      - ".github/child-android-publish-hold"
       - ".github/workflows/child-android.yml"
   pull_request:
     paths:
@@ -28,6 +34,12 @@ on:
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
+      - "scripts/extract-e06-diag.py"
+      - "scripts/test-extract-e06-diag.py"
+      - "scripts/report-e06-switch-off.py"
+      - "scripts/test-report-e06-switch-off.py"
+      - "scripts/run-e06-2004-rows.py"
+      - ".github/child-android-publish-hold"
       - ".github/workflows/child-android.yml"
   schedule:
     - cron: "11 2 * * 1"
@@ -35,6 +47,11 @@ on:
     inputs:
       version_code:
         description: "Verified versionCode from the staging Child Full test channel"
+        required: false
+        default: ""
+        type: string
+      e06_mode:
+        description: "Optional emulator verification mode (blank=full suite, forced20_on, forced20_off, launcher_tap20, swipes100, vetoes5)"
         required: false
         default: ""
         type: string
@@ -137,7 +154,8 @@ jobs:
             https://*) echo "built-in server: $OSRA_API_BASE" ;;
             *) echo "::error::OSRA_API_BASE must start with https://"; exit 1 ;;
           esac
-          ./gradlew testPlayDebugUnitTest testFullDebugUnitTest lintPlayDebug lintFullDebug lintPlayRelease lintFullRelease assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease bundlePlayRelease --console=plain
+          # Four lint variants and the dex merges run at the same time here and ran out of the project's 2 GB.
+          ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" testPlayDebugUnitTest testFullDebugUnitTest lintPlayDebug lintFullDebug lintPlayRelease lintFullRelease assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease bundlePlayRelease --console=plain
       - name: Debug APKs have the expected CI-test signer on main
         env:
           OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
@@ -348,6 +366,9 @@ jobs:
           Path("app/google-services.json").write_text(json.dumps(config), encoding="utf-8")
           print("Synthetic Child Firebase config written; no real configuration is used or uploaded")
           PY
+      - name: Run Python CI helper tests
+        working-directory: .
+        run: python3 -m unittest scripts/test-extract-e06-diag.py scripts/test-report-e06-switch-off.py -v
       - name: Prove staging Child Full APK without publishing it
         env:
           CI_SYNTHETIC: "1"
@@ -403,6 +424,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Run child-escape instrumentation tests on API 34 emulator
         uses: reactivecircus/android-emulator-runner@5d6e86df22ab11632167a1a6b0c9ab0dc3469586 # v2.36.0
+        env:
+          E06_MODE: ${{ inputs.e06_mode || '' }}
         with:
           api-level: 34
           arch: x86_64
@@ -412,13 +435,19 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: ./gradlew :app:connectedPlayDebugAndroidTest --console=plain
+          script: |
+            set -e
+            python3 ../../scripts/run-e06-2004-rows.py
       - name: Verify non-zero instrumentation test execution
         if: always()
+        env:
+          E06_MODE: ${{ inputs.e06_mode || '' }}
         run: |
           python3 - <<'PY'
-          import pathlib, sys, xml.etree.ElementTree as ET
+          import os, pathlib, sys, xml.etree.ElementTree as ET
 
+          mode = os.environ.get("E06_MODE", "").strip()
+          min_tests = 1 if mode else 65
           root = pathlib.Path("apps/child-android/app/build/outputs/androidTest-results/connected")
           xml_files = sorted(root.rglob("TEST-*.xml")) if root.exists() else []
           if not xml_files:
@@ -444,15 +473,42 @@ jobs:
                   else:
                       print(f"  PASS {name}")
 
-          print(f"Emulator instrumentation summary: tests={tests} failures={failures} errors={errors} skipped={skipped}")
-          if tests < 38 or failures != 0 or errors != 0 or skipped != 0:
-              print("::error::Expected >=38 executed instrumentation tests with 0 failures, 0 errors, and 0 skipped")
+          print(f"Emulator instrumentation summary (mode={mode or 'full'}): tests={tests} failures={failures} errors={errors} skipped={skipped}")
+          if mode == "forced20_off":
+              if tests < 1 or failures < 1:
+                  print("::error::Negative control forced20_off must fail without the fallback switch")
+                  sys.exit(1)
+              print("Negative control forced20_off failed as expected without the switch.")
+          elif tests < min_tests or failures != 0 or errors != 0 or skipped != 0:
+              print(f"::error::Expected >={min_tests} executed instrumentation tests with 0 failures, 0 errors, and 0 skipped")
               sys.exit(1)
           PY
 
+  publish-hold:
+    # While `.github/child-android-publish-hold` exists, main keeps building and testing the child app but no
+    # phone is offered an update: neither the test channel (publish-staging) nor the promotion runs. The file's
+    # text says why. Deleting it in a reviewed pull request lifts the hold, and that merge publishes main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      active: ${{ steps.hold.outputs.active }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: hold
+        name: Read the publish hold
+        run: |
+          if [ -e .github/child-android-publish-hold ]; then
+            echo "active=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Publishing the child app is on hold, see .github/child-android-publish-hold. Nothing is published or promoted."
+          else
+            echo "active=false" >> "$GITHUB_OUTPUT"
+          fi
+
   publish-staging:
-    needs: child-android
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [child-android, publish-hold]
+    # Only an explicit "false" publishes: a missing answer keeps the hold.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.publish-hold.outputs.active == 'false'
     runs-on: ubuntu-latest
     environment: ci-test
     permissions:
@@ -530,7 +586,8 @@ jobs:
           test -f "$RUNNER_TEMP/staging-child-test/latest.json.sig"
   promote-staging:
     name: Promote staging update
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.version_code != ''
+    needs: publish-hold
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.version_code != '' && needs.publish-hold.outputs.active == 'false'
     runs-on: ubuntu-latest
     environment: ci-test
     concurrency:

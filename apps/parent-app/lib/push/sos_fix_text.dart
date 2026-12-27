@@ -25,23 +25,25 @@ class SosFixText {
 
   final bool underAnHour;
 
-  /// False when neither the fix nor the press has a time (#2027). Then no age may appear.
+  /// False when neither the place nor the press has a known time. Then no line gives an age: "1 min ago" would
+  /// send a parent to an old place (#2027, #2036).
   final bool ageKnown;
 
-  const SosFixText._({required this.ageMinutes, required this.ageHours, required this.underAnHour, this.ageKnown = true});
+  const SosFixText._(
+      {required this.ageMinutes, required this.ageHours, required this.underAnHour, required this.ageKnown});
 
   /// The fix's age at [now]: from the platform time when the alert dated it, else the phone's own figure
   /// plus the time since the alert (see [AlertFix.ageAt]).
   factory SosFixText.of(Alert alert, AlertFix fix, DateTime now) {
-    final age = fix.ageAt(now, alertCreatedAt: alert.sosPressKnown ? alert.sosPressedAt : null);
-    if (age == null) return const SosFixText._(ageMinutes: 1, ageHours: 1, underAnHour: true, ageKnown: false);
+    final known = fix.ageAt(now, alertCreatedAt: alert.sosPressKnown ? alert.sosPressedAt : null);
+    final age = known ?? Duration.zero;
     final minutes = age.inMinutes < 1 ? 1 : age.inMinutes;
     // Hours round DOWN, and the line says «more than» (Arabic Bureau, #743): 3 h 59 reads
     // "more than 3 hours", which is true for every minute of that hour and never overstates how
     // fresh the place is.
     final floored = age.inMinutes ~/ 60;
     final hours = floored < 1 ? 1 : floored;
-    return SosFixText._(ageMinutes: minutes, ageHours: hours, underAnHour: age.inMinutes < 60);
+    return SosFixText._(ageMinutes: minutes, ageHours: hours, underAnHour: age.inMinutes < 60, ageKnown: known != null);
   }
 
   /// The **notification body**: that a location exists, how old it is, and that a tap shows it. No

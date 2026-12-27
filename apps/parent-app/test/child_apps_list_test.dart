@@ -29,7 +29,7 @@ void main() {
   final family = {
     'family': {'id': 'fam-1', 'name': 'Family', 'utcOffsetMinutes': 240},
     'children': [
-      {'id': 'child-1', 'displayName': 'Omar', 'birthYear': 2015},
+      {'id': 'child-1', 'displayName': 'Omar', 'birthDate': '2015-06-15'},
     ],
     'devices': [
       {
@@ -230,7 +230,7 @@ void main() {
     final behindFamily = {
       ...family,
       'children': [
-        {'id': 'child-1', 'displayName': 'Omar', 'birthYear': 2015, 'rulesVersion': rulesVersion, 'appliedRulesVersion': 3},
+        {'id': 'child-1', 'displayName': 'Omar', 'birthDate': '2015-06-15', 'rulesVersion': rulesVersion, 'appliedRulesVersion': 3},
       ],
     };
     savedAppRules = [
@@ -241,7 +241,7 @@ void main() {
       'GET /v1/family/me': (_) => {
             ...behindFamily,
             'children': [
-              {'id': 'child-1', 'displayName': 'Omar', 'birthYear': 2015, 'rulesVersion': rulesVersion, 'appliedRulesVersion': 3},
+              {'id': 'child-1', 'displayName': 'Omar', 'birthDate': '2015-06-15', 'rulesVersion': rulesVersion, 'appliedRulesVersion': 3},
             ],
           },
       'GET /v1/devices/dev-and/apps': (_) => appsReport,
