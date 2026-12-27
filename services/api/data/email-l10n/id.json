@@ -136,5 +136,10 @@
   "mfaResetOtherNotThem": "Tanyakan kepada {who} apakah ini benar. Jika tidak, batalkan pengaturan ulang di sini. Setelah itu {who} harus mengubah kata sandinya.",
   "mfaResetOtherDoneTitle": "Verifikasi dua langkah salah satu orang tua telah diatur ulang",
   "mfaResetOtherDoneBody": "Verifikasi dua langkah akun OSRA milik {who} telah diatur ulang pada {when}.",
-  "mfaResetOtherDoneNotThem": "Tanyakan kepada {who} apakah ini benar. Jika tidak, {who} harus segera mengubah kata sandinya."
+  "mfaResetOtherDoneNotThem": "Tanyakan kepada {who} apakah ini benar. Jika tidak, {who} harus segera mengubah kata sandinya.",
+  "mfaResetPushTitle": "Verifikasi dua langkah",
+  "mfaResetPushOwn": "Pengaturan ulang verifikasi dua langkah Anda telah dimulai. Jika bukan Anda, masuk untuk menghentikannya.",
+  "mfaResetPushOtherStarted": "Salah satu orang tua di keluarga Anda meminta pengaturan ulang verifikasi dua langkah. Periksa email Anda.",
+  "mfaResetPushOtherReminder": "Verifikasi dua langkah salah satu orang tua segera dapat diatur ulang. Periksa email Anda.",
+  "mfaResetPushOtherDone": "Verifikasi dua langkah salah satu orang tua telah diatur ulang. Periksa email Anda."
 }

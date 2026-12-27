@@ -136,5 +136,10 @@
   "mfaResetOtherNotThem": "Bunun doğru olup olmadığını şu kişiye sorun: {who}. Doğru değilse sıfırlamayı buradan iptal edin. Ardından bu ebeveyn şifresini değiştirmelidir.",
   "mfaResetOtherDoneTitle": "Bir ebeveynin iki adımlı doğrulaması sıfırlandı",
   "mfaResetOtherDoneBody": "Şu ebeveynin OSRA hesabının iki adımlı doğrulaması {when} tarihinde sıfırlandı: {who}.",
-  "mfaResetOtherDoneNotThem": "Bunun doğru olup olmadığını şu kişiye sorun: {who}. Doğru değilse bu ebeveyn şifresini hemen değiştirmelidir."
+  "mfaResetOtherDoneNotThem": "Bunun doğru olup olmadığını şu kişiye sorun: {who}. Doğru değilse bu ebeveyn şifresini hemen değiştirmelidir.",
+  "mfaResetPushTitle": "İki adımlı doğrulama",
+  "mfaResetPushOwn": "İki adımlı doğrulamanızı sıfırlama işlemi başladı. Siz değilseniz durdurmak için giriş yapın.",
+  "mfaResetPushOtherStarted": "Ailenizdeki bir ebeveyn iki adımlı doğrulamayı sıfırlamak istedi. E-postanızı kontrol edin.",
+  "mfaResetPushOtherReminder": "Bir ebeveynin iki adımlı doğrulaması yakında sıfırlanabilir. E-postanızı kontrol edin.",
+  "mfaResetPushOtherDone": "Bir ebeveynin iki adımlı doğrulaması sıfırlandı. E-postanızı kontrol edin."
 }
