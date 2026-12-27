@@ -54,8 +54,8 @@ Two things in Android's own code matter for a required step (Settings and Settin
    - Turning Device admin on again never needs the PIN. If the page is left halfway, OSRA Kids' home page says that Device
      admin is still off and leads straight to it, also after a restart.
    - It isn't a removal of OSRA: the phone stays connected and everything else goes on.
-8. **The list is protected after setup.** While OSRA has the setting, Android's list asks for the parent PIN when it shows
-   OSRA, like the pages of the other permissions.
+8. **The list is protected after setup.** While OSRA has the setting, Android's list asks for the parent PIN, whichever
+   apps it shows, like the pages of the other permissions.
 
 ## Reasoning
 

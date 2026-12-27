@@ -14,6 +14,7 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import androidx.work.impl.WorkManagerImpl
 import com.familyshield.agent.enforcement.LockState
+import com.familyshield.agent.receivers.AccessibilityOffPolicy
 import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.security.GuardianAdminReceiver
 import com.familyshield.agent.security.ParentPinStatus
@@ -309,6 +310,18 @@ class BatteryWayOutTest {
         val held = setOf(TamperScreenPolicy.SpecialAccess.BATTERY)
         assertEquals(TamperScreen.SPECIAL_ACCESS, screen(held))
         assertEquals(TamperScreen.NONE, screen(emptySet()))
-        assertEquals("a list without OSRA on it", TamperScreen.NONE, screen(held, "Clock"))
+        assertEquals("OSRA isn't seen on it", TamperScreen.SPECIAL_ACCESS, screen(held, "Clock"))
+        assertEquals(TamperScreen.NONE, screen(emptySet(), "Clock"))
+    }
+
+    // Mutant: ask the phone again in the middle of a visit.
+    @Test
+    fun `a change while the list is open doesn't change what the visit began with`() {
+        val battery = setOf(TamperScreenPolicy.SpecialAccess.BATTERY)
+        fun next(before: Set<TamperScreenPolicy.SpecialAccess>?, now: Set<TamperScreenPolicy.SpecialAccess>) =
+            AccessibilityOffPolicy.nextSpecialAccessLatch(before, "com.android.settings", "com.android.settings") { now }
+        assertEquals("given on the list: nobody is thrown out", emptySet<Any>(), next(emptySet(), battery))
+        assertEquals("taken back on the list", battery, next(battery, emptySet()))
+        assertEquals("the next visit asks the phone", battery, next(null, battery))
     }
 }

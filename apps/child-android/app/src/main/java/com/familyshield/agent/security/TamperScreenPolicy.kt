@@ -360,6 +360,10 @@ object TamperScreenPolicy {
             return TamperScreen.SPACE_SETUP
         }
         if (packageName == null || packageName !in SYSTEM_PACKAGES) return TamperScreen.NONE
+        // ADR-0098: the battery list counts with every app on it. OSRA may stand further down, or under another name.
+        if (packageName == "com.android.settings" && SpecialAccess.BATTERY in ourSpecialAccess &&
+            SPECIAL_ACCESS_CLASSES[simpleName(windowClass)] == SpecialAccess.BATTERY
+        ) return TamperScreen.SPECIAL_ACCESS
         val lower = texts.filterNotNull().map { normalize(it.toString()) }
         if (lower.isEmpty()) return TamperScreen.NONE
         val joinedAll = lower.joinToString(" | ")
