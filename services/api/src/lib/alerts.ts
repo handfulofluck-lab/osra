@@ -75,12 +75,14 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodySetupIncomplete: ["childName", "count"],
   alertBodyDataCleared: ["model"],
   alertBodyAppUninstalled: ["childName", "model"],
+  alertBodyLockScreenMissing: ["model"],
   alertBodyProtectionRemovedForUninstall: [],
   alertBodyProtectionEnded: ["who", "child"],
   alertBodyTimeZoneEnded: ["child"],
   alertBodyTimeZoneCheck: ["child", "zone"],
   alertBodyProtectionOnAgain: ["child"],
   alertBodyUnpairedByParentPin: ["childName"],
+  alertBodyParentPinSet: ["childName"],
   alertBodyUnlockedByParentPin: ["model"],
   alertBodyChildDeleted: ["who", "child"],
   alertBodyRingChildDismissed: ["ringId", "dismissalCount"],
@@ -128,6 +130,8 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyUpdateBlocked: ["childName"],
   alertBodyHelplineVisit: ["service"],
   alertBodyHelplineVisitNoName: [],
+  alertBodyDevicePinReset: ["who", "device"],
+  alertBodyDevicePinResetRefused: ["who", "device"],
 } as const satisfies Record<AlertBodyKey, readonly string[]>;
 
 const DEFAULT_ALERT_BODY_KEYS: Record<string, AlertBodyKey> = {
@@ -192,7 +196,9 @@ const RESERVED_ALERT_BODY_FIELDS = ["titleKey", "bodyKey", "bodyParams"] as cons
 
 function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> | null | undefined): boolean {
   if (!alert) return false;
-  if (alert.category === "sos") return true;
+  // #1108 (P7): the notice to every parent is what catches a misused parent phone, so whoever holds that
+  // phone cannot switch it off for the family first.
+  if (alert.category === "sos" || alert.category === "device_pin_reset") return true;
   if (alert.category !== "tamper") return false;
   const meta = alert.metadata;
   if (typeof meta !== "object" || meta === null || Array.isArray(meta)) return false;
@@ -200,6 +206,7 @@ function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> 
   return (
     record.type === "app_uninstalled" ||
     record.type === "unpaired_by_parent_pin" ||
+    record.type === "parent_pin_set" ||
     record.type === "protection_ended" ||
     record.type === "time_zone_check" ||
     record.type === "protection_on_again" ||
