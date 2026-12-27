@@ -3,7 +3,7 @@ import argon2 from "argon2";
 import { createHash } from "node:crypto";
 import { authRoutes } from "../src/routes/auth.js";
 import { linkPageRoutes } from "../src/routes/linkPages.js";
-import { sendDueResetNotices, settleResetNotices } from "../src/lib/mfaResetNotices.js";
+import { cancelTokenSigner, sendDueResetNotices, settleResetNotices } from "../src/lib/mfaResetNotices.js";
 import { setEmailSender, type EmailMessage, type EmailResult } from "../src/lib/email/index.js";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { encryptSecret } from "../src/lib/secretVault.js";
@@ -1493,8 +1493,7 @@ describe("MFA reset — the emails (#2397, ADR-0031 decision 4)", () => {
     const token = new URL(url, "http://localhost").searchParams.get("token")!;
     return app.inject({ method: "POST", url: url.split("?")[0], headers: FORM, payload: new URLSearchParams({ token }).toString() });
   }
-  const signer = (app: Awaited<ReturnType<typeof setup>>["app"]) => (parentId: string, requestId: string) =>
-    app.jwt.sign({ sub: parentId, purpose: "mfa_reset_cancel", requestId }, { expiresIn: "7d" });
+  const signer = (app: Awaited<ReturnType<typeof setup>>["app"]) => cancelTokenSigner((payload) => app.jwt.sign(payload));
 
   it("E1: the whole way, by the links in the emails: request, link, code, 72 hours, new authenticator", async () => {
     const { app } = await setup();
@@ -1512,7 +1511,7 @@ describe("MFA reset — the emails (#2397, ADR-0031 decision 4)", () => {
 
     // The start: the parent and the other co-parent. Not the guardian, not another family.
     expect(mails.slice(1).map((mail) => mail.to).sort()).toEqual([CO_PARENT_EMAIL, SUBJECT_EMAIL]);
-    expect(to(SUBJECT_EMAIL)[1].subject).toContain("The 72-hour wait has started");
+    expect(to(SUBJECT_EMAIL)[1].subject).toContain("A reset of your two-step verification has started");
     const other = to(CO_PARENT_EMAIL)[0];
     expect(other.subject).toContain("A parent asked to reset two-step verification");
     expect(other.subject).not.toContain("Subject Parent");
@@ -1524,6 +1523,7 @@ describe("MFA reset — the emails (#2397, ADR-0031 decision 4)", () => {
     expect(await sendDueResetNotices(signer(app), new Date(end - 25 * HOUR))).toBe(0);
     expect(await sendDueResetNotices(signer(app), new Date(end - 24 * HOUR))).toBe(2);
     expect(to(SUBJECT_EMAIL)[2].subject).toContain("Your two-step verification can be reset soon");
+    expect(to(SUBJECT_EMAIL)[2].text).toContain("After that, there are 7 days to finish the reset");
     expect(await sendDueResetNotices(signer(app), new Date(end - 23 * HOUR))).toBe(0);
     // On the last day only the reminder is looked at, never a late "the wait has started".
     for (const key of [...store.keys()]) if (key.includes(":started:")) store.delete(key);
@@ -1642,6 +1642,27 @@ describe("MFA reset — the emails (#2397, ADR-0031 decision 4)", () => {
     await app.close();
   });
 
+  // Mutant: a fixed life of 7 days from sending -> the emails of the request and of the start fail.
+  it.each([0, 1, 2])("E5b: the cancel link of email %i still works on the last day the reset can be finished", async (index) => {
+    const { app } = await setup();
+    await reachWindow(app);
+    await settleResetNotices();
+    const end = resets[0].windowEndsAt!.getTime();
+    await sendDueResetNotices(signer(app), new Date(end - HOUR));
+    const url = path(to(SUBJECT_EMAIL)[index], "cancel");
+    vi.useFakeTimers({ toFake: ["Date"], now: end + 7 * 24 * HOUR - 60_000 });
+    try {
+      expect((await press(app, url)).body).toContain("The reset was cancelled");
+      if (index > 0) {
+        vi.setSystemTime(end + 7 * 24 * HOUR + 60_000);
+        expect((await app.inject({ method: "GET", url })).statusCode).toBe(404);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    await app.close();
+  });
+
   it("E6: the language is the app's on the request, else the one of the newest consent, else English and Arabic", async () => {
     const { app } = await setup();
     prismaMock.parentConsentEvent.findFirst.mockImplementation(async ({ where }: { where: { parentId: string } }) =>
@@ -1656,7 +1677,7 @@ describe("MFA reset — the emails (#2397, ADR-0031 decision 4)", () => {
     await witness(app, res.json().requestId, code);
     await settleResetNotices();
     expect(to(CO_PARENT_EMAIL)[0].subject).toBe("Un parent a demandé à réinitialiser la vérification en deux étapes");
-    expect(to(SUBJECT_EMAIL)[1].subject).toBe("The 72-hour wait has started · بدأت فترة الانتظار (72 ساعة)");
+    expect(to(SUBJECT_EMAIL)[1].subject).toBe("A reset of your two-step verification has started · بدأت إعادة تعيين التحقق بخطوتين لحسابك");
     await app.close();
   });
 });

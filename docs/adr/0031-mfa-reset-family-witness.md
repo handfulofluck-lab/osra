@@ -343,7 +343,8 @@ record did not say:
 1. **Four emails:** the link (decision 2.2), the start of the wait, the last 24 hours, the end. The first goes only to the
    parent it is about. The others also go to every other `owner` and `co-parent`.
 2. **The last one has no cancel link.** Decision 4 names one for every message, but at the end nothing is left to cancel. It
-   says instead what to do if it was somebody else.
+   says instead what to do if it was somebody else. The other cancel links work as long as the request can still be
+   finished: until seven days after the wait.
 3. **"Check your email" only when it went out.** If the first email can't be sent, `request` answers `503 reset_unavailable`.
    That attempt leaves no row, doesn't count as one of the three, and doesn't end an older open request.
 4. **A failed notice is sent again** by the expiry job, every five minutes while its stage lasts. It never stops or

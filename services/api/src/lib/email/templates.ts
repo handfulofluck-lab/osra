@@ -679,7 +679,7 @@ export type MfaResetStage = "started" | "reminder" | "done";
  */
 export function mfaResetNoticeEmail(
   to: string,
-  opts: { stage: MfaResetStage; about: string | null; at: Date; timeZone?: string | null; cancelLink: string },
+  opts: { stage: MfaResetStage; about: string | null; at: Date; timeZone?: string | null; daysToFinish: number; cancelLink: string },
   locale: Locale = "both",
 ): EmailMessage {
   const titleFor = (lang: EmailLanguage) => {
@@ -701,7 +701,7 @@ export function mfaResetNoticeEmail(
     const who = isolatedNamePart(opts.about ?? "");
     return {
       title: titleFor(lang),
-      body: lines.map((line) => interpolatePart(line, { when, who })),
+      body: lines.map((line) => interpolatePart(line, { when, who, days: String(opts.daysToFinish) })),
       ...(done ? {} : { cta: { label: c.mfaResetCancelCta, href: opts.cancelLink } }),
     };
   }, locale);

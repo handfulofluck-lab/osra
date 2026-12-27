@@ -3,6 +3,7 @@ import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { appPublicUrl, getEmailSender } from "./email/index.js";
 import { mfaResetNoticeEmail, normalizeEmailLocale, type Locale, type MfaResetStage } from "./email/templates.js";
+import { MFA_RESET_WINDOW_GRACE_MS, resetEndsAt } from "./mfaReset.js";
 import { primaryLanguageOf } from "./otp/index.js";
 
 /**
@@ -14,8 +15,12 @@ import { primaryLanguageOf } from "./otp/index.js";
  * a short claim while it is being sent, a long one once it was. Without Redis nothing goes out until it is back.
  */
 
-/** Signs the cancel link's token: the routes and the job hold the app's key, this file doesn't. */
-export type SignCancelToken = (parentId: string, requestId: string) => string;
+/** Signs the cancel link's token, valid until `until`: as long as the request can still be finished. */
+export type SignCancelToken = (parentId: string, requestId: string, until: Date) => string;
+
+/** The routes and the job hold the app's key, this file doesn't. */
+export const cancelTokenSigner = (sign: (payload: { sub: string; purpose: string; requestId: string; exp: number }) => string): SignCancelToken =>
+  (parentId, requestId, until) => sign({ sub: parentId, purpose: "mfa_reset_cancel", requestId, exp: Math.ceil(until.getTime() / 1000) });
 
 export const cancelResetLink = (token: string) => `${appPublicUrl()}/mfa/reset/cancel?token=${encodeURIComponent(token)}`;
 
@@ -64,7 +69,7 @@ export async function sendResetNotices(requestId: string, stage: MfaResetStage, 
   ]);
   const about = parents.find((parent) => parent.id === request.parentId);
   if (!about) return 0;
-  const cancelLink = cancelResetLink(sign(request.parentId, request.id));
+  const cancelLink = cancelResetLink(sign(request.parentId, request.id, resetEndsAt(request.windowEndsAt ?? at)));
 
   let sentCount = 0;
   for (const parent of parents) {
@@ -73,7 +78,7 @@ export async function sendResetNotices(requestId: string, stage: MfaResetStage, 
       if ((await getRedis().set(key, "sending", "EX", SENDING_TTL_SECONDS, "NX")) !== "OK") continue;
       const message = mfaResetNoticeEmail(
         parent.email,
-        { stage, about: parent.id === about.id ? null : about.displayName, at, timeZone: family?.timezone, cancelLink },
+        { stage, about: parent.id === about.id ? null : about.displayName, at, timeZone: family?.timezone, daysToFinish: MFA_RESET_WINDOW_GRACE_MS / DAY_MS, cancelLink },
         await parentEmailLocale(parent.id),
       );
       const result = await getEmailSender()

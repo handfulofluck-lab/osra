@@ -6,7 +6,7 @@ import type { MfaResetRequest as MfaResetRequestRow } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { fillFamilyTimeZone } from "../lib/familyTimeZone.js";
-import { cancelResetLink, parentEmailLocale, startResetNotices } from "../lib/mfaResetNotices.js";
+import { cancelResetLink, cancelTokenSigner, parentEmailLocale, startResetNotices } from "../lib/mfaResetNotices.js";
 import { appPublicUrl, emailConfigured, getEmailSender } from "../lib/email/index.js";
 import {
   emailVerificationEmail,
@@ -48,6 +48,7 @@ import {
   recordSignupConsent,
 } from "../lib/parentConsent.js";
 import {
+  latestResetEnd,
   MFA_RESET_CODE_TTL_SECONDS,
   MFA_RESET_MAILBOX_TTL_SECONDS,
   MFA_RESET_MAX_CODE_ATTEMPTS,
@@ -950,9 +951,7 @@ export async function authRoutes(app: FastifyInstance) {
   const resetConfirmKey = (jti: string) => `mfa:reset:confirm:${jti}`;
   const echoResetTokens = !emailConfigured() && process.env.NODE_ENV !== "production";
 
-  /** The cancel link outlives the 24 hours for the witness and the 72 hours of the wait. */
-  const signCancelToken = (parentId: string, requestId: string) =>
-    app.jwt.sign({ sub: parentId, purpose: "mfa_reset_cancel", requestId }, { expiresIn: "7d" });
+  const signCancelToken = cancelTokenSigner((payload) => app.jwt.sign(payload));
 
   /** The two witnesses decision 6 asks about, counted for a family before anything is written. */
   const familyWitnesses = async (familyId: string, parentId: string) => {
@@ -1069,7 +1068,7 @@ export async function authRoutes(app: FastifyInstance) {
         parent.email,
         {
           link: `${appPublicUrl()}/mfa/reset/confirm?token=${encodeURIComponent(token)}`,
-          cancelLink: cancelResetLink(signCancelToken(parent.id, row.id)),
+          cancelLink: cancelResetLink(signCancelToken(parent.id, row.id, latestResetEnd())),
         },
         await parentEmailLocale(parent.id, req),
       ))
