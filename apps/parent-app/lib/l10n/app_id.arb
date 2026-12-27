@@ -1881,6 +1881,8 @@
   "resetPinWaiting": "Terkirim. Menunggu ponsel anak Anda",
   "resetPinWaitingDetail": "Ponsel harus menyala dan terhubung ke internet. Permintaan berakhir setelah 15 menit.",
   "resetPinChanged": "PIN telah diubah",
+  "resetPinStillOpen": "Ponsel {name} dibuka dengan PIN lama dan mungkin masih terbuka. Anda dapat menguncinya sekarang.",
+  "resetPinLockNow": "Kunci sekarang",
   "resetPinNotDelivered": "Tidak terkirim",
   "resetPinNotDeliveredDetail": "Ponsel anak Anda tidak menerima PIN baru tepat waktu. PIN lama masih berlaku.",
   "resetPinUnconfirmed": "Tidak dapat memastikan apakah PIN berubah",

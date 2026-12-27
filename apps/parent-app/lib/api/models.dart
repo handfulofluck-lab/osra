@@ -612,17 +612,21 @@ class DeviceProfiles {
 /// #2248: how long a phone that was opened with the parent PIN stays open. All times are the server's.
 @immutable
 class PinOpening {
+  /// When the phone was opened, by the server's clock.
+  final DateTime? openedAt;
+
   /// Null: until a parent locks it again.
   final DateTime? openUntil;
 
   /// When the phone locked again by itself, as it reported.
   final DateTime? lockedAgainAt;
 
-  const PinOpening({this.openUntil, this.lockedAgainAt});
+  const PinOpening({this.openedAt, this.openUntil, this.lockedAgainAt});
 
   static PinOpening? fromJson(Object? json) => json is! Map
       ? null
       : PinOpening(
+          openedAt: DateTime.tryParse(_str(json['openedAt'])),
           openUntil: DateTime.tryParse(_str(json['openUntil'])),
           lockedAgainAt: DateTime.tryParse(_str(json['lockedAgainAt'])),
         );
