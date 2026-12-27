@@ -67,6 +67,12 @@ public sealed class ScreenTimeEnforcer : BackgroundService
     /// </summary>
     internal void Evaluate(DateTime now)
     {
+        if (_store.ServicePaused)
+        {
+            HideOverlay(); // #2024
+            return;
+        }
+
         if (!TryGetParentPin(out var pin))
         {
             // Audit finding 1: with no PIN there is nothing that only a parent can dismiss, so a

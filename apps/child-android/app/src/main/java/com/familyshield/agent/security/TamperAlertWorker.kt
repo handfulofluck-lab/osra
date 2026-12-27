@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
@@ -12,6 +13,9 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.dto.AlertDto
+import com.familyshield.agent.setup.ManagedDecision
+import com.familyshield.agent.setup.PairingDecision
+import com.familyshield.agent.setup.PairingLifecycleState
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -37,6 +41,10 @@ import java.util.concurrent.TimeUnit
  */
 class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
+    /** The same as [com.familyshield.agent.commands.CommandPollWorker], also for a job that is already stored. */
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        com.familyshield.agent.commands.CommandPollWorker.jobNotice(applicationContext)
+
     override suspend fun doWork(): Result {
         return try {
             doWorkInternal()
@@ -55,8 +63,16 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         val recheckBeforeSend = inputData.getBoolean(KEY_RECHECK_BEFORE_SEND, false)
         val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
         val settings = entry.agentSettings()
-        val childId = settings.childId() ?: return Result.success() // not paired: nobody to tell
+        val decision = settings.classifyPairingState()
+        val childId = settings.childId()
         val deviceId = settings.deviceId()
+        val originDeviceId = inputData.getString(KEY_ORIGIN_DEVICE_ID)?.takeIf { it.isNotBlank() }
+        when (evaluateAlertGate(decision, deviceId, childId, originDeviceId)) {
+            AlertGateAction.SEND -> Unit
+            AlertGateAction.RETRY_SAME_PAIRING -> return Result.retry()
+            AlertGateAction.DISCARD -> return Result.success()
+        }
+        val requiredChildId = childId ?: return Result.success()
         com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(applicationContext, deviceId)
         val setupCompleted = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(applicationContext, deviceId)
         val upgradeSeeded = com.familyshield.agent.setup.SetupCompletionStore.isUpgradeSeededForDevice(applicationContext, deviceId)
@@ -140,7 +156,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 val postedNow = dispatcher.dispatch(postKey) {
                     entry.apiService().postInternalAlert(
                         AlertDto(
-                            childId = childId,
+                            childId = requiredChildId,
                             deviceId = deviceId,
                             severity = severityFor(type),
                             category = "tamper",
@@ -181,7 +197,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             // slow down to a 15-minute delayed re-enqueue cadence indefinitely instead of returning
             // Result.failure().
             val tlsError = isTlsException(e)
-            val networkError = !tlsError && e is java.io.IOException
+            val networkError = !tlsError && failedOnTheWay(e)
             val tlsSlowMode = inputData.getBoolean(KEY_TLS_SLOW_MODE, false)
             when (
                 retryActionFor(
@@ -278,9 +294,11 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         RETRY_LINEAR,
         /** Slow 15-minute delayed re-enqueue cadence for persistent TLS errors — never drops the alert. */
         SLOW_BACKOFF_REENQUEUE,
-        /** Stop retrying (non-network, non-TLS server/client error past [MAX_ATTEMPTS_PER_ALERT]). */
+        /** Stop retrying (the server refused the alert itself, past [MAX_ATTEMPTS_PER_ALERT]). */
         GIVE_UP,
     }
+
+    internal enum class AlertGateAction { SEND, RETRY_SAME_PAIRING, DISCARD }
 
     companion object {
         const val TYPE_ADMIN_REMOVED = "device_admin_removed"
@@ -322,7 +340,31 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         private const val KEY_ACCESSIBILITY_STATE = "accessibility_state"
         private const val KEY_RECOVERY_ROUTE = "recovery_route"
         private const val KEY_RECHECK_BEFORE_SEND = "recheck_before_send"
+        private const val KEY_ORIGIN_DEVICE_ID = "origin_device_id"
         private const val TAG = "TamperAlertWorker"
+
+        internal fun evaluateAlertGate(
+            decision: PairingDecision,
+            currentDeviceId: String?,
+            currentChildId: String?,
+            originDeviceId: String?,
+        ): AlertGateAction {
+            if (!originDeviceId.isNullOrBlank() && currentDeviceId != originDeviceId) {
+                return AlertGateAction.DISCARD
+            }
+            if (!decision.canSignAndUpload) {
+                return if (decision.state == PairingLifecycleState.TEMPORARILY_UNAVAILABLE &&
+                    decision.managed == ManagedDecision.MANAGED &&
+                    !currentChildId.isNullOrBlank() &&
+                    !currentDeviceId.isNullOrBlank()
+                ) {
+                    AlertGateAction.RETRY_SAME_PAIRING
+                } else {
+                    AlertGateAction.DISCARD
+                }
+            }
+            return if (currentChildId.isNullOrBlank()) AlertGateAction.DISCARD else AlertGateAction.SEND
+        }
 
         internal fun severityFor(type: String): String = when (type) {
             TYPE_SETUP_INCOMPLETE -> "warning"
@@ -341,7 +383,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_BLOCK_BYPASS to "A blocked app stayed on screen",
             TYPE_PIN_LOCKOUT to "Too many wrong parent-PIN tries",
             TYPE_SETUP_INCOMPLETE to "Setup is not finished yet",
-            TYPE_MIUI_LAUNCH_BLOCKED to "MIUI blocked a protection screen",
+            TYPE_MIUI_LAUNCH_BLOCKED to "The phone blocked an OSRA screen",
             TYPE_LOCATION_DISABLED to "Location was turned off",
             TYPE_LOCATION_RESTORED to "Location was turned back on",
             TYPE_BATTERY_EXEMPTION_LOST to "Battery setting needs attention",
@@ -354,7 +396,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_VPN_REVOKED to "OSRA's web filter (VPN) was disconnected on this device — another VPN app took over or it was turned off in Settings. Web filtering is off until it is reconnected.",
             TYPE_BLOCK_BYPASS to "A blocked app stayed visible in picture-in-picture or split screen after the block screen was shown twice.",
             TYPE_SETUP_INCOMPLETE to "Some required permissions are still missing on this device. Protection will start once setup finishes.",
-            TYPE_MIUI_LAUNCH_BLOCKED to "Xiaomi MIUI blocked OSRA from opening a protection screen. OSRA raised a fallback cover — check \"Display pop-up windows while running in the background\" in MIUI Other permissions.",
+            TYPE_MIUI_LAUNCH_BLOCKED to com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.ALERT_BODY,
             TYPE_LOCATION_DISABLED to "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
             TYPE_LOCATION_RESTORED to "Location is back on for this device. Normal use has resumed.",
             TYPE_BATTERY_EXEMPTION_LOST to "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set Battery to \"No restrictions\".",
@@ -446,9 +488,22 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         }
 
         /**
+         * #1900: whether a try failed before the server judged the alert itself: no connection, a server fault
+         * (5xx), or an answer that only asks to come back later (408, 429) or is about the phone's signature
+         * (401). Such a try is repeated like an offline one. Any other 4xx is a refusal and counts.
+         */
+        internal fun failedOnTheWay(error: Throwable): Boolean = when (error) {
+            is java.io.IOException -> true
+            is retrofit2.HttpException -> error.code() >= 500 || error.code() in RETRY_LATER_STATUSES
+            else -> false
+        }
+
+        private val RETRY_LATER_STATUSES = setOf(401, 408, 429)
+
+        /**
          * Decides how failing attempt N should proceed:
          *
-         * - Plain offline/network failures (`networkError = true`, `tlsError = false`) retry linearly
+         * - Failures on the way, see [failedOnTheWay] (`networkError = true`, `tlsError = false`), retry linearly
          *   without cap so an offline phone delivers promptly when connectivity returns.
          * - TLS/SSL failures (`tlsError = true`, Ahmed #1659 / osra-security#149) retry linearly for
          *   the first [MAX_TLS_ATTEMPTS_PER_ALERT] attempts (10 linear 60 s steps: 1+2+...+9 = ~45 min),
@@ -612,6 +667,12 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                         KEY_ACCESSIBILITY_STATE to accessibilityState,
                         KEY_RECOVERY_ROUTE to recoveryRoute,
                         KEY_RECHECK_BEFORE_SEND to recheckBeforeSend,
+                        KEY_ORIGIN_DEVICE_ID to runCatching {
+                            EntryPointAccessors.fromApplication(
+                                context.applicationContext,
+                                WorkerEntryPoint::class.java,
+                            ).agentSettings().deviceIdSync()
+                        }.getOrNull(),
                     ),
                 )
             if (AccessibilityRecoveryPolicy.shouldUseExpeditedWork(initialDelaySeconds)) {
@@ -642,6 +703,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             val appContext = context.applicationContext
             val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
             val settings = entry.agentSettings()
+            if (!settings.isSignAndUploadAllowed()) return false
             val childId = settings.childId() ?: return false
             val deviceId = settings.deviceId()
             com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(appContext, deviceId)
@@ -713,6 +775,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     kotlinx.coroutines.withTimeout(DIRECT_ALERT_TIMEOUT_MS) {
                         val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
                         val settings = entry.agentSettings()
+                        if (!settings.isSignAndUploadAllowed()) return@withTimeout
                         val childId = settings.childId() ?: return@withTimeout
                         val deviceId = settings.deviceId()
                         com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(appContext, deviceId)
@@ -779,6 +842,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     kotlinx.coroutines.withTimeout(DIRECT_ALERT_TIMEOUT_MS) {
                         val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
                         val settings = entry.agentSettings()
+                        if (!settings.isSignAndUploadAllowed()) return@withTimeout
                         val childId = settings.childId() ?: return@withTimeout
                         val deviceId = settings.deviceId()
                         com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(appContext, deviceId)
@@ -866,6 +930,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     kotlinx.coroutines.withTimeout(DIRECT_ALERT_TIMEOUT_MS) {
                         val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
                         val settings = entry.agentSettings()
+                        if (!settings.isSignAndUploadAllowed()) return@withTimeout
                         val childId = settings.childId() ?: return@withTimeout
                         val deviceId = settings.deviceId()
                         com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(appContext, deviceId)
