@@ -790,7 +790,10 @@ Future<void> toggleInternetWithConfirm(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (retry != null) Text(retry.paused ? l10n.internetRetryPause : l10n.internetRetryResume),
+          if (retry != null) ...[
+            Text(retry.paused ? l10n.internetRetryPause : l10n.internetRetryResume),
+            const SizedBox(height: AppSpace.sm),
+          ],
           Text(paused ? l10n.resumeInternetBody : l10n.pauseInternetBody),
         ],
       ),

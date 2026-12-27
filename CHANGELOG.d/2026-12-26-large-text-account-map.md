@@ -3,3 +3,4 @@
 - The names of the fields for a new account and "Type Maya to confirm" stand above the field when they do not fit in it, and a long country name takes the lines it needs.
 - "Address not available" and long place names are shown in full on the map and on a child's page.
 - The choices above a child's apps and the risks of an app keep their whole name, and the name of an app group stands above its switch.
+- In the question before the internet is paused again, a little space stands between its first line and the explanation.
