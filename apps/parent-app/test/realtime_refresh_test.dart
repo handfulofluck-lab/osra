@@ -129,6 +129,28 @@ void main() {
       }
     });
 
+    // Mutant: no case for it -> "Open until 18:20" stays after a bedtime came back.
+    test('pin_opening_changed reads the phones again (#2248)', () {
+      final fx = RecordingEffects();
+      applyRealtimeMessage(fx, {
+        'type': 'pin_opening_changed',
+        'payload': {'deviceId': 'dev-1', 'childId': 'child-1'},
+      });
+      expect(fx.family, 1);
+      expect(fx.alerts, 0);
+    });
+
+    // Mutant: no case for it -> another parent's answer leaves the question on this phone.
+    test("computer_zone_changed reads the computer's question again (#1133)", () {
+      final fx = RecordingEffects();
+      applyRealtimeMessage(fx, {
+        'type': 'computer_zone_changed',
+        'payload': {'deviceId': 'dev-1', 'childId': 'child-1'},
+      });
+      expect(fx.family, 1);
+      expect(fx.alerts, 0);
+    });
+
     test('rules_applied refreshes only the family overview (#865)', () {
       final effects = RecordingEffects();
       applyRealtimeMessage(effects, {

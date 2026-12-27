@@ -6,6 +6,7 @@ import { localDay, socialRoutes } from "../src/routes/social.js";
 import { DEFAULT_RULESET } from "../src/lib/defaultRules.js";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { reportsRoutes } from "../src/routes/reports.js";
+import { CHILD_REF } from "../src/middleware/requireFamily.js";
 import { rulesRoutes } from "../src/routes/rules.js";
 import { getRedis } from "../src/redis.js";
 import { MockRedis, authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
@@ -148,7 +149,7 @@ describe("social routes", () => {
       if (crossApp) {
         expect(prismaMock.child.findUnique).toHaveBeenCalledWith({
           where: { id: CHILD.id },
-          include: { family: { select: { timezone: true } }, ruleSet: { select: { socialMonitoring: true } } },
+          include: { family: { select: { timezone: true, region: true, timezoneSource: true } }, ruleSet: { select: { socialMonitoring: true } } },
         });
         prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: { [appKey]: false } } });
         const disabled = await scan({ text: sample });
@@ -555,6 +556,19 @@ describe("social routes", () => {
     const cipher = (prismaMock.socialEvent.create.mock.calls[0][0] as { data: { previewCipher: string } }).data;
     const payload = JSON.parse(cipher.previewCipher) as Parameters<typeof decryptForFamily>[0];
     expect(decryptForFamily(payload, VAULT_KEY)).toBe(long.slice(0, 240));
+    await app.close();
+  });
+
+  it("stores a long message cut between whole characters and marks", async () => {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    vi.stubGlobal("fetch", aiOk({ flagged: true, severity: "warning", categories: { self_harm: 0.9 } }));
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    // Mutant: a plain slice stores "[pho" at the end.
+    const res = await postScan(app, scanBody({ text: `${"x".repeat(236)}[phone] and more` }));
+    expect(res.statusCode).toBe(200);
+    const stored = (prismaMock.socialEvent.create.mock.calls[0][0] as { data: { previewCipher: string } }).data;
+    const payload = JSON.parse(stored.previewCipher) as Parameters<typeof decryptForFamily>[0];
+    expect(decryptForFamily(payload, VAULT_KEY)).toBe("x".repeat(236));
     await app.close();
   });
 
@@ -1013,8 +1027,8 @@ describe("social routes", () => {
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
         row = {
           id: values[1], socialEventId: values[2], parentId: values[3], verdict: values[4], parent: { displayName: "Parent One" },
-          firstVotedAt: values[5], lastChangedAt: values[6], changeCount: 0, modelVersion: values[7], lang: values[8],
-          topCategory: values[9], topScore: values[10], cutoff: values[11], path: values[12], severity: values[13],
+          firstVotedAt: values[5], lastChangedAt: values[6], changeCount: 0, modelVersion: values[7],
+          topCategory: values[8],
         };
         return [row];
       });
@@ -1029,7 +1043,7 @@ describe("social routes", () => {
       });
 
       expect(res.statusCode).toBe(200);
-      expect(prismaMock.socialEvent.findUnique).toHaveBeenCalledWith({ where: { id: event.id }, include: { child: true } });
+      expect(prismaMock.socialEvent.findUnique).toHaveBeenCalledWith({ where: { id: event.id }, include: { child: CHILD_REF } });
       expect(row).toMatchObject({
         socialEventId: event.id,
         parentId: "parent-1",
@@ -1037,13 +1051,10 @@ describe("social routes", () => {
         verdict: "concerning",
         changeCount: 0,
         modelVersion: "v9b",
-        lang: "ar",
         topCategory: "self_harm",
-        topScore: 0.41,
-        cutoff: null,
-        path: "own",
-        severity: "critical",
       });
+      // D6 (#1375): the event's language, score, cutoff, path and severity never reach the vote.
+      expect(prismaMock.$queryRaw.mock.calls[0]).toHaveLength(9);
       expect(prismaMock.$queryRaw.mock.calls[0][0].join("")).toContain('WHERE "SocialEventFeedback"."verdict" <> EXCLUDED."verdict"');
       expect(res.json().feedback).toMatchObject({ verdict: "concerning", parentDisplayName: "Parent One", changeCount: 0 });
       expect(res.json().latestFeedback).toEqual(res.json().feedback);

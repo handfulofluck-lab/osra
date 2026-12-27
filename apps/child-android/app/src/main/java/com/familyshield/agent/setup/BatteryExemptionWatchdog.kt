@@ -87,7 +87,7 @@ object BatteryExemptionWatchdog {
         // #1636 (notice row): lead the child phone back to the battery step, once per drop episode. Guarded like
         // every other step here: a notification that cannot be posted must not cost a receiver its broadcast.
         val noticeShown = runCatching { settings.batteryDropNoticeShown() }.getOrNull()
-        val paired = runCatching { settings.isPaired() }.getOrNull()
+        val paired = runCatching { settings.isSignAndUploadAllowed() }.getOrNull()
         // #1707: "after a positive setup". While the required steps are still open the battery step is in front
         // of the parent, so nothing is said yet; an unreadable latch is unknown, not "complete".
         val setupComplete = runCatching { setupCompleteFor(context, settings) }.getOrNull()
