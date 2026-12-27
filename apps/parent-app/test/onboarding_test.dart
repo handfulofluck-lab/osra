@@ -802,7 +802,7 @@ void main() {
       ('an iPhone with both grants', () => p06Device(platform: 'ios', states: {'battery': 'granted'}), true),
       ('one grant missing', () => p06Device(states: {'battery': 'granted', 'location': 'missing'}), false),
       ('an app edition that is not known', () => p06Device(flavour: 'bogus', states: {'battery': 'granted'}), false),
-      ('a phone that may stop OSRA Kids to save battery', () => p06Device(), false),
+      ('a phone that may stop OSRA Kids to save battery', () => p06Device(states: {'battery': 'missing'}), false),
     ]) {
       testWidgets('the heading with $name says ${allSet ? 'that all is done' : 'that something is left'}',
           (tester) async {
