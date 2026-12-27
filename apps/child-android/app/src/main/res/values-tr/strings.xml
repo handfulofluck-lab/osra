@@ -540,6 +540,15 @@
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">Pil ayarı değişti</string>
     <string name="battery_drop_notice_body">Telefonunuz OSRA\'nın arka planda çalışmasına izin vermeyi durdurdu. Pili tekrar \"Kısıtlama yok\" olarak ayarlamak için dokunun.</string>
+    <string name="battery_way_out_title">Pili 3 adımda ayarlayın</string>
+    <string name="battery_way_out_why">Bu telefonda OSRA\'nın pil ayarı yalnızca cihaz yöneticisi kapalıyken değiştirilebilir. 3 adımın hepsini şimdi yapın. Yaklaşık bir dakika sürer.</string>
+    <string name="battery_way_out_admin_off">Cihaz yöneticisini kapat</string>
+    <string name="battery_way_out_admin_on">Cihaz yöneticisini aç</string>
+    <string name="battery_way_out_done">Tamam. OSRA arka planda çalışabilir ve cihaz yöneticisi yeniden açık.</string>
+    <string name="battery_way_out_still_off">Pil ayarı hâlâ kapalı. Tekrar deneyin ya da cihaz yöneticisini şimdi açıp bunu daha sonra yapın.</string>
+    <string name="battery_way_out_admin_still_off">Cihaz yöneticisi hâlâ kapalı. OSRA\'nın bu telefonu koruyabilmesi için yeniden açın.</string>
+    <string name="battery_finish_notice_title">OSRA Kids için ebeveynin gerekli</string>
+    <string name="battery_finish_notice_body">Ebeveyninden OSRA Kids\'i açıp kurulumu tamamlamasını iste.</string>
 
     <!-- #1148 remaining user-visible Android strings -->
     <string name="pin_error_too_short">PIN en az %1$s rakamdan oluşmalıdır.</string>

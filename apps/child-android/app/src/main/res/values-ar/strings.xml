@@ -607,6 +607,15 @@
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">تغيّر إعداد البطارية</string>
     <string name="battery_drop_notice_body">توقّف هاتفك عن السماح لتطبيق أسرة للأطفال بالعمل في الخلفية. اضغط لضبط البطارية على «بلا قيود» مرة أخرى.</string>
+    <string name="battery_way_out_title">ضبط البطارية في 3 خطوات</string>
+    <string name="battery_way_out_why">على هذا الهاتف، لا يمكن تغيير إعداد البطارية لتطبيق أسرة للأطفال إلا عند إيقاف مسؤول الجهاز. أكمل الخطوات الثلاث الآن. يستغرق ذلك نحو دقيقة.</string>
+    <string name="battery_way_out_admin_off">إيقاف مسؤول الجهاز</string>
+    <string name="battery_way_out_admin_on">تفعيل مسؤول الجهاز</string>
+    <string name="battery_way_out_done">تم. يمكن لتطبيق أسرة للأطفال العمل في الخلفية، ومسؤول الجهاز مفعّل من جديد.</string>
+    <string name="battery_way_out_still_off">إعداد البطارية ما زال متوقفًا. حاول مرة أخرى، أو فعّل مسؤول الجهاز الآن وأكمل هذا لاحقًا.</string>
+    <string name="battery_way_out_admin_still_off">مسؤول الجهاز ما زال متوقفًا. فعّله من جديد ليتمكن تطبيق أسرة للأطفال من حماية هذا الهاتف.</string>
+    <string name="battery_finish_notice_title">تطبيق أسرة للأطفال يحتاج إلى والدك أو والدتك</string>
+    <string name="battery_finish_notice_body">اطلب من والدك أو والدتك فتح تطبيق أسرة للأطفال وإكمال الإعداد.</string>
 
     <!-- #1148 remaining user-visible Android strings -->
     <string name="pin_error_too_short">يجب أن يتكوّن رمز PIN من %1$s أرقام على الأقل.</string>

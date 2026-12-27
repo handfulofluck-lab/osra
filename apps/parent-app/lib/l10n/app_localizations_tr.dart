@@ -6238,6 +6238,21 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu telefon OSRA Kids\'in arka planda çalışmasına izin vermiyor; koruma durabilir. Telefonda OSRA Kids\'i açın ve pili \"Kısıtlama yok\" olarak ayarlayın.';
 
   @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'OSRA Kids bu telefonda arka planda çalışmaya devam edemiyor; koruma durabilir. Telefonda OSRA Kids\'i açın, \"Kurulumu tamamla\"ya dokunun ve ebeveyn PIN\'inizi girin. Uygulama size adımları gösterir.';
+
+  @override
+  String get alertTitleBatterySettingOpened => 'OSRA\'nın pil ayarı açıldı';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'Çocuğunuzun cihazında OSRA\'nın pil ayarını değiştirmek için ebeveyn PIN\'i kullanıldı. OSRA\'yı kaldırılmaya karşı koruyan Cihaz Yöneticisi, son adım tamamlanana kadar kapalı. Bunu siz veya başka bir ebeveyn yapmadıysa cihazı kontrol edin.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'Çocuğunuzun cihazında OSRA\'nın pil ayarını değiştirmek için ebeveyn PIN\'i kullanıldı. Cihaz Yöneticisi yeniden açık. Bunu siz veya başka bir ebeveyn yapmadıysa cihazı kontrol edin.';
+
+  @override
   String get alertTitlePermissionMissing => 'Bir izin eksik';
 
   @override

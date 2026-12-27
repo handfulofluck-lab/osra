@@ -181,7 +181,12 @@ export const UNINSTALL_PROBE_PRECURSOR_LOOKBACK_MS = 30 * 60_000;
 /** Dedicated probe cadence: the generic silence check ticks every 5 minutes, which alone caps the alert. */
 const PROBE_TICK_MS = 60_000;
 const ADMIN_REMOVAL_LOOKBACK_MS = 24 * 60 * 60_000;
-const UNINSTALL_PRECURSOR_TYPES = new Set(["device_admin_removed", "protection_removed_for_uninstall"]);
+const UNINSTALL_PRECURSOR_TYPES = new Set([
+  "device_admin_removed",
+  "protection_removed_for_uninstall",
+  // ADR-0098: Device admin is off for about a minute, so OSRA could be removed then.
+  "battery_setting_opened",
+]);
 
 export function uninstallProbeAfterMinutes(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.DEVICE_UNINSTALL_PROBE_MINUTES;
