@@ -7,7 +7,8 @@ import Foundation
 /// gets the same answer on a Mac as on a phone. Nothing here imports NetworkExtension: the provider moves
 /// bytes, this decides, and the whole table is unit-tested without a signed process.
 ///
-/// Above the table: a **helpline** is never blocked, whatever the rules say (#1811), as on the phones.
+/// Above the table, whatever the rules say: a **helpline** is never blocked (#1811), as on the phones, and
+/// neither is OSRA's own server, or a paused Mac could never hear Resume (#990).
 ///
 /// Precedence, highest first (ADR-0015 decision 1):
 ///  1. pause-internet — every request is blocked;
@@ -31,6 +32,8 @@ public struct FilterPolicy: Codable, Equatable {
     }
 
     public var pausedInternet: Bool
+    /// When a pause ends by itself. The extension checks it too, so a Mac whose daemon has died still comes back.
+    public var pausedUntil: Date?
     public var safeSearchEnforced: Bool
     /// Normalised, non-empty and sorted, so two policies built from the same rules compare equal.
     public var allowedDomains: [String]
@@ -40,6 +43,8 @@ public struct FilterPolicy: Codable, Equatable {
     public var categoryDomains: [String: String]
     /// Crisis and support lines from the server's blocklist pack (#1811): always reachable.
     public var helplineDomains: [String]
+    /// The server's own host names, matched exactly.
+    public var controlHosts: [String]
     /// `categoryDomains`' keys in sorted order, computed once here rather than per decision. A dictionary has
     /// no order, and sorting it inside `decide` would allocate and sort on every flow in the data path.
     public private(set) var sortedCategoryDomains: [String]
@@ -49,12 +54,17 @@ public struct FilterPolicy: Codable, Equatable {
                 allowedDomains: [String] = [],
                 blockedDomains: [String] = [],
                 categoryDomains: [String: String] = [:],
-                helplineDomains: [String] = []) {
+                helplineDomains: [String] = [],
+                controlHosts: [String] = [],
+                pausedUntil: Date? = nil) {
         self.pausedInternet = pausedInternet
+        // Whole seconds, like the file's dates, so a policy equals its own copy read back.
+        self.pausedUntil = pausedUntil.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970.rounded(.down)) }
         self.safeSearchEnforced = safeSearchEnforced
         self.allowedDomains = Self.clean(allowedDomains)
         self.blockedDomains = Self.clean(blockedDomains)
         self.helplineDomains = Self.clean(helplineDomains)
+        self.controlHosts = Self.clean(controlHosts)
         var categories: [String: String] = [:]
         for (domain, category) in categoryDomains {
             let name = Self.normalize(domain)
@@ -67,6 +77,15 @@ public struct FilterPolicy: Codable, Equatable {
 
     /// Whether any rule can block a site by its name.
     public var hasNameRules: Bool { !blockedDomains.isEmpty || !categoryDomains.isEmpty }
+
+    /// The policy as it stands at `now`: the same one, without a pause whose time is over.
+    public func at(_ now: Date) -> FilterPolicy {
+        guard pausedInternet, let pausedUntil, now >= pausedUntil else { return self }
+        var policy = self
+        policy.pausedInternet = false
+        policy.pausedUntil = nil
+        return policy
+    }
 
     // MARK: - Decision
 
@@ -101,6 +120,7 @@ public struct FilterPolicy: Codable, Equatable {
     func verdict(forHost rawHost: String) -> Verdict {
         let host = Self.normalize(rawHost)
         guard !host.isEmpty else { return .unblocked }
+        if controlHosts.contains(host) { return .allowedExplicitly }
         if Self.firstMatch(host, in: helplineDomains) != nil { return .allowedExplicitly }
         if pausedInternet { return .blocked("paused_internet") }
         if Self.firstMatch(host, in: allowedDomains) != nil { return .allowedExplicitly }
@@ -231,6 +251,7 @@ public struct FilterPolicy: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case pausedInternet, safeSearchEnforced, allowedDomains, blockedDomains, categoryDomains, helplineDomains
+        case controlHosts, pausedUntil
     }
 
     /// Decoded through the memberwise initialiser, so a snapshot written by an older daemon is normalised the
@@ -242,6 +263,8 @@ public struct FilterPolicy: Codable, Equatable {
                   allowedDomains: try container.decodeIfPresent([String].self, forKey: .allowedDomains) ?? [],
                   blockedDomains: try container.decodeIfPresent([String].self, forKey: .blockedDomains) ?? [],
                   categoryDomains: try container.decodeIfPresent([String: String].self, forKey: .categoryDomains) ?? [:],
-                  helplineDomains: try container.decodeIfPresent([String].self, forKey: .helplineDomains) ?? [])
+                  helplineDomains: try container.decodeIfPresent([String].self, forKey: .helplineDomains) ?? [],
+                  controlHosts: try container.decodeIfPresent([String].self, forKey: .controlHosts) ?? [],
+                  pausedUntil: try container.decodeIfPresent(Date.self, forKey: .pausedUntil))
     }
 }

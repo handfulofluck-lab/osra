@@ -99,6 +99,15 @@ public sealed class RuleSetDto
 
     /// <summary>Extra screen-time minutes granted today (Feature #10); reset daily server-side.</summary>
     [JsonPropertyName("bonusMinutesToday")] public int BonusMinutesToday { get; set; }
+
+    /// <summary>#2024: "running" or "paused" with the family's plan; null from a server that does not send it.</summary>
+    [JsonPropertyName("service")] public string? Service { get; set; }
+
+    /// <summary>Rises with every change of <see cref="Service"/>.</summary>
+    [JsonPropertyName("serviceVersion")] public int? ServiceVersion { get; set; }
+
+    /// <summary>Between the service and its tray only: protection has ended. Never taken from the server's rules.</summary>
+    [JsonPropertyName("localProtectionEnded")] public bool LocalProtectionEnded { get; set; }
 }
 
 /// <summary>Wire shape of one blocklist category entry inside the pack (SPEC-ADDENDUM Feature #1).</summary>

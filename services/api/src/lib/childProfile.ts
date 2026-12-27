@@ -4,7 +4,7 @@ import { prisma } from "../db.js";
 import { raiseAlertOnce } from "./alerts.js";
 import { getEmailSender } from "./email/index.js";
 import { protectionEndedEmail } from "./email/templates.js";
-import { childGate } from "./marketGate.js";
+import { childGate, lastNewStart } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 /**
@@ -46,7 +46,7 @@ export async function updateChildProfile(input: {
     await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${childId} FOR UPDATE`;
     const before = await tx.child.findUnique({
       where: { id: childId },
-      select: { familyId: true, displayName: true, birthYear: true, birthDate: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+      select: { familyId: true, displayName: true, birthYear: true, birthDate: true, protectionRestartedAt: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
     });
     if (!before) return { ok: false as const, status: 404 as const, error: "child_not_found" };
     const newDate = data.birthDate;
@@ -91,7 +91,8 @@ export async function updateChildProfile(input: {
         ...(dateChanged
           ? { protectionEndConfirmedAt: ended ? new Date() : null, protectionEndConfirmedBy: ended ? parentId : null }
           : {}),
-        ...(opened ? { protectionRestartedAt: new Date() } : {}),
+        // The new date can hide that a birthday opened the child: that start is written down here.
+        ...(dateChanged ? { protectionRestartedAt: opened ? new Date() : lastNewStart(before) } : {}),
       },
     });
     return { ok: true as const, child, dateChanged, ended, opened };

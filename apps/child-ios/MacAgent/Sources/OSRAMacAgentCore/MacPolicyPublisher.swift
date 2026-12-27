@@ -12,9 +12,8 @@ import OSRAMacAgentFilter
 ///  * **Version rises, and only for a real change.** A sync that carries the same rules writes nothing, so a
 ///    fifteen-minute heartbeat does not churn the file the extension is reading. A real change writes
 ///    `previous + 1`, read back from the file, so the counter survives a daemon restart.
-///  * **Pause is not published from rules.** `pause_internet` is a command with its own lifetime, and this
-///    step does not build its enforcement; publishing `pausedInternet: true` from a stale rule sync would
-///    leave the Mac's internet off after the parent resumed. It stays `false` until the pause path exists.
+///  * **Pause does not come from the rules.** It is a command with its own lifetime (`MacInternetPause`, #990).
+///    A rule sync carries over the pause the daemon holds, so it neither ends a pause nor brings one back.
 ///  * **A failed write is the caller's to log, not a crash.** The daemon keeps running with the last policy it
 ///    published; the extension keeps the last one it read.
 public enum MacPolicyPublisher {
@@ -29,16 +28,23 @@ public enum MacPolicyPublisher {
         }
     }
 
+    /// Never blocked, so a paused Mac still hears Resume (#990).
+    public static let controlHosts = [MacAgentServer.builtIn.host].compactMap { $0 }
+
     /// The policy a rule set describes. Categories are deliberately empty: the blocklist pack that maps a
     /// domain to a category exists only on Android today, and inventing one here would be a different step.
     /// Helplines travel with the policy, because the extension has no other source (#1811).
-    public static func policy(for rules: RuleSet, helplines: [String] = []) -> FilterPolicy {
-        FilterPolicy(pausedInternet: false,
+    public static func policy(for rules: RuleSet,
+                              helplines: [String] = [],
+                              pausedUntil: Date? = nil) -> FilterPolicy {
+        FilterPolicy(pausedInternet: pausedUntil != nil,
                      safeSearchEnforced: rules.webFilter.safeSearchEnforced,
                      allowedDomains: rules.webFilter.allowedDomains,
                      blockedDomains: rules.webFilter.blockedDomains,
                      categoryDomains: [:],
-                     helplineDomains: helplines)
+                     helplineDomains: helplines,
+                     controlHosts: controlHosts,
+                     pausedUntil: pausedUntil)
     }
 
     /// Consent withdrawn: stop enforcing. The shared syncer clears the stored rules on that outcome, and the
@@ -59,9 +65,10 @@ public enum MacPolicyPublisher {
     @discardableResult
     public static func publish(_ rules: RuleSet,
                                helplines: [String] = [],
+                               pausedUntil: Date? = nil,
                                store: PolicySnapshotStore = PolicySnapshotStore(),
                                now: Date = Date()) throws -> Published {
-        let next = policy(for: rules, helplines: helplines)
+        let next = policy(for: rules, helplines: helplines, pausedUntil: pausedUntil)
         let current = store.read()
         if let current, current.policy == next, current.rulesVersion == rules.effectiveRulesVersion {
             return Published(version: current.version, changed: false)
@@ -73,6 +80,30 @@ public enum MacPolicyPublisher {
                                        rulesVersion: rules.effectiveRulesVersion,
                                        policy: next,
                                        writtenAt: now))
+        return Published(version: version, changed: true)
+    }
+
+    /// Starts or ends a pause without touching the rules, so it works while the server cannot be reached.
+    /// `helplines` fills in for a Mac that has not synced its rules yet: a pause never closes them.
+    @discardableResult
+    public static func publishPause(until pausedUntil: Date?,
+                                    helplines: [String] = [],
+                                    store: PolicySnapshotStore = PolicySnapshotStore(),
+                                    now: Date = Date()) throws -> Published {
+        let current = store.read()
+        let policy = current?.policy ?? FilterPolicy()
+        let next = FilterPolicy(pausedInternet: pausedUntil != nil,
+                                safeSearchEnforced: policy.safeSearchEnforced,
+                                allowedDomains: policy.allowedDomains,
+                                blockedDomains: policy.blockedDomains,
+                                categoryDomains: policy.categoryDomains,
+                                helplineDomains: helplines.isEmpty ? policy.helplineDomains : helplines,
+                                controlHosts: controlHosts,
+                                pausedUntil: pausedUntil)
+        if let current, current.policy == next { return Published(version: current.version, changed: false) }
+        let version = (current?.version ?? 0) + 1
+        try store.write(PolicySnapshot(version: version, rulesVersion: current?.rulesVersion ?? 0,
+                                       policy: next, writtenAt: now))
         return Published(version: version, changed: true)
     }
 }

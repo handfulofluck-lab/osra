@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +21,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,12 +32,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.familyshield.agent.ui.theme.OsraTheme
@@ -47,6 +51,7 @@ data class DisclosureCopy(
     val intro: String,
     val points: List<String>,
     val closing: String?,
+    val privacyPolicy: String,
     /** Speaks to whoever holds the phone: often the parent, not the child (Karim, 23 Dec). */
     val whoAgrees: String,
     val agree: String,
@@ -69,6 +74,7 @@ fun DisclosureScreen(
     copy: DisclosureCopy,
     onAgree: () -> Unit,
     onNotNow: () -> Unit,
+    onPrivacyPolicy: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
@@ -111,6 +117,22 @@ fun DisclosureScreen(
                 }
             }
             copy.closing?.let { Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink) }
+            TextButton(
+                onClick = onPrivacyPolicy,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                // The button's own round corners cut letters off a label of two or more lines.
+                shape = RectangleShape,
+                contentPadding = PaddingValues(0.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = palette.primary),
+            ) {
+                Text(
+                    text = copy.privacyPolicy,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        textDirection = TextDirection.Unspecified,
+                        textDecoration = TextDecoration.Underline,
+                    ),
+                )
+            }
             if (footerScrolls) Footer(copy, onAgree, onNotNow)
         }
         if (!footerScrolls) {
