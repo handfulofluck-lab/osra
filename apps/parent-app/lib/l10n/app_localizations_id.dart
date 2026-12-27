@@ -31,7 +31,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyStopsDevices =>
-      'Semua perangkat yang dipasangkan akan diputus, dan agen berhenti memantau.';
+      'Semua perangkat yang dipasangkan akan diputus, dan OSRA Kids berhenti memantau.';
 
   @override
   String get deleteAccountFamilyStopsParents =>
@@ -69,10 +69,6 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get deleteAccountReauthFailed =>
       'Kata sandi atau kode tersebut tidak diterima. Tidak ada yang dihapus.';
-
-  @override
-  String get deleteAccountMfaReenroll =>
-      'Akun Anda memerlukan verifikasi dua langkah, tetapi belum ada autentikator yang diatur. Atur terlebih dahulu.';
 
   @override
   String get deleteAccountConsentHeld =>
@@ -3429,6 +3425,18 @@ class AppLocalizationsId extends AppLocalizations {
       'Nama situs belum dikumpulkan, sehingga hanya pemblokiran yang ditampilkan.';
 
   @override
+  String get blockedSiteNameDeleted => 'Nama situs dihapus setelah 90 hari.';
+
+  @override
+  String get blockedSiteNameWithheld =>
+      'Pemilik keluarga dapat memberi Anda akses ke nama situs.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName membuka situs yang mungkin tidak sesuai usianya.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Batas harian tercapai';
 
   @override
@@ -5475,6 +5483,11 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertBodyChildDeletedNoName(String who) {
+    return '$who menghapus seorang anak dari keluarga Anda di OSRA. Data anak tersebut telah dihapus dan perangkatnya tidak lagi terlindungi. Daftar keluarga Anda menunjukkan siapa yang masih ada. Jika ini kekeliruan, $who dapat menambahkan anak tersebut lagi dan memasangkan perangkatnya.';
+  }
+
+  @override
   String get alertTitleLocationDisabled => 'Lokasi dinonaktifkan';
 
   @override
@@ -5847,6 +5860,10 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertBodyGeneric => 'Buka OSRA untuk meninjau peringatan ini.';
+
+  @override
+  String get alertOnlyInEnglish =>
+      'Peringatan ini belum tersedia dalam bahasa Anda, sehingga ditampilkan dalam bahasa Inggris. Pembaruan aplikasi OSRA mungkin mengubah hal ini.';
 
   @override
   String alertBodyDeviceSilent(String model, int minutes) {
@@ -7258,4 +7275,12 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids tidak dapat membaca jumlah percobaan PIN-nya. Demi keamanan, PIN orang tua akan berfungsi kembali dalam 1 jam. Anda dapat membuka kunci komputer dari ponsel Anda kapan saja.';
+
+  @override
+  String get authenticatorNeeded =>
+      'Untuk langkah ini, Anda memerlukan aplikasi autentikator. Atur sekali saja, lalu kembali ke sini.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'Anda dapat mengatur ulang PIN 24 jam setelah autentikator diatur.';
 }

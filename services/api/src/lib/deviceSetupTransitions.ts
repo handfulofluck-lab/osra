@@ -24,6 +24,7 @@ import {
   setupIncompleteDue,
   setupNoticeKeys,
   SETUP_WINDOW_MS,
+  withoutOwnAlert,
   withoutParentRemovedAdmin,
   type SetupDevice,
 } from "./deviceSetup.js";
@@ -401,7 +402,10 @@ export async function alertMissingPermissionsFromReport(
 ): Promise<void> {
   // #1419 (Ahmed finding 1): after a PIN removal, Device Admin is missing on purpose. If it is the only
   // missing grant, there is nothing to tell a parent who asked for protection to be off.
-  const missing = withoutParentRemovedAdmin(reportedMissingAndroidGrants(capabilities), device.protectionRemovedAt);
+  const missing = withoutParentRemovedAdmin(
+    withoutOwnAlert(reportedMissingAndroidGrants(capabilities)),
+    device.protectionRemovedAt,
+  );
   if (!device.setupCompletedAt || !device.child?.familyId) return;
   if (!missing.length) {
     // Nothing is missing: only a notice or an act that still lists a permission the phone has again needs the lock.
@@ -496,7 +500,7 @@ export async function raisePhoneSetupNotice(
         ? reportedMissingAndroidGrants(state.capabilities)
         : null;
       const missing = withoutParentRemovedAdmin(
-        reportedMissing ?? requiredMissingGrants(state.capabilities) ?? [],
+        withoutOwnAlert(reportedMissing ?? requiredMissingGrants(state.capabilities) ?? []),
         state.protectionRemovedAt,
       );
       if (missing.length === 0) {
