@@ -61,7 +61,7 @@ vi.mock("../src/lib/push/notify.js", () => ({
 }));
 
 const { prisma } = await import("../src/db.js");
-const { alertMissingPermissionsFromReport } = await import("../src/lib/deviceSetupTransitions.js");
+const { alertMissingPermissionsFromReport, raisePermissionAct } = await import("../src/lib/deviceSetupTransitions.js");
 const { BATTERY_SETTING_OPENED, noteAdminAfterBatterySetting, startAdminPause } = await import("../src/lib/batterySettingOpened.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
@@ -163,6 +163,34 @@ describeDatabase("the battery setting opened with the parent PIN (ADR-0098)", ()
   it("without a pause, Device admin off is told at once", async () => {
     await report(1 * MINUTE, ["device_admin"]);
     expect(await told()).toEqual(["device_admin"]);
+  });
+
+  /** With #2299's rule. Mutants: that rule doesn't know the pause; the pause hides an alert about the act itself. */
+  it("after the PIN the parent has only the battery alert, and without the PIN Device admin off rings once", async () => {
+    const alerts = async () => (await prisma.alert.findMany({ where: { deviceId: phone.id }, orderBy: { createdAt: "asc" } }))
+      .map((row) => (row.metadata as { type: string }).type);
+    const pushes = () => sent.events.filter((event) => event === "push").length;
+    await openWithPin();
+    await report(1 * MINUTE, ["device_admin"]);
+    await report(9 * MINUTE, ["device_admin"]);
+    expect(await alerts()).toEqual([BATTERY_SETTING_OPENED]);
+    expect(pushes()).toBe(0);
+
+    // The phone sends this one only when Device admin went off outside the steps, so the pause never holds it back.
+    await raisePermissionAct({ id: phone.id, pairedAt: phone.pairedAt as Date }, "device_admin", {
+      childId: phone.childId, familyId: phone.child.familyId, deviceId: phone.id, severity: "critical", category: "tamper",
+      title: "Device admin off", body: "b", metadata: { type: "device_admin_removed" }, dedupeKey: `${phone.id}|admin`, childName: "Test Child",
+    });
+    expect(await alerts()).toEqual([BATTERY_SETTING_OPENED, "device_admin_removed"]);
+    expect(pushes()).toBe(1);
+
+    await prisma.alert.deleteMany({ where: { deviceId: phone.id } });
+    redisStub.store.clear();
+    sent.events.length = 0;
+    await report(9 * MINUTE + 1, ["device_admin"]);
+    await report(9 * MINUTE + 2, ["device_admin"]);
+    expect(await alerts()).toEqual(["permission_missing"]);
+    expect(pushes()).toBe(1);
   });
 
   /** Mutant: let a Redis error count as a pause. */
