@@ -165,6 +165,8 @@ const OPTIONAL = {
   ROLLUP_HOUR_UTC: null,
   // Load shedding (1 Dec 2026 load test): 0 turns it off, which would bring back 60 s queueing under overload.
   LOAD_SHED_MAX_IN_FLIGHT: (v) => (Number.isInteger(Number(v)) && Number(v) >= 20 && Number(v) <= 2000 ? null : 'requests in flight per task before a fast 503: a whole number 20 to 2000 (0 = off is not allowed in production)'),
+  // #2354: computers that wait for a command. A usage limit: Karim agrees the number, then its range goes here.
+  COMMAND_WAIT_MAX_OPEN: (v) => (v === '0' ? null : 'waiting for commands stays off in production until its number is agreed (#2354): leave it out or set 0'),
   PUSH_MIN_SEVERITY: null,
   DEVICE_SILENT_MINUTES: null,
   DEVICE_SILENT_MINUTES_APPLE: null,
@@ -672,6 +674,7 @@ function selftest() {
     ['debug logging', (t) => setEnv(t, 'LOG_LEVEL', 'debug'), 'LOG_LEVEL: must be info'],
     ['load shedding off', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '0'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
     ['load shedding too high', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '9999'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
+    ['waiting for commands', (t) => setEnv(t, 'COMMAND_WAIT_MAX_OPEN', '500'), 'COMMAND_WAIT_MAX_OPEN: waiting for commands stays off'],
     ['TRUST_PROXY=true', (t) => setEnv(t, 'TRUST_PROXY', 'true'), 'TRUST_PROXY: must be exactly 1'],
     ['TRUST_PROXY=9', (t) => setEnv(t, 'TRUST_PROXY', '9'), 'TRUST_PROXY: must be exactly 1'],
     ['database TLS switch missing', (t) => dropEnv(t, 'DATABASE_TLS_VERIFY'), 'DATABASE_TLS_VERIFY: missing'],
