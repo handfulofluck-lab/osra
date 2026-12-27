@@ -40,6 +40,19 @@ names nobody), alerts about searches, and the notification on the phone.
    what the Parent app shows for it already: "Concerning content", "A flagged YouTube video was watched."
 8. **A "Not concerning" whose seven days are over is deleted in the same nightly run.** Nothing reads it any more. One
    without an end is never deleted there, and a vote at the same moment is kept.
+9. **An alert about a help or crisis service no longer says which one after 90 days.** That a child looked for help is
+   among the most private things here. Name, topic and id leave the text, the details and `dedupeKey`. The alert then
+   says what it says for a service the server doesn't know: "This device tried to connect to a help or crisis service."
+
+   | Place | What happens |
+   |---|---|
+   | The alert | Cleaned in the nightly run |
+   | The family's export | Reads the alerts, so the name is gone there the same night |
+   | Notification history in the Parent app, push messages | Never hold it: ids and times only, and a generic text |
+   | Weekly summary and reports | Never hold it: they read no alerts |
+   | Server log | Never holds it: the kind of alert only |
+   | Child's phone and computer | Remember only in memory, for the day, that the alert was sent |
+   | Backups | 14 days more |
 
 ## What other alerts keep for 12 months
 
@@ -48,12 +61,12 @@ it. What doesn't fit the signed legal text gets its own issue.
 
 | Alert | Also kept for 12 months |
 |---|---|
-| Flagged search | Search engine, kinds of concern, ids of the search records. No words; some older rows need a clean-up |
+| Flagged search | Search engine, kinds of concern, ids of the search records. No words; older rows are cleaned up after 90 days |
 | New, installed or removed app | App name and package name |
 | Blocked app, time limit | App name, package name, time of each attempt (the last 50); for a child's request the minutes or the app, no free text. |
 | Blocked website | With site names off: only the coarse reason and the day. **With site names on: the site's name**, in the attempts and in `dedupeKey`. The visit itself goes after 90 days |
 | Suggestive website | Nothing: the alert is deleted after 90 days |
-| Helpline page | **Name and topic of the helpline** |
+| Helpline page | Nothing: name, topic and id of the helpline go after 90 days (point 9) |
 | Place reached or left | **The parent's name for the place**, its radius, the minutes since the last position. No coordinates |
 | SOS | Phone model, how long it waited. The location goes after 30 days |
 | Protection, setup, restart, PIN, time zone, VPN | Names of the child and of the parent who acted, phone model, times, missing permissions, time zones; the app and screen where protection was bypassed; the name of the VPN connection |
