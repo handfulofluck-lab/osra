@@ -223,18 +223,27 @@ class PairingActivity : ComponentActivity() {
         awaitingExternalSetupReturn = true
         ownPromptResultPending = true
         disclosureAsked = topic
+        disclosureOpenedWithoutPairing = hasNoPairing()
         disclosureLauncher.launch(topic)
     }
 
     /** The topic on screen: Not now and Back return no topic, and only [DisclosureTopic.APP_INFO] keeps a no. */
     private var disclosureAsked: DisclosureTopic? = null
 
+    /** #442: the pairing can be removed while the question is on screen, see [AppInfoSharing.answerCounts]. */
+    private var disclosureOpenedWithoutPairing = false
+
     /** #442: app information stays on the phone until someone agrees. The setup list can ask again. */
     private fun declineAppInfo() {
-        AppInfoSharing.decline(this)
+        val noPairing = hasNoPairing()
+        if (!AppInfoSharing.answerCounts(disclosureOpenedWithoutPairing, noPairing)) return
+        AppInfoSharing.decline(this, beforePairing = noPairing)
         skippedPermissionSteps.add(OnboardingPolicy.Grant.USAGE_ACCESS)
         sendAppInfoState()
     }
+
+    /** Only a clear "no pairing" counts: an answer on a phone that can't tell is not carried into the next pairing. */
+    private fun hasNoPairing(): Boolean = PairingClassifier.canStartSave(settings.currentDecisionSnapshot())
 
     /** #442: tells the server now, and after Agree sends the first list, instead of at the next 15-minute tick. */
     private fun sendAppInfoState() {
@@ -413,7 +422,11 @@ class PairingActivity : ComponentActivity() {
     private val grants: GrantChecks by lazy { GrantChecks(this, deviceAdmin) }
 
     private fun currentOnboardingRows(): List<OnboardingPolicy.Row> {
-        val rows = OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS, Build.MANUFACTURER) { grants.isGranted(it) }
+        val rows = OnboardingPolicy.rows(
+            BuildConfig.CAPTURE_NOTIFICATIONS,
+            Build.MANUFACTURER,
+            batterySwitchAvailable = grants.batterySwitchAvailable(),
+        ) { grants.isGranted(it) }
             .let { OnboardingPolicy.withAppInfoChoice(it, AppInfoSharing.choice(this)) }
         val update = ChildUpdateSchedule.reportState(this) ?: return rows
         return rows + OnboardingPolicy.Row(OnboardingPolicy.Grant.INSTALL_UPDATES, update.installPermission)
@@ -489,6 +502,7 @@ class PairingActivity : ComponentActivity() {
         pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
             ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
         disclosureAsked = DisclosureTopic.fromName(savedInstanceState?.getString(KEY_DISCLOSURE_ASKED))
+        disclosureOpenedWithoutPairing = savedInstanceState?.getBoolean(KEY_DISCLOSURE_WITHOUT_PAIRING, false) ?: false
         savedInstanceState?.getStringArrayList(KEY_SKIPPED_GRANTS)?.forEach { name ->
             OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { skippedPermissionSteps.add(it) }
         }
@@ -846,6 +860,7 @@ class PairingActivity : ComponentActivity() {
             outState.putStringArrayList(KEY_SKIPPED_GRANTS, ArrayList(skippedPermissionSteps.map { it.name }))
         }
         disclosureAsked?.let { outState.putString(KEY_DISCLOSURE_ASKED, it.name) }
+        outState.putBoolean(KEY_DISCLOSURE_WITHOUT_PAIRING, disclosureOpenedWithoutPairing)
         val review = scanFlow.state as? PairingScanFlow.State.Review
         if (review != null) outState.putString(KEY_SCANNED_QR, review.payload.encode())
         (formServer?.text?.toString() ?: composeServer.takeIf { it.isNotEmpty() })?.let {
@@ -1936,6 +1951,7 @@ class PairingActivity : ComponentActivity() {
                         !row.required -> getString(R.string.setup_recommended)
                         else -> null
                     },
+                    listHint = listHint(g),
                     oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) },
                     grantLabel = when {
                         overlayPart2 -> getString(R.string.overlay_part2_button)
@@ -2032,19 +2048,23 @@ class PairingActivity : ComponentActivity() {
         // ("Background pop-ups") and, if the OS still reads the switch as off, say why.
         val miuiStillOff = overlayPart2 &&
             MiuiBackgroundPopupPolicy.currentState(this) == MiuiPopupState.DENIED
+        // On a Xiaomi phone without the maker's own battery screen the second part opens Android's list, which has no
+        // "No restrictions". The page then keeps the usual words, and the hint names the list's.
+        val listHint = listHint(g)
+        val miuiSaverNext = miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT && listHint == null
         val copy = PermissionStepCopy(
             brandLabel = brand,
             progressLine = progressLine(rows),
             title = when {
                 overlayPart2 -> getString(R.string.overlay_part2_title)
-                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                miuiSaverNext ->
                     getString(R.string.miui_battery_saver_title)
                 c05 -> getString(g.c05TitleRes)
                 else -> getString(g.titleRes)
             },
             whyOneSentence = when {
                 overlayPart2 -> getString(R.string.overlay_part2_why)
-                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                miuiSaverNext ->
                     getString(R.string.miui_battery_saver_why)
                 miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
                     getString(R.string.miui_battery_confirm_why)
@@ -2067,6 +2087,7 @@ class PairingActivity : ComponentActivity() {
                 !row.required -> getString(R.string.setup_recommended)
                 else -> null
             },
+            listHint = listHint,
             oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) },
             restrictedSettingsGuide = restrictedGuide,
             confirmHint = when {
@@ -2176,7 +2197,12 @@ class PairingActivity : ComponentActivity() {
             DisclosureTopic.ACCESSIBILITY ->
                 grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)
             DisclosureTopic.APP_INFO -> {
-                AppInfoSharing.agree(this, minutesToday = rules.totalMinutesUsedToday())
+                val noPairing = hasNoPairing()
+                if (!AppInfoSharing.answerCounts(disclosureOpenedWithoutPairing, noPairing)) {
+                    onPermissionOrActionReturned()
+                    return
+                }
+                AppInfoSharing.agree(this, minutesToday = rules.totalMinutesUsedToday(), beforePairing = noPairing)
                 sendAppInfoState()
                 if (grants.isGranted(OnboardingPolicy.Grant.USAGE_ACCESS)) {
                     onPermissionOrActionReturned()
@@ -2268,6 +2294,10 @@ class PairingActivity : ComponentActivity() {
         }
     }
 
+    private fun listHint(g: OnboardingPolicy.Grant): String? =
+        if (g != OnboardingPolicy.Grant.BATTERY) null
+        else OnboardingPolicy.batteryListHintRes(grants.batteryButtonOpensList(), Build.MANUFACTURER)?.let { getString(it) }
+
     private fun addGrantRow(container: LinearLayout, row: OnboardingPolicy.Row) {
         val g = row.grant
         val mark = if (row.granted) "✓" else if (row.required) "⚠️" else "○"
@@ -2279,6 +2309,7 @@ class PairingActivity : ComponentActivity() {
         )
         if (row.granted) return
         container.addView(label(getString(g.whyRes)))
+        listHint(g)?.let { container.addView(label(it)) }
         OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { container.addView(label(getString(it))) }
         val button = Button(this).apply {
             text = getString(R.string.setup_grant_button, getString(g.titleRes))
@@ -3499,6 +3530,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_TYPED_SERVER = "typed_pair_server"
         private const val KEY_TYPED_CODE = "typed_pair_code"
         private const val KEY_DISCLOSURE_ASKED = "disclosure_asked"
+        private const val KEY_DISCLOSURE_WITHOUT_PAIRING = "disclosure_without_pairing"
         private const val KEY_TYPED_NAME = "typed_pair_name"
         private const val KEY_WELCOME_COMPLETED = "welcome_completed"
         private const val KEY_GUIDED_STAGE = "guided_stage"

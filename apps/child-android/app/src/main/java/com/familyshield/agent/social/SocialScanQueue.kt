@@ -1,14 +1,18 @@
 package com.familyshield.agent.social
 
 import android.os.SystemClock
+import android.util.Log
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.comms.Allowlist
 import com.familyshield.agent.comms.CommsSmsScanPolicy
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.data.WaitingClock
+import com.familyshield.agent.data.WaitingData
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
+import com.familyshield.agent.network.dto.RuleSetDto
 import com.familyshield.agent.network.dto.SocialContextLineDto
 import com.familyshield.agent.network.dto.SocialContextUploadDto
 import com.familyshield.agent.network.dto.SocialScanBatchDto
@@ -25,8 +29,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -54,6 +60,7 @@ class SocialScanQueue @Inject constructor(
     private val dao: com.familyshield.agent.data.db.PendingScanDao,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val consent: com.familyshield.agent.data.ConsentState,
+    private val switchOffMarks: SwitchOffMarks = SwitchOffMarks(null, System::currentTimeMillis),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -68,6 +75,7 @@ class SocialScanQueue @Inject constructor(
     /** [enqueue] has no caller that waits, so its lines queue up here one by one and are stored in the order they came. */
     private val storeInOrder = Dispatchers.IO.limitedParallelism(1)
     private val lastAlertAt = HashMap<String, Long>()
+    private var droppedForRoom = 0
     private var flushJob: Job? = null
     private var flushDelayMs: Long = Long.MAX_VALUE
     private var contextExpiryJob: Job? = null
@@ -82,6 +90,9 @@ class SocialScanQueue @Inject constructor(
     internal var retryScheduler: () -> Unit = { ScanFlushWorker.scheduleRetry(context) }
     internal var reconnectWatcher: (onReconnect: () -> Unit) -> Unit = reconnect::watch
 
+    /** Test seam: ends this queue as the end of the app does, so nothing of it touches a database that a test closes. */
+    internal suspend fun shutDown() = scope.coroutineContext.job.cancelAndJoin()
+
     /** #1305 item 7 (ADR-0053): strictly in-memory bounded 3-before / 3-after context buffer. */
     internal val contextBuffer = MessageContextBuffer()
     private val contextLock = Any()
@@ -93,6 +104,11 @@ class SocialScanQueue @Inject constructor(
     /** Monotonic elapsed clock (overridable in JVM tests where Android SystemClock is mocked). */
     internal var elapsedClock: () -> Long = {
         runCatching { SystemClock.elapsedRealtime() }.getOrElse { System.nanoTime() / 1_000_000L }
+    }
+
+    /** ADR-0094: how old a row is, whatever the phone's date says (overridable where Android is mocked). */
+    internal var waitingClock: () -> Long = {
+        runCatching { WaitingClock.get(context).now() }.getOrElse { System.currentTimeMillis() }
     }
 
     private val pendingOccurrences = LinkedHashMap<Long, String>()
@@ -130,6 +146,7 @@ class SocialScanQueue @Inject constructor(
     }
 
     init {
+        scope.launch { runCatching { dao.apps().forEach { app -> dao.newestOf(app)?.let { switchOffMarks.stored(app, it) } } } }
         settings.addPairingListener { _, _ ->
             onAllContextInvalidated()
             deleteWaitingRows()
@@ -144,6 +161,9 @@ class SocialScanQueue @Inject constructor(
         // Learned before a restart, and perhaps not finished then.
         if (consent.removalReleased()) deleteWaitingRows()
         rules.addRulesAppliedListener {
+            if (!consent.isPaused()) {
+                scope.launch { flush() }
+            }
             synchronized(contextLock) {
                 contextBuffer.retainOnlyPackages { pkg ->
                     val appKey = MonitoredApps.appKeyFor(pkg) ?: return@retainOnlyPackages false
@@ -164,7 +184,7 @@ class SocialScanQueue @Inject constructor(
     /**
      * #1900: lines from before protection ended for good (consent withdrawn, or monitoring ended for this child), or
      * from another pairing, are never sent. An outage no longer uses rows up, so they have to go here. During any
-     * other pause, also one without a known reason, they stay: nothing is sent or stored, and the 48 hours go on.
+     * other pause, also one without a known reason, they stay: nothing is sent or stored, and the seven days go on.
      *
      * The flag is set first: a flush or a new line that takes the lock before the launched job does the deleting
      * itself, and a flush under way stops before its next request. It lives in memory only. After a restart the
@@ -180,6 +200,7 @@ class SocialScanQueue @Inject constructor(
         if (!deleteWaiting && !consent.removalReleased()) return true
         resetTransientQueueStateLocked()
         deleteWaiting = false // before the delete: an event during it sets the flag again
+        val marks = switchOffMarks.toDelete()
         val deleted = runCatching { dao.deleteAll() }
         if (deleted.isFailure) {
             deleteWaiting = true
@@ -187,6 +208,7 @@ class SocialScanQueue @Inject constructor(
             return false
         }
         retry.reset()
+        switchOffMarks.deleted(marks)
         return true
     }
 
@@ -254,14 +276,18 @@ class SocialScanQueue @Inject constructor(
         }
     }
 
+    /** ADR-0094: the value on the [WaitingClock] for a line of [app] that is read now; behind the last time the app was switched off. */
+    fun readMoment(app: String): Long = switchOffMarks.readMoment(app, waitingClock())
+
     /**
      * Queues one capture **durably** (plan 2.6: a Room row, so a kill, a reboot or an offline stretch
      * loses nothing) and flushes after [FLUSH_DELAY_MS] of quiet. Dedupe is applied before the row is written, the
      * pace only when it is sent. [source] is where the text came from (screen / notification);
      * [occurrenceId] distinguishes a genuinely new line from a redraw with the same text; null keeps
      * the legacy text-only same-source cooldown for callers without stable occurrence ids.
-     * [admittedAtMs] is when the phone handled the copy, [nowMs] the time the row carries. They differ for a
-     * notification, which carries the time it was posted. [arrivedAfterMs]: see [ScanDedupeTracker.canEnqueue].
+     * [readAtMs] is the [readMoment], for the age (ADR-0094), and null means now. [admittedAtMs] is the phone's date when
+     * it handled the copy, for the dedupe. [nowMs] differs from it for a notification: there it is the time it was posted.
+     * [arrivedAfterMs]: see [ScanDedupeTracker.canEnqueue].
      */
     fun enqueue(
         app: String,
@@ -274,8 +300,10 @@ class SocialScanQueue @Inject constructor(
         userId: Int = 0,
         direction: Direction? = null,
         admittedAtMs: Long = nowMs,
+        readAtMs: Long? = null,
     ) {
         if (text.isBlank()) return
+        val readAt = readAtMs ?: readMoment(app)
         scope.launch(storeInOrder) {
             enqueueDurable(
                 app,
@@ -288,6 +316,7 @@ class SocialScanQueue @Inject constructor(
                 userId = userId,
                 direction = direction,
                 admittedAtMs = admittedAtMs,
+                readAtMs = readAt,
             )
         }
     }
@@ -312,8 +341,10 @@ class SocialScanQueue @Inject constructor(
         admittedAtMs: Long = nowMs,
         arrivedAfterMs: Long? = null,
         isValid: () -> Boolean = { true },
+        readAtMs: Long? = null,
     ): Boolean {
         if (text.isBlank()) return true
+        val readAt = readAtMs ?: readMoment(app)
         return mutex.withLock {
             if (!isValid()) return@withLock false
             if (!deleteWaitingLocked()) return@withLock false
@@ -330,6 +361,8 @@ class SocialScanQueue @Inject constructor(
                 resetTransientQueueStateLocked()
                 return@withLock false
             }
+            // Read before a parent switched the app off, and only now its turn. It is done with: reading it again would bring it back.
+            if (switchOffMarks.isBeforeOff(app, readAt)) return@withLock true
             // The queue may not have run during a pause or between two pairings, so nothing emptied the memory then.
             val owner = activeCollectScope to consent.pauseEpoch()
             if (dedupeOwner != owner) dedupe.clear()
@@ -341,25 +374,26 @@ class SocialScanQueue @Inject constructor(
                 contact = contact,
                 text = text,
                 source = source,
-                createdAt = nowMs,
+                createdAt = readAt,
                 contactUncertain = contactUncertain,
                 secondCopy = userId > 0,
                 direction = directionToScanWire(direction),
                 scanScope = activeCollectScope,
             )
             val insertionResult = runCatching {
-                if (ScanQueuePolicy.hasDurableOccurrenceIdentity(source, occurrenceId)) {
-                    val rowId = dao.insertOnce(occurrenceId = requireNotNull(occurrenceId), scan = entity, committedAtMs = markerTimestampMs)
-                    if (rowId == null) false to null else true to rowId
-                } else {
-                    true to dao.insert(entity)
-                }
+                val onceId = occurrenceId.takeIf { ScanQueuePolicy.hasDurableOccurrenceIdentity(source, it) }
+                dao.insertAndMakeRoom(entity, onceId, markerTimestampMs, WaitingData.MAX_MESSAGES)
             }
             if (insertionResult.isFailure) {
                 if (insertionResult.exceptionOrNull() is CancellationException) throw insertionResult.exceptionOrNull()!!
                 return@withLock false
             }
-            val (newlyInserted, insertedRowId) = insertionResult.getOrDefault(false to null)
+            val (insertedRowId, dropped) = insertionResult.getOrDefault(null to 0)
+            val newlyInserted = insertedRowId != null
+            if (dropped > 0) {
+                droppedForRoom += dropped
+                Log.w(TAG, "waiting messages full: $droppedForRoom dropped since the app started")
+            }
             dedupe.record(app, contact, text, admittedAtMs, source, occurrenceId, userId = userId)
             if (newlyInserted && decision.canSignAndUpload) {
                 if (contextEnabled && insertedRowId != null && !occurrenceId.isNullOrBlank()) {
@@ -394,7 +428,7 @@ class SocialScanQueue @Inject constructor(
      * nobody: the flush stops there, the rows stay as they are, and the retry is [ScanFlushWorker] with a longer
      * wait each time, or the moment the phone is online again ([ScanReconnect]).
      *
-     * Held states (S2/S3/Transition/Unclassified) and a pause stop delivery and delete nothing; the 48 hours go on.
+     * Held states (S2/S3/Transition/Unclassified) and a pause stop delivery and delete nothing; the seven days go on.
      * A confirmed unlink (S0) and the server's word "final" delete everything, a verified pairing (S1) deletes the
      * lines of any other pairing.
      */
@@ -406,9 +440,16 @@ class SocialScanQueue @Inject constructor(
             flushJob = null
             flushDelayMs = Long.MAX_VALUE
             if (!deleteWaitingLocked()) return@withLock
-            val now = System.currentTimeMillis()
-            runCatching { dao.purge(now - ScanQueuePolicy.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
+            val now = waitingClock()
+            runCatching { dao.purge(now - WaitingData.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
                 .onFailure { if (it is CancellationException) throw it }
+            // After a start the stored rules may bring a mark along, so nothing goes out before they are read.
+            if (rules.storedRulesUnreadable()) {
+                retryScheduler()
+                return@withLock
+            }
+            deleteSwitchedOffLocked()
+            if (switchOffMarks.toDelete().isNotEmpty()) return@withLock
             if (consent.isPaused()) return@withLock // the lines wait, but they keep getting older
 
             val decision = resolveDecisionLocked(app = null)
@@ -419,7 +460,7 @@ class SocialScanQueue @Inject constructor(
             val valueScope = (decision.scanScopeDecision as? com.familyshield.agent.setup.ScanScopeDecision.Value)?.scope
             if (valueScope == null || !decision.canSignAndUpload) {
                 // No purge because of a hold (S2/S3/transition/unclassified).
-                // Existing 48h / 8-attempt retention expiry above remains unchanged.
+                // The seven-day / 8-attempt retention expiry above remains unchanged.
                 resetTransientQueueStateLocked()
                 return@withLock
             }
@@ -477,6 +518,7 @@ class SocialScanQueue @Inject constructor(
                 isPauseReason = { reason -> reason in ScanQueuePolicy.PAUSE_REASONS },
                 isServerFault = { e -> e is retrofit2.HttpException && e.code() >= 500 },
                 mayContinue = { !deleteWaiting && !consent.isPaused() },
+                mayGo = ::mayGo,
             ).send(batch, alone = { row -> retry.isAside(row.id) })
             val nowElapsed = elapsedClock()
             for ((row, result) in outcome.sentResults) {
@@ -597,6 +639,22 @@ class SocialScanQueue @Inject constructor(
         }
     }
 
+    /** ADR-0094 §5: a parent switched an app off, so what waited of it then goes, before anything else is sent. */
+    private suspend fun deleteSwitchedOffLocked() {
+        val due = switchOffMarks.toDelete()
+        runCatching { due.forEach { (app, upTo) -> dao.deleteForAppUpTo(app, upTo) } }
+            .onSuccess { switchOffMarks.deleted(due) }
+            .onFailure { if (it is CancellationException) throw it }
+    }
+
+    private fun isOn(rules: RuleSetDto, app: String) = RuleRepository.socialMonitoringEnabled(rules.socialMonitoring, app)
+
+    /** Too old, or its app is or was switched off: the row stays out of the request. Unknown rules are not off. */
+    private fun mayGo(row: com.familyshield.agent.data.db.PendingScanEntity): Boolean =
+        waitingClock() - row.createdAt < WaitingData.MAX_AGE_MS &&
+            !switchOffMarks.isBeforeOff(row.app, row.createdAt) &&
+            rules.cachedRules()?.let { isOn(it, row.app) } != false
+
     /** A20: deletes queued rows for an app whose monitoring was explicitly turned off. */
     suspend fun clearForMonitoringDisabled(app: String) {
         mutex.withLock {
@@ -632,7 +690,9 @@ class SocialScanQueue @Inject constructor(
         resetTransientQueueStateLocked()
         if (purgeAll) {
             retry.reset()
+            val marks = switchOffMarks.toDelete()
             runCatching { dao.deleteAll() }
+                .onSuccess { switchOffMarks.deleted(marks) }
                 .onFailure { if (it is CancellationException) throw it }
         }
     }
@@ -732,6 +792,7 @@ class SocialScanQueue @Inject constructor(
     }
 
     companion object {
+        private const val TAG = "SocialScanQueue"
         /** osra-security#113 (#1435): batch item refusal reasons that delete the queued row immediately. */
         val IMMEDIATE_DROP_REASONS: Set<String> = setOf(
             "social_monitoring_disabled",
