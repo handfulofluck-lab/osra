@@ -44,6 +44,8 @@ public actor ScreenDesk: DeviceShielding {
         /// The synced bedtime as "HH:MM"; nil or empty when the parent switched it off.
         var bedtime: () -> (start: String?, end: String?)
         var store: ScreenLockStore
+        /// Whether the program that reported is still there.
+        var isRunning: (pid_t) -> Bool
         var now: () -> Date
         var calendar: () -> Calendar
         var sleep: (TimeInterval) async -> Void
@@ -52,6 +54,7 @@ public actor ScreenDesk: DeviceShielding {
 
     private struct Report {
         var showing: ScreenNotice.Reason
+        var pid: pid_t
         var at: Date
     }
 
@@ -68,15 +71,53 @@ public actor ScreenDesk: DeviceShielding {
 
     // MARK: - What the menu asks
 
-    public func screen(of user: UInt32, showing: ScreenNotice.Reason) -> ScreenNotice {
+    /// `pid` is the program that asks, as macOS names it: its report counts only while it runs.
+    public func screen(of user: UInt32, showing: ScreenNotice.Reason, pid: pid_t) -> ScreenNotice {
         guard environment.isChild(user) else { return .open }
-        reports[user] = Report(showing: showing, at: environment.now())
+        reports[user] = Report(showing: showing, pid: pid, at: environment.now())
         let answer = wanted()
         if showing == answer.reason, showing != lastLogged {
             lastLogged = showing
             environment.log("event=screen_\(showing.rawValue)")
         }
         return answer
+    }
+
+    /// The Lock or bedtime that is on. `episode` names it, the same after a restart of the daemon.
+    public struct Cover: Equatable, Sendable {
+        var episode: String
+        /// A menu that still runs said within the last ten seconds that the screen is covered.
+        var isShown: Bool
+    }
+
+    public func cover() -> Cover? {
+        let now = environment.now()
+        let reason = wanted().reason
+        let episode: String
+        switch reason {
+        case .open: return nil
+        case .locked:
+            guard let lock = environment.store.read() else { return nil }
+            episode = "lock:\(Int64((lock.lockedAt.timeIntervalSince1970 * 1000).rounded()))"
+        case .bedtime: episode = "bedtime:\(bedtimeDay(now))"
+        }
+        return Cover(episode: episode, isShown: standing(now).contains { $0.showing == reason })
+    }
+
+    /// The reports that still say what is on the screen: a cover goes with the program that drew it.
+    private func standing(_ now: Date) -> [Report] {
+        reports.values.filter { now.timeIntervalSince($0.at) < Self.fresh && environment.isRunning($0.pid) }
+    }
+
+    /// The day the bedtime began: after midnight that is yesterday.
+    private func bedtimeDay(_ now: Date) -> String {
+        let calendar = environment.calendar()
+        let time = calendar.dateComponents([.hour, .minute], from: now)
+        let start = environment.bedtime().start.flatMap(parseHHMM)
+        let isAfterMidnight = start.map { ($0.hour, $0.minute) > (time.hour ?? 0, time.minute ?? 0) } ?? false
+        let day = isAfterMidnight ? calendar.date(byAdding: .day, value: -1, to: now) ?? now : now
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        return "\(parts.year ?? 0)-\(parts.month ?? 0)-\(parts.day ?? 0)"
     }
 
     private func wanted() -> ScreenNotice {
@@ -134,12 +175,11 @@ public actor ScreenDesk: DeviceShielding {
         return lifted ? .cleared : .pending
     }
 
-    /// Whether the menus' fresh reports satisfy `done` within the wait.
+    /// Whether the menus' standing reports satisfy `done` within the wait.
     private func until(_ done: ([Report]) -> Bool) async -> Bool {
         var waited: TimeInterval = 0
         while true {
-            let now = environment.now()
-            if done(reports.values.filter { now.timeIntervalSince($0.at) < Self.fresh }) { return true }
+            if done(standing(environment.now())) { return true }
             guard waited < Self.wait else { return false }
             await environment.sleep(Self.step)
             waited += Self.step
@@ -153,6 +193,7 @@ extension ScreenDesk.Environment {
             isChild: { ChildAccount.isChild(user: $0, named: MacAgentState.childUser()) },
             bedtime: { (RuleStore.bedtimeStart(), RuleStore.bedtimeEnd()) },
             store: ScreenLockStore(),
+            isRunning: { AppProcesses.owner(of: $0) != nil },
             now: { Date() },
             calendar: { .autoupdatingCurrent },
             sleep: { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },

@@ -126,7 +126,9 @@ public enum AgentCLI {
         let menu = SosListener(desk: sos, screen: screen, apps: apps, usage: usage, watch: watch)
         menu.start()
         Task { await watch.run() }
-        let loop = AgentLoop(.live(sos: sos, screen: screen, usage: usage, menu: watch))
+        let cover = CoverWatch(.live(screen: screen))
+        Task { await cover.run() }
+        let loop = AgentLoop(.live(sos: sos, screen: screen, usage: usage, menu: watch, cover: cover))
         while true {
             let wait = await loop.tick()
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
