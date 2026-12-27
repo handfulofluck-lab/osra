@@ -18,7 +18,7 @@
  *   node scripts/check-production-taskdef.mjs --source                       # every variable the API reads is classified
  *   node scripts/check-production-taskdef.mjs --selftest                     # one fixture per rule
  *
- * `--pre-launch` reports the LAUNCH group (iPhone push, Play billing) as PENDING instead of failing, for the
+ * `--pre-launch` reports the LAUNCH group (iPhone push, store billing) as PENDING instead of failing, for the
  * days when the stack exists and the store credentials do not. Nothing in the SECURITY group can be waived.
  *
  * The output names variables and never prints a value: an `environment` entry can hold something that should
@@ -66,9 +66,14 @@ const REQUIRED_LAUNCH = {
   APNS_TEAM_ID: null,
   APNS_BUNDLE_ID: null,
   PLAY_PACKAGE_NAME: null,
-  PLAY_SERVICE_ACCOUNT_SECRET_NAME: null,
+  // Names, not secrets: the API proves its own AWS role to Google and no Google key exists (#685).
+  PLAY_WIF_PROVIDER: (v) => (/^projects\/\d+\/locations\/global\/workloadIdentityPools\/[a-z0-9-]+\/providers\/[a-z0-9-]+$/.test(v) ? null : 'must be a workload identity provider name (#685)'),
+  PLAY_SERVICE_ACCOUNT_EMAIL: (v) => (/^[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/.test(v) ? null : 'must be a Google service account (#685)'),
   PLAY_RTDN_AUDIENCE: null,
   PLAY_RTDN_SERVICE_ACCOUNT_EMAIL: null,
+  APPLE_IAP_BUNDLE_ID: null,
+  // The Parent app's numeric Apple ID; the API answers 503 to every App Store purchase without it.
+  APPLE_IAP_APP_ID: (v) => (/^[1-9]\d{5,14}$/.test(v) ? null : 'must be the numeric Apple ID from App Store Connect'),
 };
 const LAUNCH_SECRETS = ['APNS_KEY_P8', 'FCM_SERVICE_ACCOUNT_JSON'];
 
@@ -104,6 +109,8 @@ const FORBIDDEN = {
   // #830: the site-name history is off until the privacy notice (#649) and the Play data-safety form are
   // live. Turning it on means removing this line in its own reviewed change, with that evidence.
   SITE_NAMES_ENABLED: 'site names stay off until the privacy notice and the Play form are live (Karim, 2026-11-16)',
+  // #1981 / ADR-0090: for the whole server. Turning it on means removing this line in its own reviewed change.
+  INCOMING_PREVIEWS_ENABLED: 'message previews on Google Play phones stay off until legal version 4 is signed and online (#1981 / ADR-0090)',
   HELP_REQUESTS_ENABLED: '"Ask for help" messages stay off until the Parent app part has shipped and the review is done (#2031 / ADR-0081)',
   ACTIVITY_V2_ENABLED: 'the v2 activity upload stays off until the privacy review of ADR-0068 and the Android part have shipped (#1912)',
   CRITICAL_REPEAT_ENABLED: 'repeats of an unread critical alert stay off until they are tried on the test server with a real phone (#2088; Karim agreed the times on 24 Dec 2026)',
@@ -120,6 +127,9 @@ const FORBIDDEN = {
   // #1305 item 7 / ADR-0053: 3-before / 3-after conversation context around flagged messages stays off in
   // production until legal clearance. Turning it on requires removing this line in its own reviewed change.
   SOCIAL_MESSAGE_CONTEXT_ENABLED: '3-before/3-after flagged message context stays off in production until legal clearance (#1305 item 7 / ADR-0053)',
+  // ADR-0088 (#1139): the marks of what a parent had on the screen need legal version 4, signed and online, first.
+  // Turning it on requires removing this line in its own reviewed change.
+  SUMMARY_SKIPS_SEEN_LINES_ENABLED: 'records which flagged messages a parent had on the screen; stays off in production until legal version 4 is signed and online (#1139 / ADR-0088)',
   // #1305 B3 (Claude 7303745741 / Ahmed 7304159886): emailing a copy of SMS codes defeats SMS 2FA because
   // email is also the password-reset channel. Strictly staging simulator testing only.
   OSRA_STAGING_SMS_EMAIL_MIRROR: 'staging-only SMS-to-email mirror for simulator testing (#1305 B3); forbidden in production',
@@ -141,6 +151,8 @@ const OPTIONAL = {
   AWS_REGION: (v) => (v === 'eu-central-1' ? null : 'production is Frankfurt, eu-central-1 (ADR-0030)'),
   APNS_ENV: (v) => (v === 'production' ? null : 'must be "production" when set: sandbox pushes reach no released app'),
   APNS_DEVICE_BUNDLE_ID: null,
+  // App Review and TestFlight buy in Apple's sandbox with the released build (#621). No money moves there.
+  APPLE_IAP_ALLOW_SANDBOX: (v) => (v === 'true' || v === 'false' ? null : 'must be "true" or "false" (#621)'),
   // ADR-0033: the scorer is a private service in the same VPC. A public address would send a child's text out.
   AI_ENGINE_URL: (v) => (/^http:\/\/[a-z0-9.-]+\.(internal|local)(:\d+)?(\/.*)?$/i.test(v) ? null : 'must be the private service address inside the VPC (ADR-0033), not a public host'),
   // ADR-0077 D2: the serving configurations whose answers the API accepts. Two at most: a rolling update
@@ -153,6 +165,8 @@ const OPTIONAL = {
   ROLLUP_HOUR_UTC: null,
   // Load shedding (1 Dec 2026 load test): 0 turns it off, which would bring back 60 s queueing under overload.
   LOAD_SHED_MAX_IN_FLIGHT: (v) => (Number.isInteger(Number(v)) && Number(v) >= 20 && Number(v) <= 2000 ? null : 'requests in flight per task before a fast 503: a whole number 20 to 2000 (0 = off is not allowed in production)'),
+  // #2354: computers that wait for a command. A usage limit: Karim agrees the number, then its range goes here.
+  COMMAND_WAIT_MAX_OPEN: (v) => (v === '0' ? null : 'waiting for commands stays off in production until its number is agreed (#2354): leave it out or set 0'),
   PUSH_MIN_SEVERITY: null,
   DEVICE_SILENT_MINUTES: null,
   DEVICE_SILENT_MINUTES_APPLE: null,
@@ -329,7 +343,7 @@ export function checkTaskDefinition(doc, { preLaunch = false, account = null } =
       if (reason) findings.push(`${name}: ${reason}`);
     }
   }
-  for (const [name, rule] of Object.entries(OPTIONAL)) {
+  for (const [name, rule] of [...Object.entries(OPTIONAL), ...Object.entries(REQUIRED_LAUNCH)]) {
     if (!env.has(name) || !rule) continue;
     const reason = rule(env.get(name));
     if (reason) findings.push(`${name}: ${reason}`);
@@ -625,8 +639,10 @@ function goodTask() {
           { name: 'APP_PUBLIC_URL', value: 'https://app.osratech.com' },
           { name: 'SIGNUP_ALLOWED_SHA256', value: `${'a'.repeat(64)},${'b'.repeat(64)}` },
           { name: 'APNS_KEY_ID', value: 'x' }, { name: 'APNS_TEAM_ID', value: 'x' }, { name: 'APNS_BUNDLE_ID', value: 'x' },
-          { name: 'PLAY_PACKAGE_NAME', value: 'x' }, { name: 'PLAY_SERVICE_ACCOUNT_SECRET_NAME', value: 'x' },
+          { name: 'PLAY_PACKAGE_NAME', value: 'x' }, { name: 'PLAY_WIF_PROVIDER', value: 'projects/1/locations/global/workloadIdentityPools/p/providers/aws' },
+          { name: 'PLAY_SERVICE_ACCOUNT_EMAIL', value: 'x@y.iam.gserviceaccount.com' },
           { name: 'PLAY_RTDN_AUDIENCE', value: 'x' }, { name: 'PLAY_RTDN_SERVICE_ACCOUNT_EMAIL', value: 'x' },
+          { name: 'APPLE_IAP_BUNDLE_ID', value: 'x' }, { name: 'APPLE_IAP_APP_ID', value: '1234567890' },
         ],
         secrets: ['DATABASE_URL', 'JWT_SECRET', 'VAULT_KEY', 'INTERNAL_HMAC_SECRET', 'APNS_KEY_P8', 'FCM_SERVICE_ACCOUNT_JSON']
           .map((name) => ({ name, valueFrom: `${ARN}${name.toLowerCase()}` })),
@@ -658,6 +674,7 @@ function selftest() {
     ['debug logging', (t) => setEnv(t, 'LOG_LEVEL', 'debug'), 'LOG_LEVEL: must be info'],
     ['load shedding off', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '0'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
     ['load shedding too high', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '9999'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
+    ['waiting for commands', (t) => setEnv(t, 'COMMAND_WAIT_MAX_OPEN', '500'), 'COMMAND_WAIT_MAX_OPEN: waiting for commands stays off'],
     ['TRUST_PROXY=true', (t) => setEnv(t, 'TRUST_PROXY', 'true'), 'TRUST_PROXY: must be exactly 1'],
     ['TRUST_PROXY=9', (t) => setEnv(t, 'TRUST_PROXY', '9'), 'TRUST_PROXY: must be exactly 1'],
     ['database TLS switch missing', (t) => dropEnv(t, 'DATABASE_TLS_VERIFY'), 'DATABASE_TLS_VERIFY: missing'],
@@ -727,17 +744,24 @@ function selftest() {
     ['a non-essential only container', (t) => { api(t).essential = false; }, 'essential is false'],
     ['the device-silence test override', (t) => setEnv(t, 'DEVICE_SILENT_ALLOW_TIGHT', '1'), 'DEVICE_SILENT_ALLOW_TIGHT: not allowed'],
     ['the site-name switch before the notice is live', (t) => setEnv(t, 'SITE_NAMES_ENABLED', 'true'), 'SITE_NAMES_ENABLED: not allowed'],
+    ['message previews before the signed wording is online', (t) => setEnv(t, 'INCOMING_PREVIEWS_ENABLED', 'true'), 'INCOMING_PREVIEWS_ENABLED: not allowed'],
     ['Ask for help messages before the Parent app has them', (t) => setEnv(t, 'HELP_REQUESTS_ENABLED', '1'), 'HELP_REQUESTS_ENABLED: not allowed'],
     ['the v2 activity upload before its privacy review', (t) => setEnv(t, 'ACTIVITY_V2_ENABLED', '1'), 'ACTIVITY_V2_ENABLED: not allowed'],
     ['repeats of a critical alert before the test with a real phone', (t) => setEnv(t, 'CRITICAL_REPEAT_ENABLED', '1'), 'CRITICAL_REPEAT_ENABLED: not allowed'],
     ['suggestive site alerts before the disclosure review', (t) => setEnv(t, 'SUGGESTIVE_SITE_ALERTS_ENABLED', 'true'), 'SUGGESTIVE_SITE_ALERTS_ENABLED: not allowed'],
     ['iPhone push key missing at launch', (t) => dropSecret(t, 'APNS_KEY_P8'), 'APNS_KEY_P8: missing (needed at launch'],
+    ['Apple app id missing at launch', (t) => dropEnv(t, 'APPLE_IAP_APP_ID'), 'APPLE_IAP_APP_ID: missing (needed at launch'],
+    ['Apple app id that is not a number', (t) => { dropEnv(t, 'APPLE_IAP_APP_ID'); api(t).environment.push({ name: 'APPLE_IAP_APP_ID', value: 'com.osratech.parent' }); }, 'APPLE_IAP_APP_ID: must be the numeric Apple ID'],
+    ['Apple sandbox switch with another value', (t) => { api(t).environment.push({ name: 'APPLE_IAP_ALLOW_SANDBOX', value: 'yes' }); }, 'APPLE_IAP_ALLOW_SANDBOX: must be "true" or "false"'],
+    ['a Play provider that is not one', (t) => { dropEnv(t, 'PLAY_WIF_PROVIDER'); api(t).environment.push({ name: 'PLAY_WIF_PROVIDER', value: 'aws' }); }, 'PLAY_WIF_PROVIDER: must be a workload identity provider'],
+    ['a Play account that is a person', (t) => { dropEnv(t, 'PLAY_SERVICE_ACCOUNT_EMAIL'); api(t).environment.push({ name: 'PLAY_SERVICE_ACCOUNT_EMAIL', value: 'a@example.com' }); }, 'PLAY_SERVICE_ACCOUNT_EMAIL: must be a Google service account'],
     ['Play package missing at launch', (t) => dropEnv(t, 'PLAY_PACKAGE_NAME'), 'PLAY_PACKAGE_NAME: missing (needed at launch'],
     ['staging email-verification fixture switch even when false', (t) => setEnv(t, 'STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED', 'false'), 'STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED: not allowed'],
     ['staging own-model switch forbidden in production', (t) => setEnv(t, 'OSRA_STAGING_QA_OWN_MODEL_ENABLED', '1'), 'OSRA_STAGING_QA_OWN_MODEL_ENABLED: not allowed'],
     ['load-test rate limit forbidden in production', (t) => setEnv(t, 'RATE_LIMIT_GLOBAL_MAX', '1000000'), 'RATE_LIMIT_GLOBAL_MAX: not allowed'],
     ['push-per-message switch forbidden in production, even as false', (t) => setEnv(t, 'SOCIAL_ALERT_PUSH_EVERY_MESSAGE', 'false'), 'SOCIAL_ALERT_PUSH_EVERY_MESSAGE: not allowed'],
     ['message context switch forbidden in production, even as false', (t) => setEnv(t, 'SOCIAL_MESSAGE_CONTEXT_ENABLED', 'false'), 'SOCIAL_MESSAGE_CONTEXT_ENABLED: not allowed'],
+    ['seen-lines switch forbidden in production, even as false', (t) => setEnv(t, 'SUMMARY_SKIPS_SEEN_LINES_ENABLED', 'false'), 'SUMMARY_SKIPS_SEEN_LINES_ENABLED: not allowed'],
     ['first-push budget out of range', (t) => setEnv(t, 'SOCIAL_ALERT_FIRST_PUSHES', '50'), 'SOCIAL_ALERT_FIRST_PUSHES: first pushes per child and app'],
     ['summary cadence out of range', (t) => setEnv(t, 'SOCIAL_ALERT_SUMMARY_MINUTES', '0'), 'SOCIAL_ALERT_SUMMARY_MINUTES: grouped summary every'],
     ['training batch switch not boolean string', (t) => setEnv(t, 'TRAINING_BATCH_ENABLED', '1'), 'TRAINING_BATCH_ENABLED: must be "true" or "false"'],

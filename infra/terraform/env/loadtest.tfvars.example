@@ -42,3 +42,6 @@ allowed_cidrs = ["<operator-address>/32"]
 push_enabled  = false # no sends to fake FCM/APNs tokens; phones then poll every 60 s, the harder case
 apns_enabled  = false
 email_provider = ""
+
+# Upper limit of every role this stack makes. Set it as soon as the roles carry one; a plan without it would take it off.
+# permissions_boundary_arn = "arn:aws:iam::<account-id>:policy/<limit-name>"
