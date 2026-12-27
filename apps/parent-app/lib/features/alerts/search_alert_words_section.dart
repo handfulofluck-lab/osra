@@ -10,6 +10,7 @@ import '../../providers/content_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../content/search_safety_screen.dart'
     show searchEngineIcon, searchSeverityColor;
+import '../social/quoted_message_text.dart';
 import 'alert_detail_screen.dart' show formatAlertLocalTime;
 
 /// Whether [alert] is a server-issued flagged-search alert (`bodyKey: alertBodySearchFlagged`).
@@ -162,7 +163,7 @@ class SearchAlertWordsSection extends ConsumerWidget {
         final primarySev = searchSeverityColor(primary.severity, context);
         final primaryText = primary.query.trim().isEmpty
             ? l10n.searchSafetyEmptyQuery
-            : firstStrongIsolate(primary.query);
+            : primary.query;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -207,8 +208,9 @@ class SearchAlertWordsSection extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: AppSpace.sm),
-                    SelectableText(
+                    QuotedMessageText(
                       primaryText,
+                      selectable: true,
                       key: const ValueKey('searchAlertPrimaryQuery'),
                       style: theme.textTheme.titleMedium?.copyWith(
                         color: tokens.onSurface,
@@ -306,7 +308,7 @@ class _AdditionalSearchRow extends StatelessWidget {
     final engine = formatSearchEngineLabel(item.engine, l10n);
     final queryText = item.query.trim().isEmpty
         ? l10n.searchSafetyEmptyQuery
-        : firstStrongIsolate(item.query);
+        : item.query;
 
     return Card(
       key: ValueKey('searchAlertItem-${item.id}'),
@@ -348,8 +350,9 @@ class _AdditionalSearchRow extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpace.xs),
-            SelectableText(
+            QuotedMessageText(
               queryText,
+              selectable: true,
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: tokens.onSurface,
                 fontWeight: FontWeight.w600,
