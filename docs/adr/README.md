@@ -95,6 +95,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0095](0095-a-computer-takes-a-confirmation-back.md) | A Windows computer can take back that it confirmed a Lock or Pause: `lost` makes it read as not confirmed until the next `ok`; it is never handed out again and never runs out, a newer command of the pair wins, nobody is notified; supersedes ADR-0012 decision 1 in part (#624) | proposed |
 | [0096](0096-a-chat-opened-late-is-only-shown.md) | A flagged line from a chat opened 30 minutes to 48 hours after its message was read goes into the first alert, unread and without a notification; the server decides from its own stored message and alert, and in doubt it notifies; danger to life is only shown while the first alert is unread (#1430) | proposed |
 | [0097](0097-the-senders-name-leaves-an-alert-after-90-days.md) | After 90 days the name or number of the sender or chat leaves a message alert, together with the message text; the alert itself stays up to 12 months (#2378) | proposed |
+| [0098](0098-the-battery-setting-is-required.md) | The battery setting is a required setup step on every Android phone; a phone whose settings have no such switch is recognised and goes on without it; the step comes before Device admin; changes one point of ADR-0047 | proposed |
 
 ## Writing a new ADR
 
