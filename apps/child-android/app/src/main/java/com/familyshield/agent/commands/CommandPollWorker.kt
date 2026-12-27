@@ -59,27 +59,29 @@ class CommandPollWorker(
      * periodic poll is never expedited. The channel is created here because the worker has no
      * `onCreate` and the wake may be the process's first work.
      */
-    override suspend fun getForegroundInfo(): ForegroundInfo {
-        val context = applicationContext
-        context.getSystemService(NotificationManager::class.java)
-            ?.createNotificationChannel(
-                NotificationChannel(
-                    WAKE_CHANNEL,
-                    context.getString(R.string.notification_channel_command_checks),
-                    NotificationManager.IMPORTANCE_LOW,
-                ),
-            )
-        val notification = NotificationCompat.Builder(context, WAKE_CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_osra)
-            .setContentTitle(context.getString(R.string.app_name))
-            .setContentText(context.getString(R.string.notification_checking_commands))
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setOngoing(true)
-            .build()
-        return ForegroundInfo(WAKE_NOTIFICATION_ID, notification)
-    }
+    override suspend fun getForegroundInfo(): ForegroundInfo = jobNotice(applicationContext)
 
     companion object {
+        /** The one quiet notification for every expedited job below Android 12. From Android 12 on it isn't shown. */
+        internal fun jobNotice(context: Context): ForegroundInfo {
+            context.getSystemService(NotificationManager::class.java)
+                ?.createNotificationChannel(
+                    NotificationChannel(
+                        WAKE_CHANNEL,
+                        context.getString(R.string.notification_channel_command_checks),
+                        NotificationManager.IMPORTANCE_LOW,
+                    ),
+                )
+            val notification = NotificationCompat.Builder(context, WAKE_CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_osra)
+                .setContentTitle(context.getString(R.string.app_name))
+                .setContentText(context.getString(R.string.notification_checking_commands))
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setOngoing(true)
+                .build()
+            return ForegroundInfo(WAKE_NOTIFICATION_ID, notification)
+        }
+
         /** Unique work name for the periodic command poll. */
         const val WORK_NAME: String = "command_poll"
 
