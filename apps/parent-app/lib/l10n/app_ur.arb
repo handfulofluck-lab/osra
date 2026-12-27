@@ -6,7 +6,7 @@
   "deleteAccountSelfWarning": "اس سے آپ کا اکاؤنٹ حذف ہو جائے گا اور آپ سائن آؤٹ ہو جائیں گے۔ خاندان اور بچے برقرار رہیں گے۔",
   "deleteAccountFamilyStopsTitle": "کیا حذف کیا جائے گا",
   "deleteAccountFamilyStopsData": "ہر بچے کا ڈیٹا: مقام کی تاریخ، ایپ اور ویب سرگرمی، اور چیٹ اسکینز۔",
-  "deleteAccountFamilyStopsDevices": "ہر جڑی ہوئی ڈیوائس کا رابطہ ختم ہو جائے گا اور ایجنٹ نگرانی بند کر دے گا۔",
+  "deleteAccountFamilyStopsDevices": "ہر جڑی ہوئی ڈیوائس کا رابطہ ختم ہو جائے گا اور OSRA Kids نگرانی بند کر دے گی۔",
   "deleteAccountFamilyStopsParents": "آپ کے سمیت تمام والدین کے اکاؤنٹس۔",
   "deleteAccountSelfStopsTitle": "کیا حذف کیا جائے گا",
   "deleteAccountSelfStopsAccount": "آپ کا اکاؤنٹ اور سائن ان۔ خاندان آپ کے بغیر کام کرتا رہے گا۔",
@@ -17,7 +17,6 @@
   "deleteAccountBusy": "حذف کیا جا رہا ہے…",
   "deleteAccountPasswordRequired": "اپنا پاس ورڈ درج کریں۔ صرف کوڈ سے اکاؤنٹ حذف نہیں ہو سکتا۔",
   "deleteAccountReauthFailed": "یہ پاس ورڈ یا کوڈ قبول نہیں کیا گیا۔ کچھ بھی حذف نہیں ہوا۔",
-  "deleteAccountMfaReenroll": "آپ کے اکاؤنٹ کے لیے دو مرحلہ توثیق درکار ہے، لیکن کوئی توثیقی ایپ سیٹ اپ نہیں ہے۔ پہلے ایک سیٹ اپ کریں۔",
   "deleteAccountConsentHeld": "آپ کے پاس کسی دوسرے خاندان کے بچے کی رضامندی کا ریکارڈ موجود ہے، اس لیے یہ اکاؤنٹ ابھی حذف نہیں کیا جا سکتا۔",
   "deleteAccountOnlyOwner": "صرف خاندان کا مالک ہی خاندان حذف کر سکتا ہے۔",
   "deleteAccountOwnerMustUseFamily": "یہ اکاؤنٹ خاندان کا مالک ہے، اس لیے اس کے بجائے خاندان حذف کرنے کا اختیار استعمال کریں۔",
@@ -1998,5 +1997,7 @@
   "computerZoneKeep": "{zone} برقرار رکھیں",
   "computerZoneKept": "اس کمپیوٹر کی گھڑی {newZone} دکھا رہی ہے۔ سونے کا وقت اور وقت کی حدیں {oldZone} کے مطابق ہیں۔",
   "alertTitlePinPaused": "اس کمپیوٹر پر والدین کا PIN موقوف ہے",
-  "alertBodyPinPaused": "OSRA Kids اپنے PIN کی کوششوں کی گنتی نہیں پڑھ سکی۔ حفاظت کے لیے، والدین کا PIN 1 گھنٹے میں دوبارہ کام کرے گا۔ آپ کسی بھی وقت اپنے فون سے کمپیوٹر کو ان لاک کر سکتے ہیں۔"
+  "alertBodyPinPaused": "OSRA Kids اپنے PIN کی کوششوں کی گنتی نہیں پڑھ سکی۔ حفاظت کے لیے، والدین کا PIN 1 گھنٹے میں دوبارہ کام کرے گا۔ آپ کسی بھی وقت اپنے فون سے کمپیوٹر کو ان لاک کر سکتے ہیں۔",
+  "authenticatorNeeded": "اس مرحلے کے لیے آپ کو توثیقی ایپ کی ضرورت ہے۔ اسے ایک بار سیٹ اپ کریں، پھر یہاں واپس آئیں۔",
+  "resetPinAfterAuthenticator": "توثیقی ایپ سیٹ اپ کرنے کے 24 گھنٹے بعد آپ PIN ری سیٹ کر سکتے ہیں۔"
 }
