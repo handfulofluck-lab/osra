@@ -64,6 +64,33 @@ def log(name):
     return ns
 
 
+def edits(ns):
+    return sorted((n for n in ns if n.get("class") == "android.widget.EditText"), key=lambda n: box(n)[1])
+
+
+def show_fields(when, ns):
+    for n in edits(ns):
+        secret = n.get("password") == "true"
+        print(f"  field {when}: {n['bounds']} focused={n.get('focused')} password={secret}",
+              f"length={len(n.get('text', ''))}" if secret else words([n]), flush=True)
+
+
+def fill(which, text):
+    """The field may move when the keyboard opens, so it is looked up again after each tap."""
+    for attempt in range(3):
+        hit = [n for n in edits(nodes()) if which(n)]
+        if not hit:
+            print("  no such field on the screen, scrolling", flush=True)
+            shell("input swipe 540 1200 540 800 400"); time.sleep(2); continue
+        tap(hit[0])
+        focus = [n for n in edits(nodes()) if n.get("focused") == "true"]
+        if focus and which(focus[0]):
+            shell(f"input text {text}"); time.sleep(2)
+            return
+        show_fields(f"tap {attempt + 1} without focus", nodes())
+    raise RuntimeError("a field didn't take the focus")
+
+
 def sign_in():
     ns = log("start")
     b = find(ns, "Allow")
@@ -75,16 +102,16 @@ def sign_in():
         if b: tap(b)
         else: time.sleep(5)
         ns = log("to-sign-in")
-    fields = [n for n in ns if n.get("class") == "android.widget.EditText"]
-    pw = [n for n in fields if n.get("password") == "true"]
-    others = [n for n in fields if n.get("password") != "true"]
-    email = [n for n in others if "mail" in " ".join(words([n])).lower()] or others[-1:]
-    tap(email[0]); shell("input text demo@osratech.com"); shell("input keyevent 111")
+    show_fields("before", ns)
+    fill(lambda n: n.get("password") != "true" and "http" not in " ".join(words([n])), "demo@osratech.com")
+    fill(lambda n: n.get("password") == "true", os.environ["SEED_DEMO_PASSWORD"])
+    show_fields("filled", nodes())
     ns = nodes()
-    pw = [n for n in ns if n.get("password") == "true"]
-    tap(pw[0]); shell(f"input text {os.environ['SEED_DEMO_PASSWORD']}"); shell("input keyevent 111"); time.sleep(1)
-    ns = nodes()
-    tap(find(ns, "Sign in")); time.sleep(10)
+    button = find(ns, "Sign in")
+    if not button:
+        shell("input keyevent 4"); time.sleep(2); button = find(nodes(), "Sign in")
+    print("  button", button["bounds"], "enabled", button.get("enabled"), flush=True)
+    tap(button); time.sleep(10)
     ns = log("signed-in")
     for label in ("Allow", "Not now", "Later", "OK", "Continue"):
         b = find(ns, label)

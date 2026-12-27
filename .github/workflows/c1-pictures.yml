@@ -85,7 +85,7 @@ jobs:
           emulator-boot-timeout: 300
           script: python3 tools-c1/run.py
       - if: always()
-        run: cp "$RUNNER_TEMP/server.log" out/ 2>/dev/null; tail -20 "$RUNNER_TEMP/server.log" | cut -c1-300
+        run: cp "$RUNNER_TEMP/server.log" out/ 2>/dev/null; grep -iE "login|error" "$RUNNER_TEMP/server.log" | tail -12 | cut -c1-300
       - if: always()
         uses: actions/upload-artifact@v4
         with:
