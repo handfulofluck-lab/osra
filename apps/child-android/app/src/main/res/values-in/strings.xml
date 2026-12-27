@@ -140,6 +140,7 @@
     <string name="c05_grant_location_title">Lokasi</string>
     <string name="c05_grant_location_why">Memungkinkan orang tuamu melihat lokasi ponsel ini, bahkan saat OSRA ditutup.</string>
     <string name="c05_grant_location_button">Izinkan lokasi sepanjang waktu</string>
+    <string name="c05_grant_notifications_title">Notifikasi</string>
     <string name="c05_grant_private_dns_title">DNS Pribadi</string>
     <string name="c05_grant_private_dns_why">Penyedia DNS Pribadi bisa melewati filter web. Atur ke Otomatis atau Nonaktif.</string>
     <string name="c05_grant_private_dns_button">Buka pengaturan DNS Pribadi</string>

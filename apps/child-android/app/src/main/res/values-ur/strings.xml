@@ -170,6 +170,7 @@
     <string name="c05_grant_location_title">مقام</string>
     <string name="c05_grant_location_why">آپ کے والدین کو یہ دیکھنے کی اجازت دیتا ہے کہ یہ فون کہاں ہے، چاہے OSRA بند ہو۔</string>
     <string name="c05_grant_location_button">ہر وقت مقام کی اجازت دیں</string>
+    <string name="c05_grant_notifications_title">اطلاعات</string>
     <string name="c05_grant_private_dns_title">نجی DNS</string>
     <string name="c05_grant_private_dns_why">نجی DNS فراہم کنندہ ویب فلٹر کو بائی پاس کر دیتا ہے۔ اسے \"خودکار\" یا \"بند\" پر سیٹ کریں۔</string>
     <string name="c05_grant_private_dns_button">نجی DNS ترتیبات کھولیں</string>

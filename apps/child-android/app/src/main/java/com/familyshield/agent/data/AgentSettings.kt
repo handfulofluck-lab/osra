@@ -986,6 +986,7 @@ class AgentSettings internal constructor(
                 com.familyshield.agent.setup.SetupCompletionStore.clear(context)
                 com.familyshield.agent.setup.AppInfoSharing.clear(context)
                 com.familyshield.agent.setup.ApproximateLocation.clear(context)
+                com.familyshield.agent.setup.NotificationQuestion.clear(context)
                 com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
                 com.familyshield.agent.enforcement.TimeRequestNoticeStore.clear(context)
                 com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)

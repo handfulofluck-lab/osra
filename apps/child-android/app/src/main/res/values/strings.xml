@@ -11,7 +11,7 @@
     <string name="lock_emergency_note">Emergency calls still work.</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">OSRA Kids accessibility</string>
-    <string name="accessibility_description">OSRA Kids uses Accessibility to block apps and web pages, keep screen-time limits, protect its own settings, and check searches, and the text on the screen in chat, social and video apps, unless your parent turned that off.</string>
+    <string name="accessibility_description">OSRA Kids uses Accessibility to block apps and web pages, keep screen-time limits, protect its own settings, check searches, and check the text on the screen in chat, social and video apps, unless your parent turned that off.</string>
     <string name="device_admin_label">OSRA Kids parental controls</string>
     <string name="device_admin_description">Lets OSRA lock the device and prevents the app being removed without the parent PIN.</string>
 
@@ -195,6 +195,9 @@
     <string name="c05_grant_location_title">Location</string>
     <string name="c05_grant_location_why">Lets your parent see where this phone is, even when OSRA is closed.</string>
     <string name="c05_grant_location_button">Allow location all the time</string>
+    <!-- #2100: OSRA Kids' own notices. c05_grant_notification_* (no s, src/full) reads other apps' notifications. -->
+    <string name="c05_grant_notifications_title">Notifications</string>
+    <string name="c05_grant_notifications_why">OSRA Kids can show when location sharing or the web filter is on. It can also tell you when your parent has started a countdown to a screen lock, answered your request for more time or changed the parent PIN.</string>
     <string name="c05_grant_private_dns_title">Private DNS</string>
     <string name="c05_grant_private_dns_why">A Private DNS provider gets around the web filter. Set it to Automatic or Off.</string>
     <string name="c05_grant_private_dns_button">Open Private DNS settings</string>
@@ -606,7 +609,6 @@
     <string name="disclosure_accessibility_point_web">read the web address in the browser, to block unsafe pages</string>
     <string name="disclosure_accessibility_point_text">read messages and other text on the screen in chat, social and video apps, unless your parent turned that off. This can include posts, comments and video titles. Pieces of this text are sent to OSRA\'s servers and checked for signs of danger, such as bullying, grooming or self-harm</string>
     <string name="disclosure_accessibility_point_search">read searches in browsers, YouTube, the Google app and some chat and social apps, unless your parent turned that off, and in other apps if your parent has that on. Searches are sent to OSRA\'s servers and checked for signs of danger</string>
-    <string name="disclosure_accessibility_point_calls">notice calls and media from other apps, to stop them in apps your parent has blocked, to tell your parent if such a call goes on, and to let allowed calls ring. It doesn\'t read what the notification says</string>
     <string name="disclosure_accessibility_closing">Phone numbers and email addresses in formats OSRA Kids recognises are hidden inside the text and searches before anything is sent. If a chat shows the other person\'s name or number, that is also sent, and it is not hidden. If something looks risky, your parent can see the beginning of that text. Your parent can also see a preview of each search OSRA collects, even harmless ones. OSRA doesn\'t use this for ads and doesn\'t sell it.</string>
     <!-- #442: sent only after Agree; the switch is AppInfoSharing. A new use of app data changes these lines first. -->
     <string name="disclosure_app_info_title">How OSRA Kids uses app information</string>

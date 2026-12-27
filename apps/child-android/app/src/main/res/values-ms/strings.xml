@@ -140,6 +140,7 @@
     <string name="c05_grant_location_title">Lokasi</string>
     <string name="c05_grant_location_why">Membenarkan ibu bapa anda melihat lokasi telefon ini, walaupun semasa OSRA ditutup.</string>
     <string name="c05_grant_location_button">Benarkan lokasi sepanjang masa</string>
+    <string name="c05_grant_notifications_title">Pemberitahuan</string>
     <string name="c05_grant_private_dns_title">DNS Peribadi</string>
     <string name="c05_grant_private_dns_why">Pembekal DNS Peribadi memintas penapis web. Tetapkannya kepada Automatik atau Mati.</string>
     <string name="c05_grant_private_dns_button">Buka tetapan DNS Peribadi</string>

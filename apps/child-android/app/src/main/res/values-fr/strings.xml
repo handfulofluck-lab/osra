@@ -157,6 +157,7 @@
     <string name="c05_grant_location_title">Localisation</string>
     <string name="c05_grant_location_why">Permet à votre parent de voir où se trouve ce téléphone, même lorsqu’OSRA est fermé.</string>
     <string name="c05_grant_location_button">Toujours autoriser la localisation</string>
+    <string name="c05_grant_notifications_title">Notifications</string>
     <string name="c05_grant_private_dns_title">DNS privé</string>
     <string name="c05_grant_private_dns_why">Un fournisseur DNS privé contourne le filtre Web. Définissez-le sur Automatique ou Désactivé.</string>
     <string name="c05_grant_private_dns_button">Ouvrir les paramètres de DNS privé</string>

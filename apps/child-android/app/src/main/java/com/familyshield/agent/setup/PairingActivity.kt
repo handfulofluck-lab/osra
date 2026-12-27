@@ -385,6 +385,43 @@ class PairingActivity : ComponentActivity() {
         onPermissionOrActionReturned()
     }
 
+    private var notificationsAnsweredBefore = false
+    private var couldExplainNotifications = false
+
+    /** Yes, no, or no question at all: each is an answer, and the setup goes on. */
+    private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        closeParentSettingsIfReturnIsStale()
+        TamperState.endOwnPermissionPrompt()
+        val openSettings = NotificationQuestion.needsSettingsPage(
+            granted = granted,
+            answeredBefore = notificationsAnsweredBefore,
+            couldExplainBefore = couldExplainNotifications,
+            couldExplainAfter = shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS),
+        )
+        NotificationQuestion.markAnswered(this)
+        skippedPermissionSteps.add(OnboardingPolicy.Grant.NOTIFICATIONS)
+        if (openSettings) openNotificationSettings() else onPermissionOrActionReturned()
+    }
+
+    private fun requestNotifications() {
+        notificationsAnsweredBefore = NotificationQuestion.isAnswered(this)
+        if (Build.VERSION.SDK_INT < 33 || grants.holds(android.Manifest.permission.POST_NOTIFICATIONS)) {
+            NotificationQuestion.markAnswered(this)
+            openNotificationSettings()
+            return
+        }
+        couldExplainNotifications = shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)
+        awaitingExternalSetupReturn = true
+        TamperState.beginOwnPermissionPrompt()
+        runCatching { notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
+    }
+
+    private fun openNotificationSettings() {
+        awaitingExternalSetupReturn = true
+        runCatching { startActivity(NotificationQuestion.settingsIntent(this)) }
+    }
+
     private fun launchBackgroundLocationPermission() {
         awaitingExternalSetupReturn = true
         TamperState.beginOwnPermissionPrompt()
@@ -444,6 +481,13 @@ class PairingActivity : ComponentActivity() {
             batterySwitchAvailable = grants.batterySwitchAvailable(),
         ) { grants.isGranted(it) }
             .let { OnboardingPolicy.withAppInfoChoice(it, AppInfoSharing.choice(this)) }
+            .let {
+                NotificationQuestion.withAnswer(
+                    it,
+                    open = !NotificationQuestion.isAnswered(this) &&
+                        !SetupCompletionStore.isCompletedForDevice(this, settings.deviceIdSync()),
+                )
+            }
             .let { ApproximateLocation.withChoice(it, hasOnlyApproximateLocation(), ApproximateLocation.isKept(this)) }
         val update = ChildUpdateSchedule.reportState(this) ?: return rows
         return rows + OnboardingPolicy.Row(OnboardingPolicy.Grant.INSTALL_UPDATES, update.installPermission)
@@ -2126,6 +2170,7 @@ class PairingActivity : ComponentActivity() {
             stillOffWarning = if (miuiStillOff) getString(R.string.miui_popup_off) else null,
             skipLabel = when {
                 precise -> getString(R.string.location_approximate_keep)
+                g == OnboardingPolicy.Grant.NOTIFICATIONS -> getString(R.string.disclosure_not_now)
                 !row.required -> getString(R.string.setup_skip)
                 else -> null
             },
@@ -2165,6 +2210,13 @@ class PairingActivity : ComponentActivity() {
                 onSkip = if (precise) {
                     {
                         ApproximateLocation.keep(this@PairingActivity)
+                        onPermissionOrActionReturned()
+                    }
+                } else if (g == OnboardingPolicy.Grant.NOTIFICATIONS) {
+                    {
+                        NotificationQuestion.markAnswered(this@PairingActivity)
+                        // Later, from the list, the row is no longer required and would come up again as the next step.
+                        skippedPermissionSteps.add(g)
                         onPermissionOrActionReturned()
                     }
                 } else if (!row.required) {
@@ -2267,6 +2319,7 @@ class PairingActivity : ComponentActivity() {
         }
         when (g) {
             OnboardingPolicy.Grant.DEVICE_ADMIN -> launchAdminSheet()
+            OnboardingPolicy.Grant.NOTIFICATIONS -> requestNotifications()
             OnboardingPolicy.Grant.BATTERY -> {
                 awaitingExternalSetupReturn = true
                 val plan = grants.planBatteryLaunch()
@@ -2797,19 +2850,10 @@ class PairingActivity : ComponentActivity() {
     private fun requestLocationPermission() {
         askedForPreciseLocation = hasOnlyApproximateLocation()
         couldExplainPreciseLocation = shouldShowRequestPermissionRationale(android.Manifest.permission.ACCESS_FINE_LOCATION)
-        // The second question is only about the exact location: notifications were asked with the first one.
-        val perms = if (Build.VERSION.SDK_INT >= 33 && !askedForPreciseLocation) {
-            arrayOf(
-                android.Manifest.permission.ACCESS_FINE_LOCATION,
-                android.Manifest.permission.ACCESS_COARSE_LOCATION,
-                android.Manifest.permission.POST_NOTIFICATIONS,
-            )
-        } else {
-            arrayOf(
-                android.Manifest.permission.ACCESS_FINE_LOCATION,
-                android.Manifest.permission.ACCESS_COARSE_LOCATION,
-            )
-        }
+        val perms = arrayOf(
+            android.Manifest.permission.ACCESS_FINE_LOCATION,
+            android.Manifest.permission.ACCESS_COARSE_LOCATION,
+        )
         awaitingExternalSetupReturn = true
         TamperState.beginOwnPermissionPrompt()
         runCatching { locationPermissionLauncher.launch(perms) }
