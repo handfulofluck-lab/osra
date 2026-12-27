@@ -68,8 +68,8 @@ at a shared, staging or production database.
 
 For location freshness (#1867), run `test/location-freshness-db.test.ts` with the same database
 settings. It uses the isolated `location_1867` schema and checks ten concurrent retries, a full upload of
-500 positions sent three times at once (499 rows, one geofence alert), an upload whose alert cannot be
-stored (503, nothing kept, the retry raises both alerts once), legacy rows, device scope, server arrival
+500 positions sent three times at once (499 rows, one geofence alert), an upload whose alert meets a
+temporary fault (503, nothing kept) or a lasting one (201, only that alert is missing), a place deleted meanwhile, legacy rows, device scope, server arrival
 times and an uncached latest-position response. Taking out the device lock (`storeOneUploadAtATime`) must turn red.
 The test does not require a handset or staging access.
 
