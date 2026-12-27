@@ -6,7 +6,7 @@ import { utcOffsetMinutes } from "./digestSchedule.js";
 import { getEmailSender, type EmailMessage } from "./email/index.js";
 import { timeZoneCheckEmail, timeZoneProtectionEndedEmail } from "./email/templates.js";
 import { expireCommandsBeforeNewStart, expireEndedCommands } from "./deviceCommands.js";
-import { childGate, closedByTimeZone, type MarketSignals } from "./marketGate.js";
+import { childGate, closedByTimeZone, lastNewStart, type MarketSignals } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 /**
@@ -17,7 +17,9 @@ import { publishChildRules } from "./ruleSync.js";
  * - The server fills an unset zone once from the owner's phone. The zone counts at once, but nobody has confirmed
  *   anything, so the end is not confirmed, every parent is told, and the owner is asked until they answer.
  */
-const CHILD_SELECT = { id: true, displayName: true, birthDate: true, protectionEndConfirmedAt: true } as const;
+const CHILD_SELECT = {
+  id: true, displayName: true, birthDate: true, protectionEndConfirmedAt: true, protectionRestartedAt: true,
+} as const;
 type GateChild = Prisma.ChildGetPayload<{ select: typeof CHILD_SELECT }>;
 export type NamedChild = { id: string; displayName: string };
 
@@ -53,17 +55,23 @@ export async function chooseFamilyTimeZone(input: {
     const awaiting = new Set(awaitingTimeZoneAnswer(before.children, before).map((c) => c.id));
     const closing: GateChild[] = [];
     const opening: GateChild[] = [];
+    const now = new Date();
+    // The new zone can hide that a birthday opened the child: write that start down first.
+    const byBirthday = new Map<string, Date>();
     for (const child of before.children) {
       const wasOpen = childGate(child.birthDate, before) === null;
       const staysOpen = childGate(child.birthDate, after) === null;
       if (!staysOpen && (wasOpen || awaiting.has(child.id))) closing.push(child);
       if (staysOpen && !wasOpen) opening.push(child);
+      const start = lastNewStart({ ...child, family: before }, now);
+      if (start && start.getTime() !== child.protectionRestartedAt?.getTime()) byBirthday.set(child.id, start);
     }
     if (closing.length > 0 && !confirmEndsProtection) {
       const otherParents = (await tx.parent.count({ where: { familyId, id: { not: parentId } } })) > 0;
       return { ok: false as const, status: 409 as const, error: "timezone_closes_child" as const, children: closing.map(named), otherParents };
     }
     const family = await tx.family.update({ where: { id: familyId }, data: { timezone, timezoneSource: "parent" } });
+    for (const [id, protectionRestartedAt] of byBirthday) await tx.child.update({ where: { id }, data: { protectionRestartedAt } });
     if (closing.length > 0) {
       await tx.child.updateMany({
         where: { id: { in: closing.map((c) => c.id) } },
