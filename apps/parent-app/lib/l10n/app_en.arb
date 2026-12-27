@@ -1975,9 +1975,14 @@
       }
     }
   },
-  "alertSosPositionTimeUnknown": "The time of this position is not known.",
-  "@alertSosPositionTimeUnknown": {
-    "description": "#2036: under the coordinates of an SOS when the alert does not say when the phone was there. The same sentence as sosPositionTimeUnknown in the SOS email."
+  "alertSosLocationNoTime": "The time of this position is not known. Tap to see it on the map.",
+  "alertSosWhereNoTime": "Last location: {coords}. The time of this position is not known.",
+  "@alertSosWhereNoTime": {
+    "placeholders": {
+      "coords": {
+        "type": "String"
+      }
+    }
   },
   "alertSosPressedWhen": "SOS pressed {when}.",
   "@alertSosPressedWhen": {

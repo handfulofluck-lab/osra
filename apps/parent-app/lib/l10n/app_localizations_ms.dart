@@ -3527,8 +3527,13 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
-  String get alertSosPositionTimeUnknown =>
-      'Masa kedudukan ini tidak diketahui.';
+  String get alertSosLocationNoTime =>
+      'Masa kedudukan ini tidak diketahui. Ketik untuk melihat pada peta.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Lokasi terakhir: $coords. Masa kedudukan ini tidak diketahui.';
+  }
 
   @override
   String alertSosPressedWhen(String when) {
