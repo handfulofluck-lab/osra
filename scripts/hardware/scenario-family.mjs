@@ -368,7 +368,7 @@ export async function createFamily({ baseUrl, tokenFile, log = console.error }) 
 
     const child = await api(baseUrl, "POST", "/v1/family/children", {
       token,
-      body: { displayName: `Scenario child ${tag}`, birthYear: 2015, consent: { method: "sms_plus", jurisdiction: REGION } },
+      body: { displayName: `Scenario child ${tag}`, birthDate: "2015-06-15", consent: { method: "sms_plus", jurisdiction: REGION } },
     });
     const childId = child.data?.child?.id;
     if (child.status !== 201 || typeof childId !== "string") {

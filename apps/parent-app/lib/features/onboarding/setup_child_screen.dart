@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/digits.dart';
 import '../../core/session_scope.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../widgets/field_question.dart';
+import '../auth/sign_out.dart';
 import '../children/add_child_p04_screen.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
@@ -15,9 +15,12 @@ import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
 import 'onboarding_messages.dart';
 import 'setup_routine_screen.dart';
+import 'setup_way_home.dart';
+import '../children/birth_date_field.dart';
+import '../../core/date_formatting.dart';
 
 /// Wizard step 2: add the child with the consent the API requires. The legacy
-/// form uses name + birth year; P-04 uses the shared name + age form. Existing
+/// form and P-04 both ask for the name and the full date of birth. Existing
 /// children are listed for pairing instead of asking for a duplicate.
 class SetupChildScreen extends ConsumerStatefulWidget {
   const SetupChildScreen({super.key});
@@ -28,7 +31,8 @@ class SetupChildScreen extends ConsumerStatefulWidget {
 
 class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
   final _name = TextEditingController();
-  final _birthYear = TextEditingController();
+  DateTime? _birthDate;
+  String? _birthDateError;
   final _consentFocus = FocusNode();
   final _consentTileKey = GlobalKey();
   late String _jurisdiction;
@@ -46,7 +50,6 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
   @override
   void dispose() {
     _name.dispose();
-    _birthYear.dispose();
     _consentFocus.dispose();
     super.dispose();
   }
@@ -72,10 +75,12 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       setState(() => _error = l10n.onboardingChildNameRequired);
       return;
     }
-    final year = int.tryParse(normalizeDigits(_birthYear.text.trim()));
-    final thisYear = DateTime.now().year;
-    if (year == null || year < 1900 || year > thisYear) {
-      setState(() => _error = l10n.onboardingBirthYearInvalid);
+    final birthDate = _birthDate;
+    if (birthDate == null) {
+      setState(() {
+        _error = null;
+        _birthDateError = l10n.birthDateRequired;
+      });
       return;
     }
     if (!_affirmed) {
@@ -94,7 +99,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
     try {
       final res = await ref.read(apiClientProvider).raw.post('/v1/family/children', data: {
         'displayName': name,
-        'birthYear': year,
+        'birthDate': dayKey(birthDate),
         // F2 (#1305, Ahmed's review): the wizard is the path a new parent takes for their first
         // child, so it attests the same way P-04 does — the guardian checkbox is the attestation
         // and no method picker can name a check that never ran (#1291).
@@ -154,7 +159,10 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       ),
     );
     if (leave != true || !mounted) return;
-    await ref.read(authProvider.notifier).logout();
+    setState(() => _busy = true);
+    final signedOut = await signOutOrExplain(context, ref);
+    if (mounted) setState(() => _busy = false);
+    if (!signedOut) return;
     await ref.read(onboardingProvider.notifier).backToSignIn();
     if (mounted) context.go('/sign-in');
   }
@@ -233,7 +241,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
             child: ListTile(
               leading: CircleAvatar(child: Text(child.initials)),
               title: Text(child.displayName),
-              subtitle: Text('${child.birthYear}'),
+              subtitle: Text(childBornText(context, child)),
             ),
           ),
         const SizedBox(height: AppSpace.lg),
@@ -243,6 +251,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
           icon: const Icon(Icons.arrow_forward),
           label: Text(l10n.continueLabel),
         ),
+        const SetupWayHome(),
       ],
     );
   }
@@ -268,16 +277,15 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
           ),
         ),
         const SizedBox(height: AppSpace.md),
-        TextField(
-          key: const ValueKey('onboardingBirthYear'),
-          controller: _birthYear,
-          keyboardType: TextInputType.number,
-          textInputAction: TextInputAction.done,
-          decoration: InputDecoration(
-            labelText: l10n.birthYearLabel,
-            hintText: '${DateTime.now().year}',
-            border: const OutlineInputBorder(),
-          ),
+        BirthDateField(
+          key: const ValueKey('onboardingBirthDate'),
+          value: _birthDate,
+          enabled: !_busy,
+          errorText: _birthDateError,
+          onChanged: (date) => setState(() {
+            _birthDate = date;
+            _birthDateError = null;
+          }),
         ),
         const SizedBox(height: AppSpace.xl),
         Text(l10n.parentalConsent, style: Theme.of(context).textTheme.titleMedium),
