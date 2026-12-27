@@ -55,7 +55,7 @@ public sealed class ClosedComputer241Tests : IDisposable
     }
 
     private ClosedComputer ClosedWith(SosHold sos, Func<bool>? pinWaiting = null) =>
-        new(_restrictions, _store, _pairing, _tries, () => _now, sos, pinWaiting ?? (() => _waiting));
+        new(_restrictions, _store, _pairing, _tries, () => _now, sos, pinWaiting ?? (() => _waiting), runningMs: () => _running);
 
     // Mutants: a fresh computer reported closed; a source that throws taken as open.
     [Fact]
@@ -115,7 +115,9 @@ public sealed class ClosedComputer241Tests : IDisposable
         Assert.Equal(PageDue.used_up, _closed.PageDueNow());
         Assert.True(_closed.IsClosedNow());
 
-        _store.AddBonusMinutes(30);
+        // The day of the computer's own clock this row sets (_now), not the runner's DateTime.Now: otherwise the row
+        // passes only while the runner's local date is still 26 Dec.
+        _store.AddBonusMinutes(30, _now.LocalDateTime);
         Assert.Equal(PageDue.none, _closed.PageDueNow());
         Assert.False(_closed.IsClosedNow());
     }
@@ -154,8 +156,8 @@ public sealed class ClosedComputer241Tests : IDisposable
         // Accepted at once: ten more minutes.
         _now = Now + TimeSpan.FromHours(2);
         var press = _now;
-        _closed.NoteSosPressed(press);
-        _closed.NoteSosAccepted(press + TimeSpan.FromSeconds(2));
+        var gen = _closed.NoteSosPressed(press);
+        _closed.NoteSosAccepted(press + TimeSpan.FromSeconds(2), gen);
         _now = press + TimeSpan.FromSeconds(2) + TimeSpan.FromMinutes(10) - TimeSpan.FromSeconds(1);
         Assert.True(_closed.IsClosedNow());
         _now = press + TimeSpan.FromSeconds(2) + TimeSpan.FromMinutes(10);
@@ -164,8 +166,8 @@ public sealed class ClosedComputer241Tests : IDisposable
         // Accepted late: the end is still 30 minutes after the last press.
         _now = press + TimeSpan.FromHours(4);
         press = _now;
-        _closed.NoteSosPressed(press);
-        _closed.NoteSosAccepted(press + TimeSpan.FromMinutes(25));
+        gen = _closed.NoteSosPressed(press);
+        _closed.NoteSosAccepted(press + TimeSpan.FromMinutes(25), gen);
         _now = press + TimeSpan.FromMinutes(29) + TimeSpan.FromSeconds(59);
         Assert.True(_closed.IsClosedNow());
         _now = press + TimeSpan.FromMinutes(30);
@@ -173,8 +175,8 @@ public sealed class ClosedComputer241Tests : IDisposable
 
         // A second press starts the hold afresh.
         _now = press + TimeSpan.FromHours(6);
-        _closed.NoteSosPressed(_now);
-        _closed.NoteSosAccepted(_now);
+        gen = _closed.NoteSosPressed(_now);
+        _closed.NoteSosAccepted(_now, gen);
         _now += TimeSpan.FromMinutes(20);
         _closed.NoteSosPressed(_now);
         _now += TimeSpan.FromMinutes(9);
@@ -185,8 +187,8 @@ public sealed class ClosedComputer241Tests : IDisposable
     [Fact]
     public void AnSosHoldSurvivesARestartOfTheService()
     {
-        _closed.NoteSosPressed(Now);
-        _closed.NoteSosAccepted(Now + TimeSpan.FromMinutes(1));
+        var gen = _closed.NoteSosPressed(Now);
+        _closed.NoteSosAccepted(Now + TimeSpan.FromMinutes(1), gen);
         Assert.False(string.IsNullOrWhiteSpace(_sosText));
 
         // A new service reads the same protected file.
@@ -207,15 +209,124 @@ public sealed class ClosedComputer241Tests : IDisposable
         Assert.True(ClosedWith(new SosHold(() => throw new IOException("cannot read"), _ => { })).IsClosedNow());
     }
 
-    // #241 (lead 8090328015): "Ring counts too, while it sounds."
+    // #241 (Ahmed 8091366037 point 1): a damaged note no longer holds the computer for good. It counts as running for 30
+    // minutes from the moment the service finds it, then a fresh, empty note replaces it and the hold ends in time.
+    // Mutants: unreadable = running forever; no fresh note written; the note read again after it was replaced.
+    [Fact]
+    public void ADamagedSosNoteRunsThirtyMinutesAtMostAndIsReplacedByAnEmptyOne()
+    {
+        _sosText = "{ not json";
+        _now = Now;
+        Assert.True(_closed.IsClosedNow(), "a damaged state counts as running");
+        _now = Now + TimeSpan.FromMinutes(29) + TimeSpan.FromSeconds(59);
+        Assert.True(_closed.IsClosedNow());
+        _now = Now + TimeSpan.FromMinutes(30);
+        Assert.False(_closed.IsClosedNow()); // 30 minutes from the moment the service found it
+        Assert.Equal(string.Empty, _sosText); // a fresh, empty note
+        var restarted = ClosedWith(new SosHold(() => _sosText, text => _sosText = text));
+        _now += TimeSpan.FromDays(1);
+        Assert.False(restarted.IsClosedNow()); // an empty note means nothing pressed: no second 30 minutes
+    }
+
+    // #241 (Ahmed 8091366037 point 1): if writing the fresh note fails, the 30 minutes still end in memory.
+    // Mutant: the end depending on the successful write -> the computer stays closed.
+    [Fact]
+    public void ADamagedSosNoteEndsEvenWhenWritingTheFreshNoteFails()
+    {
+        _sosText = "{ not json";
+        var writes = 0;
+        var sos = new SosHold(() => _sosText, _ => { writes++; throw new IOException("disk full"); });
+        var closed = new ClosedComputer(_restrictions, _store, _pairing, _tries, () => _now, sos, () => _waiting, runningMs: () => _running);
+        _now = Now;
+        Assert.True(closed.IsClosedNow());
+        _now = Now + TimeSpan.FromMinutes(30);
+        Assert.False(closed.IsClosedNow());
+        Assert.Equal(1, writes); // the fresh note was tried once
+        _now += TimeSpan.FromMinutes(1);
+        Assert.False(closed.IsClosedNow()); // still open in memory
+        Assert.Equal(1, writes);
+    }
+
+    // #241 (Ahmed 8091366037 point 2): the running clock for the ring, so a computer clock set back does not hold it.
+    // Mutants: the ring counted on the wall clock (a clock back one day keeps the computer closed); the wrong length.
     [Fact]
     public void ARingClosesTheComputerWhileItSounds()
     {
-        _closed.NoteRingStarted(Now);
-        _now = Now + TimeSpan.FromSeconds(5);
+        _closed.NoteRingStarted();
+        _running += 5000;
         Assert.True(_closed.IsClosedNow());
-        _now = Now + TimeSpan.FromSeconds(6);
+        _running += 1000;
         Assert.False(_closed.IsClosedNow());
+
+        _closed.NoteRingStarted();
+        _now -= TimeSpan.FromDays(1); // the wall clock is set back one day while the ring sounds
+        Assert.True(_closed.IsClosedNow());
+        _running += 6000;
+        Assert.False(_closed.IsClosedNow());
+        _now += TimeSpan.FromDays(1);
+    }
+
+    // #241 (Ahmed 8091366037 point 2): the clock is set back. An SOS press or acceptance that lies in the future counts
+    // from now, so the hold ends in time instead of running about a day longer.
+    // Mutant: end = PressedAt + 30 min without the "counts from now" anchor -> still closed long after the clock goes back.
+    [Fact]
+    public void AnSosStillEndsInTimeWhenTheClockIsSetBack()
+    {
+        _closed.NoteSosPressed(Now);
+        var back = Now - TimeSpan.FromDays(1);
+        _now = back; // the clock is set back one day after the press
+        Assert.True(_closed.IsClosedNow()); // a press in the future counts from now
+        _now = back + TimeSpan.FromMinutes(29) + TimeSpan.FromSeconds(59);
+        Assert.True(_closed.IsClosedNow());
+        _now = back + TimeSpan.FromMinutes(30);
+        Assert.False(_closed.IsClosedNow()); // ends 30 minutes after the clock went back
+
+        // Accepted, then the clock goes back: ten more minutes from the moment it went back, not a day.
+        _now = Now + TimeSpan.FromHours(3);
+        var gen = _closed.NoteSosPressed(_now);
+        _closed.NoteSosAccepted(_now + TimeSpan.FromMinutes(1), gen);
+        back = _now - TimeSpan.FromDays(1);
+        _now = back;
+        Assert.True(_closed.IsClosedNow());
+        _now = back + TimeSpan.FromMinutes(9) + TimeSpan.FromSeconds(59);
+        Assert.True(_closed.IsClosedNow());
+        _now = back + TimeSpan.FromMinutes(10);
+        Assert.False(_closed.IsClosedNow());
+    }
+
+    // #241 (Ahmed 8091366037 point 3; Codex 8091258694): an acceptance belongs to its own press. Press A, press B, the
+    // answer for A arrives late while B is unanswered: B still runs its 30 minutes and nothing is accepted on the note.
+    // The other order too (B accepted, then A's late answer changes nothing), and a restart after the late answer.
+    // Mutant: the acceptance applied to whichever press is current (B would end 10 minutes after A's answer, at 10 m 10 s).
+    [Fact]
+    public void AnAcceptanceBelongsToItsOwnPress()
+    {
+        var a = _closed.NoteSosPressed(Now);
+        _now = Now + TimeSpan.FromSeconds(5);
+        _closed.NoteSosPressed(_now); // B: second generation
+        _now = Now + TimeSpan.FromSeconds(10);
+        _closed.NoteSosAccepted(_now, a); // A's answer comes late
+        Assert.Contains("\"acceptedAt\":null", _sosText!); // nothing accepted in the note
+        _now = Now + TimeSpan.FromMinutes(11);
+        Assert.True(_closed.IsClosedNow()); // B still runs: past 10 m 10 s after A's answer
+        _now = Now + TimeSpan.FromMinutes(35);
+        Assert.False(_closed.IsClosedNow()); // B ends 30 minutes after its own press
+
+        _now = Now + TimeSpan.FromHours(2);
+        var c = _closed.NoteSosPressed(_now);      // C
+        _now += TimeSpan.FromSeconds(5);
+        var d = _closed.NoteSosPressed(_now);      // D
+        _now += TimeSpan.FromMinutes(1);
+        _closed.NoteSosAccepted(_now, d);          // D accepted at press + 1 minute
+        _closed.NoteSosAccepted(_now + TimeSpan.FromMinutes(2), c); // C's answer late: ignored
+        _now += TimeSpan.FromMinutes(9);
+        Assert.True(_closed.IsClosedNow());
+        _now += TimeSpan.FromMinutes(2);
+        Assert.False(_closed.IsClosedNow());       // ends 10 minutes after D's own acceptance
+
+        // A restart after the late answer: the note keeps D's own acceptance (not C's late one).
+        var restarted = ClosedWith(new SosHold(() => _sosText, text => _sosText = text));
+        Assert.False(restarted.IsClosedNow());
     }
 
     // #241 (lead 8090257598): "the wait after wrong PINs". The seam stands in for PinTries here; the shared count itself is
@@ -283,12 +394,12 @@ public sealed class ClosedComputer241Tests : IDisposable
         _now = acceptedAt + TimeSpan.FromMinutes(10);
         Assert.False(_closed.IsClosedNow());
 
-        // Ring: the command reaches the service; the computer counts closed while the tray sounds it.
+        // Ring: the command reaches the service; the computer counts closed while the tray sounds it (running clock).
         _now = Now + TimeSpan.FromHours(5);
         await worker.SendAsync(new TrayMessage(TrayMessageKind.ring));
-        _now += TimeSpan.FromSeconds(5);
+        _running += 5000;
         Assert.True(_closed.IsClosedNow());
-        _now += TimeSpan.FromSeconds(1);
+        _running += 1000;
         Assert.False(_closed.IsClosedNow());
     }
 

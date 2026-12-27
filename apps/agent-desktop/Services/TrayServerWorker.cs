@@ -122,7 +122,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         // First what is due now: a page that is over must not come back after an unlock.
         TellPageDue();
         // #241: the tray sounds a ring for a few seconds; while it sounds the computer counts as closed to the updater.
-        if (message.Kind == TrayMessageKind.ring) _closed?.NoteRingStarted(UtcNow());
+        if (message.Kind == TrayMessageKind.ring) _closed?.NoteRingStarted();
         var sessions = ListSessions();
         lock (_gate)
         {
@@ -385,11 +385,13 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 var now = _clock();
                 // #241 (lead 8090328015; Ahmed 8090314234): the press starts the hold in the service, before the server
                 // answers, so an SOS without internet still keeps an update away. Acceptance moves the end to 10 more minutes.
-                _closed?.NoteSosPressed(UtcNow());
+                // #241 (Ahmed 8091366037 point 3; Codex 8091258694): the press's own generation travels with the request,
+                // so an answer that comes back late for an earlier press (another session's request in flight) changes nothing.
+                var press = _closed?.NoteSosPressed(UtcNow()) ?? 0;
                 if (_lastSosUtc is { } lastSos && now - lastSos < TimeSpan.FromSeconds(60))
                 {
                     _log.LogInformation("SOS ignored inside the per-device 60-second window");
-                    _closed?.NoteSosAccepted(UtcNow());
+                    _closed?.NoteSosAccepted(UtcNow(), press);
                     return new TrayMessage(TrayMessageKind.sos_result,
                         JsonSerializer.SerializeToElement(new { accepted = true }));
                 }
@@ -397,7 +399,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 if (accepted)
                 {
                     _lastSosUtc = now;
-                    _closed?.NoteSosAccepted(UtcNow());
+                    _closed?.NoteSosAccepted(UtcNow(), press);
                 }
                 return new TrayMessage(TrayMessageKind.sos_result,
                     JsonSerializer.SerializeToElement(new { accepted }));

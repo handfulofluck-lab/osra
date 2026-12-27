@@ -641,7 +641,7 @@ try {
     Write-Rules $blocked @('paused', '1')
     Start-Service $serviceName
     # The browser settings outlast a stop, so this also shows that the service has read the pause.
-    $took = Wait-Until 60 { (Get-Settings) -eq $before }
+    $took = Wait-Until 60 { try { (Get-Settings) -eq $before } catch [System.Management.Automation.ItemNotFoundException], [System.IO.IOException] { $false } }
     Assert-Ok "plan paused: every DNS and browser setting is as before OSRA ($took s)" ($took -gt 0)
     Assert-Ok 'plan paused: both sites resolve while OSRA runs' ((Test-Unfiltered) -and (Get-Service4).State -eq 'Running')
     Assert-Ok 'plan paused: Google is not sent to SafeSearch' (@(Resolve-DnsName www.google.com -Type A -DnsOnly | ForEach-Object { $_.PSObject.Properties['NameHost'] } | Where-Object { $_ } | ForEach-Object Value) -notcontains 'forcesafesearch.google.com')

@@ -1037,6 +1037,39 @@ public sealed class WindowsUpdate626Tests
         Assert.Contains("event=update_held_signed_in build=5", world.Log);
     }
 
+    // #241 (lead 8100297407 point 2): when a new manifest cannot be saved, Restore() puts back both sign-in hold values
+    // with the rest of the memory (it copies them now), so the three days still count from the original start for the
+    // held build. Honest limit: Take() does not change the two hold values today, so this row guards the combined
+    // behaviour (unsaved take + the three days) and is not a planted-fault row for the Restore() lines themselves.
+    [Fact]
+    public async Task AnUnsavedManifestPutsBackBothSignInHoldValues()
+    {
+        var world = new World { RunningBuild = 4, Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig) };
+        world.SignedInThrows = () => true;
+        var updater = world.Build();
+        world.Now += TimeSpan.FromMinutes(11);
+        await updater.LookAsync();
+        var heldAt = world.Now;
+        Assert.Equal(heldAt, world.Store.Memory.HeldBySignInSince);
+        Assert.Equal(5, world.Store.Memory.HeldBySignInBuild);
+
+        // One hour before the three days are up a newer manifest arrives; the save after Take fails -> Restore(before).
+        world.Now = heldAt + TimeSpan.FromDays(3) - TimeSpan.FromHours(1);
+        world.Answer = (WindowsUpdate626Vectors.M2KeyJson, WindowsUpdate626Vectors.M2KeySig);
+        world.Store.SaveAnswers.Enqueue(false);
+        await updater.LookAsync();
+        Assert.Equal(5, world.Store.Memory.NewestBuild);            // the take was not kept
+        Assert.Equal(heldAt, world.Store.Memory.HeldBySignInSince); // the disk still has the original hold
+        Assert.Equal(5, world.Store.Memory.HeldBySignInBuild);
+
+        // The restored memory still counts from the original start: an hour later the three days are up.
+        world.Now += TimeSpan.FromHours(1);
+        await updater.LookAsync();
+        Assert.Equal("waiting_for_restart", updater.Report()!.Result);
+        Assert.Equal(5, updater.Report()!.Build);
+        Assert.Contains("event=update_held_signed_in build=5", world.Log);
+    }
+
     // #241 (lead 8099220451): a date set back must not hold the three-day count in the future. Held for two days, the
     // computer's date goes back 30 days: HeldBySignInSince is corrected to the new now and saved (Same compares it);
     // three days after the date went back the report is waiting_for_restart.

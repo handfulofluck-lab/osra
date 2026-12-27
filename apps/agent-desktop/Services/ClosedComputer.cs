@@ -20,11 +20,13 @@ public sealed class ClosedComputer
     private readonly SosHold _sos;
     private readonly Func<bool> _signedIn;
     private readonly Func<DateTimeOffset> _clock;
+    private readonly Func<long> _runningMs;
     private readonly object _gate = new();
-    private DateTimeOffset? _ringStartedAt;
+    private long? _ringStartedMs;
 
     public ClosedComputer(DesktopRestrictionState restrictions, LocalRuleStore store, ServicePairing pairing, PinTries tries,
-        Func<DateTimeOffset>? clock = null, SosHold? sos = null, Func<bool>? pinWaiting = null, Func<bool>? somebodySignedIn = null)
+        Func<DateTimeOffset>? clock = null, SosHold? sos = null, Func<bool>? pinWaiting = null, Func<bool>? somebodySignedIn = null,
+        Func<long>? runningMs = null)
     {
         _restrictions = restrictions;
         _store = store;
@@ -33,6 +35,7 @@ public sealed class ClosedComputer
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
         _sos = sos ?? new SosHold();
         _signedIn = somebodySignedIn ?? (() => false);
+        _runningMs = runningMs ?? (() => Environment.TickCount64);
     }
 
     /// <summary>
@@ -81,20 +84,21 @@ public sealed class ClosedComputer
         return _pairing.Pairing is { } id && _store.EnrollmentMatches(id) ? DuePage.At(_store, _clock().LocalDateTime) : PageDue.none;
     }
 
-    /// <summary>The SOS key or button was pressed in the tray: the alert is not accepted yet.</summary>
-    internal void NoteSosPressed(DateTimeOffset now) => _sos.Pressed(now);
+    /// <summary>The SOS key or button was pressed in the tray: the alert is not accepted yet. The answer is this press's generation.</summary>
+    internal long NoteSosPressed(DateTimeOffset now) => _sos.Pressed(now);
 
-    /// <summary>The server took the SOS alert.</summary>
-    internal void NoteSosAccepted(DateTimeOffset now) => _sos.Accepted(now);
+    /// <summary>The server took the SOS alert of the press with this generation (a late answer for an earlier press changes nothing).</summary>
+    internal void NoteSosAccepted(DateTimeOffset now, long press) => _sos.Accepted(now, press);
 
     /// <summary>A ring command reached the service; the tray sounds it for a few seconds.</summary>
-    internal void NoteRingStarted(DateTimeOffset now)
+    internal void NoteRingStarted()
     {
-        lock (_gate) _ringStartedAt = now;
+        lock (_gate) _ringStartedMs = _runningMs();
     }
 
+    /// <summary>#241 (Ahmed 8091366037 point 2): the ring runs on the running clock, so a computer clock set back does not hold it.</summary>
     private bool RingIsSounding(DateTimeOffset now)
     {
-        lock (_gate) return _ringStartedAt is { } started && now - started < RingSounding;
+        lock (_gate) return _ringStartedMs is { } started && _runningMs() - started < (long)RingSounding.TotalMilliseconds;
     }
 }

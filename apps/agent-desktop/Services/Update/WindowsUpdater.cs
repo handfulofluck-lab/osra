@@ -521,6 +521,9 @@ public sealed class WindowsUpdater
         _memory.Last = copy.Last;
         _memory.InstallingNow = copy.InstallingNow;
         _memory.RebootPending = copy.RebootPending;
+        // #241 (lead 8100297407 point 2): the two sign-in hold values come back too when an unsaved take is undone.
+        _memory.HeldBySignInSince = copy.HeldBySignInSince;
+        _memory.HeldBySignInBuild = copy.HeldBySignInBuild;
     }
 
     private static bool Same(UpdateMemory a, UpdateMemory b) =>
