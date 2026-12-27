@@ -7,7 +7,7 @@ namespace FamilyShield.Agent.Tests;
 public sealed class ReleaseConfigurationTests : IDisposable
 {
     private static readonly string[] EnvKeys =
-        ["API_BASE", "DEVICE_JWT", "DEVICE_ID", "CHILD_ID", "INTERNAL_HMAC_SECRET", ParentPinPolicy.EnvVar, "FS_SET_SYSTEM_PROXY"];
+        ["API_BASE", "DEVICE_JWT", "DEVICE_ID", "CHILD_ID", "INTERNAL_HMAC_SECRET", ParentPinPolicy.EnvVar, "FS_WEB_FILTER"];
 
     private readonly string _dir;
     private readonly Dictionary<string, string?> _savedEnv = new();
@@ -36,7 +36,7 @@ public sealed class ReleaseConfigurationTests : IDisposable
         DeviceId = "file-device",
         ChildId = "file-child",
         HmacSecret = "file-hmac",
-        SetSystemProxy = false,
+        EnforceWebFilter = false,
     };
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class ReleaseConfigurationTests : IDisposable
         Environment.SetEnvironmentVariable("CHILD_ID", "environment-child");
         Environment.SetEnvironmentVariable("INTERNAL_HMAC_SECRET", "environment-hmac");
         Environment.SetEnvironmentVariable(ParentPinPolicy.EnvVar, "4821");
-        Environment.SetEnvironmentVariable("FS_SET_SYSTEM_PROXY", "0");
+        Environment.SetEnvironmentVariable("FS_WEB_FILTER", "0");
 
         var loaded = AgentConfig.Load(_dir, allowEnvironmentOverrides: false);
 
@@ -60,7 +60,7 @@ public sealed class ReleaseConfigurationTests : IDisposable
         Assert.Equal("file-child", loaded.ChildId);
         Assert.Equal("file-hmac", loaded.HmacSecret);
         Assert.Null(loaded.ParentPin);
-        Assert.True(loaded.SetSystemProxy);
+        Assert.True(loaded.EnforceWebFilter);
         Assert.False(loaded.AllowEnvironmentOverrides);
     }
 
@@ -74,7 +74,7 @@ public sealed class ReleaseConfigurationTests : IDisposable
         Environment.SetEnvironmentVariable("CHILD_ID", "debug-child");
         Environment.SetEnvironmentVariable("INTERNAL_HMAC_SECRET", "debug-hmac");
         Environment.SetEnvironmentVariable(ParentPinPolicy.EnvVar, "4821");
-        Environment.SetEnvironmentVariable("FS_SET_SYSTEM_PROXY", "0");
+        Environment.SetEnvironmentVariable("FS_WEB_FILTER", "0");
 
         var loaded = AgentConfig.Load(_dir, allowEnvironmentOverrides: true);
 
@@ -85,7 +85,7 @@ public sealed class ReleaseConfigurationTests : IDisposable
         Assert.Equal("debug-child", loaded.ChildId);
         Assert.Equal("debug-hmac", loaded.HmacSecret);
         Assert.Equal("4821", loaded.ParentPin);
-        Assert.False(loaded.SetSystemProxy);
+        Assert.False(loaded.EnforceWebFilter);
         Assert.True(loaded.AllowEnvironmentOverrides);
     }
 
@@ -103,7 +103,7 @@ public sealed class ReleaseConfigurationTests : IDisposable
         loaded.ChildId = "changed-child";
         loaded.HmacSecret = "changed-hmac";
         loaded.ApiBase = "https://changed.invalid";
-        loaded.SetSystemProxy = false;
+        loaded.EnforceWebFilter = false;
 
         Assert.Equal("file-jwt", snapshot.DeviceJwt);
         Assert.Equal("file-device", snapshot.DeviceId);
@@ -111,7 +111,7 @@ public sealed class ReleaseConfigurationTests : IDisposable
         Assert.Equal("file-hmac", snapshot.HmacSecret);
         Assert.Equal(AgentConfig.ProductionApiBase, snapshot.ApiBase);
         Assert.Null(snapshot.ParentPin);
-        Assert.True(snapshot.SetSystemProxy);
+        Assert.True(snapshot.EnforceWebFilter);
         Assert.False(snapshot.AllowEnvironmentOverrides);
     }
 }

@@ -222,6 +222,22 @@ final _alerts = [
             f.alert('al-web', 'warning', 'web_threat', const Duration(days: 95),
                 body: 'A blocked site was opened.', metadata: {'siteNameDeleted': true}),
           ])),
+  // The server left the site's name out, because this parent's access doesn't include it.
+  ScreenCase('alert-web.name-withheld',
+      route: '/alerts/al-web',
+      routes: (f) => f.routes(alerts: [
+            f.alert('al-web', 'warning', 'web_threat', const Duration(minutes: 50),
+                body: 'A blocked site was opened.', metadata: {'siteNameWithheld': true}),
+          ])),
+  ScreenCase('alert-suggestive.name-withheld',
+      route: '/alerts/al-suggestive',
+      routes: (f) => f.routes(alerts: [
+            f.alert('al-suggestive', 'warning', 'suggestive_site', const Duration(minutes: 50), metadata: {
+              'siteNameWithheld': true,
+              'bodyKey': 'alertBodySuggestiveSite',
+              'bodyParams': {'childName': 'Omar'},
+            }),
+          ])),
   ScreenCase('alert-social.block-dialog', route: '/alerts/al-social', open: (d) => d.tap('p15Action-helpBlock')),
   ScreenCase('alert-search.reviewed', route: '/alerts/al-search', open: (d) => d.tapText(d.l10n.alertMarkReviewed)),
   // The answer is saved, but marking the alert as reviewed failed.
@@ -306,7 +322,14 @@ final _child = [
     await d.tap('deviceActionsMenu-dev-1');
     await d.tap('resetPinMenuItem-dev-1');
   }),
+  // #2375: this parent has no authenticator, so the page says what to do instead of asking for a code.
+  ScreenCase('child.reset-pin-text-codes-only', route: '/child/child-1', routes: _textCodesOnly, open: (d) async {
+    await d.tap('deviceActionsMenu-dev-1');
+    await d.tap('resetPinMenuItem-dev-1');
+  }),
   ScreenCase('child.remove-device-dialog', route: '/child/child-1', open: (d) => _deviceMenu(d, 'remove')),
+  ScreenCase('child.remove-device-dialog-text-codes-only',
+      route: '/child/child-1', routes: _textCodesOnly, open: (d) => _deviceMenu(d, 'remove')),
   ScreenCase('child.wind-down-dialog',
       route: '/child/child-1', open: (d) => d.tapOn(find.widgetWithText(OutlinedButton, d.l10n.windDown))),
   ScreenCase('child.apps-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabApps)),
@@ -350,6 +373,8 @@ final _child = [
       open: (d) => d.tap('consentGrantButton')),
   const ScreenCase('child-consent-revoke', route: '/child/child-1/consent/revoke', extra: 'Maya'),
   const ScreenCase('child-remove', route: '/child/child-1/remove', extra: 'Maya'),
+  const ScreenCase('child-remove.text-codes-only',
+      route: '/child/child-1/remove', extra: 'Maya', routes: _textCodesOnly),
   const ScreenCase('child-reports', route: '/child/child-1/reports'),
   ScreenCase('child-reports.app-list-off', route: '/child/child-1/reports', routes: (f) {
     final all = f.insights('child-1');
@@ -554,19 +579,22 @@ final _settings = [
   ScreenCase('settings-privacy.choose-child-sheet',
       route: '/settings/privacy', open: (d) => d.tap('privacyConsent')),
   const ScreenCase('settings-delete-account', route: '/settings/delete-account'),
+  const ScreenCase('settings-delete-account.text-codes-only', route: '/settings/delete-account', routes: _textCodesOnly),
 ];
 
-Map<String, FakeRoute> _twoStepOn(GalleryFamily f) => {
+Map<String, FakeRoute> _twoStepOn(GalleryFamily f, {bool authenticator = true}) => {
       ...f.routes(me: f.me(parent: f.parent(mfa: true))),
       'GET /v1/auth/mfa/status': (_) => {
             'mfaEnabled': true,
-            'totpEnabled': true,
+            'totpEnabled': authenticator,
             'mfaSmsEnabled': true,
             'phoneVerified': true,
             'maskedPhone': '+971 •• ••• ••12',
             'otpChannel': 'whatsapp',
           },
     };
+
+Map<String, FakeRoute> _textCodesOnly(GalleryFamily f) => _twoStepOn(f, authenticator: false);
 
 final _twoStep = [
   const ScreenCase('settings-mfa', route: '/settings/mfa'),

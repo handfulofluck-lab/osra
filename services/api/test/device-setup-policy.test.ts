@@ -6,6 +6,7 @@ import {
   incompleteDedupeKey,
   reportedMissingAndroidGrants,
   requiredMissingGrants,
+  withoutOwnAlert,
   setupIncompleteDue,
   shouldHoldTamperDuringSetup,
 } from "../src/lib/deviceSetup.js";
@@ -30,8 +31,9 @@ const ALL_REQUIRED = {
   web_filter: "granted",
   location: "granted",
   private_dns: "granted",
+  battery: "granted",
 } as const;
-// osra-security#82: the Full build also requires notification access; Play keeps the seven above.
+// osra-security#82: the Full build also requires notification access; Play keeps the eight above.
 const FULL_REQUIRED = { ...ALL_REQUIRED, notification_listener: "granted" } as const;
 
 function device(overrides: Record<string, unknown> = {}) {
@@ -45,10 +47,9 @@ function device(overrides: Record<string, unknown> = {}) {
 }
 
 describe("server-owned setup policy (#1127)", () => {
-  it("requires the eight Full grants (seven plus notification access) but not recommended grants", () => {
+  it("requires the nine Full grants (eight plus notification access) but not recommended grants", () => {
     expect(requiredMissingGrants(android({
       ...FULL_REQUIRED,
-      battery: "missing",
       usb_debugging: "missing",
     }))).toEqual([]);
     expect(requiredMissingGrants(android({ ...FULL_REQUIRED, overlay: "missing" }))).toEqual(["overlay"]);
@@ -57,7 +58,19 @@ describe("server-owned setup policy (#1127)", () => {
     expect(requiredMissingGrants(android(withoutWebFilter))).toEqual(["web_filter"]);
   });
 
-  it("osra-security#82: Full waits for notification access, Play keeps its seven", () => {
+  it("ADR-0098: battery is required of every Android phone, except one whose settings have no such switch", () => {
+    for (const flavour of ["full", "play"]) {
+      expect(requiredMissingGrants(android({ ...FULL_REQUIRED, battery: "missing" }, flavour))).toEqual(["battery"]);
+      const { battery: _omitted, ...unreported } = FULL_REQUIRED;
+      expect(requiredMissingGrants(android(unreported, flavour))).toEqual(["battery"]);
+      expect(requiredMissingGrants(android({ ...FULL_REQUIRED, battery: "not_applicable" }, flavour))).toEqual([]);
+    }
+    expect(requiredMissingGrants(android({ ...FULL_REQUIRED, battery: "not_applicable", overlay: "missing" })))
+      .toEqual(["overlay"]);
+    expect(withoutOwnAlert(["battery", "overlay"])).toEqual(["overlay"]);
+  });
+
+  it("osra-security#82: Full waits for notification access, Play keeps its eight", () => {
     expect(requiredMissingGrants(android({ ...ALL_REQUIRED, notification_listener: "missing" }))).toEqual(["notification_listener"]);
     expect(requiredMissingGrants(android(ALL_REQUIRED))).toEqual(["notification_listener"]);
     expect(requiredMissingGrants(android({ ...ALL_REQUIRED, notification_listener: "missing" }, "play"))).toEqual([]);
