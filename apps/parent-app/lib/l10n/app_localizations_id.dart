@@ -438,7 +438,8 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Aplikasi edukasi tetap dapat digunakan.';
+  String get pauseInternetBody =>
+      'Situs web dan aplikasi yang memerlukan internet berhenti berfungsi sampai Anda melanjutkannya. Di ponsel dan tablet, aplikasi dalam daftar “Selalu diizinkan” tetap berfungsi. Di iPhone dan iPad, semua aplikasi lain kecuali Telepon juga ditutup.';
 
   @override
   String get internetRetryPause =>
@@ -5750,7 +5751,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleAgentUpdated => 'OSRA Kids diperbarui di sebuah ponsel';
 
   @override
-  String get alertTitleDeviceSilent => 'Sebuah ponsel berhenti melapor';
+  String get alertTitleDeviceSilent => 'Sebuah perangkat berhenti melapor';
 
   @override
   String get alertTitleProtectionOff => 'Perlindungan OSRA dimatikan';
