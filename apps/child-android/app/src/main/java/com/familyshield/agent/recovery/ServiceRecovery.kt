@@ -78,7 +78,7 @@ object ServiceRecovery {
     /** The facts the policy needs. Split out so the mapping is readable and the policy stays pure. */
     internal fun readState(context: Context): ServiceRecoveryPolicy.State {
         val settings = EntryPointAccessors.fromApplication(context, WorkerEntryPoint::class.java).agentSettings()
-        val isPaired = settings.isPairedSync()
+        val isPaired = settings.isManagedToStartNewSync()
         val unlinkPending = settings.unlinkPendingSync()
         return ServiceRecoveryPolicy.State(
             isPaired = isPaired,
@@ -117,7 +117,7 @@ object ServiceRecovery {
     private fun enqueueUnboundAccessibilityAlert(context: Context) {
         val entry = EntryPointAccessors.fromApplication(context, WorkerEntryPoint::class.java)
         val settings = entry.agentSettings()
-        if (!settings.isPairedSync()) return
+        if (!settings.isManagedWhenAlreadyActiveSync()) return
         val deviceId = settings.deviceIdSync()
         com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(context, deviceId)
         val setupCompleted = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(context, deviceId)
