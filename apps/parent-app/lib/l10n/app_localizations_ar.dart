@@ -3593,6 +3593,19 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.';
 
   @override
+  String get blockedSiteNameDeleted =>
+      'يُحذف اسم الموقع الإلكتروني بعد 90 يومًا.';
+
+  @override
+  String get blockedSiteNameWithheld =>
+      'يمكن لمدير العائلة منحك حق الوصول إلى أسماء المواقع الإلكترونية.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return 'فُتح على جهاز $childName موقع إلكتروني قد لا يناسب عمر طفلك.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'تم بلوغ الحد اليومي';
 
   @override
@@ -3632,6 +3645,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertTitleAppUninstalled => 'أُزيل تطبيق أسرة';
+
+  @override
+  String get alertTitleLockScreenMissing => 'شاشة القفل لا تظهر';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -4514,6 +4530,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return 'أُزيل تطبيق أسرة من جهاز $model الخاص بـ $childName.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'يتعذّر على تطبيق أسرة الآن إظهار شاشة القفل على $model، وهو يواصل المحاولة. وقد يكون السبب أيضًا خطأ تقنيًا. يُرجى التحقّق من الكمبيوتر بنفسك.';
   }
 
   @override
@@ -5758,7 +5779,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertBodyChildDeleted(String who, String child) {
-    return 'تمت إزالة $child من عائلتك في خدمة أسرة بطلب من $who. حُذفت بيانات $child، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان $who إضافة $child من جديد وإقران الهواتف.';
+    return 'تمت إزالة $child من عائلتك في تطبيق أسرة بطلب من $who. حُذفت بيانات $child، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان $who إضافة $child من جديد وإقران الهواتف.';
+  }
+
+  @override
+  String alertBodyChildDeletedNoName(String who) {
+    return 'تمت إزالة طفل من عائلتك في تطبيق أسرة بطلب من $who. حُذفت بيانات هذا الطفل، ولم تعد أجهزته محمية. تُظهر قائمة العائلة من بقي فيها. إن حدث ذلك بالخطأ، فبإمكان $who إضافة الطفل من جديد وإقران الأجهزة.';
   }
 
   @override
@@ -6145,6 +6171,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertBodyGeneric => 'افتح تطبيق أسرة لمراجعة هذا التنبيه.';
 
   @override
+  String get alertOnlyInEnglish =>
+      'هذا التنبيه غير متاح بلغتك بعد، لذلك يظهر بالإنجليزية. قد يتغيّر ذلك بعد تحديث تطبيق أسرة.';
+
+  @override
   String alertBodyDeviceSilent(String model, int minutes) {
     return 'لم يُرسِل $model أي تحديث منذ $minutes دقيقة.';
   }
@@ -6321,6 +6351,14 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String alertBodyUnlockedByParentPin(String device) {
     return 'فُتح قفل $device برمز PIN للوالدين. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.';
+  }
+
+  @override
+  String get alertTitleParentPinSet => 'تم تعيين رمز PIN للوالدين';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'تم تعيين رمز PIN للوالدين في تطبيق أسرة للأطفال على هاتف $childName. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.';
   }
 
   @override
@@ -7426,6 +7464,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get noConnectionStaysSignedIn =>
       'لن يُسجَّل خروجك من هذا الهاتف. يواصل تطبيق أسرة محاولة الاتصال.';
+
+  @override
+  String get signOutFailed =>
+      'تعذّر تسجيل الخروج. تحقّق من اتصالك وحاول مرة أخرى.';
 
   @override
   String get insightsTimeByAppTitle => 'الوقت حسب التطبيق والفئة';

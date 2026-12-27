@@ -202,6 +202,8 @@ extension AppLocalizationsLabels on AppLocalizations {
             'block_bypass' => alertTitleBlockBypass,
             'agent_data_cleared' => alertTitleDataCleared,
             'app_uninstalled' => alertTitleAppUninstalled,
+            // A computer could not put up the lock screen for a Lock or a bedtime (#628).
+            'lock_screen_missing' => alertTitleLockScreenMissing,
             'protection_removed_for_uninstall' =>
               alertTitleProtectionRemovedForUninstall,
             'protection_ended' => alertTitleProtectionEnded,
@@ -233,6 +235,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             'accessibility' || 'accessibility_off' => alertTitleProtectionOff,
             'device_admin_removed' => alertTitleAdminRemoved,
             'unpaired_by_parent_pin' => alertTitleUnpairedByParentPin,
+            'parent_pin_set' => alertTitleParentPinSet,
             // #2024: a locked child phone was opened with the parent PIN.
             'unlocked_by_parent_pin' => alertTitleUnlockedByParentPin,
             'protection_screen_opened' => alertTitleRemovalAttempt,

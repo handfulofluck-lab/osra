@@ -5640,6 +5640,24 @@ abstract class AppLocalizations {
   /// **'Site names aren\'t collected yet, so only the block is shown.'**
   String get blockedSiteNamesNotCollected;
 
+  /// No description provided for @blockedSiteNameDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'The site\'s name is deleted after 90 days.'**
+  String get blockedSiteNameDeleted;
+
+  /// No description provided for @blockedSiteNameWithheld.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family owner can give you access to site names.'**
+  String get blockedSiteNameWithheld;
+
+  /// No description provided for @alertBodySuggestiveSiteNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'{childName} opened a site that may not suit their age.'**
+  String alertBodySuggestiveSiteNoName(String childName);
+
   /// No description provided for @alertTitleDailyLimit.
   ///
   /// In en, this message translates to:
@@ -5717,6 +5735,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA Kids was uninstalled'**
   String get alertTitleAppUninstalled;
+
+  /// No description provided for @alertTitleLockScreenMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The lock screen isn\'t showing'**
+  String get alertTitleLockScreenMissing;
 
   /// No description provided for @alertTitleProtectionRemovedForUninstall.
   ///
@@ -6876,6 +6900,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA Kids was uninstalled from {childName}\'s {model}.'**
   String alertBodyAppUninstalled(String childName, String model);
+
+  /// No description provided for @alertBodyLockScreenMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA can\'t show the lock screen on {model} right now and keeps trying. An error can cause this too. Please check the computer yourself.'**
+  String alertBodyLockScreenMissing(String model);
 
   /// No description provided for @alertBodyProtectionRemovedForUninstall.
   ///
@@ -8678,6 +8708,12 @@ abstract class AppLocalizations {
   /// **'{who} removed {child} from your family on OSRA. {child}\'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones.'**
   String alertBodyChildDeleted(String who, String child);
 
+  /// No description provided for @alertBodyChildDeletedNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} removed a child from your family on OSRA. The child\'s data was deleted, and their devices are no longer protected. Your family list shows who is still there. If this was a mistake, {who} can add the child again and pair their devices.'**
+  String alertBodyChildDeletedNoName(String who);
+
   /// No description provided for @alertTitleLocationDisabled.
   ///
   /// In en, this message translates to:
@@ -9218,6 +9254,12 @@ abstract class AppLocalizations {
   /// **'Open OSRA to review this alert.'**
   String get alertBodyGeneric;
 
+  /// No description provided for @alertOnlyInEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'This alert isn\'t in your language yet, so you see it in English. An update of the OSRA app may change that.'**
+  String get alertOnlyInEnglish;
+
   /// No description provided for @alertBodyDeviceSilent.
   ///
   /// In en, this message translates to:
@@ -9493,6 +9535,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{device} was unlocked with the parent PIN. If no parent did this, change the PIN.'**
   String alertBodyUnlockedByParentPin(String device);
+
+  /// No description provided for @alertTitleParentPinSet.
+  ///
+  /// In en, this message translates to:
+  /// **'A parent PIN was set'**
+  String get alertTitleParentPinSet;
+
+  /// Alert body when the first parent PIN was set on a child phone that was connected before. Every parent reads it, also the one who did it.
+  ///
+  /// In en, this message translates to:
+  /// **'A parent PIN was set in OSRA Kids on {childName}\'s phone. If no parent did this, change the PIN.'**
+  String alertBodyParentPinSet(String childName);
 
   /// No description provided for @alertTitleUnpairedByParentPin.
   ///
@@ -11215,6 +11269,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This phone stays signed in. OSRA keeps trying to connect.'**
   String get noConnectionStaysSignedIn;
+
+  /// Shown for a moment when the parent taps Sign out and the server cannot be reached. The parent is still signed in.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t sign out. Check your connection and try again.'**
+  String get signOutFailed;
 
   /// Insights: name of the row that opens the time per app and per category.
   ///

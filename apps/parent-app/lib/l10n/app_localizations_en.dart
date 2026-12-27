@@ -3399,6 +3399,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'Site names aren\'t collected yet, so only the block is shown.';
 
   @override
+  String get blockedSiteNameDeleted =>
+      'The site\'s name is deleted after 90 days.';
+
+  @override
+  String get blockedSiteNameWithheld =>
+      'Your family owner can give you access to site names.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName opened a site that may not suit their age.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Daily limit reached';
 
   @override
@@ -3437,6 +3450,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertTitleAppUninstalled => 'OSRA Kids was uninstalled';
+
+  @override
+  String get alertTitleLockScreenMissing => 'The lock screen isn\'t showing';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -4266,6 +4282,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return 'OSRA Kids was uninstalled from $childName\'s $model.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA can\'t show the lock screen on $model right now and keeps trying. An error can cause this too. Please check the computer yourself.';
   }
 
   @override
@@ -5424,6 +5445,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertBodyChildDeletedNoName(String who) {
+    return '$who removed a child from your family on OSRA. The child\'s data was deleted, and their devices are no longer protected. Your family list shows who is still there. If this was a mistake, $who can add the child again and pair their devices.';
+  }
+
+  @override
   String get alertTitleLocationDisabled => 'Location turned off';
 
   @override
@@ -5792,6 +5818,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertBodyGeneric => 'Open OSRA to review this alert.';
 
   @override
+  String get alertOnlyInEnglish =>
+      'This alert isn\'t in your language yet, so you see it in English. An update of the OSRA app may change that.';
+
+  @override
   String alertBodyDeviceSilent(String model, int minutes) {
     return '$model has not reported for $minutes minutes.';
   }
@@ -5967,6 +5997,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String alertBodyUnlockedByParentPin(String device) {
     return '$device was unlocked with the parent PIN. If no parent did this, change the PIN.';
+  }
+
+  @override
+  String get alertTitleParentPinSet => 'A parent PIN was set';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'A parent PIN was set in OSRA Kids on $childName\'s phone. If no parent did this, change the PIN.';
   }
 
   @override
@@ -7068,6 +7106,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get noConnectionStaysSignedIn =>
       'This phone stays signed in. OSRA keeps trying to connect.';
+
+  @override
+  String get signOutFailed =>
+      'Couldn\'t sign out. Check your connection and try again.';
 
   @override
   String get insightsTimeByAppTitle => 'Time by app and category';
