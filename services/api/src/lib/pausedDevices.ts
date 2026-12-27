@@ -31,10 +31,11 @@ export async function announceService(familyId: string): Promise<void> {
 export async function settleDevice(deviceId: string, childId: string, now = new Date()): Promise<void> {
   const service = await serviceOf({ childId });
   if (!service || (service.state !== "paused" && !service.lastPausedAt)) return;
+  const stands = (sent: { status: string; expiresAt: Date }) => sent.status === "acked" || sent.expiresAt > now;
   const newest = (type: string[]) => prisma.deviceCommand.findFirst({ where: { deviceId, type: { in: type } }, orderBy: { createdAt: "desc" } });
 
   const told = await newest(["rules_updated"]);
-  if (!told || told.createdAt < service.since) await enqueueDeviceCommand(deviceId, "rules_updated", { reason: "service_changed" });
+  if (!told || told.createdAt < service.since || !stands(told)) await enqueueDeviceCommand(deviceId, "rules_updated", { reason: "service_changed" });
   if (service.state !== "paused") return;
 
   await prisma.deviceCommand.updateMany({
@@ -42,7 +43,6 @@ export async function settleDevice(deviceId: string, childId: string, now = new 
     data: { status: "expired" },
   });
   const [lock, unlock, internet] = await Promise.all([newest(LOCKS), newest(["unlock"]), newest(["pause_internet", "resume_internet"])]);
-  const stands = (sent: { status: string; expiresAt: Date }) => sent.status === "acked" || sent.expiresAt > now;
   const from = lock && lock.createdAt > service.since ? lock.createdAt : service.since;
   if (!unlock || unlock.createdAt < from || !stands(unlock)) await enqueueDeviceCommand(deviceId, "unlock");
   // Only where the internet was paused: the child's app shows a line for this one.
