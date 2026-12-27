@@ -300,7 +300,7 @@ function codePage(token: string, who: Who, phone: string | null, error?: Confirm
     title(who, "ar"),
     err(copy?.ar),
     whatGoes(who, "ar"),
-    p(`أرسلنا رمزًا إلى هاتفك${number}. الرمز صالح لمدة 10 دقائق على الأكثر. عندما تدخله وتضغط على الزر، نحذف فورًا. لا يمكن التراجع عن ذلك.`),
+    p(`أرسلنا رمزًا إلى هاتفك${number}. الرمز صالح لمدة 10 دقائق على الأكثر. عند إدخاله والضغط على الزر، يتم الحذف فورًا. لا يمكن التراجع عن ذلك.`),
     stepForm(token, "code", field("ar"), deleteLabel(who, "ar"), DANGER),
     p("لم يصلك الرمز؟"),
     linkLine(confirmUrl(token), "أرسل رمزًا جديدًا"),
