@@ -6175,6 +6175,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertBodyGeneric => 'افتح تطبيق أسرة لمراجعة هذا التنبيه.';
 
   @override
+  String get alertOnlyInEnglish =>
+      'هذا التنبيه غير متاح بلغتك بعد، لذلك يظهر بالإنجليزية. قد يتغيّر ذلك بعد تحديث تطبيق أسرة.';
+
+  @override
   String alertBodyDeviceSilent(String model, int minutes) {
     return 'لم يُرسِل $model أي تحديث منذ $minutes دقيقة.';
   }

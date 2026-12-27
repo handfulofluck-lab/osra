@@ -5866,6 +5866,10 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertBodyGeneric => 'Buka OSRA untuk meninjau peringatan ini.';
 
   @override
+  String get alertOnlyInEnglish =>
+      'Peringatan ini belum tersedia dalam bahasa Anda, sehingga ditampilkan dalam bahasa Inggris. Pembaruan aplikasi OSRA mungkin mengubah hal ini.';
+
+  @override
   String alertBodyDeviceSilent(String model, int minutes) {
     return '$model belum melapor selama $minutes menit.';
   }

@@ -1572,6 +1572,7 @@
   "alertBodyUnknownContact": "Bilinmeyen bir kişi çocuğunuzla iletişime geçti.",
   "alertBodyRingGeneric": "Telefon çaldırma hakkında bir güncelleme var.",
   "alertBodyGeneric": "Bu uyarıyı incelemek için OSRA'yı açın.",
+  "alertOnlyInEnglish": "Bu uyarı henüz dilinizde mevcut olmadığı için İngilizce olarak gösteriliyor. OSRA uygulamasının bir güncellemesi bunu değiştirebilir.",
   "alertBodyDeviceSilent": "{model}, {minutes} dakikadır bildirim göndermedi.",
   "alertBodyGeofenceEnter": "Çocuğunuz {label} konumuna girdi.",
   "alertBodyGeofenceExit": "Çocuğunuz {label} konumundan ayrıldı.",
