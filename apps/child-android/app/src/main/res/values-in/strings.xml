@@ -234,6 +234,7 @@
     <string name="pin_gate_reason_ring">Menghentikan dering membutuhkan PIN orang tuamu.</string>
     <string name="pin_gate_reason_settings">Mengubah pengaturan ini membutuhkan PIN orang tuamu.\nOrang tuamu telah diberi tahu.</string>
     <string name="pin_gate_reason_parent_settings">Membuka pengaturan orang tua membutuhkan PIN orang tuamu.</string>
+    <string name="pin_gate_reason_already_set">PIN orang tua sudah dibuat di aplikasi OSRA. Masukkan PIN itu.</string>
     <string name="ring_title">🔔 Orang tuamu membunyikan ponsel ini</string>
     <string name="ring_body">Dering akan terus berbunyi sampai orang tua menghentikannya.</string>
     <string name="ring_stop">Hentikan dering (PIN orang tua)</string>

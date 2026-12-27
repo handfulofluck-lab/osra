@@ -319,6 +319,7 @@
     <string name="pin_gate_reason_ring">Stopping the ring needs your parent\'s PIN.</string>
     <string name="pin_gate_reason_settings">Changing this setting needs your parent\'s PIN.\nYour parent has been notified.</string>
     <string name="pin_gate_reason_parent_settings">Opening parent settings needs your parent\'s PIN.</string>
+    <string name="pin_gate_reason_already_set">A parent PIN was already set in the OSRA app. Enter that PIN.</string>
 
     <!-- RingActivity: the ring screen, read by the child. -->
     <string name="ring_title">🔔 Your parent is ringing this phone</string>
