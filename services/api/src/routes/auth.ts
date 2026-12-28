@@ -9,6 +9,7 @@ import { fillFamilyTimeZone } from "../lib/familyTimeZone.js";
 import { cancelResetLink, cancelTokenSigner, parentEmailLocale, startOwnResetPush, startResetNotices } from "../lib/mfaResetNotices.js";
 import { pushTargetsOf, type PushTarget } from "../lib/mfaResetPush.js";
 import { appPublicUrl, emailConfigured, getEmailSender } from "../lib/email/index.js";
+import { familyWitnesses } from "../lib/familyWitnesses.js";
 import {
   emailVerificationEmail,
   existingOwnerNoticeEmail,
@@ -966,18 +967,6 @@ export async function authRoutes(app: FastifyInstance) {
   const echoResetTokens = !emailConfigured() && process.env.NODE_ENV !== "production";
 
   const signCancelToken = cancelTokenSigner((payload) => app.jwt.sign(payload));
-
-  /** The two witnesses decision 6 asks about, counted for a family before anything is written. */
-  const familyWitnesses = async (familyId: string, parentId: string) => {
-    const [devices, parents] = await Promise.all([
-      // Issue #790: a pending device is not a witness. It was created by an approved claim whose phone
-      // has not yet made one accepted request, so it is neither the family's device (the list and the
-      // count elsewhere exclude it) nor something that can receive and show the reset code.
-      prisma.device.count({ where: { child: { familyId }, pairedAt: { not: null } } }),
-      prisma.parent.count({ where: { familyId, id: { not: parentId }, role: { in: ["owner", "co-parent"] } } }),
-    ]);
-    return { devices, parents, any: devices > 0 || parents > 0 };
-  };
 
   /**
    * The shared second half of the witness step: whichever witness passed, every session of the parent

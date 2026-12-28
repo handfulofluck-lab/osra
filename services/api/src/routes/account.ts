@@ -27,6 +27,9 @@ import {
 import { appPublicUrl, getEmailSender } from "../lib/email/index.js";
 import { CODE_PATTERN, digitsSchema } from "../lib/digits.js";
 import { accountDeletedEmail, accountDeletionEmail, timeWithZone } from "../lib/email/templates.js";
+import {
+  FAMILY_WAIT_CANCEL_PURPOSE, cancelFamilyWait, checkFamilyWait, openFamilyWait, startFamilyWait, type SignFamilyWait,
+} from "../lib/familyDeletionWait.js";
 import { BUTTON, DANGER, INPUT, PRIMARY, err, esc, h, p, page, sendPage } from "../lib/htmlPage.js";
 import { safeMaskedPhone } from "../lib/phoneMfa.js";
 import { SUPPORT_EMAIL, eraseFamilyAndTell } from "../lib/familyDeletedMail.js";
@@ -51,6 +54,8 @@ import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
  *  - #2379: a parent with two steps but no authenticator has a second page after the password. It takes a
  *    code sent to the phone they sign in with (`step=code`), or the password and one recovery code
  *    (`step=recovery`). Rules and reasons are in `lib/accountDeletionCode.ts`.
+ *  - #2400: an owner who has none of these proofs can have the family deleted after seven days (`step=wait`), and
+ *    `/delete/cancel` is the page behind the cancel link in the emails. Rules are in `lib/familyDeletionWait.ts`.
  *  - After any deletion here the account's address gets one mail saying what was deleted and when. When it was the
  *    whole family, every other parent gets one too (#2401, `lib/familyDeletedMail.ts`).
  *
@@ -238,7 +243,7 @@ const confirmUrl = (token: string, recovery = false) =>
   `/v1/account/delete/confirm?token=${esc(token)}${recovery ? "&amp;way=recovery" : ""}`;
 
 /** One form of the steps below. Every field is required, and the token travels in the body. */
-function stepForm(token: string, step: "password" | "code" | "recovery", fields: string, label: string, color: string): string {
+function stepForm(token: string, step: "password" | "code" | "recovery" | "wait", fields: string, label: string, color: string): string {
   return `<form method="post" action="/v1/account/delete/confirm" style="margin:0 0 16px">
       <input type="hidden" name="token" value="${esc(token)}">
       <input type="hidden" name="step" value="${step}">
@@ -402,6 +407,73 @@ function waitPage(time: Copy): string {
   );
 }
 
+/** #2400: the seven days, for an owner with nothing else to prove who they are. Shown only after the password was right. */
+function waitOfferPage(token: string, who: Who, error?: Copy): string {
+  return page(
+    h("Delete the family after seven days") +
+      err(error?.en) +
+      whatGoes(who, "en") +
+      p("This account has no authenticator, phone number or recovery code that we can check. So we wait seven days before we delete anything. We tell you by email and in the OSRA app, and you can cancel until the last minute.") +
+      stepForm(token, "wait", passwordField("en"), "Delete after seven days", DANGER),
+    h("حذف العائلة بعد سبعة أيام") +
+      err(error?.ar) +
+      whatGoes(who, "ar") +
+      p("لا يوجد في هذا الحساب تطبيق مصادقة أو رقم هاتف أو رمز استرداد يمكننا التحقق منه. لذلك ننتظر سبعة أيام قبل حذف أي شيء. سنخبرك عبر البريد الإلكتروني وفي تطبيق أسرة، ويمكنك الإلغاء حتى اللحظة الأخيرة.") +
+      stepForm(token, "wait", passwordField("ar"), "حذف بعد سبعة أيام", DANGER),
+  );
+}
+
+function waitTooEarlyPage(time: Copy): string {
+  return page(
+    h(`You can ask for this after ${time.en}`) +
+      p("Your password or a way to sign in changed less than seven days ago. To protect the family, nothing can be deleted yet."),
+    h(`يمكنك طلب ذلك بعد ${time.ar}`) +
+      p("تغيّرت كلمة مرورك أو إحدى طرق تسجيل الدخول قبل أقل من سبعة أيام. لحماية العائلة، لا يمكن حذف أي شيء بعد."),
+  );
+}
+
+function waitRunningPage(time: Copy): string {
+  return page(
+    h(`The family will be deleted on ${time.en}`) +
+      p("We sent you an email with a link to cancel. You can also cancel in the OSRA app on a phone that is still signed in."),
+    h(`ستُحذف العائلة يوم ${time.ar}`) +
+      p("أرسلنا إليك رسالة بريد إلكتروني فيها رابط للإلغاء. ويمكنك أيضًا الإلغاء في تطبيق أسرة على هاتف ما زال مسجّل الدخول."),
+  );
+}
+
+function waitCancelPage(token: string, time: Copy): string {
+  const form = (label: string) => `<form method="post" action="/v1/account/delete/cancel">
+      <input type="hidden" name="token" value="${esc(token)}">
+      <button type="submit" style="${BUTTON};background:${PRIMARY}">${label}</button>
+    </form>`;
+  return page(
+    h("Keep the family?") +
+      p(`The family and all its data will be deleted on ${time.en}. If you cancel, nothing is deleted.`) +
+      form("Cancel the deletion"),
+    h("هل تريد الإبقاء على العائلة؟") +
+      p(`ستُحذف العائلة وكل بياناتها يوم ${time.ar}. إذا ألغيت، فلن يُحذف شيء.`) +
+      form("إلغاء الحذف"),
+  );
+}
+
+const waitCancelledPage = () =>
+  page(
+    h("The deletion is cancelled") + p("Nothing was deleted. If you didn't ask for it, somebody knows your password. Choose a new one now."),
+    h("أُلغي الحذف") + p("لم يُحذف شيء. إن لم تكن أنت من طلب ذلك، فهناك من يعرف كلمة مرورك. اختر كلمة مرور جديدة الآن."),
+  );
+
+const waitTooLatePage = () =>
+  page(
+    h("This can't be cancelled any more") + p("The deletion has started or is already finished."),
+    h("لم يعد الإلغاء ممكنًا") + p("بدأ الحذف أو انتهى بالفعل."),
+  );
+
+/** The first email could not be sent, so nothing started. The words of the reset pages (linkPages.ts). */
+const WAIT_NOT_STARTED: Copy = {
+  en: "Something went wrong on our side. Nothing was changed. Try again in a minute.",
+  ar: "حدث خطأ من جهتنا. لم يتغيّر شيء. حاول مرة أخرى بعد دقيقة.",
+};
+
 /** A time for a page, in the family's time zone. The next full minute, so the wait is over at the time shown. */
 async function pageTime(from: Date, familyId: string): Promise<Copy> {
   const family = await prisma.family.findUnique({ where: { id: familyId }, select: { timezone: true } }).catch(() => null);
@@ -472,6 +544,7 @@ async function deleteWithCode(
   req: FastifyRequest,
   reply: FastifyReply,
   c: Confirmation & { body: Record<string, unknown> },
+  sign: SignFamilyWait,
 ): Promise<FastifyReply> {
   const { token, link, parent, who, body } = c;
 
@@ -493,6 +566,18 @@ async function deleteWithCode(
   if (!(await passwordMatches(parent, password))) return show(401, recovery ? "recovery_wrong" : "password_wrong");
   // Before a code is sent or spent for a deletion that would be refused anyway.
   if (await holdsConsentElsewhere(c)) return show(409, "consent_records_held");
+
+  const wait = await checkFamilyWait(parent);
+  if (wait.ok || wait.reason === "recent_change") {
+    const running = await openFamilyWait(parent.familyId);
+    if (running) return sendPage(reply, 200, waitRunningPage(await pageTime(running.deleteAt, parent.familyId)));
+    if (!wait.ok) return sendPage(reply, 409, waitTooEarlyPage(await pageTime(wait.from, parent.familyId)));
+    if (str(body.step) !== "wait") return sendPage(reply, 200, waitOfferPage(token, who));
+    const started = await startFamilyWait(parent, sign, req.log);
+    if (!started) return sendPage(reply, 503, waitOfferPage(token, who, WAIT_NOT_STARTED));
+    await consumeDeletionLink(link.id);
+    return sendPage(reply, 200, waitRunningPage(await pageTime(started.deleteAt, parent.familyId)));
+  }
 
   if (recovery) {
     const refusal = await checkDeletionRecoveryCode(parent.id, (str(body.recoveryCode) ?? "").slice(0, 64));
@@ -527,6 +612,35 @@ export async function accountRoutes(app: FastifyInstance) {
     { parseAs: "string", bodyLimit: 4096 },
     (_req, body, done) => done(null, Object.fromEntries(new URLSearchParams(body as string))),
   );
+
+  const signWait: SignFamilyWait = (payload) => app.jwt.sign(payload);
+  /** The request a cancel link names, or null for a token that isn't one. */
+  const waitOf = (token: string): { id: string; parentId: string } | null => {
+    try {
+      const { purpose, requestId, sub } = app.jwt.verify<{ purpose?: string; requestId?: string; sub?: string }>(token);
+      return purpose === FAMILY_WAIT_CANCEL_PURPOSE && requestId && sub ? { id: requestId, parentId: sub } : null;
+    } catch {
+      return null;
+    }
+  };
+
+  /** #2400: opening the link changes nothing, the button does. */
+  app.get("/delete/cancel", async (req, reply) => {
+    const token = str((req.query as { token?: unknown } | undefined)?.token) ?? "";
+    const where = waitOf(token);
+    if (!where) return sendPage(reply, 404, waitTooLatePage());
+    const request = await prisma.familyDeletionRequest.findFirst({ where });
+    if (request?.state === "cancelled" || request?.state === "ended") return sendPage(reply, 200, waitCancelledPage());
+    if (request?.state !== "waiting") return sendPage(reply, 409, waitTooLatePage());
+    return sendPage(reply, 200, waitCancelPage(token, await pageTime(request.deleteAt, request.familyId)));
+  });
+
+  app.post("/delete/cancel", async (req, reply) => {
+    const where = waitOf(str((req.body as Record<string, unknown> | undefined)?.token) ?? "");
+    if (!where) return sendPage(reply, 404, waitTooLatePage());
+    const done = await cancelFamilyWait(where, signWait, req.log);
+    return done === "cancelled" ? sendPage(reply, 200, waitCancelledPage()) : sendPage(reply, 409, waitTooLatePage());
+  });
 
   app.get("/delete", async (_req, reply) => sendPage(reply, 200, publicPage()));
 
@@ -588,7 +702,7 @@ export async function accountRoutes(app: FastifyInstance) {
     if (wait) return sendPage(reply, 409, waitPage(await pageTime(wait, parent.familyId)));
 
     const who = whoFor(parent);
-    if (who.proof === "code") return deleteWithCode(req, reply, { token, link, parent, who, body });
+    if (who.proof === "code") return deleteWithCode(req, reply, { token, link, parent, who, body }, signWait);
     // A browser sends an empty field for an unused input, and people type a code as "123 456".
     const mfaCode = str(body.mfaCode)?.replace(/\s+/g, "") || undefined;
     const reauth = ReauthSchema.safeParse({ password: str(body.password) ?? "", mfaCode });

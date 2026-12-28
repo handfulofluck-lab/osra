@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
+import { cancelFamilyWait, openFamilyWait } from "../lib/familyDeletionWait.js";
 import { refusedAfterReset } from "../lib/resetWait.js";
 import { childForParent, updateChildProfile } from "../lib/childProfile.js";
 import { awaitingTimeZoneAnswer, chooseFamilyTimeZone, fillFamilyTimeZone } from "../lib/familyTimeZone.js";
@@ -584,6 +585,25 @@ export async function familyRoutes(app: FastifyInstance) {
       exportedAt: new Date().toISOString(),
       family: { ...family, parents: family.parents.map(sanitizeParent), children: exportChildren },
     };
+  });
+
+  /** #2400: the deletion after seven days that waits for this family, or null. Every parent sees it, a guardian too. */
+  app.get("/deletion", { preHandler: requireParent }, async (req) => {
+    const user = req.user as AuthedUser;
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub }, select: { id: true, familyId: true } });
+    const wait = parent ? await openFamilyWait(parent.familyId) : null;
+    return { deletion: wait ? { id: wait.id, deleteAt: wait.deleteAt.toISOString(), byMe: wait.parentId === parent?.id } : null };
+  });
+
+  /** Any signed-in parent of the family can cancel it, without a password: cancelling only keeps what is there. */
+  app.post("/deletion/cancel", { preHandler: requireParent }, async (req, reply) => {
+    const parsed = z.object({ id: z.string().min(1).max(64) }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const user = req.user as AuthedUser;
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub }, select: { familyId: true } });
+    if (!parent) return reply.code(404).send({ error: "parent_not_found" });
+    const done = await cancelFamilyWait({ id: parsed.data.id, familyId: parent.familyId }, (payload) => app.jwt.sign(payload), req.log);
+    return done === "cancelled" ? { ok: true } : reply.code(409).send({ error: "deletion_not_waiting" });
   });
 
   /**

@@ -127,6 +127,22 @@ interface EmailCatalog {
   familyDeletedNext: string;
   accountDeletedSelfBody: string;
   accountDeletedNotYou: string;
+  familyWaitTitle: string;
+  familyWaitBody: string;
+  familyWaitLastTitle: string;
+  familyWaitLastBody: string;
+  familyWaitCancelCta: string;
+  familyWaitStoppedTitle: string;
+  familyWaitStoppedBody: string;
+  familyWaitCancelledTitle: string;
+  familyWaitCancelledBody: string;
+  familyWaitMemberTitle: string;
+  familyWaitMemberBody: string;
+  familyWaitMemberStoppedTitle: string;
+  familyWaitMemberStoppedBody: string;
+  familyWaitPush: string;
+  familyWaitPushDone: string;
+  familyWaitSms: string;
   sosSubjectNamed: string;
   sosSubjectGeneric: string;
   sosTitleNamed: string;
@@ -683,6 +699,49 @@ export function familyDeletedEmail(
   return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).familyDeletedTitle), html, text };
 }
 
+/** #2400: the wait goes on ("waiting"), it is the last day ("last"), the server ended it ("stopped"), or somebody cancelled it. */
+export type FamilyWaitStage = "waiting" | "last" | "stopped" | "cancelled";
+
+/**
+ * #2400: the family will be deleted at `deleteAt`, or not any more. `cancelLink` is only for the owner. The other
+ * parents (`cancelLink` null) cancel in the app.
+ */
+export function familyWaitEmail(
+  to: string,
+  opts: { stage: FamilyWaitStage; deleteAt: Date; timeZone?: string | null; cancelLink: string | null },
+  locale: Locale = "both",
+): EmailMessage {
+  const over = opts.stage === "stopped" || opts.stage === "cancelled";
+  const words = (lang: EmailLanguage): [title: string, body: string] => {
+    const c = catalogFor(lang);
+    if (opts.cancelLink === null) return over ? [c.familyWaitMemberStoppedTitle, c.familyWaitMemberStoppedBody] : [c.familyWaitMemberTitle, c.familyWaitMemberBody];
+    return ({
+      waiting: [c.familyWaitTitle, c.familyWaitBody],
+      last: [c.familyWaitLastTitle, c.familyWaitLastBody],
+      stopped: [c.familyWaitStoppedTitle, c.familyWaitStoppedBody],
+      cancelled: [c.familyWaitCancelledTitle, c.familyWaitCancelledBody],
+    } satisfies Record<FamilyWaitStage, [string, string]>)[opts.stage];
+  };
+  const titleFor = (lang: EmailLanguage) => interpolateText(words(lang)[0], { date: dateInZone(lang, opts.deleteAt, opts.timeZone) });
+  const { html, text } = shell((lang) => ({
+    title: titleFor(lang),
+    body: [interpolatePart(words(lang)[1], { when: timeWithZone(lang, opts.deleteAt, opts.timeZone) })],
+    ...(over || opts.cancelLink === null ? {} : { cta: { label: catalogFor(lang).familyWaitCancelCta, href: opts.cancelLink } }),
+  }), locale);
+  return { to, subject: combineSubjects(locale, titleFor), html, text };
+}
+
+export const FAMILY_WAIT_PUSHES = ["soon", "done"] as const;
+export type FamilyWaitPushAbout = (typeof FAMILY_WAIT_PUSHES)[number];
+
+/** Fixed text for a push, or for the one text message at the start ("sms"). */
+export function familyWaitShortText(about: FamilyWaitPushAbout | "sms", locale: Locale = "both"): string {
+  return resolveLanguages(locale).map((lang) => {
+    const c = catalogFor(lang);
+    return { soon: c.familyWaitPush, done: c.familyWaitPushDone, sms: c.familyWaitSms }[about];
+  }).join("\n");
+}
+
 /** ADR-0031 / #2397: the link that continues a reset of two-step verification, and the one that cancels it. */
 export function mfaResetConfirmEmail(
   to: string,
@@ -773,6 +832,13 @@ export function mfaResetNoticeEmail(
     };
   }, locale);
   return { to, subject: combineSubjects(locale, titleFor), html, text };
+}
+
+/** Only the day, in the family's time zone. For a subject. */
+function dateInZone(lang: EmailLanguage, at: Date, timeZone: string | null | undefined): string {
+  return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : `${lang}-u-nu-latn`, {
+    day: "numeric", month: "long", year: "numeric", timeZone: resolveValidTimeZone(timeZone),
+  }).format(at);
 }
 
 /** A moment in the family's time zone, with the zone's name: the page and the mail of a web deletion say it alike. */
