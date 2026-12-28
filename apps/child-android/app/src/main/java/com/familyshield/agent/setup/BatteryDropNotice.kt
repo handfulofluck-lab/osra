@@ -33,7 +33,7 @@ object BatteryDropNotice {
         }
         val body = context.getString(R.string.battery_drop_notice_body)
         val builder = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_osra)
             .setContentTitle(context.getString(R.string.battery_drop_notice_title))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

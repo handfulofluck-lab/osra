@@ -8,6 +8,7 @@ import '../app_messenger.dart';
 import '../core/owner_presence.dart';
 import '../l10n/app_copy.dart';
 import 'client_identity.dart';
+import 'permission_errors.dart' show isUnansweredDioError;
 import 'session_token_store.dart';
 
 /// `/v1/auth/*` paths whose 401 is the answer, not an expired session.
@@ -117,8 +118,11 @@ class ApiClient {
         data['refreshToken'] as String?,
       );
       return stored ? token : null;
-    } catch (_) {
-      await this.sessionTokenStore.failRefresh(generation, refresh);
+    } catch (e) {
+      // osra#2243: a token that was surely not used can be sent again, so the parent stays signed in.
+      if (e is! DioException || !leftTokenUnused(e)) {
+        await this.sessionTokenStore.failRefresh(generation, refresh);
+      }
       rethrow;
     }
   }
@@ -182,7 +186,7 @@ class ApiClient {
       final error = body is Map ? body['error'] : null;
       if (error == 'refresh_token_reused' || error == 'session_revoked') {
         await store.endSpentSession(generation);
-      } else if (_leftTokenUnused(e)) {
+      } else if (leftTokenUnused(e)) {
         await store.settleTakenRefresh(generation, access, refresh);
       }
       // Anything else may have used the token up. It stays out of storage, and the sign-in in use goes on to its
@@ -205,7 +209,7 @@ class ApiClient {
   /// is one that is given before the server looks at the token: too many requests, `overloaded`, or a 503 of the
   /// balancer, which has no body of ours. The server uses the token before it reads the parent, so every other
   /// answer, `temporarily_unavailable` and `invalid_input` included, may come after it was used.
-  static bool _leftTokenUnused(DioException e) {
+  static bool leftTokenUnused(DioException e) {
     final status = e.response?.statusCode;
     if (status != null) {
       final body = e.response?.data;
@@ -323,19 +327,33 @@ class ApiClient {
           return handler.next(e);
         }
 
+        final String? newToken;
         try {
           var refresh = _refreshFuture;
           if (refresh == null || _refreshGeneration != generation) {
             refresh = _shareRenewal(generation, _refreshToken(generation));
           }
-          final newToken = await refresh;
-          if (newToken == null || !this.sessionTokenStore.isCurrent(generation)) {
-            return handler.next(e);
-          }
+          newToken = await refresh;
+        } on DioException catch (renewal) {
+          // osra#2243: the sign-in was not refused, it could not be renewed now. Passing the 401 on would read as
+          // "signed out", so the request fails for the reason the renewal did.
+          return handler.next(leftTokenUnused(renewal)
+              ? renewal.copyWith(requestOptions: e.requestOptions)
+              : e);
+        } catch (_) {
+          return handler.next(e);
+        }
+        if (newToken == null || !this.sessionTokenStore.isCurrent(generation)) {
+          return handler.next(e);
+        }
+        try {
           e.requestOptions.extra['retried'] = true;
           e.requestOptions.extra['sessionOriginalError'] = e;
           e.requestOptions.headers['Authorization'] = 'Bearer $newToken';
           return handler.resolve(await _dio.fetch<dynamic>(e.requestOptions));
+        } on DioException catch (retry) {
+          // The sign-in is renewed by now: a lost connection or a busy server is not a refusal of it either.
+          return handler.next(isUnansweredDioError(retry) ? retry : e);
         } catch (_) {
           return handler.next(e);
         }

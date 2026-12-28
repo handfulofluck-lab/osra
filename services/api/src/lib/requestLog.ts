@@ -26,6 +26,7 @@ export const ROUTINE_DEVICE_ROUTES: ReadonlySet<string> = new Set([
   "GET /v1/devices/:id/commands",
   "POST /v1/devices/:id/telemetry",
   "POST /v1/devices/:id/activity",
+  "POST /v2/devices/:id/activity",
   "POST /v1/devices/:id/apps",
   "POST /v1/location/ping",
   "POST /v1/social/scan",
@@ -53,6 +54,10 @@ export const REDACT_PATHS = [
     "lat", "lng", "lon", "latitude", "longitude", "accuracy", "address",
     "text", "body", "content", "snippet", "messageText", "messages", "title"]
     .flatMap((k) => [k, `*.${k}`]),
+  // #1108 (Ahmed's R3, condition 1): the reset route's body carries a PIN, a password and an authenticator
+  // code, and its command row carries the PIN's hash. `*.body` above already covers an error that holds the
+  // request body; these cover the fields themselves and a command row or message.
+  ...["pin", "newPin", "mfaCode", "pinHash", "payload.pinHash"].flatMap((k) => [k, `*.${k}`]),
 ];
 
 export function sampleRateFromEnv(env: NodeJS.ProcessEnv = process.env): number {
