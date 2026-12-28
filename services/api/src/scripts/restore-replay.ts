@@ -19,7 +19,8 @@ import { getRedis } from "../redis.js";
  *
  * Without a restore, each only by hand:
  *
- *   begin  --by <who>                       every file expired while the server stood still
+ *   begin  --by <who>                       every file expired while the server stood still, or a copy gets
+ *                                           an empty bucket of its own
  *   moved  --by <who>                       the live database got another address
  *   ignore --from 41 --to 43 --by <who>     a copy wrote these files into the live record by mistake
  */

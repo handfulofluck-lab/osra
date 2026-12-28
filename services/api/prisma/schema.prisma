@@ -1283,7 +1283,11 @@ model RestoreRecordState {
   lastFile  Int       @default(0)
   lastHash  String    @default("")
   sealedAt  DateTime? @db.Timestamptz(3)
+  /// The record this database belongs to. It never writes into another one.
+  bucket    String    @default("")
   home      String    @default("")
+  /// Written every minute by a running server, with the database's clock. A database from a backup carries an old one.
+  aliveAt   DateTime? @db.Timestamptz(3)
   restoreId String    @default("")
   /// When the database before the last restore was lost, and when a server first opened after it.
   lostAt    DateTime? @db.Timestamptz(3)

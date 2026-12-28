@@ -7,7 +7,7 @@ import { expireEndedCommands } from "./deviceCommands.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "./deviceToken.js";
 import { digestHour, digestPeriod, digestsDueAt, localParts } from "./digestSchedule.js";
 import { OPEN_RESET_STATES } from "./mfaReset.js";
-import { RecordIsBroken, advance, databaseHome, hashOf, lockState, parseFile, writeFile, type RecordFile, type RecordedAct } from "./restoreRecord.js";
+import { RecordIsBroken, advance, databaseHome, hashOf, lockState, parseFile, requireOwnRecord, writeFile, type RecordFile, type RecordedAct } from "./restoreRecord.js";
 import type { RestoreRecordStore } from "./restoreRecordStore.js";
 import { TRAINING_CONSENT_PURPOSE, deleteTrainingFeedbackForVote, purgeTrainingFeedbackForParent } from "./trainingFeedback.js";
 import { applyRetention, eraseChildData } from "./usageModel.js";
@@ -173,6 +173,7 @@ export interface ReplayPlan {
 /** Reads every file the database doesn't know and checks that none is missing and that each follows the one before. */
 export async function readReplayPlan(store: RestoreRecordStore, lostAt: Date): Promise<ReplayPlan> {
   const state = await prisma.restoreRecordState.findUniqueOrThrow({ where: { id: 1 } });
+  requireOwnRecord(state, store);
   const files: ReplayPlan["files"] = [];
   let previous = { file: state.lastFile, hash: state.lastHash };
   for (const number of await store.listAfter(state.lastFile)) {
@@ -303,7 +304,7 @@ export async function replayRestoreRecord(store: RestoreRecordStore, opts: Repla
     for (const { file, body } of plan.files) await advance(tx, file, body);
     await tx.restoreRecordState.update({
       where: { id: 1 },
-      data: { restoreId: opts.restoreId, home: databaseHome(opts.env), lostAt: opts.lostAt, openedAt: null },
+      data: { restoreId: opts.restoreId, bucket: store.name, home: databaseHome(opts.env), lostAt: opts.lostAt, openedAt: null, aliveAt: null },
     });
   }, { timeout: 120_000 });
   return plan;
@@ -315,7 +316,7 @@ export async function replayRestoreRecord(store: RestoreRecordStore, opts: Repla
  */
 export async function beginNewRecord(store: RestoreRecordStore, restoreId: string): Promise<void> {
   if ((await store.listAfter(0)).length > 0) throw new RecordIsBroken("restore record: files are still there, so no new record is begun");
-  await prisma.restoreRecordState.update({ where: { id: 1 }, data: { lastFile: 0, lastHash: "", sealedAt: null, restoreId } });
+  await prisma.restoreRecordState.update({ where: { id: 1 }, data: { bucket: store.name, home: "", aliveAt: null, lastFile: 0, lastHash: "", sealedAt: null, restoreId } });
 }
 
 /** The live database got another address without any restore. Only by hand. */
@@ -331,6 +332,7 @@ export async function acceptNewHome(env?: NodeJS.ProcessEnv): Promise<void> {
 export async function ignoreForeignFiles(store: RestoreRecordStore, from: number, to: number): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const state = await lockState(tx);
+    requireOwnRecord(state, store);
     const outside = await store.listAfter(state.lastFile);
     const last = outside.at(-1);
     if (state.lastFile + 1 !== from || last === undefined || last < to) {

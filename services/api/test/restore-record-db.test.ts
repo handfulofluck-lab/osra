@@ -8,7 +8,7 @@ import { S3Client } from "@aws-sdk/client-s3";
 import { Prisma, PrismaClient } from "@prisma/client";
 import argon2 from "argon2";
 import Fastify, { type FastifyInstance } from "fastify";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { deviceHeader } from "./helpers.js";
 
 /**
@@ -80,6 +80,7 @@ afterAll(() => { if (redisUrl) getRedis().disconnect(); });
 
 /** The bucket: outside the database, so a restore doesn't touch it. */
 class Bucket implements Store {
+  constructor(readonly name = "made-up-bucket") {}
   files = new Map<number, string>();
   down = false;
   /** Runs after a file is stored and before the server hears of it. */
@@ -428,6 +429,92 @@ describeDatabase("after a restore from a backup", () => {
       }
     });
 
+    describe("a new server while the bucket is away", () => {
+      let complaints: MockInstance;
+      const start = (env: NodeJS.ProcessEnv = process.env, closed: (err: Error) => void = vi.fn()) => record.startRestoreRecord({ store: bucket, env, closed });
+      const age = (minutes: number) => prisma.$executeRaw`UPDATE "RestoreRecordState" SET "aliveAt" = "aliveAt" - ${minutes} * interval '1 minute'`;
+      const said = () => complaints.mock.calls.flat().join(" ");
+      beforeEach(async () => {
+        complaints = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        await start();
+        record.stopRestoreRecord();
+        await seal();
+      });
+      afterEach(() => { record.stopRestoreRecord(); complaints.mockRestore(); vi.useRealTimers(); });
+
+      it("starts when the database was in use a moment ago, says so, and compares when the bucket answers", async () => {
+        bucket.down = true;
+        await age(9);
+        await start();
+        expect(said()).toContain("restore_record_late");
+        expect(said()).not.toContain("restore record:"); // the word for a closed server
+        record.stopRestoreRecord();
+        await age(9);
+        await start(); // the first one noted the time without the bucket, so the next one starts too
+        record.stopRestoreRecord();
+
+        vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+        const closed = vi.fn();
+        await start(process.env, closed);
+        await age(9);
+        vi.advanceTimersByTime(60_000);
+        const { aliveAt } = await vi.waitFor(async () => {
+          const now = await state();
+          expect(Date.now() - now.aliveAt!.getTime()).toBeLessThan(60_000);
+          return now;
+        }, { interval: 20 });
+        expect(aliveAt).not.toBeNull();
+        bucket.down = false;
+        bucket.files.clear(); // only the comparison looks at the files of before
+        complaints.mockClear();
+        vi.advanceTimersByTime(2_000);
+        await vi.waitFor(() => expect(said()).toContain("missing or different"), { interval: 20 });
+        expect(closed).not.toHaveBeenCalled();
+      });
+
+      it("stays closed with a database from a backup", async () => {
+        const f = await family();
+        await backup();
+        await prisma.device.delete({ where: { id: f.device.id } });
+        await seal();
+        await restore();
+        // While the bucket answers, the files decide, however fresh the time is.
+        await expect(start()).rejects.toThrow("holds acts this database doesn't know");
+        await age(11); // bringing it back took that long
+        bucket.down = true;
+        await expect(start()).rejects.toThrow("the bucket doesn't answer");
+        expect(said()).toMatch(/restore_record_late, restore record: /);
+        bucket.down = false;
+        await replay();
+        expect((await state()).aliveAt).toBeNull(); // the first start after a replay always compares
+      });
+
+      it("stays closed with a new RESTORE_ID, another address, another bucket, or a database never opened", async () => {
+        bucket.down = true;
+        await expect(start({ ...process.env, RESTORE_ID: RESTORE })).rejects.toThrow("RESTORE_ID names a restore");
+        await expect(start({ ...process.env, DATABASE_URL: urlOf(`${LIVE}_elsewhere`) })).rejects.toThrow("this database is a copy");
+        const own = bucket;
+        bucket = new Bucket("another-bucket");
+        bucket.down = true;
+        await expect(start()).rejects.toThrow("belongs to another record");
+        bucket = own;
+        await copy(EMPTY, LIVE);
+        await expect(start()).rejects.toThrow("the bucket doesn't answer");
+      });
+
+      it("a server with other settings doesn't keep a restored database fresh", async () => {
+        vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+        await start();
+        await prisma.restoreRecordState.update({ where: { id: 1 }, data: { restoreId: RESTORE, aliveAt: null } });
+        const noted = vi.spyOn(prisma, "$executeRaw");
+        vi.advanceTimersByTime(60_000);
+        await vi.waitFor(() => expect(noted).toHaveBeenCalled(), { interval: 20 });
+        await Promise.all(noted.mock.results.map((r) => r.value as Promise<number>));
+        noted.mockRestore();
+        expect((await state()).aliveAt).toBeNull();
+      });
+    });
+
     it("but one whose database was brought back while it ran closes itself", async () => {
       const f = await family();
       await seal();
@@ -641,6 +728,24 @@ describeDatabase("after a restore from a backup", () => {
       await expect(open({ ...process.env, DATABASE_URL: liveUrl.replace("127.0.0.1", "restored.example") })).rejects.toThrow("this database is a copy");
       await acceptNewHome(copyEnv); // moved on purpose
       await open(copyEnv);
+    });
+
+    it("never writes into another bucket, and gets an empty one of its own only by hand", async () => {
+      await prisma.device.delete({ where: { id: (await family()).device.id } });
+      await seal();
+      await open();
+      const other = new Bucket("rehearsal");
+      const refused = "belongs to another record";
+      await expect(record.sealNextFile(other)).rejects.toThrow(refused);
+      await expect(record.openRestoreRecord(other, copyEnv)).rejects.toThrow(refused);
+      await expect(readReplayPlan(other, new Date())).rejects.toThrow(refused);
+      await expect(ignoreForeignFiles(other, 1, 1)).rejects.toThrow(refused);
+      expect(other.files.size).toBe(0);
+      await beginNewRecord(other, "");
+      await record.openRestoreRecord(other, copyEnv);
+      await record.sealNextFile(other);
+      expect(other.files.size).toBe(1);
+      await expect(record.sealNextFile(bucket)).rejects.toThrow(refused);
     });
 
     it("that wrote into it all the same closes the live server with a clear word, and the way back doesn't do its acts", async () => {

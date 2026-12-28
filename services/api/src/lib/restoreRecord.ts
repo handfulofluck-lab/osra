@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { restoreRecordBucket, s3RestoreRecordStore, type RestoreRecordStore } from "./restoreRecordStore.js";
+import { RecordIsBroken, restoreRecordBucket, s3RestoreRecordStore, type RestoreRecordStore } from "./restoreRecordStore.js";
 
 /**
  * The record of what families ended, kept outside the database, so that a restore from a backup can't bring it back.
@@ -20,7 +20,12 @@ import { restoreRecordBucket, s3RestoreRecordStore, type RestoreRecordStore } fr
  * written that word into the database, and a later restore brings back a database without it.
  *
  * A copy of the live database, as in a rehearsal, must not write into the live record: the live servers would find its acts
- * and close. The database knows its own address (`home`), and a copy has another one, so it stays closed.
+ * and close. The database knows its own address (`home`) and its record (`bucket`). A copy has another address, so it stays
+ * closed, and with a bucket of its own it stays closed until `begin`.
+ *
+ * When the store is away, a crashed server must still be replaced, or SOS would be gone with the last one. So a running
+ * server writes the time into the database every minute (`aliveAt`). A server that can't compare starts only when that time
+ * is less than ten minutes old: bringing a database back takes longer. It compares as soon as the store answers.
  *
  * A running server is closed only by acts it doesn't know. When the store is away or a file can't be read, it goes on, the
  * acts wait in the database, and `restore_record_late` in the log is the word for the alarm. Every message about a closed
@@ -56,7 +61,7 @@ export type RecordedAct = z.infer<typeof ActSchema>;
 export type RecordFile = z.infer<typeof FileSchema>;
 
 export class DatabaseWasRestored extends Error {}
-export class RecordIsBroken extends Error {}
+export { RecordIsBroken };
 
 const RUN_REPLAY = "run dist/scripts/restore-replay.js before the server starts";
 export const hashOf = (body: string): string => createHash("sha256").update(body).digest("hex");
@@ -80,12 +85,19 @@ export function parseFile(file: number, body: string | null): RecordFile {
   return result.data;
 }
 
-interface State { lastFile: number; lastHash: string; sealedAt: Date | null; home: string; restoreId: string; lostAt: Date | null; openedAt: Date | null }
+interface State { lastFile: number; lastHash: string; sealedAt: Date | null; bucket: string; home: string; restoreId: string; lostAt: Date | null; openedAt: Date | null }
 
 export async function lockState(tx: Prisma.TransactionClient): Promise<State> {
   const [state] = await tx.$queryRaw<State[]>`SELECT * FROM "RestoreRecordState" WHERE "id" = 1 FOR UPDATE`;
   if (!state) throw new RecordIsBroken("restore record: the database has no state row");
   return state;
+}
+
+/** A database belongs to one record. Only `begin` gives it another one. */
+export function requireOwnRecord(state: Pick<State, "bucket">, store: RestoreRecordStore): void {
+  if (state.bucket !== "" && state.bucket !== store.name) {
+    throw new DatabaseWasRestored("restore record: this database belongs to another record (RESTORE_RECORD_BUCKET names a different bucket). A copy with an empty bucket of its own needs \"begin\" in dist/scripts/restore-replay.js");
+  }
 }
 
 /** This database knows the file now, so its acts needn't wait any longer. */
@@ -135,6 +147,7 @@ export async function sealNextFile(store: RestoreRecordStore, now: () => Date = 
   return prisma.$transaction(async (tx) => {
     const [state] = await tx.$queryRaw<State[]>`SELECT * FROM "RestoreRecordState" WHERE "id" = 1 FOR UPDATE SKIP LOCKED`;
     if (!state) return null;
+    requireOwnRecord(state, store);
     const rows = await tx.restoreAct.findMany({ orderBy: { seq: "asc" }, take: ACTS_PER_FILE });
     if (rows.length === 0 && state.sealedAt && now().getTime() - state.sealedAt.getTime() < HEARTBEAT_MS) return null;
     const acts = rows.map((r) => ({ id: r.id, kind: r.kind, subjectId: r.subjectId, detail: r.detail as Record<string, unknown>, at: r.at.toISOString() }));
@@ -156,6 +169,7 @@ export async function openRestoreRecord(store: RestoreRecordStore, env: NodeJS.P
     if (state.restoreId !== restoreIdFromEnv(env)) {
       throw new DatabaseWasRestored(`restore record: RESTORE_ID names a restore this database wasn't repaired for. It was brought back from a backup: ${RUN_REPLAY}`);
     }
+    requireOwnRecord(state, store);
     if (state.home !== "" && state.home !== home) {
       throw new DatabaseWasRestored(`restore record: this database is a copy, or it has moved: it knows itself as ${state.home}, and its address is ${home}. A copy needs a bucket of its own. After a restore ${RUN_REPLAY}`);
     }
@@ -171,12 +185,30 @@ export async function openRestoreRecord(store: RestoreRecordStore, env: NodeJS.P
       await adopt(tx, current, number, await store.get(number));
       current = { ...(await lockState(tx)), home };
     }
-    await tx.restoreRecordState.update({ where: { id: 1 }, data: { home, ...(state.lostAt && !state.openedAt ? { openedAt: new Date() } : {}) } });
+    await tx.restoreRecordState.update({ where: { id: 1 }, data: { home, bucket: store.name, ...(state.lostAt && !state.openedAt ? { openedAt: new Date() } : {}) } });
   }, { timeout: SEAL_TIMEOUT_MS, maxWait: 10_000 });
 }
 
 /** The word for the last restore, from whoever did it (any text, new each time). Unset: never restored. */
 export const restoreIdFromEnv = (env: NodeJS.ProcessEnv = process.env): string => env.RESTORE_ID?.trim() ?? "";
+
+/** Every minute from every server, by the database's own clock. Never for a database this server wasn't started for. */
+async function noteAlive(env: NodeJS.ProcessEnv): Promise<void> {
+  await prisma.$executeRaw`
+    UPDATE "RestoreRecordState" SET "aliveAt" = clock_timestamp()
+    WHERE "id" = 1 AND "home" = ${databaseHome(env)} AND "restoreId" = ${restoreIdFromEnv(env)}`;
+}
+
+/** Without the store: was this database in use a moment ago, by servers with the same settings? */
+async function wasJustAlive(store: RestoreRecordStore, env: NodeJS.ProcessEnv): Promise<boolean> {
+  const [{ alive }] = await prisma.$queryRaw<[{ alive: boolean }]>`
+    SELECT EXISTS (
+      SELECT 1 FROM "RestoreRecordState"
+      WHERE "id" = 1 AND "bucket" = ${store.name} AND "home" = ${databaseHome(env)} AND "restoreId" = ${restoreIdFromEnv(env)}
+        AND "aliveAt" > clock_timestamp() - ${ALIVE_FOR_MINUTES} * interval '1 minute'
+    ) AS "alive"`;
+  return alive;
+}
 
 /** For a program that isn't the server but works on the same data. Does nothing without `RESTORE_RECORD_BUCKET`. */
 export async function requireOpenRestoreRecord(env: NodeJS.ProcessEnv = process.env): Promise<void> {
@@ -201,8 +233,11 @@ export async function recentRestore(now: Date = new Date()): Promise<{ lostAt: D
 
 const TICK_MS = 2_000;
 const LATE_MS = 5 * 60_000;
+const ALIVE_MS = 60_000;
+const ALIVE_FOR_MINUTES = 10;
 const CONFIRM_MS = 3_000;
 let timer: NodeJS.Timeout | null = null;
+let aliveTimer: NodeJS.Timeout | null = null;
 let openStore: RestoreRecordStore | null = null;
 
 /**
@@ -224,14 +259,24 @@ export async function startRestoreRecord(
     timer.unref();
     return;
   }
+  let compared = false;
   try {
     await openRestoreRecord(store, env);
+    compared = true;
   } catch (err) {
     const known = err instanceof DatabaseWasRestored || err instanceof RecordIsBroken;
-    console.error(known ? `[restore-record] closed: ${err.message}` : "[restore-record] restore_record_late, restore record: can't be compared, so this server doesn't start");
-    throw err;
+    if (!known && (await wasJustAlive(store, env).catch(() => false))) {
+      console.error("[restore-record] restore_record_late: the files can't be reached. This database was in use a moment ago, so the server starts and compares later", err);
+    } else {
+      console.error(known ? `[restore-record] closed: ${err.message}` : "[restore-record] restore_record_late, restore record: can't be compared, so this server doesn't start");
+      throw err;
+    }
   }
   openStore = store;
+  const alive = () => noteAlive(env).catch((err) => console.error("[restore-record] the time wasn't noted", err));
+  await alive();
+  aliveTimer = setInterval(alive, ALIVE_MS);
+  aliveTimer.unref();
   const closed = opts.closed ?? ((err: Error) => { console.error(`[restore-record] closed: ${err.message}`); process.exit(1); });
   let busy = false;
   let lastGood = Date.now();
@@ -239,6 +284,10 @@ export async function startRestoreRecord(
     if (busy) return;
     busy = true;
     try {
+      if (!compared) {
+        await openRestoreRecord(store, env);
+        compared = true;
+      }
       while ((await sealNextFile(store)) === ACTS_PER_FILE);
       lastGood = Date.now();
     } catch (err) {
@@ -254,7 +303,8 @@ export async function startRestoreRecord(
 
 export function stopRestoreRecord(): void {
   if (timer) clearInterval(timer);
-  timer = null;
+  if (aliveTimer) clearInterval(aliveTimer);
+  timer = aliveTimer = null;
   openStore = null;
 }
 

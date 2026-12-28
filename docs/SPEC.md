@@ -112,7 +112,10 @@ minute shows that the record goes on.
 - *Start.* Before the API listens or starts a job it compares both sides. It stays closed when the files hold acts the
   database doesn't know, when a file is missing, when `RESTORE_ID` (a new word for every restore) isn't the one in the
   database, or when the database is a copy at another address. A running API is closed only by acts it doesn't know. While
-  the files can't be reached it goes on, the rows wait, and the log says `restore_record_late` after five minutes.
+  the files can't be reached it goes on, the rows wait, and the log says `restore_record_late` after five minutes. A new
+  server starts in that time only when the database was in use less than ten minutes ago (`aliveAt`, written every minute)
+  by servers with the same settings, and it compares as soon as the files answer. A database remembers the name of its
+  bucket and never writes into another one.
 - *Replay.* `node dist/scripts/restore-replay.js check --lost-at <time>` counts the acts by kind. After a person compared
   them, `replay` with `--acts <number> --by <who>` does them again in order. It also ends every waiting command, link, code,
   invitation, pairing and running reset, and marks summaries and digests from before the loss as sent. It can be repeated

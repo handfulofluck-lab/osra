@@ -1,7 +1,12 @@
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
+/** The record itself is wrong. Everything else a store throws means that it can't be reached. */
+export class RecordIsBroken extends Error {}
+
 /** Where the record lives outside the database: write a name once, list, read. Nothing is overwritten or deleted. */
 export interface RestoreRecordStore {
+  /** The database remembers it, so that a copy never writes into another record. */
+  readonly name: string;
   /** "exists" when the name was taken; the stored content then stays as it was. */
   putOnce(file: number, body: string): Promise<"stored" | "exists">;
   /** The numbers of all files after `file`, in order. */
@@ -26,6 +31,7 @@ type S3Like = Pick<S3Client, "send">;
 export function s3RestoreRecordStore(bucket: string, client: S3Like = new S3Client({ maxAttempts: 3 })): RestoreRecordStore {
   const options = () => ({ abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   return {
+    name: bucket,
     async putOnce(file, body) {
       try {
         await client.send(new PutObjectCommand({
@@ -47,7 +53,7 @@ export function s3RestoreRecordStore(bucket: string, client: S3Like = new S3Clie
         for (const { Key: key } of page.Contents ?? []) {
           const number = Number(key?.slice(PREFIX.length, -".json".length));
           // A name that isn't ours means that something else writes here: the record can't be trusted.
-          if (!Number.isSafeInteger(number) || key !== fileKey(number)) throw new Error("restore record: unknown file name in the bucket");
+          if (!Number.isSafeInteger(number) || key !== fileKey(number)) throw new RecordIsBroken("restore record: unknown file name in the bucket");
           found.push(number);
         }
         token = page.NextContinuationToken;
