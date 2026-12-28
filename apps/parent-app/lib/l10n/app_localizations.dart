@@ -7328,6 +7328,30 @@ abstract class AppLocalizations {
   /// **'Not blocked on {device}'**
   String webCategoryNotBlockedOn(String device);
 
+  /// #2288: above the web-filter categories, for each of the child's iPhones whose OSRA Kids blocks adult websites. {device} is the phone's name. It stands there whether the adult category is on or off, so it says what the phone can do.
+  ///
+  /// In en, this message translates to:
+  /// **'On {device}, OSRA can only block adult websites and the sites you add.'**
+  String webFilterIphoneCan(String device);
+
+  /// #2288: in place of "Blocked" on a web-filter category that is switched on, when the child has only iPhones and no iPhone can block it. Short: it stands beside the category's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Not on iPhone'**
+  String get webCategoryNotOnIphone;
+
+  /// #2288: above a list of blocked or allowed sites that is longer than an iPhone takes. The sites after the first {count} have no effect on that phone. {device} is the phone's name.
+  ///
+  /// In en, this message translates to:
+  /// **'On {device}, only the first {count} sites in this list count.'**
+  String webSitesFirstOnly(int count, String device);
+
+  /// #2288: browsers card, when all of the child's iPhones block adult websites. Replaces p12IphoneBlockedSitesOnly there.
+  ///
+  /// In en, this message translates to:
+  /// **'On iPhone, this works in Safari and other browsers. SafeSearch and YouTube Restricted Mode aren\'t available on iPhone yet.'**
+  String get webFilterIphoneBrowsers;
+
   /// P-12: pill on the enforcement banner when the filter is not applied on a device (UI/UX Bureau 7204314039).
   ///
   /// In en, this message translates to:
