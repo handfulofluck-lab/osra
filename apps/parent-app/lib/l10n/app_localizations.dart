@@ -5115,7 +5115,7 @@ abstract class AppLocalizations {
   /// No description provided for @mfaResetSetupNote.
   ///
   /// In en, this message translates to:
-  /// **'If you lose the authenticator and every one of these codes, you can only get back in with a family witness: a paired child device or another owner or co-parent.'**
+  /// **'If you lose your sign-in method and all of these codes, you can only get back in with the help of your family: a code on a paired child\'s phone, or another owner or co-parent who approves it.'**
   String get mfaResetSetupNote;
 
   /// No description provided for @mfaResetWaitingTitle.
@@ -6471,7 +6471,7 @@ abstract class AppLocalizations {
   /// No description provided for @authMfaReenrollRequired.
   ///
   /// In en, this message translates to:
-  /// **'Two-step verification was reset but not finished. Open \"Lost your authenticator?\" if you still have the setup screen open; otherwise contact support.'**
+  /// **'Your two-step verification was reset, but the new authenticator isn\'t set up yet. Tap \"Lost your authenticator?\" and request a reset again.'**
   String get authMfaReenrollRequired;
 
   /// No description provided for @familyInviteFailed.

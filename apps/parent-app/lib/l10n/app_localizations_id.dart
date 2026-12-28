@@ -3100,7 +3100,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'Jika Anda kehilangan autentikator dan semua kode ini, Anda hanya bisa masuk kembali dengan saksi keluarga: perangkat anak yang terpasang atau pemilik maupun sesama orang tua lain.';
+      'Jika Anda kehilangan cara masuk dan semua kode ini, Anda hanya bisa masuk kembali dengan bantuan keluarga: kode di ponsel anak yang dipasangkan, atau persetujuan pemilik lain atau sesama orang tua.';
 
   @override
   String get mfaResetWaitingTitle => 'Pengaturan ulang berlangsung';
@@ -3978,7 +3978,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'Verifikasi dua langkah telah diatur ulang tetapi belum selesai. Buka \"Kehilangan autentikator Anda?\" jika layar penyiapan masih terbuka; jika tidak, hubungi dukungan.';
+      'Verifikasi dua langkah Anda telah diatur ulang, tetapi autentikator baru belum disiapkan. Ketuk \"Kehilangan autentikator Anda?\" dan minta pengaturan ulang lagi.';
 
   @override
   String get familyInviteFailed =>
