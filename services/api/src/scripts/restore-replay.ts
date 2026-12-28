@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { prisma } from "../db.js";
 import { restoreIdFromEnv } from "../lib/restoreRecord.js";
+import { releaseGatesEnforced } from "../lib/marketGate.js";
 import { SHORT_GAP_MS, acceptNewHome, beginNewRecord, ignoreForeignFiles, readReplayPlan, replayRestoreRecord } from "../lib/restoreReplay.js";
 import { restoreRecordBucket, s3RestoreRecordStore } from "../lib/restoreRecordStore.js";
 import { getRedis } from "../redis.js";
@@ -52,6 +53,8 @@ async function main(args: string[]): Promise<void> {
     throw new Error("usage: restore-replay check | replay --lost-at <time with its zone, such as 2026-12-31T08:15:00Z>");
   }
   if (!restoreId) throw new Error("RESTORE_ID isn't set: give this restore a new word, for the servers too");
+  // Without them, protection a parent ended can open again. A person reads this line before the replay.
+  console.log(`[restore-replay] the age rules ${releaseGatesEnforced() ? "apply here" : "DO NOT apply here: on the live server use its own task settings"}`);
   const plan = word === "check"
     ? await readReplayPlan(store, lostAt)
     : await replayRestoreRecord(store, {
