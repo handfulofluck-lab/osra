@@ -44,9 +44,18 @@ public sealed class DesktopRestrictionState
         }
         lock (_gate)
         {
-            _entries.Clear();
+            foreach (var sessionId in _entries.Keys.ToArray()) EndRestriction(sessionId);
             Persist();
         }
+    }
+
+    /// <summary>
+    /// The lock is over, but the tray is still connected and doesn't connect again for the next one. Forgotten here, the
+    /// next lock would look like one without a tray, and 20 seconds later the service would close the session on the screen.
+    /// </summary>
+    private void EndRestriction(int sessionId)
+    {
+        if (_entries.Remove(sessionId, out var entry) && entry.Connected) _entries[sessionId] = new Entry { Connected = true };
     }
 
     public void Observe(int sessionId, TrayMessage message, DateTime utcNow)
@@ -55,7 +64,7 @@ public sealed class DesktopRestrictionState
         {
             if (message.Kind is TrayMessageKind.unlock or TrayMessageKind.resume)
             {
-                _entries.Remove(sessionId);
+                EndRestriction(sessionId);
                 Persist();
                 return;
             }

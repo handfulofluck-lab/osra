@@ -14,7 +14,10 @@ The 29 Nov test showed the same thing.
 
 Two changes make the API recover by itself:
 
-- **#1327:** drop the Prisma pool after a transient database error.
+- **A new connection pool (#1503, replaces #1327):** after a broken connection, or after at least 20 pool timeouts
+  with no query completing for 10 s, a task opens a second pool, waits until that one reaches the database, and
+  switches to it. #1327 closed the pool in use instead. When a socket to the old primary had gone silent, that call
+  never returned and the task answered nothing any more until it was replaced.
 - **The readiness check:** the target group checks `/health/ready` and replaces a task whose pool stays
   dead for 3 minutes.
 
@@ -31,8 +34,12 @@ every failover or reboot.
    - `RequestCount` is back to its usual level for the hour.
    - The API log shows no new `Timed out fetching a new connection` lines.
 
-   With #1327 live, you should also see `transient database error: Prisma connection pool reset` lines
-   in the API log within a minute of the failover.
+   With #1503 live, each affected task also logs `Prisma connection pool: replacement started` during the
+   failover and `Prisma connection pool: replaced` a few seconds after the database is back. A task with the
+   first line and not the second still can't reach the database. `replacement failed` with
+   `failure: too_many_open_clients` means the task stopped trying: it already holds as many unanswered connections as
+   it may. The readiness check then replaces it. The same happens when a second failover comes before the system has
+   given up the dead sockets of the first, because a task never holds more than two pools.
 3. **If the API has not recovered 3 minutes after the database is available, force a new deployment:**
 
    ```
@@ -47,7 +54,7 @@ every failover or reboot.
    - how long the API was degraded, and whether step 3 was needed
    - the alarm that fired first
 
-   If step 3 was needed in an environment where #1327 and the readiness check are live, that is a bug:
+   If step 3 was needed in an environment where #1503 and the readiness check are live, that is a bug:
    open an issue.
 
 ## Drill
@@ -55,6 +62,8 @@ every failover or reboot.
 - Run the failover drill **every quarter in staging**, and before each major release. Use the load-test
   runner's `failover` step (PR #1346) or `aws rds reboot-db-instance --force-failover` during a steady load.
 - Pass: the API recovers within **2 minutes** of the database coming back, with **no** forced deployment.
+  The runner decides it: its `OUTCOME` line for the `failover` step says `ok` and gives the times
+  (`loadtest/README.md`). A finished runner without that line, or `inconclusive`, is not a pass.
 - Record each drill's result on the team board, with the date and the image sha.
 
 ## Related

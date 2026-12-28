@@ -1,4 +1,14 @@
 import type { FastifyRequest } from "fastify";
+import {
+  askAiEngine,
+  noteAiStatus,
+  skipped,
+  stagingAiStatus,
+  type AiStatus,
+  type ModelSnapshot,
+  type Severity,
+  type Verdict,
+} from "./aiEngine.js";
 import { isValidTimeZone } from "./digestSchedule.js";
 import {
   failedProviders,
@@ -12,15 +22,13 @@ import {
 import { reserveStagingAiCall } from "./stagingAiQuota.js";
 import { stagingQaDeadline, type StagingQaModel } from "./stagingQaModel.js";
 
-const AI_TIMEOUT_MS = 5000;
-
-export type Severity = "info" | "warning" | "critical";
-export interface Verdict { flagged: boolean; severity: Severity; concernTypes: string[] }
+export type { Severity, Verdict };
 export type ContentAnalysis = {
   verdict: Verdict | null;
   attempted: boolean;
   providers?: ProviderReceipts;
-  model?: ProviderModelSnapshot;
+  model?: ProviderModelSnapshot | ModelSnapshot;
+  status: AiStatus;
   ownScore?: OwnScanScoreReceipt;
   adultConfidence?: number;
 };
@@ -32,54 +40,15 @@ function adultConfidence(categories: Record<string, unknown>): number {
   ));
 }
 
-function aiVerdictFrom(data: unknown): Verdict | null {
-  const d = data as { flagged?: unknown; severity?: unknown; categories?: unknown } | null;
-  if (!d || typeof d.flagged !== "boolean") return null;
-  const severity: Severity = d.severity === "info" || d.severity === "warning" || d.severity === "critical"
-    ? d.severity
-    : "warning";
-  const categories = (d.categories ?? {}) as Record<string, unknown>;
-  const concernTypes = Object.entries(categories)
-    .filter(([k, v]) => k !== "safe" && typeof v === "number" && v >= 0.5)
-    .sort((a, b) => Number(b[1]) - Number(a[1]))
-    .slice(0, 3)
-    .map(([k]) => k);
-  if (d.flagged && concernTypes.length === 0) concernTypes.push("ai_concern");
-  return { flagged: d.flagged, severity, concernTypes };
-}
-
-async function analyzeContentWithAi(text: string, context: "search" | "web", childAge: number | undefined, rejectRedirects: boolean): Promise<Pick<ContentAnalysis, "verdict" | "adultConfidence">> {
-  const base = process.env.AI_ENGINE_URL;
-  if (!base) return { verdict: null };
-  try {
-    const res = await fetch(`${base.replace(/\/$/, "")}/analyze`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text, context, ...(childAge !== undefined ? { child_age: childAge } : {}) }),
-      ...(rejectRedirects ? { redirect: "error" } : {}),
-      signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-    });
-    if (!res.ok) return { verdict: null };
-    const data = await res.json();
-    const verdict = aiVerdictFrom(data);
-    return {
-      verdict,
-      adultConfidence: verdict?.flagged ? adultConfidence(data.categories ?? {}) : 0,
-    };
-  } catch {
-    return { verdict: null };
-  }
-}
-
 function localDay(now: Date, timeZone: string): string {
   const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
   return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
-async function analyzeStagingContent(text: string, qa: StagingQaModel): Promise<ContentAnalysis> {
+async function analyzeStagingContent(text: string, qa: StagingQaModel): Promise<Omit<ContentAnalysis, "status">> {
   const providerMode = qa.providerMode ?? "own";
   let receivedResponse = false;
-  const failure = (attempted: boolean, reason: "unavailable" | "timeout"): ContentAnalysis => ({
+  const failure = (attempted: boolean, reason: "unavailable" | "timeout"): Omit<ContentAnalysis, "status"> => ({
     ...failedProviders(providerMode, reason),
     attempted,
   });
@@ -121,17 +90,24 @@ async function analyzeStagingContent(text: string, qa: StagingQaModel): Promise<
   }
 }
 
-export async function analyzeContentCapture(params: {
+type CaptureParams = {
   text: string;
   context: "search" | "web";
-  childAge: number | undefined;
   familyId: string;
   timeZone: string;
   qa: StagingQaModel | null;
   log?: FastifyRequest["log"];
   rejectRedirects?: boolean;
-}): Promise<ContentAnalysis> {
-  const { text, context, childAge, familyId, timeZone, qa, log } = params;
+};
+
+export async function analyzeContentCapture(params: CaptureParams): Promise<ContentAnalysis> {
+  const analysis = await analyzeCapture(params);
+  noteAiStatus(params.log, "content", analysis.status, { attempted: analysis.attempted });
+  return analysis;
+}
+
+async function analyzeCapture(params: CaptureParams): Promise<ContentAnalysis> {
+  const { text, context, familyId, timeZone, qa, log } = params;
   const now = new Date();
   const reservation = qa?.allChildren
     ? await reserveStagingAiCall(familyId, localDay(now, timeZone), now)
@@ -146,11 +122,11 @@ export async function analyzeContentCapture(params: {
     process.env.OSRA_DEPLOYMENT_SCOPE === "staging" ||
     process.env.OSRA_STAGING_AI_ALL_CHILDREN === "1";
   if (qa && reservation?.allowed !== false) {
-    return analyzeStagingContent(text, qa);
+    const staged = await analyzeStagingContent(text, qa);
+    return { ...staged, status: stagingAiStatus(staged) };
   }
   if (stagingOrInvalidBroadFlag) {
-    return { verdict: null, attempted: false };
+    return skipped(qa ? "quota" : "off");
   }
-  const result = await analyzeContentWithAi(text, context, childAge, params.rejectRedirects === true);
-  return { ...result, attempted: Boolean(process.env.AI_ENGINE_URL) };
+  return askAiEngine({ text, context, rejectRedirects: params.rejectRedirects });
 }
