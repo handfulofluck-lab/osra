@@ -3,6 +3,7 @@ package com.familyshield.agent.manifest
 import com.familyshield.agent.security.GuardianAdminReceiver
 import com.familyshield.agent.services.AccessibilityMonitorService
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -71,6 +72,20 @@ class PlayMergedManifestTest {
                 "(ADR-0016 §4, ADR-0021 decision 2):\n" + violations.joinToString("\n"),
             violations.isEmpty(),
         )
+    }
+
+    /**
+     * #2100: only Full may show the one-tap battery question, so the store edition doesn't look for it either.
+     * Xiaomi's battery screen was found through that line; its package is named instead, or the battery step
+     * on a Xiaomi phone opens the wrong page.
+     */
+    @Test
+    fun `play merged manifest does not look for the one-tap battery question but still sees Xiaomi's battery screen`() {
+        for (manifest in listOf(merged, releaseMerged)) {
+            assertFalse(manifest.hasQuery("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"))
+            assertTrue(manifest.hasQuery("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS"))
+            assertTrue("com.miui.powerkeeper" in manifest.queriedPackages)
+        }
     }
 
     @Test

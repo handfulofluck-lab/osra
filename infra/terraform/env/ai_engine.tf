@@ -70,18 +70,25 @@ resource "aws_vpc_endpoint" "ai_engine_s3" {
   vpc_id            = aws_vpc.main.id
   service_name      = "com.amazonaws.${var.region}.s3"
   vpc_endpoint_type = "Gateway"
-  route_table_ids   = [aws_route_table.ai_engine[0].id]
+  route_table_ids   = concat([aws_route_table.ai_engine[0].id], aws_route_table.closed[*].id)
 
   # ECR serves image layers from this AWS-owned bucket.
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
+    Statement = concat([{
       Sid       = "ReadReleasesAndImageLayers"
       Effect    = "Allow"
       Principal = "*"
       Action    = ["s3:GetObject"]
       Resource  = ["${local.ai_engine_bucket_arn}/own-model/*", "arn:aws:s3:::prod-${var.region}-starport-layer-bucket/*"]
-    }]
+      }], var.restore_record_enabled ? [{
+      # Behind the closed exit the API comes this way too. Who may do it is decided by its role and the bucket's policy.
+      Sid       = "RestoreRecord"
+      Effect    = "Allow"
+      Principal = "*"
+      Action    = ["s3:GetObject", "s3:PutObject", "s3:ListBucket"]
+      Resource  = ["arn:aws:s3:::${local.restore_record_bucket}", "arn:aws:s3:::${local.restore_record_bucket}/restore-record/*"]
+    }] : [])
   })
 
   tags = {
@@ -91,7 +98,8 @@ resource "aws_vpc_endpoint" "ai_engine_s3" {
 
 # Private DNS makes the whole VPC use these, the API included, so they sit in both zones and accept the VPC.
 resource "aws_vpc_endpoint" "ai_engine" {
-  for_each = local.ai_engine_enabled ? toset(["ecr.api", "ecr.dkr", "logs"]) : toset([])
+  # Without a NAT, the API also needs its secrets and its mail service here.
+  for_each = local.ai_engine_enabled ? toset(concat(["ecr.api", "ecr.dkr", "logs"], var.closed_exit ? ["secretsmanager", "email"] : [])) : toset([])
 
   vpc_id              = aws_vpc.main.id
   service_name        = "com.amazonaws.${var.region}.${each.key}"
@@ -99,6 +107,19 @@ resource "aws_vpc_endpoint" "ai_engine" {
   private_dns_enabled = true
   subnet_ids          = aws_subnet.ai_engine[*].id
   security_group_ids  = [aws_security_group.ai_engine_endpoints[0].id]
+
+  # Our own account's identities only. Otherwise a stolen task could send data to someone else's account through AWS.
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "OwnAccountOnly"
+      Effect    = "Allow"
+      Principal = "*"
+      Action    = "*"
+      Resource  = "*"
+      Condition = { StringEquals = { "aws:PrincipalAccount" = local.ai_engine_account } }
+    }]
+  })
 
   tags = {
     Name = "${local.ai_engine_name}-${each.key}"
@@ -206,7 +227,8 @@ resource "aws_service_discovery_service" "ai_engine" {
     }
   }
 
-  # ECS reports the container's health here, so an engine that is not ready is not in DNS.
+  # ECS reports the health here, so an engine that is not ready normally leaves DNS. When no task is ready, Route 53 may
+  # still return their addresses. What protects a message is the engine itself: it answers 503 until it is ready.
   health_check_custom_config {}
 
   # AWS does not return the empty block, so without this every plan forces a replacement (#962, 23 Nov).
