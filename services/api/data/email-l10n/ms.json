@@ -144,5 +144,10 @@
   "mfaResetOtherNotThem": "Tanya {who} sama ada ini betul. Jika tidak, batalkan penetapan semula di sini. Selepas itu {who} perlu menukar kata laluannya.",
   "mfaResetOtherDoneTitle": "Pengesahan dua langkah salah seorang ibu bapa telah ditetapkan semula",
   "mfaResetOtherDoneBody": "Pengesahan dua langkah akaun OSRA milik {who} telah ditetapkan semula pada {when}.",
-  "mfaResetOtherDoneNotThem": "Tanya {who} sama ada ini betul. Jika tidak, {who} perlu menukar kata laluannya dengan segera."
+  "mfaResetOtherDoneNotThem": "Tanya {who} sama ada ini betul. Jika tidak, {who} perlu menukar kata laluannya dengan segera.",
+  "mfaResetPushTitle": "Pengesahan dua langkah",
+  "mfaResetPushOwn": "Penetapan semula pengesahan dua langkah anda telah bermula. Jika bukan anda, log masuk untuk menghentikannya.",
+  "mfaResetPushOtherStarted": "Seorang ibu atau bapa dalam keluarga anda meminta penetapan semula pengesahan dua langkah. Semak e-mel anda.",
+  "mfaResetPushOtherReminder": "Pengesahan dua langkah seorang ibu atau bapa boleh ditetapkan semula tidak lama lagi. Semak e-mel anda.",
+  "mfaResetPushOtherDone": "Pengesahan dua langkah seorang ibu atau bapa telah ditetapkan semula. Semak e-mel anda."
 }

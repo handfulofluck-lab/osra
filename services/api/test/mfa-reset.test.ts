@@ -5,6 +5,9 @@ import { authRoutes } from "../src/routes/auth.js";
 import { linkPageRoutes } from "../src/routes/linkPages.js";
 import { cancelTokenSigner, sendDueResetNotices, settleResetNotices } from "../src/lib/mfaResetNotices.js";
 import { setEmailSender, type EmailMessage, type EmailResult } from "../src/lib/email/index.js";
+import { setPushProviders } from "../src/lib/push/notify.js";
+import { FcmProvider } from "../src/lib/push/fcm.js";
+import type { PushMessage, PushResult } from "../src/lib/push/types.js";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { encryptSecret } from "../src/lib/secretVault.js";
 import { totpAtCounter } from "../src/lib/totp.js";
@@ -1725,6 +1728,141 @@ describe("MFA reset — the emails (#2397, ADR-0031 decision 4)", () => {
     await settleResetNotices();
     expect(to(CO_PARENT_EMAIL)[0].subject).toBe("Un parent a demandé à réinitialiser la vérification en deux étapes");
     expect(to(SUBJECT_EMAIL)[1].subject).toBe("A reset of your two-step verification has started · بدأت إعادة تعيين التحقق بخطوتين لحسابك");
+    await app.close();
+  });
+});
+
+/**
+ * #2397, Ahmed's decision 8110640409: the push messages. Mutants these rows are for:
+ * - read the push list after the sign-out -> P1 fails. Wait for the push before answering -> P2 fails.
+ * - push before the request is claimed -> P3 fails. Put the name in the text -> P4 fails.
+ * - send a wake instead of finished text -> P4 fails. Drop the claim -> P1 fails.
+ */
+describe("MFA reset — the push messages (#2397, ADR-0031 decision 4)", () => {
+  let pushes: { token: string; message: PushMessage }[];
+  let phones: { id: string; parentId: string; token: string; sessionVersion: number }[];
+  let push: () => Promise<PushResult>;
+  const HOUR = 60 * 60 * 1000;
+  const OWN = "A reset of your two-step verification has started. If it wasn't you, sign in to stop it.";
+  const quiet = { error: () => {} };
+
+  beforeEach(() => {
+    resetPrismaMock();
+    pushes = [];
+    phones = [
+      { id: "t1", parentId: "parent-1", token: "own-phone", sessionVersion: 0 },
+      { id: "t2", parentId: "parent-2", token: "co-phone", sessionVersion: 0 },
+      { id: "t3", parentId: "parent-3", token: "guardian-phone", sessionVersion: 0 },
+      { id: "t4", parentId: "parent-4", token: "foreign-phone", sessionVersion: 0 },
+    ];
+    push = async () => ({ ok: true });
+    setEmailSender({ name: "test", send: async () => ({ ok: true }) });
+    setPushProviders([{ platform: "android", send: (token, message) => {
+      pushes.push({ token, message });
+      return push();
+    } }]);
+  });
+  afterEach(() => {
+    setEmailSender(null);
+    setPushProviders(null);
+  });
+
+  async function start() {
+    const made = await setup();
+    prismaMock.parentPushToken.findMany.mockImplementation(async ({ where }: { where: { parentId: string; sessionVersion: { gte: number } } }) =>
+      phones.filter((phone) => phone.parentId === where.parentId && phone.sessionVersion >= where.sessionVersion.gte));
+    prismaMock.parentPushToken.deleteMany.mockImplementation(async ({ where }: { where: { parentId?: string; id?: string } }) => {
+      const before = phones.length;
+      phones = phones.filter((phone) => (where.id ? phone.id !== where.id : phone.parentId !== where.parentId));
+      return { count: before - phones.length };
+    });
+    prismaMock.parentConsentEvent.findFirst.mockResolvedValue({ locale: "en" });
+    return made;
+  }
+  const signer = (app: Awaited<ReturnType<typeof setup>>["app"]) => cancelTokenSigner((payload) => app.jwt.sign(payload));
+
+  it("P1: the start reaches the parent's own phone, although it is off the list by then; later stages only the co-parent", async () => {
+    const { app } = await start();
+    await reachWindow(app);
+    await settleResetNotices();
+    expect(phones.some((phone) => phone.parentId === "parent-1")).toBe(false);
+    expect(pushes.map((p) => p.token).sort()).toEqual(["co-phone", "own-phone"]);
+    expect(pushes.find((p) => p.token === "own-phone")!.message.body).toBe(OWN);
+
+    const end = resets[0].windowEndsAt!.getTime();
+    await sendDueResetNotices(signer(app), new Date(end - 48 * HOUR), quiet as never);
+    await settleResetNotices();
+    expect(pushes).toHaveLength(2);
+    // Even if a phone of that parent were on the list again, it isn't told what the other parents are.
+    phones.push({ id: "t5", parentId: "parent-1", token: "own-new-phone", sessionVersion: 1 });
+    Object.assign(subject(), { sessionVersion: 1 });
+    await sendDueResetNotices(signer(app), new Date(end - HOUR), quiet as never);
+    await settleResetNotices();
+    expect(pushes.slice(2).map((p) => [p.token, p.message.body])).toEqual([
+      ["co-phone", "A parent's two-step verification can be reset soon. Check your email."],
+    ]);
+    await app.close();
+  });
+
+  it("P2: a push service that hangs holds up neither the answer, nor the sign-out, nor the emails", async () => {
+    const sent: string[] = [];
+    setEmailSender({ name: "test", send: async (message) => {
+      sent.push(message.to);
+      return { ok: true };
+    } });
+    let release!: (result: PushResult) => void;
+    const hanging = new Promise<PushResult>((resolve) => { release = resolve; });
+    push = () => hanging;
+    const { app } = await start();
+    await reachWindow(app);
+    expect(resets[0].state).toBe("witness_passed");
+    expect(phones.some((phone) => phone.parentId === "parent-1")).toBe(false);
+    await vi.waitFor(() => expect(sent).toEqual([SUBJECT_EMAIL, SUBJECT_EMAIL, CO_PARENT_EMAIL]));
+    release({ ok: true });
+    await settleResetNotices();
+    await app.close();
+  });
+
+  it("P3: a request that was cancelled while the witness was passing sends no push", async () => {
+    const { app } = await start();
+    const { requestId, code } = await reachMailboxStep(app);
+    const read = prismaMock.parentPushToken.findMany.getMockImplementation()!;
+    prismaMock.parentPushToken.findMany.mockImplementation(async (args: never) => {
+      resets[0].state = "cancelled_by_link";
+      return read(args);
+    });
+    await witness(app, requestId, code!);
+    await settleResetNotices();
+    expect(pushes).toEqual([]);
+    await app.close();
+  });
+
+  it("P4: the phone shows the text by itself, and it holds no name, address, link or code", async () => {
+    const { app } = await start();
+    await reachWindow(app);
+    await settleResetNotices();
+    expect(pushes).toHaveLength(2);
+    for (const { token, message } of pushes) {
+      const text = JSON.stringify(message);
+      for (const secret of ["Subject", "Co Parent", "@", "http", resets[0].id]) expect(text).not.toContain(secret);
+      expect(text).not.toMatch(/\d/);
+      const wire = FcmProvider.buildMessage(token, message).message as { notification?: { title?: string; body?: string } };
+      expect(wire.notification).toEqual({ title: "Two-step verification", body: message.body });
+    }
+    await app.close();
+  });
+
+  it("P5: a failed push changes nothing; the other parent gets it later, the parent's own phone doesn't", async () => {
+    push = async () => ({ ok: false, invalidToken: false, reason: "HTTP 503" });
+    const { app } = await start();
+    await reachWindow(app);
+    await settleResetNotices();
+    expect(resets[0].state).toBe("witness_passed");
+    pushes = [];
+    push = async () => ({ ok: true });
+    await sendDueResetNotices(signer(app), new Date(resets[0].windowEndsAt!.getTime() - 48 * HOUR), quiet as never);
+    await settleResetNotices();
+    expect(pushes.map((p) => p.token)).toEqual(["co-phone"]);
     await app.close();
   });
 });

@@ -144,5 +144,10 @@
   "mfaResetOtherNotThem": "Demandez à {who} si c’est exact. Sinon, annulez la réinitialisation ici. {who} devra ensuite modifier son mot de passe.",
   "mfaResetOtherDoneTitle": "La vérification en deux étapes d’un parent a été réinitialisée",
   "mfaResetOtherDoneBody": "La vérification en deux étapes du compte OSRA de {who} a été réinitialisée le {when}.",
-  "mfaResetOtherDoneNotThem": "Demandez à {who} si c’est exact. Sinon, {who} doit modifier son mot de passe immédiatement."
+  "mfaResetOtherDoneNotThem": "Demandez à {who} si c’est exact. Sinon, {who} doit modifier son mot de passe immédiatement.",
+  "mfaResetPushTitle": "Vérification en deux étapes",
+  "mfaResetPushOwn": "Une réinitialisation de votre vérification en deux étapes a commencé. Si ce n’était pas vous, connectez-vous pour l’arrêter.",
+  "mfaResetPushOtherStarted": "Un parent de votre famille a demandé à réinitialiser la vérification en deux étapes. Consultez vos e-mails.",
+  "mfaResetPushOtherReminder": "La vérification en deux étapes d’un parent pourra bientôt être réinitialisée. Consultez vos e-mails.",
+  "mfaResetPushOtherDone": "La vérification en deux étapes d’un parent a été réinitialisée. Consultez vos e-mails."
 }

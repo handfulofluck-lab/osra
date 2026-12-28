@@ -4,6 +4,7 @@ import { getRedis } from "../redis.js";
 import { appPublicUrl, getEmailSender } from "./email/index.js";
 import { mfaResetNoticeEmail, normalizeEmailLocale, type Locale, type MfaResetStage } from "./email/templates.js";
 import { MFA_RESET_WINDOW_GRACE_MS, resetEndsAt } from "./mfaReset.js";
+import { pushTargetsOf, resetPushMessage, sendResetPush, type PushTarget } from "./mfaResetPush.js";
 import { primaryLanguageOf } from "./otp/index.js";
 
 /**
@@ -71,6 +72,9 @@ export async function sendResetNotices(requestId: string, stage: MfaResetStage, 
   if (!about) return 0;
   const cancelLink = cancelResetLink(sign(request.parentId, request.id, resetEndsAt(request.windowEndsAt ?? at)));
 
+  // Beside the emails, so that a push service that hangs holds up none of them.
+  for (const parent of parents) if (parent.id !== about.id) track(pushToOtherParent(request.id, stage, parent.id, log), log);
+
   let sentCount = 0;
   for (const parent of parents) {
     const key = noticeKey(request.id, stage, parent.id);
@@ -96,19 +100,43 @@ export async function sendResetNotices(requestId: string, stage: MfaResetStage, 
   return sentCount;
 }
 
+/** One push per stage to another owner or co-parent. Tried again by the job only when no phone took it. */
+async function pushToOtherParent(requestId: string, stage: MfaResetStage, parentId: string, log: Log): Promise<void> {
+  const key = `${noticeKey(requestId, stage, parentId)}:push`;
+  if ((await getRedis().set(key, "sending", "EX", SENDING_TTL_SECONDS, "NX")) !== "OK") return;
+  const targets = await pushTargetsOf(prisma, parentId);
+  const taken = targets.length === 0 ? 0 : await sendResetPush(targets, resetPushMessage(stage, await parentEmailLocale(parentId)), log);
+  if (taken > 0 || targets.length === 0) await getRedis().set(key, "sent", "EX", SENT_TTL_SECONDS);
+  else await getRedis().del(key);
+}
+
+/**
+ * The one push to the phones of the parent it is about, when the wait starts. Those phones leave the push list with the
+ * sign-out, so the caller read them before that and holds them in memory only. Never tried again.
+ */
+export function startOwnResetPush(parentId: string, targets: PushTarget[], log: Log): void {
+  if (targets.length === 0) return;
+  track(parentEmailLocale(parentId).then((locale) => sendResetPush(targets, resetPushMessage("own", locale), log)), log);
+}
+
 const inFlight = new Set<Promise<unknown>>();
 
-/** For the routes: the answer never waits for the emails and never fails because of them. */
-export function startResetNotices(requestId: string, stage: MfaResetStage, sign: SignCancelToken, log: Log): void {
-  const work = sendResetNotices(requestId, stage, sign, log)
-    .catch((err: unknown) => log.error({ requestId, stage, err }, "[mfa-reset] notices failed; the job tries again"))
+function track(started: Promise<unknown>, log: Log): void {
+  const work: Promise<unknown> = started
+    .catch((err: unknown) => log.error({ err }, "[mfa-reset] notices failed"))
     .finally(() => inFlight.delete(work));
   inFlight.add(work);
 }
 
+/** For the routes: the answer never waits for the emails and never fails because of them. */
+export function startResetNotices(requestId: string, stage: MfaResetStage, sign: SignCancelToken, log: Log): void {
+  track(sendResetNotices(requestId, stage, sign, log), log);
+}
+
 /** For tests: wait for what the routes started. */
 export async function settleResetNotices(): Promise<void> {
-  await Promise.allSettled([...inFlight]);
+  // What was started can start more: the pushes beside the emails.
+  while (inFlight.size > 0) await Promise.allSettled([...inFlight]);
 }
 
 /** The job's part: every notice that is due now and hasn't gone out. */

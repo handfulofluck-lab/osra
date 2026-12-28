@@ -351,7 +351,16 @@ record did not say:
    delays the reset. An address the provider refuses for good is tried once per stage.
 5. **Language:** the app's language on the request, else the one stored with the newest consent, else English and Arabic.
 6. **Support:** `docs/ops/support-account-access.md`. Support never resets or deletes anything because of an email.
-7. **Not in this change:** the push messages.
+7. **The push messages** (decision by Ahmed, 2026-12-27):
+   - **The parent it is about** gets one, when the wait starts. The step that signs them out also takes their phones off
+     the push list, so that step reads the list first and keeps it in memory only. It is sent after the step has finished
+     and the request has passed. It isn't repeated when it fails.
+   - **Every other `owner` and `co-parent`** gets one at the start, in the last 24 hours and at the end. If no phone took
+     it, the job tries again while the stage lasts.
+   - **The server sends finished text,** not a wake, because a signed-out app can't fetch anything. The text is fixed: no
+     name, no address, no link and no code, because a lost phone gets it too. Decision 4's date and cancel link are only
+     in the emails.
+   - The family's push mute doesn't apply, because this is about the account and not about a child.
 8. **Decision 7's limit starts again after a completed reset** (Ahmed, 2026-12-27). Requests from before it don't count
    for the next one, so a parent can always ask again after a reset. Each round still needs the password, the mailbox, a
    witness and 72 hours.
