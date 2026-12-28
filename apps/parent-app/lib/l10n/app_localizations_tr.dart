@@ -3549,6 +3549,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertSosPressedLate(String when) {
+    return 'SOS düğmesine basıldı ($when). Uyarı geç ulaştı.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,

@@ -3734,6 +3734,11 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertSosPressedLate(String when) {
+    return 'تم الضغط على زر الاستغاثة $when. وصل التنبيه متأخرًا.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,
