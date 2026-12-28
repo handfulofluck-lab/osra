@@ -25,6 +25,7 @@ internal sealed class RuntimeCoordinator : BackgroundService
     private CancellationToken _stoppingToken;
     private bool _shutdownRequested;
     private IHost? _runtime;
+    private bool _changeStopsRuntime; // a transition is stopping _runtime, so the end of the service leaves it alone
     private PendingHostShutdown? _pendingShutdown;
     private IHost? _uncertainFaultedHost;
     private bool _cleanupUnconfirmed;
@@ -233,6 +234,9 @@ internal sealed class RuntimeCoordinator : BackgroundService
             IHost? runtime;
             lock (_gate)
             {
+                // Still not alone: a transition that has begun to stop this host finishes that by itself. One that has not
+                // begun sees the end of the service under the same lock and leaves the host to us.
+                if (_changeStopsRuntime) return;
                 runtime = _runtime;
                 _runtime = null;
             }
@@ -295,6 +299,11 @@ internal sealed class RuntimeCoordinator : BackgroundService
 
             if (previous is not null)
             {
+                lock (_gate)
+                {
+                    if (IsShuttingDownLocked()) throw new OperationCanceledException(_stoppingToken);
+                    _changeStopsRuntime = true;
+                }
                 var stopResult = await StopHostBoundedAsync(
                     previous,
                     disposeOnFault: false,
@@ -337,6 +346,12 @@ internal sealed class RuntimeCoordinator : BackgroundService
             try
             {
                 await next.StartAsync(attemptToken);
+                lock (_gate)
+                {
+                    // The service has ended meanwhile, and nobody waits for this host any more: it goes the way of a failed start.
+                    if (IsShuttingDownLocked()) throw new OperationCanceledException(_stoppingToken);
+                    _runtime = next;
+                }
             }
             catch (Exception original)
             {
@@ -370,7 +385,6 @@ internal sealed class RuntimeCoordinator : BackgroundService
                 ExceptionDispatchInfo.Capture(original).Throw();
             }
 
-            lock (_gate) _runtime = next;
             CompleteCleanTransition();
             _activity?.ResumeEnrollmentSampling();
         }
@@ -385,6 +399,7 @@ internal sealed class RuntimeCoordinator : BackgroundService
         }
         finally
         {
+            lock (_gate) _changeStopsRuntime = false;
             _transition.Release();
         }
     }
