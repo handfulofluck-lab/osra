@@ -182,4 +182,18 @@ describeDatabase("the free trial (real Postgres)", () => {
     await grantEntitlement({ ...purchase(other.familyId), state: "active" });
     expect((await trials(one.familyId))[0].status).toBe("active");
   });
+
+  it("T9 a late notice about a purchase that is over takes no free days, and is no double payment", async () => {
+    // Ahmed's case (#2494, 8161516318). Mutants: go by the state the notice names; take the trial for a second payment.
+    const { id, familyId } = await parentOf();
+    await byLink(id);
+    const late = await grantEntitlement({ ...purchase(familyId, { expiresAt: inDays(-1).toISOString() }), state: "active" });
+    expect(late).toMatchObject({ result: "applied", state: "expired" });
+    expect(late).not.toHaveProperty("duplicateOf");
+    expect(await entitlement(familyId)).toMatchObject({ plan: "family", source: "trial" });
+
+    await grantEntitlement({ ...purchase(familyId, { effectiveAt: new Date(Date.now() + 2000).toISOString() }), state: "active" });
+    expect(await entitlement(familyId)).toMatchObject({ plan: "family", source: "google_play" });
+    expect((await trials(familyId))[0].status).toBe("superseded");
+  });
 });

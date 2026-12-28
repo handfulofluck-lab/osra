@@ -348,19 +348,20 @@ class PrismaEntitlementStore implements EntitlementStore {
       if (refused) return { result: "refunded", state };
       const applied = { result: "applied" as const, state: reportedState(data) };
       if (!isGranting(state)) return applied;
-      // The free days that are left end with a purchase (Karim, 28 December 2026, #617).
-      if (!withoutStore(change.source)) {
+      // The free days that are left end with a purchase (Karim, 28 December 2026, #617), not with a late notice about one
+      // whose last day has passed: that one gives the family nothing.
+      if (!withoutStore(change.source) && isGranting(applied.state)) {
         await tx.familyPurchase.updateMany({
           where: { familyId: change.familyId, source: "trial", status: { in: ["active"] }, expiresAt: { gt: effectiveAt } },
           data: { status: "superseded", endedAt: effectiveAt, cause: "replaced" },
         });
       }
       if (existing && isGranting(existing.status as EntitlementState)) return applied;
-      // An admin grant charged nobody, so it is never the other half of a double payment. A trial has just ended above.
+      // An admin grant and a trial charged nobody, so they are never the other half of a double payment.
       const other = await tx.familyPurchase.findFirst({
         where: {
           familyId: change.familyId,
-          source: { not: "grant" },
+          source: { notIn: ["grant", "trial"] },
           status: { in: ["active", "grace"] },
           expiresAt: { gt: effectiveAt },
           NOT: { source: change.source, storeRefHash },
