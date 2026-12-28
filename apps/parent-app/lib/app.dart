@@ -283,7 +283,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Sign-in cannot be skipped: every unauthenticated location resolves to
       // either Welcome (fresh) or the account step (a resume that lost its
       // session).
-      if (location == '/sign-in' || location == '/create-account') return null;
+      // Welcome opens those two pages on top of itself, so the location stays '/welcome' while one of them
+      // is open. Moving on from here would replace the open page, with everything typed into it.
+      if (location == '/welcome' || location == '/sign-in' || location == '/create-account') return null;
       return onboarding.step == OnboardingStep.none ? '/welcome' : '/sign-in';
     }
 
