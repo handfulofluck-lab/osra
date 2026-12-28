@@ -2,6 +2,7 @@ package com.familyshield.agent.capabilities
 
 import com.familyshield.agent.setup.OnboardingPolicy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -22,6 +23,7 @@ class GrantWireTest {
             CapabilitiesPolicy.GRANT_WIRE.toSet(),
             names.toSet(),
         )
+        assertTrue("the parent sees when OSRA Kids' own notifications are off", "notifications" in CapabilitiesPolicy.GRANT_WIRE)
     }
 
     @Test
