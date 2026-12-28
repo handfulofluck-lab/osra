@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace FamilyShield.Agent.Tests;
@@ -134,6 +135,30 @@ public sealed class Installer625Tests
         Assert.Contains("[ValidateSet('win-x64', 'win-arm64')]", script);
         Assert.Contains("WixToolset.Util.wixext/5.0.2", script);
         Assert.Contains("OSRA-Kids-$Version-$RuntimeIdentifier-unsigned.msi", script);
+    }
+
+    // #2210. Mutants: leave one project on another .NET; raise the packages and not the oldest .NET the installer accepts,
+    // or the other way round; let a newer SDK on the computer build it.
+    [Fact]
+    public void EveryProjectThePackagesAndTheInstallerAgreeOnTheDotNetVersion()
+    {
+        var root = LocateDesktopRoot();
+        var projects = Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}artifacts{Path.DirectorySeparatorChar}"))
+            .Select(File.ReadAllText).ToList();
+        Assert.Equal(6, projects.Count);
+        Assert.All(projects, project => Assert.Contains("<TargetFramework>net10.0-windows</TargetFramework>", project));
+
+        var script = File.ReadAllText(Path.Combine(root, "installer", "Build-Msi.ps1"));
+        var oldest = Regex.Match(script, @"\$minimumRuntime = \[version\]'(10\.0\.\d+)'").Groups[1].Value;
+        var packages = projects.SelectMany(project => Regex.Matches(project,
+            "Include=\"Microsoft\\.(?:Extensions|Data)\\.[^\"]+\" Version=\"([^\"]+)\"")).Select(match => match.Groups[1].Value).ToList();
+        Assert.Equal(5, packages.Count);
+        Assert.All(packages, version => Assert.Equal(oldest, version));
+
+        var sdk = File.ReadAllText(Path.Combine(root, "global.json"));
+        Assert.Contains("\"version\": \"10.0.100\"", sdk);
+        Assert.Contains("\"rollForward\": \"latestFeature\"", sdk);
     }
 
     [Fact]
