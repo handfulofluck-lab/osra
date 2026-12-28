@@ -16,6 +16,10 @@ internal sealed class PageVoice
         @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech_OneCore\Voices",
     ];
 
+    // Windows' own numbers for its speech. A name would first be looked up, and this page takes nothing by a name.
+    private static readonly Guid VoiceList = new("A910187F-0C7A-45AC-92CC-59EDAFB77B53");
+    private static readonly Guid Voice = new("96749377-3391-11D2-9EE3-00C04F797396");
+
     private const int Later = 1, InsteadOfTheRest = 2, PlainWords = 16;
     private const int Speaking = 2;
 
@@ -38,7 +42,7 @@ internal sealed class PageVoice
         {
             try
             {
-                dynamic category = New("SAPI.SpObjectTokenCategory");
+                dynamic category = New(VoiceList);
                 category.SetId(place, false);
                 var all = category.EnumerateTokens("", "");
                 for (var i = 0; i < (int)all.Count; i++)
@@ -47,7 +51,7 @@ internal sealed class PageVoice
                     try
                     {
                         if (!Speaks((string)one.GetAttribute("Language"), language)) continue;
-                        dynamic voice = New("SAPI.SpVoice");
+                        dynamic voice = New(Voice);
                         // Here Windows loads what makes the sound. A voice of another company may be refused; then the next one.
                         voice.Voice = one;
                         if (Output() is { } output) voice.AudioOutputStream = output;
@@ -117,5 +121,5 @@ internal sealed class PageVoice
         }
     }
 
-    private static object New(string name) => Activator.CreateInstance(Type.GetTypeFromProgID(name, throwOnError: true)!)!;
+    private static object New(Guid number) => Activator.CreateInstance(Type.GetTypeFromCLSID(number, throwOnError: true)!)!;
 }
