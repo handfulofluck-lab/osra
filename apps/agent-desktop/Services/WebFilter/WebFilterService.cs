@@ -1,0 +1,291 @@
+using System.Net.NetworkInformation;
+
+namespace FamilyShield.Agent.Services;
+
+/// <summary>
+/// Runs the whole-computer web filter while this computer is paired (#624, ADR-0083). It replaces the proxy that only
+/// reached the service's own account. It follows the family's rules at once, repairs what somebody changes, and opens
+/// the computer when the filter itself cannot work.
+/// </summary>
+internal sealed class WebFilterService : BackgroundService
+{
+    internal static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(10);
+    internal static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan OldSettingsInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan AlertInterval = TimeSpan.FromHours(1);
+    private static readonly TimeSpan BlockedSiteQuiet = TimeSpan.FromMinutes(10);
+    private const int MissedProbesBeforeOpening = 3;
+
+    private readonly ILogger<WebFilterService> _log;
+    private readonly LocalRuleStore _store;
+    private readonly ApiClient _api;
+    private readonly AgentConfig _config;
+    private readonly WebFilterController _controller;
+    private readonly Action _cleanOldSettings;
+    private readonly HelplineAlertTracker _helplines = new();
+    private readonly Dictionary<string, DateTime> _blockedReported = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _noticing = new(32);
+    private readonly SemaphoreSlim _wake = new(0, 1);
+    private DateTime _retryAtUtc = DateTime.MinValue;
+    private DateTime _lastTamperAlertUtc = DateTime.MinValue;
+    private DateTime _lastFailedAlertUtc = DateTime.MinValue;
+    private volatile bool _stoppedAnswering;
+
+    public WebFilterService(ILogger<WebFilterService> log, LocalRuleStore store, ApiClient api, AgentConfig config)
+        : this(log, store, api, config, null, null)
+    {
+    }
+
+    internal WebFilterService(ILogger<WebFilterService> log, LocalRuleStore store, ApiClient api, AgentConfig config,
+        WebFilterController? controller, Action? cleanOldSettings)
+    {
+        _log = log;
+        _store = store;
+        _api = api;
+        _config = config;
+        _controller = controller ?? WebFilterController.ForWindows(log, Notice);
+        _cleanOldSettings = cleanOldSettings ?? new OldProxyCleanup(new WindowsMachineRegistry(), log).Run;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        // Everything below talks to Windows and may take a moment. The other workers start meanwhile.
+        await Task.Yield();
+        var watchdog = new Thread(() => Watch(stoppingToken)) { IsBackground = true, Name = "OSRA web filter check" };
+        NetworkAddressChangedEventHandler onNetwork = (_, _) => Wake();
+        _store.FilterChanged += Wake;
+        NetworkChange.NetworkAddressChanged += onNetwork;
+        try
+        {
+            watchdog.Start();
+            Tick(DateTime.UtcNow);
+            // After the filter and beside it: what it reads is written by the accounts on this computer, and may be a lot.
+            new Thread(() => CleanOldSettings(stoppingToken))
+            {
+                IsBackground = true, Name = "OSRA old filter clean-up", Priority = ThreadPriority.BelowNormal,
+            }.Start();
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                Tick(DateTime.UtcNow);
+                await _wake.WaitAsync(CheckInterval, stoppingToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // normal shutdown
+        }
+        finally
+        {
+            _store.FilterChanged -= Wake;
+            NetworkChange.NetworkAddressChanged -= onNetwork;
+            Quietly(_controller.Suspend);
+            _store.FilterRunning = false;
+        }
+    }
+
+    /// <summary>One check. Internal so that the whole decision can be tested without a computer's real settings.</summary>
+    internal void Tick(DateTime now)
+    {
+        // #2024 and the end of protection: nothing of the filter stays on the computer.
+        if (!_config.EnforceWebFilter || _store.ServicePaused)
+        {
+            Quietly(_controller.Release);
+            _store.FilterRunning = false;
+            _stoppedAnswering = false;
+            _retryAtUtc = DateTime.MinValue;
+            return;
+        }
+
+        if (_stoppedAnswering)
+        {
+            _stoppedAnswering = false;
+            Fail(now, "the resolver stopped answering");
+            return;
+        }
+        if (now < _retryAtUtc) return;
+
+        try
+        {
+            var host = Uri.TryCreate(_config.ApiBase ?? AgentConfig.ProductionApiBase, UriKind.Absolute, out var api) ? api.Host : null;
+            var tampered = _controller.Enforce(_store.FilterTable(host));
+            _store.FilterRunning = true;
+            if (tampered && now - _lastTamperAlertUtc >= AlertInterval)
+            {
+                _lastTamperAlertUtc = now;
+                _log.LogWarning("The web filter's settings were changed; they are back in place");
+                PostTamper("critical", "Web filter was bypassed",
+                    "The web filter's settings were changed on this computer. OSRA has put them back.", "proxy_disabled");
+            }
+        }
+        catch (Exception ex)
+        {
+            Fail(now, ex.Message);
+        }
+    }
+
+    /// <summary>The computer keeps its internet without a filter, the parent is told, and it tries again later.</summary>
+    private void Fail(DateTime now, string why)
+    {
+        _log.LogError("The web filter cannot run; this computer is open until it can: {Reason}", why);
+        Quietly(_controller.Suspend);
+        _store.FilterRunning = false;
+        _retryAtUtc = now + RetryAfterFailure;
+        if (now - _lastFailedAlertUtc < AlertInterval) return;
+        _lastFailedAlertUtc = now;
+        PostTamper("warning", "Web filter failed to start",
+            "The web filter could not run on this computer, so websites are not filtered until it can.", "proxy_failed");
+    }
+
+    /// <summary>
+    /// On its own thread, so it still works when everything else in the service has stopped. After three missed answers
+    /// it takes the firewall rule away, and Windows uses the next DNS server.
+    /// </summary>
+    private void Watch(CancellationToken stop)
+    {
+        var missed = 0;
+        while (!stop.WaitHandle.WaitOne(CheckInterval))
+        {
+            missed = _controller.Answers() ? 0 : missed + 1;
+            if (missed < MissedProbesBeforeOpening) continue;
+            missed = 0;
+            _controller.OpenNow();
+            _stoppedAnswering = true;
+            Wake();
+        }
+    }
+
+    private void CleanOldSettings(CancellationToken stop)
+    {
+        do Quietly(_cleanOldSettings);
+        while (!stop.WaitHandle.WaitOne(OldSettingsInterval));
+    }
+
+    /// <summary>Called while a question is being answered, so it only starts the work, and not without end.</summary>
+    private void Notice(DnsDecision decision, string asked)
+    {
+        if (!_noticing.Wait(0)) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await ObserveAsync(decision, asked, DateTime.UtcNow);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning("An alert from the web filter failed: {Error}", ex.GetType().Name);
+            }
+            finally
+            {
+                _noticing.Release();
+            }
+        });
+    }
+
+    /// <summary>
+    /// The alerts for one DNS question. A helpline tells the parent which service, once a day each (#1811). A blocked
+    /// site is reported as Android's <c>reportBlockedSite</c> does (#830, #1218, #1222).
+    /// </summary>
+    internal async Task ObserveAsync(DnsDecision decision, string asked, DateTime now)
+    {
+        if (_store.ServicePaused) return; // #2024: also for a question from just before the pause
+        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
+        if (decision.HelplineId is { } service)
+        {
+            await _helplines.TrySendOnceAsync(service, now, key => _api.PostAlert(new AlertDto
+            {
+                ChildId = _config.ChildId,
+                DeviceId = _config.DeviceId,
+                Severity = "warning",
+                Category = "helpline_visit",
+                Title = "Connection to a help or crisis service",
+                // Not "visited": an app can connect in the background.
+                Body = "This device tried to connect to a help or crisis service. This can happen in "
+                    + "the background, even if nobody opened the page. This service always stays open.",
+                Metadata = new Dictionary<string, object> { ["serviceId"] = service },
+                DedupeKey = key,
+            }));
+        }
+        else if (decision.Action == DnsAction.Sink && BlockedSite(decision, asked, now) is { } alert)
+        {
+            await _api.PostAlert(alert);
+        }
+    }
+
+    /// <summary>
+    /// One page is many DNS questions, so a site counts again only after ten minutes. The server alerts the parent for
+    /// the first attempts and groups the later ones by the count. The site's name goes along only while the server's
+    /// switch is on; otherwise all sites share one count and nothing names a site.
+    /// </summary>
+    private AlertDto? BlockedSite(DnsDecision decision, string asked, DateTime now)
+    {
+        var name = DnsFilterTable.Normalize(asked);
+        if (DnsFilterTable.IsExcludedFromReports(name)) return null;
+        // Read once, so that one alert is never half in each state.
+        var named = _store.Current?.SiteNames ?? false;
+        var key = named ? name : "";
+        lock (_blockedReported)
+        {
+            if (_blockedReported.TryGetValue(key, out var last) && now - last < BlockedSiteQuiet) return null;
+            foreach (var old in _blockedReported.Where(r => now - r.Value >= BlockedSiteQuiet).Select(r => r.Key).ToArray())
+                _blockedReported.Remove(old);
+            _blockedReported[key] = now;
+        }
+        var day = HelplinePolicy.FormatUtcDay(now);
+        return new AlertDto
+        {
+            ChildId = _config.ChildId,
+            DeviceId = _config.DeviceId,
+            Severity = "info",
+            Category = "web_threat",
+            // The filter sees a question for a name, not that a person opened the page.
+            Title = "Blocked site",
+            Body = "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in "
+                + "the background, even if nobody opened the page.",
+            Metadata = named
+                ? new Dictionary<string, object> { ["domain"] = name, ["reason"] = decision.Reason }
+                : new Dictionary<string, object> { ["reason"] = decision.Reason.Split(':')[0] },
+            DedupeKey = named ? $"domain:{name}:{day}" : $"web:{day}",
+            AttemptCount = _store.NextBlockedAttempt(key, day),
+        };
+    }
+
+    private void PostTamper(string severity, string title, string body, string type)
+    {
+        if (_store.ServicePaused) return; // #2024: the pause can begin while a check runs, and then there is no filter to miss
+        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
+        _ = _api.PostAlert(new AlertDto
+        {
+            ChildId = _config.ChildId,
+            DeviceId = _config.DeviceId,
+            Severity = severity,
+            Category = "tamper",
+            Title = title,
+            Body = body,
+            Metadata = new Dictionary<string, object> { ["type"] = type },
+        });
+    }
+
+    private void Wake()
+    {
+        try
+        {
+            _wake.Release();
+        }
+        catch (SemaphoreFullException)
+        {
+            // A check is already on its way.
+        }
+    }
+
+    private void Quietly(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            _log.LogError("A web filter step failed: {Error}", ex.Message);
+        }
+    }
+}
