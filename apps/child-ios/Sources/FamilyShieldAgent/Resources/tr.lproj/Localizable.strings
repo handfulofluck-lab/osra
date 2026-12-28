@@ -126,8 +126,8 @@
 "sos_cancelled" = "SOS iptal edildi.";
 "sos_sending_title" = "SOS gönderiliyor…";
 "sos_queued_title" = "Sıraya alındı. Çevrimiçi olunca gönderilecek.";
-"sos_sent_title" = "Uyarı gönderildi — olduğun yerde kal";
-"sos_sent_body" = "OSRA uyarıyı aldı.";
+"sos_sent_title" = "Uyarı gönderildi";
+"sos_sent_body" = "OSRA uyarıyı aldı. Telefonunu yanından ayırma. Tehlikedeysen güvenli bir yere git.";
 "sos_failed_title" = "SOS gönderilemedi.";
 "sos_retry" = "Tekrar dene";
 "sos_close" = "Kapat";

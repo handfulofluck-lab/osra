@@ -56,8 +56,9 @@ if MAPS_IOS_API_KEY=fake-ios-maps-key bash "$build_script" ios --release \
   exit 1
 fi
 
-# A store build (.ipa) stops without Google's key, and with the OpenStreetMap switch of the test builds.
+# A store build (.ipa) stops without Google's key, and with a switch of the test builds.
 printf '{"OSRA_TEST_OSM_MAPS":"true"}\n' > "$work/osm.json"
+printf '{"OSRA_FULL_CHILD_HELP":"true"}\n' > "$work/full-help.json"
 refused() {
   local expected=$1; shift
   if bash "$build_script" ipa --release "$@" > /dev/null 2> "$work/refused.log"; then
@@ -72,6 +73,8 @@ refused 'test builds only' --dart-define=OSRA_TEST_OSM_MAPS=true
 refused 'test builds only' --dart-define OSRA_TEST_OSM_MAPS=true
 refused 'test builds only' --dart-define-from-file="$work/osm.json"
 refused 'test builds only' --dart-define-from-file "$work/osm.json"
+refused 'OSRA_FULL_CHILD_HELP is for test builds only' --dart-define=OSRA_FULL_CHILD_HELP=true
+refused 'OSRA_FULL_CHILD_HELP is for test builds only' --dart-define-from-file="$work/full-help.json"
 EXPECT_IPA=1 bash "$build_script" ipa --release
 unset MAPS_IOS_API_KEY
 echo "iOS Maps build wrapper passed: missing key, both build inputs, signing settings, store refusals, and cleanup"

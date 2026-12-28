@@ -8,6 +8,7 @@ import Network
 struct SosEnvironment {
     var identity: () -> AgentIdentity? = { AgentIdentityStore.load() }
     var now: () -> Date = { Date() }
+    var clock: () -> SosClock? = { SosClock.now() }
     var sleep: (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
     var jitter: () -> Double = { Double.random(in: -1...1) }
     var send: (SosRecord) async -> SosDeliveryPolicy.Outcome = { record in
@@ -28,6 +29,8 @@ struct SosEnvironment {
     /// Hands the SOS to iOS, which sends it when there is a connection even while the app is suspended.
     var scheduleBackground: (SosRecord, TimeInterval) -> Void = { _, _ in }
     var cancelBackground: (String) -> Void = { _ in }
+    /// Takes back from iOS everything whose SOS is no longer saved.
+    var sweepBackground: @MainActor () -> Void = {}
 }
 
 /// #2030: the child's SOS on iPhone: countdown, send, queue. It belongs to the app and not to a screen, so a
@@ -90,14 +93,17 @@ public final class SosController: ObservableObject {
         pressFix = nil
         currentKey = nil
         failedRecord = nil
+        SosPendingStore.failedAt = nil
         phase = .counting(secondsLeft: SosDeliveryPolicy.countdownSeconds)
         let mine = press
         // Read here and not in the task: the time until the task gets its first turn counts too.
         let pressedAt = environment.now()
+        let tapClock = environment.clock()
+        let pairing = environment.identity()
         let endBackground = environment.beginBackground()
         Task { await self.findPosition(mine) }
         Task {
-            await self.countDown(mine, since: pressedAt)
+            await self.countDown(mine, pressedAt: pressedAt, tapClock: tapClock, pairing: pairing)
             endBackground()
         }
     }
@@ -122,7 +128,7 @@ public final class SosController: ObservableObject {
     public func retry() {
         guard phase == .failed else { return }
         guard let record = failedRecord,
-              SosDeliveryPolicy.shouldKeepTrying(now: environment.now(), pressedAt: record.pressedAt) else {
+              SosDeliveryPolicy.shouldKeepTrying(age: age(record)) else {
             start()
             return
         }
@@ -130,33 +136,35 @@ public final class SosController: ObservableObject {
         guard let identity = environment.identity(), identity.deviceId == record.deviceId,
               identity.childId == record.childId else { return }
         failedRecord = nil
+        SosPendingStore.failedAt = nil
         send(record)
     }
 
-    private func countDown(_ mine: Int, since startedAt: Date) async {
+    /// iOS can freeze the app anywhere in here. The SOS then goes out when the app runs again, for as long as an SOS
+    /// that waits for a connection would. Known limit: an app that is closed before the countdown ends has saved
+    /// nothing yet, so that press is lost.
+    private func countDown(_ mine: Int, pressedAt: Date, tapClock: SosClock?, pairing: AgentIdentity?) async {
         for left in stride(from: SosDeliveryPolicy.countdownSeconds, to: 0, by: -1) {
             guard press == mine else { return }
-            guard !isStale(startedAt) else { return cancel() }
+            if age(pressedAt, tapClock) > SosDeliveryPolicy.frozenAfter { break }
             phase = .counting(secondsLeft: left)
             do { try await environment.sleep(1) } catch { return }
         }
         guard press == mine else { return }
-        guard !isStale(startedAt) else { return cancel() }
         let now = environment.now()
-        pressFired = true
-        guard let identity = environment.identity() else {
+        guard SosDeliveryPolicy.shouldKeepTrying(age: age(pressedAt, tapClock)),
+              let identity = environment.identity(),
+              // Paired to another family during the freeze: this press has no family to go to.
+              pairing == nil || (pairing?.deviceId == identity.deviceId && pairing?.childId == identity.childId) else {
+            pressFix = nil
             phase = .failed
             return
         }
-        let record = SosRecord(identity: identity, deviceModel: environment.deviceModel, pressedAt: now,
-                               fix: SosLocation.newest(pressFix, environment.cachedFix()))
+        pressFired = true
+        let record = SosRecord(identity: identity, deviceModel: environment.deviceModel, pressedAt: pressedAt,
+                               now: now, tapClock: tapClock, fix: SosLocation.newest(pressFix, environment.cachedFix()))
         if let fix = pressFix { Task { await self.environment.uploadFix(fix) } }
         await send(record).value
-    }
-
-    /// The phone froze the app during the countdown: the child is no longer waiting for this SOS.
-    private func isStale(_ startedAt: Date) -> Bool {
-        environment.now().timeIntervalSince(startedAt) > SosDeliveryPolicy.staleCountdown
     }
 
     /// Uses the five seconds to get a fresh position. The alert never waits for it: one that comes later goes to the
@@ -171,6 +179,7 @@ public final class SosController: ObservableObject {
     /// Saved first, then sent, so an app that dies in between still has it. The task ends with the first try.
     @discardableResult
     private func send(_ record: SosRecord) -> Task<Void, Never> {
+        dropForeign()
         currentKey = record.dedupeKey
         records.append(record)
         SosPendingStore.save(records)
@@ -185,17 +194,36 @@ public final class SosController: ObservableObject {
 
     /// At launch, when the app opens, on a push wake and when the connection returns: send what is waiting, now.
     public func resume() {
+        environment.sweepBackground()
         let known = Set(records.map(\.dedupeKey))
         records.append(contentsOf: SosPendingStore.load().filter { !known.contains($0.dedupeKey) })
         if phase == .delivered, let deliveredAt, environment.now().timeIntervalSince(deliveredAt) > 60 * 60 {
             phase = .idle // an hour-old "Alert sent" must not read as an answer to a new emergency
         }
-        guard let newest = records.max(by: { $0.pressedAt < $1.pressedAt }) else { return }
-        if phase == .idle {
+        endOldFailure()
+        speakAboutSaved()
+        keepTrying(immediately: true)
+    }
+
+    /// A day-old failure ends, on the screen and on the phone. A failure without a saved time (unpaired) stays.
+    private func endOldFailure() {
+        guard let failedAt = SosPendingStore.failedAt,
+              !SosDeliveryPolicy.shouldKeepTrying(age: abs(environment.now().timeIntervalSince(failedAt))) else { return }
+        SosPendingStore.failedAt = nil
+        guard phase == .failed else { return }
+        failedRecord = nil
+        phase = .idle
+    }
+
+    /// After a relaunch the screen has nothing of its own to say yet: then the last press speaks, failed or waiting.
+    private func speakAboutSaved() {
+        guard phase == .idle else { return }
+        if SosPendingStore.failedAt != nil {
+            phase = .failed
+        } else if let newest = records.max(by: { $0.pressedAt < $1.pressedAt }) {
             currentKey = newest.dedupeKey
             phase = .queued
         }
-        keepTrying(immediately: true)
     }
 
     private func keepTrying(immediately: Bool) {
@@ -224,26 +252,24 @@ public final class SosController: ObservableObject {
         }
     }
 
+    private func age(_ record: SosRecord) -> TimeInterval { age(record.pressedAt, record.tapClock) }
+
+    private func age(_ pressedAt: Date, _ tapClock: SosClock?) -> TimeInterval {
+        SosDeliveryPolicy.age(now: environment.now(), pressedAt: pressedAt, clock: environment.clock(), tapClock: tapClock)
+    }
+
     private func delay(_ record: SosRecord) -> TimeInterval {
         SosDeliveryPolicy.delay(afterAttempts: record.attempts,
-                                age: environment.now().timeIntervalSince(record.pressedAt),
+                                age: age(record),
                                 jitter: environment.jitter())
     }
 
     func attempt(_ key: String) async {
-        guard !inFlight.contains(key), let record = records.first(where: { $0.dedupeKey == key }) else { return }
-        guard SosDeliveryPolicy.shouldKeepTrying(now: environment.now(), pressedAt: record.pressedAt) else {
+        guard !inFlight.contains(key) else { return }
+        dropForeign() // never send one family's SOS with another pairing
+        guard let record = records.first(where: { $0.dedupeKey == key }) else { return }
+        guard SosDeliveryPolicy.shouldKeepTrying(age: age(record)) else {
             finish(key, .failed)
-            return
-        }
-        if let identity = environment.identity() {
-            // Never send one family's SOS with another pairing.
-            guard identity.deviceId == record.deviceId, identity.childId == record.childId else {
-                finish(key, .failed)
-                return
-            }
-        } else if !SosPendingStore.load().contains(where: { $0.dedupeKey == key }) {
-            finish(key, .failed) // unpaired: `AgentIdentityStore.clear` emptied the store
             return
         }
         inFlight.insert(key)
@@ -254,7 +280,40 @@ public final class SosController: ObservableObject {
         settle(key, outcome)
     }
 
+    /// The phone was unpaired or paired anew. What waited for the old family goes now, not at the next try.
+    func pairingCleared() {
+        dropForeign(unpaired: true)
+        environment.sweepBackground()
+    }
+
+    /// Drops every SOS that belongs to no pairing of this phone. All at once: ending them one by one would save the
+    /// others again, with their position. Without an identity the saved list decides, because the Keychain can be
+    /// unreadable for a moment and `AgentIdentityStore.clear` empties the list. After a clear nothing is in doubt.
+    private func dropForeign(unpaired: Bool = false) {
+        guard !records.isEmpty else { return }
+        let belongs: (SosRecord) -> Bool
+        if let identity = environment.identity() {
+            belongs = { $0.deviceId == identity.deviceId && $0.childId == identity.childId }
+        } else {
+            let saved = unpaired ? [] : Set(SosPendingStore.load().map(\.dedupeKey))
+            belongs = { saved.contains($0.dedupeKey) }
+        }
+        let foreign = records.filter { !belongs($0) }
+        guard !foreign.isEmpty else { return }
+        records.removeAll { !belongs($0) }
+        SosPendingStore.save(records)
+        for record in foreign {
+            environment.cancelBackground(record.dedupeKey)
+            if record.dedupeKey == currentKey {
+                phase = .failed
+                failedRecord = record
+            }
+        }
+    }
+
     private func settle(_ key: String, _ outcome: SosDeliveryPolicy.Outcome) {
+        // Unpaired while the try was on its way: it must not be saved or given to iOS again.
+        if outcome == .retry { dropForeign() }
         guard let index = records.firstIndex(where: { $0.dedupeKey == key }) else { return }
         switch outcome {
         case .delivered: finish(key, .delivered)
@@ -270,17 +329,25 @@ public final class SosController: ObservableObject {
     private func finish(_ key: String, _ result: Phase) {
         guard let index = records.firstIndex(where: { $0.dedupeKey == key }) else { return }
         let record = records.remove(at: index)
+        dropForeign()
         SosPendingStore.save(records)
         environment.cancelBackground(key)
         guard key == currentKey else { return }
         phase = result
-        if result == .delivered { deliveredAt = environment.now() } else { failedRecord = record }
+        if result == .delivered {
+            deliveredAt = environment.now()
+        } else {
+            failedRecord = record
+            SosPendingStore.failedAt = environment.now()
+        }
     }
 
     /// iOS finished an upload it was given. No answer means one more try now, freshly signed: the signature of an
     /// upload that waited for a connection is often too old by the time it is sent.
     func backgroundFinished(_ key: String, _ outcome: SosDeliveryPolicy.Outcome) async {
         if records.isEmpty { records = SosPendingStore.load() }
+        endOldFailure()
+        speakAboutSaved() // iOS may have started the app only for this answer, and the child must see it later
         if outcome == .retry { await attempt(key) } else { settle(key, outcome) }
     }
 }

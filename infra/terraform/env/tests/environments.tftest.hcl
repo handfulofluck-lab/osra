@@ -1348,6 +1348,110 @@ run "apns_off_by_default_and_mapped_when_enabled" {
   }
 }
 
+run "store_billing_off_by_default" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition = (
+      length(aws_iam_role.api_billing) == 0 &&
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x if startswith(x.name, "PLAY_") || startswith(x.name, "APPLE_IAP_")]) == 0
+    )
+    error_message = "with no store settings the task has no billing role and no store setting (#685)"
+  }
+}
+
+run "store_billing_mapped_when_set" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+    play_billing = {
+      wif_provider               = "projects/123456789/locations/global/workloadIdentityPools/osra-test/providers/aws"
+      service_account_email      = "play-billing@osra-test.iam.gserviceaccount.com"
+      rtdn_audience              = "https://api.example.com/v1/billing/google/rtdn"
+      rtdn_service_account_email = "play-push@osra-test.iam.gserviceaccount.com"
+    }
+    apple_iap = { app_id = "1234567890" }
+  }
+
+  assert {
+    condition = (
+      length(aws_iam_role.api_billing) == 1 &&
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x if startswith(x.name, "PLAY_")]) == 5 &&
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "APPLE_IAP_ALLOW_SANDBOX"]) == "false"
+    )
+    error_message = "store settings map the five Play names, the Apple names with the sandbox off, and one role (#685)"
+  }
+}
+
+run "production_refuses_play_on_the_api_role" {
+  command = plan
+
+  variables {
+    environment              = "production"
+    email_provider           = "ses"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    play_billing = {
+      wif_provider               = "projects/123456789/locations/global/workloadIdentityPools/osra-production/providers/aws"
+      service_account_email      = "play-billing@osra-test.iam.gserviceaccount.com"
+      rtdn_audience              = "https://api.example.com/v1/billing/google/rtdn"
+      rtdn_service_account_email = "play-push@osra-test.iam.gserviceaccount.com"
+    }
+  }
+
+  expect_failures = [terraform_data.production_guard]
+}
+
+run "store_billing_refuses_a_personal_account" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+    play_billing = {
+      wif_provider               = "projects/123456789/locations/global/workloadIdentityPools/osra-test/providers/aws"
+      service_account_email      = "someone@example.com"
+      rtdn_audience              = "https://api.example.com/v1/billing/google/rtdn"
+      rtdn_service_account_email = "play-push@osra-test.iam.gserviceaccount.com"
+    }
+  }
+
+  expect_failures = [var.play_billing]
+}
+
 run "apns_needs_both_ids" {
   command = plan
 
@@ -3309,4 +3413,71 @@ run "staging_refuses_the_production_ai_engine" {
   }
 
   expect_failures = [var.ai_engine]
+}
+
+run "roles_have_no_upper_limit_by_default" {
+  command = apply
+
+  variables {
+    environment           = "loadtest"
+    api_image             = "example/api:test"
+    loadtest_mode         = true
+    allowed_cidrs         = ["203.0.113.7/32"]
+    base_state_key        = "loadtest/base/terraform.tfstate"
+    loadtest_deadline_utc = "2026-12-01T05:00:00"
+  }
+
+  assert {
+    condition     = aws_iam_role.loadtest_runner[0].permissions_boundary == null && aws_iam_role.loadtest_guard[0].permissions_boundary == null
+    error_message = "without the setting the roles stay as they are"
+  }
+}
+
+run "roles_take_the_upper_limit" {
+  command = apply
+
+  variables {
+    environment              = "loadtest"
+    api_image                = "example/api:test"
+    loadtest_mode            = true
+    allowed_cidrs            = ["203.0.113.7/32"]
+    base_state_key           = "loadtest/base/terraform.tfstate"
+    loadtest_deadline_utc    = "2026-12-01T05:00:00"
+    permissions_boundary_arn = "arn:aws:iam::000000000000:policy/team/test-limit"
+  }
+
+  assert {
+    condition = alltrue([for role in [aws_iam_role.loadtest_runner[0], aws_iam_role.loadtest_guard[0]] :
+      role.permissions_boundary == "arn:aws:iam::000000000000:policy/team/test-limit"
+    ])
+    error_message = "the load test's roles carry the upper limit"
+  }
+
+  # Mutant: a new role without the line. Counted in the source, so it also covers roles that are off in this run.
+  assert {
+    condition = alltrue([for f in fileset(path.module, "*.tf") :
+      length(regexall("(?m)^resource \"aws_iam_role\" ", file("${path.module}/${f}"))) == length(regexall("(?m)^  permissions_boundary += var\\.permissions_boundary_arn", file("${path.module}/${f}")))
+    ])
+    error_message = "every role of this stack takes the upper limit from permissions_boundary_arn"
+  }
+}
+
+run "role_upper_limit_must_be_a_policy_arn" {
+  command = plan
+
+  variables {
+    api_image                = "example/api:test"
+    permissions_boundary_arn = "osra-limit"
+  }
+  expect_failures = [var.permissions_boundary_arn]
+}
+
+run "role_upper_limit_needs_a_policy_name" {
+  command = plan
+
+  variables {
+    api_image                = "example/api:test"
+    permissions_boundary_arn = "arn:aws:iam::000000000000:policy/team/"
+  }
+  expect_failures = [var.permissions_boundary_arn]
 }

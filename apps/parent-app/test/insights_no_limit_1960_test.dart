@@ -90,13 +90,13 @@ void main() {
     return lookupAppLocalizations(locale);
   }
 
-  LimitRingPainter dailyRingPainter(WidgetTester tester) {
+  LimitBarPainter dailyRingPainter(WidgetTester tester) {
     final ringBox = find.byKey(const ValueKey('dailyLimitRing'));
     expect(ringBox, findsOneWidget);
     final customPaint = tester.widget<CustomPaint>(
       find.descendant(of: ringBox, matching: find.byType(CustomPaint)),
     );
-    return customPaint.painter! as LimitRingPainter;
+    return customPaint.painter! as LimitBarPainter;
   }
 
   LineChartData trendChartData(WidgetTester tester) {
