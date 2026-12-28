@@ -13,13 +13,13 @@ locals {
     "restore-record-late" = {
       metric      = "RestoreRecordLate"
       pattern     = "restore_record_late"
-      description = "For more than 5 minutes the API could not copy deletions and withdrawals out of the database. They wait there and nothing is lost, but until this ends no new API task can start, and a restore could bring them back. Check the restore-record bucket."
+      description = "For more than 5 minutes the API could not copy deletions and withdrawals out of the database. They wait there and nothing is lost, but a restore now could bring them back. A crashed task is still replaced as long as another one has run in the last 10 minutes. Check the restore-record bucket."
     }
     # Every message about a closed API or a broken record holds these two words (services/api/src/lib/restoreRecord.ts).
     "restore-record-closed" = {
       metric      = "RestoreRecordClosed"
       pattern     = "\"restore record:\""
-      description = "ACT NOW: the database and the restore record do not fit together, or a file of the record is missing or damaged. API tasks may refuse to run; the log line says which. After a restore that is right until the replay has finished. Otherwise another server or a copy of the database may be writing to the same bucket."
+      description = "ACT NOW: the database and the restore record do not fit together, or a file of the record is missing or damaged. API tasks may refuse to run; the log line says which. After a restore that is right until the replay has finished. Otherwise a copy of the database may have written to the same bucket (README, The restore record)."
     }
   } : {}
 }

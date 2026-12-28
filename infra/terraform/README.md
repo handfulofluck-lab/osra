@@ -869,23 +869,28 @@ and security group, and a `node` command. Post the results on #637:
 
 A restored database holds again what families had deleted or withdrawn since the backup. With `restore_record_enabled`
 in base and then in env, the API copies each such act into numbered files in its own bucket, and does not start on a
-database that is older than these files (`services/api/src/lib/restoreRecord.ts`). The API's role may list, read and
-write. The bucket refuses every overwrite and every delete, for administrators too, and files go after 21 days. It works
-with and without the closed exit. While S3 does not answer, running tasks go on, but no new one starts.
+database that is older than these files (`services/api/src/lib/restoreRecord.ts`). Only the API's role may list, read and
+write, and nobody may overwrite or delete, administrators included. Files go after 21 days. It works with and without the
+closed exit.
 
-**After a restore:**
+**After a restore.** Each step has its own check, and its result is written down before the next one:
 
-1. Bring the API to 0 running tasks and check it. A server that still runs on the old database would write to the record.
-2. Restore the database, point `DATABASE_URL` at it and run the migrations.
-3. Run `node dist/scripts/restore-replay.js check --lost-at <time>` as a one-off task from the **API's** task definition,
-   in its subnets and security group. The db-admin task has neither Redis nor the role. Pass `RESTORE_ID`, a new word, as
-   an environment override of the run.
-4. The same with `replay`. Its last line says how many milliseconds before the loss the record does not cover.
-5. Set `restore_id` in env to the same word, plan, apply, and start the API.
+1. Automatic scaling off (both limits 0), then the API at 0 running tasks. Nothing may still talk to the old database.
+2. Choose the new word for `restore_id`, 1 to 64 letters, digits, dots, colons, dashes or underscores. Set it in env and
+   read it back from the task definition **before** `DATABASE_URL` points anywhere else.
+3. Restore the database under a **new** address and never give it the old name: the address is one of the signs by which
+   the API knows a restored database. Write down how long the restore took. It must be more than 10 minutes.
+4. Point `DATABASE_URL` at it and run the migrations with the db-admin task. Then take a fresh copy of this database.
+5. Run `node dist/scripts/restore-replay.js check --lost-at <time>` as a one-off task from the **API's** task definition,
+   in its subnets and security group. The db-admin task has neither Redis nor the role.
+6. A person compares the numbers of each kind and says go.
+7. The same task with `replay --lost-at <time> --acts <number from check> --by <who>`. The script's own text explains
+   when it asks for `--everybody`.
+8. Scaling back on, start the API. A deleted test family stays deleted, one phone checks in, and an SOS from a made-up
+   phone arrives.
 
-**For a practice restore, never start the API or the replay with the live bucket or the live Redis.** The copy would
-write files of its own, and the live API closes when it finds one. Give a practice its own bucket, with the files copied
-into it, and its own Redis.
+**A rehearsal** uses its own bucket, its own Redis and its own role. The live bucket refuses every other role. If a copy of
+the live database did write there, the API says so in the log, and `restore-replay.js ignore` opens it again.
 
 ### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
 

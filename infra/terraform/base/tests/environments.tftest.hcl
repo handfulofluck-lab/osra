@@ -828,6 +828,13 @@ run "role_upper_limit_needs_a_policy_name" {
 run "restore_record_is_written_once" {
   command = plan
 
+  # Known only after an apply otherwise.
+  override_resource {
+    target          = aws_iam_role.api_task
+    override_during = plan
+    values          = { arn = "arn:aws:iam::000000000000:role/osra-production-api-task" }
+  }
+
   variables {
     restore_record_enabled       = true
     email_domain                 = "example.test"
@@ -865,8 +872,9 @@ run "restore_record_is_written_once" {
       ["DenyInsecureTransport", "Deny", "*", "s3:*", { Bool = { "aws:SecureTransport" = "false" } }],
       ["WriteOnlyUnderAFreeName", "Deny", "*", "s3:PutObject", { Null = { "s3:if-none-match" = "true" } }],
       ["NobodyDeletes", "Deny", "*", ["s3:DeleteObject", "s3:DeleteObjectVersion"], null],
+      ["OnlyTheApiReadsAndWrites", "Deny", "*", ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject", "s3:ListBucket"], { ArnNotEquals = { "aws:PrincipalArn" = "arn:aws:iam::000000000000:role/osra-production-api-task" } }],
     ]
-    error_message = "nobody may overwrite or delete a file of the record"
+    error_message = "nobody may overwrite or delete a file of the record, and only the API may read or write one"
   }
   assert {
     condition = jsondecode(aws_iam_role_policy.api_task_restore_record[0].policy).Statement == [
