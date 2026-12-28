@@ -44,6 +44,7 @@ def evaluate(deadline=DEADLINE):
         user = 'jsonencode({Version="2012-10-17",Statement=[]})'
     fixture = 'variable "production_account_id" { default = "fixture-production-account" }\n'
     fixture += 'variable "mac_access_expires_at" { default = ' + json.dumps(deadline) + ' }\n'
+    fixture += 'variable "mac_agent_enabled" { default = true }\n'
     module = fixture + existing_locals + deadline_locals + '\nlocals {\nuser=' + user + '\nscp=' + scp + '\n}\n'
     with tempfile.TemporaryDirectory(prefix=".osra-deadline-test-", dir=ROOT) as directory:
         Path(directory, "main.tf").write_text(module)
@@ -134,13 +135,28 @@ class AuthorizationDeadlineTests(unittest.TestCase):
     def test_existing_scp_denies_and_conditions_are_unchanged(self):
         previous = [statement for statement in self.documents["scp"]["Statement"] if statement["Sid"] != "MacAuthorizationExpired"]
         digest = hashlib.sha256(json.dumps(previous, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-        self.assertEqual(digest, "cda9ff5a8f9bae4cc4c21275799bae19c4a36f44b35583e76191e496a2a47c6d")
+        self.assertEqual(digest, "2e54df724d6f8464cebe212e618a5a3c45f0a12e730a370c65e2c0a6ebd9c8e0")
         for action in ["cloudtrail:StopLogging", "rds:DeleteDBSnapshot"]:
             for identity in [MAC, "osra-staging-deployer", None]:
                 for offset in [-1, 0, 1]:
                     self.assertTrue(denied(self.documents["scp"], self.at + timedelta(seconds=offset), identity, action=action))
-        owner = "arn:aws:iam::fixture-production-account:role/aws-reserved/sso.amazonaws.com/fixture-region/fixture-owner"
+
+    def test_only_the_one_administrator_role_is_excepted(self):
+        # Mutants: the whole Identity Center path, another account, or a shorter pattern in the exception.
+        path = "role/aws-reserved/sso.amazonaws.com/"
+        account = "arn:aws:iam::fixture-production-account:"
+        owner = account + path + "AWSReservedSSO_OsraAdministrator_0123456789abcdef"
         self.assertFalse(denied(self.documents["scp"], self.at, principal=owner, action="cloudtrail:StopLogging"))
+        for other in [
+            account + path + "AWSReservedSSO_ReadOnly_0123456789abcdef",
+            account + path + "AWSReservedSSO_OsraAdministratorTwo_0123456789abcdef",
+            account + path + "AWSReservedSSO_OsraAdministrator_0123456789abcdef0",
+            account + path + "fixture-region/AWSReservedSSO_OsraAdministrator_0123456789abcdef",
+            account + "role/AWSReservedSSO_OsraAdministrator_0123456789abcdef",
+            "arn:aws:iam::fixture-other-account:" + path + "AWSReservedSSO_OsraAdministrator_0123456789abcdef",
+        ]:
+            with self.subTest(principal=other):
+                self.assertTrue(denied(self.documents["scp"], self.at, principal=other, action="cloudtrail:StopLogging"))
 
     def test_guard_is_literal_deny_only_and_existing_size_limits_stay(self):
         user = self.documents["user"]
@@ -155,7 +171,7 @@ class AuthorizationDeadlineTests(unittest.TestCase):
 
     def test_only_existing_mac_user_and_production_attachment_are_bound(self):
         source = (ROOT / "mac_authorization_deadline.tf").read_text()
-        self.assertRegex(source, r'user\s*= aws_iam_user.codex_mac.name')
+        self.assertRegex(source, r'user\s*= aws_iam_user\.codex_mac\[0\]\.name')
         guardrails = (ROOT / "agent_guardrails.tf").read_text()
         attachment = re.search(r'resource "aws_organizations_policy_attachment" "agent_cannot_erase_evidence_production" \{(.*?)\n\}', guardrails, re.S).group(1)
         self.assertRegex(attachment, r'policy_id\s*= aws_organizations_policy.agent_cannot_erase_evidence.id')

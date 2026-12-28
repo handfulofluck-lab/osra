@@ -231,13 +231,13 @@ void main() {
       expect(find.byType(RulesEditorScreen), findsOneWidget);
       // #931 and main both found that the Apps tab can be taller than a phone screen once the action
       // selector stacks, so the picker — the last row on the tab — is scrolled to rather than assumed to
-      // be built inside the viewport. Main's finder is kept: it targets the vertical scrollable inside
-      // the TabBarView, which is narrower than matching every down-axis Scrollable.
+      // be built inside the viewport. Main's finder is kept: it targets the vertical scrollable of
+      // the Apps rules, which is narrower than matching every down-axis Scrollable.
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('pickInstalledApp')),
         150,
         scrollable: find.descendant(
-          of: find.byType(TabBarView),
+          of: find.byKey(const ValueKey('appsRulesList')),
           matching: find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical),
         ),
       );
