@@ -57,6 +57,16 @@ describe("fresh location on an open SOS (#2027)", () => {
     });
   });
 
+  // The phone measured the age at the press, and this SOS waited an hour. Mutant: count it from the arrival.
+  it("counts the age of a stored place from the press, and has no time for it when the press is not known", () => {
+    const place = (age: number, press?: number) =>
+      alertRow({ lat: 25.1, lng: 55.1, ageSeconds: age, ...(press === undefined ? {} : { sosPressedAt: at(press).toISOString() }) });
+    expect(withFresherLocation(place(60, -3600), ping(-200), at(10))).toMatchObject({ lat: 25.2, takenAt: at(-200).toISOString() });
+    expect(withFresherLocation(place(60, -10), ping(-100), at(10))).toBeNull();
+    expect(withFresherLocation(place(60, -10), ping(-50), at(10))).toMatchObject({ lat: 25.2 });
+    expect(withFresherLocation(place(60), ping(-200), at(10))).toMatchObject({ lat: 25.2 });
+  });
+
   // Mutant: take whatever ping came last. The phone uploads buffered, older pings too.
   it("ignores a ping that is older than the stored place, long before the SOS, or from the future", () => {
     const fresh = alertRow({ ...OLD_PLACE, takenAt: at(20).toISOString() });
