@@ -74,7 +74,7 @@ fun DisclosureScreen(
     copy: DisclosureCopy,
     onAgree: () -> Unit,
     onNotNow: () -> Unit,
-    onPrivacyPolicy: () -> Unit,
+    onPrivacyPolicy: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current

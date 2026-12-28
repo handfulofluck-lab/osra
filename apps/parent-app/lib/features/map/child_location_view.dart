@@ -117,8 +117,29 @@ const Duration kStaleLocationAfter = Duration(minutes: 30);
 bool isStaleFix(DateTime? timestamp, DateTime now) =>
     timestamp == null || now.difference(timestamp.toLocal()) > kStaleLocationAfter;
 
+/// How long the text and colour of a [FreshnessLine] stay true: until the age reaches its next whole
+/// minute, hour or day. One millisecond more, because a fix is stale when *older* than 30 minutes.
+Duration? untilFreshnessChanges(DateTime? timestamp, DateTime now) {
+  if (timestamp == null) return null;
+  final age = now.difference(timestamp.toLocal());
+  final Duration next;
+  if (age.inMinutes < 1) {
+    next = const Duration(minutes: 1);
+  } else if (age.inMinutes < 60) {
+    next = Duration(minutes: age.inMinutes + 1);
+  } else if (age.inHours < 24) {
+    next = Duration(hours: age.inHours + 1);
+  } else {
+    next = Duration(days: age.inDays + 1);
+  }
+  return next - age + const Duration(milliseconds: 1);
+}
+
 /// The freshness line: plain when recent; warning colour with a clock icon when stale (Bureau #1004).
-class FreshnessLine extends ConsumerWidget {
+///
+/// It grows old by itself (#1357): when no new position arrives nothing else rebuilds an open screen, and
+/// "Updated just now" would stay there for hours.
+class FreshnessLine extends ConsumerStatefulWidget {
   final DateTime? timestamp;
   final TextStyle? style;
 
@@ -127,12 +148,41 @@ class FreshnessLine extends ConsumerWidget {
   const FreshnessLine({super.key, required this.timestamp, this.style, this.suffix});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FreshnessLine> createState() => _FreshnessLineState();
+}
+
+class _FreshnessLineState extends ConsumerState<FreshnessLine> {
+  Timer? _tick;
+
+  /// Timers stand still while the phone sleeps, so coming back to the app reads the clock again.
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: () => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final timestamp = widget.timestamp;
+    final style = widget.style;
+    final suffix = widget.suffix;
     final now = ref.watch(clockProvider)();
+    _tick?.cancel();
+    final wait = untilFreshnessChanges(timestamp, now);
+    _tick = wait == null ? null : Timer(wait, () => setState(() {}));
     final stale = isStaleFix(timestamp, now);
     final theme = Theme.of(context);
     final color = stale ? context.tokens.severityWarningText : theme.colorScheme.onSurfaceVariant;
-    final text = [locationFreshness(context, timestamp, now), if (suffix != null) suffix!].join(' · ');
+    final text = [locationFreshness(context, timestamp, now), if (suffix != null) suffix].join(' · ');
     return Row(
       key: ValueKey(stale ? 'freshness-stale' : 'freshness-fresh'),
       mainAxisSize: MainAxisSize.min,

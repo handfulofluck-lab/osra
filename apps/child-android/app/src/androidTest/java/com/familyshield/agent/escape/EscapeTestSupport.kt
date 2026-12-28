@@ -14,17 +14,22 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.AndroidPackageFacts
+import com.familyshield.agent.enforcement.BedtimeLockOverrideStore
+import com.familyshield.agent.enforcement.BlockActivity
 import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.LockEnforcementPolicy
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.setup.AppInfoSharing
+import com.familyshield.agent.vpn.VpnState
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -187,6 +192,52 @@ internal object EscapeTestSupport {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
             )
+        }
+    }
+
+    /**
+     * #2453 (8148193115): clears residual block state left over from a prior instrumentation row
+     * (paused-internet flag, bedtime override, VPN filter-loss state, and any live BlockActivity
+     * task) so tests that block nothing start from a clean phone.
+     */
+    fun clearBlockAndDismiss(
+        instrumentation: Instrumentation,
+        targetContext: Context,
+        entry: WorkerEntryPoint,
+    ) {
+        val app = targetContext.applicationContext
+        runCatching { entry.ruleRepository().setPausedInternet(false) }
+        runCatching { BedtimeLockOverrideStore.clear(app) }
+        runCatching { VpnState.clearFilterLoss(app) }
+        val stages = listOf(
+            Stage.PRE_ON_CREATE,
+            Stage.CREATED,
+            Stage.STARTED,
+            Stage.RESUMED,
+            Stage.PAUSED,
+            Stage.STOPPED,
+        )
+        runCatching {
+            instrumentation.runOnMainSync {
+                val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+                val openBlocks = stages
+                    .flatMap { stage -> monitor.getActivitiesInStage(stage) }
+                    .filterIsInstance<BlockActivity>()
+                    .distinct()
+                for (block in openBlocks) {
+                    if (!block.isFinishing && !block.isDestroyed) {
+                        runCatching { block.finishAndRemoveTask() }.onFailure { block.finish() }
+                    }
+                }
+            }
+        }
+        runCatching {
+            val taskIdRegex = Regex("""Task\{\S+ #(\d+) """)
+            runShell(instrumentation, "dumpsys activity recents")
+                .lineSequence()
+                .filter { "* Recent #" in it && "BlockActivity" in it }
+                .mapNotNull { taskIdRegex.find(it)?.groupValues?.get(1) }
+                .forEach { taskId -> runShell(instrumentation, "am stack remove $taskId") }
         }
     }
 
@@ -381,8 +432,8 @@ internal object EscapeTestSupport {
  * RuleRepository.refresh() through DynamicBaseUrlInterceptor + Moshi + DataStore (zero production
  * test seams and zero external test dependencies).
  */
-internal class LocalRulesServer : Closeable {
-    private val socket = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+internal class LocalRulesServer(port: Int = 0) : Closeable {
+    private val socket = ServerSocket(port, 16, InetAddress.getByName("127.0.0.1"))
     private val running = AtomicBoolean(true)
 
     @Volatile
