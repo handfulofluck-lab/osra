@@ -1,0 +1,128 @@
+using System.Net;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace FamilyShield.Agent.Services;
+
+/// <summary>
+/// Puts the four parts of the filter in place and takes them away again, in the order that never leaves the computer
+/// without DNS: the resolver must answer before any connection points at it, and the firewall rule comes last on the way
+/// in and goes first on the way out.
+/// </summary>
+internal sealed class WebFilterController(
+    AdapterDns dns,
+    IFirewallBackend firewall,
+    BrowserPolicies policies,
+    Func<Func<DnsFilterTable>, Func<IReadOnlyList<IPAddress>>, IDnsServer> createServer,
+    Action flushCache) : IDisposable
+{
+    private static readonly TimeSpan ProbeTime = TimeSpan.FromSeconds(2);
+
+    private readonly object _gate = new();
+    private volatile DnsFilterTable _table = DnsFilterTable.Open;
+    private volatile IDnsServer? _server;
+
+    public static WebFilterController ForWindows(ILogger log, Action<DnsDecision, string> observe)
+    {
+        var registry = new WindowsMachineRegistry();
+        var backend = new WindowsAdapterBackend();
+        return new WebFilterController(new AdapterDns(registry, backend, log), new WfpFirewall(),
+            new BrowserPolicies(registry, log),
+            (table, upstreams) => new DnsResolver(table, upstreams, observe, log), backend.FlushCache);
+    }
+
+    public bool Running => _server is not null;
+
+    /// <summary>
+    /// Starts the filter, or checks that all of it is still in place and repairs it. True when somebody had changed it
+    /// since the last check. Throws when it cannot run; the caller then calls <see cref="Release"/>.
+    /// </summary>
+    public bool Enforce(DnsFilterTable table)
+    {
+        lock (_gate)
+        {
+            var changed = table.Fingerprint != _table.Fingerprint;
+            _table = table;
+            var starting = _server is null;
+            if (starting)
+            {
+                var server = createServer(() => _table, () => dns.Upstreams);
+                try
+                {
+                    server.Start();
+                    if (!server.Probe(ProbeTime)) throw new InvalidOperationException("The local DNS resolver does not answer");
+                }
+                catch
+                {
+                    server.Dispose();
+                    throw;
+                }
+                _server = server;
+            }
+            var tampered = dns.Apply();
+            if (!firewall.IsActive())
+            {
+                firewall.Apply();
+                tampered |= !starting;
+            }
+            tampered |= policies.Apply(table);
+            if (starting || changed) flushCache();
+            // While the service was not running, a new list can also be the family's own choice.
+            return tampered && !starting;
+        }
+    }
+
+    /// <summary>The service stops but the family keeps the filter: DNS goes back, the browser settings stay.</summary>
+    public void Suspend() => Stop(keepPolicies: true);
+
+    /// <summary>Everything goes back to how it was before OSRA. Also cleans up after an earlier run that crashed.</summary>
+    public void Release() => Stop(keepPolicies: false);
+
+    /// <summary>
+    /// Called by the watchdog when the resolver has stopped answering. Without the lock, because the thread that holds it
+    /// may be the one that hangs. Windows then uses the next DNS server in each connection's list.
+    /// </summary>
+    public void OpenNow() => firewall.Release();
+
+    public bool Answers() => _server?.Probe(ProbeTime) ?? true;
+
+    private void Stop(bool keepPolicies)
+    {
+        firewall.Release();
+        lock (_gate)
+        {
+            firewall.Release(); // again, for a start that was in progress
+            dns.Restore();
+            if (!keepPolicies) policies.Restore();
+            var server = _server;
+            _server = null;
+            if (server is null) return;
+            server.Dispose();
+            flushCache();
+        }
+    }
+
+    public void Dispose() => Stop(keepPolicies: true);
+}
+
+/// <summary>For the service without a paired child, and for the uninstaller.</summary>
+public static class WebFilterCleanup
+{
+    /// <summary>Puts every setting back and removes what the older filter left. Never throws.</summary>
+    public static void Run(ILogger? log = null)
+    {
+        log ??= NullLogger.Instance;
+        try
+        {
+            WebFilterController.ForWindows(log, (_, _) => { }).Release();
+            var registry = new WindowsMachineRegistry();
+            new OldProxyCleanup(registry, log).Run();
+            // A setting that could not be put back stays saved for the next try.
+            foreach (var path in new[] { AdapterDns.JournalPath, BrowserPolicies.JournalPath, @"HKLM\SOFTWARE\OSRA\WebFilter" })
+                registry.DeleteKeyIfEmpty(path);
+        }
+        catch (Exception ex)
+        {
+            log.LogError("The web filter clean-up did not finish: {Error}", ex.Message);
+        }
+    }
+}

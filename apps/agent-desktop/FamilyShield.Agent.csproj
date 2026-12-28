@@ -24,7 +24,6 @@
     <PackageReference Include="Microsoft.Extensions.Http" Version="8.0.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.6" />
     <PackageReference Include="System.Reactive" Version="6.0.1" />
-    <PackageReference Include="Titanium.Web.Proxy" Version="3.2.3" />
   </ItemGroup>
   <ItemGroup>
     <!-- The xunit test project lives under tests/; keep it out of the shared library. -->
@@ -34,8 +33,6 @@
     <Compile Remove="src/**/*.cs" />
     <EmbeddedResource Remove="src/**/*" />
     <None Remove="src/**/*" />
-    <!-- Emergency proxy reset shipped beside the exe (BUG-007). -->
-    <None Include="reset-proxy.bat" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- Command dispatch mapping (Feature #11) is tested from the xunit project. -->
