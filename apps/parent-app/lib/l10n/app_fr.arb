@@ -1890,6 +1890,16 @@
       }
     }
   },
+  "alertSosBannerToday": "À {time}.",
+  "alertSosBannerTodayLate": "À {time}. Arrivée en retard.",
+  "alertSosBannerYesterday": "Hier à {time}.",
+  "alertSosBannerYesterdayLate": "Hier à {time}. Arrivée en retard.",
+  "alertSosBannerDate": "Le {date} à {time}.",
+  "alertSosBannerDateLate": "Le {date} à {time}. Arrivée en retard.",
+  "alertSosReceivedToday": "Reçue à {time}.",
+  "alertSosReceivedYesterday": "Reçue hier à {time}.",
+  "alertSosReceivedDate": "Reçue le {date} à {time}.",
+  "alertSosReceivedWhen": "SOS reçu {when}.",
   "alertSosLocationNoTime": "L’heure de cette position est inconnue. Touchez pour l’afficher sur la carte.",
   "alertSosWhereNoTime": "Dernière position : {coords}. L’heure de cette position est inconnue.",
   "@alertSosWhereNoTime": {
