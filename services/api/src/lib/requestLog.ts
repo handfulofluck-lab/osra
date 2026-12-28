@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { redactUrl } from "./logRedaction.js";
+import { hasOneTimePath, redactUrl } from "./logRedaction.js";
 
 /**
  * One log line per request, with routine device check-ins sampled (#1397).
@@ -13,13 +13,20 @@ import { redactUrl } from "./logRedaction.js";
  * - every parent action, sign-in, pairing and command acknowledgement (anything not listed below),
  * - a sample (`LOG_SAMPLE_DEVICE_OK`, default 0.05 = 1 in 20) of successful routine device check-ins.
  *
- * The line carries only method, route, redacted URL, status, duration and request id: never a body,
+ * The line carries only method, route, redacted URL (the route again where the path holds a one-time value), status, duration and request id: never a body,
  * a header, a location, a message, a name or a token (`REDACT_PATHS` below guards anything a handler
  * logs itself). Retention is set in Terraform (90 days in production, `base/logs.tf`).
  */
 
 export const SLOW_REQUEST_MS = 1000;
 export const DEFAULT_DEVICE_OK_SAMPLE = 0.05;
+
+const WAITED = Symbol("waitedMs");
+
+/** The time a question waited for a command (#2354) is no slowness: it gets its own field. */
+export function noteWaited(req: FastifyRequest, ms: number): void {
+  (req as FastifyRequest & { [WAITED]?: number })[WAITED] = Math.round(ms);
+}
 
 /** Routine device check-ins: route patterns as Fastify registers them (prefix included). */
 export const ROUTINE_DEVICE_ROUTES: ReadonlySet<string> = new Set([
@@ -88,20 +95,22 @@ function routeOf(req: FastifyRequest): string | undefined {
   return (req as unknown as { routeOptions?: { url?: string } }).routeOptions?.url;
 }
 
-/** Use with `Fastify({ disableRequestLogging: true, ... })`. */
+/** Use with `Fastify({ logController: new LogController({ disableRequestLogging: true }), ... })`. */
 export function registerRequestLog(app: FastifyInstance, sampleRate: number = sampleRateFromEnv()): void {
   app.addHook("onResponse", async (req: FastifyRequest, reply: FastifyReply) => {
     try {
       const route = routeOf(req);
-      const durationMs = Math.round(reply.elapsedTime ?? 0);
+      const waitedMs = (req as FastifyRequest & { [WAITED]?: number })[WAITED];
+      const durationMs = Math.max(0, Math.round(reply.elapsedTime ?? 0) - (waitedMs ?? 0));
       const statusCode = reply.statusCode;
       if (!shouldLogRequest({ method: req.method, route, statusCode, durationMs }, sampleRate)) return;
       const line = {
         method: req.method,
         route: route ?? null,
-        url: redactUrl(req.url),
+        url: route !== undefined && hasOneTimePath(route) ? route : redactUrl(req.url),
         statusCode,
         durationMs,
+        ...(waitedMs === undefined ? {} : { waitedMs }),
         sampled: route !== undefined && ROUTINE_DEVICE_ROUTES.has(`${req.method.toUpperCase()} ${route}`) && statusCode < 400 && durationMs < SLOW_REQUEST_MS,
       };
       if (statusCode >= 500) req.log.error(line, "request completed");

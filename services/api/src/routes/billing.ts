@@ -24,6 +24,7 @@ import {
   type VerifiedPurchase,
 } from "../lib/billing/google.js";
 import { createFederatedTokenProvider } from "../lib/billing/googleFederation.js";
+import { createRemotePlayClient, remoteGoogleKeys } from "../lib/billing/remote.js";
 import {
   MalformedNotification,
   createGoogleOidcVerifier,
@@ -102,7 +103,8 @@ function pushVerifier(opts: BillingDeps): OidcVerifier | null {
   const audience = process.env.PLAY_RTDN_AUDIENCE?.trim();
   const serviceAccountEmail = process.env.PLAY_RTDN_SERVICE_ACCOUNT_EMAIL?.trim();
   if (!audience || !serviceAccountEmail) return null;
-  envVerifier ??= createGoogleOidcVerifier({ audience, serviceAccountEmail });
+  const exit = process.env.OSRA_PUSH_SENDER_URL;
+  envVerifier ??= createGoogleOidcVerifier({ audience, serviceAccountEmail, ...(exit ? { transport: remoteGoogleKeys(exit) } : {}) });
   return envVerifier;
 }
 
@@ -113,6 +115,9 @@ function pushVerifier(opts: BillingDeps): OidcVerifier | null {
  */
 async function buildEnvPlay(log: Log): Promise<PlayClient | null> {
   const packageName = process.env.PLAY_PACKAGE_NAME?.trim();
+  // Behind the closed exit, that service holds the Google settings and this one only knows that Play is on.
+  const exit = process.env.OSRA_PUSH_SENDER_URL;
+  if (exit && packageName) return createRemotePlayClient(exit);
   const provider = process.env.PLAY_WIF_PROVIDER?.trim();
   const serviceAccountEmail = process.env.PLAY_SERVICE_ACCOUNT_EMAIL?.trim();
   if (!packageName || !provider || !serviceAccountEmail) {

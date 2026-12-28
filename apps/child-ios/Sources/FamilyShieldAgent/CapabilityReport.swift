@@ -56,14 +56,17 @@ public struct CapabilityReport: Equatable {
     /// Nil when the groups could not be read: the report then leaves the field out, and the server keeps the last
     /// groups (a report without `groups` never erases them). An empty list says "no groups".
     public var groups: [Group]?
+    /// #2288: how many allowed sites fit beside the helplines (`WebFilterPlan`).
+    public var maxAllowedSites: Int
 
     public init(client: Client, screenTime: ScreenTimeStatus, location: LocationGrant, backgroundRefreshOn: Bool,
-                groups: [Group]?) {
+                groups: [Group]?, maxAllowedSites: Int = WebFilterPlan.maxSites) {
         self.client = client
         self.screenTime = screenTime
         self.location = location
         self.backgroundRefreshOn = backgroundRefreshOn
         self.groups = groups
+        self.maxAllowedSites = maxAllowedSites
     }
 
     /// The features no public iOS API offers (ADR-0034 A1); the server recomputes these from its own table anyway.
@@ -89,7 +92,8 @@ public struct CapabilityReport: Equatable {
         // Picker groups exist since ADR-0037 PR A, so blocking and limits work once Screen Time is allowed.
         features["app_blocking"] = approved ? "ready" : "unavailable"
         features["screen_time"] = approved ? "ready" : "unavailable"
-        // Blocked domains apply through WebContentSettings; blocked categories still need picker tokens.
+        // Blocked domains and the adult category apply through WebContentSettings (`webFilter` below); the other
+        // categories still need picker tokens.
         features["web_filter"] = approved ? "degraded" : "unavailable"
         features["location"] = {
             switch location {
@@ -110,6 +114,14 @@ public struct CapabilityReport: Equatable {
         ]
         if let groups {
             body["groups"] = Self.wireGroups(groups)
+        }
+        // #2288: only while Screen Time is allowed. The server forgets it with the first report that has none.
+        if approved {
+            body["webFilter"] = [
+                "adultFilter": true,
+                "maxBlockedSites": WebFilterPlan.maxSites,
+                "maxAllowedSites": maxAllowedSites,
+            ] as [String: Any]
         }
         return body
     }

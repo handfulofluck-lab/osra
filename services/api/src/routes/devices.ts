@@ -12,6 +12,9 @@ import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } 
 import { storeOneUploadAtATime, withoutStoredEvents } from "../lib/repeatedUpload.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
+import { COMMAND_WAIT_HEADER, commandWaits, mayWait } from "../lib/commandWait.js";
+import { noteWaited } from "../lib/requestLog.js";
+import { leaveInFlight } from "../middleware/loadShedding.js";
 import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, commandReceipt, enqueueDeviceCommand, enqueueFailedDeviceCommand, enqueueResetPin, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands, takeBackConfirmation } from "../lib/deviceCommands.js";
 import { hashParentPin, parentPinRefusalCode } from "../lib/parentPin.js";
 import { recentSecurityChange } from "../lib/securityChange.js";
@@ -25,6 +28,7 @@ import {
 } from "../lib/deviceSetup.js";
 import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
 import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
+import { CALL_AND_TEXT_TYPES, callAndTextListOpenFor } from "../lib/marketGate.js";
 import { childAccountSinceUpdate, commandRefusal, parseCapabilities, resetPinRefusal, setupFor, withStoredAlwaysOpen, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
@@ -1174,6 +1178,10 @@ export async function deviceRoutes(app: FastifyInstance) {
    * #760 device row: `?peek=1` returns pending rows without claiming them, so the notification service
    * extension can look for a `ring` before it commits AlarmKit. A peek still counts as a poll, so the
    * cadence headers and last-seen refresh behave the same way.
+   *
+   * #2354: `?wait=1` from a computer lets a question with nothing to fetch wait (`lib/commandWait.ts`). The answer
+   * carries `X-Command-Wait`: `again` = ask once more now, `off` = after `X-Poll-After`. No header, from an older
+   * server or with any other status, means `off` too.
    */
   app.get("/:id/commands", { preHandler: requireFamily({ model: "device" }) }, async (req, reply) => {
     const { id } = req.params as { id: string };
@@ -1183,13 +1191,21 @@ export async function deviceRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: an agent polling for commands learns from a 428 that monitoring is paused. The same answer
     // carries the parent's waiting safe commands (Unlock and the like), so no phone stays locked. `?release=1` says
     // that this build runs them from there. Without it they stay waiting: an older build would throw them away.
-    const device = (req as unknown as { device: PolledDevice & { childId: string; updateChannel: string | null } }).device;
+    const device = (req as unknown as { device: PolledDevice & { childId: string; updateChannel: string | null; pairedAt: Date | null } }).device;
     const peek = (req.query as { peek?: string })?.peek === "1";
     const runsReleases = (req.query as { release?: string })?.release === "1";
     const waiting = async () => {
       if (peek) return { releaseCommands: await peekReleaseCommands(id) };
       return runsReleases ? { releaseCommands: await claimReleaseCommands(id) } : {};
     };
+    // It listens before consent and queue are read, so a change in between ends the wait. It waits after them.
+    const asksToWait = !peek && (req.query as { wait?: string })?.wait === "1" && mayWait(device);
+    const wait = asksToWait ? await commandWaits.open(id) : null;
+    // Sent, failed or hung up: the place is free again.
+    if (wait) {
+      if (reply.raw.destroyed) wait.close();
+      else reply.raw.once("close", () => wait.close());
+    }
     if (device?.childId && !(await assertDeviceReadAllowed(device.childId, reply, waiting))) return;
     // ADR-0047: lazy timeout even with JOBS_ENABLED=0; completion itself is never inferred from this poll.
     if (device) {
@@ -1234,6 +1250,14 @@ export async function deviceRoutes(app: FastifyInstance) {
       reply.header(UPDATE_CHANNEL_HEADER, "test");
     }
     if (device) await touchLastSeen(device);
+    if (wait && commands.length === 0) {
+      const since = performance.now();
+      leaveInFlight(req);
+      reply.header(COMMAND_WAIT_HEADER, await wait.over);
+      noteWaited(req, performance.now() - since);
+    } else if (asksToWait) {
+      reply.header(COMMAND_WAIT_HEADER, wait?.answerNow() ?? "off");
+    }
     return commands;
   });
 
@@ -1830,11 +1854,19 @@ export async function deviceRoutes(app: FastifyInstance) {
     const acceptedInputEvents: typeof parsed.data.events = [];
     let refusedStaleAppUsage = 0;
     let refusedEnded = 0;
+    let refusedCallsAndTexts = 0;
     const period = await loadConsentPeriod(device.childId);
+    const callsAndTextsOpen = !parsed.data.events.some((event) => CALL_AND_TEXT_TYPES.includes(event.type)) ||
+      await callAndTextListOpenFor(device.childId);
     for (const event of parsed.data.events) {
       // An event from an earlier settings period is never stored or counted.
       if (fromEndedPeriod(period, { reference: event.consentPeriod, capturedAt: event.ts })) {
         refusedEnded++;
+        continue;
+      }
+      // No calls and no text messages for a family in the United States. Counted, never logged with content.
+      if (!callsAndTextsOpen && CALL_AND_TEXT_TYPES.includes(event.type)) {
+        refusedCallsAndTexts++;
         continue;
       }
       if (isStaleAppUsageEvent(event, at)) {
@@ -1945,12 +1977,13 @@ export async function deviceRoutes(app: FastifyInstance) {
     await touchLastSeen(device);
     return reply.code(202).send({
       accepted: acceptedInputEvents.length,
-      ...(refusedStaleAppUsage + refusedEnded > 0
+      ...(refusedStaleAppUsage + refusedEnded + refusedCallsAndTexts > 0
         ? {
-            refused: refusedStaleAppUsage + refusedEnded,
+            refused: refusedStaleAppUsage + refusedEnded + refusedCallsAndTexts,
             refusedReasons: {
               ...(refusedStaleAppUsage > 0 ? { stale_app_usage_timestamp: refusedStaleAppUsage } : {}),
               ...(refusedEnded > 0 ? { [CONSENT_PERIOD_ENDED]: refusedEnded } : {}),
+              ...(refusedCallsAndTexts > 0 ? { calls_and_texts_not_available: refusedCallsAndTexts } : {}),
             },
           }
         : {}),

@@ -81,6 +81,8 @@ export const ALERT_BODY_KEYS = [
   "alertBodyTimeZoneCheck",
   // The owner put the zone right, and protection started again without a new pairing.
   "alertBodyProtectionOnAgain",
+  // Once per family after a restore from a backup: what to look at. The app adds a button to the settings.
+  "alertBodyAfterRestoreCheckSettings",
   "alertBodyUnpairedByParentPin",
   "alertBodyParentPinSet",
   "alertBodyUnlockedByParentPin",
@@ -110,6 +112,7 @@ export const ALERT_BODY_KEYS = [
   // ADR-0098: the parent PIN opened OSRA's battery setting on a phone where Android greyed it out.
   "alertBodyBatterySettingOpened",
   "alertBodyNotificationsOff",
+  "alertBodyPreciseLocationOff",
   "alertBodyPermissionMissing",
   "alertBodyPhoneBlockedScreen",
   "alertBodyComputerPartNotStarted",
