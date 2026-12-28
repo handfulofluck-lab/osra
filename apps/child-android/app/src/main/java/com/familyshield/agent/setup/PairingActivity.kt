@@ -2084,7 +2084,7 @@ class PairingActivity : ComponentActivity() {
             checklistLabel = getString(R.string.setup_checklist_button),
             stage = when {
                 !firstRun -> null
-                settings.isPairedSync() -> SetupStage.FINISH
+                settings.isSignAndUploadAllowedSync() -> SetupStage.FINISH
                 else -> SetupStage.CHILD_PHONE
             },
             // The Full test builds play a whole guide instead. Usage access has none: OSRA's own page about app
