@@ -6,6 +6,7 @@ import { localDay, socialRoutes } from "../src/routes/social.js";
 import { DEFAULT_RULESET } from "../src/lib/defaultRules.js";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { reportsRoutes } from "../src/routes/reports.js";
+import { CHILD_REF } from "../src/middleware/requireFamily.js";
 import { rulesRoutes } from "../src/routes/rules.js";
 import { getRedis } from "../src/redis.js";
 import { MockRedis, authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
@@ -148,7 +149,7 @@ describe("social routes", () => {
       if (crossApp) {
         expect(prismaMock.child.findUnique).toHaveBeenCalledWith({
           where: { id: CHILD.id },
-          include: { family: { select: { timezone: true } }, ruleSet: { select: { socialMonitoring: true } } },
+          include: { family: { select: { timezone: true, region: true, timezoneSource: true } }, ruleSet: { select: { socialMonitoring: true } } },
         });
         prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: { [appKey]: false } } });
         const disabled = await scan({ text: sample });
@@ -555,6 +556,19 @@ describe("social routes", () => {
     const cipher = (prismaMock.socialEvent.create.mock.calls[0][0] as { data: { previewCipher: string } }).data;
     const payload = JSON.parse(cipher.previewCipher) as Parameters<typeof decryptForFamily>[0];
     expect(decryptForFamily(payload, VAULT_KEY)).toBe(long.slice(0, 240));
+    await app.close();
+  });
+
+  it("stores a long message cut between whole characters and marks", async () => {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    vi.stubGlobal("fetch", aiOk({ flagged: true, severity: "warning", categories: { self_harm: 0.9 } }));
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    // Mutant: a plain slice stores "[pho" at the end.
+    const res = await postScan(app, scanBody({ text: `${"x".repeat(236)}[phone] and more` }));
+    expect(res.statusCode).toBe(200);
+    const stored = (prismaMock.socialEvent.create.mock.calls[0][0] as { data: { previewCipher: string } }).data;
+    const payload = JSON.parse(stored.previewCipher) as Parameters<typeof decryptForFamily>[0];
+    expect(decryptForFamily(payload, VAULT_KEY)).toBe("x".repeat(236));
     await app.close();
   });
 
@@ -1013,8 +1027,8 @@ describe("social routes", () => {
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
         row = {
           id: values[1], socialEventId: values[2], parentId: values[3], verdict: values[4], parent: { displayName: "Parent One" },
-          firstVotedAt: values[5], lastChangedAt: values[6], changeCount: 0, modelVersion: values[7], lang: values[8],
-          topCategory: values[9], topScore: values[10], cutoff: values[11], path: values[12], severity: values[13],
+          firstVotedAt: values[5], lastChangedAt: values[6], changeCount: 0, modelVersion: values[7],
+          topCategory: values[8],
         };
         return [row];
       });
@@ -1029,7 +1043,7 @@ describe("social routes", () => {
       });
 
       expect(res.statusCode).toBe(200);
-      expect(prismaMock.socialEvent.findUnique).toHaveBeenCalledWith({ where: { id: event.id }, include: { child: true } });
+      expect(prismaMock.socialEvent.findUnique).toHaveBeenCalledWith({ where: { id: event.id }, include: { child: CHILD_REF } });
       expect(row).toMatchObject({
         socialEventId: event.id,
         parentId: "parent-1",
@@ -1037,13 +1051,10 @@ describe("social routes", () => {
         verdict: "concerning",
         changeCount: 0,
         modelVersion: "v9b",
-        lang: "ar",
         topCategory: "self_harm",
-        topScore: 0.41,
-        cutoff: null,
-        path: "own",
-        severity: "critical",
       });
+      // D6 (#1375): the event's language, score, cutoff, path and severity never reach the vote.
+      expect(prismaMock.$queryRaw.mock.calls[0]).toHaveLength(9);
       expect(prismaMock.$queryRaw.mock.calls[0][0].join("")).toContain('WHERE "SocialEventFeedback"."verdict" <> EXCLUDED."verdict"');
       expect(res.json().feedback).toMatchObject({ verdict: "concerning", parentDisplayName: "Parent One", changeCount: 0 });
       expect(res.json().latestFeedback).toEqual(res.json().feedback);
@@ -1368,7 +1379,7 @@ describe("social routes", () => {
     expect(prismaMock.socialEvent.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { childId: "child-1", app: "whatsapp", severity: "critical" },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: 10,
         include: { feedback: { orderBy: { lastChangedAt: "desc" }, include: { parent: { select: { displayName: true } } } } },
       }),
@@ -1479,6 +1490,90 @@ describe("social routes", () => {
       headers: authHeader(app),
     });
     expect(oversizeRes.statusCode).toBe(400);
+    await app.close();
+  });
+
+  // Mutant 1: removing `{ id: "desc" }` fails the all-tied permutation loop below.
+  // Mutant 2: putting `{ id: "desc" }` ahead of `{ createdAt: "desc" }` fails the newer-low-ID check below.
+  it("orders tied-timestamp vault events deterministically by id desc before limit while keeping createdAt primary (#1946)", async () => {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    const previewCipher = JSON.stringify(encryptForFamily("Tied cutoff event", VAULT_KEY));
+    const makeRow = (id: string, iso: string) => ({
+      id,
+      childId: CHILD.id,
+      app: "whatsapp",
+      contact: "c-1",
+      severity: "warning",
+      previewCipher,
+      concernTypes: ["cyberbullying"],
+      createdAt: new Date(iso),
+      feedback: [],
+    });
+
+    let storedRows: ReturnType<typeof makeRow>[] = [];
+    prismaMock.socialEvent.findMany.mockImplementation((async ({ where, orderBy, take }: {
+      where?: { childId?: string; id?: string | { in: string[] } };
+      orderBy?: Array<Record<string, "asc" | "desc">> | Record<string, "asc" | "desc">;
+      take?: number;
+    }) => {
+      const specs = Array.isArray(orderBy) ? orderBy : orderBy ? [orderBy] : [];
+      const filtered = storedRows.filter((row) => where?.childId === undefined || row.childId === where.childId);
+      const sorted = [...filtered].sort((a, b) => {
+        for (const spec of specs) {
+          const [field, dir] = Object.entries(spec)[0]!;
+          const av = (a as Record<string, unknown>)[field];
+          const bv = (b as Record<string, unknown>)[field];
+          const cmp = av instanceof Date && bv instanceof Date
+            ? av.getTime() - bv.getTime()
+            : String(av).localeCompare(String(bv));
+          if (cmp !== 0) return dir === "desc" ? -cmp : cmp;
+        }
+        return 0;
+      });
+      return typeof take === "number" ? sorted.slice(0, take) : sorted;
+    }) as never);
+
+    // 1. All-tied timestamps across all six storage permutations at limit=2 -> must always return [se-c, se-b].
+    const tiedAt = "2026-12-02T10:00:00.000Z";
+    const permutations = [
+      ["se-a", "se-b", "se-c"],
+      ["se-a", "se-c", "se-b"],
+      ["se-b", "se-a", "se-c"],
+      ["se-b", "se-c", "se-a"],
+      ["se-c", "se-a", "se-b"],
+      ["se-c", "se-b", "se-a"],
+    ];
+    for (const order of permutations) {
+      storedRows = order.map((id) => makeRow(id, tiedAt));
+      const res = await app.inject({
+        method: "GET",
+        url: `/v1/social/events?childId=${CHILD.id}&limit=2`,
+        headers: authHeader(app),
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().items.map((e: { id: string }) => e.id)).toEqual(["se-c", "se-b"]);
+    }
+
+    // 2. Newer row with a lower ID plus three older tied rows at limit=2 -> createdAt still outranks id,
+    //    and limit is applied after sorting (so se-a wins even when stored last).
+    const newerAt = "2026-12-02T10:01:00.000Z";
+    const mixedOrders = [
+      [makeRow("se-b", tiedAt), makeRow("se-c", tiedAt), makeRow("se-d", tiedAt), makeRow("se-a", newerAt)],
+      [makeRow("se-d", tiedAt), makeRow("se-c", tiedAt), makeRow("se-b", tiedAt), makeRow("se-a", newerAt)],
+      [makeRow("se-a", newerAt), makeRow("se-b", tiedAt), makeRow("se-c", tiedAt), makeRow("se-d", tiedAt)],
+    ];
+    for (const rows of mixedOrders) {
+      storedRows = rows;
+      const res = await app.inject({
+        method: "GET",
+        url: `/v1/social/events?childId=${CHILD.id}&limit=2`,
+        headers: authHeader(app),
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().items.map((e: { id: string }) => e.id)).toEqual(["se-a", "se-d"]);
+    }
+
     await app.close();
   });
 

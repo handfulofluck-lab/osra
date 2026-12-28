@@ -21,17 +21,26 @@ final socialEventsProvider =
     FutureProvider.family<List<SocialConcernEvent>, String>(
         (ref, childId) => _fetchSocialEvents(ref, childId));
 
+/// Child-scoped refresh signal for the autoDispose concern detail/preview reads.
+/// Incrementing the token for one child invalidates only that child's active detail
+/// providers; other children's active details stay cached.
+final socialConcernRefreshTokenProvider =
+    StateProvider.family<int, String>((ref, childId) => 0);
+
 /// The alert's exact preview, under the same child and Social read permissions.
 final socialConcernProvider = FutureProvider.autoDispose
     .family<List<SocialConcernEvent>, ({String childId, String eventId})>(
-        (ref, target) =>
-            _fetchSocialEvents(ref, target.childId, eventId: target.eventId));
+        (ref, target) {
+  ref.watch(socialConcernRefreshTokenProvider(target.childId));
+  return _fetchSocialEvents(ref, target.childId, eventId: target.eventId);
+});
 
 /// #1349: authoritative grouped previews for an alert (`sourceEventIds`), under the same child
 /// and Social read permissions. Falls back to single `eventId` query when only one ID is present.
 final socialConcernGroupProvider = FutureProvider.autoDispose
     .family<List<SocialConcernEvent>, ({String childId, String eventIdsKey})>(
         (ref, target) {
+  ref.watch(socialConcernRefreshTokenProvider(target.childId));
   final ids = target.eventIdsKey
       .split(',')
       .map((s) => s.trim())

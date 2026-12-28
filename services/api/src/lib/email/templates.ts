@@ -127,9 +127,20 @@ interface EmailCatalog {
   phoneChangedBody2: string;
   childDeletedFallbackChild: string;
   childDeletedFallbackActor: string;
+  helpRequestSubjectNamed: string;
+  helpRequestSubjectGeneric: string;
+  helpRequestBody1: string;
+  helpRequestBody2: string;
+  helpRequestCta: string;
   childDeletedSubject: string;
   childDeletedTitle: string;
   childDeletedBody: string;
+  protectionEndedTitle: string;
+  protectionEndedBody: string;
+  timeZoneEndedBody: string;
+  timeZoneCheckTitle: string;
+  timeZoneCheckOwnerBody: string;
+  timeZoneCheckBody: string;
 }
 
 function loadCatalog(lang: EmailLanguage): EmailCatalog {
@@ -727,6 +738,65 @@ export function phoneChangedEmail(
  * Carries NO child data beyond `{child}` name and `{who}` actor name.
  * Subject deliberately omits FSI/PDI isolates (Arabic Bureau 7168426678); body keeps isolates.
  */
+export function protectionEndedEmail(
+  to: string,
+  opts: { childName: string; actorName: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const childName = optionalName(opts.childName);
+  const actorName = optionalName(opts.actorName);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.protectionEndedTitle,
+      body: [
+        interpolatePart(c.protectionEndedBody, {
+          child: isolatedNamePart(childName ?? c.childDeletedFallbackChild),
+          who: isolatedNamePart(actorName ?? c.childDeletedFallbackActor),
+        }),
+      ],
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).protectionEndedTitle), html, text };
+}
+
+/** The same notice when the family's time zone ends OSRA for a child. It doesn't name the zone. */
+export function timeZoneProtectionEndedEmail(
+  to: string,
+  opts: { childName: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const childName = optionalName(opts.childName);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.protectionEndedTitle,
+      body: [interpolatePart(c.timeZoneEndedBody, { child: isolatedNamePart(childName ?? c.childDeletedFallbackChild) })],
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).protectionEndedTitle), html, text };
+}
+
+/** The server filled the zone and nobody has confirmed it. Only the owner's email has `zone`, and asks. */
+export function timeZoneCheckEmail(
+  to: string,
+  opts: { childName: string; zone?: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const childName = optionalName(opts.childName);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const child = isolatedNamePart(childName ?? c.childDeletedFallbackChild);
+    return {
+      title: c.timeZoneCheckTitle,
+      body: [opts.zone === undefined
+        ? interpolatePart(c.timeZoneCheckBody, { child })
+        : interpolatePart(c.timeZoneCheckOwnerBody, { child, zone: isolatedNamePart(opts.zone) })],
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).timeZoneCheckTitle), html, text };
+}
+
 export function childDeletedEmail(
   to: string,
   opts: { childName: string; actorName: string },
@@ -753,6 +823,33 @@ export function childDeletedEmail(
     const c = catalogFor(lang);
     const child = trimmedChild ?? c.childDeletedFallbackChild;
     return interpolateText(c.childDeletedSubject, { child });
+  });
+  return { to, subject, html, text };
+}
+
+/**
+ * #2031: a child used "Ask for help". It says that there is a message and never what it says: a mailbox may be
+ * shared, and the child was told that only the named parents read it.
+ */
+export function helpRequestEmail(
+  to: string,
+  opts: { childName: string; link: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const name = optionalName(opts.childName);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: name
+        ? interpolatePart(c.helpRequestSubjectNamed, { childName: isolatedNamePart(name) })
+        : c.helpRequestSubjectGeneric,
+      body: [c.helpRequestBody1, c.helpRequestBody2],
+      cta: { label: c.helpRequestCta, href: opts.link },
+    };
+  }, locale);
+  const subject = combineSubjects(locale, (lang) => {
+    const c = catalogFor(lang);
+    return name ? interpolateText(c.helpRequestSubjectNamed, { childName: textName(name) }) : c.helpRequestSubjectGeneric;
   });
   return { to, subject, html, text };
 }

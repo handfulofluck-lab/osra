@@ -8,7 +8,7 @@ vi.mock("../src/db.js", async () => {
   return { prisma: prismaMock };
 });
 
-const dimensions = { lang: "ar", topCategory: "self_harm", modelVersion: "v9b", path: "own" };
+const dimensions = { topCategory: "self_harm", modelVersion: "v9b" };
 const groupedVotes = [{ ...dimensions, verdict: "concerning", _count: { _all: 5 } }];
 const activeConsent = {
   id: "consent-1", childId: "child-1", parentId: "parent-1", method: "sms_plus",
@@ -38,7 +38,7 @@ describe("consent at social-feedback export time (#1113)", () => {
       orderBy: { grantedAt: "desc" },
     });
     expect(prismaMock.socialEventFeedback.groupBy).toHaveBeenCalledWith({
-      by: ["lang", "topCategory", "modelVersion", "path", "verdict"],
+      by: ["topCategory", "modelVersion", "verdict"],
       where: { socialEvent: { childId: { in: ["child-1"] } } },
       _count: { _all: true },
     });

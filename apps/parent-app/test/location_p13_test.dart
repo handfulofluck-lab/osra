@@ -253,7 +253,7 @@ void main() {
 
   // Mutant: reverting `_AllChildrenP13Map` iOS fallback to `ChildLocationMap(pins.first)`
   // drops `osmPin-child-2` and fails this test (Kimi-Mac B5).
-  testWidgets('#1179 P-13 B5: no-Google-key / iPhone path renders both osmPin-child-1 and osmPin-child-2 in All mode',
+  testWidgets('#1179 P-13 B5: a test build with OpenStreetMap renders both osmPin-child-1 and osmPin-child-2 in All mode',
       (tester) async {
     final api = buildApi();
     await tester.pumpWidget(
@@ -262,6 +262,7 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           p13LocationEnabledProvider.overrideWithValue(true),
           placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+          osmTestMapsProvider.overrideWithValue(true),
         ],
         child: MaterialApp(
           theme: AppTheme.light.copyWith(platform: TargetPlatform.iOS),
@@ -352,8 +353,8 @@ void main() {
   });
 
   /// Mutant: return `true` from `mapIsAvailable(TargetPlatform.android, key: '')`
-  /// -> `p13AllChildrenMap` (`GoogleMap`) mounts instead of `p13AllChildrenOsmMap`.
-  testWidgets('#1812: P-13 Location on Android without a Maps key renders OpenStreetMap instead of a blank GoogleMap', (tester) async {
+  /// -> `p13AllChildrenMap` (`GoogleMap`) mounts.
+  testWidgets('#1812: P-13 Location on Android without a Maps key says so instead of drawing a blank GoogleMap', (tester) async {
     final api = buildApi();
     await tester.pumpWidget(
       ProviderScope(
@@ -373,15 +374,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('p13AllChildrenMap')), findsNothing);
-    expect(find.byKey(const ValueKey('p13AllChildrenOsmMap')), findsOneWidget);
-    expect(find.byKey(const ValueKey('osmPin-child-1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('osmPin-child-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('p13AllChildrenOsmMap')), findsNothing);
+    expect(find.byKey(const ValueKey('mapUnavailable')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   /// #1812 (Ahmed R3 review 7666379910): in unfocused multi-child P-13 "All" mode, withhold
   /// any unlabelled "Open in Maps" button for `first.ping`; picking a specific child switches
-  /// to the OpenStreetMap single-child view with that child's own Directions action.
+  /// to the single-child view with that child's own Directions action.
   /// Mutant: showing `p13-map-open-external` in `_AllChildrenP13MapState` fails the findsNothing check.
   testWidgets('#1812: P-13 All mode withholds unlabelled Open in Maps; picking a child shows that child view', (tester) async {
     final launched = <Uri>[];
@@ -422,7 +422,7 @@ void main() {
     expect(mapWidget.padding, EdgeInsets.zero);
     expect(launched, isEmpty);
 
-    // Picking child-2 switches to the OpenStreetMap single-child view for child-2 (Sam).
+    // Picking child-2 switches to the single-child view for child-2 (Sam).
     await tester.tap(find.byKey(const ValueKey('p13Chip-child-2')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('p13AllChildrenMap')), findsNothing);

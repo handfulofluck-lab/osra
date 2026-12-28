@@ -12,6 +12,7 @@ import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
+import 'test_app.dart';
 
 /// #1259 (UI/UX Bureau): the sign-in screen asks for the authenticator code only when the server needs it.
 ///
@@ -29,6 +30,7 @@ void main() {
   setUpAll(loadFrameFonts);
 
   setUp(() {
+    installNoopLocalNotifications();
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
   });
@@ -221,6 +223,35 @@ void main() {
     await flush(tester);
     expect(api.calls('POST', '/v1/auth/login'), hasLength(before));
     expect(step, findsOneWidget);
+  });
+
+  testWidgets('#1259 9 (osra-security#168): a seven-digit Arabic-Indic paste is not truncated into a code', (tester) async {
+    // Mutant: maxLength with the default truncating enforcement -> the field trims the paste to six
+    // digits and onChanged auto-submits it (a second POST carrying 123456).
+    final api = mfaServer();
+    final container = await pumpLogin(tester, api);
+    await signIn(tester, en);
+    final before = api.calls('POST', '/v1/auth/login').length;
+
+    await tester.enterText(codeField, '١٢٣٤٥٦٧');
+    await flush(tester);
+
+    expect(tester.widget<TextField>(codeField).controller!.text, '١٢٣٤٥٦٧',
+        reason: 'the whole paste must reach the exact-length guard');
+    expect(api.calls('POST', '/v1/auth/login'), hasLength(before), reason: 'an overlong paste is never submitted');
+    expect(container.read(authProvider).isAuthenticated, isFalse);
+
+    // Verify on the overlong value: still no request, and the field reports it.
+    await tapKey(tester, 'mfaLoginVerify');
+    expect(api.calls('POST', '/v1/auth/login'), hasLength(before));
+    expect(find.text(en.mfaLoginCodeWrong), findsOneWidget);
+
+    // Correcting the paste to six mixed-script digits clears the error and submits once.
+    await tester.enterText(codeField, '١٢3٤٥6');
+    await flush(tester);
+    expect(api.calls('POST', '/v1/auth/login'), hasLength(before + 1));
+    expect(api.calls('POST', '/v1/auth/login').last.body['code'], '123456');
+    expect(container.read(authProvider).isAuthenticated, isTrue);
   });
 
   testWidgets('#1259 7: a wrong password stays on step 1 with the wrong-password line', (tester) async {

@@ -107,6 +107,7 @@ describe("C-04 byName: the server stamps the acting adult on child-visible comma
     prismaMock.childInternetOperation.upsert.mockResolvedValue({});
     prismaMock.deviceCommand.createManyAndReturn.mockImplementation(async ({ data }) =>
       data.map((d: Record<string, unknown>, i: number) => ({ id: `c${i}`, status: "pending", attempts: 0, ...d })));
+    prismaMock.deviceCommand.findMany.mockResolvedValue([]);
     const res = await app.inject({ method: "POST", url: "/v1/controls/children/child-1/pause", headers: authHeader(app) });
     expect(res.statusCode, res.body).toBe(200);
     const rows = prismaMock.deviceCommand.createManyAndReturn.mock.calls[0][0].data;

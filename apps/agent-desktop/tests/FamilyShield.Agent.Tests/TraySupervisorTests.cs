@@ -101,9 +101,11 @@ public sealed class TraySupervisorTests
 
         var hosted = services.Select(s => s.ImplementationType).Where(t => t is not null && typeof(IHostedService).IsAssignableFrom(t)).ToArray();
         Assert.Contains(typeof(TraySupervisor), hosted);
-        Assert.Contains(typeof(RuleSyncService), hosted);
-        Assert.Contains(typeof(ProcessMonitor), hosted);
-        Assert.Contains(typeof(TelemetryUploader), hosted);
+        Assert.Contains(typeof(RuntimeCoordinator), hosted);
+        Assert.Contains(typeof(TrayServerWorker), hosted);
+        Assert.DoesNotContain(typeof(RuleSyncService), hosted);
+        Assert.DoesNotContain(typeof(ProcessMonitor), hosted);
+        Assert.DoesNotContain(typeof(TelemetryUploader), hosted);
         Assert.DoesNotContain(typeof(ScreenTimeEnforcer), hosted);
         Assert.DoesNotContain(typeof(SosHotkey), hosted);
         Assert.DoesNotContain(services, service => service.ServiceType == typeof(PairingDialog));
@@ -120,7 +122,7 @@ public sealed class TraySupervisorTests
         Assert.Contains(typeof(SosHotkey), hosted);
         Assert.DoesNotContain(typeof(ProcessMonitor), hosted);
         Assert.DoesNotContain(typeof(RuleSyncService), hosted);
-        Assert.DoesNotContain(typeof(WebFilterProxy), hosted);
+        Assert.DoesNotContain(typeof(WebFilterService), hosted);
     }
 
     private sealed class FakeSessions(IReadOnlyList<InteractiveSession> sessions) : IInteractiveSessionSource

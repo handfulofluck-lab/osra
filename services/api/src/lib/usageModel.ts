@@ -1,10 +1,13 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
+import { SEEN_LINES_RETENTION_MS } from "./seenLines.js";
 import { blockedHistoryDomainFilter, isAutoBlockedAppDomainHidden } from "./appDomains.js";
 import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
-import { stripAlertLocation } from "./alertLocation.js";
+import { ALERT_LOCATION_KEYS } from "./alertLocation.js";
+import { alertsNamingAHelpline, removeHelplineName } from "./alertHelplineNames.js";
+import { alertsNamingTheSender, MESSAGE_RETENTION_DAYS, removeSenderName } from "./alertSenderNames.js";
 import { hostOf, isExcludedSiteHost, siteVisitRetentionDays, SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
 import {
@@ -47,6 +50,11 @@ const MS_PER_DAY = 86_400_000;
 export function retentionDays(env: NodeJS.ProcessEnv = process.env): number {
   const n = Number(env.RETENTION_DAYS ?? 90);
   return Number.isInteger(n) && n >= 7 ? n : 90;
+}
+
+/** ADR-0097: a message and the name of who wrote it go after 90 days, whatever RETENTION_DAYS was raised to. */
+export function messageRetentionDays(env: NodeJS.ProcessEnv = process.env): number {
+  return Math.min(MESSAGE_RETENTION_DAYS, retentionDays(env));
 }
 
 /**
@@ -533,16 +541,185 @@ export async function recordUsageTelemetryWindows(
  * one, else the per-app sum. Used when the Redis `usage:child:<id>:<day>` cache is missing (flushed,
  * restarted, or expired) — the number must not drop to 0 because a cache did.
  */
+export interface RecordedUsageInputRow {
+  app: string;
+  minutes?: number;
+  telemetryMinutes?: number;
+  activityMinutes?: number;
+  deviceId?: string | null;
+}
+
+export interface RecordedUsageInputEvent {
+  app: string;
+  minutes: number;
+  deviceId?: string | null;
+}
+
+export interface RecordedUsageMarkers {
+  minutes: number;
+  estimate: boolean;
+  mixedIdentity: boolean;
+}
+
+export interface RecordedUsageDayDetail extends RecordedUsageMarkers {
+  appMinutes: Map<string, number>;
+}
+
+function inputRowMinutes(row: RecordedUsageInputRow): number {
+  if (typeof row.minutes === "number" && Number.isFinite(row.minutes)) return row.minutes;
+  const telemetry = typeof row.telemetryMinutes === "number" && Number.isFinite(row.telemetryMinutes) ? row.telemetryMinutes : 0;
+  const activity = typeof row.activityMinutes === "number" && Number.isFinite(row.activityMinutes) ? row.activityMinutes : 0;
+  return Math.max(telemetry, activity);
+}
+
+function identityBucket(deviceId?: string | null): string {
+  return typeof deviceId === "string" && deviceId.trim() !== "" ? deviceId : "";
+}
+
+/**
+ * ADR-0074: recorded usage for one child and date from stored rows and eligible app_usage events.
+ * R1: each device uses its own `*` total, else its attributed app minutes (an estimate).
+ * R1a: events reconcile per device; a second identified device's event counts on its own bucket.
+ * R1b: the unidentified bucket counted as a device when it has a total; without one its app minutes
+ * count only as the excess over identified buckets for that app and only when no bucket has a total.
+ * R2: the day is the sum over devices, with no maximum over attributed sums.
+ * Markers are returned separately: estimate for a contributing fallback bucket; mixed identity when
+ * the unidentified bucket has a total and an identified device contributes minutes on the date.
+ */
+export function recordedUsageDayDetail(
+  rows: ReadonlyArray<RecordedUsageInputRow>,
+  events: ReadonlyArray<RecordedUsageInputEvent> = [],
+): RecordedUsageDayDetail {
+  type Bucket = { hasTotal: boolean; totalMinutes: number; storedApps: Map<string, number>; eventApps: Map<string, number> };
+  const buckets = new Map<string, Bucket>();
+  const bucketFor = (deviceId?: string | null): Bucket => {
+    const id = identityBucket(deviceId);
+    let bucket = buckets.get(id);
+    if (!bucket) {
+      bucket = { hasTotal: false, totalMinutes: 0, storedApps: new Map(), eventApps: new Map() };
+      buckets.set(id, bucket);
+    }
+    return bucket;
+  };
+
+  for (const row of rows) {
+    const minutes = inputRowMinutes(row);
+    if (!Number.isFinite(minutes)) continue;
+    const bucket = bucketFor(row.deviceId);
+    const app = typeof row.app === "string" && row.app ? row.app : "unknown";
+    if (app === DEVICE_TOTAL_APP) {
+      bucket.hasTotal = true;
+      bucket.totalMinutes += minutes;
+    } else if (minutes > 0) {
+      bucket.storedApps.set(app, (bucket.storedApps.get(app) ?? 0) + minutes);
+    }
+  }
+  for (const event of events) {
+    const minutes = typeof event.minutes === "number" && Number.isFinite(event.minutes) ? event.minutes : 0;
+    if (minutes <= 0) continue;
+    const bucket = bucketFor(event.deviceId);
+    const app = typeof event.app === "string" && event.app ? event.app : "unknown";
+    bucket.eventApps.set(app, (bucket.eventApps.get(app) ?? 0) + minutes);
+  }
+
+  type BucketDetail = { minutes: number; estimate: boolean; apps: Map<string, number> };
+  const details = new Map<string, BucketDetail>();
+  for (const [id, bucket] of buckets) {
+    const apps = new Map<string, number>();
+    for (const app of new Set([...bucket.storedApps.keys(), ...bucket.eventApps.keys()])) {
+      const minutes = Math.max(bucket.storedApps.get(app) ?? 0, bucket.eventApps.get(app) ?? 0);
+      if (minutes > 0) apps.set(app, minutes);
+    }
+    const attributedSum = [...apps.values()].reduce((sum, m) => sum + m, 0);
+    details.set(id, {
+      minutes: bucket.hasTotal ? bucket.totalMinutes : attributedSum,
+      estimate: !bucket.hasTotal && attributedSum > 0,
+      apps,
+    });
+  }
+
+  const allApps = new Map<string, number>();
+  for (const detail of details.values()) {
+    for (const [app, minutes] of detail.apps) {
+      allApps.set(app, (allApps.get(app) ?? 0) + minutes);
+    }
+  }
+
+  const identifiedIds = [...buckets.keys()].filter((id) => id !== "");
+  let minutes = 0;
+  let estimate = false;
+  const identifiedAppTotals = new Map<string, number>();
+  let anyIdentifiedTotal = false;
+  for (const id of identifiedIds) {
+    const bucket = buckets.get(id)!;
+    const detail = details.get(id)!;
+    minutes += detail.minutes;
+    if (detail.estimate) estimate = true;
+    if (bucket.hasTotal) anyIdentifiedTotal = true;
+    for (const [app, m] of detail.apps) {
+      identifiedAppTotals.set(app, (identifiedAppTotals.get(app) ?? 0) + m);
+    }
+  }
+  const identifiedContributing = minutes;
+  let mixedIdentity = false;
+
+  const unidentified = buckets.get("");
+  const unidentifiedDetail = details.get("");
+  if (unidentified?.hasTotal && unidentifiedDetail) {
+    minutes += unidentifiedDetail.minutes;
+    if (identifiedContributing > 0) mixedIdentity = true;
+  } else if (unidentifiedDetail && !unidentified?.hasTotal && !anyIdentifiedTotal) {
+    let excess = 0;
+    for (const [app, appMinutes] of unidentifiedDetail.apps) {
+      excess += Math.max(0, appMinutes - (identifiedAppTotals.get(app) ?? 0));
+    }
+    if (excess > 0) {
+      minutes += excess;
+      estimate = true;
+    }
+  }
+
+  return { minutes, estimate, mixedIdentity, appMinutes: allApps };
+}
+
+export function recordedUsageDay(
+  rows: ReadonlyArray<RecordedUsageInputRow>,
+  events: ReadonlyArray<RecordedUsageInputEvent> = [],
+): RecordedUsageMarkers {
+  const { minutes, estimate, mixedIdentity } = recordedUsageDayDetail(rows, events);
+  return { minutes, estimate, mixedIdentity };
+}
+
+export interface RecordedUsageWindow {
+  minutes: number;
+  average: number;
+  estimate: boolean;
+  mixedIdentity: boolean;
+}
+
+/** ADR-0074: a window sums its dates; total and average inherit a marker present on any date. */
+export function recordedUsageWindow(days: ReadonlyArray<RecordedUsageMarkers>): RecordedUsageWindow {
+  const minutes = days.reduce((sum, day) => sum + day.minutes, 0);
+  return {
+    minutes,
+    average: days.length > 0 ? minutes / days.length : 0,
+    estimate: days.some((day) => day.estimate),
+    mixedIdentity: days.some((day) => day.mixedIdentity),
+  };
+}
+
+/**
+ * Today's screen time for a child from the durable table under ADR-0074 (per device then summed;
+ * unidentified excess rules as in `recordedUsageDay`). Used when the Redis cache is missing.
+ */
 export async function screenTimeTodayFromDb(
   childId: string, at: Date = new Date(), calendar?: FamilyUsageCalendar | null,
 ): Promise<number> {
   const day = usageDay(at, calendar?.timeZone);
   const rows = calendar
     ? await localUsageRows(childId, day, day)
-    : await prisma.appUsageDaily.findMany({ where: { childId, day }, select: { app: true, minutes: true } });
-  const totals = rows.filter((r) => r.app === DEVICE_TOTAL_APP);
-  const pick = totals.length > 0 ? totals : rows;
-  return pick.reduce((n, r) => n + r.minutes, 0);
+    : ((await prisma.appUsageDaily.findMany({ where: { childId, day }, select: { app: true, minutes: true, deviceId: true } })) ?? []);
+  return recordedUsageDay(rows.map((r) => ({ app: r.app, minutes: r.minutes, deviceId: (r as { deviceId?: string }).deviceId }))).minutes;
 }
 
 export interface UsageDay {
@@ -630,20 +807,34 @@ export function activityUsageDay(at: Date, calendar: FamilyUsageCalendar, receiv
   return at.getTime() >= cutoverAt.getTime() ? usageDay(at, calendar.timeZone) : null;
 }
 
-async function localUsageRows(childId: string, from: Date, to: Date) {
-  const rows = await prisma.appUsageLocalDaily.findMany({
+export interface StoredUsageRow {
+  day: Date;
+  app: string;
+  minutes: number;
+  deviceId: string;
+}
+
+async function localUsageRows(
+  childId: string, from: Date, to: Date, withIdentity = true,
+): Promise<StoredUsageRow[]> {
+  const select = withIdentity
+    ? { day: true, app: true, telemetryMinutes: true, activityMinutes: true, deviceId: true }
+    : { day: true, app: true, telemetryMinutes: true, activityMinutes: true };
+  const rows = ((await prisma.appUsageLocalDaily.findMany({
     where: { childId, day: { gte: from, lte: to } },
-    select: { day: true, app: true, telemetryMinutes: true, activityMinutes: true },
-  });
-  return rows.map(({ day, app, telemetryMinutes, activityMinutes }) => ({
-    day,
-    app,
+    select,
+  })) ?? []) as Array<{ day: Date; app: string; telemetryMinutes: number; activityMinutes: number; deviceId?: string }>;
+  return rows.map((row) => ({
+    day: row.day,
+    app: row.app,
     // A device may report the same activity through telemetry and timestamped events.
-    minutes: Math.max(telemetryMinutes, activityMinutes),
+    minutes: Math.max(row.telemetryMinutes, row.activityMinutes),
+    deviceId: typeof row.deviceId === "string" ? row.deviceId : "",
   }));
 }
 
-function aggregateUsageRows(
+/** Frozen child-wide aggregation kept only for `usageSeries` (summary, wellbeing, digest inputs). */
+function aggregateUsageRowsChildWide(
   rows: ReadonlyArray<{ app: string; minutes: number }>,
 ): { minutes: number; apps: Array<{ app: string; minutes: number }> } {
   const appTotals = new Map<string, number>();
@@ -664,10 +855,21 @@ function aggregateUsageRows(
   return { minutes: deviceTotal !== null ? deviceTotal : perAppSum, apps };
 }
 
+function aggregateRecordedRows(
+  rows: ReadonlyArray<{ app: string; minutes: number; deviceId?: string | null }>,
+): { minutes: number; apps: Array<{ app: string; minutes: number }> } {
+  const detail = recordedUsageDayDetail(rows);
+  const apps = [...detail.appMinutes.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([app, minutes]) => ({ app, minutes }));
+  return { minutes: detail.minutes, apps };
+}
+
 function groupUsageByDay(
-  rows: ReadonlyArray<{ day: Date; app: string; minutes: number }>,
+  rows: ReadonlyArray<StoredUsageRow>,
+  aggregate: (rows: ReadonlyArray<StoredUsageRow>) => { minutes: number; apps: Array<{ app: string; minutes: number }> },
 ): Map<string, { minutes: number; apps: Array<{ app: string; minutes: number }> }> {
-  const grouped = new Map<string, Array<{ app: string; minutes: number }>>();
+  const grouped = new Map<string, StoredUsageRow[]>();
   for (const r of rows) {
     const d = dayKey(r.day);
     const list = grouped.get(d);
@@ -676,31 +878,37 @@ function groupUsageByDay(
   }
   const out = new Map<string, { minutes: number; apps: Array<{ app: string; minutes: number }> }>();
   for (const [d, dayRows] of grouped) {
-    out.set(d, aggregateUsageRows(dayRows));
+    out.set(d, aggregate(dayRows));
   }
   return out;
 }
 
-/**
- * Per-day series for the trailing `days` days (today included), oldest first, following
- * Option A (Claude ruling 7668189904):
- *  - `series[]` ALWAYS has exactly one entry per calendar date (safe for installed Parent
- *    clients that key rows/bars by date). When both a post-cutover local row and a pre-cutover
- *    UTC archive row share a date, the local row takes the `series[]` slot.
- *  - Every row in `AppUsageLocalDaily` was written strictly after `usageCutoverAt`, so local
- *    rows are queried over `[from, today]` with NO `>= usageLocalStartDay` lower bound.
- *  - `archiveTail` describes the partial cutover UTC day when present inside `[from, today]`,
- *    with `includedInSeries: false` whenever a local row took that date (or `tailDay >= localFrom`).
- *  - `archiveOverlaps` lists every full UTC archive day displaced from `series[]` by a local row
- *    of the same date, oldest first (empty array when none).
- *  - `totalMinutes` sums everything stored: `series` + non-included `archiveTail` + `archiveOverlaps`.
- */
-export async function usageSeriesReport(
-  childId: string,
-  days: number,
-  at: Date = new Date(),
-  calendar?: FamilyUsageCalendar | null,
-): Promise<UsageSeriesReport> {
+function groupStoredRowsByDay(rows: ReadonlyArray<StoredUsageRow>): Map<string, StoredUsageRow[]> {
+  const out = new Map<string, StoredUsageRow[]>();
+  for (const r of rows) {
+    const d = dayKey(r.day);
+    const list = out.get(d);
+    if (list) list.push(r);
+    else out.set(d, [r]);
+  }
+  return out;
+}
+
+interface SeriesFetch {
+  from: Date;
+  today: Date;
+  localFrom: Date;
+  tailDay: Date | null;
+  tailDayKey: string | null;
+  tailFetchedByLegacy: boolean;
+  legacy: StoredUsageRow[];
+  local: StoredUsageRow[];
+  fetchedTailRows: StoredUsageRow[];
+}
+
+async function fetchUsageSeriesRows(
+  childId: string, days: number, at: Date, calendar: FamilyUsageCalendar | null | undefined, withIdentity: boolean,
+): Promise<SeriesFetch> {
   const today = usageDay(at, calendar?.timeZone);
   const from = new Date(today.getTime() - (days - 1) * MS_PER_DAY);
   const localFrom = calendar?.startDay ?? today;
@@ -708,43 +916,62 @@ export async function usageSeriesReport(
   const tailInRange = tailDay !== null && tailDay >= from && tailDay <= today;
   const tailDayKey = tailDay ? dayKey(tailDay) : null;
   const tailFetchedByLegacy = tailInRange && tailDay < localFrom;
+  const legacySelect = withIdentity
+    ? { day: true, app: true, minutes: true, deviceId: true }
+    : { day: true, app: true, minutes: true };
+  const tailSelect = withIdentity
+    ? { day: true, app: true, minutes: true, deviceId: true }
+    : { day: true, app: true, minutes: true };
+  const normalize = (rows: Array<{ day: Date; app: string; minutes: number; deviceId?: string }> | null | undefined): StoredUsageRow[] =>
+    (rows ?? []).map((r) => ({
+      day: r.day,
+      app: r.app,
+      minutes: r.minutes,
+      deviceId: typeof r.deviceId === "string" ? r.deviceId : "",
+    }));
 
-  type UsageRowLite = { day: Date; app: string; minutes: number };
   const legacyDayFilter =
     !calendar || localFrom > today
       ? { gte: from, lte: today }
       : { gte: from, lt: localFrom };
-  const legacyPromise: Promise<UsageRowLite[]> =
+  const legacyPromise: Promise<StoredUsageRow[]> =
     !calendar || localFrom > from
-      ? prisma.appUsageDaily.findMany({
+      ? (async () => normalize(await prisma.appUsageDaily.findMany({
           where: { childId, day: legacyDayFilter },
-          select: { day: true, app: true, minutes: true },
-        })
+          select: legacySelect,
+        }) as Array<{ day: Date; app: string; minutes: number; deviceId?: string }>))()
       : Promise.resolve([]);
-  const localPromise: Promise<UsageRowLite[]> = calendar
-    ? localUsageRows(childId, from, today)
+  const localPromise: Promise<StoredUsageRow[]> = calendar
+    ? localUsageRows(childId, from, today, withIdentity)
     : Promise.resolve([]);
-  const tailPromise: Promise<UsageRowLite[]> =
+  const tailPromise: Promise<StoredUsageRow[]> =
     tailInRange && !tailFetchedByLegacy
-      ? prisma.appUsageDaily.findMany({
+      ? (async () => normalize(await prisma.appUsageDaily.findMany({
           where: { childId, day: { gte: tailDay, lte: tailDay } },
-          select: { day: true, app: true, minutes: true },
-        })
+          select: tailSelect,
+        }) as Array<{ day: Date; app: string; minutes: number; deviceId?: string }>))()
       : Promise.resolve([]);
 
   const [legacy, local, fetchedTailRows] = await Promise.all([legacyPromise, localPromise, tailPromise]);
-  const utcByDay = groupUsageByDay(legacy ?? []);
-  const localByDay = groupUsageByDay(local ?? []);
+  return { from, today, localFrom, tailDay, tailDayKey, tailFetchedByLegacy, legacy, local, fetchedTailRows };
+}
 
+function buildUsageSeriesReport(
+  data: SeriesFetch,
+  days: number,
+  aggregate: (rows: ReadonlyArray<StoredUsageRow>) => { minutes: number; apps: Array<{ app: string; minutes: number }> },
+): UsageSeriesReport {
+  const utcByDay = groupUsageByDay(data.legacy, aggregate);
+  const localByDay = groupUsageByDay(data.local, aggregate);
   const series: UsageDay[] = [];
   const archiveOverlaps: UsageArchiveOverlap[] = [];
   for (let i = 0; i < days; i += 1) {
-    const d = dayKey(new Date(from.getTime() + i * MS_PER_DAY));
+    const d = dayKey(new Date(data.from.getTime() + i * MS_PER_DAY));
     const localEntry = localByDay.get(d);
     const utcEntry = utcByDay.get(d);
     if (localEntry) {
       series.push({ day: d, minutes: localEntry.minutes, apps: localEntry.apps });
-      if (utcEntry && d !== tailDayKey && (utcEntry.minutes > 0 || utcEntry.apps.length > 0)) {
+      if (utcEntry && d !== data.tailDayKey && (utcEntry.minutes > 0 || utcEntry.apps.length > 0)) {
         archiveOverlaps.push({ day: d, minutes: utcEntry.minutes });
       }
     } else if (utcEntry) {
@@ -754,12 +981,13 @@ export async function usageSeriesReport(
     }
   }
 
+  const { tailDay, tailDayKey, tailFetchedByLegacy } = data;
   const tailRows = tailFetchedByLegacy
-    ? (legacy ?? []).filter((r) => r.day.getTime() === tailDay.getTime())
-    : fetchedTailRows;
+    ? data.legacy.filter((r) => r.day.getTime() === tailDay!.getTime())
+    : data.fetchedTailRows;
   let archiveTail: UsageArchiveTail | null = null;
-  if (tailDay && tailDayKey && tailRows && tailRows.length > 0) {
-    const agg = aggregateUsageRows(tailRows);
+  if (tailDay && tailDayKey && tailRows.length > 0) {
+    const agg = aggregate(tailRows);
     if (agg.minutes > 0 || agg.apps.length > 0) {
       archiveTail = {
         utcDate: tailDayKey,
@@ -779,14 +1007,61 @@ export async function usageSeriesReport(
   return { series, archiveTail, archiveOverlaps, totalMinutes };
 }
 
-/** Per-day series for the trailing `days` days (today included), oldest first; days with no data are 0. */
+/**
+ * Stored rows for the trailing `days` days (today included), with each date's selected source
+ * (local over legacy when a local row exists) and identity retained for Insights event reconciliation.
+ */
+export async function readStoredUsageRowsForSeries(
+  childId: string,
+  days: number,
+  at: Date = new Date(),
+  calendar?: FamilyUsageCalendar | null,
+): Promise<{ dates: string[]; rowsByDay: Map<string, StoredUsageRow[]> }> {
+  const data = await fetchUsageSeriesRows(childId, days, at, calendar, true);
+  const localByDay = groupStoredRowsByDay(data.local);
+  const legacyByDay = groupStoredRowsByDay(data.legacy);
+  const dates: string[] = [];
+  const rowsByDay = new Map<string, StoredUsageRow[]>();
+  for (let i = 0; i < days; i += 1) {
+    const d = dayKey(new Date(data.from.getTime() + i * MS_PER_DAY));
+    dates.push(d);
+    if (localByDay.has(d)) rowsByDay.set(d, localByDay.get(d)!);
+    else rowsByDay.set(d, legacyByDay.get(d) ?? []);
+  }
+  return { dates, rowsByDay };
+}
+
+/** Start (UTC instant) of a stored calendar date in the family timezone. */
+export function usageCalendarDayStartUtc(day: Date, timeZone?: string | null): Date {
+  return localMidnightUtc(day, timeZone && isValidTimeZone(timeZone) ? timeZone : "UTC");
+}
+
+/**
+ * Per-day series for the trailing `days` days (today included), oldest first, under ADR-0074's
+ * recorded-usage rule for the stored rows. Archive tail/overlap inclusion rules are unchanged.
+ */
+export async function usageSeriesReport(
+  childId: string,
+  days: number,
+  at: Date = new Date(),
+  calendar?: FamilyUsageCalendar | null,
+): Promise<UsageSeriesReport> {
+  const data = await fetchUsageSeriesRows(childId, days, at, calendar, true);
+  return buildUsageSeriesReport(data, days, aggregateRecordedRows);
+}
+
+/**
+ * Frozen child-wide stored series used by summary, wellbeing and digest inputs until a separate
+ * score decision (ADR-0074 consequences). Do not switch Insights through this export.
+ */
 export async function usageSeries(
   childId: string,
   days: number,
   at: Date = new Date(),
   calendar?: FamilyUsageCalendar | null,
 ): Promise<UsageDay[]> {
-  const { series } = await usageSeriesReport(childId, days, at, calendar);
+  const data = await fetchUsageSeriesRows(childId, days, at, calendar, false);
+  const { series } = buildUsageSeriesReport(data, days, aggregateUsageRowsChildWide);
   return series;
 }
 
@@ -849,30 +1124,53 @@ export async function webHistory(childId: string, days: number, limit: number, o
  * Nightly reconciliation of one UTC day: recompute every child's per-app minutes for `day` from
  * `ActivityEvent` and overwrite the rollup rows (idempotent). Device totals (`*`) come from telemetry
  * and are left alone. Returns the number of rows written.
+ *
+ * #2297: child by child, on the index over child and time, so the job never holds the day of every family
+ * at once. A child that fails doesn't stop the others; the first error is thrown at the end.
  */
 export async function rollupDay(day: Date): Promise<number> {
   const from = utcDay(day);
+  return cleanInPages(
+    (after) => prisma.child.findMany({
+      where: { id: { gt: after } }, select: { id: true }, orderBy: { id: "asc" }, take: RETENTION_PAGE_SIZE,
+    }),
+    ({ id }) => rollupChildDay(id, from),
+  );
+}
+
+/** One child's day, `RETENTION_PAGE_SIZE` events at a time: only the minutes per device and app are kept. */
+async function rollupChildDay(childId: string, from: Date): Promise<number> {
   const to = new Date(from.getTime() + MS_PER_DAY);
-  const events = await prisma.activityEvent.findMany({
-    where: { type: "app_usage", usageLocalDay: null, ts: { gte: from, lt: to } },
-    select: { childId: true, deviceId: true, ts: true, type: true, payload: true },
-  });
-  // (child, device) → bucket
-  const groups = new Map<string, { childId: string; deviceId: string; events: IncomingEvent[] }>();
-  for (const e of events) {
-    const deviceId = e.deviceId ?? "";
-    const key = `${e.childId}|${deviceId}`;
-    const g = groups.get(key) ?? { childId: e.childId, deviceId, events: [] };
-    g.events.push({ ts: e.ts.toISOString(), type: e.type, payload: (e.payload ?? {}) as Record<string, unknown> });
-    groups.set(key, g);
+  const totals = new Map<string, Map<string, number>>();
+  let last: { ts: Date; id: string } | undefined;
+  for (;;) {
+    const events = await prisma.activityEvent.findMany({
+      where: {
+        childId, type: "app_usage", usageLocalDay: null, ts: { gte: from, lt: to },
+        ...(last ? { OR: [{ ts: { gt: last.ts } }, { ts: last.ts, id: { gt: last.id } }] } : {}),
+      },
+      select: { id: true, deviceId: true, ts: true, type: true, payload: true },
+      orderBy: [{ ts: "asc" }, { id: "asc" }],
+      take: RETENTION_PAGE_SIZE,
+    });
+    for (const e of events) {
+      const deviceId = e.deviceId ?? "";
+      const { usage } = bucketEvents([{ ts: e.ts.toISOString(), type: e.type, payload: (e.payload ?? {}) as Record<string, unknown> }]);
+      for (const { app, minutes } of usage.values()) {
+        const apps = totals.get(deviceId) ?? new Map<string, number>();
+        apps.set(app, (apps.get(app) ?? 0) + minutes);
+        totals.set(deviceId, apps);
+      }
+    }
+    if (events.length < RETENTION_PAGE_SIZE) break;
+    last = events[events.length - 1];
   }
   let written = 0;
-  for (const g of groups.values()) {
-    const { usage } = bucketEvents(g.events);
-    for (const { app, minutes } of usage.values()) {
+  for (const [deviceId, apps] of totals) {
+    for (const [app, minutes] of apps) {
       await prisma.appUsageDaily.upsert({
-        where: { childId_deviceId_day_app: { childId: g.childId, deviceId: g.deviceId, day: from, app } },
-        create: { childId: g.childId, deviceId: g.deviceId, day: from, app, minutes },
+        where: { childId_deviceId_day_app: { childId, deviceId, day: from, app } },
+        create: { childId, deviceId, day: from, app, minutes },
         update: { minutes },
       });
       written += 1;
@@ -896,6 +1194,87 @@ export interface RetentionResult {
    * location keys were removed. The rows stay; only the place goes.
    */
   alertLocations: number;
+  /** ADR-0097: alerts whose sender name or number was removed. The rows stay. */
+  alertSenderNames: number;
+  /** ADR-0097: "Not concerning" entries whose time is over. */
+  expiredSenderMutes: number;
+  /** Older search alerts whose `url` was removed. The rows stay. */
+  alertSearchUrls: number;
+  /** Alerts of any age whose `windowTitle` was removed. The rows stay. */
+  alertWindowTitles: number;
+  /** ADR-0097: alerts that no longer say which help or crisis service it was. The rows stay. */
+  alertHelplineNames: number;
+}
+
+export type RetentionCategory =
+  | "activity_events"
+  | "activity_urls"
+  | "activity_messages"
+  | "web_visits"
+  | "social_events"
+  | "social_lines_seen"
+  | "location_pings"
+  | "usage_days"
+  | "usage_local_days"
+  | "usage_windows"
+  | "alerts"
+  | "alert_locations"
+  | "alert_sender_names"
+  | "expired_sender_mutes"
+  | "alert_search_urls"
+  | "alert_window_titles"
+  | "alert_helpline_names";
+
+/** The database error's short code (`P2024`, `ECONNRESET`), never its text, which can carry query values. */
+export function safeErrorCode(err: unknown): string {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^[A-Z][A-Z0-9_]{1,40}$/.test(code) ? code : "unknown";
+}
+
+/**
+ * #1377: names the categories whose deletion failed, and the database's short error codes. The error itself
+ * is deliberately not attached: its text can carry query values, and this one is written to the server log.
+ */
+export class RetentionError extends Error {
+  constructor(
+    readonly failed: readonly RetentionCategory[],
+    readonly reasons: readonly string[] = [],
+  ) {
+    super(`retention failed for ${failed.join(", ")}`);
+    this.name = "RetentionError";
+  }
+}
+
+/** How many rows the nightly job reads at once (#2297). */
+export const RETENTION_PAGE_SIZE = 500;
+
+/**
+ * Cleans rows page by page, in the order of `id`, so the job's memory does not grow with the number of
+ * families (#2297). `read` returns at most `RETENTION_PAGE_SIZE` rows after the given id that still need
+ * work; `clean` returns how many rows it changed. A row that fails is passed over, the others are cleaned,
+ * and the first error is thrown at the end, so the run counts as failed and is repeated.
+ */
+async function cleanInPages<T extends { id: string }>(
+  read: (after: string) => PromiseLike<T[]>,
+  clean: (row: T) => PromiseLike<number>,
+): Promise<number> {
+  let cleaned = 0;
+  const errors: unknown[] = [];
+  let after = "";
+  for (;;) {
+    const page = await read(after);
+    for (const row of page) {
+      try {
+        cleaned += await clean(row);
+      } catch (err) {
+        if (errors.length === 0) errors.push(err);
+      }
+    }
+    if (page.length < RETENTION_PAGE_SIZE) break;
+    after = page[page.length - 1].id;
+  }
+  if (errors.length > 0) throw errors[0];
+  return cleaned;
 }
 
 /**
@@ -910,64 +1289,122 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
   // #830: site names keep their own, shorter window (90 days, named in the privacy notice and the
   // Play form). A raised RETENTION_DAYS must not extend them silently.
   const visitCutoff = new Date(at.getTime() - siteVisitRetentionDays(retentionDays(env)) * MS_PER_DAY);
+  const messageCutoff = new Date(at.getTime() - messageRetentionDays(env) * MS_PER_DAY);
   const locationCutoff = new Date(at.getTime() - locationRetentionDays(env) * MS_PER_DAY);
   const rollupCutoff = utcDay(new Date(at.getTime() - rollupRetentionDays(env) * MS_PER_DAY));
   const alertCutoff = new Date(at.getTime() - alertRetentionDays(env) * MS_PER_DAY);
   // #1729 (Ahmed 7666150601): keep at least 30 days matching MAX_WINDOW_AGE_MS so replay protection
   // never expires while older windows are still accepted.
   const usageWindowCutoff = new Date(at.getTime() - Math.max(retentionDays(env), 30) * MS_PER_DAY);
-  const [a, url, w, s, l, u, localUsage, tw, al] = await Promise.all([
-    prisma.activityEvent.deleteMany({ where: { ts: { lt: rawCutoff } } }),
+  // #1377: every category is attempted even when another one fails, so one broken table cannot keep a
+  // child's other expired rows. The failures are thrown together at the end, by category name.
+  const failed: RetentionCategory[] = [];
+  const reasons: string[] = [];
+  const attempt = async <T>(category: RetentionCategory, work: PromiseLike<T>): Promise<T | undefined> => {
+    try {
+      return await work;
+    } catch (err) {
+      failed.push(category);
+      reasons.push(safeErrorCode(err));
+      return undefined;
+    }
+  };
+  const [a, url, messages, w, s, , mutes, l, u, localUsage, tw, al] = await Promise.all([
+    attempt("activity_events", prisma.activityEvent.deleteMany({ where: { ts: { lt: rawCutoff } } })),
     // #830: `url` rows in the raw log are site names too, so they leave at the 90-day window rather
     // than the raw one. Gating at ingestion stops new ones; this removes the older rows.
-    prisma.activityEvent.deleteMany({ where: { type: "url", ts: { lt: visitCutoff } } }),
-    prisma.webVisit.deleteMany({ where: { ts: { lt: visitCutoff } } }),
-    prisma.socialEvent.deleteMany({ where: { createdAt: { lt: rawCutoff } } }),
-    prisma.locationPing.deleteMany({ where: { timestamp: { lt: locationCutoff } } }),
-    prisma.appUsageDaily.deleteMany({ where: { day: { lt: rollupCutoff } } }),
-    prisma.appUsageLocalDaily.deleteMany({ where: { day: { lt: rollupCutoff } } }),
+    attempt("activity_urls", prisma.activityEvent.deleteMany({ where: { type: "url", ts: { lt: visitCutoff } } })),
+    // ADR-0097: a call or text message in the activity log holds the number, a text message also its beginning.
+    attempt("activity_messages", prisma.activityEvent.deleteMany({ where: { type: { in: ["call", "sms"] }, ts: { lt: messageCutoff } } })),
+    attempt("web_visits", prisma.webVisit.deleteMany({ where: { ts: { lt: visitCutoff } } })),
+    attempt("social_events", prisma.socialEvent.deleteMany({ where: { createdAt: { lt: messageCutoff } } })),
+    // ADR-0088: only the ten-minute summary reads these marks, for alerts of the last day.
+    attempt("social_lines_seen", prisma.socialLineSeen.deleteMany({ where: { createdAt: { lt: new Date(at.getTime() - SEEN_LINES_RETENTION_MS) } } })),
+    // ADR-0097: `findActiveMute` no longer matches these. One without an end stays until the parent undoes it.
+    attempt("expired_sender_mutes", prisma.socialSenderMute.deleteMany({ where: { expiresAt: { lte: at } } })),
+    attempt("location_pings", prisma.locationPing.deleteMany({ where: { timestamp: { lt: locationCutoff } } })),
+    attempt("usage_days", prisma.appUsageDaily.deleteMany({ where: { day: { lt: rollupCutoff } } })),
+    attempt("usage_local_days", prisma.appUsageLocalDaily.deleteMany({ where: { day: { lt: rollupCutoff } } })),
     // #1729: telemetry window dedupe rows follow `max(RETENTION_DAYS, 30 days)`.
-    prisma.usageTelemetryWindow.deleteMany({ where: { createdAt: { lt: usageWindowCutoff } } }),
+    attempt("usage_windows", prisma.usageTelemetryWindow.deleteMany({ where: { createdAt: { lt: usageWindowCutoff } } })),
     // Play decision 10 B: alerts stop being kept forever. Before this they went only when the child was
     // erased, which is not a retention policy a data-safety form can describe.
-    prisma.alert.deleteMany({
+    attempt("alerts", prisma.alert.deleteMany({
       where: {
         OR: [
           { createdAt: { lt: alertCutoff } },
           { category: SUGGESTIVE_SITE_CATEGORY, createdAt: { lt: visitCutoff } },
         ],
       },
-    }),
+    })),
   ]);
   // Issue #672 review (Fable B2, ADR-0028 decision 5): a child's coordinates must not outlive the 30-day
   // location window by riding inside an alert kept for up to a year — the privacy notice and the store
   // data-safety answers both say 30 days. The alert stays (a parent must not lose the record of an SOS);
-  // the five keys come off. The scan is bounded by the alert year and costs one read per row that still
-  // has a location, on a nightly job.
-  const stale = (await prisma.alert.findMany({
-    where: { createdAt: { lt: locationCutoff } },
-    select: { id: true, metadata: true },
-  })) ?? [];
-  let alertLocations = 0;
-  for (const alert of stale) {
-    const stripped = stripAlertLocation((alert as { metadata?: unknown }).metadata);
-    if (stripped === null) continue;
-    // Prisma types a JSON column as InputJsonValue; the value is the same bag with five keys removed.
-    await prisma.alert.update({
-      where: { id: (alert as { id: string }).id },
-      data: { metadata: stripped as Prisma.InputJsonValue },
-    });
-    alertLocations += 1;
-  }
+  // the five keys come off. #2297: the database picks the rows that still have one of them and removes the
+  // keys itself, so no metadata is read here and a change made meanwhile to another key is kept.
+  const locationKeys = [...ALERT_LOCATION_KEYS];
+  const alertLocations = await attempt("alert_locations", cleanInPages(
+    (after) => prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Alert"
+      WHERE id > ${after}
+        AND "createdAt" < (${locationCutoff}::timestamptz AT TIME ZONE 'UTC')
+        AND jsonb_typeof(metadata) = 'object' AND metadata ?| ${locationKeys}::text[]
+      ORDER BY id LIMIT ${RETENTION_PAGE_SIZE}`,
+    ({ id }) => prisma.$executeRaw`
+      UPDATE "Alert" SET metadata = metadata - ${locationKeys}::text[]
+      WHERE id = ${id} AND jsonb_typeof(metadata) = 'object' AND metadata ?| ${locationKeys}::text[]`,
+  ));
+  const alertSenderNames = await attempt("alert_sender_names", cleanInPages(
+    (after) => alertsNamingTheSender(messageCutoff, after, RETENTION_PAGE_SIZE),
+    (alert) => removeSenderName(messageCutoff, alert),
+  ));
+  // Search alerts have not stored `url` since osra-security#123, and no answer shows it (`withoutSearchUrl`, same rule
+  // for what a search alert is). This takes it out of the older rows, when the stored searches go.
+  const alertSearchUrls = await attempt("alert_search_urls", cleanInPages(
+    (after) => prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Alert"
+      WHERE id > ${after}
+        AND "lastActivityAt" < (${messageCutoff}::timestamptz AT TIME ZONE 'UTC')
+        AND jsonb_typeof(metadata) = 'object' AND metadata ? 'url'
+        AND (metadata->>'bodyKey' = 'alertBodySearchFlagged' OR jsonb_typeof(metadata->'engine') = 'string')
+      ORDER BY id LIMIT ${RETENTION_PAGE_SIZE}`,
+    ({ id }) => prisma.$executeRaw`
+      UPDATE "Alert" SET metadata = metadata - 'url'
+      WHERE id = ${id}
+        AND "lastActivityAt" < (${messageCutoff}::timestamptz AT TIME ZONE 'UTC')
+        AND jsonb_typeof(metadata) = 'object' AND metadata ? 'url'
+        AND (metadata->>'bodyKey' = 'alertBodySearchFlagged' OR jsonb_typeof(metadata->'engine') = 'string')`,
+  ));
+  // `routes/alerts.ts` drops this field on arrival, so a row that still has it loses it at any age.
+  const alertWindowTitles = await attempt("alert_window_titles", cleanInPages(
+    (after) => prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Alert"
+      WHERE id > ${after} AND jsonb_typeof(metadata) = 'object' AND metadata ? 'windowTitle'
+      ORDER BY id LIMIT ${RETENTION_PAGE_SIZE}`,
+    ({ id }) => prisma.$executeRaw`
+      UPDATE "Alert" SET metadata = metadata - 'windowTitle'
+      WHERE id = ${id} AND jsonb_typeof(metadata) = 'object' AND metadata ? 'windowTitle'`,
+  ));
+  const alertHelplineNames = await attempt("alert_helpline_names", cleanInPages(
+    (after) => alertsNamingAHelpline(messageCutoff, after, RETENTION_PAGE_SIZE),
+    ({ id }) => removeHelplineName(messageCutoff, id),
+  ));
+  if (failed.length > 0) throw new RetentionError(failed, reasons);
   return {
-    activityEvents: a.count + url.count,
-    webVisits: w.count,
-    socialEvents: s.count,
-    locationPings: l.count,
-    usageDays: u.count + localUsage.count,
+    activityEvents: (a?.count ?? 0) + (url?.count ?? 0) + (messages?.count ?? 0),
+    webVisits: w?.count ?? 0,
+    socialEvents: s?.count ?? 0,
+    locationPings: l?.count ?? 0,
+    usageDays: (u?.count ?? 0) + (localUsage?.count ?? 0),
     usageTelemetryWindows: tw?.count ?? 0,
-    alerts: al.count,
-    alertLocations,
+    alerts: al?.count ?? 0,
+    alertLocations: alertLocations ?? 0,
+    alertSenderNames: alertSenderNames ?? 0,
+    expiredSenderMutes: mutes?.count ?? 0,
+    alertSearchUrls: alertSearchUrls ?? 0,
+    alertWindowTitles: alertWindowTitles ?? 0,
+    alertHelplineNames: alertHelplineNames ?? 0,
   };
 }
 
@@ -980,6 +1417,8 @@ export const CHILD_SCOPED_DELETE_ORDER = [
   "deviceApp",
   "locationPing",
   "alert",
+  // #2031: what the child wrote to the parents.
+  "helpRequest",
   "activityEvent",
   "stagingScanOutcome",
   "trainingFeedbackSample",
@@ -997,6 +1436,8 @@ export const CHILD_SCOPED_DELETE_ORDER = [
   "consentRecord",
   // Plan 2.7: who allowed or refused which phone for this child.
   "pairingDecision",
+  // #1372: who corrected this child's birth year.
+  "childBirthYearChange",
   "child",
 ] as const;
 
@@ -1026,6 +1467,7 @@ export async function eraseChildData(childId: string, deviceTokenTtlSeconds: num
     prisma.deviceApp.deleteMany({ where: { deviceId: { in: deviceIds } } }),
     prisma.locationPing.deleteMany({ where: { childId } }),
     prisma.alert.deleteMany({ where: { childId } }),
+    prisma.helpRequest.deleteMany({ where: { childId } }),
     prisma.activityEvent.deleteMany({ where: { childId } }),
     prisma.stagingScanOutcome.deleteMany({ where: { childId } }),
     prisma.trainingFeedbackSample.deleteMany({ where: { childId } }),
@@ -1042,6 +1484,7 @@ export async function eraseChildData(childId: string, deviceTokenTtlSeconds: num
     prisma.geofence.deleteMany({ where: { childId } }),
     prisma.consentRecord.deleteMany({ where: { childId } }),
     prisma.pairingDecision.deleteMany({ where: { childId } }),
+    prisma.childBirthYearChange.deleteMany({ where: { childId } }),
     prisma.child.delete({ where: { id: childId } }),
   ]);
   const rows: Record<string, number> = {};

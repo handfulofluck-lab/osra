@@ -5,7 +5,7 @@ import XCTest
 /// XCUITest driver runs the same script in English and in Arabic.
 final class A11yIDTests: XCTestCase {
 
-    private static let views = ["PairingView.swift", "ParentPinViews.swift", "AppGroupsView.swift", "RingView.swift"]
+    private static let views = ["PairingView.swift", "PairingCodeField.swift", "ParentPinViews.swift", "AppGroupsView.swift", "RingView.swift", "SosView.swift"]
     /// A control starts a line as `Button(`, `Button {`, `Menu(` and so on. Both call shapes count, so a control
     /// written with a `label:` closure is seen too.
     private static let controlPattern = try! NSRegularExpression(
@@ -87,11 +87,22 @@ final class A11yIDTests: XCTestCase {
                      "statusSyncFailed", "statusScreenTime", "statusScreenTimeButton", "statusLocation",
                      "statusLocationButton", "statusGroups", "statusRepair", "statusTechnicalDetails",
                      "pinSetReason", "pinNew", "pinRepeat", "pinSetError", "pinSave", "pinGate", "pinGateMessage", "pinContinue", "ringView",
+                     "sosOpen", "sosHomeStatus", "sosTitle", "sosStart", "sosCancel", "sosRetry", "sosClose",
                      "groupsNewName", "groupsNewChoose", "groupsNewChosen", "groupsNewAdd", "groupsError"]
         XCTAssertEqual(names.count, A11yID.all.count, "every identifier in A11yID.all is listed here")
         for name in names {
-            XCTAssertTrue(sources.contains(".accessibilityIdentifier(A11yID.\(name))"), name)
+            XCTAssertTrue(Self.usesIdentifier(name, in: sources), name)
         }
+        // A longer identifier that starts with a known name must not satisfy the scan.
+        XCTAssertFalse(Self.usesIdentifier("pairCode", in: "field.accessibilityIdentifier = A11yID.pairCodeExtra"),
+                       "a prefix-only identifier must not count")
+        XCTAssertTrue(Self.usesIdentifier("pairCode", in: "field.accessibilityIdentifier = A11yID.pairCode\n"))
+        XCTAssertTrue(Self.usesIdentifier("pairCode", in: ".accessibilityIdentifier(A11yID.pairCode)"))
+    }
+
+    private static func usesIdentifier(_ name: String, in source: String) -> Bool {
+        let pattern = "\\.accessibilityIdentifier\\(A11yID\\.\(name)\\)|accessibilityIdentifier = A11yID\\.\(name)(?![A-Za-z0-9_])"
+        return source.range(of: pattern, options: .regularExpression) != nil
     }
 
     /// U11 (#696): the parent-PIN screen cannot be skipped, so its first line says why, in both languages.

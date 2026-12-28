@@ -144,10 +144,12 @@ class SetupResumePolicyTest {
     @Test
     fun `PairingActivity routes paired resume and recreation through SetupResumePolicy`() {
         val text = loadPairingActivitySource()
-        val body = text.substringAfter("private fun showStatus() {").lineSequence().drop(1).take(4).joinToString("\n")
-        assertTrue("showStatus must start with the PIN gate:\n$body", body.contains("SetupResumePolicy.pairedScreen(pinStore.isConfigured()) == PairedScreen.SET_PIN"))
+        val body = text.substringAfter("private fun showStatus() {").lineSequence().drop(1).take(14).joinToString("\n")
+        assertTrue("showStatus must start with the 3-way PIN gate:\n$body", body.contains("SetupResumePolicy.pairedScreen(resolvePinStatusOnce())"))
+        assertTrue(body.contains("PairedScreen.SET_PIN"))
+        assertTrue(body.contains("PairedScreen.UNVERIFIABLE_RETRY"))
         assertTrue(body.contains("showSetPin()"))
-        assertTrue("onCreate must restore active guided stage via resolvePairedStage", text.contains("SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), activeGuidedStage)"))
+        assertTrue("onCreate must restore active guided stage via resolvePairedStage", text.contains("SetupResumePolicy.resolvePairedStage(pinStatus, activeGuidedStage)"))
         assertTrue("permission returns must flow through stageAfterPermissionReturn", text.contains("SetupResumePolicy.stageAfterPermissionReturn("))
         assertTrue("explicit completion button must move to status via finishGuidedSetupAndShowStatus", text.contains("setOnClickListener { finishGuidedSetupAndShowStatus() }"))
         assertTrue("Back behavior must dispatch through SetupResumePolicy.backAction with hasRemainingStep", text.contains("SetupResumePolicy.backAction(activeGuidedStage, guidedFirstRun, hasRemainingStep)"))

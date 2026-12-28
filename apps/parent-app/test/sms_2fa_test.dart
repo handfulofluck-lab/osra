@@ -20,6 +20,7 @@ import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
+import 'test_app.dart';
 
 /// #1305 item 13 / ADR-0052: the parent side of phone-code two-step verification, wired to the routes
 /// merged in #1323. Every API error code must read as a plain sentence (UI/UX Bureau 7256353423).
@@ -30,6 +31,7 @@ void main() {
 
   setUpAll(loadFrameFonts);
   setUp(() {
+    installNoopLocalNotifications();
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
   });
@@ -357,6 +359,32 @@ void main() {
       expect(verify.last.body, {'challengeId': 'login-ch', 'code': '654321'});
       expect(await const FlutterSecureStorage().read(key: 'jwt'), 'jwt-sms');
       expect(container.read(authProvider).isAuthenticated, isTrue);
+    });
+
+    testWidgets('osra-security#168: an overlong or short pasted code is never sent, by Verify or otherwise', (tester) async {
+      // Mutant: the default truncating maxLength -> the field trims seven digits to six and Verify sends them.
+      final api = FakeApiClient(routes(login: smsLogin()));
+      await pump(tester, const LoginScreen(), api);
+      await signIn(tester);
+      final field = find.byKey(const ValueKey('smsLoginCode'));
+
+      await tester.enterText(field, '۱۲۳۴۵۶۷');
+      await tester.pump();
+      expect(tester.widget<TextField>(field).controller!.text, '۱۲۳۴۵۶۷');
+      await tapKey(tester, 'smsLoginVerify');
+      expect(api.calls('POST', '/v1/auth/login/sms-verify'), isEmpty);
+      expect(find.text(en.phoneErrWrongCode), findsOneWidget);
+
+      // A short paste is not sent either.
+      await tester.enterText(field, '۱۲۳۴۵');
+      await tapKey(tester, 'smsLoginVerify');
+      expect(api.calls('POST', '/v1/auth/login/sms-verify'), isEmpty);
+
+      // Six mixed-script digits clear the error and are sent once, normalised.
+      await tester.enterText(field, '٦٥4٣2١');
+      await tapKey(tester, 'smsLoginVerify');
+      final verify = api.calls('POST', '/v1/auth/login/sms-verify');
+      expect(verify.single.body, {'challengeId': 'login-ch', 'code': '654321'});
     });
 
     testWidgets('a success that lands after "Start again" installs nothing and revokes its session',

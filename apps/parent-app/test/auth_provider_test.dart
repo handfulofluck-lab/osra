@@ -10,6 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:familyshield_parent/api/client.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
+import 'test_app.dart';
+
 /// Canned GET /v1/family/me payload.
 const _familyMe = {
   'family': {'id': 'fam-1', 'name': 'Demo Family', 'region': 'US', 'createdAt': '2026-09-14T00:00:00Z'},
@@ -22,7 +24,7 @@ const _familyMe = {
     'mfaEnabled': false,
   },
   'children': [
-    {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2013, 'screenTimeTodayMinutes': 45},
+    {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2013-06-15', 'screenTimeTodayMinutes': 45},
   ],
   'devices': [
     {
@@ -127,12 +129,14 @@ class FakeApiClient extends ApiClient {
 }
 
 void main() {
+  installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late ProviderContainer container;
   late FakeApiClient api;
 
   setUp(() {
+    installNoopLocalNotifications();
     FlutterSecureStorage.setMockInitialValues({});
     // In-memory shared_preferences so ServerUrlNotifier.load() resolves fast.
     SharedPreferences.setMockInitialValues({});

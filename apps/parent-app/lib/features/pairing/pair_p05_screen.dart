@@ -15,6 +15,8 @@ import '../../providers/family_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/play_protect_update_card.dart';
+import 'child_not_available_notice.dart';
+import 'install_link_sharer.dart';
 import 'pair_qr_payload.dart';
 import 'pair_qr_screen.dart' show pairClaimDeviceLabel;
 
@@ -42,8 +44,10 @@ const String kInstallShareUrl = 'https://osratech.com/install';
 /// - `approved` acknowledges approval and keeps polling until `paired`; only
 ///   `paired` shows the connected card / Continue.
 /// - `denied` hides the burned QR and offers a fresh code.
-/// - "Send install link" and "Skip for now" (when `onSkip != null`).
-/// - **No OS chooser, no copy-code button, never shows device IDs or server URLs.**
+/// - "Send install link" opens the system share sheet with the localized share
+///   line and the public URL, falling back to copying the link when sharing is
+///   unavailable or fails; "Skip for now" when `onSkip != null`.
+/// - No copy-code button, never shows device IDs or server URLs.
 class PairP05Screen extends ConsumerStatefulWidget {
   final String childId;
   final DateTime Function()? clock;
@@ -74,11 +78,15 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
   String? _payload;
   DateTime? _expiresAt;
   String? _errorKind;
+  String? _unavailableText;
   bool _loading = true;
   Timer? _timer;
   Timer? _claimTimer;
   Map<String, dynamic>? _claim;
   bool _deciding = false;
+  bool _completed = false;
+  bool _continueAccepted = false;
+  bool _sharingInstallLink = false;
   Object? _decisionError;
   Object? _pollError;
 
@@ -131,8 +139,11 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
       _payload = null;
       _expiresAt = null;
       _errorKind = null;
+      _unavailableText = null;
       _claim = null;
       _deciding = false;
+      _completed = false;
+      _continueAccepted = false;
       _decisionError = null;
       _pollError = null;
       _codeDead = false;
@@ -183,6 +194,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
       if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
+        _unavailableText = childNotAvailableText(context.l10n, e);
         _errorKind = e.response?.statusCode == 428 ? 'consent' : 'network';
       });
     } on FormatException {
@@ -244,9 +256,20 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
       });
       if (incomingStatus == 'paired') {
         _claimTimer?.cancel();
+        _timer?.cancel();
         if (mounted && generation == _generation) {
           _clearActiveSession(code);
           ref.invalidate(familyProvider);
+          setState(() {
+            _completed = true;
+            _claim = null;
+            _code = null;
+            _payload = null;
+            _expiresAt = null;
+            _pollError = null;
+            _decisionError = null;
+            _deciding = false;
+          });
         }
       } else if (incomingStatus == 'denied') {
         _claimTimer?.cancel();
@@ -349,13 +372,52 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
     return l10n.pairClaimError;
   }
 
-  Future<void> _sendInstallLink() async {
-    await Clipboard.setData(const ClipboardData(text: kInstallShareUrl));
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.pairP05InstallLinkCopied)),
-      );
+  bool _isCurrentRoute() {
+    if (!mounted) return false;
+    final route = ModalRoute.of(context);
+    return route == null || route.isCurrent;
+  }
+
+  Future<void> _sendInstallLink(BuildContext buttonContext) async {
+    if (_sharingInstallLink) return;
+    setState(() => _sharingInstallLink = true);
+    final message = '${context.l10n.pairP05InstallShareText}\n$kInstallShareUrl';
+    Rect? origin;
+    final box = buttonContext.findRenderObject();
+    if (box is RenderBox && box.hasSize) {
+      origin = box.localToGlobal(Offset.zero) & box.size;
     }
+    InstallLinkShareOutcome outcome;
+    try {
+      outcome = await ref
+          .read(installLinkSharerProvider)
+          .share(message, origin: origin);
+    } catch (_) {
+      outcome = InstallLinkShareOutcome.failed;
+    }
+    if (!mounted) return;
+    if (!_isCurrentRoute()) {
+      setState(() => _sharingInstallLink = false);
+      return;
+    }
+    if (outcome != InstallLinkShareOutcome.unavailable &&
+        outcome != InstallLinkShareOutcome.failed) {
+      setState(() => _sharingInstallLink = false);
+      return;
+    }
+    var copied = false;
+    try {
+      await Clipboard.setData(const ClipboardData(text: kInstallShareUrl));
+      copied = true;
+    } catch (_) {
+      copied = false;
+    }
+    if (!mounted) return;
+    setState(() => _sharingInstallLink = false);
+    if (!copied || !_isCurrentRoute()) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.l10n.pairP05InstallLinkCopied)),
+    );
   }
 
   String _formatCode(String code) =>
@@ -379,7 +441,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
         ? firstStrongIsolate(childName.trim())
         : null;
 
-    final claimStatus = _claim?['status']?.toString();
+    final claimStatus = _completed ? 'paired' : _claim?['status']?.toString();
     final rawLabel = _claim != null ? pairClaimDeviceLabel(_claim!) : '';
     final claimDeviceLabel = rawLabel.isNotEmpty
         ? rawLabel
@@ -407,13 +469,16 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                safeChild != null
-                    ? l10n.pairP05Subtitle(safeChild)
-                    : l10n.pairP05SubtitleGeneric,
-                style: textTheme.bodyLarge?.copyWith(color: tokens.onSurfaceVariant),
-              ),
-              const SizedBox(height: AppSpace.lg),
+              // A closed child (#1372) has nothing to install or scan.
+              if (claimStatus != 'paired' && _unavailableText == null) ...[
+                Text(
+                  safeChild != null
+                      ? l10n.pairP05Subtitle(safeChild)
+                      : l10n.pairP05SubtitleGeneric,
+                  style: textTheme.bodyLarge?.copyWith(color: tokens.onSurfaceVariant),
+                ),
+                const SizedBox(height: AppSpace.lg),
+              ],
               if (_loading)
                 const Padding(
                   padding: EdgeInsets.all(AppSpace.xxl),
@@ -428,24 +493,25 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(AppSpace.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          _errorKind == 'consent'
-                              ? l10n.pairConsentError
-                              : l10n.errorNoConnection,
-                          style: textTheme.bodyMedium?.copyWith(color: tokens.danger),
+                    child: switch (_unavailableText) {
+                      final text? => ChildNotAvailableNotice(text: text, onBack: widget.onBack),
+                      null => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              _errorKind == 'consent' ? l10n.pairConsentError : l10n.errorNoConnection,
+                              style: textTheme.bodyMedium?.copyWith(color: tokens.danger),
+                            ),
+                            const SizedBox(height: AppSpace.md),
+                            FilledButton(
+                              key: const ValueKey('p05RetryButton'),
+                              onPressed: _generate,
+                              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                              child: Text(l10n.pairP05NewCode),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: AppSpace.md),
-                        FilledButton(
-                          key: const ValueKey('p05RetryButton'),
-                          onPressed: _generate,
-                          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                          child: Text(l10n.pairP05NewCode),
-                        ),
-                      ],
-                    ),
+                    },
                   ),
                 )
               else if (isDenied)
@@ -481,6 +547,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                   ),
                 )
               else ...[
+                if (claimStatus != 'paired') ...[
                 // QR + typed code card
                 Card(
                   key: const ValueKey('p05QrCodeCard'),
@@ -585,8 +652,11 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                   ),
                 ),
                 const SizedBox(height: AppSpace.md),
+                ],
                 // A10 + B2 + B4: Confirm device name (preferring deviceName) + dataCleared warning
-                if (claimStatus == 'pending' && claimDeviceLabel.isNotEmpty)
+                if (claimStatus == 'pending' &&
+                    claimDeviceLabel.isNotEmpty &&
+                    !_expired)
                   Card(
                     key: const ValueKey('p05ConfirmDeviceCard'),
                     color: tokens.primaryContainer,
@@ -600,7 +670,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            l10n.pairP05ConfirmDeviceTitle,
+                            l10n.pairClaimTitle,
                             style: textTheme.titleMedium?.copyWith(
                               color: tokens.onPrimaryContainer,
                               fontWeight: FontWeight.w600,
@@ -608,7 +678,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                           ),
                           const SizedBox(height: AppSpace.xs),
                           Text(
-                            l10n.pairP05ConfirmDeviceBody(firstStrongIsolate(claimDeviceLabel)),
+                            l10n.pairClaimBody(firstStrongIsolate(claimDeviceLabel)),
                             style: textTheme.bodyMedium?.copyWith(
                               color: tokens.onPrimaryContainer,
                             ),
@@ -638,13 +708,13 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                                 key: const ValueKey('p05ConfirmLinkButton'),
                                 onPressed: _deciding ? null : () => _decide(allow: true),
                                 style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                                child: Text(l10n.pairP05ConfirmLink),
+                                child: Text(l10n.allowAction),
                               ),
                               OutlinedButton(
                                 key: const ValueKey('p05DeclineButton'),
                                 onPressed: _deciding ? null : () => _decide(allow: false),
                                 style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-                                child: Text(l10n.pairP05Decline),
+                                child: Text(l10n.pairClaimDeny),
                               ),
                             ],
                           ),
@@ -682,7 +752,13 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                             const SizedBox(height: AppSpace.md),
                             FilledButton(
                               key: const ValueKey('p05ContinueButton'),
-                              onPressed: widget.onContinue,
+                              onPressed: _continueAccepted
+                                  ? null
+                                  : () {
+                                      if (_continueAccepted) return;
+                                      setState(() => _continueAccepted = true);
+                                      widget.onContinue?.call();
+                                    },
                               style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
                               child: Text(l10n.setupMonitoringContinue),
                             ),
@@ -725,7 +801,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                       ),
                     ),
                   )
-                else if (claimStatus == 'approved')
+                else if (claimStatus == 'approved' && !_expired)
                   // B1: Approved means waiting for the phone to fetch its token; not connected yet.
                   Card(
                     key: const ValueKey('p05ApprovedCard'),
@@ -758,7 +834,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                       ),
                     ),
                   )
-                else
+                else if (!_expired)
                   // Live waiting line
                   Padding(
                     key: const ValueKey('p05WaitingLine'),
@@ -789,17 +865,25 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                     ),
                   ),
               ],
-              const SizedBox(height: AppSpace.lg),
-              PlayProtectUpdateCard.pairing(childName: childName),
-              const SizedBox(height: AppSpace.md),
-              OutlinedButton.icon(
-                key: const ValueKey('p05SendInstallLinkButton'),
-                onPressed: _sendInstallLink,
-                style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-                icon: const Icon(Icons.share_outlined, size: 18),
-                label: Text(l10n.pairP05SendInstallLink),
-              ),
-              if (widget.onSkip != null) ...[
+              if (showsFullChildHelp && _unavailableText == null) ...[
+                const SizedBox(height: AppSpace.lg),
+                PlayProtectUpdateCard.pairing(childName: childName),
+              ],
+              if (claimStatus != 'paired' && _unavailableText == null) ...[
+                const SizedBox(height: AppSpace.md),
+                Builder(
+                  builder: (buttonContext) => OutlinedButton.icon(
+                    key: const ValueKey('p05SendInstallLinkButton'),
+                    onPressed: _sharingInstallLink
+                        ? null
+                        : () => _sendInstallLink(buttonContext),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+                    icon: const Icon(Icons.share_outlined, size: 18),
+                    label: Text(l10n.pairP05SendInstallLink),
+                  ),
+                ),
+              ],
+              if (widget.onSkip != null && claimStatus != 'paired') ...[
                 const SizedBox(height: AppSpace.sm),
                 TextButton(
                   key: const ValueKey('p05SkipButton'),

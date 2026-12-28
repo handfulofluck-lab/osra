@@ -12,6 +12,7 @@ import android.os.Process
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.security.AccessibilityServiceListPolicy
 import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.services.AccessibilityMonitorService
@@ -33,11 +34,17 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
         OnboardingPolicy.Grant.WEB_FILTER -> VpnService.prepare(context) == null && VpnState.isEnabled(context)
         OnboardingPolicy.Grant.LOCATION -> locationGranted()
         OnboardingPolicy.Grant.PRIVATE_DNS -> OnboardingPolicy.privateDnsOk(Settings.Global.getString(context.contentResolver, "private_dns_mode"))
-        OnboardingPolicy.Grant.BATTERY -> MiuiAutostartPolicy.isFullBatteryStepGranted(context, batteryIgnoringOptimizations())
+        OnboardingPolicy.Grant.BATTERY -> MiuiAutostartPolicy.isFullBatteryStepGranted(
+            context,
+            batteryIgnoringOptimizations() || !batterySwitchAvailable(),
+        )
         OnboardingPolicy.Grant.USB_DEBUGGING -> OnboardingPolicy.usbDebuggingOff(
             runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED) }.getOrNull(),
         )
-        OnboardingPolicy.Grant.INSTALL_UPDATES -> context.packageManager.canRequestPackageInstalls()
+        // Full build only: Android throws a SecurityException when the app does not declare REQUEST_INSTALL_PACKAGES, and
+        // the Play build does not. The phone report asks about every grant, so that threw the whole report away.
+        OnboardingPolicy.Grant.INSTALL_UPDATES ->
+            BuildConfig.CAPTURE_CALL_SMS && context.packageManager.canRequestPackageInstalls()
         OnboardingPolicy.Grant.NOTIFICATION_LISTENER -> NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
     }
 
@@ -93,6 +100,18 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
         plan.primaryIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         plan.fallbackIntent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return plan
+    }
+
+    /** ADR-0098: false on a phone whose settings have no battery switch for OSRA; setup then goes on without it. */
+    fun batterySwitchAvailable(): Boolean = batteryIgnoringOptimizations() ||
+        MiuiAutostartPolicy.hasBatterySaverScreen(context) ||
+        batterySwitchRoute() != BatterySwitchRoute.NONE
+
+    private fun batterySwitchRoute(): BatterySwitchRoute = BatterySwitchPolicy.routeFor(context, deviceAdmin.isAdminActive())
+
+    /** True when the battery button opens Android's list now: not Autostart, not the maker's own screen, not the question. */
+    fun batteryButtonOpensList(): Boolean = batterySwitchRoute() == BatterySwitchRoute.LIST && planBatteryLaunch().let {
+        it.evaluation.nextStep == NextBatteryStep.OPEN_BATTERY_SAVER && !it.isMiuiOemBatteryScreen
     }
 
     private fun batteryIgnoringOptimizations(): Boolean =

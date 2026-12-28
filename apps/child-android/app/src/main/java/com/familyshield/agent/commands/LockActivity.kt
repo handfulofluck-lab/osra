@@ -131,6 +131,19 @@ object LockEmergencyDialPolicy {
 }
 
 /**
+ * Pure JVM policy deciding whether closing [com.familyshield.agent.sos.SosActivity] must return
+ * straight to [LockActivity] so no launcher or third-party app is ever exposed in between.
+ */
+object LockSosReturnPolicy {
+    fun returnModeFor(manualMode: String, bedtimeEffectiveMode: String): String? {
+        if (LockEnforcementPolicy.isLockingMode(manualMode) && manualMode != LockActivity.MODE_BEDTIME) {
+            return manualMode
+        }
+        return bedtimeEffectiveMode.takeIf(LockEnforcementPolicy::isLockingMode)
+    }
+}
+
+/**
  * Full-screen overlay used by CommandDispatcher. MODE_LOCKED shows "device locked by your
  * parent" (fallback when the app is not device owner); MODE_BEDTIME shows the scheduled
  * bedtime lock overlay (#1445); MODE_PAUSED_INTERNET is kept as a LockPeriodTracker label
@@ -287,6 +300,7 @@ class LockActivity : ComponentActivity() {
                                     onOpenAllowedApp = ::openAllowedApp,
                                     onEmergencyCall = ::openEmergencyDialer,
                                     onCallParent = ::openCallParent,
+                                    onSendSos = ::openSos,
                                 )
                                 // #1394 review (Claude, 7319905824): the parent button uses the same
                                 // policy and chooser as BlockActivity. One parent is dialled directly;
@@ -416,6 +430,16 @@ class LockActivity : ComponentActivity() {
         }
     }
 
+    /** Opens OSRA's full-screen SOS screen directly from Lock (#1854 keeps SOS on top of Lock). */
+    private fun openSos() {
+        runCatching {
+            startActivity(
+                Intent(this, com.familyshield.agent.sos.SosActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
     companion object {
         private const val APP_ICON_PX: Int = 96
 
@@ -468,6 +492,7 @@ private fun OverlayScreen(
     onOpenAllowedApp: (String) -> Unit = {},
     onEmergencyCall: () -> Unit = {},
     onCallParent: () -> Unit = {},
+    onSendSos: () -> Unit = {},
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val radii = OsraTheme.LocalOsraRadii.current
@@ -590,6 +615,24 @@ private fun OverlayScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.c02_call_parent),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            textDirection = TextDirection.Unspecified,
+                        ),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onSendSos,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
+                    shape = controlShape,
+                    border = BorderStroke(1.dp, palette.border),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = palette.raised,
+                        contentColor = palette.ink,
+                    ),
+                ) {
+                    Text(
+                        text = stringResource(R.string.c02_send_sos_row),
                         style = MaterialTheme.typography.labelLarge.copy(
                             textDirection = TextDirection.Unspecified,
                         ),

@@ -3,19 +3,24 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/client.dart';
 import '../api/models.dart';
 import '../api/permission_errors.dart';
 import '../api/phone_mfa_api.dart';
 import '../api/push_api.dart';
+import '../app_messenger.dart';
 import '../push/push_registration.dart';
 import '../push/fcm_push_token_source.dart';
+import '../push/local_notifier.dart';
 import '../core/owner_presence.dart';
+import '../core/session_scope.dart';
+import '../core/session_persistence.dart';
 import '../push/notification_permission_service.dart'
     show notificationPermissionPlatformProvider;
+import '../push/notification_tap.dart';
 import 'server_provider.dart';
 import 'notification_levels_provider.dart' show clearCachedNotificationLevels;
 
@@ -27,7 +32,10 @@ final ownerPresenceGateProvider =
 
 /// Injectable [ApiClient] source; overridden in tests with a fake.
 final apiClientProvider = Provider<ApiClient>(
-  (ref) => ApiClient(ownerPresence: ref.watch(ownerPresenceGateProvider)),
+  (ref) => ApiClient(
+    ownerPresence: ref.watch(ownerPresenceGateProvider),
+    sessionTokenStore: ref.watch(sessionScopeControllerProvider).tokenStore,
+  ),
 );
 
 /// [AuthState.error] prefix for a 400 whose body is zod's `flatten()` output: the rejected field
@@ -42,6 +50,15 @@ const String kRegisterCheckInbox = 'register_check_inbox';
 /// #1259: [AuthState.error] when the server answered a sign-in with `401 mfa_required`.
 const String kAuthMfaRequired = 'mfa_required';
 
+/// Why the saved sign-in could not be used yet (osra#2243).
+enum SessionWait {
+  /// The phone could not reach the server.
+  noConnection,
+
+  /// The server answered, but not with the family.
+  serverUnavailable,
+}
+
 /// Immutable authentication state for the signed-in parent.
 @immutable
 class AuthState {
@@ -55,6 +72,15 @@ class AuthState {
   /// until this is false so a resumed session does not flash the login step.
   final bool restoring;
 
+  /// osra#2243: a sign-in is saved on this phone and nobody has refused it, but the family could not be read.
+  /// The router shows the waiting page, not the sign-in page. No parent or family is known in this state.
+  final SessionWait? waiting;
+
+  /// osra#2355: what the server said at this start or sign-in: a child of the family already has a connected
+  /// device. It is not updated afterwards, so pairing the first phone does not cut the setup short. False until the
+  /// parent's email is confirmed, because the server holds the devices back until then.
+  final bool familyHadDevice;
+
   /// #1305 item 13 / ADR-0052: a sign-in that answered `mfa_sms_required`. The login screen asks for the
   /// texted code and completes it with [AuthNotifier.verifySmsLogin]; null otherwise.
   final PhoneChallenge? smsChallenge;
@@ -66,6 +92,8 @@ class AuthState {
     this.error,
     this.loading = false,
     this.restoring = false,
+    this.waiting,
+    this.familyHadDevice = false,
     this.smsChallenge,
   });
 
@@ -85,6 +113,8 @@ class AuthState {
       error: identical(error, _sentinel) ? this.error : error as String?,
       loading: loading ?? this.loading,
       restoring: restoring ?? this.restoring,
+      waiting: waiting,
+      familyHadDevice: familyHadDevice,
       smsChallenge:
           identical(smsChallenge, _sentinel) ? this.smsChallenge : smsChallenge as PhoneChallenge?,
     );
@@ -106,8 +136,10 @@ final authRouterListenable = AuthRouterListenable();
 /// persisted token.
 class AuthNotifier extends StateNotifier<AuthState> {
   final ApiClient _api;
-  final FlutterSecureStorage _storage;
   final ServerUrlNotifier? _serverUrl;
+  final SessionScopeController _sessionScope;
+  final Future<void> Function() _cancelNotifications;
+  final Future<SharedPreferences> Function() _sessionPreferences;
 
   /// The push seam. Injectable so a test can supply a token source and see the
   /// forward happen; the default has no SDK behind it and therefore makes no
@@ -116,12 +148,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   AuthNotifier(
     this._api, {
-    FlutterSecureStorage? storage,
     ServerUrlNotifier? serverUrl,
     PushRegistration? push,
-  })  : _storage = storage ?? const FlutterSecureStorage(),
-        _serverUrl = serverUrl,
+    SessionScopeController? sessionScope,
+    Future<void> Function()? cancelNotifications,
+    Future<SharedPreferences> Function()? sessionPreferences,
+  })  : _serverUrl = serverUrl,
         _push = push,
+        _sessionScope = sessionScope ?? SessionScopeController(),
+        _cancelNotifications = cancelNotifications ?? FlutterLocalNotifier.cancelAll,
+        _sessionPreferences = sessionPreferences ?? SharedPreferences.getInstance,
         super(const AuthState(restoring: true));
 
   PushRegistration get _pushRegistration =>
@@ -151,7 +187,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// after a scoped ProviderContainer is torn down (e.g. in tests).
   void _setState(AuthState next) {
     if (_disposed) return;
+    final previous = state;
     state = next;
+    final identityChanged = previous.isAuthenticated &&
+        (!next.isAuthenticated ||
+            previous.parent?.id != next.parent?.id ||
+            previous.family?.id != next.family?.id);
+    if (identityChanged) {
+      notificationTapController.clear();
+      closeUndoSnackBars();
+      unawaited(_cancelNotifications());
+      _sessionScope.advance();
+    }
     authRouterListenable.notify();
   }
 
@@ -232,30 +279,49 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   /// #716: stores the token pair a password change hands back. The change revoked every earlier session,
   /// this device's included, so the old pair must be replaced before the next request.
-  Future<void> adoptSession(String token, String? refreshToken) async {
-    await _storage.write(key: 'jwt', value: token);
-    if (refreshToken != null) await _storage.write(key: 'refresh', value: refreshToken);
+  Future<void> adoptSession(
+    String token,
+    String? refreshToken, {
+    int? generation,
+  }) async {
+    final sessionGeneration = generation ?? _api.sessionTokenStore.generation;
+    final stored = await _api.sessionTokenStore.writeSession(
+      sessionGeneration,
+      token,
+      refreshToken,
+    );
+    if (!stored) return;
     // The change also retired this device's push row with the old session, so alerts would stop arriving until
     // the next sign-in. Put it back under the new session. Best effort (register() never throws), and only when
     // a token was registered before, so no permission prompt can appear here.
     final push = _push;
-    if (!_disposed && push != null && push.registeredToken != null) unawaited(push.register());
+    if (!_disposed &&
+        _api.sessionTokenStore.isCurrent(sessionGeneration) &&
+        push != null &&
+        push.registeredToken != null) {
+      unawaited(push.register());
+    }
   }
 
   /// Runs an auth call, persists the returned token, then loads /v1/family/me.
   Future<void> _authenticate(Future<Response<dynamic>> Function() call) async {
+    final generation = _api.sessionTokenStore.generation;
     await _applyServerUrl();
     _setState(state.copyWith(loading: true, error: null, restoring: false));
     try {
       final res = await call();
+      if (_disposed || !_api.sessionTokenStore.isCurrent(generation)) return;
       final data = res.data is Map ? res.data as Map : const <String, dynamic>{};
       final token = data['token'] as String?;
       if (token == null) {
         throw const FormatException('auth response missing token');
       }
-      await _storage.write(key: 'jwt', value: token);
-      final refresh = data['refreshToken'] as String?;
-      if (refresh != null) await _storage.write(key: 'refresh', value: refresh);
+      final stored = await _api.sessionTokenStore.writeSession(
+        generation,
+        token,
+        data['refreshToken'] as String?,
+      );
+      if (!stored || _disposed) return;
       await bootstrap(silentOn401: false);
     } on DioException catch (e) {
       // ADR-0052: an SMS-only account answers the password with a texted code to enter, not a failure.
@@ -298,7 +364,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
       return;
     }
     final attempt = _smsAttempt;
-    bool current() => !_disposed && attempt == _smsAttempt && identical(state.smsChallenge, challenge);
+    final generation = _api.sessionTokenStore.generation;
+    bool current() =>
+        !_disposed &&
+        _api.sessionTokenStore.isCurrent(generation) &&
+        attempt == _smsAttempt &&
+        identical(state.smsChallenge, challenge);
     _smsVerifying = true;
     try {
       await _applyServerUrl();
@@ -332,8 +403,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
       if (token == null) throw const FormatException('sms-verify response missing token');
       _smsInstalling = true;
-      await _storage.write(key: 'jwt', value: token);
-      if (refresh != null) await _storage.write(key: 'refresh', value: refresh);
+      final stored = await _api.sessionTokenStore.writeSession(
+        generation,
+        token,
+        refresh,
+      );
+      if (!stored) return;
       await bootstrap();
     } catch (e) {
       if (!current()) return;
@@ -362,9 +437,27 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _restoreSession(silentOn401: silentOn401);
   }
 
+  Future<void>? _waitingRetry;
+
+  /// osra#2243: tries the saved sign-in again from the waiting page. One attempt at a time: a tap while the page
+  /// is already trying waits for that attempt.
+  Future<void> retrySavedSession() {
+    if (_disposed || _loggingOut || state.waiting == null) return Future<void>.value();
+    return _waitingRetry ??= bootstrap().whenComplete(() => _waitingRetry = null);
+  }
+
+  /// The attempt to open the saved sign-in that may still change the state. Signing out from the waiting page
+  /// ends it, so a late answer cannot sign the parent in again.
+  int _restoreAttempt = 0;
+
   Future<bool> _restoreSession({AuthState? confirmationSession, bool silentOn401 = false}) async {
+    final generation = _api.sessionTokenStore.generation;
+    final attempt = confirmationSession == null ? ++_restoreAttempt : _restoreAttempt;
     bool superseded() =>
-        _disposed || (confirmationSession != null && (_loggingOut || !identical(state, confirmationSession)));
+        _disposed ||
+        attempt != _restoreAttempt ||
+        !_api.sessionTokenStore.isCurrent(generation) ||
+        (confirmationSession != null && (_loggingOut || !identical(state, confirmationSession)));
     try {
       await _applyServerUrl();
     } catch (_) {
@@ -374,7 +467,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
     String? token;
     try {
-      token = await _storage.read(key: 'jwt');
+      token = await _api.sessionTokenStore.readAccess(generation);
     } catch (_) {
       if (!superseded() && confirmationSession == null) _setState(const AuthState());
       return false;
@@ -386,12 +479,93 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
     try {
       final res = await _api.raw.get('/v1/family/me');
-      final overview = FamilyOverview.fromJson(Map<String, dynamic>.from(res.data as Map));
       if (superseded()) return false;
+      final FamilyOverview overview;
+      try {
+        overview = FamilyOverview.fromJson(Map<String, dynamic>.from(res.data as Map));
+      } catch (e) {
+        // Not our server's answer, e.g. the sign-in page of a hotel's Wi-Fi.
+        logParentError(e);
+        if (confirmationSession == null) _setState(const AuthState(waiting: SessionWait.serverUnavailable));
+        return false;
+      }
       _loggingOut = false;
-      final session = AuthState(isAuthenticated: true, parent: overview.parent, family: overview.family);
+      final session = AuthState(
+        isAuthenticated: true,
+        parent: overview.parent,
+        family: overview.family,
+        familyHadDevice: overview.hasConnectedDevice,
+      );
+      final identity = '${_api.raw.options.baseUrl}|${session.parent?.id}|${session.family?.id}';
+      final preferences = await _sessionPreferences();
+      if (superseded()) return false;
+      final differentIdentity =
+          await isDifferentSessionIdentity(identity, preferences: preferences);
+      if (superseded()) return false;
+      if (differentIdentity) {
+        final previousIdentity =
+            await readLastSessionIdentity(preferences: preferences);
+        if (superseded()) return false;
+        final rollbackIdentity = previousIdentity ?? '';
+        if (previousIdentity == null) {
+          await _api.sessionTokenStore.serialized(() async {
+            if (superseded()) return;
+            await recordLastSessionIdentity(rollbackIdentity,
+                preferences: preferences);
+          });
+          if (superseded()) return false;
+        }
+        await _api.sessionTokenStore.serialized(() async {
+          if (superseded()) return;
+          await clearDifferentIdentityState(
+            preferences: preferences,
+            isCurrent: () => !superseded(),
+          );
+          if (superseded()) return;
+        });
+        if (superseded()) return false;
+        notificationTapController.clear();
+        closeUndoSnackBars();
+        await _cancelNotifications();
+        if (superseded()) return false;
+        var recordedSuccessor = false;
+        var attemptedAdvance = false;
+        try {
+          if (!await _api.sessionTokenStore.rebindPairToNextGeneration(generation)) {
+            throw StateError('session_identity_activation_failed');
+          }
+          if (superseded()) return false;
+          await _api.sessionTokenStore.serialized(() async {
+            if (superseded()) return;
+            recordedSuccessor = true;
+            await recordLastSessionIdentity(identity, preferences: preferences);
+          });
+          if (superseded()) return false;
+          attemptedAdvance = true;
+          await _sessionScope.advance();
+        } catch (_) {
+          if (recordedSuccessor) {
+            await _api.sessionTokenStore.serialized(() async {
+              await recordLastSessionIdentity(rollbackIdentity,
+                  preferences: preferences);
+            });
+          }
+          if (attemptedAdvance && !_disposed && confirmationSession == null) {
+            _setState(const AuthState(error: 'unexpected_error'));
+          }
+          rethrow;
+        }
+        return true;
+      } else {
+        await _api.sessionTokenStore.serialized(() async {
+          if (superseded()) return;
+          await recordLastSessionIdentity(identity, preferences: preferences);
+        });
+        if (superseded()) return false;
+      }
       _setState(session);
       unawaited(_fillDeviceTimezone(session));
+      unawaited(_api.renewSessionIfOld());
       // #1173: Notification permission prompting and token registration are
       // coordinated by NotificationPermissionController once the parent is
       // signed in and past first-run family setup (never during onboarding or
@@ -401,17 +575,20 @@ class AuthNotifier extends StateNotifier<AuthState> {
       if (superseded()) return false;
       final error = _errorMessage(e);
       if (e.response?.statusCode == 401) {
-        try {
-          await _storage.delete(key: 'jwt');
+        final cleared = await _api.sessionTokenStore.clear(generation);
+        if (cleared) {
           // A shared phone must not inherit the previous parent's notification choices (Fable review).
           await clearCachedNotificationLevels();
-          await _storage.delete(key: 'refresh');
-        } catch (_) {}
+        }
         if (!superseded()) {
           _setState(silentOn401 ? const AuthState() : AuthState(error: error));
         }
       } else if (confirmationSession == null) {
-        _setState(AuthState(error: error));
+        _setState(isUnansweredDioError(e)
+            ? AuthState(
+                waiting: e.response == null ? SessionWait.noConnection : SessionWait.serverUnavailable,
+              )
+            : AuthState(error: error));
       }
     } catch (e) {
       logParentError(e);
@@ -464,9 +641,65 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  /// Deletes the stored tokens and resets to the logged-out state.
-  Future<void> logout() async {
+  Future<bool>? _signOut;
+
+  /// The parent's own "Sign out" (osra-security#110). False when the server could not be reached for it: the
+  /// parent then stays signed in, because a phone that only looks signed out would go on showing the family's
+  /// alerts. One sign-out at a time.
+  Future<bool> signOut() => _signOut ??= _finishSignOut().whenComplete(() => _signOut = null);
+
+  Future<bool> _finishSignOut() async {
+    final generation = _api.sessionTokenStore.generation;
+    bool sessionEnded() => _disposed || !_api.sessionTokenStore.isCurrent(generation);
     _loggingOut = true;
+    _restoreAttempt++;
+    final push = _pushRegistration;
+    var wasListed = false;
+    var stays = false;
+    try {
+      // First the push list, which needs the session, then the session itself (see [logout]).
+      final removal = await push.removeFromServer();
+      wasListed = removal.wasListed;
+      stays = !removal.certain;
+      if (sessionEnded()) return true;
+      if (!stays) stays = !await _endSession(generation);
+      if (sessionEnded()) return true;
+      if (stays) return false;
+      final cleared = await _api.sessionTokenStore.clear(generation);
+      if (cleared) {
+        await clearCachedNotificationLevels();
+        _setState(const AuthState());
+      }
+      return true;
+    } finally {
+      _loggingOut = false;
+      // Still signed in, so the alerts must go on. Only where a token was sent before: no prompt can appear.
+      if (stays && wasListed && !sessionEnded()) unawaited(push.ensureRegistered());
+    }
+  }
+
+  /// Ends the session on the server. False only when the request surely never got there. After any other failure
+  /// the server may have used the renewal token up, and sending it once more would sign out every phone of this
+  /// parent, so the session counts as ended.
+  Future<bool> _endSession(int generation) async {
+    try {
+      final refresh = await _api.sessionTokenStore.readRefresh(generation);
+      if (refresh != null) await _api.raw.post('/v1/auth/logout', data: {'refreshToken': refresh});
+    } on DioException catch (e) {
+      return !ApiClient.leftTokenUnused(e);
+    } catch (e) {
+      logParentError(e);
+    }
+    return true;
+  }
+
+  /// Deletes the stored tokens and resets to the logged-out state, whatever the server says. For a session that
+  /// the server has already ended (account deleted, two-step sign-in changed); a parent who taps "Sign out"
+  /// gets [signOut].
+  Future<void> logout() async {
+    final generation = _api.sessionTokenStore.generation;
+    _loggingOut = true;
+    _restoreAttempt++;
     try {
       // Before logout: `/v1/auth/logout` revokes the access token issued with this
       // refresh token (`services/api/src/routes/auth.ts:1442`, ADR-0014), and
@@ -477,18 +710,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
       } catch (_) {}
       // Handoff item 2: revoke the refresh token server-side before clearing locally.
       try {
-        final refresh = await _storage.read(key: 'refresh');
+        final refresh = await _api.sessionTokenStore.readRefresh(generation);
         if (refresh != null) {
           await _api.raw.post('/v1/auth/logout', data: {'refreshToken': refresh});
         }
       } catch (_) {}
-      try {
-        await _storage.delete(key: 'jwt');
+      final cleared = await _api.sessionTokenStore.clear(generation);
+      if (cleared) {
         // A shared phone must not inherit the previous parent's notification choices (Fable review).
         await clearCachedNotificationLevels();
-        await _storage.delete(key: 'refresh');
-      } catch (_) {}
-      _setState(const AuthState());
+        _setState(const AuthState());
+      }
     } finally {
       _loggingOut = false;
     }
@@ -499,34 +731,39 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// first — after the revocation a removal is a 401 and the row survives on a signed-out phone, which
   /// means that phone keeps receiving the family notifications.
   Future<void> logoutEverywhere() async {
+    final generation = _api.sessionTokenStore.generation;
+    _loggingOut = true;
     var pushRemoved = false;
     try {
-      // Claude / Codex on osra-security#92 (7216597155): `unregister()` returns whether it actually removed
-      // a row. Read it instead of assuming: a session that never registered a token has nothing to put back,
-      // and re-registering one after a failed revoke would create a row the parent never had.
-      pushRemoved = await _push?.unregister() ?? false;
-    } catch (_) {}
-    // A failed revocation must NOT clear the phone: the parent still holds a live session and has to be
-    // able to retry, so the exception is left to propagate and nothing is deleted here (Claude, 11:36).
-    // The push row was already retired, so it is put back before the failure is rethrown — otherwise a parent
-    // who could not sign out has also silently stopped receiving their family's alerts (osra-security#92).
-    try {
-      await _api.raw.post('/v1/auth/logout-all');
-    } catch (e) {
-      if (pushRemoved) {
-        try {
-          await _push?.register();
-        } catch (_) {}
+      try {
+        // Claude / Codex on osra-security#92 (7216597155): `unregister()` returns whether it actually removed
+        // a row. Read it instead of assuming: a session that never registered a token has nothing to put back,
+        // and re-registering one after a failed revoke would create a row the parent never had.
+        pushRemoved = await _push?.unregister() ?? false;
+      } catch (_) {}
+      // A failed revocation must NOT clear the phone: the parent still holds a live session and has to be
+      // able to retry, so the exception is left to propagate and nothing is deleted here (Claude, 11:36).
+      // The push row was already retired, so it is put back before the failure is rethrown — otherwise a parent
+      // who could not sign out has also silently stopped receiving their family's alerts (osra-security#92).
+      try {
+        await _api.raw.post('/v1/auth/logout-all');
+      } catch (e) {
+        if (pushRemoved && _api.sessionTokenStore.isCurrent(generation)) {
+          try {
+            await _push?.register();
+          } catch (_) {}
+        }
+        rethrow;
       }
-      rethrow;
+      final cleared = await _api.sessionTokenStore.clear(generation);
+      if (cleared) {
+        // A shared phone must not inherit the previous parent's notification choices (Fable review).
+        await clearCachedNotificationLevels();
+        _setState(const AuthState());
+      }
+    } finally {
+      _loggingOut = false;
     }
-    try {
-      await _storage.delete(key: 'jwt');
-      // A shared phone must not inherit the previous parent's notification choices (Fable review).
-      await clearCachedNotificationLevels();
-      await _storage.delete(key: 'refresh');
-    } catch (_) {}
-    _setState(const AuthState());
   }
 
   /// Structured token for a failed auth response; technical text is logged only.
@@ -580,9 +817,20 @@ final pushTokenSourceProvider = Provider<PushTokenSource>(
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   final api = ref.watch(apiClientProvider);
+  final sessionScope = ref.watch(sessionScopeControllerProvider);
+  final cleanupNotifications = ref.watch(sessionNotificationCleanupProvider);
+  sessionScope.tokenStore.onTerminalSessionRefusal = () {
+    notificationTapController.clear();
+    closeUndoSnackBars();
+    unawaited(cleanupNotifications());
+    sessionScope.advance();
+  };
   final notifier = AuthNotifier(
     api,
     serverUrl: ref.watch(serverUrlProvider.notifier),
+    sessionScope: sessionScope,
+    cancelNotifications: cleanupNotifications,
+    sessionPreferences: ref.watch(sessionPreferencesProvider),
     push: PushRegistration(
       api: PushApi(api),
       source: ref.watch(pushTokenSourceProvider),

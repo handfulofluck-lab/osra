@@ -105,6 +105,41 @@ public sealed class AgentConfigTests : IDisposable
     }
 
     [Fact]
+    public void EnrollmentIdRoundTripsThroughLoadAndServiceIdentityCopies()
+    {
+        var config = Sample();
+        config.LocalEnrollmentId = "enrollment-a";
+        Assert.True(config.Save(_dir));
+
+        var loaded = AgentConfig.Load(_dir, allowEnvironmentOverrides: false);
+        Assert.Equal("enrollment-a", loaded!.LocalEnrollmentId);
+        Assert.Equal("enrollment-a", loaded.ForService().LocalEnrollmentId);
+
+        var transport = new AgentConfig();
+        transport.UpdateIdentityFrom(loaded);
+        Assert.Equal("enrollment-a", transport.LocalEnrollmentId);
+    }
+
+    [Fact]
+    public void SaveInterruptionBeforeReplaceKeepsThePreviousIdentity()
+    {
+        var original = Sample();
+        original.LocalEnrollmentId = "enrollment-a";
+        original.Save(_dir);
+        var updated = Sample();
+        updated.DeviceId = "device-b";
+        updated.LocalEnrollmentId = "enrollment-b";
+
+        Assert.Throws<IOException>(() => updated.Save(_dir,
+            (_, _) => throw new IOException("injected replace failure")));
+
+        var loaded = AgentConfig.Load(_dir, allowEnvironmentOverrides: false);
+        Assert.Equal("device-1", loaded!.DeviceId);
+        Assert.Equal("enrollment-a", loaded.LocalEnrollmentId);
+        Assert.False(File.Exists(Path.Combine(_dir, AgentConfig.FileName + ".tmp")));
+    }
+
+    [Fact]
     public void ParentPinRoundTripsThroughTheConfigFile()
     {
         var config = Sample();

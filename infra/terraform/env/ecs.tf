@@ -23,7 +23,7 @@ resource "aws_ecs_task_definition" "api" {
   cpu                      = tostring(var.api_cpu)
   memory                   = tostring(var.api_memory)
   execution_role_arn       = data.terraform_remote_state.base.outputs.execution_role_arn
-  task_role_arn            = local.staging_api_task_enabled ? aws_iam_role.staging_api_task[0].arn : null
+  task_role_arn            = local.api_task_role_arn
 
   # Graviton (ARM64) is roughly 20% cheaper per vCPU on Fargate than x86, and the API image is a
   # multi-arch node:20-alpine build. ADR-0028 also names ARM.
@@ -64,7 +64,11 @@ resource "aws_ecs_task_definition" "api" {
         var.secrets_out_of_band ? [{ name = "DATABASE_TLS_VERIFY", value = "required" }] : [],
         var.app_public_url != "" ? [{ name = "APP_PUBLIC_URL", value = var.app_public_url }] : [],
         var.email_provider != "" ? [{ name = "EMAIL_PROVIDER", value = var.email_provider }] : [],
+        # The SES client reads its region from here; it must be the region of base's e-mail identity.
+        var.environment == "production" && var.email_provider == "ses" ? [{ name = "AWS_REGION", value = var.region }] : [],
         var.email_from != "" ? [{ name = "EMAIL_FROM", value = var.email_from }] : [],
+        # Who may create an account. The API lets everyone sign up when it is absent; production's guard requires it.
+        var.signup_allowed != "" ? [{ name = "SIGNUP_ALLOWED_SHA256", value = var.signup_allowed }] : [],
         # Empty cors_origin = the API's permissive default, which it now refuses under NODE_ENV=production
         # unless told it is deliberate (#765). Production can never get here: its guard requires cors_origin.
         var.cors_origin != "" ? [{ name = "CORS_ORIGIN", value = var.cors_origin }] : [{ name = "CORS_ALLOW_ANY_ORIGIN", value = "1" }],
@@ -83,6 +87,8 @@ resource "aws_ecs_task_definition" "api" {
         # #1472 / #617 (Karim 3 Dec): the AI-improvement opt-in is shown in every pre-launch test and is ON
         # only when the parent consents. Production stays parked until counsel clears it (ADR-0059).
         var.environment == "staging" ? [{ name = "CONSENT_AI_IMPROVEMENT_VISIBLE", value = "true" }] : [],
+        local.ai_engine_api_env,
+        var.closed_exit ? [{ name = "OSRA_PUSH_SENDER_URL", value = "http://${local.exit_host}:${local.exit_port}" }] : [],
         local.staging_qa_armed || local.staging_api_task_enabled ? [
           { name = "OSRA_DEPLOYMENT_SCOPE", value = "staging" },
         ] : [],
@@ -129,14 +135,12 @@ resource "aws_ecs_task_definition" "api" {
         local.loadtest_env,
         # #1398: the API advertises the device hostname (X-OSRA-Device-Host) so phones move their routine
         # check-ins there; unset = phones keep using the main hostname.
+        local.store_billing_env,
         local.device_host_enabled ? [{ name = "DEVICE_API_HOST", value = local.device_domain_name }] : [],
-        var.apns_enabled ? [
-          { name = "APNS_KEY_ID", value = var.apns_key_id },
-          { name = "APNS_TEAM_ID", value = var.apns_team_id },
-          { name = "APNS_BUNDLE_ID", value = var.apns_bundle_id },
-          { name = "APNS_DEVICE_BUNDLE_ID", value = var.apns_device_bundle_id },
-          { name = "APNS_ENV", value = "production" },
-        ] : [],
+        # #2354: how many computers may wait for a command at one task. Unset = nobody waits.
+        local.command_wait_enabled ? [{ name = "COMMAND_WAIT_MAX_OPEN", value = tostring(var.api_command_wait_max_open) }] : [],
+        # Behind the closed exit the API needs only to know whether a child iPhone can be woken.
+        var.closed_exit ? [for e in local.apns_env : e if e.name == "APNS_DEVICE_BUNDLE_ID"] : local.apns_env,
       )
 
       # Secrets are injected from Secrets Manager, never baked into the task definition.
@@ -154,12 +158,7 @@ resource "aws_ecs_task_definition" "api" {
         var.environment != "production" ? [
           { name = "SEED_DEMO_PASSWORD", valueFrom = data.terraform_remote_state.base.outputs.demo_password_secret_arn },
         ] : [],
-        var.push_enabled ? [
-          { name = "FCM_SERVICE_ACCOUNT_JSON", valueFrom = data.terraform_remote_state.base.outputs.fcm_service_account_secret_arn },
-        ] : [],
-        var.apns_enabled ? [
-          { name = "APNS_KEY_P8", valueFrom = data.terraform_remote_state.base.outputs.apns_key_p8_secret_arn },
-        ] : [],
+        var.closed_exit ? [] : local.push_secrets,
         # Production's service credential (#714): a `secrets` entry, never `environment`, so the value is in
         # no task definition. try(): a staging base from before this change has no such output.
         var.secrets_out_of_band ? [
@@ -339,7 +338,7 @@ resource "aws_ecs_service" "api" {
 
   health_check_grace_period_seconds  = 60
   deployment_minimum_healthy_percent = 100
-  deployment_maximum_percent         = 200
+  deployment_maximum_percent         = var.api_deployment_maximum_percent
 
   # Roll back automatically when a new task definition never becomes healthy.
   deployment_circuit_breaker {
@@ -369,6 +368,16 @@ resource "aws_ecs_service" "api" {
     }
   }
 
+  # #2354: and the waiting questions of computers (command_wait.tf).
+  dynamic "load_balancer" {
+    for_each = local.command_wait_hosts
+    content {
+      target_group_arn = aws_lb_target_group.command_wait[load_balancer.key].arn
+      container_name   = "api"
+      container_port   = 3000
+    }
+  }
+
   lifecycle {
     ignore_changes = [desired_count]
   }
@@ -378,8 +387,15 @@ resource "aws_ecs_service" "api" {
     aws_elasticache_replication_group.main,
     aws_lb_listener.http,
     aws_lb_listener_rule.devices,
+    aws_lb_listener_rule.command_wait,
     aws_secretsmanager_secret_version.database_url,
     aws_ecs_service.staging_qa_analyzer,
+    aws_ecs_service.ai_engine,
+    aws_ecs_service.exit,
+    aws_vpc_endpoint.ai_engine,
+    aws_vpc_endpoint.ai_engine_s3,
+    aws_vpc_security_group_egress_rule.api_to_exit,
+    aws_vpc_security_group_egress_rule.api_to_s3,
     aws_iam_role_policy.staging_qa_api_execution,
     aws_iam_role_policy.staging_api_sms_and_ses,
     aws_iam_role_policy.staging_sms_api_execution,

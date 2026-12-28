@@ -3,7 +3,16 @@ import { isAutoBlockedAppDomainHidden } from "./appDomains.js";
 import { effectiveDeviceStatus } from "./deviceStatus.js";
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
 import { hostOf, isExcludedSiteHost } from "./siteNames.js";
-import { dayKey, readFamilyUsageCalendar, usageDay, usageSeries, utcDay, type UsageDay } from "./usageModel.js";
+import {
+  dayKey,
+  readFamilyUsageCalendar,
+  readStoredUsageRowsForSeries,
+  recordedUsageDayDetail,
+  recordedUsageWindow,
+  usageCalendarDayStartUtc,
+  usageDay,
+  utcDay,
+} from "./usageModel.js";
 
 export type AppCategory =
   | "social"
@@ -384,9 +393,17 @@ export async function buildChildInsights(
   const includeSocial = options.includeSocial !== false;
   const readWeb = siteNames && includeSocial;
 
-  const [rawEvents, series, deviceApps, ruleSet, bonusMinutes, webRows, socialRows] = await Promise.all([
+  // Stored window with identity retained until eligible app_usage events are reconciled (ADR-0074).
+  const stored = await readStoredUsageRowsForSeries(childId, days, now, calendar);
+  const firstDayStart = usageCalendarDayStartUtc(new Date(`${stored.dates[0]}T00:00:00.000Z`), calendar?.timeZone);
+  const recordedFetchStart = new Date(Math.min(since.getTime(), firstDayStart.getTime()));
+
+  const [rawEvents, recordedRawEvents, deviceApps, ruleSet, bonusMinutes, webRows, socialRows] = await Promise.all([
     prisma.activityEvent.findMany({ where: { childId, ts: { gte: since } } }),
-    usageSeries(childId, days, now, calendar),
+    prisma.activityEvent.findMany({
+      where: { childId, type: "app_usage", ts: { gte: recordedFetchStart, lte: now } },
+      select: { ts: true, payload: true, usageLocalDay: true, deviceId: true },
+    }),
     prisma.deviceApp.findMany({ where: { device: { childId } }, select: { packageId: true, label: true } }),
     prisma.ruleSet.findUnique({ where: { childId } }),
     acknowledgedDailyExtraTime(childId, now),
@@ -484,21 +501,59 @@ export async function buildChildInsights(
     byDay.set(dKey, (byDay.get(dKey) ?? 0) + minutes);
   };
 
-  // Rollup per-(app, UTC day) minutes from AppUsageDaily series.
-  const rollupAppDays = new Map<string, Map<string, number>>();
-  const rollupByDay = new Map<string, number>();
-
-  for (const day of series as UsageDay[]) {
-    rollupByDay.set(day.day, day.minutes);
-    for (const entry of day.apps) {
-      const key = ensureMeta(entry.app);
-      addAppDay(rollupAppDays, key, day.day, entry.minutes);
-    }
+  // Eligible app_usage events for recorded time and attributed app lists (ADR-0074).
+  const storedDateSet = new Set(stored.dates);
+  const recordedEventsByDate = new Map<string, Array<{ app: string; minutes: number; deviceId?: string | null }>>();
+  const recordedEventInputs = (recordedRawEvents ?? []) as Array<{
+    ts: Date | string; type?: string; payload: unknown; usageLocalDay?: Date | null; deviceId?: string | null;
+  }>;
+  for (const event of recordedEventInputs) {
+    if (event.type !== undefined && event.type !== "app_usage") continue;
+    const tsDate = event.ts instanceof Date ? event.ts : new Date(event.ts);
+    if (Number.isNaN(tsDate.getTime())) continue;
+    const payload = asRecord(event.payload);
+    if (payload.live === true) continue;
+    const minutes = typeof payload.minutes === "number" && Number.isFinite(payload.minutes) ? Math.max(0, Math.round(payload.minutes)) : 0;
+    if (minutes <= 0) continue;
+    const rawApp = typeof payload.app === "string" && payload.app.trim() ? payload.app.trim() : "unknown";
+    const key = ensureMeta(rawApp);
+    const legacyDay = utcDay(tsDate);
+    const localDay = usageDay(tsDate, calendar?.timeZone);
+    const storedDay = event.usageLocalDay ?? legacyDay;
+    const overlapsCutover = calendar && !event.usageLocalDay && (localDay >= localStart || legacyDay >= localStart);
+    if (overlapsCutover) continue;
+    const dKey = dayKey(storedDay);
+    // Family-calendar events contribute only on a stored trend date; legacy events outside the
+    // trend dates remain attributed app time but never enter recorded time (Claude 7764978786).
+    if (calendar && !storedDateSet.has(dKey)) continue;
+    const list = recordedEventsByDate.get(dKey);
+    const input = { app: key, minutes, deviceId: event.deviceId ?? "" };
+    if (list) list.push(input);
+    else recordedEventsByDate.set(dKey, [input]);
   }
 
-  // Event per-(app, UTC day) minutes + summary counters + timeline items.
+  // Per-date recorded-usage day results and internal markers (markers are not exposed on the wire).
+  const recordedByDay = new Map<string, number>();
+  const recordedDayResults: Array<{ minutes: number; estimate: boolean; mixedIdentity: boolean }> = [];
+  const storedAppByDay = new Map<string, Map<string, number>>();
+  for (const d of stored.dates) {
+    const rawRows = stored.rowsByDay.get(d) ?? [];
+    const rows = rawRows.map((r) => ({ app: r.app === "*" ? "*" : ensureMeta(r.app), minutes: r.minutes, deviceId: r.deviceId }));
+    for (const row of rawRows) {
+      if (row.app === "*" || row.minutes <= 0) continue;
+      const key = ensureMeta(row.app);
+      addAppDay(storedAppByDay, key, d, row.minutes);
+    }
+    const detail = recordedUsageDayDetail(rows, recordedEventsByDate.get(d) ?? []);
+    recordedByDay.set(d, detail.minutes);
+    recordedDayResults.push({ minutes: detail.minutes, estimate: detail.estimate, mixedIdentity: detail.mixedIdentity });
+  }
   const eventAppDays = new Map<string, Map<string, number>>();
-  const eventByDay = new Map<string, number>();
+  for (const [d, list] of recordedEventsByDate) {
+    for (const e of list) addAppDay(eventAppDays, e.app, d, e.minutes);
+  }
+
+  // Summary counters + timeline items from the unchanged rolling-window events query.
   const visitedHosts = new Set<string>();
   const blockedDomains = new Map<string, number>();
   let calls = 0;
@@ -522,15 +577,6 @@ export async function buildChildInsights(
       const key = ensureMeta(rawApp);
       const meta = appMeta.get(key)!;
       if (minutes > 0) {
-        const legacyDay = utcDay(tsDate);
-        const localDay = usageDay(tsDate, calendar?.timeZone);
-        const storedDay = event.usageLocalDay ?? legacyDay;
-        const overlapsCutover = calendar && !event.usageLocalDay && (localDay >= localStart || legacyDay >= localStart);
-        const dKey = dayKey(storedDay);
-        if (!overlapsCutover && (!calendar || rollupByDay.has(dKey))) {
-          addAppDay(eventAppDays, key, dKey, minutes);
-          eventByDay.set(dKey, (eventByDay.get(dKey) ?? 0) + minutes);
-        }
         timelineItems.push({
           id,
           ts: tsIso,
@@ -685,23 +731,19 @@ export async function buildChildInsights(
     limitByKey.set(key, { rule, key });
   }
 
-  // Reconcile per-(app, UTC day) minutes across rollup and ActivityEvent, then sum days.
-  const allKeys = new Set<string>([...rollupAppDays.keys(), ...eventAppDays.keys()]);
+  // Reconcile attributed app time per (app, date) across the stored window and eligible events.
+  const allKeys = new Set<string>([...storedAppByDay.keys(), ...eventAppDays.keys()]);
   const reconciledTodayByApp = new Map<string, number>();
-  const reconciledPerAppSumByDay = new Map<string, number>();
   const apps: InsightsAppEntry[] = [];
 
   for (const key of allKeys) {
-    const rDays = rollupAppDays.get(key);
+    const rDays = storedAppByDay.get(key);
     const eDays = eventAppDays.get(key);
     const appDays = new Set<string>([...(rDays?.keys() ?? []), ...(eDays?.keys() ?? [])]);
     let minutes = 0;
     for (const d of appDays) {
       const dayMinutes = Math.max(rDays?.get(d) ?? 0, eDays?.get(d) ?? 0);
-      if (dayMinutes > 0) {
-        minutes += dayMinutes;
-        reconciledPerAppSumByDay.set(d, (reconciledPerAppSumByDay.get(d) ?? 0) + dayMinutes);
-      }
+      if (dayMinutes > 0) minutes += dayMinutes;
     }
     const todayMinutes = Math.max(rDays?.get(todayKey) ?? 0, eDays?.get(todayKey) ?? 0);
     if (todayMinutes > 0) reconciledTodayByApp.set(key, todayMinutes);
@@ -729,23 +771,15 @@ export async function buildChildInsights(
   const configuredDays = (ruleSet?.schoolDays ?? []).filter((day) => day >= 1 && day <= 7);
   const schoolDays = calendar ? (configuredDays.length ? configuredDays : [1, 2, 3, 4, 5]) : undefined;
 
-  const dayTotalFor = (d: string) =>
-    Math.max(rollupByDay.get(d) ?? 0, eventByDay.get(d) ?? 0, reconciledPerAppSumByDay.get(d) ?? 0);
-
-  const trend: InsightsTrendPoint[] = (series as UsageDay[]).map((d) => ({
-    day: d.day,
-    minutes: calendar && d.day === todayKey ? d.minutes : dayTotalFor(d.day),
-    limitMinutes: limitForIsoDay(d.day, weekdayLimit, weekendLimit, schoolDays),
+  const trend: InsightsTrendPoint[] = stored.dates.map((d) => ({
+    day: d,
+    minutes: recordedByDay.get(d) ?? 0,
+    limitMinutes: limitForIsoDay(d, weekdayLimit, weekendLimit, schoolDays),
   }));
 
-  const allDayKeys = new Set<string>([
-    ...(series as UsageDay[]).map((d) => d.day),
-    ...eventByDay.keys(),
-    ...reconciledPerAppSumByDay.keys(),
-  ]);
-  const reconciledWindowDailyTotal = [...allDayKeys].reduce((sum, d) => sum + dayTotalFor(d), 0);
   const mergedPerAppSum = apps.reduce((sum, a) => sum + a.minutes, 0);
-  const totalAppMinutes = Math.max(reconciledWindowDailyTotal, mergedPerAppSum);
+  const recordedWindow = recordedUsageWindow(recordedDayResults);
+  const totalAppMinutes = recordedWindow.minutes;
   const avgDailyMinutes = days > 0 ? Math.round(totalAppMinutes / days) : 0;
 
   // Build category rollups for donut & category-sorted view.
@@ -770,10 +804,8 @@ export async function buildChildInsights(
     })
     .sort((a, b) => (b.minutes !== a.minutes ? b.minutes - a.minutes : a.category.localeCompare(b.category)));
 
-  // Daily + per-app limit rings (today's reconciled usage vs configured limits).
-  const todayTrendMinutes = trend.length > 0 ? trend[trend.length - 1].minutes : 0;
-  const todayPerAppSum = [...reconciledTodayByApp.values()].reduce((sum, m) => sum + m, 0);
-  const todayUsedMinutes = calendar ? (rollupByDay.get(todayKey) ?? 0) : Math.max(todayTrendMinutes, todayPerAppSum);
+  // Daily + per-app limit rings (today's recorded usage vs configured limits).
+  const todayUsedMinutes = recordedByDay.get(todayKey) ?? 0;
   const todayLimitMinutes = limitForIsoDay(todayKey, weekdayLimit, weekendLimit, schoolDays);
 
   const appLimitRings: InsightsAppLimitRing[] = [...limitByKey.values()]

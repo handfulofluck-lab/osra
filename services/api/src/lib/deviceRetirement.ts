@@ -162,6 +162,11 @@ export async function retireSupersededDevices(
         if (typeof tx.$executeRaw === "function") {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(old.id)}))`;
         }
+        // #969: unpair/re-pair takes the shared child lock so a retry's roster check cannot pass
+        // and then be overtaken by this device leaving the roster.
+        if (typeof tx.$queryRaw === "function") {
+          await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${current.childId} FOR UPDATE`;
+        }
 
         // Re-verify inside the transaction that `current` itself has not been superseded by a newer
         // concurrent proof before migrating history onto it.
@@ -228,6 +233,11 @@ export async function retireSupersededDevices(
             result: expiredResultPayload,
           },
         });
+        // #1108: these rows are about to move to the replacement device's history; a PIN hash must not travel.
+        await tx.deviceCommand.updateMany({
+          where: { deviceId: old.id, type: "reset_pin" },
+          data: { payload: {} },
+        });
         const sweepCount = typeof sweepRes?.count === "number" ? sweepRes.count : 0;
         const notDeliveredCount = expiredRows.length + sweepCount;
         const notDeliveredTypes = Array.from(new Set(expiredRows.map((c) => c.type).filter(Boolean)));
@@ -261,8 +271,8 @@ export async function retireSupersededDevices(
               deviceId: current.id,
               severity: "warning",
               category: "tamper",
-              title: "Device enrollment replaced",
-              body: `A newly paired ${newName} replaced the previous ${replacedName} enrollment and revoked its access. If you did not re-pair this phone, check your child's devices.${notDeliveredSuffix}`,
+              title: "A device was connected again",
+              body: `${newName} was connected to OSRA again, and its older entry was removed. If you didn't do this, check your child's devices.${notDeliveredSuffix}`,
               metadata: {
                 type: "device_replaced",
                 replacedDeviceId: old.id,

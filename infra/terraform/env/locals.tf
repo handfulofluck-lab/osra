@@ -32,4 +32,7 @@ locals {
 
   # Where alarms send notifications: the SNS topic in production, nowhere in staging.
   alarm_actions = var.alarms_enabled ? [aws_sns_topic.alarms[0].arn] : []
+
+  # Production's API runtime role: base/email.tf, send e-mail only. Null when base has none (every other stack).
+  production_api_task_role_arn = var.environment == "production" ? try(coalesce(data.terraform_remote_state.base.outputs.api_task_role_arn), null) : null
 }

@@ -43,7 +43,7 @@ public struct PinSetupView: View {
     private func save() {
         if let reason = ParentPin.validationError(pin) {
             error = reason
-        } else if pin != confirm {
+        } else if SupportedDigits.normalize(pin) != SupportedDigits.normalize(confirm) {
             error = L10n.tr("pin_mismatch")
         } else if !ParentPinStore.set(pin) {
             error = L10n.tr("pin_save_failed")

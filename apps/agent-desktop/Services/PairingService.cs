@@ -143,6 +143,7 @@ public static class PairingService
             ApiBase = baseUrl,
             DeviceJwt = payload.Token,
             DeviceId = payload.DeviceId,
+            LocalEnrollmentId = Guid.NewGuid().ToString(),
             ChildId = payload.ChildId,
             HmacSecret = payload.HmacSecret,
             ParentPin = pin,

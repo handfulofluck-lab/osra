@@ -8,6 +8,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider, authProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 
 /// The server's rule for a new password (register, reset and change all use it).
 const int minPasswordLength = 12;
@@ -84,10 +85,13 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     });
     final String token;
     final String? refreshToken;
+    late final int generation;
     // Only the request itself can fail the change. Once a token comes back the server has changed the
     // password and ended the other sessions, so nothing after this block may say "wasn't changed".
     try {
-      final res = await ref.read(apiClientProvider).raw.post('/v1/auth/password', data: {
+      final api = ref.read(apiClientProvider);
+      generation = api.sessionTokenStore.generation;
+      final res = await api.raw.post('/v1/auth/password', data: {
         'currentPassword': _current.text,
         'newPassword': _next.text,
         if (mfa) 'code': _code.text.trim(),
@@ -118,7 +122,11 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       return;
     }
     try {
-      await ref.read(authProvider.notifier).adoptSession(token, refreshToken);
+      await ref.read(authProvider.notifier).adoptSession(
+        token,
+        refreshToken,
+        generation: generation,
+      );
     } catch (e) {
       // The change stands; without the new pair this phone signs in again with the new password.
       logParentError(e);
@@ -137,28 +145,32 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.md),
-      child: TextField(
-        key: ValueKey(key),
-        controller: c,
-        enabled: !_busy,
-        obscureText: secret && _obscured,
-        autocorrect: false,
-        enableSuggestions: false,
-        keyboardType: secret ? TextInputType.visiblePassword : TextInputType.text,
-        decoration: InputDecoration(
-          labelText: label,
-          helperText: helper,
-          helperMaxLines: 3,
-          border: const OutlineInputBorder(),
-          suffixIcon: secret
-              ? IconButton(
-                  tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
-                  icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
-                  onPressed: () => setState(() => _obscured = !_obscured),
-                )
-              : null,
+      child: FittingLabel(
+        label: label,
+        iconsInField: 1,
+        builder: (context, label) => TextField(
+          key: ValueKey(key),
+          controller: c,
+          enabled: !_busy,
+          obscureText: secret && _obscured,
+          autocorrect: false,
+          enableSuggestions: false,
+          keyboardType: secret ? TextInputType.visiblePassword : TextInputType.text,
+          decoration: InputDecoration(
+            labelText: label,
+            helperText: helper,
+            helperMaxLines: 3,
+            border: const OutlineInputBorder(),
+            suffixIcon: secret
+                ? IconButton(
+                    tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
+                    icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
+                    onPressed: () => setState(() => _obscured = !_obscured),
+                  )
+                : null,
+          ),
+          onChanged: (_) => setState(() {}),
         ),
-        onChanged: (_) => setState(() {}),
       ),
     );
   }
@@ -168,7 +180,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     final l10n = context.l10n;
     final mfa = ref.watch(familyProvider).valueOrNull?.parent.mfaEnabled ?? false;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.changePasswordMenu)),
+      appBar: fittingAppBar(context, title: l10n.changePasswordMenu),
       body: ListView(
         padding: const EdgeInsets.all(AppSpace.lg),
         children: [
