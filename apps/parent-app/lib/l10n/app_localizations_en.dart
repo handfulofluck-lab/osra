@@ -6251,6 +6251,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.';
 
   @override
+  String get alertTitlePreciseLocationOff =>
+      'Precise location was switched off';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return '$childName\'s phone now shares only a rough location. You may not get alerts when $childName arrives or leaves. On that phone, turn on precise location for OSRA Kids.';
+  }
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'Battery setting needs attention';
 

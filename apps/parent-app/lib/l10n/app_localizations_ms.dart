@@ -6300,6 +6300,14 @@ class AppLocalizationsMs extends AppLocalizations {
       'OSRA Kids tidak dapat memaparkan notisnya pada telefon anak anda kerana pemberitahuannya dimatikan. Pada telefon itu, buka OSRA Kids dan hidupkannya.';
 
   @override
+  String get alertTitlePreciseLocationOff => 'Lokasi tepat dimatikan';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return 'Telefon $childName kini hanya berkongsi lokasi anggaran. Anda mungkin tidak menerima amaran apabila $childName tiba atau keluar. Pada telefon itu, hidupkan lokasi tepat untuk OSRA Kids.';
+  }
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'Tetapan bateri memerlukan perhatian';
 

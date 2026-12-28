@@ -1711,6 +1711,8 @@
   "aboutDeviceAppKids": "OSRA Kids",
   "alertTitleNotificationsOff": "OSRA Kids کی اطلاعات بند ہیں",
   "alertBodyNotificationsOff": "OSRA Kids آپ کے بچے کے فون پر اپنی اطلاع نہیں دکھا سکتی کیونکہ اس کی اطلاعات بند ہیں۔ اس فون پر OSRA Kids کھولیں اور اطلاعات آن کریں۔",
+  "alertTitlePreciseLocationOff": "قطعی مقام بند کر دیا گیا",
+  "alertBodyPreciseLocationOff": "{childName} کا فون اب صرف تخمینی مقام شیئر کرتا ہے۔ جب {childName} کہیں پہنچے یا وہاں سے نکلے تو ہو سکتا ہے آپ کو الرٹس نہ ملیں۔ اس فون پر OSRA Kids کے لیے قطعی مقام آن کریں۔",
   "screenTimeOpenDesc": "حدود، اضافی وقت اور آج کا استعمال",
   "stAddTimeHeader": "وقت شامل کریں · صرف آج کے لیے",
   "stEveryWeekHeader": "ہر ہفتے",
