@@ -32,6 +32,8 @@ class ScanBatchSender<R>(
     private val isServerFault: (Throwable) -> Boolean = { false },
     /** Asked before each request: false ends the flush (consent withdrawn or pairing changed meanwhile). */
     private val mayContinue: () -> Boolean = { true },
+    /** Asked for each row right before its request: false leaves the row out, and it is in none of the lists. */
+    private val mayGo: (R) -> Boolean = { true },
 ) {
     data class Outcome<R>(
         val sent: List<R>,
@@ -53,8 +55,10 @@ class ScanBatchSender<R>(
         val failed = mutableListOf<R>()
         var serverFault = false
         val (single, grouped) = rows.partition(alone)
-        for (chunk in grouped.chunked(ScanQueuePolicy.ITEMS_PER_REQUEST) + single.map(::listOf)) {
+        for (planned in grouped.chunked(ScanQueuePolicy.ITEMS_PER_REQUEST) + single.map(::listOf)) {
             if (failed.isNotEmpty() || !mayContinue()) break
+            val chunk = planned.filter(mayGo)
+            if (chunk.isEmpty()) continue
             val answer = try {
                 Result.success(post(chunk.map(toDto)))
             } catch (e: CancellationException) {

@@ -91,7 +91,8 @@ async function main() {
         for (let k = 0; k < count; k++, d++) {
           const id = ltId("device", i, d);
           devices.push({
-            id, childId: child, platform: "android", model: "LT Synthetic", osVersion: "14", status: "online",
+            // The third device of an even family is a computer: k6 `waiting` lets them wait for a command (#2354).
+            id, childId: child, platform: d === 2 ? "windows" : "android", model: "LT Synthetic", osVersion: "14", status: "online",
             pairedAt: new Date(), setupCompletedAt: new Date(), internalSecret: encryptSecret(ltDeviceSecret(id)),
           });
           for (let h = 0; h < HISTORY_DAYS * 24; h++) {
