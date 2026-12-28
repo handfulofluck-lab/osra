@@ -249,12 +249,12 @@ describe("GET /v1/account/delete and the confirm page", () => {
     expect(res.headers["content-type"]).toMatch(/text\/html/);
     // #2397 (8113017426): Delete account lives under Settings -> Account in the Parent app, not in a
     // dashboard ⋮ menu. Pin the real route and the absence of the old menu wording in both EN and AR.
-    expect(res.body).toContain("In the OSRA app, open <strong>Settings</strong> and tap <strong>Delete account</strong>, under <strong>Account</strong>.");
+    expect(res.body).toContain("<strong>In the OSRA app:</strong> open <strong>Settings</strong> and tap <strong>Delete account</strong>, under <strong>Account</strong>.");
+    expect(res.body).not.toContain("In the app:</strong> In the OSRA app");
     expect(res.body).not.toContain("menu at the top right");
     expect(res.body).not.toContain("⋮");
-    expect(res.body).toContain("الإعدادات");
-    expect(res.body).toContain("حذف الحساب");
-    expect(res.body).toContain("الحساب");
+    expect(res.body).toContain("<strong>في تطبيق أسرة:</strong> افتح «الإعدادات»، ثم اضغط على «حذف الحساب» ضمن قسم «الحساب».");
+    expect(res.body).not.toContain("من التطبيق:</strong> في تطبيق أسرة");
     expect(res.body).not.toContain("قائمة");
     expect(res.body).not.toContain("أعلى اليسار");
     expect(res.body).not.toContain("أعلى اليمين");
