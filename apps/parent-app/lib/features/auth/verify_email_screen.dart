@@ -29,6 +29,10 @@ enum _Note { none, notYet, checkFailed, resent, resendFailed }
 
 class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   bool _checking = false;
+
+  /// The read that is under way. The one on return is silent, so the button stays as it is; a tap during it
+  /// waits for the same answer instead of asking twice.
+  Future<bool>? _reading;
   bool _sending = false;
   _Note _note = _Note.none;
   late final AppLifecycleListener _lifecycle;
@@ -46,18 +50,19 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   }
 
   Future<void> _checkOnReturn() async {
-    if (_checking || _sending) return;
-    setState(() => _checking = true);
-    await ref.read(authProvider.notifier).refreshVerification();
-    if (mounted) setState(() => _checking = false);
+    if (_reading != null || _sending) return;
+    await _read();
   }
+
+  Future<bool> _read() => _reading ??=
+      ref.read(authProvider.notifier).refreshVerification().whenComplete(() => _reading = null);
 
   Future<void> _check() async {
     setState(() {
       _checking = true;
       _note = _Note.none;
     });
-    final checked = await ref.read(authProvider.notifier).refreshVerification();
+    final checked = await _read();
     if (!mounted) return;
     final stillWaiting = ref.read(authProvider).parent?.needsEmailVerification ?? false;
     setState(() {
