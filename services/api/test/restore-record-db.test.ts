@@ -68,7 +68,7 @@ const { runDigestsDue } = await import("../src/jobs/digestScheduler.js");
 const { notifyParentsOfAlert, setPushProviders } = await import("../src/lib/push/notify.js");
 const { enqueueDeviceCommand, peekPendingCommands } = await import("../src/lib/deviceCommands.js");
 const { eraseFamilyData, eraseParentAccount } = await import("../src/lib/accountDeletion.js");
-const { invalidateSessionsBefore, isParentSessionLive, newJti, revokeTokenOnce } = await import("../src/lib/sessions.js");
+const { invalidateSessionsBefore, isParentSessionLive, newJti, registerParentPushToken, revokeTokenOnce } = await import("../src/lib/sessions.js");
 const { deviceVerdict } = await import("../src/lib/deviceRevocation.js");
 const { sessionGuardHook } = await import("../src/middleware/sessionGuard.js");
 const { authRoutes } = await import("../src/routes/auth.js");
@@ -789,6 +789,41 @@ describeDatabase("after a restore from a backup", () => {
         expect(isSocialMonitoringAppEnabled(socialMonitoring, "whatsapp")).toBe(false);
       }
       expect(isSocialMonitoringAppEnabled(rules.socialMonitoring, "tiktok")).toBe(true);
+    });
+
+    it("a phone that signed in as another parent never alerts the first one again", async () => {
+      const [first, second, same] = [await family(), await family(), await family()];
+      const register = async (f: Made, token: string) => {
+        const session = bearer(await signIn(f.parent.email));
+        const user = app.jwt.verify<{ sub: string }>(session.authorization.slice("Bearer ".length));
+        return (await registerParentPushToken({ user, token, platform: "android", appVersion: "1" }))!;
+      };
+      const [moved, stayed] = [await register(first, "made-up-shared"), await register(same, "made-up-own")];
+      await seal();
+      await backup();
+      expect((await register(second, "made-up-shared")).id).toBe(moved.id);
+      await register(same, "made-up-own");
+      await lose();
+      expect(bucket.acts().filter((a) => a.kind === "push_token_removed")).toMatchObject([{ subjectId: moved.id, detail: {} }]);
+      expect([...bucket.files.values()].join("")).not.toMatch(/made-up-(shared|own)/);
+      await twice();
+
+      const push = await vi.importActual<typeof import("../src/lib/push/notify.js")>("../src/lib/push/notify.js");
+      const sent: string[] = [];
+      setPushProviders([{ platform: "android", send: async (token: string) => { sent.push(token); return { ok: true }; } } as never]);
+      try {
+        const alertAll = async () => {
+          for (const f of [first, second, same]) {
+            const alert = await prisma.alert.create({ data: { familyId: f.familyId, childId: f.child.id, severity: "warning", category: "battery", title: "Made up", body: "Made up" } });
+            await push.notifyParentsOfAlert(f.familyId, alert);
+          }
+          return sent.splice(0);
+        };
+        expect(await alertAll()).toEqual(["made-up-own"]);
+        expect(await prisma.parentPushToken.findMany()).toMatchObject([{ id: stayed.id, parentId: same.parent.id }]);
+        expect(await register(second, "made-up-shared")).toMatchObject({ parentId: second.parent.id });
+        expect(await alertAll()).toEqual(["made-up-shared", "made-up-own"]);
+      } finally { setPushProviders(null); }
     });
 
     it("off, on and off again over three files ends off, and off and on ends on", async () => {

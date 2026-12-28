@@ -6,6 +6,7 @@
  * - `safe`: something a family can take back or make narrower that isn't in the record, and why an old value does no harm.
  * - `notCovered`: the backup's value comes back. The person who runs the restore and the family have to know it.
  * - `fact`: nothing a family decides: ids, times, reports of a phone, texts, counters.
+ *   The id of a parent, child, family or device is one only while no code changes it in an existing row.
  */
 export interface Answer {
   recorded?: Record<string, string>;
@@ -87,9 +88,9 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
   },
   DigestRecipient: { recorded: { digest_recipients_fewer: "id familyId email confirmedAt tokenHash tokenExpiresAt" }, fact: "createdAt" },
   ParentPushToken: {
-    recorded: { push_token_removed: "id token" },
+    recorded: { push_token_removed: "id parentId token" },
     safe: { "older than the parent's `sessionVersion` means refused": "sessionVersion" },
-    fact: "parentId platform appVersion clientApp clientVersion clientBuild clientFlavour createdAt lastSeenAt",
+    fact: "platform appVersion clientApp clientVersion clientBuild clientFlavour createdAt lastSeenAt",
   },
   RevokedToken: { recorded: { token_revoked: "jti parentId expiresAt" } },
   ParentMfaRecoveryCode: { recorded: { recovery_codes_used: "id codeHash usedAt" }, fact: "parentId createdAt" },
@@ -138,8 +139,8 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
     safe: { "a refused phone has no row of its own, and every open pairing ends": "decision" }, fact: "id familyId childId parentId claimId platform model createdAt",
   },
   FamilyPurchase: {
-    safe: { [STORE]: "status expiresAt endedAt autoRenews heldCoverage" },
-    fact: "id familyId source productId storeRefHash periodRefHash periodStartedAt lastVerifiedAt cause createdAt",
+    safe: { [STORE]: "familyId status expiresAt endedAt autoRenews heldCoverage" },
+    fact: "id source productId storeRefHash periodRefHash periodStartedAt lastVerifiedAt cause createdAt",
   },
   RefundedPurchase: { safe: { [STORE]: "decidedAt reversed" }, fact: "source storeRefHash createdAt" },
   ReplacedPurchase: { fact: "source storeRefHash familyId createdAt" },

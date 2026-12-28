@@ -109,6 +109,10 @@ CREATE TRIGGER "restore_token_revoked" AFTER INSERT ON "RevokedToken"
   FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('token_revoked', 'jti', 'parentId', 'expiresAt');
 CREATE TRIGGER "restore_push_token_removed" AFTER DELETE ON "ParentPushToken"
   FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('push_token_removed', 'id');
+-- The same phone signed in as another parent: its row moves to them, and the first one must not get it back.
+CREATE TRIGGER "restore_push_token_moved" AFTER UPDATE OF "parentId" ON "ParentPushToken"
+  FOR EACH ROW WHEN (OLD."parentId" <> NEW."parentId")
+  EXECUTE FUNCTION "osra_note_act"('push_token_removed', 'id');
 CREATE TRIGGER "restore_recovery_code_removed" AFTER DELETE ON "ParentMfaRecoveryCode"
   FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('recovery_codes_used', 'parentId');
 CREATE TRIGGER "restore_recovery_code_spent" AFTER UPDATE OF "usedAt" ON "ParentMfaRecoveryCode"
