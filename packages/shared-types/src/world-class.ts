@@ -87,8 +87,14 @@ export interface AppInsight {
   packageId: string;
   appName: string;
   ageRating: string;
+  /** English words, for Parent apps from before the codes. */
   risks: string[];
   alternatives: string[];
+  /** Codes the Parent app has words for in every language; a code it doesn't know shows nothing. */
+  riskCodes: string[];
+  /** Names of other apps, never translated. */
+  alternativeApps: string[];
+  alternativeCodes: string[];
 }
 
 export interface WellbeingScore {

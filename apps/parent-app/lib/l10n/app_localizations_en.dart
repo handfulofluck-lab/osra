@@ -1118,6 +1118,82 @@ class AppLocalizationsEn extends AppLocalizations {
   String get saferAlternatives => 'Safer alternatives';
 
   @override
+  String get insightRiskChat => 'Messages and chat';
+
+  @override
+  String get insightRiskStrangerMessages =>
+      'Messages from people your child doesn\'t know';
+
+  @override
+  String get insightRiskGroupChats => 'Group chats';
+
+  @override
+  String get insightRiskPublicChat => 'Public chat with other players';
+
+  @override
+  String get insightRiskVoiceChat => 'Voice chat';
+
+  @override
+  String get insightRiskDisappearingMessages =>
+      'Messages that delete themselves';
+
+  @override
+  String get insightRiskLocationSharing => 'Location sharing';
+
+  @override
+  String get insightRiskUserContent => 'Content made by other users';
+
+  @override
+  String get insightRiskComments => 'Comments from other people';
+
+  @override
+  String get insightRiskEndlessVideos => 'Endless recommended videos';
+
+  @override
+  String get insightRiskAdultContent => 'Adult content';
+
+  @override
+  String get insightRiskOpenServers =>
+      'Open servers with people your child doesn\'t know';
+
+  @override
+  String get insightRiskInAppPurchases => 'In-app purchases';
+
+  @override
+  String get insightRiskRandomItems => 'Paid random items';
+
+  @override
+  String get insightRiskOpenWeb => 'Can open any website';
+
+  @override
+  String get insightRiskExplicitLyrics => 'Songs with explicit lyrics';
+
+  @override
+  String get insightRiskMatureTitles => 'Shows and movies for adults';
+
+  @override
+  String get insightAlternativeParentManagedAccount =>
+      'An account you manage in the same app, where available';
+
+  @override
+  String get insightAlternativeParentalSupervision =>
+      'The app\'s own parental supervision';
+
+  @override
+  String get insightAlternativeInviteOnlyRealm =>
+      'A Minecraft Realm, where only invited players can join';
+
+  @override
+  String get insightAlternativeOsraWebFilter => 'OSRA\'s web filter';
+
+  @override
+  String get insightAlternativeSinglePlayerGames => 'Single-player games';
+
+  @override
+  String get insightAlternativeKidsProfile =>
+      'A Kids profile, with a PIN on the other profiles';
+
+  @override
   String get noInsightsYet => 'No insights for this app yet';
 
   @override

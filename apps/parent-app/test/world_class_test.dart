@@ -669,7 +669,7 @@ void main() {
 
       expect(api.calls('GET', '/v1/insights/apps').single.query['packageId'],
           'com.example.game');
-      expect(find.text('Age rating: 13+'), findsOneWidget);
+      expect(find.text('Age rating: ${ltrIsolate('13+')}'), findsOneWidget);
       expect(find.text('In-app purchases'), findsOneWidget);
       expect(find.text('Chat with strangers'), findsOneWidget);
       expect(find.text('Toca Boca Kitchen'), findsOneWidget);
@@ -677,7 +677,7 @@ void main() {
       // Dismiss the sheet via the modal barrier.
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
-      expect(find.text('Age rating: 13+'), findsNothing);
+      expect(find.text('Age rating: ${ltrIsolate('13+')}'), findsNothing);
     });
 
     testWidgets('unknown app shows the no-insights placeholder',

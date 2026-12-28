@@ -1134,6 +1134,82 @@ class AppLocalizationsFr extends AppLocalizations {
   String get saferAlternatives => 'Des alternatives plus sûres';
 
   @override
+  String get insightRiskChat => 'Messages et chat';
+
+  @override
+  String get insightRiskStrangerMessages =>
+      'Messages de personnes que votre enfant ne connaît pas';
+
+  @override
+  String get insightRiskGroupChats => 'Discussions de groupe';
+
+  @override
+  String get insightRiskPublicChat => 'Chat public avec d’autres joueurs';
+
+  @override
+  String get insightRiskVoiceChat => 'Chat vocal';
+
+  @override
+  String get insightRiskDisappearingMessages =>
+      'Messages qui s’effacent tout seuls';
+
+  @override
+  String get insightRiskLocationSharing => 'Partage de position';
+
+  @override
+  String get insightRiskUserContent => 'Contenu créé par d’autres utilisateurs';
+
+  @override
+  String get insightRiskComments => 'Commentaires d’autres personnes';
+
+  @override
+  String get insightRiskEndlessVideos => 'Vidéos recommandées sans fin';
+
+  @override
+  String get insightRiskAdultContent => 'Contenu pour adultes';
+
+  @override
+  String get insightRiskOpenServers =>
+      'Serveurs ouverts avec des personnes que votre enfant ne connaît pas';
+
+  @override
+  String get insightRiskInAppPurchases => 'Achats intégrés';
+
+  @override
+  String get insightRiskRandomItems => 'Objets aléatoires payants';
+
+  @override
+  String get insightRiskOpenWeb => 'Peut ouvrir n’importe quel site Web';
+
+  @override
+  String get insightRiskExplicitLyrics => 'Chansons aux paroles explicites';
+
+  @override
+  String get insightRiskMatureTitles => 'Séries et films pour adultes';
+
+  @override
+  String get insightAlternativeParentManagedAccount =>
+      'Un compte que vous gérez dans la même application, là où c’est possible';
+
+  @override
+  String get insightAlternativeParentalSupervision =>
+      'La supervision parentale de l’application elle-même';
+
+  @override
+  String get insightAlternativeInviteOnlyRealm =>
+      'Un Minecraft Realm, où seuls les joueurs invités peuvent entrer';
+
+  @override
+  String get insightAlternativeOsraWebFilter => 'Le filtre Web d’OSRA';
+
+  @override
+  String get insightAlternativeSinglePlayerGames => 'Jeux à un seul joueur';
+
+  @override
+  String get insightAlternativeKidsProfile =>
+      'Un profil Jeunesse, avec un code PIN sur les autres profils';
+
+  @override
   String get noInsightsYet =>
       'Pas encore d’informations pour cette application';
 
