@@ -78,7 +78,7 @@ class SmsPreviewPolicyTest {
         assertEquals(bracket, SmsPreviewPolicy.preview(bracket + "ice] and more words"))
     }
 
-    // A stranger chooses the length. Mutant: look at the whole text -> the first two are not empty.
+    // Mutant: look at the whole text -> the first and the third are not empty.
     @Test
     fun `a very long text does not hold up the next one`() {
         val harvest = listOf("a".repeat(40_000), "See you at 5", "7".repeat(40_000), "Your code is 482913", "word ".repeat(8_000))

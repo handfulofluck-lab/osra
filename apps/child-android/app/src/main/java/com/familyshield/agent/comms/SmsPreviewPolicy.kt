@@ -12,8 +12,8 @@ package com.familyshield.agent.comms
  * Not caught: a code in words ("one two three"), and a code of letters only, unless it is in capitals right after a
  * word such as "code".
  *
- * A stranger chooses how long a text is, so only its first [MAX_LOOKED_AT] characters are looked at, and if hiding fails
- * the kept beginning is empty. The raw text is never the way out.
+ * Only the first [MAX_LOOKED_AT] characters are looked at, and if hiding fails the kept beginning is empty. The raw text
+ * is never the way out.
  *
  * The tokens are the ones the Parent app shows as words in the parent's language. [preview] is idempotent.
  */
@@ -22,7 +22,7 @@ object SmsPreviewPolicy {
     /** Length of the kept beginning, in characters. */
     const val MAX_CHARS: Int = 120
 
-    /** How much of the raw text is looked at. The patterns get slow, or give up, on a very long one. */
+    /** How much of the raw text is looked at. */
     const val MAX_LOOKED_AT: Int = 2_000
 
     private const val NUMBER = "[num]"
@@ -53,7 +53,7 @@ object SmsPreviewPolicy {
 
     fun preview(rawBody: String): String = preview(rawBody, ::hide)
 
-    /** [hide] is a parameter for the tests only. Never throws: the harvest goes on with the next text. */
+    /** [hide] is a parameter for the tests only. Never throws. */
     internal fun preview(rawBody: String, hide: (String) -> String): String =
         try {
             cut(hide(beginning(rawBody)))

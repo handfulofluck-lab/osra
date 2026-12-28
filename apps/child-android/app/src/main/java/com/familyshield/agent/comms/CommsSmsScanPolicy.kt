@@ -113,8 +113,8 @@ object CommsSmsScanPolicy {
     /**
      * Redacts PII with [TextRedaction] and caps the result to [MAX_SCAN_TEXT_UTF8_BYTES] UTF-8 bytes.
      *
-     * The sender chooses how long a text is, so only its beginning is redacted ([SmsPreviewPolicy.MAX_LOOKED_AT]). If
-     * redacting fails, this text is not checked: the raw one never leaves, and the harvest goes on with the next.
+     * Only the beginning is redacted ([SmsPreviewPolicy.MAX_LOOKED_AT]). If redacting fails, this text is not checked:
+     * the raw one never leaves.
      */
     fun redactAndBound(
         rawBody: String?,

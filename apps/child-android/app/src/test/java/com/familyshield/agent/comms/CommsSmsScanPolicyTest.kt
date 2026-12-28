@@ -94,7 +94,7 @@ class CommsSmsScanPolicyTest {
         assertFalse("truncated string must not end on an orphan high surrogate", Character.isHighSurrogate(bounded.last()))
     }
 
-    // The harvest checks a text before the next one is read. Mutants: redact the whole text; let the error out.
+    // Mutants: redact the whole text; let the error out.
     @Test
     fun `a very long text or a failing redaction does not hold up the harvest`() {
         val lengths = mutableListOf<Int>()
