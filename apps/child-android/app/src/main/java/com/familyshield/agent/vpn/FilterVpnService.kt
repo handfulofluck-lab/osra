@@ -204,7 +204,7 @@ class FilterVpnService : VpnService() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
                 consentPaused = consent.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
             )
@@ -219,7 +219,7 @@ class FilterVpnService : VpnService() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync() && VpnState.isEnabled(this),
+                paired = settings.isManagedWhenAlreadyActiveSync() && VpnState.isEnabled(this),
                 consentPaused = consent.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
@@ -261,7 +261,7 @@ class FilterVpnService : VpnService() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync() && VpnState.isEnabled(this),
+                paired = settings.isManagedWhenAlreadyActiveSync() && VpnState.isEnabled(this),
                 consentPaused = consent.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
@@ -531,8 +531,10 @@ class FilterVpnService : VpnService() {
                         deviceId = settings.deviceId(),
                         severity = "info",
                         category = "web_threat",
-                        title = "Blocked site opened",
-                        body = "Your child tried to open a blocked site.",
+                        // The filter sees a request for the address, not that a person opened the page.
+                        title = "Blocked site",
+                        body = "This device tried to connect to a blocked site, and OSRA stopped it. " +
+                            "This can happen in the background, even if nobody opened the page.",
                         // Claude's ruling on #841 finding 5: with the flag off the attempt is still
                         // reported, but the parent gets a count with no host — no domain, a coarse reason
                         // (never the blocked word itself) and one row per day.

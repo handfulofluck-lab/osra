@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../auth/sign_out.dart';
 import '../children/awaiting_restart_notice.dart';
+import '../children/pin_opening_notice.dart';
 import '../children/command_messages.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
@@ -39,6 +41,7 @@ import '../alerts/time_request_actions.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
 import '../children/child_platform.dart' show noDeviceSendsMinutes;
+import '../children/command_history_screen.dart' show formatCommandTime;
 import '../children/internet_state.dart';
 import '../family/family_screen.dart';
 import '../pairing/pair_qr_screen.dart' show pairClaimDeviceLabel;
@@ -465,8 +468,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
         2 => const FamilyScreen(),
         _ => _HomeSettingsTab(
             onSignOut: () async {
-              await ref.read(authProvider.notifier).logout();
-              if (context.mounted) context.go('/login');
+              if (await signOutOrExplain(context, ref) && context.mounted) context.go('/login');
             },
           ),
       },
@@ -1532,6 +1534,7 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
         'cyberbullying' => l10n.alertCategoryCyberbullying,
         'self_harm' => l10n.alertCategorySelfHarm,
         'helpline_visit' => l10n.alertCategoryHelplineVisit,
+        'device_pin_reset' => l10n.commandResetPin,
         'grooming' => l10n.alertCategoryGrooming,
         'web_threat' => l10n.alertCategoryWebThreat,
         'suggestive_site' => l10n.alertTitleSuggestiveSite,
@@ -1892,7 +1895,8 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
         ))
             .data;
         if (body is Map && body['status'] == 'failed') {
-          refusal ??= commandRefusalText(l10n, command, d.effectiveName, body['reason'], devicePlatform: d.platform);
+          final name = resolveDeviceDisplayName(d, ref.read(deviceDisplayNameOverridesProvider)).effectiveName;
+          refusal ??= commandRefusalText(l10n, command, name, body['reason'], devicePlatform: d.platform);
         }
         ref.invalidate(deviceCommandHistoryProvider(d.id));
       }
@@ -1928,6 +1932,21 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       }
       if (mounted && send == _lockSend) setState(() => _optimisticLocked = null);
     }
+  }
+
+  /// The newest Lock or Unlock of a device, when it failed or ran out within the last day. An older one is
+  /// history, which the child's page keeps. One that the server ended because the phone was opened with the parent
+  /// PIN meanwhile (`superseded`) didn't fail, so it is not told.
+  DeviceCommand? _lateRefusal(List<DeviceCommand> history, DateTime now) {
+    DeviceCommand? newest;
+    for (final c in history) {
+      final created = c.createdAt;
+      if (created == null || (c.type != 'lock' && c.type != 'unlock')) continue;
+      if (newest == null || created.isAfter(newest.createdAt!)) newest = c;
+    }
+    if (newest == null || (newest.status != 'failed' && newest.status != 'expired')) return null;
+    if (newest.result?['reason'] == 'superseded') return null;
+    return now.difference(newest.createdAt!) < const Duration(days: 1) ? newest : null;
   }
 
   bool _isDeviceAckedLocked(List<DeviceCommand> history) {
@@ -2003,7 +2022,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
 
     final lockHistories = [
       for (final d in lockableDevices)
-        ref.watch(deviceCommandHistoryProvider(d.id)).valueOrNull ?? const <DeviceCommand>[],
+        commandsSincePin(d, ref.watch(deviceCommandHistoryProvider(d.id)).valueOrNull ?? const []),
     ];
     // "Paused" under the child's name is a fact: every device has confirmed the lock.
     final isLocked = lockHistories.isNotEmpty && lockHistories.every(_isDeviceAckedLocked);
@@ -2111,6 +2130,14 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                   device: d,
                   deviceName: resolveDeviceDisplayName(d, ref.watch(deviceDisplayNameOverridesProvider)).effectiveName,
                 ),
+              ),
+            for (final d in devices)
+              PinOpeningNotice(
+                device: d,
+                deviceName: devices.length > 1
+                    ? resolveDeviceDisplayName(d, ref.watch(deviceDisplayNameOverridesProvider)).effectiveName
+                    : null,
+                padding: const EdgeInsets.only(top: AppSpace.sm),
               ),
             if (offlineDevices.isNotEmpty) ...[
               const SizedBox(height: AppSpace.sm),
@@ -2221,6 +2248,9 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                   );
               },
             ),
+            for (final (i, d) in lockableDevices.indexed)
+              if (_lateRefusal(lockHistories[i], now) case final refused?)
+                _LockRefusedLine(command: refused, device: d, named: devices.length > 1),
             if (internetReceipt != null) ...[
               const SizedBox(height: AppSpace.xs),
               Semantics(
@@ -2291,6 +2321,51 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     return parts.isEmpty ? null : parts.join(' · ');
   }
 }
+
+/// A Lock or Unlock that a device refused or never answered, in the words of the child's page.
+class _LockRefusedLine extends ConsumerWidget {
+  final DeviceCommand command;
+  final Device device;
+  final bool named;
+
+  const _LockRefusedLine({required this.command, required this.device, required this.named});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final style = Theme.of(context).textTheme.bodySmall;
+    final name = resolveDeviceDisplayName(device, ref.watch(deviceDisplayNameOverridesProvider)).effectiveName;
+    final latest = l10n.latestCommand(
+      l10n.commandType(command.type),
+      l10n.commandStatus(command.status),
+      formatCommandTime(context, command.createdAt),
+    );
+    final reason = command.refusalReason;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.xs),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Column(
+          key: ValueKey('homeLockRefused-${device.id}'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              named ? '${firstStrongIsolate(name)} · $latest' : latest,
+              style: style?.copyWith(color: context.tokens.onSurfaceVariant),
+            ),
+            if (reason != null)
+              Text(
+                commandRefusalText(l10n, command.type, name, reason, devicePlatform: device.platform),
+                style: style?.copyWith(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _OfflineDevicePill extends ConsumerWidget {
   final Device device;
   final DateTime now;
@@ -2529,6 +2604,14 @@ bool deviceRunsControl(Device device, String feature) {
 }
 
 bool _isComputer(Device device) => const {'windows', 'macos'}.contains(device.platform.toLowerCase());
+
+/// The commands that still say something about a device's lock. A phone opened with the parent PIN is open, whatever
+/// was confirmed before, until it reports that it locked again (#2248).
+List<DeviceCommand> commandsSincePin(Device device, List<DeviceCommand> history) {
+  final opening = device.pinOpening, opened = opening?.openedAt;
+  if (opened == null || opening!.lockedAgainAt != null) return history;
+  return [for (final c in history) if (c.createdAt?.isAfter(opened) ?? false) c];
+}
 
 /// What the newest lock or unlock of one device amounts to for Home's button: a lock that is confirmed or on
 /// its way, one that failed or expired, or nothing to undo.
@@ -2844,7 +2927,7 @@ class _ChildActionGroup extends StatelessWidget {
 }
 
 class _HomeSettingsTab extends ConsumerWidget {
-  final VoidCallback onSignOut;
+  final Future<void> Function() onSignOut;
 
   const _HomeSettingsTab({required this.onSignOut});
 
