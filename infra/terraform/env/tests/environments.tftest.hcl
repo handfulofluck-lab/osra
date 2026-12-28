@@ -1239,6 +1239,10 @@ run "production_settings" {
     error_message = "the db-admin task must not look up Prisma's update server"
   }
   assert {
+    condition     = strcontains(local.db_admin_script, "&options=-c%20lock_timeout%3D5s\"\nnode_modules/.bin/prisma migrate deploy")
+    error_message = "a migration must give up on a held table after 5 seconds"
+  }
+  assert {
     condition     = [for x in jsondecode(aws_ecs_task_definition.db_admin[0].container_definitions)[0].secrets : x.valueFrom][0] == "arn:aws:secretsmanager:eu-central-1:000000000000:secret:rds-master:password::"
     error_message = "the db-admin task must read the master password from the RDS-managed secret"
   }

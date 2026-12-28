@@ -108,7 +108,8 @@ EOC
     env_state=$(terraform -chdir="$HERE/env" state list 2>/dev/null || true)
     if [ "$phase" = schema ]; then
       case "$env_state" in
-        *aws_ecs_service.api*) set -- -target=aws_ecs_task_definition.api ;;
+        # Both: the db-admin task runs the migrations, so with the old image it would find nothing to do.
+        *aws_ecs_service.api*) set -- -target=aws_ecs_task_definition.api -target=aws_ecs_task_definition.db_admin ;;
         *) set -- -var api_service_enabled=false ;;
       esac
     else
@@ -184,6 +185,14 @@ EOC
   if [ -z "$backup_vault" ] || [ -z "$backup_role" ]; then
     echo "refusing: production has no backup vault or backup role output; the pre-migration backup needs both." >&2
     exit 1
+  fi
+  if [ -n "$db_admin_taskdef" ] && [ "$db_admin_taskdef" != null ]; then
+    api_image=$(aws ecs describe-task-definition --task-definition "$taskdef" --query 'taskDefinition.containerDefinitions[0].image' --output text)
+    db_admin_image=$(aws ecs describe-task-definition --task-definition "$db_admin_taskdef" --query 'taskDefinition.containerDefinitions[0].image' --output text)
+    if [ -z "$api_image" ] || [ "$api_image" != "$db_admin_image" ]; then
+      echo "refusing: the db-admin task and the API have different images, so the new migrations would not run." >&2
+      exit 1
+    fi
   fi
   db_arn=$(aws rds describe-db-instances --db-instance-identifier "$db_id" --query 'DBInstances[0].DBInstanceArn' --output text)
   echo "==> pre-migration backup of $db_id (kept 14 days)"
