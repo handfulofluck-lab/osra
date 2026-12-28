@@ -106,6 +106,25 @@ void main() {
     expect(find.textContaining('Sent to phone'), findsNothing);
   });
 
+  testWidgets('a Lock on its way offers Unlock, and "Paused" waits for the device', (tester) async {
+    final histories = <String, List<Map<String, dynamic>>>{'phone': []};
+    await pumpCard(tester, [device('phone', 'android')], histories, answer: (id, type) {
+      histories[id] = [command(type, 'pending', 1)];
+      return {'status': 'pending'};
+    });
+    await tapLock(tester);
+
+    expect(state(tester), isNot('Paused'));
+    expect(onLock('Unlock'), findsOneWidget);
+    expect(find.textContaining('Sent to phone'), findsOneWidget);
+  });
+
+  testWidgets('a confirmed Lock says "Paused"', (tester) async {
+    await pumpCard(tester, [device('phone', 'android')], {'phone': [command('lock', 'acked', 1)]});
+    expect(state(tester), 'Paused');
+    expect(onLock('Unlock'), findsOneWidget);
+  });
+
   /// The phone had fetched the Unlock but not confirmed it, so the server can't tell what the PIN ended (#2248).
   group('a phone opened with the parent PIN', () {
     Map<String, dynamic> opened({int? until, int? lockedAgain}) => {
@@ -153,25 +172,6 @@ void main() {
       });
       expect(state(tester), 'Paused');
     });
-  });
-
-  testWidgets('a Lock on its way offers Unlock, and "Paused" waits for the device', (tester) async {
-    final histories = <String, List<Map<String, dynamic>>>{'phone': []};
-    await pumpCard(tester, [device('phone', 'android')], histories, answer: (id, type) {
-      histories[id] = [command(type, 'pending', 1)];
-      return {'status': 'pending'};
-    });
-    await tapLock(tester);
-
-    expect(state(tester), isNot('Paused'));
-    expect(onLock('Unlock'), findsOneWidget);
-    expect(find.textContaining('Sent to phone'), findsOneWidget);
-  });
-
-  testWidgets('a confirmed Lock says "Paused"', (tester) async {
-    await pumpCard(tester, [device('phone', 'android')], {'phone': [command('lock', 'acked', 1)]});
-    expect(state(tester), 'Paused');
-    expect(onLock('Unlock'), findsOneWidget);
   });
 
   testWidgets('one device locks and one refuses: not "Paused", but Unlock is offered', (tester) async {
