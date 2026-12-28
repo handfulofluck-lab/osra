@@ -303,6 +303,54 @@ is a new task-definition revision, which is what the re-run path (*Everyday use*
 
 On later sessions only `up.sh` is needed: base already has the repository, secrets and certificate.
 
+## Turning store payments on (#620, #621, #685)
+
+Nothing here is a secret and no key file is created at any point. If a page offers to create a service account
+key, stop: this setup does not use one. Do staging now. **Production waits:** its API cannot reach Google, so
+the exit service will make these calls with its own role (#637). Until it does, a production plan with
+`play_billing` fails, and nobody should run step 1 for production.
+
+**1. Google Cloud** (project owner; replace the CAPITALS). `ROLE_NAME` is the last part of the
+staging stack's `api_task_role_arn` output: its SMS and WhatsApp role, or `<name prefix>-api-billing` when it has
+neither, once `play_billing` is set. For production it is `osra-production-exit`, never the API's e-mail role.
+
+```bash
+gcloud services enable iam.googleapis.com androidpublisher.googleapis.com iamcredentials.googleapis.com sts.googleapis.com pubsub.googleapis.com
+gcloud iam service-accounts create play-billing --display-name="OSRA Play billing"
+gcloud iam service-accounts create play-push --display-name="OSRA Play notices"
+gcloud iam workload-identity-pools create osra-STAGE --location=global
+gcloud iam workload-identity-pools providers create-aws aws-STAGE --location=global \
+  --workload-identity-pool=osra-STAGE --account-id=AWS_ACCOUNT_ID \
+  --attribute-mapping="google.subject=assertion.arn,attribute.aws_role=assertion.arn.extract('assumed-role/{role}/')" \
+  --attribute-condition="assertion.arn.startsWith('arn:aws:sts::AWS_ACCOUNT_ID:assumed-role/ROLE_NAME/')"
+gcloud iam service-accounts add-iam-policy-binding play-billing@PROJECT_ID.iam.gserviceaccount.com \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/osra-STAGE/attribute.aws_role/ROLE_NAME"
+```
+
+Google wants 4 to 32 characters in the pool and provider names, so `aws` alone is refused.
+
+`play-billing` gets no role on the project. Its only power comes from step 2.
+
+**2. Play Console** (account owner). Users and permissions, invite `play-billing@PROJECT_ID.iam.gserviceaccount.com`,
+for the Parent app only, with two rights: **View financial data** and **Manage orders and subscriptions**. Google adds
+two read-only ones by itself, **View app information** and **View app quality information**, and locks the second on.
+So four rights on one app is correct. Anything more is not: no account rights, no other app, no release rights. The
+orders right includes refunds and cancelling, and Play does not tell staging orders from live ones.
+
+**3. Play notices.** Create a Pub/Sub topic, let `google-play-developer-notifications@system.gserviceaccount.com`
+publish to it, name the topic in Play Console under Monetisation setup, and add a push subscription to
+`https://API_HOST/v1/billing/google/rtdn` that authenticates as `play-push` with that same address as audience.
+Play Console takes **one topic per app**. While staging's topic is entered there, notices about real purchases go to
+staging. **Before the first real sale**, enter the production topic instead and send Play's test notification to
+prove it arrives; staging then gets no notices.
+
+**4. App Store Connect** (account holder). Copy the Parent app's numeric Apple ID. Set the production and sandbox
+server URLs to `https://API_HOST/v1/billing/apple/notifications`, version 2. Switch on Billing Grace Period.
+
+**5. The stack.** Put `play_billing` and `apple_iap` in its tfvars (see `store_billing.tf`), never in the repo, and apply.
+With one missing, that store's routes answer 503 and everything else works.
+
 ## Publishing the image
 
 ECR stores images; it does not build them. `.github/workflows/api-publish.yml` builds the ARM64 image
@@ -818,6 +866,16 @@ until every old API task is gone. Then change the engine. Going back is the reve
 The locked gate step that ADR-0077 D2 asks for does not exist yet, so do not change a release before it does.
 
 The endpoints for ECR and logs use private DNS, so the API's own image pulls and logs go through them as well.
+
+### Computers that wait for a command (`env/command_wait.tf`, #2354)
+
+Off unless `api_command_wait_max_open` is set (places per API task; a limit, so Karim agrees the number first).
+Set, it adds one target group and one rule per load balancer for `GET /v1/devices/*/commands?wait=1`, so that a
+wait of 50 s neither rings the answer-time alarm nor counts as ordinary work. A deployment then takes about 30 s
+longer. To stop the waiting at once, without a deployment, run the API image as a one-off task with
+`node dist/scripts/command-wait-switch.js off`; to stop it for good, set the number to 0. The production check
+(`scripts/check-production-taskdef.mjs`) allows only 0 until the agreed range is written there. An alarm rings when more than 10 computers a minute find
+no place for 10 minutes.
 
 ### Load balancer to task: plain HTTP inside the VPC (#766 item 4, proposed acceptance)
 
