@@ -57,16 +57,6 @@ export async function recordSeenLines(
   });
 }
 
-/**
- * The lines of one alert that the next summary is about, oldest first, or null when they can't be named for certain.
- * The list of ids follows the order of the count only while it holds every line: a line without an id, or an alert with
- * more lines than the list keeps, makes the positions meaningless.
- */
-export function pendingLineIds(metadata: unknown, flaggedCount: number, coveredCount: number): string[] | null {
-  const ids = lineIds(metadata);
-  return ids.length === flaggedCount ? ids.slice(coveredCount) : null;
-}
-
 /** The parents who saw every one of these lines. */
 export async function parentsWhoSawAll(eventIds: readonly string[]): Promise<string[]> {
   if (eventIds.length === 0) return [];
