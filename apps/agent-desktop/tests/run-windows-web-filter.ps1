@@ -13,7 +13,10 @@ param(
 
     [Parameter(Mandatory = $true)][string]$ProbeExe,
 
-    [Parameter(Mandatory = $true)][string]$LogDir
+    [Parameter(Mandatory = $true)][string]$LogDir,
+
+    # On Windows 11: the browsers open real windows, and the child makes a VPN in Windows' own settings.
+    [switch]$Windows11
 )
 
 Set-StrictMode -Version Latest
@@ -169,12 +172,12 @@ $browsers = @(
 )
 function Get-Capabilities([string]$Name) {
     if ($Name -eq 'Firefox') {
-        return @{ browserName = 'firefox'; 'moz:firefoxOptions' = @{ args = @('-headless')
+        return @{ browserName = 'firefox'; 'moz:firefoxOptions' = @{ args = @(if (-not $Windows11) { '-headless' })
                 prefs = @{ 'network.trr.mode' = 3; 'network.trr.uri' = $dohServer } } }
     }
-    $options = @{ args = @('--headless=new', '--disable-gpu'); localState = @{ dns_over_https = @{ mode = 'secure'; templates = $dohServer } } }
-    if ($Name -eq 'Edge') { return @{ browserName = 'MicrosoftEdge'; 'ms:edgeOptions' = $options } }
-    return @{ browserName = 'chrome'; 'goog:chromeOptions' = $options }
+    $options = @{ args = @(if (-not $Windows11) { '--headless=new' }) + '--disable-gpu'; localState = @{ dns_over_https = @{ mode = 'secure'; templates = $dohServer } } }
+    if ($Name -eq 'Edge') { return @{ browserName = 'MicrosoftEdge'; 'ms:edgeOptions' = $options; 'ms:loggingPrefs' = @{ performance = 'ALL' } } }
+    return @{ browserName = 'chrome'; 'goog:chromeOptions' = $options; 'goog:loggingPrefs' = @{ performance = 'ALL' } }
 }
 function Invoke-Driver($Browser, [string]$Method, [string]$Path, $Body = $null) {
     $request = @{ Method = $Method; Uri = "http://127.0.0.1:$($Browser.Port)$Path"; TimeoutSec = 60; ContentType = 'application/json' }
@@ -196,6 +199,11 @@ function Open-Browser($Browser) {
         $page = Get-Page $Browser $open
         if ($page -ne "$open|$($titles[$open])") { throw "the allowed site shows '$page'" }
         $Browser['Opened'] = $true
+        if ($Windows11) {
+            $program = @{ Chrome = 'chrome'; Edge = 'msedge'; Firefox = 'firefox' }[$Browser.Name]
+            $windows = @(Get-Process $program -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object MainWindowTitle)
+            Assert-Ok "child: $($Browser.Name) has a window open ($($windows -join ', '))" ($windows.Count -gt 0)
+        }
         return $true
     } catch {
         Write-Host "$($Browser.Name): $(Get-Reason $_ 700)"
@@ -210,6 +218,31 @@ function Close-Browser($Browser) {
     try { Invoke-Driver $Browser 'Delete' "/session/$($Browser.Session)" | Out-Null } catch { Write-Host "close $($Browser.Name): $($_.Exception.Message)" }
 }
 # The page's address and title. A browser's error page has another title.
+# On an error page without a code, only document state, element presence and lengths are read — never page source.
+# innerText and textContent are read on document.body (distinguishing an empty body from hidden text); outerHTML on documentElement.
+function Get-ErrorPagePollScript {
+    return 'const e = document.querySelector(".error-code"), b = document.body, r = document.documentElement; return { text: (e && e.textContent ? e.textContent.trim() : "") || (b && typeof b.innerText === "string" ? b.innerText : ""), readyState: String(document.readyState || ""), errorCode: Boolean(e), body: Boolean(b), innerText: b && typeof b.innerText === "string" ? b.innerText.length : 0, textContent: b && typeof b.textContent === "string" ? b.textContent.length : 0, outerHTML: r && typeof r.outerHTML === "string" ? r.outerHTML.length : 0 };'
+}
+function Format-ErrorPageSnapshot($Snapshot) {
+    if ($null -eq $Snapshot) { return 'none' }
+    $hasCode = ([bool]$Snapshot.errorCode).ToString().ToLowerInvariant()
+    $hasBody = ([bool]$Snapshot.body).ToString().ToLowerInvariant()
+    return "readyState=$($Snapshot.readyState), .error-code=$hasCode, body=$hasBody, innerText=$($Snapshot.innerText), textContent=$($Snapshot.textContent), outerHTML=$($Snapshot.outerHTML)"
+}
+# True only when a single poll snapshot is readable and shows a complete, empty bare HTML shell (outerHTML <= 39).
+function Test-BlankErrorSnapshot($Snapshot) {
+    if ($null -eq $Snapshot) { return $false }
+    try {
+        if (([string]$Snapshot.text).Trim().Length -gt 0) { return $false }
+        return ([string]$Snapshot.readyState) -ceq 'complete' -and
+            (-not [bool]$Snapshot.errorCode) -and
+            ([int]$Snapshot.innerText -eq 0) -and
+            ([int]$Snapshot.textContent -eq 0) -and
+            ([int]$Snapshot.outerHTML -ge 0 -and [int]$Snapshot.outerHTML -le 39)
+    } catch {
+        return $false
+    }
+}
 function Get-Page($Browser, [string]$Site) {
     try {
         Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "http://$Site/" } | Out-Null
@@ -217,14 +250,25 @@ function Get-Page($Browser, [string]$Site) {
                 script = 'return location.hostname + "|" + document.title;'; args = @() })
         if ($page -notlike 'chromewebdata|*') { return $page }
         # The browser's own error page, and its driver said nothing. The page names the reason, sometimes a moment later.
+        $pollScript = Get-ErrorPagePollScript
+        $polls = @{ HasFirst = $false; First = $null; Last = $null; AllBlank = $true }
         $null = Wait-Until 10 {
-            $script:text = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
-                    script = 'const e = document.querySelector(".error-code"); return (e && e.textContent.trim()) || document.body.innerText;'; args = @() })
-            $script:text -cmatch '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b'
+            $snapshot = Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
+                    script = $pollScript; args = @() }
+            if (-not $polls.HasFirst) { $polls.HasFirst = $true; $polls.First = $snapshot }
+            $polls.Last = $snapshot
+            if (-not (Test-BlankErrorSnapshot $snapshot)) { $polls.AllBlank = $false }
+            $textNow = if ($null -ne $snapshot) { [string]$snapshot.text } else { '' }
+            $textNow -cmatch '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b'
         }
-        $code = [regex]::Match($script:text, '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b').Value
+        $text = if ($null -ne $polls.Last) { [string]$polls.Last.text } else { '' }
+        $code = [regex]::Match($text, '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b').Value
         if ($code) { return "error page: $code" }
-        return "error page without a code: $($script:text.Substring(0, [math]::Min(300, $script:text.Length)))"
+        $allBlank = ($polls.HasFirst -and $polls.AllBlank).ToString().ToLowerInvariant()
+        $diag = "first[$(Format-ErrorPageSnapshot $polls.First)] last[$(Format-ErrorPageSnapshot $polls.Last)] allBlank=$allBlank"
+        $trimmed = $text.Trim()
+        if ($trimmed) { return "error page without a code: $($trimmed.Substring(0, [math]::Min(300, $trimmed.Length))); $diag" }
+        return "error page without a code: $diag"
     } catch {
         return 'error: ' + (Get-Reason $_ 300)
     }
@@ -257,11 +301,298 @@ function Invoke-NameNotFoundSelfTest {
             @{ Name = 'a refused connection, on the page'; Page = 'error page: ERR_CONNECTION_REFUSED'; Expected = $false },
             @{ Name = 'a timeout from the driver'; Page = $driver + 'net::ERR_CONNECTION_TIMED_OUT"'; Expected = $false },
             @{ Name = 'an error page without a code'; Page = 'error page without a code: '; Expected = $false },
+            @{ Name = 'an error page without a code and with poll diagnostics'; Page = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=38] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=38] allBlank=true'; Expected = $false },
             @{ Name = 'no answer'; Page = ''; Expected = $false })) {
         Assert-Ok "self-test, name not found = $($case.Expected): $($case.Name)" ((Test-NameNotFound $case.Page) -eq $case.Expected)
     }
 }
+# Mutants: overwrite first with last; record only the first poll; omit a presence flag or length; dump page source into the log; accept a diagnostic no-code answer as name-not-found.
+function Invoke-GetPageDiagnosticSelfTest {
+    $browser = @{ Name = 'SelfTest'; Session = 'self-test' }
+    $run = {
+        param([object[]]$Snapshots)
+        $state = @{ Index = 0 }
+        function Invoke-Driver($Browser, [string]$Method, [string]$Path, $Body = $null) {
+            if ($Path -like '*/url') { return $null }
+            if ($Body.script -like '*location.hostname*') { return 'chromewebdata|' }
+            $i = [math]::Min($state.Index, $Snapshots.Count - 1)
+            $state.Index++
+            return $Snapshots[$i]
+        }
+        function Wait-Until([int]$Seconds, [scriptblock]$Condition) {
+            for ($n = 0; $n -lt $Snapshots.Count; $n++) {
+                if (& $Condition) { return 0.1 }
+            }
+            return 0
+        }
+        return Get-Page $browser 'blocked.example'
+    }
+
+    $empty = & $run @(
+        [pscustomobject]@{ text = ''; readyState = 'loading'; errorCode = $false; body = $false; innerText = 0; textContent = 0; outerHTML = 13; source = '<html>CANARY_HTML_FIRST</html>' },
+        [pscustomobject]@{ text = ''; readyState = 'interactive'; errorCode = $false; body = $true; innerText = 0; textContent = 20; outerHTML = 200 },
+        [pscustomobject]@{ text = ''; readyState = 'complete'; errorCode = $true; body = $true; innerText = 0; textContent = 142; outerHTML = 4821; source = '<html>CANARY_HTML_LAST</html>' }
+    )
+    $expectedEmpty = 'error page without a code: first[readyState=loading, .error-code=false, body=false, innerText=0, textContent=0, outerHTML=13] last[readyState=complete, .error-code=true, body=true, innerText=0, textContent=142, outerHTML=4821] allBlank=false'
+    Assert-Ok 'self-test, Get-Page records first and last poll diagnostics without middle poll' ($empty -eq $expectedEmpty)
+    Assert-Ok 'self-test, Get-Page empty error page still fails Test-NameNotFound' (-not (Test-NameNotFound $empty))
+    Assert-Ok 'self-test, Get-Page diagnostic logs no page source' ($empty -notmatch 'CANARY_HTML|<html|<body')
+
+    $late = & $run @(
+        [pscustomobject]@{ text = ''; readyState = 'loading'; errorCode = $false; body = $false; innerText = 0; textContent = 0; outerHTML = 13 },
+        [pscustomobject]@{ text = 'DNS_PROBE_FINISHED_NXDOMAIN'; readyState = 'complete'; errorCode = $true; body = $true; innerText = 27; textContent = 27; outerHTML = 500 }
+    )
+    Assert-Ok 'self-test, Get-Page still returns strict error page code once it appears' ($late -eq 'error page: DNS_PROBE_FINISHED_NXDOMAIN' -and (Test-NameNotFound $late))
+
+    $plain = & $run @(
+        [pscustomobject]@{ text = '  Site blocked without code  '; readyState = 'complete'; errorCode = $false; body = $true; innerText = 25; textContent = 80; outerHTML = 600 }
+    )
+    $expectedPlain = 'error page without a code: Site blocked without code; first[readyState=complete, .error-code=false, body=true, innerText=25, textContent=80, outerHTML=600] last[readyState=complete, .error-code=false, body=true, innerText=25, textContent=80, outerHTML=600] allBlank=false'
+    Assert-Ok 'self-test, Get-Page keeps non-code text alongside first/last poll diagnostics and still fails Test-NameNotFound' ($plain -eq $expectedPlain -and -not (Test-NameNotFound $plain))
+
+    $nullFirst = & $run @(
+        $null,
+        [pscustomobject]@{ text = ''; readyState = 'complete'; errorCode = $false; body = $true; innerText = 0; textContent = 0; outerHTML = 39 }
+    )
+    $expectedNullFirst = 'error page without a code: first[none] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39] allBlank=false'
+    Assert-Ok 'self-test, Get-Page preserves a null first poll as none' ($nullFirst -eq $expectedNullFirst)
+}
+# Complete and empty browser error page throughout the entire poll: every poll snapshot was readable and blank
+# (allBlank=true), and both endpoints show readyState=complete, no .error-code, zero text, outerHTML <= 39.
+function Test-BlankErrorPage([string]$Page) {
+    $blank = 'readyState=complete, \.error-code=false, body=(true|false), innerText=0, textContent=0, outerHTML=([0-9]|[1-3][0-9])'
+    return $Page -cmatch "\Aerror page without a code: first\[$blank\] last\[$blank\] allBlank=true\z"
+}
+# Reads (and drains) Chromium's WebDriver performance log. Firefox has no performance log endpoint.
+function Get-PerformanceLog($Browser) {
+    if ($Browser.Name -eq 'Firefox') { return @() }
+    try {
+        return @(Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/se/log" @{ type = 'performance' })
+    } catch {
+        try {
+            return @(Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/log" @{ type = 'performance' })
+        } catch {
+            return @()
+        }
+    }
+}
+# Reads Chromium performance log entries for Network.loadingFailed of the main document of exactly http://$Site/.
+# Only exact net::ERR_NAME_NOT_RESOLVED (not canceled) passes; no entry, another address, a subresource/subframe, or another error fails.
+function Find-MainDocumentLoadingFailed($Entries, [string]$Site) {
+    $expectedUrl = "http://$Site/"
+    $requests = @{}
+    $matched = $null
+    $otherFailed = [System.Collections.Generic.List[string]]::new()
+    foreach ($entry in @($Entries)) {
+        if ($null -eq $entry) { continue }
+        $raw = if ($entry -is [string]) { $entry } elseif ($entry.PSObject.Properties['message']) { [string]$entry.message } else { $null }
+        if (-not $raw) { continue }
+        try { $outer = $raw | ConvertFrom-Json } catch { continue }
+        if ($null -eq $outer -or -not $outer.PSObject.Properties['message']) { continue }
+        $msg = $outer.message
+        if ($null -eq $msg -or -not $msg.PSObject.Properties['method'] -or -not $msg.PSObject.Properties['params']) { continue }
+        $method = [string]$msg.method
+        $params = $msg.params
+        $webview = if ($outer.PSObject.Properties['webview']) { [string]$outer.webview } else { '' }
+        if ($method -ceq 'Network.requestWillBeSent') {
+            $reqId = if ($params.PSObject.Properties['requestId']) { [string]$params.requestId } else { '' }
+            $reqType = if ($params.PSObject.Properties['type']) { [string]$params.type } else { '' }
+            $url = if ($params.PSObject.Properties['request'] -and $params.request.PSObject.Properties['url']) { [string]$params.request.url } else { '' }
+            $frameId = if ($params.PSObject.Properties['frameId']) { [string]$params.frameId } else { '' }
+            $loaderId = if ($params.PSObject.Properties['loaderId']) { [string]$params.loaderId } else { '' }
+            $isMainFrame = ($webview -and $frameId -and $frameId -ceq $webview) -and ($loaderId -and $loaderId -ceq $reqId)
+            if ($reqId) {
+                $requests[$reqId] = @{ Url = $url; Type = $reqType; IsMainFrame = $isMainFrame }
+            }
+        } elseif ($method -ceq 'Network.loadingFailed') {
+            $reqId = if ($params.PSObject.Properties['requestId']) { [string]$params.requestId } else { '' }
+            $failType = if ($params.PSObject.Properties['type']) { [string]$params.type } else { '' }
+            $errorText = if ($params.PSObject.Properties['errorText']) { [string]$params.errorText } else { '' }
+            $canceled = if ($params.PSObject.Properties['canceled']) { [bool]$params.canceled } else { $false }
+            if (-not $reqId -or -not $requests.ContainsKey($reqId)) { continue }
+            $req = $requests[$reqId]
+            if ($req.Type -ceq 'Document' -and $failType -ceq 'Document' -and $req.IsMainFrame -and $req.Url.Equals($expectedUrl, [StringComparison]::OrdinalIgnoreCase)) {
+                $matched = [pscustomobject]@{ ErrorText = $errorText; Canceled = $canceled; Url = $req.Url }
+            } else {
+                $otherFailed.Add("$($req.Type)/$failType $($req.Url) -> $errorText")
+            }
+        }
+    }
+    if ($null -eq $matched) {
+        $note = if ($otherFailed.Count -gt 0) { " (other: $(($otherFailed | Select-Object -First 3) -join '; '))" } else { '' }
+        return [pscustomobject]@{ Ok = $false; Answer = "network: no main-document Network.loadingFailed for $expectedUrl$note" }
+    }
+    $ok = (-not $matched.Canceled) -and ($matched.ErrorText -ceq 'net::ERR_NAME_NOT_RESOLVED')
+    $cancelTag = if ($matched.Canceled) { ' [canceled]' } else { '' }
+    return [pscustomobject]@{ Ok = $ok; Answer = "network: Network.loadingFailed($($matched.Url)) = $($matched.ErrorText)$cancelTag" }
+}
+# Checks that a browser does not open a blocked site. When Chrome/Edge sits on a complete, empty error page
+# throughout the whole poll, reads Network.loadingFailed for the main document of exactly http://$Site/ from
+# the browser's performance log (no second opening). Only net::ERR_NAME_NOT_RESOLVED passes; both answers are printed.
+function Test-BlockedBrowserPage($Browser, [string]$Site) {
+    $null = Get-PerformanceLog $Browser
+    $first = Get-Page $Browser $Site
+    if (-not (Test-BlankErrorPage $first)) {
+        return [pscustomobject]@{ Ok = (Test-NameNotFound $first); Detail = $first; Attempts = 1 }
+    }
+    $entries = Get-PerformanceLog $Browser
+    $net = Find-MainDocumentLoadingFailed $entries $Site
+    return [pscustomobject]@{
+        Ok       = $net.Ok
+        Detail   = "page: $first | $($net.Answer)"
+        Attempts = 1
+    }
+}
+# Mutants: accept a blank error page without Network.loadingFailed; accept another address, subframe, or non-Document; accept another errorText or canceled load; open the URL more than once; consult network log on a wrong code or non-blank/transient-text page; omit either answer from the log.
+function Invoke-BlockedBrowserPageSelfTest {
+    $chromeCaps = Get-Capabilities 'Chrome'
+    $edgeCaps = Get-Capabilities 'Edge'
+    Assert-Ok 'self-test, Chrome and Edge enable performance logging' ($chromeCaps['goog:loggingPrefs'].performance -eq 'ALL' -and $edgeCaps['ms:loggingPrefs'].performance -eq 'ALL')
+
+    $browser = @{ Name = 'Chrome'; Session = 'self-test' }
+    $blank = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39] allBlank=true'
+    $nonBlank = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=142, outerHTML=4821] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=142, outerHTML=4821] allBlank=false'
+
+    $newPerfEvent = {
+        param([string]$Method, [hashtable]$Params, [string]$Webview = 'MAIN_FRAME')
+        $json = (@{ message = @{ method = $Method; params = $Params }; webview = $Webview } | ConvertTo-Json -Depth 10 -Compress)
+        return [pscustomobject]@{ level = 'INFO'; message = $json; timestamp = 1 }
+    }
+    $newDocFail = {
+        param([string]$Url, [string]$ErrorText, [string]$ReqId = '100.1', [string]$Type = 'Document', [string]$FrameId = 'MAIN_FRAME', [string]$LoaderId = '100.1', [bool]$Canceled = $false)
+        return @(
+            (& $newPerfEvent 'Network.requestWillBeSent' @{ requestId = $ReqId; loaderId = $LoaderId; frameId = $FrameId; type = $Type; request = @{ url = $Url } }),
+            (& $newPerfEvent 'Network.loadingFailed' @{ requestId = $ReqId; type = $Type; errorText = $ErrorText; canceled = $Canceled })
+        )
+    }
+
+    $run = {
+        param([string]$PageAnswer, [object[]]$PerfEntries)
+        $state = @{ PageCalls = 0; LogCalls = 0 }
+        function Get-Page($Browser, [string]$Site) { $state.PageCalls++; return $PageAnswer }
+        function Get-PerformanceLog($Browser) {
+            $state.LogCalls++
+            if ($state.LogCalls -eq 1) { return @() } # pre-navigation drain
+            return $PerfEntries
+        }
+        $res = Test-BlockedBrowserPage $browser 'blocked.example'
+        return [pscustomobject]@{ Ok = $res.Ok; Detail = $res.Detail; Attempts = $res.Attempts; PageCalls = $state.PageCalls; LogCalls = $state.LogCalls }
+    }
+
+    $okNet = & $run $blank (& $newDocFail 'http://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED')
+    Assert-Ok 'self-test, blank error page with main-document net::ERR_NAME_NOT_RESOLVED passes and prints both answers' ($okNet.Ok -and $okNet.Attempts -eq 1 -and $okNet.PageCalls -eq 1 -and $okNet.Detail -eq "page: $blank | network: Network.loadingFailed(http://blocked.example/) = net::ERR_NAME_NOT_RESOLVED")
+
+    $noEntry = & $run $blank @()
+    Assert-Ok 'self-test, blank error page with no Network.loadingFailed entry fails and prints both answers' ((-not $noEntry.Ok) -and $noEntry.PageCalls -eq 1 -and $noEntry.Detail.StartsWith("page: $blank | network: no main-document Network.loadingFailed", [StringComparison]::Ordinal))
+
+    $otherAddr = & $run $blank (& $newDocFail 'http://other.example/' 'net::ERR_NAME_NOT_RESOLVED')
+    Assert-Ok 'self-test, blank error page with Network.loadingFailed for another address fails' ((-not $otherAddr.Ok) -and $otherAddr.PageCalls -eq 1 -and $otherAddr.Detail.StartsWith("page: $blank | network: no main-document Network.loadingFailed", [StringComparison]::Ordinal) -and $otherAddr.Detail.Contains('other.example'))
+
+    $subFrame = & $run $blank (& $newDocFail 'http://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED' '200.1' 'Document' 'CHILD_FRAME' '200.1')
+    Assert-Ok 'self-test, blank error page with subframe Network.loadingFailed fails' ((-not $subFrame.Ok) -and $subFrame.PageCalls -eq 1)
+
+    $subRes = & $run $blank (& $newDocFail 'http://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED' '300.1' 'Image' 'MAIN_FRAME' '100.1')
+    Assert-Ok 'self-test, blank error page with non-Document Network.loadingFailed fails' ((-not $subRes.Ok) -and $subRes.PageCalls -eq 1)
+
+    $otherErr = & $run $blank (& $newDocFail 'http://blocked.example/' 'net::ERR_CONNECTION_REFUSED')
+    Assert-Ok 'self-test, blank error page with another Network.loadingFailed error fails and prints both answers' ((-not $otherErr.Ok) -and $otherErr.PageCalls -eq 1 -and $otherErr.Detail -eq "page: $blank | network: Network.loadingFailed(http://blocked.example/) = net::ERR_CONNECTION_REFUSED")
+
+    $canceledErr = & $run $blank (& $newDocFail 'http://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED' '400.1' 'Document' 'MAIN_FRAME' '400.1' $true)
+    Assert-Ok 'self-test, blank error page with canceled Network.loadingFailed fails' ((-not $canceledErr.Ok) -and $canceledErr.PageCalls -eq 1)
+
+    $wrongCode = & $run 'error page: ERR_CONNECTION_REFUSED' (& $newDocFail 'http://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED')
+    Assert-Ok 'self-test, wrong code first fails without consulting performance log' ((-not $wrongCode.Ok) -and $wrongCode.PageCalls -eq 1 -and $wrongCode.LogCalls -eq 1 -and $wrongCode.Detail -eq 'error page: ERR_CONNECTION_REFUSED')
+
+    $nonBlankRes = & $run $nonBlank (& $newDocFail 'http://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED')
+    Assert-Ok 'self-test, non-blank no-code page fails without consulting performance log' ((-not $nonBlankRes.Ok) -and $nonBlankRes.PageCalls -eq 1 -and $nonBlankRes.LogCalls -eq 1 -and $nonBlankRes.Detail -eq $nonBlank)
+
+    # End-to-end poll sequences through real Get-Page: blank -> non-blank/unreadable -> blank must fail without consulting performance log or retaining middle text.
+    $runPolls = {
+        param([object[]]$FirstOpeningPolls)
+        $state = @{ UrlCalls = 0; PollIndex = 0; LogCalls = 0 }
+        function Invoke-Driver($Browser, [string]$Method, [string]$Path, $Body = $null) {
+            if ($Path -like '*/se/log' -or $Path -like '*/log') {
+                $state.LogCalls++
+                if ($state.LogCalls -eq 1) { return @() }
+                return (& $newDocFail 'http://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED')
+            }
+            if ($Path -like '*/url') { $state.UrlCalls++; return $null }
+            if ($Body.script -like '*location.hostname*') { return 'chromewebdata|' }
+            $i = [math]::Min($state.PollIndex, $FirstOpeningPolls.Count - 1)
+            $state.PollIndex++
+            return $FirstOpeningPolls[$i]
+        }
+        function Wait-Until([int]$Seconds, [scriptblock]$Condition) {
+            for ($n = 0; $n -lt $FirstOpeningPolls.Count; $n++) {
+                if (& $Condition) { return 0.1 }
+            }
+            return 0
+        }
+        $res = Test-BlockedBrowserPage $browser 'blocked.example'
+        return [pscustomobject]@{ Ok = $res.Ok; Detail = $res.Detail; Attempts = $res.Attempts; UrlCalls = $state.UrlCalls; LogCalls = $state.LogCalls }
+    }
+    $blankSnap = [pscustomobject]@{ text = ''; readyState = 'complete'; errorCode = $false; body = $true; innerText = 0; textContent = 0; outerHTML = 39 }
+    $r6 = & $runPolls @(
+        $blankSnap,
+        [pscustomobject]@{ text = 'TRANSIENT_MIDDLE_TEXT'; readyState = 'complete'; errorCode = $false; body = $true; innerText = 21; textContent = 21; outerHTML = 80 },
+        $blankSnap
+    )
+    Assert-Ok 'self-test, blank then text without a code then blank fails without consulting performance log or retaining middle text' ((-not $r6.Ok) -and $r6.UrlCalls -eq 1 -and $r6.LogCalls -eq 1 -and $r6.Detail.EndsWith(' allBlank=false') -and $r6.Detail -notmatch 'TRANSIENT_MIDDLE_TEXT')
+
+    $r7 = & $runPolls @($blankSnap, $null, $blankSnap)
+    Assert-Ok 'self-test, blank then unreadable poll then blank fails without consulting performance log' ((-not $r7.Ok) -and $r7.UrlCalls -eq 1 -and $r7.LogCalls -eq 1 -and $r7.Detail.EndsWith(' allBlank=false'))
+}
 function Test-Page($Browser, [string]$Site) { return (Get-Page $Browser $Site) -eq "$Site|$($titles[$Site])" }
+
+# --- A VPN that the child makes in Windows' own settings. The other end runs on this machine ---
+# Only the names go through it, so that this machine keeps its connection to GitHub.
+$vpnServer = '10.62.4.53'
+$vpnAnswer = '10.62.4.80' # what the VPN's own DNS server says for every site
+function Connect-Vpn([string]$Name) {
+    Remove-Item "$share\hang-up" -ErrorAction SilentlyContinue
+    $process = Start-AsChild "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" @('-NoProfile', '-Command',
+        "if (-not (Get-VpnConnection -Name osra-test -ErrorAction SilentlyContinue)) { Add-VpnConnection -Name osra-test -ServerAddress vpn.osra.test -TunnelType Sstp -AuthenticationMethod Pap -EncryptionLevel Optional -SplitTunneling -Force }; rasdial osra-test ci ci; while (-not (Test-Path '$share\hang-up')) { Start-Sleep 1 }; rasdial osra-test /disconnect") $Name
+    $up = Wait-Until 60 { @(Get-NetIPAddress -IPAddress '10.62.4.2' -ErrorAction SilentlyContinue).Count -gt 0 }
+    if ($up -eq 0) { Write-Host "VPN: $(Get-Content "$LogDir\$Name.out.txt", "$LogDir\$Name.err.txt" -Raw)`n$(Get-Content "$LogDir\vpn.out.txt", "$LogDir\vpn.err.txt" -Raw)" }
+    return $process
+}
+function Disconnect-Vpn($Process) {
+    New-Item -Force "$share\hang-up" | Out-Null
+    if (-not $Process.WaitForExit(60000)) { throw 'The VPN did not hang up' }
+}
+function Get-Answer([string]$Name, [string]$Server) {
+    return @(Resolve-DnsName $Name -Type A -Server $Server -DnsOnly -ErrorAction SilentlyContinue |
+        ForEach-Object { $_.PSObject.Properties['IPAddress'] } | Where-Object { $_ } | ForEach-Object Value) -join ','
+}
+# Asks from the child's account. "why" is what the program is told, "stopped" is the rule that Windows wrote down for it.
+# The program may only see that nobody answers, so the rows go by Windows' own record.
+function Get-Stop([string]$Server, [string]$Name) {
+    $from = Get-Date
+    $why = Get-Why $Server $Name
+    $rule = $null
+    $null = Wait-Until 10 {
+        $script:stop = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 5152, 5157; StartTime = $from } -ErrorAction SilentlyContinue | ForEach-Object {
+            $data = @{}
+            foreach ($field in ([xml]$_.ToXml()).Event.EventData.Data) { $data[$field.GetAttribute('Name')] = $field.InnerText }
+            $data
+        } | Where-Object { $_['DestAddress'] -eq $Server -and $_['DestPort'] -eq '53' -and $_['Application'] -like '*webfilterprobe.exe' } | Select-Object -First 1
+        $null -ne $script:stop
+    }
+    if ($script:stop) {
+        $list = "$LogDir\$Name-rules.xml"
+        & netsh.exe wfp show filters file=$list | Out-Null
+        $rule = ([xml](Get-Content $list -Raw)).SelectNodes('//item[filterId]') | Where-Object { $_.SelectSingleNode('filterId').InnerText -eq $script:stop['FilterRTID'] } | ForEach-Object { $_.SelectSingleNode('displayData/name').InnerText } | Select-Object -First 1
+        if (-not $rule) { $rule = "unknown rule $($script:stop['FilterRTID'])" }
+        Remove-Item $list
+    }
+    return "$why; stopped: $(if ($rule) { $rule } else { 'no' })"
+}
+$ourRule = 'stopped: OSRA: DNS only through the filter'
+function Get-Why([string]$Server, [string]$Name) {
+    $ask = Start-AsChild "$share\probe\WebFilterProbe.exe" @('why', $Server, $blocked) $Name
+    if (-not $ask.WaitForExit(60000)) { throw "$Name did not finish" }
+    return ([string](Get-Content "$LogDir\$Name.out.txt" -Raw)).Trim()
+}
 
 # The plan's state (#2024) goes along only when it changes: 'paused' or 'running', each with a higher version.
 function Write-Rules([string]$Blocked, [string[]]$Plan = @()) {
@@ -279,6 +610,8 @@ function Write-Pairing {
 $hostsBefore = [IO.File]::ReadAllBytes($hostsFile)
 $connection = $null
 $certificate = $null
+$vpnCertificate = $null
+$ipv6 = $null
 $titles = @{}
 try {
     # The service must never reach the real server from here.
@@ -290,6 +623,8 @@ try {
     $childSid = (Get-LocalUser $childName).SID.Value
 
     Invoke-NameNotFoundSelfTest
+    Invoke-GetPageDiagnosticSelfTest
+    Invoke-BlockedBrowserPageSelfTest
 
     # --- 0. Before OSRA ----------------------------------------------------------------------
     Assert-Ok 'before: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
@@ -334,6 +669,38 @@ try {
     $connection = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex
     Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses '9.9.9.9', '1.1.1.1'
     Assert-Ok 'before: the fixed DNS list works' ((Wait-Until 20 { Test-Open $blocked }) -gt 0)
+    # A network with a DNS server on IPv6. Nobody answers there; the reason of the failure says who stopped the question.
+    New-NetIPAddress -InterfaceIndex $connection -IPAddress 'fd00:624::10' -PrefixLength 64 -SkipAsSource $false | Out-Null
+    $ipv6 = 'fd00:624::53'
+    Start-Sleep -Seconds 5 # Windows first checks that nobody else has the address
+    # Windows' record of what its firewall stops, by number because the names are translated: connections and packets.
+    foreach ($record in '{0CCE9226-69AE-11D9-BED3-505054503030}', '{0CCE9225-69AE-11D9-BED3-505054503030}') {
+        & auditpol.exe /set /subcategory:$record /failure:enable | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Windows did not start its firewall record' }
+    }
+    $why = Get-Stop $ipv6 'why6-before'
+    Assert-Ok "before, child: Windows lets a question go to a DNS server on IPv6 ($why)" ($why -match 'stopped: no$')
+    $why = Get-Stop $outside 'why4-before'
+    Assert-Ok "before, child: and to one on IPv4 ($why)" ($why -match 'stopped: no$')
+
+    if ($Windows11) {
+        $here = (Get-NetIPAddress -InterfaceIndex $connection -AddressFamily IPv4 | Select-Object -First 1).IPAddress
+        Add-Content $hostsFile "`r`n$here vpn.osra.test"
+        $vpnCertificate = New-SelfSignedCertificate -DnsName 'vpn.osra.test' -CertStoreLocation 'Cert:\LocalMachine\My' -NotAfter (Get-Date).AddDays(1)
+        $trusted = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+        $trusted.Open('ReadWrite')
+        $trusted.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($vpnCertificate.RawData))
+        $trusted.Close()
+        New-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\SstpSvc\Parameters' NoCertRevocationCheck -Value 1 -PropertyType DWord -Force | Out-Null
+        $started.Add((Start-Process $probe @('vpn', $here, $vpnCertificate.Thumbprint) -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\vpn.out.txt" -RedirectStandardError "$LogDir\vpn.err.txt"))
+        $vpn = Connect-Vpn 'vpn-before'
+        # Mutant of the test itself: a tunnel that carries nothing. Then the rows with the filter would prove nothing.
+        $why = Get-Why $vpnServer 'why-vpn-before'
+        Assert-Ok "before, child: the VPN's own DNS server answers ($why)" ($why -eq 'why=Answered')
+        Assert-Ok 'before, child: and it opens the site that will be blocked' ((Get-Answer $blocked $vpnServer) -eq $vpnAnswer)
+        Disconnect-Vpn $vpn
+    }
+
     $before = Get-Settings
     Write-Host "Settings before:`n$before"
 
@@ -382,8 +749,8 @@ try {
         $opened = Open-Browser $browser
         Assert-Ok "child: $($browser.Name) opens the allowed site" $opened
         if (-not $opened) { continue } # its other rows would prove nothing
-        $page = Get-Page $browser $blocked
-        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($page)" (Test-NameNotFound $page)
+        $blockedResult = Test-BlockedBrowserPage $browser $blocked
+        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($($blockedResult.Detail))" $blockedResult.Ok
     }
 
     # --- 3. A change is repaired --------------------------------------------------------------
@@ -415,8 +782,54 @@ try {
     Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses $outside
     Assert-Ok 'both sites are as before the flood' ((Wait-Until 40 { (Test-Blocked $blocked) -and (Test-Open $open) }) -gt 0)
 
+    # --- 3c. The network gets a DNS server on IPv6 ------------------------------------------------------------------
+    # Mutants: look at IPv4 lists only; close port 53 for IPv4 only; keep no note of the earlier IPv6 list.
+    function Get-Dns6 { return (Get-DnsClientServerAddress -InterfaceIndex $connection -AddressFamily IPv6).ServerAddresses -join ',' }
+    Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses $ipv6
+    $took = Wait-Until 40 { (Get-Dns6) -like "::1,$ipv6,*" }
+    Assert-Ok "IPv6: Windows asks the filter first, then the network's server ($took s; $(Get-Dns6))" ($took -gt 0)
+    $answer = Get-Answer $blocked '::1'
+    Assert-Ok "IPv6: the filter answers there too ($answer)" ($answer -eq '0.0.0.0')
+    $why = Get-Stop $outside 'why4-on'
+    Assert-Ok "IPv4, child: our rule stops a question to an outside server ($why)" ($why.EndsWith($ourRule))
+    $why = Get-Stop $ipv6 'why6-on'
+    Assert-Ok "IPv6, child: our rule stops a question to that server ($why)" ($why.EndsWith($ourRule))
+    Assert-Ok 'IPv6: the blocked site is closed and the allowed one opens' ((Test-Blocked $blocked) -and (Test-Open $open))
+
+    # --- 3d. The child connects a VPN from Windows' own settings ------------------------------------------------------
+    # Mutants: take over only the connections that were there at the start; leave the VPN's DNS server open to every program.
+    if ($Windows11) {
+        $vpn = Connect-Vpn 'vpn-on'
+        Assert-Ok 'VPN: it is connected' (@(Get-NetIPAddress -IPAddress '10.62.4.2' -ErrorAction SilentlyContinue).Count -gt 0)
+        $why = Get-Stop $vpnServer 'why-vpn-on'
+        Assert-Ok "VPN, child: our rule stops a question to the VPN's own DNS server ($why)" ($why.EndsWith($ourRule))
+        $took = Wait-Until 40 { (Test-Blocked $blocked) -and (Test-Open $open) }
+        Assert-Ok "VPN: the blocked site stays closed and the allowed one opens ($took s)" ($took -gt 0)
+        foreach ($browser in $browsers) {
+            if (-not $browser.ContainsKey('Opened')) { continue }
+            $page = Get-Page $browser $blocked
+            Assert-Ok "VPN, child: $($browser.Name) does not open the blocked site ($page)" ($page -match 'ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|dnsNotFound')
+        }
+        Disconnect-Vpn $vpn
+        Assert-Ok 'VPN disconnected: the filter is on and the allowed site opens' ((Wait-Until 40 { (Test-Blocked $blocked) -and (Test-Open $open) }) -gt 0)
+    }
+
     # --- 4. The parent allows the site; the service stops and starts ----------------------------
+    # Looked at in the moment in which Windows calls the service stopped. Mutant: let its process end while the web filter is
+    # still putting the DNS lists back. Whether a stop is caught in the middle is luck, so ten, and unit tests for the order.
+    $early = @()
+    foreach ($round in 1..10) {
+        Stop-Service $serviceName
+        $left = @((Get-Item 'HKLM:\SOFTWARE\OSRA\WebFilter\Dns' -ErrorAction SilentlyContinue).Property | Where-Object { $_ })
+        $ours = @((Get-Settings) -split "`n" | Where-Object { $_ -match '=(127\.0\.0\.1|::1)[, ]' })
+        if ($left.Count -gt 0 -or $ours.Count -gt 0) { $early += "round ${round}: $($left.Count) still to put back; $($ours -join '; ')" }
+        Start-Service $serviceName
+        if ((Wait-Until 60 { Test-Blocked $blocked }) -le 0) { $early += "round ${round}: the filter did not come back" }
+    }
+    Assert-Ok "ten stops: the service has stopped only when every DNS list is back ($($early -join ' | '))" ($early.Count -eq 0)
     Stop-Service $serviceName
+    Assert-Ok "IPv6: the network's own DNS list is back once the service stops ($(Get-Dns6))" ((Get-Dns6) -eq $ipv6)
+    & netsh.exe interface ipv6 set dnsservers name=$connection source=dhcp | Out-Null
     Assert-Ok 'plan running, service stopped: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
     # What somebody chose after the filter started is theirs, so that is what comes back. Then the first list again.
     Assert-Ok 'stopped: the DNS list from the row above is in place' ((Get-DnsClientServerAddress -InterfaceIndex $connection -AddressFamily IPv4).ServerAddresses -join ',' -eq $outside)
@@ -611,6 +1024,73 @@ try {
     Write-Pairing
     Start-Service $serviceName
     Assert-Ok 'paired again: the filter is on' ((Wait-Until 60 { Test-Blocked $blocked }) -gt 0)
+    # A stop that is cut off, as Windows may do when the computer shuts down: the process ends when only one of the two DNS lists
+    # is back. The next start and a normal stop put both right. IPv4 and IPv6 are looked at separately.
+    function Get-DnsPart { return @((Get-Settings) -split "`n" | Where-Object { $_ -match '^Tcpip6? ' }) -join "`n" }
+    # GitHub's machine has no DNS server for IPv6, and then the filter has no list to move. So the family types one in.
+    Stop-Service $serviceName
+    Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses 'fd00:624::53'
+    $ownLists = Get-DnsPart
+    Assert-Ok "the check itself: this connection has its own list for IPv4 and for IPv6 ($($ownLists -replace "`n", '; '))" ($ownLists -match 'Tcpip .*=9\.9\.9\.9,1\.1\.1\.1' -and $ownLists -match 'Tcpip6 .*=fd00:624::53')
+    Start-Service $serviceName
+    $card = (Get-NetAdapter -InterfaceIndex $connection).InterfaceGuid
+    $places = @(foreach ($family in 'Tcpip', 'Tcpip6') { "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\$family\Parameters\Interfaces\$card" })
+    function Test-Ours([int]$Place, [string]$First) { return ([string][Microsoft.Win32.Registry]::GetValue($places[$Place], 'NameServer', '')).StartsWith($First) }
+    # Windows would start a service that was ended by force again after 15 s, in the middle of a later row. The removal comes next.
+    & sc.exe failure $serviceName reset= 0 actions= '' | Out-Null
+    if ($LASTEXITCODE -ne 0 -or (& sc.exe qfailure $serviceName | Out-String) -match 'RESTART') { throw 'The restart of the service was not switched off' }
+    # On Windows 11 the second list follows the first in less time than a look takes, so nothing could end the service in between.
+    # The service puts the lists back in the order in which it saved them. So 5,000 connections that this computer no longer has
+    # are put between the two: the service reads each and removes it, and that takes longer than a look.
+    function Add-OldConnections {
+        $saved = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\OSRA\WebFilter\Dns', $true)
+        try {
+            $first, $second = @($saved.GetValueNames() | Where-Object { $_ -in "$card|4", "$card|6" })
+            if (-not $first -or -not $second) { throw 'The service has not saved both lists' }
+            foreach ($i in 1..5000) { $saved.SetValue("{00000624-0000-0000-0000-$('{0:x12}' -f $i)}|4", '') }
+            $list = $saved.GetValue($second)
+            $saved.DeleteValue($second)
+            $saved.SetValue($second, $list)
+            $names = $saved.GetValueNames()
+            $apart = [Array]::IndexOf($names, $second) - [Array]::IndexOf($names, $first)
+            if ($apart -le 5000) { throw "The two lists are saved $apart places apart" }
+        } finally { $saved.Dispose() }
+    }
+    [Diagnostics.Process]::EnterDebugMode() # an administrator may end a service's process only with this right
+    $between = 0; $wrong = @()
+    foreach ($round in 1..5) {
+        if ((Wait-Until 20 { (Test-Ours 0 '127.0.0.1') -and (Test-Ours 1 '::1') }) -le 0) { throw 'Our two lists are not there' }
+        Add-OldConnections
+        $process = [Diagnostics.Process]::GetProcessById((Get-Service4).ProcessId)
+        $control = [ServiceProcess.ServiceController]::new($serviceName)
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $control.Stop()
+        do {
+            $four = ([string][Microsoft.Win32.Registry]::GetValue($places[0], 'NameServer', '')).StartsWith('127.0.0.1')
+            $six = ([string][Microsoft.Win32.Registry]::GetValue($places[1], 'NameServer', '')).StartsWith('::1')
+        } while ($four -and $six -and $clock.ElapsedMilliseconds -lt 20000)
+        $process.Kill()
+        if (-not $process.WaitForExit(10000)) { throw 'The service did not end' }
+        # What counts is how the lists are after the end, not at the last look before it.
+        $four = Test-Ours 0 '127.0.0.1'
+        $six = Test-Ours 1 '::1'
+        Write-Host "  round ${round}: ended after $($clock.ElapsedMilliseconds) ms; ours after the end: IPv4 $four, IPv6 $six"
+        if ($four -ne $six) { $between++ }
+        if ((Wait-Until 20 { (Get-Service4).State -eq 'Stopped' }) -eq 0) { throw 'Windows did not notice the end' }
+        Start-Service $serviceName
+        if ((Wait-Until 60 { Test-Blocked $blocked }) -le 0) { $wrong += "round ${round}: the filter did not come back" }
+        Stop-Service $serviceName
+        $now = Get-DnsPart
+        if ($now -ne $ownLists) { $wrong += "round ${round}: $($now -replace "`n", '; ')" }
+        Start-Service $serviceName
+        [void](Wait-Until 60 { Test-Blocked $blocked })
+    }
+    Assert-Ok "the check itself: the service was ended between the two lists ($between of 5)" ($between -gt 0)
+    Assert-Ok "a stop that is cut off: the next start and stop bring back every DNS list, IPv4 and IPv6 ($($wrong -join ' | '))" ($wrong.Count -eq 0)
+    Stop-Service $serviceName
+    & netsh.exe interface ipv6 set dnsservers name=$connection source=dhcp | Out-Null
+    Start-Service $serviceName
+    Assert-Ok 'after the stops that were cut off: the filter is on' ((Wait-Until 60 { Test-Blocked $blocked }) -gt 0)
     Stop-Service $serviceName
     Assert-Ok 'stopped before the removal: the rule for port 53 is there' ((Get-PortRules) -eq 2)
     Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', "$LogDir\web-uninstall-2.log")
@@ -626,8 +1106,14 @@ finally {
             Tee-Object "$LogDir\web-events.txt" | ForEach-Object { Write-Host $_.Substring(0, [math]::Min(500, $_.Length)) }
     }
     foreach ($process in $started) { if (-not $process.HasExited) { & taskkill.exe /F /T /PID $process.Id 2>&1 | Out-Null } }
+    foreach ($record in '{0CCE9226-69AE-11D9-BED3-505054503030}', '{0CCE9225-69AE-11D9-BED3-505054503030}') { & auditpol.exe /set /subcategory:$record /failure:disable | Out-Null }
+    if ($ipv6) { Remove-NetIPAddress -IPAddress 'fd00:624::10' -Confirm:$false -ErrorAction SilentlyContinue }
+    if ($vpnCertificate) { foreach ($place in 'My', 'Root') { Remove-Item "Cert:\LocalMachine\$place\$($vpnCertificate.Thumbprint)" -ErrorAction SilentlyContinue } }
     if ($connection) { Set-DnsClientServerAddress -InterfaceIndex $connection -ResetServerAddresses }
-    [IO.File]::WriteAllBytes($hostsFile, $hostsBefore)
+    foreach ($try in 1..20) { # another program, such as the virus scanner, may be reading it at this moment
+        try { [IO.File]::WriteAllBytes($hostsFile, $hostsBefore); break }
+        catch { if ($try -eq 20) { Write-Host "The hosts file was not put back: $_" } else { Start-Sleep -Milliseconds 500 } }
+    }
     if ($certificate) { foreach ($place in 'My', 'Root') { Remove-Item "Cert:\LocalMachine\$place\$($certificate.Thumbprint)" -ErrorAction SilentlyContinue } }
     Remove-Item 'HKLM:\SOFTWARE\OsraLinkTarget' -Recurse -ErrorAction SilentlyContinue
     Remove-LocalUser $childName -ErrorAction SilentlyContinue

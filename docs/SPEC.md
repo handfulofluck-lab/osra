@@ -26,7 +26,7 @@ familyshield/
 │   ├── parent-app/          # Flutter parent dashboard (mobile + web)
 │   ├── child-android/       # Native Android agent (Kotlin)
 │   ├── child-ios/           # Native iOS agent (Swift + Screen Time API)
-│   └── agent-desktop/       # Windows/macOS agent (C# .NET 8)
+│   └── agent-desktop/       # Windows/macOS agent (C# .NET 10)
 ├── services/
 │   ├── api/                 # Node.js + TypeScript backend (Fastify)
 │   ├── ai-engine/           # Python FastAPI NLP microservice
@@ -104,6 +104,50 @@ the same erasure as `DELETE /v1/family/children/:id`, then the family's rows, ev
 `409 owner_must_delete_family` route each role to its operation. Nothing is kept except `RevokedToken`
 ids until their tokens would have expired (at most 8 days) and the database backups until they rotate
 out. A deleted parent's tokens answer `401 session_revoked` from then on.
+**After a restore from a backup.** What a family ended stays ended. Triggers (migration 0107) write one `RestoreAct` row
+in the same transaction as every deletion, withdrawal, ended access and closed SOS: the kind, a technical id, a few settings
+and the time, never a name, address, phone number, birth date or text. With `RESTORE_RECORD_BUCKET` set, the API copies the rows within seconds into
+numbered files outside the database that are written once and each carry the hash of the one before; an empty file every
+minute shows that the record goes on.
+- *Start.* Before the API listens or starts a job it compares both sides. It stays closed when the files hold acts the
+  database doesn't know, when a file is missing, when `RESTORE_ID` (a new word for every restore) isn't the one in the
+  database, or when the database is a copy at another address. A running API is closed only by acts it doesn't know. While
+  the files can't be reached it goes on, the rows wait, and the log says `restore_record_late` after five minutes. A new
+  server starts in that time only when the database was in use less than ten minutes ago (`aliveAt`, written every minute)
+  by servers with the same settings, and it compares as soon as the files answer. A database remembers the name of its
+  bucket and never writes into another one.
+- *Replay.* `node dist/scripts/restore-replay.js check --lost-at <time>` counts the acts by kind. After a person compared
+  them, `replay` with `--acts <number> --by <who>` does them again in order. It also ends every waiting command, link, code,
+  invitation, pairing and running reset, and marks summaries and digests from before the loss as sent. It can be repeated
+  after an interruption.
+- *Age rules.* `check` and `replay` print whether they apply where the command runs. Protection a parent ended stays ended only
+  where they do, so it runs with the live server's own task settings. Each child whose protection this record
+  ended is looked at after the last act; an older mark says nothing, because a birthday may have opened that child since.
+- *What a parent notices.* A changed password or second step can't be brought back: the old one stops working, the parent
+  uses "Forgot password", and after a changed second step the 24 hours of #2397 begin. An open SOS goes on being repeated.
+  Muted alerts, switched-off mails, a parent's own alert levels and the apps whose messages are checked are as the family
+  left them. After an address was taken off the digest list, or a first list was chosen, nobody gets a digest until the
+  owner saves a list again, because the record holds no addresses. Protection a parent ended stays ended: a child whose
+  new date of birth ended it has none until the owner enters it again. A family's time zone is as they left it, and an older
+  consent never shares more or lasts longer than a newer one allowed.
+- *What a parent has to look at again.* Everything else is as in the backup: time limits, blocked and allowed sites and apps,
+  names, answers to requests. A changed contact list, a muted sender and a changed date of birth are recorded only as "changed",
+  and `RestoreRecordState.lookAgain` holds the children concerned (`everybody` when the record had a gap).
+- *The one message.* Once the server is open again, `node dist/scripts/restore-message.js check --backup-at <time>` counts
+  the parents, and `send` with `--parents <number> --by <who>` emails each of them once, in the language of their app: from
+  when until when changes may be missing, and what to look at. The lines about notifications and dates of birth go only to
+  the families that `lookAgain` or an emptied digest list names, or to all after a gap. `DigestSend` remembers who got it, so an
+  interrupted run is repeated and sends only the missing ones. The Parent app gets the same words
+  once per family, as a notice with the key `alertBodyAfterRestoreCheckSettings`; an app without that key shows English.
+- *Gap.* The last line names how long before the loss the record was last complete (`completeTo`): a file that couldn't take
+  every waiting act doesn't count. Above two minutes `--everybody` is needed: every
+  session ends and every parent sets a new password.
+- *Answer.* `DELETE /v1/family`, `/v1/me`, `/v1/family/children/:id` and `POST .../consent/revoke` add `confirmed: true` when
+  the act is outside, `false` when that is still on its way after three seconds. The act counts at once either way.
+
+Without the setting nothing is copied or compared, and the rows go after 21 days. Every column of every table has its answer
+in `services/api/test/restore-inventory.ts`: recorded, safe and why, not covered, or a plain fact. A test fails for a new
+column without one.
 **Account deletion from a web link (#442 PR 3, Play).** The API serves the page the Play listing names,
 `GET /v1/account/delete`: the in-app steps, what is deleted and kept, and a form for the account's email
 (English and Arabic, the Arabic right-to-left). The form posts `POST /v1/account/deletion-request {email}`
@@ -560,9 +604,9 @@ GENERATE THIS:
 Additional providers (familyProvider, rulesProvider, alertsProvider, locationProvider,
 wsProvider) should live in lib/providers/ and use the ApiClient from lib/api/client.dart.
 
-## §8 Desktop Agent (`apps/agent-desktop`, C# .NET 8)
+## §8 Desktop Agent (`apps/agent-desktop`, C# .NET 10)
 
-DONE: FamilyShield.Agent.csproj (Worker SDK, net8.0-windows; refs: Hosting, Http,
+DONE: FamilyShield.Agent.csproj (Worker SDK, net10.0-windows; refs: Hosting, Http,
 Microsoft.Data.Sqlite, System.Reactive), Program.cs (registers
 ApiClient HttpClient + hosted services WebFilterService, ProcessMonitor, ScreenTimeEnforcer,
 RuleSyncService, TelemetryUploader; singleton LocalRuleStore).
@@ -584,7 +628,7 @@ GENERATE THIS (all under Services/, plus ApiClient):
 - TelemetryUploader.cs — every 5 min POST url_log + app_usage batches to
   /v1/devices/:id/telemetry; mark uploaded.
 
-NOTE: keep everything compiling on net8.0-windows; WPF overlay may be replaced by a plain
+NOTE: keep everything compiling on net10.0-windows; WPF overlay may be replaced by a plain
 topmost WinForms/blank window if simpler — simplest interpretation, leave NOTE.
 
 ## §9 Consent SDK (`packages/consent-sdk`)
