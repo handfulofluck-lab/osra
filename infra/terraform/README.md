@@ -718,7 +718,10 @@ The API sends as `osratech.com` through SES in eu-central-1. Once, in this order
    use tester addresses at `osratech.com`. One verified on its own is probably refused by the role (proof 3 below).
 
 The task role `osra-production-api-task` may call `ses:SendEmail` as that domain and nothing else. Two alarms ring
-before AWS would review the account: bounces above 3% and complaints above 0.05%.
+before AWS would review the account: bounces above 3% and complaints above 0.05%. Two more ring when unusually many
+e-mails leave: over 50 in an hour or over 150 in a day. Nothing is held back, because a cap could silence an SOS. Raise
+the numbers in `env/email_alarms.tf` before many families join. Three ring on the first SOS e-mail that was refused, or
+that never left.
 
 **Proof before the first real family** (Ahmed's review of #1982). Post each result on #637 without any address:
 
@@ -808,6 +811,14 @@ logged. A request that is not valid HTTP counts as refused too. The resolver's o
   characters, so small pieces of data could leave in it.
 - With Play payments on, it can also pass a made-up purchase token of up to 4,096 characters to Google, and learn about
   a purchase of our app whose token it already has. Google is the only one who sees the token.
+- **E-mail is a wide way out.** The API may mail any address through the private SES endpoint. The role limits the
+  sender, not the receiver or the text, so a taken-over API could send any content to anybody. We are told when it is
+  unusually many (`env/email_alarms.tf`), not when it is one large message. Later, e-mail could go through the exit like
+  the pushes, which would send only OSRA's own templates.
+- **The API's own answers.** The API talks to the internet through the load balancer. A taken-over API can hand out
+  data in an answer to whoever asks it. No closed exit stops that. "Closed" does not mean that nothing can leave.
+- **Texts and WhatsApp have no way out.** There is no private endpoint for them and their names are not on the DNS
+  list. Sign-in codes and SOS by text need that step first, with its own security review.
 - The exit itself can reach any address on port 443. The API and the exit run the same image, so a bad image is not
   contained there: it would run in the exit as well, next to the push keys. What limits this is how images are built,
   reviewed and pinned, not the network. The exit has no database access, no other secret and no child data except
