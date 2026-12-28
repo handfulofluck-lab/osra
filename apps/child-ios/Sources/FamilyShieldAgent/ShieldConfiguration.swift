@@ -138,10 +138,15 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
             icon: OsraMark.tile,
             title: ShieldConfiguration.Label(text: text.title, color: .label),
             subtitle: text.subtitle.map { ShieldConfiguration.Label(text: $0, color: .secondaryLabel) },
-            primaryButtonLabel: ShieldConfiguration.Label(text: primaryButton, color: BrandColors.onPrimaryUIColor),
-            primaryButtonBackgroundColor: BrandColors.primaryUIColor,
-            secondaryButtonLabel: ShieldConfiguration.Label(text: text.secondaryButton, color: .systemGray)
+            primaryButtonLabel: ShieldConfiguration.Label(text: primaryButton, color: Self.color(ShieldPalette.buttonLabel)),
+            primaryButtonBackgroundColor: Self.color(ShieldPalette.buttonBackground),
+            secondaryButtonLabel: ShieldConfiguration.Label(text: text.secondaryButton, color: .label)
         )
+    }
+
+    /// A fixed colour, the same in light and dark.
+    private static func color(_ value: ShieldPalette.RGB) -> UIColor {
+        UIColor(red: value.red, green: value.green, blue: value.blue, alpha: 1)
     }
 }
 
