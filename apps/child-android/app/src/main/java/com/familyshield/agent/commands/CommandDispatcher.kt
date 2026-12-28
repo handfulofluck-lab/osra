@@ -294,7 +294,9 @@ class CommandDispatcher @Inject constructor(
                 issuedAtIso = issuedAtIso,
                 expiresAtIso = expiresAtIso,
                 now = serverClock?.now() ?: Instant.now(),
-                store = parentPin::setPrehashed,
+                store = { hash, id, issuedAtMs ->
+                    parentPin.setPrehashed(hash, id, issuedAtMs) { !settings.deviceIdSync().isNullOrBlank() }
+                },
                 onStored = ::postPinResetNotification,
             )
             // Issue #231 review: a type this agent does not know must not stay `delivered` forever.
@@ -678,6 +680,8 @@ class CommandDispatcher @Inject constructor(
                 .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.lock_paused_internet_title))
                 .setContentText(context.getString(R.string.notification_paused_internet_body))
+                // Closed, the notice cuts the sentence after one line; opened, it shows all of it.
+                .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.notification_paused_internet_body)))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setOngoing(true)

@@ -88,7 +88,7 @@ class ResetPinCommandTest {
             assertTrue(poller, source(base + poller).contains("ServerClock.from(response.headers())"))
         }
         val dispatcher = source(base + "commands/CommandDispatcher.kt")
-        assertTrue(dispatcher.contains("now = serverClock?.now() ?: Instant.now(),\n                store = parentPin::setPrehashed"))
+        assertTrue(dispatcher.contains("now = serverClock?.now() ?: Instant.now(),\n                store = { hash, id, issuedAtMs ->\n                    parentPin.setPrehashed("))
         val notice = dispatcher.substringAfter("private fun postPinResetNotification()").substringBefore("private fun ")
         assertTrue(notice.contains("R.string.pin_reset_notice"))
         assertFalse("nothing to tap through to: the child phone never resets the PIN itself", notice.contains("PendingIntent"))
