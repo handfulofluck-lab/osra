@@ -52,7 +52,7 @@
     <string name="pair_qr_invalid">Kode QR itu bukan kode pemasangan OSRA yang valid. Masukkan detailnya secara manual atau pindai lagi.</string>
     <string name="pair_scan_empty">Pemindai tidak menemukan kode. Masukkan detailnya secara manual atau pindai lagi.</string>
     <string name="pair_network_error">kesalahan jaringan</string>
-    <string name="pair_title">Agen Anak OSRA</string>
+    <string name="pair_title">OSRA Kids</string>
     <string name="pair_server_hint">https://server-anda atau 192.168.1.5:3000</string>
     <string name="pair_code_hint">Kode pemasangan 6 digit</string>
     <string name="wipe_detected_notice">Data OSRA di ponsel ini telah dihapus, jadi ponsel ini tidak terlindungi lagi. Minta orang tuamu memasangkannya kembali.</string>

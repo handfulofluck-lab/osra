@@ -1,0 +1,1 @@
+- **OSRA Kids (Android):** Updated `pair_title` from legacy "OSRA Child Agent" wording to `"OSRA Kids"` across all six non-Arabic locales (`en`, `fr`, `id`, `ms`, `tr`, `ur`); Arabic (`values-ar`) already uses `أسرة للأطفال` and is unchanged.
