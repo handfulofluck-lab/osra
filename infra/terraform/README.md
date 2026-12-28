@@ -680,7 +680,8 @@ without backups.
    Rotating later (`--rotate-all`) signs every user out and orphans data sealed with the old vault key, so on a
    stack with users it is a planned operation.
 7. **Schema phase:** plan again (env, `OSRA_PROD_PHASE=schema`, the default): the first time it creates everything but
-   the service; on an upgrade it registers only the two new task definitions, the API's and db-admin's. Apply it with `OSRA_PROD_APPLY=yes`: after
+   the service (the very first time, with no state yet, with `OSRA_PROD_FIRST=yes`); on an upgrade it registers only the
+   two new task definitions, the API's and db-admin's. A state that can't be read stops it. Apply it with `OSRA_PROD_APPLY=yes`: after
    the apply, `up.sh` assumes the production role for its CLI calls, checks the account, makes a backup
    and runs the **db-admin** task (`env/db_admin.tf`): `prisma migrate deploy` as the master user (password from the
    RDS-managed secret), then it creates `osra_api`, sets its password as a SCRAM-SHA-256 verifier computed in the
