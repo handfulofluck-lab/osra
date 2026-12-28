@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Setup texts for what only the Full edition asks for: calls and SMS, Android's "restricted settings",
+         notification access and its own updates. The store edition must not carry them (#2100). Code reads them
+         through FullSetupTexts, because src/main is compiled into both editions. -->
+    <string name="setup_call_sms_invite">Optional: let OSRA check calls and texts for safety</string>
+    <string name="setup_grant_call_sms">Allow calls and texts</string>
+    <string name="setup_call_sms_done">✓ Calls and texts: on</string>
+    <string name="restricted_settings_step_1">Tap %1$s once. Android will say \"Restricted setting\". Tap OK.</string>
+    <string name="restricted_settings_open_app_info">Open app info</string>
+    <string name="restricted_settings_step_2">Tap ⋮ (top right), then \"Allow restricted settings\", then confirm.</string>
+    <string name="restricted_settings_step_3">Go back to Accessibility and switch %1$s on.</string>
+    <string name="restricted_settings_waiting">Waiting for %1$s to turn on…</string>
+    <string name="c05_grant_notification_title">Notification access</string>
+    <string name="c05_grant_notification_why">Lets OSRA check messages from chat apps for safety.</string>
+    <string name="c05_grant_notification_button">Allow notification access</string>
+    <string name="onboarding_grant_notification_title">Notification access</string>
+    <string name="onboarding_grant_notification_why">Reads notifications from monitored apps for the safety scan.</string>
+    <string name="onboarding_grant_updates_title">Allow OSRA to install its updates</string>
+    <string name="onboarding_grant_updates_why">Keep this child app up to date without downloading each version yourself.</string>
+    <string name="onboarding_grant_updates_button">Open settings</string>
+</resources>
