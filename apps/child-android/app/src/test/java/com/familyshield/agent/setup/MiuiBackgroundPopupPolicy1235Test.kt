@@ -185,11 +185,13 @@ class MiuiBackgroundPopupPolicy1235Test {
         val root = findAppSrcRoot()
         val activity = File(root, "java/com/familyshield/agent/setup/PairingActivity.kt").readText()
         val screen = File(root, "java/com/familyshield/agent/ui/pairing/OnboardingWelcomeAndStepsScreen.kt").readText()
-        val enStrings = File(root, "res/values/strings.xml").readText()
-        val arStrings = File(root, "res/values-ar/strings.xml").readText()
+        val enStrings = File(root, "res/values/strings.xml").readText() +
+            File(root, "../full/res/values/full_setup_strings.xml").readText()
+        val arStrings = File(root, "res/values-ar/strings.xml").readText() +
+            File(root, "../full/res/values-ar/full_setup_strings.xml").readText()
 
         // #1287 finding 5: the section names its done state instead of disappearing.
-        assertTrue(activity.contains("getString(R.string.setup_call_sms_done)"))
+        assertTrue(activity.contains("getString(FullSetupTexts.callSmsDone)"))
         assertTrue(screen.contains("copy.optionalCallSmsDone"))
 
         // #1287 finding 3: a readable denial after the parent's tap says why the step is still open.

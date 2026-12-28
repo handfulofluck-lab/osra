@@ -154,6 +154,32 @@ void main() {
     expect(find.textContaining('Earlier today'), findsAtLeastNWidgets(1));
   });
 
+  testWidgets('#1357: the other child in All mode shows how old the place is, not only the place', (tester) async {
+    // Mutant: only the place name on the other child's tile, which reads as "is there now".
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(buildApi()),
+          p13LocationEnabledProvider.overrideWithValue(true),
+          placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+          mapAvailableProvider.overrideWithValue((_) => true),
+          googleMapLoadTimeoutProvider.overrideWithValue(null),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FamilyMapScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tile = find.byKey(const ValueKey('p13OtherChild-child-2'));
+    await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
+    expect(find.descendant(of: tile, matching: find.text('Al Barsha, Dubai')), findsOneWidget);
+    expect(find.descendant(of: tile, matching: find.text('Updated 4 min ago')), findsOneWidget);
+  });
+
   testWidgets('#1179 P-13 B2: iPhone child shows Not yet available on iPhone and sends zero Ring POSTs', (tester) async {
     final cmds = <String>[];
     final api = buildApi(sentCommands: cmds, child1Platform: 'ios');
