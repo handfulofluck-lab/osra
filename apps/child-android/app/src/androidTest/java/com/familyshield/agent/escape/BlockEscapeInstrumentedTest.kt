@@ -389,8 +389,11 @@ class BlockEscapeInstrumentedTest {
      * The other side of the late-event rule: the blocked app really comes back just after our raise, while
      * Android names no window. The service may wait for its reads, and must then still send Home and raise.
      *
-     * The window list is emptied by the test, and the raise is dated one second back, so that the app's return
-     * falls inside the 2.5 s on a slow emulator too. Mutant: end the last read without a decision.
+     * The window list is emptied by the test. The raise counts as one second old when the first event of the app
+     * is judged, not when the test asks for the app: on main (28 Dec, run 52228601351) that event came so late
+     * that the 2.5 s were over, and the service rightly covered the app without its reads. The date is written
+     * just before each judgement and stays from the first one that starts the reads. Mutants: end the last read
+     * without a decision; set `EVENT_ONLY_HOLD_MS` under one second.
      */
     @Test
     fun ab01_blockedAppBackWhileNoWindowIsNamedIsCoveredAgain() {
@@ -409,21 +412,39 @@ class BlockEscapeInstrumentedTest {
         val service = type.getDeclaredField("activeInstance").apply { isAccessible = true }.get(null)
         val hide = type.getDeclaredField("snapshotForTest").apply { isAccessible = true }
         val policy = type.getDeclaredField("blockRaisePolicy").apply { isAccessible = true }.get(service) as BlockRaisePolicy
+        val lateEvent = type.getDeclaredField("lateEvent").apply { isAccessible = true }
         val backAt = SystemClock.elapsedRealtime()
+        var readsFromMs: Long? = null // when the first event of the app was judged, and the reads began
+        var lastJudgedMs = backAt
         try {
             instrumentation.runOnMainSync {
-                hide.set(service, { _: WindowSnapshot -> WindowSnapshot(null, emptyList()) })
-                policy.noteRaised(target.packageName, System.currentTimeMillis() - 1_000L, backAt - 1_000L)
+                hide.set(service, { _: WindowSnapshot ->
+                    // On the service's own thread, before every judgement.
+                    val now = SystemClock.elapsedRealtime()
+                    val reading = lateEvent.get(service)
+                    if (reading != null && readsFromMs == null) {
+                        readsFromMs = reading.javaClass.getDeclaredField("sinceMs").apply { isAccessible = true }.getLong(reading)
+                    }
+                    if (readsFromMs == null) {
+                        lastJudgedMs = now
+                        policy.noteRaised(target.packageName, System.currentTimeMillis() - 1_000L, now - 1_000L)
+                    }
+                    WindowSnapshot(null, emptyList())
+                })
             }
             awaitBlockOverlay { app.startActivity(target.intent) }
         } finally {
             instrumentation.runOnMainSync { hide.set(service, null) }
         }
         val coveredMs = SystemClock.elapsedRealtime() - backAt
-        val held = Regex("""hold end=unreadable reads=4 after=(\d+)""").find(blockOrder.read())
-        assertTrue("the service must wait for its four reads, then decide", held != null)
+        val order = blockOrder.read()
+        val held = Regex("""hold end=unreadable reads=4 after=(\d+)""").find(order)
+        val branch = if (order.contains("service hold start")) "reads" else "home at once"
+        // The age this event would have had if the raise were dated when the test asked for the app.
+        val event = "branch=$branch event=${(readsFromMs ?: lastJudgedMs) - backAt} ageFromStart=${(readsFromMs ?: lastJudgedMs) - backAt + 1_000L}"
+        assertTrue("the service must wait for its four reads, then decide ($event)", held != null)
         val heldMs = held!!.groupValues[1].toLong()
-        instrumentation.sendStatus(2, Bundle().apply { putString("lateReturn", "held=$heldMs covered=$coveredMs") })
+        instrumentation.sendStatus(2, Bundle().apply { putString("lateReturn", "held=$heldMs covered=$coveredMs $event") })
         assertTrue("the wait added $heldMs ms, at most 1,500 are allowed", heldMs <= 1_500L)
     }
 
