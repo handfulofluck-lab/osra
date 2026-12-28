@@ -40,7 +40,8 @@ String _dateAndClock(tz.TZDateTime at, String localeName) {
   // The Arabic sentence says "day" before each time, so the name of the day has to follow.
   final pattern = localeName.startsWith('ar') ? 'EEEE d MMMM y' : (isRtlLanguageCode(localeName) ? 'd MMMM y' : 'd MMM y');
   final locale = DateFormat.localeExists(localeName) ? localeName : 'en';
-  final comma = isRtlLanguageCode(localeName) ? '،' : ',';
+  // In Arabic the word "at", as in the email: a comma would cut the sentence in two.
+  final between = localeName.startsWith('ar') ? ' في' : (isRtlLanguageCode(localeName) ? '،' : ',');
   final clock = ltrIsolate(DateFormat('HH:mm', 'en').format(at));
-  return '${normalizeDigits(DateFormat(pattern, locale).format(at))}$comma $clock';
+  return '${normalizeDigits(DateFormat(pattern, locale).format(at))}$between $clock';
 }

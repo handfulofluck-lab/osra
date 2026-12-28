@@ -1642,7 +1642,11 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
         if (alert.category == afterRestoreCategory) ...[
           FilledButton(
             key: const ValueKey('alertDetailCheckSettings'),
-            onPressed: () => context.push('/settings'),
+            // Rules, dates of birth and pairing are on the child's page. With several children Home lists them.
+            onPressed: () {
+              final children = overview?.children ?? const <Child>[];
+              children.length == 1 ? context.push('/child/${children.single.id}') : context.go('/');
+            },
             child: Text(l10n.alertAfterRestoreButton),
           ),
           const SizedBox(height: AppSpace.md),

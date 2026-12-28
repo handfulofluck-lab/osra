@@ -5,7 +5,8 @@ import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
 import 'package:familyshield_parent/features/alerts/alerts_p14_screen.dart';
-import 'package:familyshield_parent/features/settings/settings_screen.dart';
+import 'package:familyshield_parent/features/children/child_detail_screen.dart';
+import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/locale_provider.dart' show kSupportedLanguageCodes;
@@ -75,7 +76,7 @@ void main() {
     String first(String code, [Map<String, dynamic> params = const {}]) => body(code, params).split('\n\n').first;
     expect(first('en'), contains('between 27 Dec 2026, \u206602:30\u2069 (\u2066Asia/Dubai\u2069) and 27 Dec 2026, \u206613:05\u2069 (\u2066Asia/Dubai\u2069)'));
     // "day" stands before each time, so the name of the day follows.
-    expect(first('ar'), contains('بين يوم الأحد 27 ديسمبر 2026، \u206602:30\u2069 بتوقيت \u2066Asia/Dubai\u2069'));
+    expect(first('ar'), contains('بين يوم الأحد 27 ديسمبر 2026 في \u206602:30\u2069 بتوقيت \u2066Asia/Dubai\u2069'));
     for (final code in kSupportedLanguageCodes) {
       expect(first(code), contains('\u206602:30\u2069'), reason: code);
       expect(first(code), contains('\u206613:05\u2069'), reason: code);
@@ -98,8 +99,9 @@ void main() {
     }
   });
 
-  for (final p14 in [true, false]) {
-    testWidgets('from the list to the alert, and its button opens Settings (new list: $p14)', (tester) async {
+  for (final (p14, children) in [(true, 1), (false, 1), (true, 2), (true, 0)]) {
+    final target = children == 1 ? 'that child\'s page' : 'Home';
+    testWidgets('from the list to the alert, and with $children children its button opens $target (new list: $p14)', (tester) async {
       tester.view.physicalSize = const Size(400, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -108,7 +110,10 @@ void main() {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           apiClientProvider.overrideWithValue(FakeApiClient({
-            ...standardRoutes(),
+            ...standardRoutes(familyMe: {
+              ...familyMeTwoChildren(),
+              'children': (familyMeTwoChildren()['children'] as List).take(children).toList(),
+            }),
             'GET /v1/alerts': (_) => {
                   'items': [alertJson()],
                   'meta': {'total': 1, 'page': 1, 'limit': 20},
@@ -130,7 +135,12 @@ void main() {
       expect(find.textContaining('We had to restore OSRA from a backup.'), findsOneWidget);
       await tester.tap(find.text('Check settings'));
       await tester.pumpAndSettle();
-      expect(find.byType(SettingsScreen), findsOneWidget);
+      if (children != 1) {
+        expect(find.byType(DashboardScreen), findsOneWidget);
+        expect(find.byType(AlertDetailScreen), findsNothing);
+        return;
+      }
+      expect(tester.widget<ChildDetailScreen>(find.byType(ChildDetailScreen)).childId, 'child-1');
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.byType(AlertDetailScreen), findsOneWidget);
