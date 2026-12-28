@@ -6,7 +6,7 @@ import 'push_registration.dart';
 
 /// The FCM source behind [PushTokenSource] (roadmap 3.9 / #360).
 ///
-/// **Nothing here throws.** The parent app ships in three shapes and only one of them can
+/// **Only [token] throws**, when the SDK can't say whether this phone has a token. The parent app ships in three shapes and only one of them can
 /// mint a token:
 ///
 ///  - **No `google-services.json`** — the rule from #317. The file stays out of the repository,
@@ -103,13 +103,9 @@ class FcmPushTokenSource implements PushTokenSource {
   @override
   Future<String?> token() async {
     if (!await _available()) return null;
-    if (_waitForApns && !await _apnsReady()) return null;
-    try {
-      return await FirebaseMessaging.instance.getToken();
-    } catch (_) {
-      // Permission given but no token yet: an asynchronous registration can still be in flight.
-      return null;
-    }
+    // Permission given but no token yet: an asynchronous registration can still be in flight.
+    if (_waitForApns && !await _apnsReady()) throw StateError('no APNs token yet');
+    return FirebaseMessaging.instance.getToken();
   }
 }
 

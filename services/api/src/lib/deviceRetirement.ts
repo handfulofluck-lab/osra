@@ -233,6 +233,11 @@ export async function retireSupersededDevices(
             result: expiredResultPayload,
           },
         });
+        // #1108: these rows are about to move to the replacement device's history; a PIN hash must not travel.
+        await tx.deviceCommand.updateMany({
+          where: { deviceId: old.id, type: "reset_pin" },
+          data: { payload: {} },
+        });
         const sweepCount = typeof sweepRes?.count === "number" ? sweepRes.count : 0;
         const notDeliveredCount = expiredRows.length + sweepCount;
         const notDeliveredTypes = Array.from(new Set(expiredRows.map((c) => c.type).filter(Boolean)));
@@ -266,8 +271,8 @@ export async function retireSupersededDevices(
               deviceId: current.id,
               severity: "warning",
               category: "tamper",
-              title: "Device enrollment replaced",
-              body: `A newly paired ${newName} replaced the previous ${replacedName} enrollment and revoked its access. If you did not re-pair this phone, check your child's devices.${notDeliveredSuffix}`,
+              title: "A device was connected again",
+              body: `${newName} was connected to OSRA again, and its older entry was removed. If you didn't do this, check your child's devices.${notDeliveredSuffix}`,
               metadata: {
                 type: "device_replaced",
                 replacedDeviceId: old.id,
