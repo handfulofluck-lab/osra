@@ -137,6 +137,8 @@ data class PairingStepCopy(
     val connectButton: String,
     val scanQrButton: String,
     val wipeNotice: String? = null,
+    /** Title and text after the phone was removed from its family; the way to pair stays below it. */
+    val removedNotice: Pair<String, String>? = null,
     val scannedReview: ScannedPairingReviewCopy? = null,
     val serverLabel: String? = null,
     val serverHint: String? = null,
@@ -183,6 +185,8 @@ data class PermissionStepCopy(
     val whyOneSentence: String,
     val grantButton: String,
     val optionalBadge: String? = null,
+    /** ADR-0098: the way through the list that the button opens. */
+    val listHint: String? = null,
     val oemHint: String? = null,
     val restrictedSettingsGuide: RestrictedSettingsGuideCopy? = null,
     val confirmHint: String? = null,
@@ -435,6 +439,8 @@ fun OnboardingPermissionStepScreen(
     val palette = OsraTheme.LocalOsraPalette.current
     val radii = OsraTheme.LocalOsraRadii.current
     val scroll = rememberScrollState()
+    val hint = shownHint(copy.listHint, copy.oemHint)
+    val hintFirst = copy.listHint != null && LocalDensity.current.fontScale >= ONE_HINT_FONT_SCALE
     val placement = permissionStepActionPlacement(
         fontScale = LocalDensity.current.fontScale,
         hasConfirmHint = copy.confirmHint != null,
@@ -519,6 +525,9 @@ fun OnboardingPermissionStepScreen(
                         color = palette.ink,
                     )
 
+                    // At large text the reason alone fills a small screen, and the way through the list must not be missed.
+                    if (hintFirst) StepHint(hint)
+
                     Text(
                         text = copy.whyOneSentence,
                         style = MaterialTheme.typography.bodyLarge.copy(
@@ -581,24 +590,7 @@ fun OnboardingPermissionStepScreen(
                         NextPageSwitchPicture(caption = caption, appName = copy.appName)
                     }
 
-                    copy.oemHint?.let { hint ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(radii.control))
-                                .background(palette.tint)
-                                .border(1.dp, palette.border, RoundedCornerShape(radii.control))
-                                .padding(OsraTokens.spaces.md),
-                        ) {
-                            Text(
-                                text = hint,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    textDirection = TextDirection.Unspecified,
-                                ),
-                                color = palette.ink,
-                            )
-                        }
-                    }
+                    if (!hintFirst) StepHint(hint)
                 }
             }
 
@@ -839,6 +831,39 @@ internal fun OsraBrandMark(brandLabel: String, compact: Boolean = false) {
     }
 }
 
+/** From this text size on, a page keeps only the way through the list; both hints together would be too long. */
+internal const val ONE_HINT_FONT_SCALE = 1.5f
+
+/** The way through the list comes first, the maker's hint below it. */
+internal fun hintText(listHint: String?, oemHint: String?, fontScale: Float): String? =
+    if (listHint != null && fontScale >= ONE_HINT_FONT_SCALE) listHint
+    else listOfNotNull(listHint, oemHint).joinToString("\n\n").ifEmpty { null }
+
+@Composable
+private fun shownHint(listHint: String?, oemHint: String?): String? =
+    hintText(listHint, oemHint, LocalDensity.current.fontScale)
+
+@Composable
+private fun StepHint(hint: String?) {
+    if (hint == null) return
+    val palette = OsraTheme.LocalOsraPalette.current
+    val radii = OsraTheme.LocalOsraRadii.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(radii.control))
+            .background(palette.tint)
+            .border(1.dp, palette.border, RoundedCornerShape(radii.control))
+            .padding(OsraTokens.spaces.md),
+    ) {
+        Text(
+            text = hint,
+            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
+            color = palette.ink,
+        )
+    }
+}
+
 /** Row model for [OnboardingChecklistScreen], carrying resolved strings and live OS status. */
 data class ChecklistRowUi(
     val title: String,
@@ -847,6 +872,7 @@ data class ChecklistRowUi(
     val required: Boolean,
     val optionalBadge: String?,
     val oemHint: String?,
+    val listHint: String? = null,
     val grantLabel: String,
     val onGrant: () -> Unit,
 )
@@ -925,7 +951,7 @@ internal fun checklistRowPresentation(
         donePillLabel = null,
         optionalBadge = row.optionalBadge,
         showReason = true,
-        showOemHint = row.oemHint != null,
+        showOemHint = row.oemHint != null || row.listHint != null,
         showGrantButton = true,
     )
 }
@@ -1072,7 +1098,7 @@ fun OnboardingChecklistScreen(
                         )
                     }
                     if (presentation.showOemHint) {
-                        row.oemHint?.let { hint ->
+                        shownHint(row.listHint, row.oemHint)?.let { hint ->
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1278,6 +1304,42 @@ fun OnboardingPairingStepScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            copy.removedNotice?.let { (title, text) ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = 1.dp,
+                            color = palette.cardBorder,
+                            shape = RoundedCornerShape(radii.card),
+                        ),
+                    color = palette.card,
+                    shape = RoundedCornerShape(radii.card),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(OsraTokens.spaces.md),
+                        verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.xs),
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                textDirection = TextDirection.Unspecified,
+                            ),
+                            color = palette.ink,
+                        )
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                textDirection = TextDirection.Unspecified,
+                            ),
+                            color = palette.ink,
+                        )
+                    }
+                }
+            }
 
             copy.wipeNotice?.let { notice ->
                 Surface(

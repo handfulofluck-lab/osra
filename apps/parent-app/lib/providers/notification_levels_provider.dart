@@ -44,8 +44,8 @@ enum NotificationLevel {
 /// Shared-preferences key of the cached `{category: level}` map (only non-default entries).
 const kNotificationLevelsKey = 'notify.levels';
 
-/// Always "alert", whatever is stored: an SOS or a removed protection must always wake the parent.
-const kLockedNotificationCategories = {'sos', 'tamper'};
+/// Always "alert", whatever is stored: an SOS, a removed protection or a PIN reset (#1108) must always wake the parent.
+const kLockedNotificationCategories = {'sos', 'tamper', 'device_pin_reset'};
 
 /// The rows the screen shows when the server has not answered yet, in the server's order
 /// (`services/api/src/lib/notificationLevels.ts`).
