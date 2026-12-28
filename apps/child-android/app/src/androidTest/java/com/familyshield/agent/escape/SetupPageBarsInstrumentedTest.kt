@@ -53,15 +53,17 @@ class SetupPageBarsInstrumentedTest {
     private lateinit var device: UiDevice
     private lateinit var server: LocalRulesServer
     private lateinit var entry: WorkerEntryPoint
+    private lateinit var blockRecorder: UnexpectedBlockRecorder
 
     @Before
     fun setUp() {
         device = EscapeTestSupport.configureUiDevice(instrumentation)
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext)
         EscapeTestSupport.clearLockAndDismiss(targetContext)
-        EscapeTestSupport.seedParentCode(targetContext)
         server = LocalRulesServer()
         entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
+        EscapeTestSupport.clearBlockAndDismiss(instrumentation, targetContext, entry)
+        EscapeTestSupport.seedParentCode(targetContext)
         runBlocking {
             assertTrue(
                 entry.agentSettings().savePairing(
@@ -74,12 +76,25 @@ class SetupPageBarsInstrumentedTest {
             )
         }
         SetupCompletionStore.markCompleted(app, TEST_DEVICE_ID)
+        // #2453 (8148193115): prior tests (e.g. ProtectionEndInstrumentedTest) call forgetRules(),
+        // leaving cachedRules == null so paired fail-closed (AND-03) would block any non-essential
+        // window surfaced during night-mode switch or pressHome(). Load empty allow-all rules first.
+        assertNotNull(
+            "rules load from LocalRulesServer before testing setup bars",
+            runBlocking { entry.ruleRepository().refresh() },
+        )
+        EscapeTestSupport.clearBlockAndDismiss(instrumentation, targetContext, entry)
+        blockRecorder = UnexpectedBlockRecorder(app, instrumentation) {
+            entry.ruleRepository().cachedRules()?.rulesVersion
+        }.also { it.start() }
     }
 
     @After
     fun tearDown() {
+        runCatching { if (::blockRecorder.isInitialized) blockRecorder.close() }
         runCatching { EscapeTestSupport.runShell(instrumentation, "cmd uimode night no") }
         runCatching { EscapeTestSupport.clearParentCodeAndGrace(targetContext) }
+        runCatching { EscapeTestSupport.clearBlockAndDismiss(instrumentation, targetContext, entry) }
         runCatching { runBlocking { entry.agentSettings().clearPairing() } }
         runCatching { server.close() }
         device.pressHome()
@@ -94,30 +109,35 @@ class SetupPageBarsInstrumentedTest {
     fun darkMode() = barsTakeThePageColour(night = true)
 
     private fun barsTakeThePageColour(night: Boolean) {
-        EscapeTestSupport.runShell(instrumentation, "cmd uimode night ${if (night) "yes" else "no"}")
-        device.pressHome()
-        device.waitForIdle()
-        val pairing = EscapeTestSupport.awaitActivityResumed(app, PairingActivity::class.java, timeoutMs = 12_000L) {
-            app.startActivity(
-                Intent(app, PairingActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-            )
-        }
-        val parentSettings = targetContext.getString(R.string.c01_parent_settings)
-        reach(parentSettings)
-        checkBars("child home", pairing, light = !night, bottom = OsraTheme.paletteFor(night).card.toArgb())
-
-        val guard = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) { reach(parentSettings).click() }
-        EscapeTestSupport.awaitActivityDestroyed(app, TamperGuardActivity::class.java) {
-            instrumentation.runOnMainSync {
-                val views = guard.window.decorView
-                EscapeTestSupport.findViews(views, EditText::class.java).single().setText(EscapeTestSupport.validTestCode())
-                EscapeTestSupport.findViews(views, Button::class.java)
-                    .first { it.text.toString() == targetContext.getString(R.string.pin_gate_continue) }.performClick()
+        try {
+            EscapeTestSupport.runShell(instrumentation, "cmd uimode night ${if (night) "yes" else "no"}")
+            device.pressHome()
+            device.waitForIdle()
+            val pairing = EscapeTestSupport.awaitActivityResumed(app, PairingActivity::class.java, timeoutMs = 12_000L) {
+                app.startActivity(
+                    Intent(app, PairingActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                )
             }
+            val parentSettings = targetContext.getString(R.string.c01_parent_settings)
+            reach(parentSettings)
+            checkBars("child home", pairing, light = !night, bottom = OsraTheme.paletteFor(night).card.toArgb())
+
+            val guard = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) { reach(parentSettings).click() }
+            EscapeTestSupport.awaitActivityDestroyed(app, TamperGuardActivity::class.java) {
+                instrumentation.runOnMainSync {
+                    val views = guard.window.decorView
+                    EscapeTestSupport.findViews(views, EditText::class.java).single().setText(EscapeTestSupport.validTestCode())
+                    EscapeTestSupport.findViews(views, Button::class.java)
+                        .first { it.text.toString() == targetContext.getString(R.string.pin_gate_continue) }.performClick()
+                }
+            }
+            reach(targetContext.getString(R.string.status_paired_title))
+            checkBars("parent settings", pairing, light = true)
+        } catch (failure: AssertionError) {
+            if (failure.message?.contains("block=") == true) throw failure
+            throw AssertionError("${failure.message} (${blockRecorder.describe()})", failure)
         }
-        reach(targetContext.getString(R.string.status_paired_title))
-        checkBars("parent settings", pairing, light = true)
     }
 
     private fun checkBars(page: String, activity: PairingActivity, light: Boolean, bottom: Int? = null) {
@@ -139,7 +159,10 @@ class SetupPageBarsInstrumentedTest {
         device.wait(Until.findObject(selector), 3_000L) ?: run {
             runCatching { UiScrollable(UiSelector().scrollable(true)).scrollIntoView(UiSelector().text(text)) }
             val found = device.wait(Until.findObject(selector), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
-            assertNotNull("'$text' can be reached (focus: ${EscapeTestSupport.focusSummary(instrumentation)})", found)
+            assertNotNull(
+                "'$text' can be reached (focus: ${EscapeTestSupport.focusSummary(instrumentation)}; ${blockRecorder.describe()})",
+                found,
+            )
             found!!
         }
     }
