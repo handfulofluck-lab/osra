@@ -45,10 +45,16 @@ export async function withoutStoredPings<T extends { lat: number; lng: number; t
     where: { childId, deviceId, timestamp: { in: times } },
     select: { timestamp: true, lat: true, lng: true },
   });
-  if (stored.length === 0) return pings;
   const key = (at: Date, lat: number, lng: number) => `${at.getTime()} ${lat} ${lng}`;
   const known = new Set(stored.map((p) => key(p.timestamp, p.lat, p.lng)));
-  return pings.filter((p) => !p.timestamp || !known.has(key(new Date(p.timestamp), p.lat, p.lng)));
+  // Also a copy within the same upload: a phone can have kept its last position more than once.
+  return pings.filter((p) => {
+    if (!p.timestamp) return true;
+    const own = key(new Date(p.timestamp), p.lat, p.lng);
+    if (known.has(own)) return false;
+    known.add(own);
+    return true;
+  });
 }
 
 const REPEATED_KINDS: ReadonlySet<string> = new Set(["call", "sms", "app_usage"]);

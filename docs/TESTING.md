@@ -66,6 +66,13 @@ variable at a dedicated `osra_test_*` database on loopback, with trust-only loca
 with passwords, runs the real migrations, seed and cleanup, and leaves an empty schema. Never point it
 at a shared, staging or production database.
 
+For location freshness (#1867), run `test/location-freshness-db.test.ts` with the same database
+settings. It uses the isolated `location_1867` schema and checks ten concurrent retries, a full upload of
+500 positions sent three times at once (499 rows, one geofence alert), an upload whose alert meets a
+temporary fault (503, nothing kept) or a lasting one (201, only that alert is missing), a place deleted meanwhile, legacy rows, device scope, server arrival
+times and an uncached latest-position response. Taking out the device lock (`storeOneUploadAtATime`) must turn red.
+The test does not require a handset or staging access.
+
 `test/social-feedback-db.test.ts` is a second, independently destructive integration suite for #1065. It
 requires the exact loopback database name `osra_feedback_1065`; CI creates that database in `api.yml` and
 sets `OSRA_FEEDBACK_DATABASE_URL`. For a local run, create that dedicated database once, then run:
@@ -1046,6 +1053,9 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
   service stopped only after that second; before 28 Dec 2026 its process could end while the lists were still being put back.
   What each connection had after the stop stays written down until the next start has looked, so a list that comes back later is
   replaced by the family's own too;
+- ten stops of the service: in the moment in which Windows calls it stopped, every DNS list is back;
+- five stops that are cut off between IPv4 and IPv6, as Windows may do when the computer shuts down: the next start and a normal
+  stop bring both back. A real restart in the middle of a stop is part of the check by hand;
 - removal right after a crash: every DNS list and browser policy is as it was before OSRA.
 
 ##### A Windows that is too old (#2287)
@@ -1744,6 +1754,25 @@ and `{"command":"stop_ring"}` must stop it from the parent side. `{"command":"lo
 produce a `LocationPing` whose `timestamp` is within 30 s of the command (`GET /v1/children/:id/location`
 or the `LocationPing` table) — not the last cached fix.
 
+**Fresh position without a command (#1867).** `adb logcat -s LocationService:I` shows one `fix:` line per position (when
+it was taken, its age, how exact, whether it was queued, whether the phone counts as moving) and one `upload:` line per
+request (count, age of the newest and the oldest position, result). Neither has coordinates; keep it that way.
+
+1. **Walk** 10 minutes with the screen off. `moving=true` must appear by the second position of the walk, then about one
+   position every 30 s and one upload a minute. In the parent app "Updated … ago" stays under 15 minutes throughout.
+2. **Rest** for an hour with the screen off. No two `queued=true` lines have the same `taken=`, `moving=false` is back
+   3 to 5 minutes after the walk, and there is about one upload every 10 minutes. The whole phone stays at 3 requests per
+   10 minutes or fewer (#353). In deep sleep Android runs the service's one-minute check late, so write down the
+   longest gap instead of expecting an exact 10 minutes.
+3. **Offline:** more than 500 saved positions go up as several `upload:` lines, the first with the smallest
+   `newest_age_s`, all with `result=ok`.
+4. **A night (#2335):** unplugged, screen off, untouched for at least 8 hours. Uploads are also decided when a position
+   arrives and when a contact with the server ends. No pause between two `result=ok` lines is longer than 30 minutes.
+   Write down the battery level at both ends, the longest pause between two positions and between two uploads.
+   `upload: stopped after 9 s` means that the phone had no answer in the 10 seconds it stays awake for one upload: count
+   those lines. Afterwards turn the screen on and switch OSRA's accessibility off: the parent's alert comes within about
+   a minute.
+
 ## 5f. The ten-bypass probe (plan 1.9 — the Phase 1 gate)
 
 `scripts/hardware/android-bypass-probe.ps1 -Serial <adb serial> -Port 3023 -StateFile <tr10-state.json> -Pin <app PIN>`
@@ -1974,6 +2003,11 @@ its count and has a later activity time: it rings once, a resent notification do
 more than 50 alerts arrive while the feed is open and the parent marks them read there, those beyond the
 first 50 stay on the bell until the next visit.
 
+**One act, one notification (ADR-0092).** On the server run `test/one-act-one-notice-2299-db.test.ts` (needs
+`OSRA_TEST_DATABASE_URL`) and `test/device-setup-one-notice-1208.test.ts`. The first covers both orders, the act and two
+reports at the same moment, pushes that reach no phone, and every case that must still ring. A new alert type for a required permission belongs in
+`TAMPER_GRANT` (`src/lib/deviceSetup.ts`), or it rings next to the notice.
+
 **What became of a review (#1908).** Run
 `flutter test test/alert_review_outcomes_1908_test.dart test/child_alerts_older_1824_test.dart`. Each failure has
 its own sentence in the footer, and Retry only where it can help. "Reviewed" shows after the server's answer.
@@ -2000,6 +2034,12 @@ isn't UTC: more than two pages of old alerts are all cleaned with at most 500 ro
 none of them, one row that fails doesn't stop the others and the run still fails, and an alert changed meanwhile keeps
 the change. Rule for new steps of `applyRetention` that read rows: use `cleanInPages`, and let the read select only
 rows that still need work.
+
+`test/alert-sender-names-2378-db.test.ts` checks ADR-0097 the same way: 90 days after its last message an alert no longer
+holds the sender's name, number or the digest of it anywhere in its row, and everything else in it is unchanged. New
+alerts in it are written by the server's own code, so a new place for the name turns the test red.
+It also covers alerts about a flagged video (channel, title, video id) and the deletion of ended "Not concerning" entries,
+and the name of a help service.
 
 `test/rollup-day-pages-2297-db.test.ts` does the same for the nightly summary of app minutes: one very full day gives
 exactly the minutes that one read of the whole day gives, every child is reached, and one that fails doesn't stop the
@@ -2705,6 +2745,7 @@ screen reader behavior. The filter and bottom tabs are tracked in #1923.
 - **Home recorded time vs limit (#1929).** Run `flutter test test/home_recorded_time_1929_test.dart` from `apps/parent-app`. Its 24 cases cover recorded/limit wording with no "left"/"Over by", over-limit neutral bar, invalid/impossible/stale dates and missing amounts as unavailable, dated zero vs unavailable, unlimited vs unconfigured, failed and loaded-empty extra-time history, failed refresh with cached data and recovery, rules loading/failure, iPhone-only zero vs positive, Android zero, EN/AR 320 px / 200% stacking, and one ordered semantics label with no percentage node. On both signed Parent builds with TalkBack on Android and VoiceOver on iPhone, in English, Arabic and French, open Home for a child with a finite daily limit and recorded time: check the recorded amount, limit and caveat are each read once, the progress bar is skipped (no percentage), a zero shows as recorded zero, and unavailable states read their message plus limit without a zero; the next signed Parent pair carries the device row (AGENTS.md §6.6, R2).
 - **One number on Home, Screen time and Insights (#1960, #1977).** Run `flutter test test/one_number_everywhere_1960_test.dart test/screen_time_screen_test.dart` from `apps/parent-app`. The first file gives the same family to the three pages, in English and Arabic, with a 2 h limit, 30 extra minutes, the limit lifted for the rest of today, and a permanent No limit; then it checks that the Screen time page shows no "left today" when the amount, the rules or the extra time is unknown. For pictures, run `test/screen_time_frames_1677_test.dart` and `test/insights_v2_frames_test.dart` with `OSRA_FRAME_DIR` set. The Insights answer is written by the test, so the server's own calculation is not covered here. Phone row on the next signed Parent build: read the recorded time and the limit on the three pages one after the other, add 30 minutes, read them again, choose Rest of today, and read them a third time. Extra time sent just before midnight and received after it can still count on different days (#1184).
 - **A phone that doesn't send its screen time (#442).** Run `flutter test test/app_info_off_numbers_442_test.dart` from `apps/parent-app`. It covers one phone that is off, the same phone beside an iPhone, two phones with one off, minutes that arrived before it was off, and a phone that sends or never said. Home, Screen time and Insights must show no "0 min" and no "left today" when nothing arrives. Set `OSRA_FRAME_DIR` for the pictures. Phone row on the next signed pair: on a new Full install, leave the "Agree" step in OSRA Kids open and read the three pages; then finish the setup, use an app for a few minutes, and read them again.
+- **What an iPhone's web filter can block (#2288).** Run `flutter test test/iphone_web_filter_2288_test.dart` from `apps/parent-app`. It covers an iPhone that reports Apple's adult filter, an older OSRA Kids that doesn't (today's banner stays), an iPhone beside an Android phone, categories an iPhone can't block (never green, never "Blocked"), and lists longer than the iPhone takes. Pictures: `OSRA_SCREENS_ONLY='^child-web-filter' tool/screen_pictures.sh`. The phone's own rows are AF1 to AF6 in `apps/child-ios/QA-IOS.md`.
 - **A10 live-arrival pairing claims:** while Home watches an unexpired pairing code in `status: waiting`, `activePairingClaimProvider` re-polls every 2 seconds until a claim arrives, `404` is returned, the code expires, or Home unmounts.
 ## Android search capture in Full and Play (ADR-0039 R6)
 

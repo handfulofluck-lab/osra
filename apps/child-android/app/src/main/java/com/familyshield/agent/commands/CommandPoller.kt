@@ -69,6 +69,7 @@ class CommandPoller @Inject constructor(
         // the response is read before anything is uploaded. The cadence call keeps the headers; the
         // body is what the dispatcher needs.
         val response = fetchCommands(deviceId)
+        val serverClock = ServerClock.from(response.headers())
         // Issue #465: a revoked device is not a transient failure to retry forever. The answer is read in
         // one place so both polls — this one and LocationService's — reach the same decision.
         if (onPollAnswer(response)) return
@@ -80,7 +81,7 @@ class CommandPoller @Inject constructor(
         if (commands.isNotEmpty()) {
             Log.i(TAG, CommandLogFormat.fetchLine("poller", response.code(), commands.map { it.type }))
         }
-        dispatchAll(commands)
+        dispatchAll(commands, serverClock)
     }
 
     /**
@@ -93,13 +94,16 @@ class CommandPoller @Inject constructor(
         return if (consent.isPaused()) commands.filter { it.type in ProtectionEnd.SAFE_COMMANDS } else commands
     }
 
-    private suspend fun dispatchAll(commands: List<DeviceCommandDto>) {
+    private suspend fun dispatchAll(commands: List<DeviceCommandDto>, serverClock: ServerClock?) {
         CommandBatchRunner.dispatchAll(
             commands = commands,
             dispatchOne = { command ->
                 // NOTE: server payload values are untyped JSON; dispatcher takes strings.
                 val payload = command.payload?.mapValues { (_, v) -> v.toString() } ?: emptyMap()
-                dispatcher.dispatchAndAck(command.type, payload, command.id, issuedAtIso = command.ts)
+                dispatcher.dispatchAndAck(
+                    command.type, payload, command.id,
+                    issuedAtIso = command.ts, expiresAtIso = command.expiresAt, serverClock = serverClock,
+                )
             },
             onFailure = { command, error ->
                 Log.w(TAG, CommandLogFormat.dispatchFailureLine(command.type, error))
@@ -134,7 +138,7 @@ class CommandPoller @Inject constructor(
         if (refused != null) {
             // While protection is off the parent's Unlock travels in the refusal itself. Each is acked as usual. The
             // caller still sees the 428, so its own pause handling and poll cadence stay as they are.
-            dispatchAll(refused.releaseCommands)
+            dispatchAll(refused.releaseCommands, serverClock = null)
             return false
         }
         val code = DeviceRevoked.codeFromBody(body)

@@ -24,6 +24,7 @@
     <string name="reset_code_instruction">انہیں یہ کوڈ صرف سامنے دکھائیں۔ اسے بھیجیں نہیں، اور کال پر پڑھ کر نہ سنائیں۔</string>
     <string name="reset_code_safety">اگر کوئی اور یہ کوڈ مانگے تو انکار کر دیں اور اپنے کسی قابلِ بھروسہ بڑے کو بتائیں۔ OSRA آپ سے یہ کوڈ کبھی نہیں مانگے گا۔</string>
     <string name="reset_code_notification_text">دیکھنے کے لیے ٹیپ کریں۔ اسے صرف اپنے والدین کو سامنے دکھائیں۔</string>
+    <string name="pin_reset_notice">آپ کے والدین نے پِن ری سیٹ کر دیا</string>
     <string name="reset_code_close">بند کریں</string>
 
     <!-- Plan 2.7 (#433, #439): pairing screen and parent-PIN step. -->
@@ -359,7 +360,7 @@
     <string name="overlay_part2_title">پسِ منظر کے پاپ اپس اور لاک اسکرین</string>
     <string name="overlay_part2_why">دیگر ایپس کے اوپر دکھانے کی اجازت آن ہے۔ اب پسِ منظر کے پاپ اپس اور \"لاک اسکرین پر دکھائیں\" کی اجازت دیں تاکہ فون لاک ہونے پر بھی OSRA کی اسکرینیں دکھائی دے سکیں۔</string>
     <string name="overlay_part2_button">پاپ اپس اور لاک اسکرین کی اجازت دیں</string>
-    <string name="notification_paused_internet_body">انٹرنیٹ روکے جانے کے دوران آف لائن ایپس اب بھی کام کرتی ہیں۔</string>
+    <string name="notification_paused_internet_body">آف لائن ایپس اور وہ ایپس جن کی آپ کے والدین ہمیشہ اجازت دیتے ہیں، اب بھی کام کرتی ہیں۔</string>
     <string name="lock_always_allowed_heading">ہمیشہ اجازت یافتہ</string>
     <string name="lock_emergency_call">ہنگامی کال</string>
 
@@ -543,6 +544,8 @@
     <string name="pin_error_digits_only">PIN صرف ہندسوں پر مشتمل ہونا چاہیے۔</string>
     <string name="pin_error_same_digit">ایسا PIN منتخب کریں جس کے تمام ہندسے ایک جیسے نہ ہوں۔</string>
     <string name="pin_error_weak">ایسا PIN منتخب کریں جس کا اندازہ لگانا آسان نہ ہو۔</string>
+    <string name="battery_list_hint">ایپس کی ایک فہرست کھلے گی۔ اوپر «سبھی ایپس» منتخب کریں، OSRA Kids پر ٹیپ کریں، «بہترین مت بنائیں» منتخب کریں، پھر «ہوگیا» پر ٹیپ کریں۔</string>
+    <string name="battery_list_hint_samsung">ایپس کی ایک فہرست کھلے گی۔ اوپر «تمام» منتخب کریں، OSRA Kids تلاش کریں اور اس کے ساتھ والا سوئچ بند کریں۔</string>
     <string name="oem_hint_samsung_battery">سام سنگ: ترتیبات › بیٹری › پس منظر کے استعمال کی حدود ← «OSRA Kids» کو ان ایپس کی فہرست میں شامل کریں جنہیں کبھی سلیپ نہیں کیا جاتا، اور «غیراستعمال کردہ ایپلیکیشنز کو سلیپ میں ڈالیں» بند کریں۔</string>
     <string name="oem_hint_samsung_accessibility">سام سنگ: ترتیبات › رسائی › انسٹال کردہ ایپس › «OSRA Kids» ← فعال کریں۔ اگر یہ خود بخود بند ہو جائے تو «OSRA Kids» کو ان ایپس کی فہرست میں شامل کریں جنہیں کبھی سلیپ نہیں کیا جاتا (ترتیبات › بیٹری › پس منظر کے استعمال کی حدود)۔</string>
     <string name="oem_hint_huawei_battery">ہواوے: «OSRA Kids» کے لیے بیٹری میں ایپ لانچ کی ترتیبات کھولیں، خودکار انتظام بند کریں، اور خودکار آغاز، ثانوی آغاز اور پس منظر میں چلنے کی اجازت دیں۔</string>

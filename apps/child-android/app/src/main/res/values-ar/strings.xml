@@ -33,6 +33,7 @@
     <string name="reset_code_instruction">اعرضه على والدك أو والدتك وجهًا لوجه فقط. لا ترسله، ولا تقرأه في مكالمة.</string>
     <string name="reset_code_safety">إذا طلبه منك أي شخص آخر، فارفض وأخبر شخصًا كبيرًا تثق به. لن يطلب منك تطبيق أسرة هذا الرمز أبدًا.</string>
     <string name="reset_code_notification_text">اضغط لعرض الرمز، ولا تعرضه إلا على والدك أو والدتك وجهًا لوجه.</string>
+    <string name="pin_reset_notice">أعاد أهلك تعيين رمز PIN للوالدين</string>
     <string name="reset_code_close">إغلاق</string>
 
     <!-- Plan 2.7 (#433, #439): the pairing screen and the parent-PIN step, Arabic approved by Karim on
@@ -353,7 +354,7 @@
     <string name="lock_locked_body">سيُفتح القفل عندما يسمح أهلك بذلك.</string>
     <string name="lock_paused_internet_title">أوقف أهلك الإنترنت مؤقتًا</string>
     <string name="lock_paused_internet_body">تظل التطبيقات التعليمية تعمل.</string>
-    <string name="notification_paused_internet_body">تظل التطبيقات التي لا تحتاج إلى إنترنت تعمل أثناء إيقاف الإنترنت مؤقتًا.</string>
+    <string name="notification_paused_internet_body">ما زال بإمكانك استخدام التطبيقات التي لا تحتاج إلى الإنترنت والتطبيقات التي يسمح بها أهلك دائمًا.</string>
     <string name="lock_always_allowed_heading">المسموح به دائمًا</string>
     <string name="lock_emergency_call">مكالمة طوارئ</string>
 
@@ -613,6 +614,8 @@
     <string name="pin_error_digits_only">يجب أن يتكوّن رمز PIN من أرقام فقط.</string>
     <string name="pin_error_same_digit">اختر رمز PIN لا يتكوّن من رقم واحد مكرّر.</string>
     <string name="pin_error_weak">اختر رمز PIN يصعب تخمينه.</string>
+    <string name="battery_list_hint">تفتح قائمة بالتطبيقات. اختر «جميع التطبيقات» في الأعلى، واضغط على «أسرة للأطفال»، واختر «عدم تحسين»، ثم اضغط على «تم».</string>
+    <string name="battery_list_hint_samsung">تفتح قائمة بالتطبيقات. اختر «الكل» في الأعلى، ثم ابحث عن «أسرة للأطفال» وأوقف المفتاح بجانبه.</string>
     <string name="oem_hint_samsung_battery">سامسونج: الإعدادات › البطارية › حدود استخدام الخلفية ← أضف «أسرة للأطفال» إلى قائمة التطبيقات التي لا تُوضع في السكون، ثم أوقف «وضع التطبيقات غير المستخدمة في وضع السكون».</string>
     <string name="oem_hint_samsung_accessibility">سامسونج: الإعدادات › إمكانية الوصول › التطبيقات المثبتة › «أسرة للأطفال» ← تفعيل. إذا توقفت الخدمة من تلقاء نفسها، فأضف «أسرة للأطفال» إلى قائمة التطبيقات التي لا تُوضع في السكون (الإعدادات › البطارية › حدود استخدام الخلفية).</string>
     <string name="oem_hint_huawei_battery">هواوي: افتح إعدادات تشغيل التطبيقات في البطارية لتطبيق «أسرة للأطفال»، وأوقف الإدارة التلقائية، واسمح بالتشغيل التلقائي والثانوي وبالعمل في الخلفية.</string>

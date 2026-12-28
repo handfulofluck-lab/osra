@@ -75,6 +75,12 @@ model FamilyPurchase {
   storeRefHash   String   @map("store_ref") @db.Char(64)
   status         String
   expiresAt      DateTime? @map("expires_at") @db.Timestamptz(3)
+  /// SHA-256 of the store's reference of the paid period this row stands for, and when that period began. Apart
+  /// from `expiresAt`, which grace moves past the paid end. Null when the store names no periods (Google).
+  periodRefHash  String?   @map("period_ref") @db.Char(64)
+  periodStartedAt DateTime? @map("period_started_at") @db.Timestamptz(3)
+  /// Only while a refund holds the plan off: what the store last said about this period apart from the refund.
+  heldCoverage   Json?     @map("held_coverage")
   /// The first transition into a revoking state. Re-verification never moves this end forward.
   endedAt        DateTime? @map("ended_at") @db.Timestamptz(3)
   autoRenews     Boolean  @map("auto_renews")
@@ -90,10 +96,13 @@ model FamilyPurchase {
 
 /// A purchase the store took the money back for, remembered so it can never grant a plan again. A refund
 /// can arrive before any family is bound to the purchase, so this row names no family: only the store and
-/// the SHA-256 of the store's reference.
+/// the SHA-256 of the store's reference. A reversed refund keeps its row, so a late copy of the refund stays
+/// undone; `decidedAt` is the store's time of whichever came last.
 model RefundedPurchase {
   source       String
   storeRefHash String   @map("store_ref") @db.Char(64)
+  decidedAt    DateTime? @map("decided_at") @db.Timestamptz(3)
+  reversed     Boolean  @default(false)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@id([source, storeRefHash], name: "source_storeRefHash")
@@ -151,11 +160,18 @@ model Parent {
   phoneNumber     String?
   phoneVerifiedAt DateTime?
   mfaSmsEnabled   Boolean      @default(false)
+  /// #2027: the language this parent's app shows (`en`, `ar`, `tr`, `ur`, `id`, `ms` or `fr`), taken from
+  /// `Accept-Language`. An SOS email or text uses it. Null: not known yet, so both English and Arabic go out.
+  language        String?
   /// ADR-0032 / roadmap 2.7: the parent's sessions version, the durable record behind
   /// `auth:session-version:<parentId>`. Every revocation of this parent's sessions increments it;
   /// Redis is a cache of this column and is rebuilt from it on a miss. `default(0)` means "nothing
   /// revoked", so a parent that never revoked needs no row change and no migration backfill.
   sessionVersion Int           @default(0)
+  /// #894 finding 3: when this account's password was last changed or reset, or its second factor was
+  /// replaced, added to, cleared or turned off. A child PIN reset is refused for 24 hours after it. Null means "not since this
+  /// column exists".
+  lastSecurityChangeAt DateTime? @db.Timestamptz(3)
   /// Parent notification levels (lib/notificationLevels.ts): `{ <alert category>: "quiet" | "app_only" }`
   /// for this parent's own phones. A missing key is "alert" (today's behaviour), so `{}` changes nothing.
   notificationLevels Json      @default("{}")
@@ -631,6 +647,9 @@ model DeviceCommand {
   expiresAt   DateTime  @db.Timestamptz(3)
   deliveredAt DateTime? @db.Timestamptz(3)
   ackedAt     DateTime? @db.Timestamptz(3)
+  /// #1108: when a newer `reset_pin` replaced this one. Separate from `status`, which keeps saying what
+  /// happened to this row: a replaced row that was already delivered must not read as "not delivered".
+  supersededAt DateTime? @db.Timestamptz(3)
   result      Json?
   device      Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
@@ -867,6 +886,10 @@ model SocialEvent {
   /// When the alert for this message was dealt with. Set only when a repeat can be recognised, by `replayKey` or by an
   /// `UploadReceipt`; while null, a repeat still alerts.
   alertSettledAt DateTime?
+  /// ADR-0096: when the phone read the message, by the server's clock. Null when the phone didn't say: then `createdAt`.
+  capturedAt    DateTime?
+  /// The message's own time, as its app gave it. Null when it is not known or can't be right.
+  writtenAt     DateTime?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
@@ -1062,9 +1085,12 @@ model LocationPing {
   lng       Float
   accuracyM Float
   timestamp DateTime @default(now())
+  /// When the server first got this position (#1867). NULL on rows stored before the column existed.
+  receivedAt DateTime?
   child     Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
   device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   @@index([childId, timestamp])
+  @@index([deviceId, timestamp])
 }
 
 model Geofence {
