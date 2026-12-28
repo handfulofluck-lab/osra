@@ -11,6 +11,7 @@ import androidx.room.Room
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.data.db.CommsEventEntity
 import com.familyshield.agent.data.db.FamilyShieldDatabase
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.ActivityEventBatchDto
@@ -265,6 +266,58 @@ class CallTextListSwitchTest {
         assertEquals(listOf("+971501111111"), waiting())
         hears(list = true, check = false)
         assertEquals(listOf("+971501111111", "+971502222222"), waiting())
+    }
+
+    /** What a version from before the switch left waiting. */
+    private suspend fun leftByTheOldVersion() = db.commsEventDao().insert(
+        CommsEventEntity(type = "call", number = "+971509999999", direction = "incoming", durationSec = 5, timestamp = System.currentTimeMillis()),
+    )
+
+    @Test
+    fun `an updated phone never sends what the old version left, even if the yes is already there`() = runBlocking {
+        leftByTheOldVersion()
+        hears(list = true, check = true)
+        call("+971502222222")
+        logger.harvestNow()
+        logger.flush()
+        assertEquals(listOf("call +971502222222"), sent.toList())
+    }
+
+    @Test
+    fun `an updated phone that sends before it reads, sends nothing old`() = runBlocking {
+        leftByTheOldVersion()
+        switches = null
+        logger.flush()
+        assertTrue("the rules are not known yet", sent.isEmpty())
+        switches = mapOf("call_text_list" to true)
+        logger.flush()
+        assertTrue("the yes is known now", sent.isEmpty())
+        assertEquals(emptyList<String>(), waiting())
+    }
+
+    @Test
+    fun `an updated phone without the permissions keeps a new WhatsApp call and drops the old rows`() = runBlocking {
+        Shadows.shadowOf(app).denyPermissions(Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_SMS)
+        leftByTheOldVersion()
+        switches = mapOf("call_text_list" to true)
+        logger.recordCall(
+            WhatsAppCallPolicy.Call(contact = "New", direction = "missed", durationSec = null, durationApprox = false, startMs = System.currentTimeMillis(), key = "New"),
+            System.currentTimeMillis(),
+        )
+        withTimeout(5_000) { while ("New" !in waiting()) delay(5) }
+        logger.flush()
+        assertEquals(listOf("call New"), sent.toList())
+    }
+
+    @Test
+    fun `a permission given later does not delete what waits`() = runBlocking {
+        Shadows.shadowOf(app).denyPermissions(Manifest.permission.READ_SMS)
+        hears(list = true, check = false)
+        call("+971501111111")
+        logger.harvestNow()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.READ_SMS)
+        logger.harvestNow()
+        assertEquals(listOf("+971501111111"), waiting())
     }
 
     @Test

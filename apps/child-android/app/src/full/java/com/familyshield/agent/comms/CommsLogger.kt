@@ -152,12 +152,22 @@ class CommsLogger @Inject constructor(
     /**
      * #1372: while the list is off, what waited for it is deleted and its beginning is forgotten, so that it begins anew
      * when it goes on. Rules that are not known yet, just after a start, are not "off". Runs under [commsMutex].
+     *
+     * The first time it is on, what waits is deleted too: only a version from before the switch can have left it there,
+     * and it is from before the yes. Everything that adds a row or sends one comes through here first.
      */
     private suspend fun closeListIfOff(): Boolean {
-        if (rules.currentRules() == null || listOn()) return false
+        if (rules.currentRules() == null) return false
         val state = db.agentStateDao()
+        if (listOn()) {
+            if (state.get(KEY_LIST_BEGUN) != 1L) {
+                db.commsEventDao().clear()
+                state.set(AgentStateEntity(KEY_LIST_BEGUN, 1L))
+            }
+            return false
+        }
         db.commsEventDao().clear()
-        for (key in listOf(KEY_CALL_LIST_OPEN, KEY_SMS_LIST_OPEN)) {
+        for (key in listOf(KEY_LIST_BEGUN, KEY_CALL_LIST_OPEN, KEY_SMS_LIST_OPEN)) {
             if (state.get(key) != 0L) state.set(AgentStateEntity(key, 0L))
         }
         return true
@@ -918,6 +928,8 @@ class CommsLogger @Inject constructor(
                 return@withLock
             }
             if (closeListIfOff()) return@withLock
+            // Rules not loaded yet on a phone that was just updated: whose rows these are is not known yet, so they wait.
+            if (db.agentStateDao().get(KEY_LIST_BEGUN) != 1L) return@withLock
             val events = dao.all()
             if (events.isEmpty()) return@withLock
             val batch = ActivityEventBatchDto(
@@ -957,7 +969,7 @@ class CommsLogger @Inject constructor(
         val timestamp = if (call.startMs > 0L) call.startMs else nowMs
         scope.launch {
             commsMutex.withLock {
-                if (consent.isPaused() || !listOn()) return@withLock
+                if (consent.isPaused() || !listOn() || closeListIfOff()) return@withLock
                 db.commsEventDao().insert(
                     CommsEventEntity(
                         type = "call",
@@ -1034,6 +1046,9 @@ class CommsLogger @Inject constructor(
 
         /** Issue #264 (F1/D2): the newest SMS id when the SMS window opened, and the future rows seen. */
         private const val KEY_SMS_ID_FLOOR = "comms_sms_id_floor"
+
+        /** #1372: 1 once this version has begun the list, so nothing that waits is from before the yes. */
+        private const val KEY_LIST_BEGUN = "comms_list_begun"
 
         /** #1372: 1 once the parent's list has its beginning, 0 while it is off. One per stream, like the permissions. */
         private const val KEY_CALL_LIST_OPEN = "comms_call_list_open"
