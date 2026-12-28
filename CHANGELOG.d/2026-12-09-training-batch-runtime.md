@@ -1,0 +1,1 @@
+- API image checks now confirm the compiled training batch command is present and can print its usage without network access (#1321).
