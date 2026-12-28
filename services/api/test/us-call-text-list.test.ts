@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { signV2 } from "../src/lib/internalAuth.js";
 import { callAndTextListOpen } from "../src/lib/marketGate.js";
+import { alertsRoutes } from "../src/routes/alerts.js";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
@@ -20,6 +22,8 @@ const LOCK = { type: "lock_period", payload: { attempts: 1 } };
  * - Refuse the whole batch -> the lock row is lost.
  * - Close every country -> the UAE family loses its rows.
  * - Ask the region only -> a US time zone on an "OTHER" family stays open.
+ * - Leave the check out of the alert route -> the alert with the number is stored.
+ * - Refuse every alert of a US family -> the tamper alert is lost.
  * - Treat a family that cannot be read as open -> the last row of the table fails.
  */
 describe("calls and text messages are closed in the United States", () => {
@@ -69,5 +73,37 @@ describe("calls and text messages are closed in the United States", () => {
     const { res, stored } = await upload(family("OTHER", "Asia/Dubai", "device"), [CALL, SMS]);
     expect(res.json()).toEqual({ accepted: 2 });
     expect(stored).toEqual(["call", "sms"]);
+  });
+
+  // The phone sends this alert by itself, with the other person's number in it.
+  async function alertFrom(signals: ReturnType<typeof family>, category: string) {
+    vi.stubEnv("INTERNAL_HMAC_SECRET", "test-internal-secret");
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1", family: signals });
+    prismaMock.alert.create.mockResolvedValue({ id: "a-new", category });
+    const raw = JSON.stringify({
+      childId: "child-1", severity: "info", category, title: "t", body: "Child contacted/received from 10000000250",
+      metadata: { contact: "10000000250" },
+    });
+    const res = await app.inject({
+      method: "POST", url: "/v1/alerts/internal", payload: raw,
+      headers: { "content-type": "application/json", ...signV2("test-internal-secret", raw, { caller: "ai-engine" }) },
+    });
+    await app.close();
+    vi.unstubAllEnvs();
+    return res;
+  }
+
+  it.each([family("US"), family("OTHER", "America/New_York", "device")])("refuses the unknown contact alert of a US family", async (signals) => {
+    const res = await alertFrom(signals, "unknown_contact");
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: "calls_and_texts_not_available" });
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
+  it("keeps the unknown contact alert elsewhere, and every other alert in the US", async () => {
+    expect((await alertFrom(family("OTHER", "Asia/Dubai", "device"), "unknown_contact")).statusCode).toBe(201);
+    expect((await alertFrom(family("US"), "tamper")).statusCode).toBe(201);
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(2);
   });
 });
