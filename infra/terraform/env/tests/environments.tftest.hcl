@@ -1235,6 +1235,10 @@ run "production_settings" {
     error_message = "the db-admin task must exist and connect with Prisma's verifying TLS form against the single eu-central-1 RDS root (#919)"
   }
   assert {
+    condition     = one([for x in jsondecode(aws_ecs_task_definition.db_admin[0].container_definitions)[0].environment : x.value if x.name == "CHECKPOINT_DISABLE"]) == "1"
+    error_message = "the db-admin task must not look up Prisma's update server"
+  }
+  assert {
     condition     = [for x in jsondecode(aws_ecs_task_definition.db_admin[0].container_definitions)[0].secrets : x.valueFrom][0] == "arn:aws:secretsmanager:eu-central-1:000000000000:secret:rds-master:password::"
     error_message = "the db-admin task must read the master password from the RDS-managed secret"
   }
@@ -3211,12 +3215,12 @@ run "production_ai_engine_is_private_and_pinned" {
   # The whole list, so a new name fails this test until someone changes it here on purpose.
   assert {
     condition = setsubtract(aws_route53_resolver_firewall_domain_list.allowed[0].domains, [
-      aws_db_instance.main.address, aws_elasticache_replication_group.main.primary_endpoint_address,
+      "${aws_db_instance.main.address}.", "${aws_elasticache_replication_group.main.primary_endpoint_address}.",
       ]) == toset([
-      "email.eu-central-1.amazonaws.com", "secretsmanager.eu-central-1.amazonaws.com", "logs.eu-central-1.amazonaws.com",
-      "api.ecr.eu-central-1.amazonaws.com", "000000000000.dkr.ecr.eu-central-1.amazonaws.com",
-      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com",
-      "ai.osra-production.internal", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com",
+      "email.eu-central-1.amazonaws.com.", "secretsmanager.eu-central-1.amazonaws.com.", "logs.eu-central-1.amazonaws.com.",
+      "api.ecr.eu-central-1.amazonaws.com.", "000000000000.dkr.ecr.eu-central-1.amazonaws.com.",
+      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com.",
+      "ai.osra-production.internal.", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com.",
     ])
     error_message = "with both push settings off, production may look up only the reviewed names and no push provider (ADR-0077 D1)"
   }
@@ -3225,7 +3229,7 @@ run "production_ai_engine_is_private_and_pinned" {
       aws_route53_resolver_firewall_rule.allow[0].action == "ALLOW" &&
       aws_route53_resolver_firewall_rule.block[0].action == "BLOCK" &&
       aws_route53_resolver_firewall_rule.allow[0].priority < aws_route53_resolver_firewall_rule.block[0].priority &&
-      aws_route53_resolver_firewall_domain_list.everything[0].domains == toset(["*"]) &&
+      aws_route53_resolver_firewall_domain_list.everything[0].domains == toset(["*."]) &&
       aws_route53_resolver_firewall_config.main[0].firewall_fail_open == "DISABLED" &&
       aws_route53_resolver_firewall_rule_group_association.main[0].vpc_id == aws_vpc.main.id
     )
@@ -3290,13 +3294,13 @@ run "production_dns_list_adds_google_push_only_when_on" {
 
   assert {
     condition = setsubtract(aws_route53_resolver_firewall_domain_list.allowed[0].domains, [
-      aws_db_instance.main.address, aws_elasticache_replication_group.main.primary_endpoint_address,
+      "${aws_db_instance.main.address}.", "${aws_elasticache_replication_group.main.primary_endpoint_address}.",
       ]) == toset([
-      "oauth2.googleapis.com", "fcm.googleapis.com",
-      "email.eu-central-1.amazonaws.com", "secretsmanager.eu-central-1.amazonaws.com", "logs.eu-central-1.amazonaws.com",
-      "api.ecr.eu-central-1.amazonaws.com", "000000000000.dkr.ecr.eu-central-1.amazonaws.com",
-      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com",
-      "ai.osra-production.internal", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com",
+      "oauth2.googleapis.com.", "fcm.googleapis.com.",
+      "email.eu-central-1.amazonaws.com.", "secretsmanager.eu-central-1.amazonaws.com.", "logs.eu-central-1.amazonaws.com.",
+      "api.ecr.eu-central-1.amazonaws.com.", "000000000000.dkr.ecr.eu-central-1.amazonaws.com.",
+      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com.",
+      "ai.osra-production.internal.", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com.",
     ])
     error_message = "Android push adds its two names and nothing else (ADR-0077 D1)"
   }
@@ -3353,13 +3357,13 @@ run "production_dns_list_adds_apple_push_only_when_on" {
 
   assert {
     condition = setsubtract(aws_route53_resolver_firewall_domain_list.allowed[0].domains, [
-      aws_db_instance.main.address, aws_elasticache_replication_group.main.primary_endpoint_address,
+      "${aws_db_instance.main.address}.", "${aws_elasticache_replication_group.main.primary_endpoint_address}.",
       ]) == toset([
-      "api.push.apple.com",
-      "email.eu-central-1.amazonaws.com", "secretsmanager.eu-central-1.amazonaws.com", "logs.eu-central-1.amazonaws.com",
-      "api.ecr.eu-central-1.amazonaws.com", "000000000000.dkr.ecr.eu-central-1.amazonaws.com",
-      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com",
-      "ai.osra-production.internal", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com",
+      "api.push.apple.com.",
+      "email.eu-central-1.amazonaws.com.", "secretsmanager.eu-central-1.amazonaws.com.", "logs.eu-central-1.amazonaws.com.",
+      "api.ecr.eu-central-1.amazonaws.com.", "000000000000.dkr.ecr.eu-central-1.amazonaws.com.",
+      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com.",
+      "ai.osra-production.internal.", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com.",
     ])
     error_message = "Apple push adds its own name and nothing else (ADR-0077 D1)"
   }
@@ -3543,7 +3547,7 @@ run "production_closed_exit_is_the_only_way_out" {
   }
   assert {
     condition = (
-      contains(aws_route53_resolver_firewall_domain_list.allowed[0].domains, "exit.osra-production.internal") &&
+      contains(aws_route53_resolver_firewall_domain_list.allowed[0].domains, "exit.osra-production.internal.") &&
       length(aws_appautoscaling_scheduled_action.team_proof_ends) == 0 &&
       aws_cloudwatch_metric_alarm.exit["refused"].threshold == 0 &&
       aws_cloudwatch_metric_alarm.exit_down[0].treat_missing_data == "breaching"
