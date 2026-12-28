@@ -1,10 +1,12 @@
 import { prisma } from "../db.js";
+import { raiseAlertOnce } from "./alerts.js";
 import { getEmailSender, type EmailResult } from "./email/index.js";
 import { afterRestoreEmail, normalizeEmailLocale } from "./email/templates.js";
 
 /**
- * The one email to every parent after a restore from a backup, sent by hand once the server is open again
- * (`scripts/restore-message.ts`). `DigestSend` remembers who got it, so a second run only goes on where the first stopped.
+ * After a restore from a backup, by hand once the server is open again (`scripts/restore-message.ts`): one email to every
+ * parent and one notice in the app per family. `DigestSend` remembers who got the email, and the notice carries the restore
+ * and the family in its key, so a second run only goes on where the first stopped.
  */
 const KIND = "after_restore";
 const PAGE = 200;
@@ -56,6 +58,19 @@ async function* waitingParents(restore: Restore) {
   }
 }
 
+/** The same words in the app. An app that doesn't know the key yet shows this English text. */
+async function raiseNotice(restore: Restore, from: Date, family: { id: string; timezone: string }, lines: { notifications: boolean; birthDates: boolean }) {
+  const { subject, text } = afterRestoreEmail("", { from, to: restore.to, timeZone: family.timezone, ...lines }, "en");
+  await raiseAlertOnce({
+    childId: null, familyId: family.id, severity: "warning", category: "tamper", title: subject,
+    body: text.slice(text.indexOf(subject) + subject.length).trim(),
+    bodyKey: "alertBodyAfterRestoreCheckSettings",
+    params: { from: from.toISOString(), to: restore.to.toISOString(), timeZone: family.timezone, ...lines },
+    metadata: { type: "after_restore_check_settings" },
+    dedupeKey: `${KIND}:${period(restore, family.id)}`,
+  });
+}
+
 export interface RestoreMessageOptions {
   restoreId: string;
   /** The moment the backup was taken: changes after it may be missing. */
@@ -75,7 +90,10 @@ export async function sendRestoreMessages(
   const waiting = await countRestoreMessages(opts);
   if (waiting !== opts.parents) throw new Error(`restore message: ${waiting} parents are waiting, not ${opts.parents}. Run "check" again`);
   const result = { sent: 0, refused: 0, failed: 0 };
+  let noticed = "";
   for await (const { family, parent, lines } of waitingParents(restore)) {
+    if (noticed !== family.id) await raiseNotice(restore, opts.from, family, lines);
+    noticed = family.id;
     const message = {
       ...afterRestoreEmail(parent.email, { from: opts.from, to: restore.to, timeZone: family.timezone, ...lines }, normalizeEmailLocale(parent.language)),
       idempotencyKey: `${KIND}:${period(restore, parent.id)}`,

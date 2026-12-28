@@ -916,6 +916,23 @@ describeDatabase("after a restore from a backup", () => {
         expect((await prisma.child.findUniqueOrThrow({ where: { id: byZone.child.id } })).birthDate).toEqual(born(11));
         expect((await prisma.ruleSet.findUniqueOrThrow({ where: { childId: before.child.id } })).rulesVersion).toBeGreaterThan(2);
       });
+
+      it("a child closed by a time zone and then by a date of birth stays closed when the time zone goes back", async () => {
+        const f = await family();
+        await prisma.child.update({ where: { id: f.child.id }, data: { birthDate: born(11), birthYear: born(11).getUTCFullYear() } });
+        await prisma.ruleSet.create({ data: defaultRuleSetRow(f.child.id) });
+        await seal();
+        await backup();
+        const zone = (timezone: string) => chooseFamilyTimeZone({ familyId: f.familyId, parentId: f.parent.id, timezone, confirmEndsProtection: true });
+        await zone("America/New_York");
+        expect(await updateChildProfile({ childId: f.child.id, parentId: f.parent.id, data: { birthDate: born(20) }, confirmEndsProtection: true })).toMatchObject({ ok: true });
+        await zone("Asia/Dubai");
+        expect(await active(f)).toBe(false);
+        await lose();
+        await twice();
+        expect(await active(f)).toBe(false);
+        expect(await prisma.family.findUnique({ where: { id: f.familyId } })).toMatchObject({ timezone: "Asia/Dubai" });
+      });
     });
 
     it("a changed contact list, a muted sender and a new date of birth are named for a second look, without who or when", async () => {
@@ -1198,6 +1215,9 @@ describeDatabase("after a restore from a backup", () => {
       const checked = await run([command, "check", ...lost]);
       expect(checked, checked.out).toMatchObject({ code: 0 });
       expect(checked.out).toContain('"family_deleted":1');
+      expect(checked.out).toContain("the age rules DO NOT apply here");
+      expect((await run([command, "check", ...lost], { NODE_ENV: "production" })).out).toContain("the age rules apply here");
+      expect((await run([command, "check", ...lost], { NODE_ENV: "production", OSRA_DEPLOYMENT_SCOPE: "staging" })).out).toContain("DO NOT apply");
       expect(await prisma.family.count({ where: { id: f.familyId } })).toBe(1);
       const acts = /"acts":(\d+)/.exec(checked.out)![1];
       const replayed = await run([command, "replay", ...lost, "--acts", acts, "--by", "test"]);

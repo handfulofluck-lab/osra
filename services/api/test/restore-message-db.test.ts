@@ -28,7 +28,12 @@ vi.mock("../src/db.js", async () => {
   return { prisma: new PrismaClient({ datasources: { db: { url: u.toString() } } }) };
 });
 
+vi.mock("../src/redis.js", () => ({ publishJson: vi.fn(async () => undefined), getRedis: () => ({ get: async () => null, set: async () => "OK", del: async () => 0 }) }));
+vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
+vi.mock("../src/lib/push/notify.js", () => ({ notifyParentsOfAlert: vi.fn(async () => ({ delivered: 0 })) }));
+
 const { prisma } = await import("../src/db.js");
+const { notifyParentsOfAlert } = await import("../src/lib/push/notify.js");
 const { setEmailSender } = await import("../src/lib/email/index.js");
 const { countRestoreMessages, sendRestoreMessages } = await import("../src/lib/restoreMessage.js");
 
@@ -76,6 +81,8 @@ describeDatabase("the message after a restore", () => {
     await prisma.$disconnect();
   });
   beforeEach(async () => {
+    vi.mocked(notifyParentsOfAlert).mockClear();
+    await prisma.alert.deleteMany();
     await prisma.digestSend.deleteMany();
     await prisma.digestPrefs.deleteMany();
     await prisma.parent.deleteMany();
@@ -104,6 +111,28 @@ describeDatabase("the message after a restore", () => {
     expect(await countRestoreMessages(RESTORE)).toBe(0);
     expect(await send(0)).toEqual({ sent: 0, refused: 0, failed: 0 });
     expect(outbox).toHaveLength(4);
+  });
+
+  it("puts one notice per family in the app, with the same words, and never a second one", async () => {
+    const [two, birth] = [await family("a", { parents: 2 }), await family("birth")];
+    await restored({ everybody: false, birth_date_changed: [birth.childId] });
+    answer = (m) => (m.to === "a2@example.invalid" ? { ok: false, reason: "busy", retryable: true } : { ok: true });
+    await send(3);
+    expect(await prisma.alert.count()).toBe(2);
+    answer = () => ({ ok: true });
+    await send(1); // the parent the email missed: the family's notice is there already
+    const alerts = await prisma.alert.findMany();
+    expect(alerts).toHaveLength(2);
+    expect(notifyParentsOfAlert).toHaveBeenCalledTimes(2);
+    const params = { from: FROM.toISOString(), to: LOST.toISOString(), timeZone: "Asia/Dubai", notifications: false };
+    const notice = (familyId: string) => alerts.find((a) => a.familyId === familyId)!;
+    expect(notice(two.id)).toMatchObject({ childId: null, category: "tamper", title: "Please check your family's settings" });
+    expect(notice(two.id).metadata).toEqual({ type: "after_restore_check_settings", bodyKey: "alertBodyAfterRestoreCheckSettings", bodyParams: { ...params, birthDates: false } });
+    expect(notice(birth.id).metadata).toMatchObject({ bodyParams: { ...params, birthDates: true } });
+    expect(notice(birth.id).body).toMatch(/^We had to restore OSRA from a backup\./);
+    expect(notice(birth.id).body).toContain(BIRTH_DATES);
+    expect(notice(two.id).body).not.toContain(BIRTH_DATES);
+    expect(notice(two.id).body).toMatch(/tap Pair a device\.$/);
   });
 
   it("goes past the first page of families", async () => {

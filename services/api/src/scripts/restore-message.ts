@@ -4,7 +4,7 @@ import { countRestoreMessages, sendRestoreMessages } from "../lib/restoreMessage
 import { restoreIdFromEnv } from "../lib/restoreRecord.js";
 
 /**
- * The one email to every parent after a restore, when `restore-replay` is finished and the server is open again:
+ * The one email to every parent and the one notice per family after a restore, when `restore-replay` is finished and the server is open again:
  *
  *   node dist/scripts/restore-message.js check --backup-at 2026-12-31T07:40:00Z                          # sends nothing
  *   node dist/scripts/restore-message.js send  --backup-at 2026-12-31T07:40:00Z --parents 12 --by <who>
