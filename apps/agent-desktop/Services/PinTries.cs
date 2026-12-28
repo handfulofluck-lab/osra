@@ -228,6 +228,8 @@ internal static class WindowsStart
     /// <summary>Windows itself forgets a volatile key when it shuts down. Only SYSTEM and administrators may write here.</summary>
     public static string Id()
     {
+        // Its parent has to stay: Windows makes every missing key above a volatile one volatile too, and refuses a lasting key under that.
+        using (Registry.LocalMachine.CreateSubKey(@"SOFTWARE\OSRA", writable: true)) { }
         using var key = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\OSRA\ThisStart", writable: true, RegistryOptions.Volatile);
         if (key.GetValue("Id") is string { Length: > 0 } id) return id;
         id = Guid.NewGuid().ToString("N");
