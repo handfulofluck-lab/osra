@@ -12,3 +12,4 @@
   - On Android the SOS notification starts with when the SOS was pressed ("SOS pressed at 14:05."), so a late or repeated one is not taken for a new SOS. The iPhone notification keeps its general text. In the app both show the time.
   - A repeat that one server sent is no longer reported to the team as missed when another server could not read the SOS at that moment.
   - A position whose age is impossible counts as "time not known". The SOS email and text still go out, and the app says that the time is not known instead of "1 min ago" (#2036).
+  - After a restore from a backup, an open SOS goes on where it stopped. The time without a server does not count, and no repeat is added or reported as missed because of it.

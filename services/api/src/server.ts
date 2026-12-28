@@ -25,6 +25,7 @@ import { stagingEmailVerificationFixtureEnabled } from "./lib/stagingEmailVerifi
 import { stagingUpdateChannelEnabled } from "./lib/stagingUpdateChannel.js";
 import { accountRoutes } from "./routes/account.js";
 import { billingRoutes } from "./routes/billing.js";
+import { appleBillingRoutes } from "./routes/billingApple.js";
 import { startDigestScheduler } from "./jobs/digestScheduler.js";
 import { registerRealtime, WEBSOCKET_OPTIONS } from "./realtime/gateway.js";
 import { startUsageRollupScheduler } from "./jobs/usageRollup.js";
@@ -50,6 +51,8 @@ import { emailVerificationReadGuard } from "./middleware/requireVerifiedEmail.js
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
 import { registerLoadShedding } from "./middleware/loadShedding.js";
+import { commandWaits } from "./lib/commandWait.js";
+import { startRestoreRecord } from "./lib/restoreRecord.js";
 import { registerBodyShapeCheck } from "./middleware/bodyShape.js";
 import { consentCopyRoutes } from "./routes/consentCopy.js";
 import { registerErrorHandler } from "./lib/errorHandler.js";
@@ -212,8 +215,14 @@ await app.register(linkPageRoutes);
 // ADR-0041 D2 / #620: Play purchase verification (a parent session) and the Pub/Sub push (its own OIDC
 // token). Both write the plan only through `lib/entitlement.ts`.
 await app.register(billingRoutes, { prefix: "/v1/billing" });
+await app.register(appleBillingRoutes, { prefix: "/v1/billing" });
 
 registerRealtime(app);
+// #2354: off unless COMMAND_WAIT_MAX_OPEN is set.
+commandWaits.start(app.log);
+
+// A database that was brought back from a backup answers nobody and runs no job until `restore-replay` has finished.
+await startRestoreRecord();
 
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: "0.0.0.0" });
