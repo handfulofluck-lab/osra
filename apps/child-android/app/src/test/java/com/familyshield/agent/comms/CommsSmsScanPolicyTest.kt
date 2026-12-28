@@ -94,6 +94,22 @@ class CommsSmsScanPolicyTest {
         assertFalse("truncated string must not end on an orphan high surrogate", Character.isHighSurrogate(bounded.last()))
     }
 
+    // The harvest checks a text before the next one is read. Mutants: redact the whole text; let the error out.
+    @Test
+    fun `a very long text or a failing redaction does not hold up the harvest`() {
+        val lengths = mutableListOf<Int>()
+        val counting = { text: String -> lengths += text.length; text }
+        for (raw in listOf("a".repeat(40_000), "7".repeat(40_000), "word ".repeat(8_000))) {
+            assertNotNull("still checked", CommsSmsScanPolicy.redactAndBound(raw, redact = counting))
+        }
+        assertEquals(3, lengths.size)
+        assertTrue("looked at $lengths", lengths.all { it in 1..SmsPreviewPolicy.MAX_LOOKED_AT })
+        assertEquals("[phone]", CommsSmsScanPolicy.redactAndBound("7".repeat(40_000)))
+        assertNull(CommsSmsScanPolicy.redactAndBound("call 482913") { throw IllegalStateException("pattern engine") })
+        assertNull(CommsSmsScanPolicy.redactAndBound("call 482913") { throw StackOverflowError() })
+        assertEquals("See you at 5", CommsSmsScanPolicy.redactAndBound("See you at 5"))
+    }
+
     @Test
     fun `skips drafts and failed rows while deduping OUTBOX-to-SENT transition and scanning distinct rows`() {
         // Mutant: scanning drafts leaks unsent text; keying occurrenceId by smsType would scan OUTBOX+SENT twice.

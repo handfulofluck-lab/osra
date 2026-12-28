@@ -78,6 +78,41 @@ class SmsPreviewPolicyTest {
         assertEquals(bracket, SmsPreviewPolicy.preview(bracket + "ice] and more words"))
     }
 
+    // A stranger chooses the length. Mutant: look at the whole text -> the first two are not empty.
+    @Test
+    fun `a very long text does not hold up the next one`() {
+        val harvest = listOf("a".repeat(40_000), "See you at 5", "7".repeat(40_000), "Your code is 482913", "word ".repeat(8_000))
+        assertEquals(
+            listOf("", "See you at 5", "", "Your code is [num]", "word ".repeat(24)),
+            harvest.map { SmsPreviewPolicy.preview(it) },
+        )
+    }
+
+    // The long link shrinks to its site, so the end of what is looked at is inside the kept 120 characters.
+    // Mutants: cut in the middle of a word; drop only the last word -> a piece of the code stays.
+    @Test
+    fun `no half secret is left where looking stops`() {
+        fun longText(end: String, split: Int): String {
+            val link = "https://bank.example/"
+            val words = " your code "
+            val path = "x".repeat(SmsPreviewPolicy.MAX_LOOKED_AT - link.length - words.length - split)
+            return link + path + words + end + " and more words"
+        }
+        for (secret in listOf("482913", "482 913", "4 8 2 9 1 3", "482 - 913", "X7K 9QP", "\u0664\u0668\u0662 \u0669\u0661\u0663", "kid.test@example.com")) {
+            for (split in 1 until secret.length) {
+                assertEquals("$secret at $split", "bank.example your code ", SmsPreviewPolicy.preview(longText(secret, split)))
+            }
+        }
+    }
+
+    // Mutant: give the raw text back, or let the error out -> this fails.
+    @Test
+    fun `if hiding fails the kept beginning is empty`() {
+        assertEquals("", SmsPreviewPolicy.preview("Your code is 482913") { throw IllegalStateException("pattern engine") })
+        assertEquals("", SmsPreviewPolicy.preview("Your code is 482913") { throw StackOverflowError() })
+        assertEquals("Your code is [num]", SmsPreviewPolicy.preview("Your code is 482913"))
+    }
+
     @Test
     fun `a second pass changes nothing`() {
         listOf(

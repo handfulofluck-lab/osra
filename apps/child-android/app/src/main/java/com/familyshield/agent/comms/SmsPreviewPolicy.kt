@@ -12,12 +12,18 @@ package com.familyshield.agent.comms
  * Not caught: a code in words ("one two three"), and a code of letters only, unless it is in capitals right after a
  * word such as "code".
  *
+ * A stranger chooses how long a text is, so only its first [MAX_LOOKED_AT] characters are looked at, and if hiding fails
+ * the kept beginning is empty. The raw text is never the way out.
+ *
  * The tokens are the ones the Parent app shows as words in the parent's language. [preview] is idempotent.
  */
 object SmsPreviewPolicy {
 
     /** Length of the kept beginning, in characters. */
     const val MAX_CHARS: Int = 120
+
+    /** How much of the raw text is looked at. The patterns get slow, or give up, on a very long one. */
+    const val MAX_LOOKED_AT: Int = 2_000
 
     private const val NUMBER = "[num]"
     private const val PHONE = "[phone]"
@@ -45,7 +51,41 @@ object SmsPreviewPolicy {
     private val DIGITS = Regex("\\+?\\p{Nd}(?:[\\s\\p{Z}\\p{Pd}\\p{Cf}\\p{M}.,:/()_*·•٫٬،]{0,3}\\p{Nd})+")
     private val TIME = Regex("\\p{Nd}{1,2}:\\p{Nd}{2}")
 
-    fun preview(rawBody: String): String = cut(hide(rawBody))
+    fun preview(rawBody: String): String = preview(rawBody, ::hide)
+
+    /** [hide] is a parameter for the tests only. Never throws: the harvest goes on with the next text. */
+    internal fun preview(rawBody: String, hide: (String) -> String): String =
+        try {
+            cut(hide(beginning(rawBody)))
+        } catch (_: Exception) {
+            ""
+        } catch (_: StackOverflowError) {
+            ""
+        }
+
+    /**
+     * The first [MAX_LOOKED_AT] characters, without what may be half a secret at the end: the last word, and before it
+     * every word with a digit or without a letter. Nothing is left of a text that is one long word.
+     */
+    internal fun beginning(raw: String): String {
+        if (raw.length <= MAX_LOOKED_AT) return raw
+        var end = wordStart(raw, MAX_LOOKED_AT)
+        while (end > 0) {
+            var wordEnd = end
+            while (wordEnd > 0 && raw[wordEnd - 1].isWhitespace()) wordEnd--
+            val start = wordStart(raw, wordEnd)
+            val word = raw.substring(start, wordEnd)
+            if (word.any { it.isLetter() } && word.none { it.isDigit() }) break
+            end = start
+        }
+        return raw.substring(0, end)
+    }
+
+    private fun wordStart(raw: String, end: Int): Int {
+        var start = end
+        while (start > 0 && !raw[start - 1].isWhitespace()) start--
+        return start
+    }
 
     private fun hide(raw: String): String {
         var text = WEB_LINK.replace(raw) { siteName(it.groupValues[1]) }
