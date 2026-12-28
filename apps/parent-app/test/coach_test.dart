@@ -88,9 +88,89 @@ void main() {
       expect(coachCardFor('social_concern', const ['late_night']).title, coachCardFor('social_concern').title);
     });
 
+    // Mutants: taking the first known topic, or swapping any two neighbours in the order, fails here.
+    test('social_concern takes the most serious topic, wherever it stands in the list', () {
+      const order = ['self_harm', 'grooming', 'sexual_content', 'violence', 'cyberbullying', 'hate_speech'];
+      for (var i = 0; i < order.length; i++) {
+        final alone = coachCardFor('social_concern', [order[i]], 'inbound');
+        for (final lesser in order.skip(i + 1)) {
+          for (final types in [
+            [order[i], lesser],
+            [lesser, order[i]],
+            ['late_night', lesser, ' ${order[i].toUpperCase()} '],
+          ]) {
+            expect(coachCardFor('social_concern', types, 'inbound'), same(alone), reason: '$types');
+            expect(coachCardForAlert('social_concern', types, 'inbound'), same(alone), reason: '$types');
+          }
+        }
+        expect(coachCardFor('social_concern', order.sublist(i).reversed.toList(), 'inbound'), same(alone));
+      }
+      // The engine's other names for the same topics rank with them.
+      expect(coachCardFor('social_concern', const ['violence', 'grooming_risk']).id, CoachCardId.grooming);
+      expect(coachCardFor('social_concern', const ['violence', 'explicit_content']).id, CoachCardId.sexualContent);
+    });
+
+    // Mutants: ignoring the topics on a game chat alert, or letting bullying take over, fails here.
+    test('gaming_chat shows self-harm, grooming and sexual content, and keeps its own card otherwise', () {
+      final own = coachCardFor('gaming_chat');
+      expect(own.id, CoachCardId.gamingChat);
+      for (final (type, id) in const [
+        ('self_harm', CoachCardId.selfHarm),
+        ('grooming_risk', CoachCardId.grooming),
+        ('sexual_content', CoachCardId.sexualContent),
+      ]) {
+        expect(coachCardFor('gaming_chat', ['violence', type]).id, id);
+        expect(coachCardForAlert('gaming_chat', ['cyberbullying', type])!.id, id);
+      }
+      expect(coachCardFor('gaming_chat', const ['sexual_content', 'self_harm']).id, CoachCardId.selfHarm);
+      for (final types in const [
+        ['cyberbullying'],
+        ['violence', 'hate_speech'],
+        ['late_night'],
+        <String>[],
+      ]) {
+        for (final direction in const ['inbound', 'outbound', null]) {
+          expect(coachCardFor('gaming_chat', types, direction), same(own), reason: '$types');
+        }
+      }
+    });
+
     test('screen_time alerts get the collaboration card', () {
       expect(coachCardFor('screen_time').title, contains('screen-time'));
       expect(coachCardFor('screen_time_exceeded').title, coachCardFor('screen_time').title);
+    });
+
+    // #1297 (UI/UX Bureau): an alert is coached only when its category has a dedicated card.
+    // Mutant: `return coachCardFor(cat, concernTypes)` without the containsKey guard hands every row
+    // below the generic card and the first test goes red.
+    test('#1297 coachCardForAlert is null for routine and unknown alerts', () {
+      for (final cat in const [
+        'web_blocked',
+        'web_threat',
+        'app_blocked',
+        'app_request',
+        'tamper',
+        'data_cleared',
+        'ring',
+        'totally_new_category',
+        '',
+      ]) {
+        expect(coachCardForAlert(cat), isNull, reason: cat);
+      }
+    });
+
+    // Mutant: returning null for everything fails here.
+    test('#1297 coachCardForAlert equals coachCardFor for every mapped category', () {
+      for (final cat in mappedCategories) {
+        expect(coachCardForAlert(cat), same(coachCardFor(cat)), reason: cat);
+        expect(coachCardForAlert('  ${cat.toUpperCase()} '), same(coachCardFor(cat)), reason: 'trimmed $cat');
+      }
+    });
+
+    // Mutant: dropping concernTypes on the way through returns the generic social card.
+    test('#1297 social_concern with grooming_risk still gets the grooming card', () {
+      expect(coachCardForAlert('social_concern', const ['grooming_risk'])!.title, contains('grooming'));
+      expect(coachCardForAlert('social_concern', const ['late_night']), same(coachCardFor('social_concern')));
     });
   });
 
@@ -136,6 +216,26 @@ void main() {
       expect(find.text(card.tips.last), findsOneWidget);
     });
 
+    testWidgets('a chat alert that began with violence shows the grooming guidance once grooming is on it',
+        (tester) async {
+      final api = FakeApiClient(standardRoutes(alerts: [
+        {
+          ...alertJson('c1', 'warning', 'social_concern', 'Concerning messages', DateTime.now()),
+          'metadata': {
+            'app': 'whatsapp',
+            'concernTypes': ['violence', 'grooming'],
+          },
+        },
+      ]));
+      await pumpApp(tester, const AlertsScreen(), api);
+      await flushFakeHttp(tester);
+      await tester.tap(find.byType(ListTile).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text(coachCardFor('grooming').title), findsOneWidget);
+      expect(find.text(coachCardFor('violence').title), findsNothing);
+    });
+
     testWidgets('language toggle switches the dialog coach card to Arabic', (tester) async {
       final now = DateTime.now();
       final api = FakeApiClient(standardRoutes(alerts: [
@@ -172,16 +272,31 @@ void main() {
       expect(find.textContaining('collaboration, not punishment'), findsOneWidget);
     });
 
-    testWidgets('an unknown category shows the generic card', (tester) async {
+    // #1297: this row used to expect the generic card; the Bureau's rule is now no card at all.
+    // Mutant: `coachCardFor` back at the AlertsScreen call site shows the section again.
+    testWidgets('#1297 an unknown category shows no coach section', (tester) async {
       final now = DateTime.now();
       final api = FakeApiClient(standardRoutes(alerts: [
         alertJson('c1', 'info', 'brand_new_alert_type', 'Something unusual', now),
       ]));
       // An unknown category: English keeps the server's own title (#344 review).
       await openDetail(tester, api, 'Something unusual');
-      await expandCoachSection(tester);
 
-      expect(find.text('A calm first conversation'), findsOneWidget);
+      expect(find.text('How to talk about this'), findsNothing);
+      expect(find.text('A calm first conversation'), findsNothing);
+    });
+
+    testWidgets('#1297 a blocked-site alert shows no coach section', (tester) async {
+      final now = DateTime.now();
+      final api = FakeApiClient(standardRoutes(alerts: [
+        alertJson('c1', 'info', 'web_threat', 'Blocked site attempted', now),
+      ]));
+      await pumpApp(tester, const AlertsScreen(), api);
+      await flushFakeHttp(tester);
+      await tester.tap(find.byType(ListTile).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('How to talk about this'), findsNothing);
     });
   });
 

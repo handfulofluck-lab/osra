@@ -1,4 +1,4 @@
-import { alertRetentionDays, locationRetentionDays, retentionDays, rollupRetentionDays } from "./usageModel.js";
+import { alertRetentionDays, locationRetentionDays, messageRetentionDays, retentionDays, rollupRetentionDays } from "./usageModel.js";
 
 /**
  * P-23 "Privacy and data": what the parent app shows as "kept, then deleted automatically".
@@ -46,7 +46,7 @@ export function privacySummary(env: NodeJS.ProcessEnv = process.env): PrivacySum
     retention: {
       locationDays: locationRetentionDays(env),
       activityDays: retentionDays(env),
-      messageExcerptDays: retentionDays(env),
+      messageExcerptDays: messageRetentionDays(env),
       dailyTotalsDays: rollupRetentionDays(env),
       alertDays: alertRetentionDays(env),
       serverLogDays: positiveInt(env.PRIVACY_LOG_RETENTION_DAYS, 90),

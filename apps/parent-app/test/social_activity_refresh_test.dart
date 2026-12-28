@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/core/bounded_refetch.dart';
+import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
@@ -29,7 +30,11 @@ void main() {
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({'jwt': 'fixture-session'});
-    SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+    SharedPreferences.setMockInitialValues({
+      kOnboardingCompleteKey: true,
+      'server_url': 'http://testserver',
+      'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+    });
     notificationTapController.clear();
     hasNewConcern = false;
     Map<String, String> concern(String id, String contact) => {
@@ -63,7 +68,7 @@ void main() {
       child: const FamilyShieldApp(),
     ));
     await tester.pumpAndSettle();
-    router.go(socialRoute);
+    container.read(routerProvider).go(socialRoute);
     await tester.pumpAndSettle();
     expect(find.text('First sender'), findsOneWidget);
     expect(find.text('Recent sender'), findsNothing);
@@ -136,16 +141,94 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
   });
 
-  testWidgets('opening a generic notification clears the stale concerns cache',
+  testWidgets(
+      'an unbound generic notification keeps the current screen and independently refreshes concerns',
       (tester) async {
     await openSocial(tester);
+    var tapSignals = 0;
+    void onTap() => tapSignals++;
+    notificationTapController.addListener(onTap);
+    addTearDown(() => notificationTapController.removeListener(onTap));
+    final requestsBefore = api.calls('GET', '/v1/social/events').length;
     await handleFcmNotificationTap(const {'w': '1'},
         fetchAlerts: () async => []);
+    expect(tapSignals, 1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
     await tester.pumpAndSettle();
-    expect(router.routerDelegate.currentConfiguration.uri.path, '/alerts');
-    router.go(socialRoute);
-    await tester.pumpAndSettle();
+    expect(
+        container
+            .read(routerProvider)
+            .routerDelegate
+            .currentConfiguration
+            .uri
+            .path,
+        socialRoute);
+    expect(
+        container
+            .read(routerProvider)
+            .routerDelegate
+            .currentConfiguration
+            .uri
+            .path,
+        isNot('/alerts'));
+    expect(
+        api.calls('GET', '/v1/social/events'), hasLength(requestsBefore + 1));
     expect(find.text('Recent sender'), findsOneWidget);
+  });
+
+  testWidgets(
+      'a cold unbound native tap leaves the ordinary dashboard and independently refreshes the feed',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const FamilyShieldApp(),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    final feed =
+        container.listen(alertsProvider(const AlertFilter()), (_, __) {});
+    addTearDown(feed.close);
+    await tester.pumpAndSettle();
+    final requestsBefore = api.calls('GET', '/v1/alerts').length;
+    final messages = StreamController<Map<String, dynamic>>();
+    final subscription = await enablePushAlerts<Map<String, dynamic>>(
+      ensureFirebaseInitialized: () async {},
+      registerBackgroundHandler: () {},
+      configureForegroundPresentation: () async {},
+      foregroundMessages: messages.stream,
+      openedMessageData: const Stream.empty(),
+      readInitialMessageData: () async => const {'w': '1'},
+      isApplePlatform: true,
+      fetchAlertsForTap: () async => [],
+      runWake: () async => WakeOutcome.nothingNew,
+    );
+    addTearDown(() async {
+      await subscription?.cancel();
+      await messages.close();
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+
+    expect(
+        container
+            .read(routerProvider)
+            .routerDelegate
+            .currentConfiguration
+            .uri
+            .path,
+        '/');
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    expect(api.calls('GET', '/v1/alerts'), hasLength(requestsBefore + 1));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('a social realtime alert refreshes only the matching child',
@@ -173,5 +256,129 @@ void main() {
     // Let the scheduled unread-count refetch run before test teardown.
     await tester.pump(kAlertRefetchDelay);
     await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      '#1136 push + matching realtime + resume keep one current card per event ID',
+      (tester) async {
+    var version = 0;
+    Map<String, String> concern(String id, String contact) => {
+          'id': id,
+          'app': 'whatsapp',
+          'contact': contact,
+          'severity': 'warning',
+        };
+    String sameSender() => switch (version) {
+          0 => 'First sender',
+          1 => 'Same sender one',
+          2 => 'Same sender two',
+          _ => 'Same sender three',
+        };
+    final combinedApi = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/social/events': (_) => {
+            'items': [
+              concern('evt-same', sameSender()),
+              concern('evt-other', 'Second sender'),
+            ],
+          },
+    });
+    api = combinedApi;
+    container = ProviderContainer(overrides: [
+      apiClientProvider.overrideWithValue(api),
+      wsProvider.overrideWith((_) async => null),
+    ]);
+    addTearDown(container.dispose);
+
+    Future<void> expectCards({
+      required String current,
+      required List<String> stale,
+      required int reads,
+    }) async {
+      expect(api.calls('GET', '/v1/social/events'), hasLength(reads),
+          reason: 'each signal must cause exactly one settled social refresh');
+      expect(find.byKey(const ValueKey('evt-same')), findsOneWidget,
+          reason: 'same event ID must render exactly one card (rejects append/duplicate)');
+      expect(find.byKey(const ValueKey('evt-other')), findsOneWidget,
+          reason: 'second distinct event ID must keep exactly one card');
+      expect(find.text(current), findsOneWidget,
+          reason: 'card must show the current snapshot value');
+      for (final old in stale) {
+        expect(find.text(old), findsNothing,
+            reason: 'stale snapshot $old must be replaced');
+      }
+      expect(find.text('Second sender'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'no card/key/layout exception');
+    }
+
+    await openSocial(tester);
+    final initialReads = api.calls('GET', '/v1/social/events').length;
+    await expectCards(current: 'First sender', stale: const [], reads: initialReads);
+
+    final messages = StreamController<Map<String, dynamic>>();
+    final subscription = await enablePushAlerts<Map<String, dynamic>>(
+      ensureFirebaseInitialized: () async {},
+      registerBackgroundHandler: () {},
+      configureForegroundPresentation: () async {},
+      foregroundMessages: messages.stream,
+      openedMessageData: const Stream.empty(),
+      readInitialMessageData: () async => null,
+      isApplePlatform: true,
+      hasNotificationPayload: (_) => true,
+      extractData: (message) => message,
+      runWake: () async => WakeOutcome.nothingNew,
+    );
+    addTearDown(() async {
+      await subscription?.cancel();
+      await messages.close();
+    });
+    expect(subscription, isNotNull);
+
+    version = 1;
+    messages.add(const {'w': '1'});
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+    await expectCards(
+      current: 'Same sender one',
+      stale: const ['First sender'],
+      reads: initialReads + 1,
+    );
+
+    version = 2;
+    applyRealtimeMessage(container.read(_realtimeEffectsProvider), {
+      'type': 'alert',
+      'payload': {'childId': 'child-1', 'category': 'social_concern'},
+    });
+    await tester.pumpAndSettle();
+    await expectCards(
+      current: 'Same sender two',
+      stale: const ['First sender', 'Same sender one'],
+      reads: initialReads + 2,
+    );
+
+    version = 3;
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    await expectCards(
+      current: 'Same sender three',
+      stale: const ['First sender', 'Same sender one', 'Same sender two'],
+      reads: initialReads + 3,
+    );
+
+    // Stop the badge poll and bounded count refetch before teardown.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 4));
   });
 }

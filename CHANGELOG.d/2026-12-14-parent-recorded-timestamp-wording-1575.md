@@ -1,0 +1,1 @@
+- **Parent app (`#1575`):** Label server-recorded alert, grouped sub-message, search alert, legacy detail/dialog, and Social tab timestamps as **"Recorded by OSRA {when}"** across all 7 locales instead of **"Sent {when}"**, preserving **"Sent {when}"** for child-initiated time and access requests while keeping message direction strictly separate from timestamps.

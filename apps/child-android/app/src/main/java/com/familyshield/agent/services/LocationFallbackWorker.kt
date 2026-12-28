@@ -1,17 +1,17 @@
 package com.familyshield.agent.services
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.location.FixPoint
 import com.familyshield.agent.location.LocationCadencePolicy
-import com.familyshield.agent.network.dto.LocationPingBatchDto
+import com.familyshield.agent.location.LocationFreshnessPolicy
 import com.familyshield.agent.network.dto.LocationPingDto
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -20,6 +20,7 @@ import dagger.hilt.android.EntryPointAccessors
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -45,21 +46,25 @@ class LocationFallbackWorker(
     private enum class Outcome { UPLOADED, NOT_DUE, PAUSED, UNPAIRED, RETRY, GIVE_UP }
 
     override suspend fun doWork(): Result {
-        val outcome = runOnce()
-        return when (outcome) {
-            Outcome.UPLOADED, Outcome.NOT_DUE -> {
-                // Re-arm from the fix this run left behind: a wake that arrives a minute early skips the
-                // upload but must not push the next attempt a further four hours out (#1361).
-                rearm(cooldown = false)
-                Result.success()
+        return try {
+            val outcome = runOnce()
+            when (outcome) {
+                Outcome.UPLOADED, Outcome.NOT_DUE -> {
+                    // Re-arm from the fix this run left behind: a wake that arrives a minute early skips the
+                    // upload but must not push the next attempt a further four hours out (#1361).
+                    rearm(cooldown = false)
+                    Result.success()
+                }
+                Outcome.PAUSED, Outcome.UNPAIRED, Outcome.GIVE_UP -> {
+                    rearm(cooldown = true)
+                    if (outcome == Outcome.GIVE_UP) Log.w(TAG, "location fallback gave up; cooling down")
+                    Result.success()
+                }
+                // A retry keeps WorkManager's own backoff; the run that settles will re-arm.
+                Outcome.RETRY -> Result.retry()
             }
-            Outcome.PAUSED, Outcome.UNPAIRED, Outcome.GIVE_UP -> {
-                rearm(cooldown = true)
-                if (outcome == Outcome.GIVE_UP) Log.w(TAG, "location fallback gave up; cooling down")
-                Result.success()
-            }
-            // A retry keeps WorkManager's own backoff; the run that settles will re-arm.
-            Outcome.RETRY -> Result.retry()
+        } finally {
+            com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
         }
     }
 
@@ -68,26 +73,40 @@ class LocationFallbackWorker(
         // ADR-0008 §3: no collection on withdrawal, and nothing to do before pairing.
         if (deps.consentState().isPaused()) return Outcome.PAUSED
         val settings = deps.agentSettings()
-        if (!settings.isPairedSync()) return Outcome.UNPAIRED
+        if (!settings.isSignAndUploadAllowedSync()) return Outcome.UNPAIRED
         if (!LocationCadencePolicy.isDue(settings.lastLocationFixMs(), System.currentTimeMillis())) {
             return Outcome.NOT_DUE
         }
+        val askedIn = deps.positionUploads().periodForRequest() ?: return Outcome.PAUSED
         val fix = withTimeoutOrNull(FIX_BUDGET_MS) { currentLocation() } ?: return retryOrGiveUp()
+        // Through the shared queue (#2166 review): it refuses the fix when a pause or a new pairing came while we waited.
+        val taken = LocationFreshnessPolicy.takenAtMs(
+            fixElapsedNanos = fix.elapsedRealtimeNanos,
+            fixWallMs = fix.time,
+            nowMs = SystemClock.elapsedRealtime(),
+            nowWallMs = System.currentTimeMillis(),
+        )
         return try {
-            deps.apiService().postLocationPings(
-                LocationPingBatchDto(
-                    listOf(
-                        LocationPingDto(
-                            lat = fix.latitude,
-                            lng = fix.longitude,
-                            accuracyM = fix.accuracy,
-                            timestamp = Instant.ofEpochMilli(fix.time).toString(),
-                        ),
-                    ),
+            deps.positionUploads().add(
+                askedIn,
+                FixPoint(taken, fix.latitude, fix.longitude, fix.accuracy, if (fix.hasSpeed()) fix.speed else null),
+                LocationPingDto(
+                    lat = fix.latitude,
+                    lng = fix.longitude,
+                    accuracyM = fix.accuracy,
+                    timestamp = Instant.ofEpochMilli(fix.time).toString(),
                 ),
             )
-            settings.recordLocationFix(System.currentTimeMillis())
-            Outcome.UPLOADED
+            when (deps.positionUploads().flush()) {
+                PositionUploads.Outcome.UPLOADED -> {
+                    settings.recordLocationFix(System.currentTimeMillis())
+                    Outcome.UPLOADED
+                }
+                PositionUploads.Outcome.DISCARDED -> Outcome.PAUSED
+                PositionUploads.Outcome.NOTHING, PositionUploads.Outcome.FAILED -> retryOrGiveUp()
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             retryOrGiveUp()
         }
@@ -144,7 +163,7 @@ class LocationFallbackWorker(
             val delayMs = LocationCadencePolicy.rearmDelayMs(lastFix, System.currentTimeMillis(), cooldown)
             val request = OneTimeWorkRequestBuilder<LocationFallbackWorker>()
                 .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                // No network constraint (#1658): the run tries the upload and its own retry policy handles failure.
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, policy, request)
         }

@@ -88,7 +88,9 @@ public final class ScreenTimeController {
     public func applyWebFilter(blockedCategories: [String], blockedDomains: [String]) {
         guard ensureAuthorized(#function) else { return }
         let store = ManagedSettingsStore(named: Self.rulesStoreName)
-        let domains = Set(blockedDomains.map { WebDomain(domain: $0) })
+        // #1811: helplines outside the lgbt category are never blocked, even if listed in blockedDomains.
+        let filteredDomains = HelplinePolicy.excludingHelplines(blockedDomains, helplines: HelplineStore.domains())
+        let domains = Set(filteredDomains.map { WebDomain(domain: $0) })
         store.webContent.blockedByFilter = domains.isEmpty
             ? WebContentSettings.FilterPolicy.none
             : WebContentSettings.FilterPolicy.specific(domains)
@@ -291,16 +293,24 @@ enum TokenResolver {
 }
 #if canImport(UIKit)
 extension CapabilityReport {
+    @MainActor private static var screenTimeReporting = ScreenTimeReportingState()
+
     /// ADR-0034 A6 / ADR-0037: this phone's report: the build, Screen Time, location, background refresh, and the
-    /// app groups as id + label + counts (never the picker's tokens).
+    /// app groups as id + label + counts (never the picker's tokens). Nil keeps the server's last report.
     @MainActor
-    public static func live(location: LocationGrant) -> CapabilityReport {
+    public static func live(location: LocationGrant) -> CapabilityReport? {
+        let app = UIApplication.shared
+        guard let screenTime = screenTimeReporting.statusForReport(
+            FamilyControlsAuthorizer().status,
+            protectedDataAvailable: app.isProtectedDataAvailable,
+            foregroundActive: app.applicationState == .active
+        ) else { return nil }
         // Nil when the store cannot be read, so the report leaves `groups` out and never erases the parent's copy.
         let groups = AppGroupStore<FamilyActivitySelection>().loadIfReadable()?.groups.map {
             CapabilityReport.Group(id: $0.id, label: $0.label, counts: $0.counts)
         }
-        return CapabilityReport(client: .current(), screenTime: FamilyControlsAuthorizer().status, location: location,
-                                backgroundRefreshOn: UIApplication.shared.backgroundRefreshStatus == .available,
+        return CapabilityReport(client: .current(), screenTime: screenTime, location: location,
+                                backgroundRefreshOn: app.backgroundRefreshStatus == .available,
                                 groups: groups)
     }
 }

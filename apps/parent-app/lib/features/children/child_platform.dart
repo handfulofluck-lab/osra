@@ -22,3 +22,39 @@ bool hasAndroidDevice(Iterable<Device> devices) =>
 /// report `platform == 'ios'`.
 bool isIphoneOnlyChild(Iterable<Device> devices) =>
     devices.isNotEmpty && devices.every((d) => d.platform == 'ios');
+
+/// #442: whether none of this child's devices that report minutes sends them: every one says that its app
+/// information is off. An iPhone reports no minutes, so it doesn't count. A zero is then not a measurement.
+bool noDeviceSendsMinutes(Iterable<Device> devices) {
+  final reporting = devices.where((d) => d.platform.toLowerCase() != 'ios');
+  return reporting.isNotEmpty && reporting.every((d) => d.appInfoOff);
+}
+
+/// #442: whether none of this child's devices can report phone calls or texts, because the Android phones all
+/// have OSRA Kids from Google Play, which has no permission for either. An Android phone with OSRA Kids Full, or
+/// one that never named its edition, may report them. Without a store phone this is `false`: an iPhone has its
+/// own words for it.
+bool noDeviceReportsCalls(Iterable<Device> devices) {
+  final android = devices.where((d) => d.platform == 'android');
+  return android.isNotEmpty && android.every((d) => d.hasStoreEdition);
+}
+
+/// #1787: whether the parent can answer a daily-limit time request from [device] with extra minutes.
+///
+/// Android has always taken the grant. An iPhone takes it too (#1720: `DailyScreenTimeMonitor.grant` on the
+/// child), unless its own report says Screen Time is off (`unavailable`) or the server's table says the build
+/// cannot do it (`not_supported`): granted minutes could never reach a daily limit that is not running. A phone
+/// that has not reported yet is not refused here; the request itself came from that phone's daily-limit
+/// screen, and the server answers a grant it cannot deliver. Windows and Mac send no time requests, so they
+/// keep the plain "Unavailable" line.
+bool canGrantTimeOn(Device device) {
+  switch (device.platform) {
+    case 'android':
+      return true;
+    case 'ios':
+      final state = device.setup?.feature('screen_time');
+      return state != 'unavailable' && state != 'not_supported';
+    default:
+      return false;
+  }
+}

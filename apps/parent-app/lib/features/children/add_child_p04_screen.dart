@@ -2,17 +2,16 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../onboarding/setup_routine_screen.dart';
+import '../pairing/pair_qr_screen.dart';
 import '../../api/permission_errors.dart';
-import '../../core/digits.dart';
-import '../../core/ltr_isolate.dart';
+import '../../core/date_formatting.dart';
+import '../../core/session_scope.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/clock_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
-
-const kChildAgeMin = 1;
-const kChildAgeMax = 17;
+import 'birth_date_field.dart';
 
 final p04AddChildEnabledProvider = Provider<bool>(
   (_) => const bool.fromEnvironment(
@@ -21,10 +20,27 @@ final p04AddChildEnabledProvider = Provider<bool>(
   ),
 );
 
+/// What follows "Add child" on the dashboard (#1713): the "Daily routine" step and then, after Continue
+/// or "Skip for now", pairing for that child in the same route, as in first-run setup. Before this the
+/// step popped back to the dashboard and the parent had to find "Pair a device" on their own. Back on
+/// the step still returns to where the parent came from, with nothing on and nothing paired.
+///
+/// [pairing] is a test seam for the pairing screen.
+Route<void> addChildRoutineThenPairingRoute(String childId, {WidgetBuilder? pairing}) =>
+    MaterialPageRoute<void>(
+      builder: (context) => RoutineBeforePairing(
+        childId: childId,
+        child: pairing?.call(context) ?? PairingQrScreen(childId: childId),
+      ),
+    );
+
 class AddChildP04Screen extends ConsumerWidget {
-  const AddChildP04Screen({super.key, required this.jurisdiction});
+  const AddChildP04Screen({super.key, required this.jurisdiction, this.pairing});
 
   final String jurisdiction;
+
+  /// Test seam for the pairing screen the routine step hands over to.
+  final WidgetBuilder? pairing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,7 +50,21 @@ class AddChildP04Screen extends ConsumerWidget {
       body: SafeArea(
         child: AddChildP04Form(
           jurisdiction: jurisdiction,
-          onCreated: (_) => Navigator.of(context).pop(),
+          // #1290: a child added from the dashboard gets the same "Daily routine" step as the first
+          // one; it replaces this screen.
+          onCreated: (childId) async {
+            final store = ref.read(sessionScopeControllerProvider).tokenStore;
+            await setSetupRoutineOwed(
+              childId,
+              true,
+              tokenStore: store,
+              generation: store.generation,
+            );
+            if (!context.mounted) return;
+            Navigator.of(context).pushReplacement(
+              addChildRoutineThenPairingRoute(childId, pairing: pairing),
+            );
+          },
         ),
       ),
     );
@@ -57,9 +87,8 @@ class AddChildP04Form extends ConsumerStatefulWidget {
 
 class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
   final _name = TextEditingController();
-  final _age = TextEditingController();
+  DateTime? _birthDate;
   final _nameFocus = FocusNode();
-  final _ageFocus = FocusNode();
   final _consentFocus = FocusNode();
   final _consentTileKey = GlobalKey();
   /// F2 (#1305): the add-child flow attests by guardian checkbox only; the server accepts
@@ -68,7 +97,7 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
   bool _affirmed = false;
   bool _busy = false;
   String? _nameError;
-  String? _ageError;
+  String? _birthDateError;
   String? _consentError;
   String? _submitError;
 
@@ -76,15 +105,12 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
   void initState() {
     super.initState();
     _nameFocus.addListener(_validateNameOnBlur);
-    _ageFocus.addListener(_validateAgeOnBlur);
   }
 
   @override
   void dispose() {
     _name.dispose();
-    _age.dispose();
     _nameFocus.dispose();
-    _ageFocus.dispose();
     _consentFocus.dispose();
     super.dispose();
   }
@@ -94,17 +120,6 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
     setState(() {
       _nameError = _name.text.trim().isEmpty
           ? context.l10n.onboardingChildNameRequired
-          : null;
-    });
-  }
-
-  void _validateAgeOnBlur() {
-    if (_ageFocus.hasFocus || !mounted) return;
-    final age = int.tryParse(normalizeDigits(_age.text.trim()));
-    setState(() {
-      _ageError = age == null || age < kChildAgeMin || age > kChildAgeMax
-          ? context.l10n.p04AgeRange(
-              ltrIsolate('$kChildAgeMin'), ltrIsolate('$kChildAgeMax'))
           : null;
     });
   }
@@ -138,18 +153,13 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
     if (_busy) return;
     final l10n = context.l10n;
     final name = _name.text.trim();
-    final age = int.tryParse(normalizeDigits(_age.text.trim()));
-    final thisYear = ref.read(clockProvider)().year;
     setState(() {
       _nameError = name.isEmpty ? l10n.onboardingChildNameRequired : null;
-      _ageError = age == null || age < kChildAgeMin || age > kChildAgeMax
-          ? l10n.p04AgeRange(
-              ltrIsolate('$kChildAgeMin'), ltrIsolate('$kChildAgeMax'))
-          : null;
+      _birthDateError = _birthDate == null ? l10n.birthDateRequired : null;
       _consentError = _affirmed ? null : l10n.p04GuardianRequired;
       _submitError = null;
     });
-    if (_nameError != null || _ageError != null) return;
+    if (_nameError != null || _birthDateError != null) return;
     if (!_affirmed) {
       _consentFocus.requestFocus();
       final tile = _consentTileKey.currentContext;
@@ -162,7 +172,7 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
         '/v1/family/children',
         data: {
           'displayName': name,
-          'birthYear': thisYear - age!,
+          'birthDate': dayKey(_birthDate!),
           'consent': {'method': _method, 'jurisdiction': widget.jurisdiction},
         },
       );
@@ -210,21 +220,15 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
           ),
         ),
         const SizedBox(height: AppSpace.md),
-        TextField(
-          key: const ValueKey('p04ChildAge'),
-          controller: _age,
-          focusNode: _ageFocus,
-          keyboardType: TextInputType.number,
-          textInputAction: TextInputAction.done,
-          onChanged: (_) {
-            if (_ageError != null) setState(() => _ageError = null);
-          },
-          onSubmitted: (_) => _createChild(),
-          decoration: InputDecoration(
-            labelText: l10n.p04AgeLabel,
-            errorText: _ageError,
-            border: const OutlineInputBorder(),
-          ),
+        BirthDateField(
+          key: const ValueKey('p04ChildBirthDate'),
+          value: _birthDate,
+          enabled: !_busy,
+          errorText: _birthDateError,
+          onChanged: (date) => setState(() {
+            _birthDate = date;
+            _birthDateError = null;
+          }),
         ),
         const SizedBox(height: AppSpace.xl),
         // F2 (#1305): guardian checkbox only — the method picker belongs to the re-grant dialog, not to

@@ -39,8 +39,17 @@ describe("family-local enforcement time", () => {
     expect(await hasEnforcingPlan("fam-1", new Date("2026-11-15T06:00:00.000Z"))).toBe(false);
   });
 
-  it("does not gate grace or hold after expiry, but a missing expiry never buys time", async () => {
-    prismaMock.familyPurchase.findMany.mockResolvedValue([purchase({ status: "on_hold", expiresAt: new Date("2026-11-01T00:00:00.000Z") })]);
+  it("pauses for a failed payment at the next local 10:00, not in the middle of the night", async () => {
+    prismaMock.familyPurchase.findMany.mockResolvedValue([
+      purchase({ status: "on_hold", expiresAt: new Date("2026-11-14T22:00:00.000Z"), endedAt: new Date("2026-11-14T22:00:00.000Z") }),
+    ]);
+    prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", timezone: "UTC" });
+    expect(await hasEnforcingPlan("fam-1", new Date("2026-11-15T09:59:00.000Z"))).toBe(true);
+    expect(await hasEnforcingPlan("fam-1", new Date("2026-11-15T10:00:00.000Z"))).toBe(false);
+  });
+
+  it("does not gate grace after expiry, but a missing expiry never buys time", async () => {
+    prismaMock.familyPurchase.findMany.mockResolvedValue([purchase({ status: "grace", expiresAt: new Date("2026-11-01T00:00:00.000Z") })]);
     expect(await hasEnforcingPlan("fam-1", new Date("2026-11-15T12:00:00.000Z"))).toBe(true);
     prismaMock.familyPurchase.findMany.mockResolvedValue([purchase({ expiresAt: null })]);
     expect(await hasEnforcingPlan("fam-1", new Date("2026-11-15T12:00:00.000Z"))).toBe(false);

@@ -92,6 +92,19 @@ extension L10nTests {
         XCTAssertEqual(L10n.tr("ring_alert_ok", language: "ar"), "حسنًا")
     }
 
+    /// #857, Arabic Language Bureau: the Screen Time footers tell the child to tap the button by its name, so
+    /// they quote it word for word («تشغيل», never «تفعيل»).
+    func testScreenTimeFootersNameTheButtonExactly() throws {
+        let ar = try table("ar")
+        let button = try XCTUnwrap(ar["screen_time_button"])
+        XCTAssertEqual(button, "تشغيل مدة استخدام الجهاز")
+        for key in ["screen_time_footer_off", "screen_time_footer_denied"] {
+            let footer = try XCTUnwrap(ar[key])
+            XCTAssertTrue(footer.contains("«\(button)»"), "\(key) must name the button «\(button)»")
+            XCTAssertFalse(footer.contains("تفعيل مدة استخدام الجهاز"), "\(key) still says «تفعيل»")
+        }
+    }
+
     func testAlarmPermissionIsLocalizedWithTheApprovedLines() throws {
         let app = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

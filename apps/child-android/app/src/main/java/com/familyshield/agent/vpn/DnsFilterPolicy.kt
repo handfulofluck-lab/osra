@@ -94,7 +94,10 @@ object DnsFilterPolicy {
         val packLoaded: Boolean = true,
         /** The categories the rule set blocks. With none, an empty pack is not a fault. */
         val blockedCategories: Collection<String> = emptyList(),
+        /** #1811: alert-only helpline domains forwarded at Precedence 0 (never sunk or rewritten). */
+        val helplineDomains: Collection<String> = emptyList(),
     ) {
+        internal val helplines: List<String> = helplineDomains.map(::normalize).filter { it.isNotEmpty() }
         internal val allowed: List<String> = allowedDomains.map(::normalize).filter { it.isNotEmpty() }
         internal val blocked: List<String> = blockedDomains.map(::normalize).filter { it.isNotEmpty() }
         internal val categories: Map<String, String> =
@@ -121,6 +124,9 @@ object DnsFilterPolicy {
     fun decide(qname: String, config: Config): Decision {
         val name = normalize(qname)
         if (name.isEmpty()) return Decision.FORWARD
+        // #1811: Precedence 0 — helplines outside the lgbt category are never sunk or rewritten,
+        // even when a parent's blocked list, a category, or pause-internet is active.
+        if (config.helplines.any { matches(name, it) }) return Decision(Action.FORWARD, reason = "helpline")
         if (config.pausedInternet) return Decision(Action.SINK, reason = "paused_internet")
         if (config.allowed.any { matches(name, it) }) return Decision.FORWARD
 

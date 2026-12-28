@@ -43,15 +43,10 @@ class ChildScreenStringsTest {
     private val arabic = res("values-ar/strings.xml")
 
     /**
-     * The lines that keep English only. `app_name` and `app_name_ar` are brand names, and
-     * `ChildSystemStringsTest` holds the rule that they keep no Arabic override; `app_name`'s Arabic is its
-     * own PR, because the name is also the notification title and the VPN session label. Everything else
-     * left this list with #725's Arabic Language Bureau review (13 Nov): its section 9 supplied the
-     * lock/pause overlays, the SOS button, the location channel name and `sos_tile_label` («الاستغاثة»),
-     * which the Bureau withdrew from the brand-name rule the same day.
+     * Only `app_name_ar` stays English-only (brand-name data string). As of #1697, `values-ar/strings.xml`
+     * overrides `app_name` with «أسرة للأطفال» to match iPhone (`CFBundleDisplayName`).
      */
     private val englishOnly = setOf(
-        "app_name",
         "app_name_ar",
     )
 
@@ -116,13 +111,11 @@ class ChildScreenStringsTest {
         assertEquals(string("onboarding_progress_complete"), OnboardingPolicy.progressLine(granted))
         val noOverlay = OnboardingPolicy.rows(notificationCaptureAvailable = true) { it != OnboardingPolicy.Grant.OVERLAY }
         assertEquals(
-            string("onboarding_progress", OnboardingPolicy.formatWesternInt(7), OnboardingPolicy.formatWesternInt(8)),
+            string("onboarding_progress", OnboardingPolicy.formatWesternInt(8), OnboardingPolicy.formatWesternInt(9)),
             OnboardingPolicy.progressLine(noOverlay),
         )
 
-        assertEquals(string("onboarding_capture_notifications"), OnboardingPolicy.captureNotice(false, true))
-        assertEquals(string("onboarding_capture_call_sms"), OnboardingPolicy.captureNotice(true, false))
-        assertEquals(string("onboarding_capture_both"), OnboardingPolicy.captureNotice(false, false))
+        assertEquals(string("onboarding_capture_screen_only"), OnboardingPolicy.captureNotice(false, false))
 
         LocationStatus.values().forEach { status ->
             assertEquals("the location line for $status", "\n" + string(locationLineKey(status)), LocationStatusPolicy.line(status))

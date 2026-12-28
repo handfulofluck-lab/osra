@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import 'timezone_catalog.dart';
 
 /// The city/offset picker used wherever a parent chooses a time zone. Lifted
@@ -44,9 +45,10 @@ class _TimezonePickerSheetState extends State<TimezonePickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = Localizations.localeOf(context).languageCode;
     final filtered = [
       for (final tz in widget.options)
-        if (tz.matches(_query)) tz,
+        if (tz.matches(_query, languageCode: lang)) tz,
     ];
     final maxHeight = MediaQuery.sizeOf(context).height * 0.75;
     return Padding(
@@ -63,16 +65,20 @@ class _TimezonePickerSheetState extends State<TimezonePickerSheet> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-              child: TextField(
-                key: widget.searchKey,
-                controller: _search,
-                autofocus: false,
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search),
-                  hintText: widget.searchHint,
-                  border: const OutlineInputBorder(),
+              child: FittingLabel(
+                label: widget.searchHint,
+                iconsInField: 1,
+                builder: (context, label) => TextField(
+                  key: widget.searchKey,
+                  controller: _search,
+                  autofocus: false,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: label,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: (v) => setState(() => _query = v),
                 ),
-                onChanged: (v) => setState(() => _query = v),
               ),
             ),
             const SizedBox(height: AppSpace.sm),

@@ -20,7 +20,7 @@ const ALL_REQUIRED = {
   device_admin: "granted",
   web_filter: "granted",
   location: "granted",
-  private_dns: "granted",
+  private_dns: "granted", battery: "granted",
 } as const;
 
 function device(overrides: Record<string, unknown> = {}) {
@@ -157,7 +157,7 @@ describe("initial-setup alert holding (#1127)", () => {
     prismaMock.alert.findMany.mockResolvedValue([]);
     const response = await app.inject({ method: "GET", url: "/v1/alerts", headers: authHeader(app) });
     expect(response.statusCode).toBe(200);
-    const where = { familyId: "fam-1", heldDuringSetup: false };
+    const where = { familyId: "fam-1", heldDuringSetup: false, NOT: { category: "suggestive_site" } };
     expect(prismaMock.alert.count).toHaveBeenCalledWith({ where });
     expect(prismaMock.alert.findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
     await app.close();

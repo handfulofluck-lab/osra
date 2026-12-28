@@ -1,0 +1,3 @@
+### Parent app — P-05 share-control enclosing semantics and false-confirmation widget tests (#1955, #1431)
+- Strengthened `apps/parent-app/test/pair_p05_share_1431_test.dart` so the Send install link check inspects the control's enclosing semantics ancestors (no added label, hint or value, no pairing/family detail) while leaving unrelated siblings and ordinary screen labels alone, and so the failed-copy check scans label, hint and value on exposed nodes and live regions.
+- Added T19 in English and Arabic: a clean host with an unrelated sibling that has a legitimate hint and ordinary visible labels elsewhere on screen still passes the enclosing check. Widget semantics only, synthetic fixture; no product change and physical TalkBack/VoiceOver rows remain open.

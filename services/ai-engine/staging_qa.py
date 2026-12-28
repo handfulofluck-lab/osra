@@ -28,6 +28,7 @@ from eval.prompt import parse_categories
 from model import _severity
 from staging_own_model import (
     APPROVED_PROMPT_SHA256,
+    MAX_TEXT_CHARS,
     STOCKHOLM_REGION,
     consented_staging_scoring,
     score_cpu,
@@ -41,7 +42,9 @@ PRIVATE_ENDPOINT_URL = re.compile(
     r"https://vpce-[a-f0-9]+(?:-[a-z0-9]+)?\.bedrock-runtime\."
     rf"{REGION}\.vpce\.amazonaws\.com"
 )
-MAX_REQUEST_BYTES = 8192
+# MAX_TEXT_CHARS as JSON with every character escaped to six bytes, and room for the other fields.
+MAX_REQUEST_BYTES = 131_072
+MAX_FIXTURE_TEXT_BYTES = 1024
 MAX_APPROVAL_WINDOW = timedelta(hours=1)
 MAX_INFERENCE_SECONDS = 2
 STAGING_OWN_INFERENCE_SECONDS = 9
@@ -61,7 +64,7 @@ router = APIRouter()
 class StagingQaRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    text: str = Field(min_length=1, max_length=1024)
+    text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
     trace_id: UUID4
     include_provider_outcomes: bool = Field(default=False, strict=True)
     consented_staging: bool = Field(default=False, strict=True)
@@ -86,6 +89,8 @@ class ScoredOutcome(BaseModel):
     severity: Literal["info", "warning", "critical"]
     categories: dict[str, float]
     flagged_categories: list[str]
+    parts_read: int | None = None
+    parts_total: int | None = None
 
 
 def requires_hybrid_second_look(lang: str | None, config=None) -> bool:
@@ -97,6 +102,11 @@ def requires_hybrid_second_look(lang: str | None, config=None) -> bool:
 
         config = get_registry().get_config()
     return lang in config.hybrid_second_look_langs
+
+
+class UncertainOutcome(BaseModel):
+    status: Literal["uncertain"] = "uncertain"
+    reason: Literal["uncalibrated_language"] = "uncalibrated_language"
 
 
 class UnavailableOutcome(BaseModel):
@@ -113,7 +123,7 @@ class ProviderResponse(BaseModel):
     trace_id: UUID4
     mode: Literal["bedrock", "own", "both"]
     region: Literal["eu-central-1", "eu-north-1"] = REGION
-    outcomes: dict[Literal["bedrock", "own"], ScoredOutcome | UnavailableOutcome]
+    outcomes: dict[Literal["bedrock", "own"], ScoredOutcome | UncertainOutcome | UnavailableOutcome]
     hybrid_second_look: bool | None = None
 
 
@@ -277,6 +287,8 @@ async def _provider_receipts(data, mode, expires_at, system_prompt, started):
             result = await asyncio.to_thread(score_own, data.text, trace, expires_at, deadline)
         else:
             raise ValueError("Invalid OSRA serving mode")
+        if result.get("status") == "uncertain":
+            return UncertainOutcome()
         flagged = bool(result["flagged_categories"])
         # OSRA supplies calibrated flags, not severity. Use ordinary warning severity for its alerts.
         return ScoredOutcome(**result, flagged=flagged, severity="warning" if flagged else "info")
@@ -292,7 +304,7 @@ async def _provider_receipts(data, mode, expires_at, system_prompt, started):
     if mode == "own" and not consented and _hybrid_second_look_enabled():
         own_result = results.get("own")
         if own_result is not None and own_result.verdict is not None:
-            resolved_lang = own_result.verdict.language
+            resolved_lang = own_result.verdict.language if isinstance(own_result.verdict, ScoredOutcome) else None
         else:
             from own_model_service import detect_language
             resolved_lang = detect_language(data.text)
@@ -313,8 +325,12 @@ async def _provider_receipts(data, mode, expires_at, system_prompt, started):
                            trace, provider, outcome.reason)
         else:
             outcome = result.verdict
-            logger.info("staging QA provider scored trace_id=%s provider=%s model=%s",
-                        trace, provider, outcome.model)
+            if isinstance(outcome, UncertainOutcome):
+                logger.info("staging QA provider uncertain trace_id=%s provider=%s reason=%s",
+                            trace, provider, outcome.reason)
+            else:
+                logger.info("staging QA provider scored trace_id=%s provider=%s model=%s",
+                            trace, provider, outcome.model)
         outcomes[provider] = outcome
     return ProviderResponse(
         trace_id=data.trace_id,
@@ -342,7 +358,8 @@ async def analyze_staging_qa(request: Request) -> StagingQaResponse | ProviderRe
     except (ValidationError, UnicodeEncodeError):
         raise HTTPException(status_code=422, detail="invalid_request") from None
     # A caller and collector on different rollout modes must never exchange model results.
-    if len(text_bytes) > 1024 or data.consented_staging != consented:
+    # Only the consented mode, which never leaves our own models, takes a long text.
+    if data.consented_staging != consented or (not consented and len(text_bytes) > MAX_FIXTURE_TEXT_BYTES):
         raise HTTPException(status_code=422, detail="invalid_request")
     if digests is not None and hashlib.sha256(text_bytes).hexdigest() not in digests:
         raise HTTPException(status_code=403, detail="fixture_not_approved")

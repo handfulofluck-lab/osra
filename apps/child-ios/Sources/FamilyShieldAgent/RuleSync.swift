@@ -11,6 +11,8 @@ public struct RuleSet: Decodable, Equatable {
         public var bedtimeStart: String
         public var bedtimeEnd: String
         public var schoolHours: SchoolHours
+        /// ISO 1=Mon..7=Sun. Sent separately when the school-hours blocking window is disabled.
+        public var schoolDays: [Int]?
     }
 
     public struct SchoolHours: Decodable, Equatable {
@@ -91,6 +93,10 @@ public enum Weekday {
         guard (1...7).contains(ruleDay) else { return nil }
         return ruleDay % 7 + 1
     }
+
+    static func ruleDay(swiftWeekday: Int) -> Int {
+        (swiftWeekday + 5) % 7 + 1
+    }
 }
 
 /// Parses "HH:MM" into hour and minute; nil when malformed.
@@ -113,7 +119,7 @@ public struct RuleSyncClient {
     public enum SyncError: Error, Equatable {
         case httpError(status: Int)
         case unusableResponse
-        /// #690: `401 device_revoked`, the parent removed this phone.
+        /// #690: `401 device_revoked` for the second time (`DeviceRevocation`), the parent removed this phone.
         case deviceRevoked
     }
 
@@ -125,11 +131,28 @@ public struct RuleSyncClient {
         request.timeoutInterval = 30
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if DeviceRevocation.isRevoked(status: status, body: data) { throw SyncError.deviceRevoked }
+        if DeviceRevocation.confirms(status: status, body: data, from: .rules, deviceId: identity.deviceId) {
+            throw SyncError.deviceRevoked
+        }
         // 428 means consent was withdrawn: the device must stop enforcing, which the caller does by clearing.
         guard status == 200 else { throw SyncError.httpError(status: status) }
         guard let rules = try? JSONDecoder().decode(RuleSet.self, from: data) else { throw SyncError.unusableResponse }
         return rules
+    }
+
+    /// #1811: Fetches alert-only helpline domains from `GET /v1/blocklists` so iOS never blocks them.
+    public func fetchHelplineDomains(for identity: AgentIdentity) async throws -> [String] {
+        var request = URLRequest(url: identity.apiBaseURL.appendingPathComponent("v1/blocklists"))
+        request.setValue("Bearer \(identity.deviceToken)", forHTTPHeaderField: "Authorization")
+        request.timeoutInterval = 30
+        let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        DeviceRevocation.handle(status: status, body: data)
+        guard status == 200 else { throw SyncError.httpError(status: status) }
+        guard let pack = try? JSONDecoder().decode(BlocklistHelplinePack.self, from: data) else {
+            throw SyncError.unusableResponse
+        }
+        return pack.allDomains
     }
 }
 
@@ -228,6 +251,7 @@ public enum RuleStore {
         // withdrawn consent) must not leave either behind for the next pairing to inherit.
         DailyLimitRequestStore.clear()
         ShieldCauseStore.clear()
+        HelplineStore.clear()
         guard let defaults else { return }
         for key in [Keys.blockedApps, Keys.allowedApps, Keys.alwaysAllowedApps, Keys.bedtimeStart, Keys.bedtimeEnd,
                     Keys.blockedDomains, Keys.blockedCategories, Keys.routineSchedules, Keys.unscheduled, Keys.syncedAt,
@@ -362,12 +386,28 @@ public enum RuleSyncer {
     /// grant report. A refused or failed apply keeps the old version, and the line stays.
     @discardableResult
     public static func syncNow(client: RuleSyncClient = RuleSyncClient(), enforce: Bool = true,
+                               refreshHelplines: Bool = true,
                                apply: Apply? = nil,
                                reportApplied: ReportApplied = { await LocationClient().reportAppliedRulesVersion($0, $1) }) async -> Outcome {
         guard let identity = AgentIdentityStore.load() else { return .notPaired }
         do {
             let rules = try await client.fetch(for: identity)
             guard AgentIdentityStore.load() == identity else { return .notPaired }
+            if refreshHelplines {
+                let helplines: [String]?
+                do {
+                    helplines = try await client.fetchHelplineDomains(for: identity)
+                } catch let error as RuleSyncClient.SyncError
+                    where error == .httpError(status: 428) {
+                    throw error
+                } catch {
+                    // A temporary blocklist failure leaves the most recent exclusions in place.
+                    helplines = nil
+                }
+                try Task.checkCancellation()
+                guard AgentIdentityStore.load() == identity else { return .notPaired }
+                if let helplines { HelplineStore.save(helplines) }
+            }
             RuleStore.save(rules)
             if let applying = apply ?? (enforce ? defaultApply(forDeviceID: identity.deviceId) : nil) {
                 do {

@@ -23,7 +23,7 @@ const feedbackModel = schema.match(/model SocialEventFeedback \{([\s\S]*?)\n\}/)
 const socialEventModel = schema.match(/model SocialEvent \{([\s\S]*?)\n\}/)?.[1] ?? "";
 
 function mockEmptyRetention() {
-  for (const model of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "alert"] as const) {
+  for (const model of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
     prismaMock[model].deleteMany.mockResolvedValue({ count: 0 });
   }
   prismaMock.alert.findMany.mockResolvedValue([]);
@@ -46,9 +46,10 @@ describe("social feedback CI database provisioning (#1065)", () => {
 describe("social feedback storage and deletion (#1065)", () => {
   it("stores one current vote per parent and event with all nullable flag-time fields", () => {
     expect(feedbackModel).toContain("@@unique([socialEventId, parentId])");
-    for (const field of ["verdict", "parentName", "firstVotedAt", "lastChangedAt", "changeCount"]) {
+    for (const field of ["verdict", "firstVotedAt", "lastChangedAt", "changeCount"]) {
       expect(feedbackModel).toMatch(new RegExp(`\\b${field}\\b`));
     }
+    expect(feedbackModel).not.toMatch(/\bparentName\b/);
     for (const field of ["modelVersion", "lang", "topCategory", "topScore", "cutoff", "path", "severity"]) {
       expect(feedbackModel).toMatch(new RegExp(`\\b${field}\\s+\\w+\\?`));
     }
@@ -100,21 +101,43 @@ describe("social feedback storage and deletion (#1065)", () => {
   });
 });
 
+describe("what a vote stores (D6, #1375)", () => {
+  // Mutant: write any of the five columns again and this row fails.
+  it("stores the vote, the category and the model version, and nothing else about the message", async () => {
+    const { writeSocialEventFeedback } = await import("../src/lib/socialFeedback.js");
+    prismaMock.$queryRaw.mockResolvedValue([{ id: "vote-1" }]);
+    await writeSocialEventFeedback({
+      socialEventId: "event-1", parentId: "parent-1", verdict: "concerning", modelVersion: "v9b", topCategory: "self_harm",
+    });
+    const [sql, ...values] = prismaMock.$queryRaw.mock.calls.at(-1)! as [string[], ...unknown[]];
+    const columns = [...sql.join("?").split(") VALUES")[0]!.matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    expect(columns).toEqual(["SocialEventFeedback", "id", "socialEventId", "parentId", "verdict", "firstVotedAt",
+      "lastChangedAt", "changeCount", "modelVersion", "topCategory"]);
+    expect(values.slice(-2)).toEqual(["v9b", "self_harm"]);
+  });
+});
+
 describe("counts-only social feedback aggregation (#1065)", () => {
   it("suppresses buckets below five and excludes a withdrawn current vote on the next run", async () => {
     const { aggregateSocialEventFeedback } = await import("../src/lib/socialFeedback.js");
-    const dimensions = { lang: "ar", topCategory: "self_harm", modelVersion: "v9b", path: "own" };
+    const dimensions = { topCategory: "self_harm", modelVersion: "v9b" };
+    prismaMock.$queryRaw.mockResolvedValue([{ childId: "child-1", region: "EU" }]);
+    prismaMock.consentRecord.findFirst.mockResolvedValue({
+      id: "consent-1", childId: "child-1", parentId: "parent-1", method: "sms_plus", jurisdiction: "EU",
+      grantedAt: new Date("2026-01-01T00:00:00Z"), expiresAt: null, revokedAt: null, thirdPartySharing: false,
+    });
     prismaMock.socialEventFeedback.groupBy.mockResolvedValue([
       { ...dimensions, verdict: "concerning", _count: { _all: 5 } },
       { ...dimensions, verdict: "not_concerning", _count: { _all: 1 } },
-      { ...dimensions, lang: "fr", verdict: "concerning", _count: { _all: 4 } },
+      { ...dimensions, topCategory: "grooming", verdict: "concerning", _count: { _all: 4 } },
     ]);
 
     await expect(aggregateSocialEventFeedback()).resolves.toEqual([
       { ...dimensions, concerning: 5, notConcerning: 1, total: 6 },
     ]);
     expect(prismaMock.socialEventFeedback.groupBy).toHaveBeenCalledWith({
-      by: ["lang", "topCategory", "modelVersion", "path", "verdict"],
+      by: ["topCategory", "modelVersion", "verdict"],
+      where: { socialEvent: { childId: { in: ["child-1"] } } },
       _count: { _all: true },
     });
 

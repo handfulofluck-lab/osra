@@ -160,7 +160,7 @@ public struct PairingClient {
     /// The claim's JSON body. Pure, so the tests pin what each platform sends.
     public static func claimPayload(code: String, deviceName: String?, device: ClaimDevice) -> [String: Any] {
         var payload: [String: Any] = [
-            "code": code,
+            "code": SupportedDigits.normalize(code),
             "platform": device.platform,
             "model": device.model,
             "osVersion": device.osVersion,

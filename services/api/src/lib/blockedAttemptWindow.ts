@@ -52,7 +52,9 @@ export function blockedSubject(kind: BlockedKind, metadata: Record<string, unkno
     return hostOf(raw).slice(0, 120);
   }
   const pkg = typeof metadata.packageId === "string" ? metadata.packageId.trim().toLowerCase() : "";
-  return /^[a-z0-9_.]{1,150}$/.test(pkg) ? pkg : "";
+  // As long as the app list allows (255), and with the hyphen Apple's identifiers may hold (#628). Never a colon: it
+  // separates the parts of the group's name.
+  return /^[a-z0-9_.-]{1,255}$/.test(pkg) ? pkg : "";
 }
 
 /** `yyyy-mm-dd` in the family's zone; UTC when the zone is missing or not one Intl knows. */
@@ -443,9 +445,13 @@ async function writeAttempt(input: RecordBlockedAttemptInput, ctx: AttemptContex
       };
       if (pushNow) delete nextGroup.summaryDueAt;
       const clearsInheritedAccess = prevMeta.requestType === "access" && input.metadata.requestType !== "access";
+      const { bodyKey: _producerBodyKey, bodyParams: _producerBodyParams, ...producerMetadata } = input.metadata;
+      const bodyKey = input.category === "web_threat" ? "alertBodyWebThreat" : "alertBodyAppBlocked";
       const nextMetadata: Record<string, unknown> = {
         ...prevMeta,
-        ...input.metadata,
+        ...producerMetadata,
+        bodyKey,
+        bodyParams: {},
         latestAt: latestIso,
         blockGroup: nextGroup,
         ...(pushNow ? nextPushDelivery(prevMeta, nowIso) : {}),

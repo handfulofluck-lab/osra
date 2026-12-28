@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../api/session_token_store.dart';
+import '../core/session_scope.dart';
+
 /// `shared_preferences` keys for the first-run wizard. The flag is stored the
 /// same way `theme_mode` and `app_locale` are: one key, read once at startup,
 /// written best-effort on every transition.
@@ -15,12 +18,13 @@ const kPairingPendingKey = 'pairing_pending';
 /// [none] means the wizard has never been started (a fresh install, or a
 /// signed-in account that predates it). [welcome] and [signIn] are the
 /// unauthenticated half; the rest need a session.
-enum OnboardingStep { none, welcome, signIn, addChild, pair, monitoring, done }
+enum OnboardingStep { none, welcome, signIn, addChild, routine, pair, monitoring, done }
 
 OnboardingStep onboardingStepFromName(String? name) => switch (name) {
       'welcome' => OnboardingStep.welcome,
       'sign_in' => OnboardingStep.signIn,
       'add_child' => OnboardingStep.addChild,
+      'routine' => OnboardingStep.routine,
       'pair' => OnboardingStep.pair,
       'monitoring' => OnboardingStep.monitoring,
       'done' => OnboardingStep.done,
@@ -31,6 +35,7 @@ String onboardingStepName(OnboardingStep step) => switch (step) {
       OnboardingStep.welcome => 'welcome',
       OnboardingStep.signIn => 'sign_in',
       OnboardingStep.addChild => 'add_child',
+      OnboardingStep.routine => 'routine',
       OnboardingStep.pair => 'pair',
       OnboardingStep.monitoring => 'monitoring',
       OnboardingStep.done => 'done',
@@ -66,6 +71,11 @@ class OnboardingState {
   /// A flow that is under way and still needs the wizard.
   bool get inProgress => !complete && step != OnboardingStep.none;
 
+  /// A phone was just paired in this setup, and the pages after pairing are not through yet.
+  bool get finishingPairing =>
+      inProgress &&
+      (step == OnboardingStep.monitoring || (step == OnboardingStep.done && !pairingPending));
+
   OnboardingState copyWith({
     bool? complete,
     OnboardingStep? step,
@@ -95,13 +105,25 @@ final onboardingRouterListenable = OnboardingRouterListenable();
 /// Persisted first-run state; `load()` runs at creation, matching the
 /// `themeModeProvider` / `localeProvider` pattern.
 final onboardingProvider = StateNotifierProvider<OnboardingNotifier, OnboardingState>((ref) {
-  final notifier = OnboardingNotifier();
+  final notifier = OnboardingNotifier(
+    tokenStore: ref.watch(sessionScopeControllerProvider).tokenStore,
+  );
   notifier.load();
   return notifier;
 });
 
 class OnboardingNotifier extends StateNotifier<OnboardingState> {
-  OnboardingNotifier() : super(const OnboardingState());
+  OnboardingNotifier({
+    SessionTokenStore? tokenStore,
+    Future<SharedPreferences> Function()? preferencesLoader,
+  })  : _tokenStore = tokenStore ?? SessionTokenStore(),
+        _ownerGeneration = tokenStore?.generation ?? 0,
+        _preferencesLoader = preferencesLoader ?? SharedPreferences.getInstance,
+        super(const OnboardingState());
+
+  final SessionTokenStore _tokenStore;
+  final int _ownerGeneration;
+  final Future<SharedPreferences> Function() _preferencesLoader;
 
   bool _disposed = false;
   bool _touched = false;
@@ -147,12 +169,32 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
   /// Back from the sign-in step to the welcome step.
   Future<void> backToWelcome() => _update(step: OnboardingStep.welcome);
 
-  /// A successful sign-in/registration: the next required step is the child.
-  Future<void> signedIn() => _update(step: OnboardingStep.addChild);
+  /// A successful sign-in/registration: the next required step is the child. A setup that is finished, or that
+  /// only has the pages after pairing left, stays where it is.
+  Future<void> signedIn() async {
+    if (state.complete || state.finishingPairing) return;
+    await _update(step: OnboardingStep.addChild);
+  }
+
+  /// osra#2355: the family already had a connected device at this start or sign-in, so there is nothing to set up.
+  /// Also clears a step that an older build stored. Someone who closed the app right after pairing still chooses
+  /// the monitored apps (#1156).
+  Future<void> familyAlreadyConnected() async {
+    if (state.complete || state.finishingPairing) return;
+    await completeSetup();
+  }
 
   /// The child was created (or an existing one was chosen).
   Future<void> childAdded(String childId) =>
+      _update(step: OnboardingStep.routine, childId: childId.isEmpty ? null : childId);
+
+  /// #1290: the parent continued with a child that already existed. Its rules are its own, so the
+  /// routine step is skipped and setup goes straight to pairing.
+  Future<void> existingChildChosen(String childId) =>
       _update(step: OnboardingStep.pair, childId: childId.isEmpty ? null : childId);
+
+  /// #1290: the parent confirmed (or skipped) the daily routine; advance to pairing.
+  Future<void> routineFinished() => _update(step: OnboardingStep.pair);
 
   /// Back from pairing to the child step.
   Future<void> backToChild() => _update(step: OnboardingStep.addChild);
@@ -205,16 +247,19 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
       loaded: true,
     );
     _set(next);
+    final generation = _ownerGeneration;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(kOnboardingCompleteKey, next.complete);
-      await prefs.setString(kOnboardingStepKey, onboardingStepName(next.step));
-      await prefs.setBool(kPairingPendingKey, next.pairingPending);
-      if (next.childId == null) {
-        await prefs.remove(kOnboardingChildIdKey);
-      } else {
-        await prefs.setString(kOnboardingChildIdKey, next.childId!);
-      }
+      final prefs = await _preferencesLoader();
+      await _tokenStore.writePreferences(generation, () async {
+        await prefs.setBool(kOnboardingCompleteKey, next.complete);
+        await prefs.setString(kOnboardingStepKey, onboardingStepName(next.step));
+        await prefs.setBool(kPairingPendingKey, next.pairingPending);
+        if (next.childId == null) {
+          await prefs.remove(kOnboardingChildIdKey);
+        } else {
+          await prefs.setString(kOnboardingChildIdKey, next.childId!);
+        }
+      });
     } catch (_) {
       // The in-memory position still applies for this session.
     }

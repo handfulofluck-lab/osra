@@ -3,11 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/mfa_reset_api.dart';
 import '../api/mfa_reset_store.dart';
 import '../api/models.dart';
+import '../core/session_scope.dart';
 import 'mfa_provider.dart';
 
 /// The request id and address the app keeps between launches. Never a
 /// password: [MfaResetStore] has no key for one.
-final mfaResetStoreProvider = Provider<MfaResetStore>((ref) => const MfaResetStore());
+final mfaResetStoreProvider = Provider<MfaResetStore>(
+  (ref) => MfaResetStore.withSession(
+    ref.watch(sessionScopeControllerProvider).tokenStore,
+  ),
+);
 
 /// The family's requests that still need a witness (`GET
 /// /v1/auth/mfa/reset/pending`).

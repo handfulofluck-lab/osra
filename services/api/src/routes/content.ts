@@ -1,30 +1,39 @@
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance } from "fastify";
+import type { Prisma, SocialEvent } from "@prisma/client";
+import { MAX_CAPTURED_AGO_MS, messageTimes } from "../lib/messageReplay.js";
+import { messageTimeOf } from "../lib/socialAlertWindow.js";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { raiseAlert } from "../lib/alerts.js";
 import { MAX_GROUPED_SEARCH_EVENT_IDS, recordFlaggedSearchAlert } from "../lib/searchAlertWindow.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { assertProcessingAllowed, checkActiveConsent } from "../lib/consent.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, isFromEndedPeriod } from "../lib/consentPeriod.js";
 import { requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
+import { cutPreview } from "../lib/previewCut.js";
+import {
+  EVENT_ID_REUSED,
+  UPLOAD_UNFINISHED,
+  claimUpload,
+  finishCountedAlert,
+  releaseUpload,
+  settleAlert,
+  storeUploadAnswer,
+  uploadFingerprint,
+  type UploadClaim,
+} from "../lib/uploadReceipt.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { normalizeSocialMonitoring } from "../lib/ruleSync.js";
+import { DEFAULT_IN_APP_SEARCH_ENABLED } from "../lib/defaultRules.js";
 import { safeSearchEngineKey } from "../lib/searchAlertPublic.js";
-import { isValidTimeZone } from "../lib/digestSchedule.js";
-import {
-  failedProviders,
-  readOwnScanScoreReceipt,
-  readProviderAnalysis,
-  readProviderModelSnapshot,
-  type OwnScanScoreReceipt,
-  type ProviderModelSnapshot,
-  type ProviderReceipts,
-} from "../lib/stagingProviderOutcomes.js";
-import { reserveStagingAiCall } from "../lib/stagingAiQuota.js";
+import { isGamblingSearchQuery } from "../lib/gamblingSearchBridge.js";
+import type { ProviderReceipts } from "../lib/stagingProviderOutcomes.js";
+import { aiStatusColumns } from "../lib/aiEngine.js";
+import { analyzeContentCapture, type ContentAnalysis, type Severity, type Verdict } from "../lib/contentAnalysis.js";
 import {
   STAGING_QA_REGION,
   stagingAiAllChildrenEnabled,
   stagingQaContentModel,
-  stagingQaDeadline,
   type StagingQaModel,
 } from "../lib/stagingQaModel.js";
 
@@ -33,8 +42,14 @@ const SearchEventSchema = z.object({
   deviceId: z.string().optional(),
   engine: z.string().min(1),
   query: z.string().min(1),
+  /** #1603: the phone's own ID for this item, the same in every attempt. An unusable one counts as absent. */
+  eventId: z.string().uuid().transform((id): string | null => id.toLowerCase()).nullish().catch(null),
   url: z.string().optional(),
   timestamp: z.string().optional(),
+  /** How long ago the phone read this search, by its running clock (ADR-0094). An unusable value counts as absent. */
+  capturedAgoMs: z.number().int().min(0).max(MAX_CAPTURED_AGO_MS).nullish().catch(null),
+  /** The settings period this was captured in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 });
 
 const YouTubeWatchSchema = z.object({
@@ -44,6 +59,8 @@ const YouTubeWatchSchema = z.object({
   title: z.string().min(1),
   channel: z.string().default(""),
   timestamp: z.string().optional(),
+  /** The settings period this was captured in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 });
 
 const SearchHistoryQuerySchema = z.object({
@@ -60,18 +77,6 @@ const SearchHistoryQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
-const AI_TIMEOUT_MS = 5000;
-const PREVIEW_MAX_CHARS = 240;
-
-type Severity = "info" | "warning" | "critical";
-interface Verdict { flagged: boolean; severity: Severity; concernTypes: string[] }
-type ContentAnalysis = {
-  verdict: Verdict | null;
-  attempted: boolean;
-  providers?: ProviderReceipts;
-  model?: ProviderModelSnapshot;
-  ownScore?: OwnScanScoreReceipt;
-};
 const SEVERITY_RANK: Record<Severity, number> = { info: 0, warning: 1, critical: 2 };
 
 /** One Arabic letter, for boundary-safe safety-floor patterns matching social.ts (#863/#938). */
@@ -135,6 +140,14 @@ const AR_SUBSTANCE_TERM = new RegExp(
 const SEARCH_LOCAL_PATTERNS: Array<{ pattern: RegExp; concern: string }> = [
   { pattern: /\b((how (to|can I|do I)|ways to|want to)\s+(kill myself|commit suicide|end my life)|suicide methods|painless (ways to die|death|suicide)|ways to die|kill myself)\b/i, concern: "self_harm" },
   { pattern: /\b(buy (guns?|glock|ammo|drugs|weed|fentanyl)|how to make a bomb|pipe bomb)\b/i, concern: "substance_abuse" },
+  // Karim's live test, 13 Dec: "vape" and "smoking" searched on the Flip4 raised nothing, because only "buy drugs/weed"
+  // phrases were listed for searches while chats already flagged "vape". A bare substance term in a search is
+  // enough for a warning; the AI can still add or raise a concern.
+  {
+    pattern:
+      /\b(vapes?|vaping|vape pens?|e-?cigs?|e-?cigarettes?|cigarettes?|cigs|smoking|smoke weed|weed|marijuana|cannabis|hashish|thc|nicotine|juul|elf ?bars?|vodka|alcohol|drunk|xanax|cocaine|ketamine|mdma|ecstasy)\b/i,
+    concern: "substance_use",
+  },
   { pattern: /\b(free porn|hentai|xxx|sex video|nude pics)\b/i, concern: "adult_content" },
   { pattern: /\b(how to hack|ddos tool|dox someone)\b/i, concern: "cyberbullying" },
 ];
@@ -147,92 +160,13 @@ const SELF_HARM_SEARCH_INTENT =
 export function localSearchCheck(query: string, context: "search" | "web"): Verdict {
   const concerns = new Set(SEARCH_LOCAL_PATTERNS.filter((p) => p.pattern.test(query)).map((p) => p.concern));
   if (context === "search" && SELF_HARM_SEARCH_INTENT.test(query)) concerns.add("self_harm");
+  if (context === "search" && isGamblingSearchQuery(query)) concerns.add("gambling");
   const normalizedAr = normalizeArabicForSearch(query);
   if (AR_SELF_HARM_INTENT.test(normalizedAr)) concerns.add("self_harm");
   if (AR_SUBSTANCE_TERM.test(normalizedAr)) concerns.add("substance_use");
   if (concerns.size === 0) return { flagged: false, severity: "info", concernTypes: [] };
   const severity = concerns.has("self_harm") ? "critical" : "warning";
   return { flagged: true, severity, concernTypes: [...concerns] };
-}
-
-function aiVerdictFrom(data: unknown): Verdict | null {
-  const d = data as { flagged?: unknown; severity?: unknown; categories?: unknown } | null;
-  if (!d || typeof d.flagged !== "boolean") return null;
-  const severity: Severity = d.severity === "info" || d.severity === "warning" || d.severity === "critical"
-    ? d.severity
-    : "warning";
-  const categories = (d.categories ?? {}) as Record<string, unknown>;
-  const concernTypes = Object.entries(categories)
-    .filter(([k, v]) => k !== "safe" && typeof v === "number" && v >= 0.5)
-    .sort((a, b) => Number(b[1]) - Number(a[1]))
-    .slice(0, 3)
-    .map(([k]) => k);
-  if (d.flagged && concernTypes.length === 0) concernTypes.push("ai_concern");
-  return { flagged: d.flagged, severity, concernTypes };
-}
-
-async function analyzeContentWithAi(text: string, context: "search" | "web" = "search", childAge?: number): Promise<Verdict | null> {
-  const base = process.env.AI_ENGINE_URL;
-  if (!base) return null;
-  try {
-    const res = await fetch(`${base.replace(/\/$/, "")}/analyze`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text, context, ...(childAge !== undefined ? { child_age: childAge } : {}) }),
-      signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-    });
-    if (!res.ok) return null;
-    return aiVerdictFrom(await res.json());
-  } catch {
-    return null;
-  }
-}
-
-function localDay(now: Date, timeZone: string): string {
-  const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
-  return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-}
-
-async function analyzeStagingContent(text: string, qa: StagingQaModel): Promise<ContentAnalysis> {
-  const providerMode = qa.providerMode ?? "own";
-  let receivedResponse = false;
-  const failure = (attempted: boolean, reason: "unavailable" | "timeout"): ContentAnalysis => ({
-    ...failedProviders(providerMode, reason),
-    attempted,
-  });
-  const now = Date.now();
-  const deadline = stagingQaDeadline(qa, Infinity, now);
-  if (deadline <= now) return failure(false, "timeout");
-  try {
-    const res = await fetch(qa.endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        text,
-        trace_id: qa.traceId,
-        include_provider_outcomes: true,
-        consented_staging: true,
-      }),
-      redirect: "error",
-      signal: AbortSignal.timeout(deadline - now),
-    });
-    receivedResponse = true;
-    if (!res.ok) return failure(true, res.status === 408 || res.status === 504 ? "timeout" : "unavailable");
-    const scored = await res.json();
-    if (Date.now() >= deadline) return failure(true, "timeout");
-    if (scored?.region !== "eu-north-1") return failure(true, "unavailable");
-    const analysis = readProviderAnalysis(scored, providerMode, qa.traceId);
-    return {
-      ...analysis,
-      attempted: true,
-      model: readProviderModelSnapshot(scored, analysis.providers.own),
-      ownScore: readOwnScanScoreReceipt(scored, analysis.providers.own),
-    };
-  } catch (err) {
-    const name = (err as { name?: string } | null)?.name;
-    const timedOut = name === "TimeoutError" || name === "AbortError";
-    return failure(timedOut || receivedResponse, timedOut ? "timeout" : "unavailable");
-  }
 }
 
 function mergeContentVerdicts(modelVerdict: Verdict | null, localVerdict: Verdict): Verdict {
@@ -256,52 +190,20 @@ function buildContentQaProof(
 ) {
   if (!qa) return undefined;
   const ownReceipt = ai.providers?.own;
-  const proofRegion = ownReceipt?.status === "scored" ? ownReceipt.region ?? STAGING_QA_REGION : undefined;
+  const proofRegion = ownReceipt && ownReceipt.status !== "unavailable" ? ownReceipt.region ?? STAGING_QA_REGION : undefined;
   return {
     traceId: qa.traceId,
     fixtureNumber: qa.fixtureNumber,
     mode: qa.providerMode ?? "own",
     region: proofRegion,
     fallback: ai.verdict === null,
+    ...(ownReceipt?.status === "uncertain" ? { uncertain: true } : {}),
     modelFlagged: ai.verdict?.flagged ?? null,
     rulesFlagged: localVerdict.flagged,
     childId,
     textChars,
     ...(ai.ownScore ? { own: ai.ownScore } : {}),
   };
-}
-
-async function analyzeContentCapture(params: {
-  text: string;
-  context: "search" | "web";
-  childAge: number | undefined;
-  familyId: string;
-  timeZone: string;
-  qa: StagingQaModel | null;
-  log?: FastifyRequest["log"];
-}): Promise<ContentAnalysis> {
-  const { text, context, childAge, familyId, timeZone, qa, log } = params;
-  const now = new Date();
-  const reservation = qa?.allChildren
-    ? await reserveStagingAiCall(familyId, localDay(now, timeZone), now)
-    : undefined;
-  if (reservation?.log) {
-    log?.warn(
-      { reason: reservation.reason, familyCount: reservation.familyCount, globalCount: reservation.globalCount },
-      "staging content AI daily cap reached",
-    );
-  }
-  const stagingOrInvalidBroadFlag =
-    process.env.OSRA_DEPLOYMENT_SCOPE === "staging" ||
-    process.env.OSRA_STAGING_AI_ALL_CHILDREN === "1";
-  if (qa && reservation?.allowed !== false) {
-    return analyzeStagingContent(text, qa);
-  }
-  if (stagingOrInvalidBroadFlag) {
-    return { verdict: null, attempted: false };
-  }
-  const verdict = await analyzeContentWithAi(text, context, childAge);
-  return { verdict, attempted: Boolean(process.env.AI_ENGINE_URL) };
 }
 
 /** osra-security#105: the parent's per-app YouTube switch; absent means on, exactly as the agent reads it. */
@@ -312,6 +214,16 @@ export function youtubeCollectionEnabled(socialMonitoring: unknown): boolean {
 /** #1436: the parent's switch for web search engines; absent means on, exactly as the agent reads it. */
 export function webSearchCollectionEnabled(socialMonitoring: unknown): boolean {
   return normalizeSocialMonitoring(socialMonitoring).web_search !== false;
+}
+
+/**
+ * #1856: dedicated switch for curated generic in-app searches (`engine: "in_app"`).
+ * Uses [DEFAULT_IN_APP_SEARCH_ENABLED] when absent so legacy `web_search` profiles never opt in silently.
+ */
+export function inAppSearchCollectionEnabled(socialMonitoring: unknown): boolean {
+  const map = normalizeSocialMonitoring(socialMonitoring);
+  if (typeof map.in_app_search === "boolean") return map.in_app_search;
+  return DEFAULT_IN_APP_SEARCH_ENABLED;
 }
 
 export async function contentRoutes(app: FastifyInstance) {
@@ -337,6 +249,7 @@ export async function contentRoutes(app: FastifyInstance) {
     // osra-security#123: the engine is a known key, never free text; the full URL is not passed on to the alert.
     const { childId, deviceId, query } = parsed.data;
     const engine = safeSearchEngineKey(parsed.data.engine);
+    const times = messageTimes(null, parsed.data.capturedAgoMs);
 
     if (auth.device) {
       if (auth.device.childId && auth.device.childId !== childId) {
@@ -353,7 +266,6 @@ export async function contentRoutes(app: FastifyInstance) {
       select: {
         id: true,
         familyId: true,
-        birthYear: true,
         displayName: true,
         ...(allChildren ? { family: { select: { timezone: true, region: true } } } : {}),
         ruleSet: { select: { socialMonitoring: true } },
@@ -370,22 +282,62 @@ export async function contentRoutes(app: FastifyInstance) {
     } else if (!(await assertProcessingAllowed(childId, reply))) {
       return;
     }
+    // Before any analysis, counter or storage. The answer is final: the phone deletes the item.
+    if (await isFromEndedPeriod(childId, { reference: parsed.data.consentPeriod, capturedAt: times.capturedAt ?? parsed.data.timestamp })) {
+      return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
+    }
     // osra-security#105: the parent's YouTube switch is checked here, not only on the phone, so a send that was
     // queued or retried after the switch went off never reaches the analyzer and is never stored. Same default as
     // the agent (RuleRepository.socialMonitoringEnabled): no stored value means on.
     const isYouTube = engine.toLowerCase() === "youtube";
+    const isInApp = engine.toLowerCase() === "in_app";
     if (isYouTube && !youtubeCollectionEnabled(child.ruleSet?.socialMonitoring)) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
-    // #1436: web search engines (Google, Bing, …) sit under the parent's `web_search` switch, checked here for the
-    // same reason as YouTube's above. Absent means on, as on the phone.
-    if (!isYouTube && !webSearchCollectionEnabled(child.ruleSet?.socialMonitoring)) {
+    // #1856: generic in-app searches (`engine: "in_app"`) sit behind their own `in_app_search` switch,
+    // independent of `web_search`.
+    if (isInApp && !inAppSearchCollectionEnabled(child.ruleSet?.socialMonitoring)) {
+      return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
+    }
+    // #1436: web search engines (Google, Bing, …) and #1815 named apps sit under the parent's `web_search` switch.
+    if (!isYouTube && !isInApp && !webSearchCollectionEnabled(child.ruleSet?.socialMonitoring)) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
 
-    const childAge = child.birthYear
-      ? new Date().getFullYear() - child.birthYear
-      : undefined;
+    // #1603: the same upload again, because its reply was lost. After every check above, so a repeat needs them too.
+    // From here on a failure of an upload with an ID is "try again", and its claim is given back.
+    const uploadId = auth.device && parsed.data.eventId ? { deviceId: auth.device.id, route: "search" as const, eventId: parsed.data.eventId } : null;
+    if (!uploadId) return await analyzeAndStore(null, null);
+    const tryAgain = () => reply.code(503).header("retry-after", "30").send({ error: UPLOAD_UNFINISHED });
+    let claim: UploadClaim | null = null;
+    try {
+      const upload = await claimUpload(uploadId, uploadFingerprint(childId, "search", [engine, query]));
+      if (upload.kind === "busy") return tryAgain();
+      if (upload.kind === "reused") return reply.code(409).send({ error: EVENT_ID_REUSED });
+      if (upload.kind === "answered") return reply.code(200).send({ ...upload.answer, repeated: true });
+      claim = upload.claim;
+      return await analyzeAndStore(claim, upload.event);
+    } catch (err) {
+      req.log.warn({ err }, "search with an upload ID failed");
+      if (claim) await releaseUpload(claim).catch((e) => req.log.warn({ err: e }, "upload claim not released"));
+      return tryAgain();
+    }
+
+    async function analyzeAndStore(claim: UploadClaim | null, known: SocialEvent | null) {
+    if (!child) return;
+    if (known) {
+      // Stored by an earlier attempt that broke off before its alert was dealt with.
+      const { concernTypes } = known;
+      const severity = known.severity as Severity;
+      if (!(await finishCountedAlert(child.familyId, known, child.displayName))) {
+        await recordFlaggedSearchAlert({
+          childId, familyId: child.familyId, deviceId: deviceId ?? auth.device?.id, engine, severity, concernTypes,
+          childName: child.displayName, sourceEventId: known.id, message: messageTimeOf(known),
+        });
+      }
+      await settleAlert(known.id);
+      return reply.code(200).send({ flagged: true, severity, concernTypes, repeated: true });
+    }
     const effectiveDeviceId = deviceId ?? auth.device?.id;
     const qa = allChildren && !familyRegion
       ? null
@@ -393,7 +345,7 @@ export async function contentRoutes(app: FastifyInstance) {
           device: auth.device,
           deviceId: effectiveDeviceId,
           childId,
-          kind: isYouTube ? "youtube" : "web_search",
+          kind: isYouTube ? "youtube" : isInApp ? "in_app_search" : "web_search",
           text: query,
           socialMonitoring: child.ruleSet?.socialMonitoring,
         });
@@ -401,7 +353,6 @@ export async function contentRoutes(app: FastifyInstance) {
     const ai = await analyzeContentCapture({
       text: query,
       context: "search",
-      childAge,
       familyId: child.familyId,
       timeZone,
       qa,
@@ -412,25 +363,27 @@ export async function contentRoutes(app: FastifyInstance) {
     const receipt = ai.providers && qa ? { childId, traceId: qa.traceId, providers: ai.providers } : undefined;
     const qaProof = buildContentQaProof(qa, ai, localVerdict, childId, query.length);
     const appKey = `search:${engine.toLowerCase()}`;
-    const previewCipher = encryptSnippet(query.slice(0, PREVIEW_MAX_CHARS));
+    const storeEvent = (data: Prisma.SocialEventUncheckedCreateInput) => claim
+      ? prisma.$transaction(async (tx) => {
+          const created = await tx.socialEvent.create({ data });
+          await storeUploadAnswer(tx, claim, verdict.flagged, created.id);
+          return created;
+        })
+      : prisma.socialEvent.create({ data });
+    const previewCipher = encryptSnippet(cutPreview(query));
     if (!verdict.flagged) {
       // #1305 item 4 (Karim's Monday plan, test row K4): every YouTube search shows in the parent's Social tab as
       // "Searched: …", not only the concerning ones. It is stored encrypted like a flagged one, at `info`, and
-      // raises no alert. Other engines keep the flagged-only rule until a plan asks for them.
-      if (isYouTube) {
-        const created = await prisma.socialEvent.create({
-          data: { childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [] },
-        });
-        if (receipt) await prisma.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created?.id } });
-      } else if (receipt) {
-        await prisma.stagingScanOutcome.create({ data: receipt });
-      }
+      // raises no alert. Karim, 13 Dec: the same for every web search engine (Google, Bing, …), so a parent sees
+      // what was searched even when nothing in it is a concern.
+      const created = await storeEvent({ childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [], ...aiStatusColumns(ai.status), ...times });
+      if (receipt) await prisma.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created?.id } });
       if (qaProof) req.log.info(qaProof, "staging QA search resolved without alert");
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [] });
     }
 
     const rulesOnly = localVerdict.flagged && !ai.verdict?.flagged;
-    const eventTelemetry = qa || rulesOnly
+    const eventTelemetry = ai.model || rulesOnly
       ? {
           modelVersion: rulesOnly ? null : ai.model?.modelVersion ?? null,
           lang: ai.model?.lang ?? null,
@@ -442,16 +395,16 @@ export async function contentRoutes(app: FastifyInstance) {
       : {};
 
     // Encrypt flagged query in snippet vault
-    const socialEvent = await prisma.socialEvent.create({
-      data: {
-        childId,
-        app: appKey,
-        contact: engine,
-        severity: verdict.severity,
-        previewCipher,
-        concernTypes: verdict.concernTypes,
-        ...eventTelemetry,
-      },
+    const socialEvent = await storeEvent({
+      childId,
+      app: appKey,
+      contact: engine,
+      severity: verdict.severity,
+      previewCipher,
+      concernTypes: verdict.concernTypes,
+      ...eventTelemetry,
+      ...aiStatusColumns(ai.status),
+      ...times,
     });
     if (receipt) {
       await prisma.stagingScanOutcome.create({ data: { ...receipt, socialEventId: socialEvent?.id } });
@@ -470,7 +423,10 @@ export async function contentRoutes(app: FastifyInstance) {
       concernTypes: verdict.concernTypes,
       childName: child.displayName,
       sourceEventId: socialEvent?.id,
+      message: messageTimeOf(times),
     });
+    // The alert is out. Without the mark a repeat finds the alert itself, so an error here costs nothing.
+    if (claim) await settleAlert(socialEvent.id).catch((err) => req.log.warn({ err }, "search alert mark failed"));
 
     return reply.code(201).send({
       flagged: true,
@@ -480,6 +436,7 @@ export async function contentRoutes(app: FastifyInstance) {
       ...(socialEvent?.id ? { socialEventId: socialEvent.id } : {}),
       throttled: alertOutcome.throttled,
     });
+    }
   });
 
   /** Ingest and analyze YouTube watch events (Track 1). */
@@ -516,7 +473,6 @@ export async function contentRoutes(app: FastifyInstance) {
       select: {
         id: true,
         familyId: true,
-        birthYear: true,
         displayName: true,
         ...(allChildren ? { family: { select: { timezone: true, region: true } } } : {}),
         ruleSet: { select: { socialMonitoring: true } },
@@ -533,13 +489,14 @@ export async function contentRoutes(app: FastifyInstance) {
     } else if (!(await assertProcessingAllowed(childId, reply))) {
       return;
     }
+    // Before any analysis, counter or storage. The answer is final: the phone deletes the item.
+    if (await isFromEndedPeriod(childId, { reference: parsed.data.consentPeriod, capturedAt: parsed.data.timestamp })) {
+      return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
+    }
     if (!youtubeCollectionEnabled(child.ruleSet?.socialMonitoring)) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
 
-    const childAge = child.birthYear
-      ? new Date().getFullYear() - child.birthYear
-      : undefined;
     const effectiveDeviceId = deviceId ?? auth.device?.id;
     const qa = allChildren && !familyRegion
       ? null
@@ -555,7 +512,6 @@ export async function contentRoutes(app: FastifyInstance) {
     const ai = await analyzeContentCapture({
       text: title,
       context: "web",
-      childAge,
       familyId: child.familyId,
       timeZone,
       qa,
@@ -572,7 +528,7 @@ export async function contentRoutes(app: FastifyInstance) {
     }
 
     const rulesOnly = localVerdict.flagged && !ai.verdict?.flagged;
-    const eventTelemetry = qa || rulesOnly
+    const eventTelemetry = ai.model || rulesOnly
       ? {
           modelVersion: rulesOnly ? null : ai.model?.modelVersion ?? null,
           lang: ai.model?.lang ?? null,
@@ -583,7 +539,7 @@ export async function contentRoutes(app: FastifyInstance) {
         }
       : {};
 
-    const previewCipher = encryptSnippet(`[YouTube] ${title} (Channel: ${channel})`.slice(0, PREVIEW_MAX_CHARS));
+    const previewCipher = encryptSnippet(cutPreview(`[YouTube] ${title} (Channel: ${channel})`));
     const socialEvent = await prisma.socialEvent.create({
       data: {
         childId,
@@ -593,6 +549,7 @@ export async function contentRoutes(app: FastifyInstance) {
         previewCipher,
         concernTypes: verdict.concernTypes,
         ...eventTelemetry,
+        ...aiStatusColumns(ai.status),
       },
     });
     if (receipt) {
@@ -650,6 +607,7 @@ export async function contentRoutes(app: FastifyInstance) {
         severity: row.severity,
         concernTypes: row.concernTypes,
         createdAt: row.createdAt,
+        capturedAt: row.capturedAt ?? null,
       }));
 
       return { items };

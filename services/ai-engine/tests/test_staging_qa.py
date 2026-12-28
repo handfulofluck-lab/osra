@@ -3,7 +3,7 @@ import json
 import sys
 from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import boto3
@@ -164,6 +164,44 @@ def test_consented_stockholm_collector_reaches_cpu_without_fixture_or_expiry(con
     assert bedrock.calls == []
 
 
+@pytest.mark.parametrize("length", [1_025, 4_000, staging_qa.MAX_TEXT_CHARS])
+def test_consented_mode_scores_a_long_text_whole(consented_staging, caplog, length):
+    # Mutants: bring back the 1,024-byte limit, cut the text before the model, or hide how much was read.
+    scorer, hosted, bedrock = consented_staging
+    text = ("The group agreed to leave an example out. " * 400)[:length]
+    scorer.return_value = own_model_service.PartScores(scorer.return_value, parts_read=16, parts_total=40)
+    with caplog.at_level("INFO"):
+        response = TestClient(app).post(PATH, json=payload(text=text, include_provider_outcomes=True,
+                                                          consented_staging=True))
+    assert response.status_code == 200
+    own = response.json()["outcomes"]["own"]
+    assert own["status"] == "scored" and (own["parts_read"], own["parts_total"]) == (16, 40)
+    scorer.assert_called_once_with(text)
+    assert "parts_read=16 parts_total=40" in caplog.text and text[:20] not in caplog.text
+    hosted.assert_not_called()
+    assert bedrock.calls == []
+
+
+@pytest.mark.parametrize("text", ["م" * staging_qa.MAX_TEXT_CHARS, "\U0001F600" * (staging_qa.MAX_TEXT_CHARS // 2)],
+                         ids=["arabic", "emoji"])
+def test_the_request_limit_fits_the_longest_text_the_api_sends(consented_staging, monkeypatch, text):
+    # Mutant: a byte limit below six bytes per character refuses escaped Arabic that is short enough. An emoji counts as
+    # two characters in the API (`text.length`) and takes twelve bytes escaped.
+    score = AsyncMock(return_value={"status": "uncertain", "reason": "uncalibrated_language"})
+    monkeypatch.setattr(staging_qa, "score_cpu", score)
+    body = json.dumps(payload(text=text, include_provider_outcomes=True, consented_staging=True), ensure_ascii=True)
+    response = TestClient(app).post(PATH, content=body, headers={"content-type": "application/json"})
+    assert response.status_code == 200
+    assert score.await_args.args[0] == text
+
+
+def test_fixture_mode_keeps_its_short_limit(setup_qa):
+    # Mutant: the long limit also opens the mode that calls an external provider.
+    response = TestClient(app).post(PATH, json=payload(text="é" * 513, include_provider_outcomes=True))
+    assert response.status_code == 422 and response.json() == {"detail": "invalid_request"}
+    assert setup_qa.calls == []
+
+
 @pytest.mark.parametrize("name,value", [
     ("OSRA_DEPLOYMENT_SCOPE", "production"),
     ("OSRA_STAGING_QA_ANALYZER_ENABLED", "0"),
@@ -212,13 +250,13 @@ def test_consented_collector_requires_strict_true_rollout_marker(consented_stagi
 
 
 def test_consented_mode_applies_body_guards_and_closes_raw_cpu_http(consented_staging):
-    # Mutants: accept direct HTTP CPU calls or remove the text-byte/receipt boundary.
+    # Mutants: accept direct HTTP CPU calls or remove the text-length/receipt boundary.
     scorer, hosted, bedrock = consented_staging
     with TestClient(app) as client:
         direct = client.post(f"{PATH}/own", json=payload())
         missing_outcomes = client.post(PATH, json=payload(consented_staging=True))
-        oversized = client.post(PATH, json=payload(text="é" * 513, include_provider_outcomes=True,
-                                                  consented_staging=True))
+        oversized = client.post(PATH, json=payload(text="é" * (staging_qa.MAX_TEXT_CHARS + 1),
+                                                  include_provider_outcomes=True, consented_staging=True))
     with TestClient(own_model_service.own_model_app) as standalone:
         direct_alias = standalone.post(PATH, json=payload())
     assert direct.status_code == direct_alias.status_code == 404
@@ -467,17 +505,25 @@ def test_both_returns_independent_verdicts_for_one_scan(setup_qa, monkeypatch, b
 
 def test_actual_route_deadline_keeps_already_completed_bedrock_result(setup_qa, monkeypatch):
     # Mutant: a timeout around gather() discards the completed positive.
-    import time
+    # osra#1103: the own model is held on an event, not a sleep, so it is certain to be pending at
+    # the deadline, and Bedrock gets a full second (not 50 ms) to hop through a worker thread.
+    import threading
 
-    def delayed(*_):
-        time.sleep(0.12)
+    release = threading.Event()
+
+    def held(*_):
+        release.wait(timeout=10)
         return {"model": "v9", "language": "en", "categories": {}, "flagged_categories": []}
 
     monkeypatch.setenv("OSRA_STAGING_QA_ENGINE", "both")
-    monkeypatch.setattr(staging_qa, "MAX_INFERENCE_SECONDS", 0.05)
-    monkeypatch.setattr(staging_qa, "score_own", delayed)
+    monkeypatch.setattr(staging_qa, "MAX_INFERENCE_SECONDS", 1.0)
+    monkeypatch.setattr(staging_qa, "score_own", held)
     with TestClient(app) as client:
-        result = client.post(PATH, json=payload(include_provider_outcomes=True)).json()
+        try:
+            result = client.post(PATH, json=payload(include_provider_outcomes=True)).json()
+        finally:
+            # Free the worker thread before the client closes its event loop.
+            release.set()
     assert result["outcomes"]["bedrock"]["flagged"] is True
     assert result["outcomes"]["own"] == {"status": "unavailable", "reason": "timeout"}
 
@@ -748,6 +794,25 @@ def test_french_hybrid_second_look_respects_default_off_flag_and_default_config(
         assert "hybrid_second_look" not in res_v9.json()
         assert set(res_v9.json()["outcomes"]) == {"own"}
         assert setup_qa.calls == []
+
+
+@pytest.mark.parametrize("text", ["🙂", "12345", "спасибо"])
+def test_consented_stockholm_reports_uncalibrated_without_outage(consented_staging, monkeypatch, caplog, text):
+    # Mutant: look up the uncalibrated pseudo-model as though it were a real checkpoint.
+    _, hosted, bedrock = consented_staging
+    _install_swap_prep_registry(monkeypatch, v9b_flagged=False)
+    with caplog.at_level("INFO", logger=staging_qa.__name__):
+        response = TestClient(app).post(
+            PATH, json=payload(text=text, include_provider_outcomes=True, consented_staging=True),
+        )
+    assert response.status_code == 200
+    assert response.json()["outcomes"] == {
+        "own": {"status": "uncertain", "reason": "uncalibrated_language"},
+    }
+    assert "provider unavailable" not in caplog.text
+    assert "provider uncertain" in caplog.text
+    assert bedrock.calls == []
+    hosted.assert_not_called()
 
 
 def test_consented_stockholm_mode_never_calls_bedrock_even_with_hybrid_flag_or_french_config(consented_staging, monkeypatch, caplog):

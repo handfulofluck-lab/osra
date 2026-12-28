@@ -5,6 +5,10 @@ type Provider = "bedrock" | "own";
 type Severity = "info" | "warning" | "critical";
 type Reason = "timeout" | "unavailable";
 type Receipt = { status: "unavailable"; reason: Reason } | {
+  status: "uncertain";
+  reason: "uncalibrated_language";
+  region: "eu-north-1";
+} | {
   status: "scored";
   region?: "eu-north-1" | "eu-central-1";
   model: string;
@@ -40,11 +44,16 @@ export function failedProviders(mode: ProviderMode, reason: Reason): ProviderAna
   return { providers: Object.fromEntries(selected(mode).map((name) => [name, unavailable(reason)])), verdict: null };
 }
 
-function readOutcome(name: Provider, value: unknown): { receipt: Receipt; severity: Severity } {
+function readOutcome(name: Provider, value: unknown, stockholmOwn: boolean): { receipt: Receipt; severity: Severity } {
   const failed = { receipt: unavailable(), severity: "info" as const };
   if (!record(value)) return failed;
   if (value.status === "unavailable") {
     return { receipt: unavailable(value.reason === "timeout" ? "timeout" : "unavailable"), severity: "info" };
+  }
+  if (value.status === "uncertain") {
+    if (name !== "own" || !stockholmOwn || value.reason !== "uncalibrated_language" ||
+        Object.keys(value).length !== 2) return failed;
+    return { receipt: { status: "uncertain", reason: "uncalibrated_language", region: "eu-north-1" }, severity: "info" };
   }
   const { status, model, flagged, severity, categories, flagged_categories: flags } = value;
   if (status !== "scored" || typeof model !== "string" ||
@@ -99,18 +108,19 @@ export function readProviderAnalysis(
   }
   const providers: ProviderReceipts = {};
   const concerns = new Set<string>();
-  let anyScored = false;
+  let anyResolved = false;
   let severity: Severity = "info";
   for (const name of expectedNames) {
-    const outcome = readOutcome(name, outcomes[name]);
+    const outcome = readOutcome(name, outcomes[name], stockholmOwn);
     providers[name] = outcome.receipt;
-    if (outcome.receipt.status !== "scored") continue;
+    if (outcome.receipt.status === "unavailable") continue;
+    anyResolved = true;
+    if (outcome.receipt.status === "uncertain") continue;
     if (stockholmOwn) outcome.receipt.region = name === "own" ? "eu-north-1" : STAGING_QA_REGION;
-    anyScored = true;
     if (outcome.severity === "critical" || severity === "info") severity = outcome.severity;
     for (const category of outcome.receipt.flagged_categories) concerns.add(category);
   }
-  return { providers, verdict: anyScored ? { flagged: concerns.size > 0, severity, concernTypes: [...concerns] } : null };
+  return { providers, verdict: anyResolved ? { flagged: concerns.size > 0, severity, concernTypes: [...concerns] } : null };
 }
 
 export function readProviderModelSnapshot(

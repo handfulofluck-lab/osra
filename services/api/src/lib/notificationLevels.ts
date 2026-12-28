@@ -25,7 +25,7 @@ export const NOTIFICATION_LEVELS = ["alert", "quiet", "app_only"] as const;
 export type NotificationLevel = (typeof NOTIFICATION_LEVELS)[number];
 
 /** Categories that always notify with sound and can never be lowered. */
-export const LOCKED_NOTIFICATION_CATEGORIES = ["sos", "tamper"] as const;
+export const LOCKED_NOTIFICATION_CATEGORIES = ["sos", "tamper", "device_pin_reset"] as const;
 
 /**
  * The categories a parent can set, in the order the app shows them (most serious first). These are the
@@ -36,6 +36,7 @@ export const NOTIFICATION_CATEGORIES = [
   "sos",
   "tamper",
   "self_harm",
+  "helpline_visit",
   "grooming",
   "cyberbullying",
   "ai_concern",
@@ -43,8 +44,11 @@ export const NOTIFICATION_CATEGORIES = [
   "gaming_chat",
   "unknown_contact",
   "web_threat",
+  "suggestive_site",
   "app_blocked",
   "install_request",
+  "app_first_used",
+  "update_declined",
   "vpn_detected",
   "screen_time_exceeded",
   "geofence",

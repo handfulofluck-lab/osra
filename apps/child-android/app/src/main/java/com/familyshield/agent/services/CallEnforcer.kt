@@ -215,7 +215,7 @@ class CallEnforcer(
                 CallAction.RemoveRingCover -> removeCover()
                 is CallAction.ReportCall -> {
                     Log.w(TAG, "blocked call by ${action.pkg} still up after the hang-up; telling the parent (#444)")
-                    TamperAlertWorker.enqueue(
+                    TamperAlertWorker.enqueueAndPostImmediately(
                         service,
                         TamperAlertWorker.TYPE_BLOCK_BYPASS,
                         eventAtMs = action.callStartMs,

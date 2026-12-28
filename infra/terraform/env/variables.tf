@@ -294,8 +294,31 @@ variable "api_requests_per_target" {
   }
 }
 
+variable "api_command_wait_max_open" {
+  description = "How many computers may wait for a command at one API task (#2354, command_wait.tf). 0 = nobody waits. A usage limit: Karim agrees the number before it is set anywhere."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.api_command_wait_max_open == floor(var.api_command_wait_max_open) && var.api_command_wait_max_open >= 0 && var.api_command_wait_max_open <= 2000
+    error_message = "api_command_wait_max_open must be a whole number from 0 to 2000 (2000 is the most that was measured)."
+  }
+}
+
+variable "api_deployment_maximum_percent" {
+  description = "How many API tasks may run during a deployment, in percent of the desired count. 200 doubles them; production uses 150, because each task may need up to 22 database connections (production.tfvars.example)."
+  type        = number
+  default     = 200
+
+  validation {
+    # The service keeps 100% healthy and ECS rounds down: below 150 a service of 2 tasks could never start a new one.
+    condition     = var.api_deployment_maximum_percent >= 150 && var.api_deployment_maximum_percent <= 200
+    error_message = "api_deployment_maximum_percent must be between 150 and 200."
+  }
+}
+
 variable "api_max_count" {
-  description = "Autoscaling ceiling for API tasks: 4 in staging; production sizes it from expected peak (ADR-0056), 20 at launch."
+  description = "Autoscaling ceiling for API tasks: 4 in staging; production sizes it from expected peak (ADR-0056) and from the connections its database allows (production.tfvars.example)."
   type        = number
   default     = 4
 
@@ -388,6 +411,21 @@ variable "email_from" {
   description = "EMAIL_FROM for the API, e.g. \"OSRA <no-reply@osratech.com>\". Empty = not set."
   type        = string
   default     = ""
+}
+
+variable "signup_allowed" {
+  description = "Who may create an account (SIGNUP_ALLOWED_SHA256): \"open\", or up to 100 SHA-256 digests of the allowed e-mail addresses (trimmed, lower case), separated by commas. Empty = not set, which leaves sign-up open; production MUST set it."
+  type        = string
+  default     = ""
+
+  validation {
+    # Entry by entry: Terraform's regex engine refuses one pattern for the whole list (over 1,000 repeats).
+    condition = contains(["", "open"], var.signup_allowed) || (
+      length(split(",", var.signup_allowed)) <= 100 &&
+      alltrue([for d in split(",", var.signup_allowed) : can(regex("^[0-9a-f]{64}$", d))])
+    )
+    error_message = "signup_allowed must be \"open\" or 1 to 100 SHA-256 digests (64 lower-case hex characters), separated by commas without spaces."
+  }
 }
 
 variable "audit_logs_enabled" {
@@ -513,5 +551,93 @@ variable "staging_sms" {
       ))
     )
     error_message = "staging_sms requires Stockholm staging and a pinned account; sms_region must be eu-north-1 or eu-central-1, origination_identity a phone-* id, allowed_countries a comma list of ISO codes, and the secrets the full osra-staging/sms-email-mirror-* and osra-staging/sms-code-hmac-* Secrets Manager ARNs."
+  }
+}
+
+variable "staging_whatsapp" {
+  description = "Optional live WhatsApp verification and sign-in codes for Stockholm staging. Use the AWS End User Messaging Social phone number ID linked in Frankfurt in the pinned staging account."
+  type = object({
+    phone_number_id    = string
+    template_name      = optional(string, "osra_verification_code")
+    template_language  = optional(string, "en")
+    template_languages = optional(set(string), [])
+  })
+  default  = null
+  nullable = true
+
+  validation {
+    condition = var.staging_whatsapp == null ? true : (
+      var.environment == "staging" &&
+      var.region == "eu-north-1" &&
+      var.assume_role_arn == "" &&
+      length(var.allowed_account_ids) == 1 &&
+      can(regex("^phone-number-id-[0-9a-zA-Z]{1,99}$", var.staging_whatsapp.phone_number_id)) &&
+      can(regex("^[a-z0-9_]{1,64}$", var.staging_whatsapp.template_name)) &&
+      can(regex("^[a-z]{2}(_[A-Z]{2})?$", var.staging_whatsapp.template_language)) &&
+      alltrue([for language in var.staging_whatsapp.template_languages : contains(["en", "ar", "fr", "id", "ms", "tr", "ur"], language)])
+    )
+    error_message = "staging_whatsapp requires Stockholm staging, one pinned account, a concrete AWS phone-number-id, and an authentication template with a Meta language code. Approved template languages must be drawn from en, ar, fr, id, ms, tr, and ur."
+  }
+}
+
+variable "ai_engine" {
+  description = "Production's private AI service (ai_engine.tf, ADR-0077): the image digest, the release record it serves, and the serving configurations the API accepts. Null = no service, and the API scores with its local rules."
+  type = object({
+    image_digest           = string
+    release                = string
+    release_sha256         = string
+    approval_sha256        = optional(string, "") # empty: the release can be proved, not served
+    serving_config_sha256  = string
+    accepted_config_sha256 = list(string)
+    tasks                  = optional(number, 1)
+  })
+  default = null
+
+  validation {
+    condition = var.ai_engine == null ? true : (
+      var.environment == "production" &&
+      can(regex("^sha256:[0-9a-f]{64}$", var.ai_engine.image_digest)) &&
+      can(regex("^release-[a-z0-9.-]+\\.json$", var.ai_engine.release)) &&
+      can(regex("^[0-9a-f]{64}$", var.ai_engine.release_sha256)) &&
+      can(regex("^([0-9a-f]{64})?$", var.ai_engine.approval_sha256)) &&
+      contains([1, 2], length(var.ai_engine.accepted_config_sha256)) &&
+      alltrue([for sha in var.ai_engine.accepted_config_sha256 : can(regex("^[0-9a-f]{64}$", sha))]) &&
+      contains(var.ai_engine.accepted_config_sha256, var.ai_engine.serving_config_sha256) &&
+      contains([1, 2], var.ai_engine.tasks)
+    )
+    error_message = "ai_engine is for production only. It needs an image digest, a release-*.json name with its SHA-256, an approval SHA-256 or none, one or two accepted serving configurations that include the one being served, and 1 or 2 tasks."
+  }
+}
+
+variable "closed_exit" {
+  description = "Production: the API's tasks get no route to the internet, only a small service that sends the push messages (closed_exit.tf, ADR-0077 D1). It uses the network pieces that come with ai_engine."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.closed_exit || (var.environment == "production" && var.ai_engine != null)
+    error_message = "closed_exit is for production only and needs ai_engine, whose private AWS endpoints it uses."
+  }
+
+  validation {
+    condition     = !var.closed_exit || var.push_enabled
+    error_message = "closed_exit needs push_enabled: the exit's only task is to send pushes, and it does not start without the Google key."
+  }
+}
+
+variable "test_plan_time" {
+  description = "For the tests only: the moment a plan counts as made (RFC 3339). Empty = now."
+  type        = string
+  default     = ""
+}
+
+variable "permissions_boundary_arn" {
+  description = "Upper limit (IAM permissions boundary) of every role this stack makes. Null = none. Once the roles carry one, keep it set: a plan with null would take it off again."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.permissions_boundary_arn == null || can(regex("^arn:aws:iam::[0-9]{12}:policy/([A-Za-z0-9+=,.@_-]+/)*[A-Za-z0-9+=,.@_-]+$", var.permissions_boundary_arn))
+    error_message = "Give the full ARN of a policy in the account that this stack is applied to, or leave it out."
   }
 }

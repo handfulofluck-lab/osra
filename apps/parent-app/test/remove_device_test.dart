@@ -181,7 +181,18 @@ void main() {
       parent: const {'role': 'guardian', 'permissions': <String>['alerts']},
     );
 
-    expect(find.byKey(const ValueKey('deviceActionsMenu-dev-1')), findsNothing);
+    // #1687 (UI/UX Bureau 7630200786): a view-only parent has the menu for "About this device" only;
+    // it never offers Remove or Rename, enabled or disabled.
+    final menu = find.byKey(const ValueKey('deviceActionsMenu-dev-1'));
+    expect(menu, findsOneWidget);
+    await tester.ensureVisible(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('aboutDeviceMenuItem-dev-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('removeDeviceMenuItem-dev-1')), findsNothing);
+    expect(find.byKey(const ValueKey('renameDeviceMenuItem-dev-1')), findsNothing);
+    expect(find.text('Remove device'), findsNothing);
   });
 
   testWidgets('guardian with devices permission keeps Remove device', (tester) async {
@@ -199,7 +210,18 @@ void main() {
       parent: const {'role': 'co-parent', 'permissions': <String>['alerts']},
     );
 
-    expect(find.byKey(const ValueKey('deviceActionsMenu-dev-1')), findsNothing);
+    // #1687 (UI/UX Bureau 7630200786): a view-only parent has the menu for "About this device" only;
+    // it never offers Remove or Rename, enabled or disabled.
+    final menu = find.byKey(const ValueKey('deviceActionsMenu-dev-1'));
+    expect(menu, findsOneWidget);
+    await tester.ensureVisible(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('aboutDeviceMenuItem-dev-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('removeDeviceMenuItem-dev-1')), findsNothing);
+    expect(find.byKey(const ValueKey('renameDeviceMenuItem-dev-1')), findsNothing);
+    expect(find.text('Remove device'), findsNothing);
   });
 
   testWidgets('co-parent with devices permission keeps Remove device', (tester) async {
@@ -282,7 +304,12 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('deviceActionsMenu-dev-1')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text(locale.languageCode == 'ar' ? 'إزالة الجهاز' : 'Remove device'));
+        // #1687: with a third entry the menu is taller than this 320x568 screen at 3.1x text, so the
+        // parent scrolls the menu to reach Remove.
+        final removeEntry = find.text(locale.languageCode == 'ar' ? 'إزالة الجهاز' : 'Remove device');
+        await tester.ensureVisible(removeEntry);
+        await tester.pumpAndSettle();
+        await tester.tap(removeEntry);
         await tester.pumpAndSettle();
 
         // Item 1: full-screen page on compact viewport, not AlertDialog.

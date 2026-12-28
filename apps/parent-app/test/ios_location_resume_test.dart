@@ -21,7 +21,11 @@ void main() {
         'location and live channel on foreground resume on ${platform.name}',
         (tester) async {
       FlutterSecureStorage.setMockInitialValues({'jwt': 'fixture-session'});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: true,
+        'server_url': 'http://testserver',
+        'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+      });
 
       var latitude = 1.0;
       var socketAttempts = 0;

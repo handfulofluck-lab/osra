@@ -1,0 +1,2 @@
+### Fixed
+- Windows agent (Debug): an unpaired `OSRA.Service` process that pairs while running now seeds its unpaired transport config via `AgentConfig.CreateUnpairedTransport` so `API_BASE` and `FS_SET_SYSTEM_PROXY` overrides apply immediately to the first paired session without a service restart (#1782). Release builds remain pinned to `https://api.osratech.com` with `SetSystemProxy = true` and ignore environment overrides.

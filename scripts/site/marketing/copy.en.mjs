@@ -146,13 +146,21 @@ export default {
     computers: { h2: "Computers", lede: "OSRA Kids for your child's computer, downloaded from this site." },
     windows: { title: "OSRA Kids for Windows", status: "In beta December", text: "Your rules on your child's PC." },
     mac: { title: "OSRA Kids for Mac", status: "2027", text: "OSRA Kids on your child's Mac, when it arrives." },
-    full: {
-      h2: "OSRA Kids Full for Android",
-      status: "With the first release",
-      text: "Google Play does not let any store app read SMS, the call log or other apps' notifications. OSRA Kids Full is the same child app with these extra protections, for parents who choose them. It will only ever come from osratech.com, with a step-by-step video and pictures for installing it, and its own privacy notice that says what it collects.",
-    },
     beta: { h2: "Want to be first?", lede: "Email us to join the December beta. Tell us which phones and computers your family uses.", button: "Join the December beta" },
     safe: { h2: "Only download OSRA from here", text: "Genuine OSRA apps come only from Google Play, the App Store and osratech.com. Never install OSRA from a link someone sends you." },
+  },
+
+  install: {
+    title: "Install OSRA Kids",
+    description: "Install OSRA Kids on the phone or tablet your child uses, and pair it with your phone.",
+    h1: "Install OSRA Kids",
+    lede: "Open this page on the phone or tablet your child uses.",
+    steps: [
+      { title: "Install the app", text: "Get OSRA Kids from the store below." },
+      { title: "Scan the code", text: 'Open OSRA Kids, tap "Scan QR code" and point the camera at the code in the OSRA app on the parent\'s phone. Then tap "Confirm and pair".' },
+      { title: "Allow the device", text: 'On the parent\'s phone, check that it names this device and tap "Allow".' },
+    ],
+    link: "Read the full guide",
   },
 
   guide: {

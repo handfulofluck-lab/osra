@@ -122,7 +122,10 @@ What exists today (checked on `main@4d3a291`):
 - **Plan active, bought on the other store:** "Your family's plan is active. It was bought on Google Play
   (or App Store) and is managed there." No buy button (that would bill the family twice), no link to any
   payment page.
-- **Lapse:** the stores' own grace and account-hold periods count as active. After the plan ends, the
+- **Lapse:** the store's own grace period counts as active. *Amended 2026-12-23 (Karim's decision, #617):*
+  account hold, a pause in the store and a payment that has not cleared do not; the service pauses until the
+  payment works and nothing is unpaired. *Amended 2026-12-19 (#617, 7863813884):* there is no free tier after
+  the plan ends; the family gets a safe disconnect. After the plan ends, the
   family keeps its children, devices, rules and history; nothing is unpaired or deleted, and a child is
   never left suddenly unprotected at night: the change takes effect at the next family-local 10:00.
   What a family without a plan keeps is the free tier (**M3**).
