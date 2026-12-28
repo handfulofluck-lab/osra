@@ -241,6 +241,34 @@ function Get-Reason($Failure, [int]$Length) {
     $message = if ($Failure.ErrorDetails) { $Failure.ErrorDetails.Message } else { $Failure.Exception.Message }
     return $message.Substring(0, [math]::Min($Length, $message.Length))
 }
+# Three kinds of answer: "site|title" for an open page, "error page: CODE" read from the browser's own error page, and
+# "error: ..." from its driver. Only the last two can say that the name was not found, each in its own way.
+# On its page Chrome writes DNS_PROBE_FINISHED_NXDOMAIN for ERR_NAME_NOT_RESOLVED, once it has asked again itself.
+function Test-NameNotFound([string]$Page) {
+    return $Page -cmatch '\Aerror page: (ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|DNS_PROBE_FINISHED_NXDOMAIN)\z' -or
+        ($Page.StartsWith('error: ', [StringComparison]::Ordinal) -and $Page -cmatch '\b(net::ERR_NAME_NOT_RESOLVED|net::ERR_ADDRESS_INVALID|neterror\?e=dnsNotFound)\b')
+}
+# Mutants: look for the code anywhere in the answer; accept the beginning of a longer code; accept any error page.
+function Invoke-NameNotFoundSelfTest {
+    $driver = "error: {`n  `"value`": {`n    `"error`": `"unknown error`",`n    `"message`": `"unknown error: "
+    foreach ($case in @(
+            @{ Name = 'the driver of Chrome or Edge names the reason'; Page = $driver + 'net::ERR_NAME_NOT_RESOLVED\n  (Session info: chrome=1)"'; Expected = $true },
+            @{ Name = 'the driver of Firefox names the reason'; Page = $driver + 'Reached error page: about:neterror?e=dnsNotFound\u0026u=http%3A//test.example/"'; Expected = $true },
+            @{ Name = 'an error page says ERR_NAME_NOT_RESOLVED'; Page = 'error page: ERR_NAME_NOT_RESOLVED'; Expected = $true },
+            @{ Name = 'an error page says DNS_PROBE_FINISHED_NXDOMAIN'; Page = 'error page: DNS_PROBE_FINISHED_NXDOMAIN'; Expected = $true },
+            @{ Name = 'an open page whose title looks like the error'; Page = 'test.example|error page: DNS_PROBE_FINISHED_NXDOMAIN'; Expected = $false },
+            @{ Name = 'an open page whose title has the code of a driver'; Page = 'test.example|error: net::ERR_NAME_NOT_RESOLVED'; Expected = $false },
+            @{ Name = 'an open page'; Page = 'test.example|Test'; Expected = $false },
+            @{ Name = 'a longer code on the page'; Page = 'error page: ERR_NAME_NOT_RESOLVED_EXTRA'; Expected = $false },
+            @{ Name = 'a longer code from the driver'; Page = $driver + 'net::ERR_NAME_NOT_RESOLVED_EXTRA"'; Expected = $false },
+            @{ Name = 'no internet, on the page'; Page = 'error page: DNS_PROBE_FINISHED_NO_INTERNET'; Expected = $false },
+            @{ Name = 'a refused connection, on the page'; Page = 'error page: ERR_CONNECTION_REFUSED'; Expected = $false },
+            @{ Name = 'a timeout from the driver'; Page = $driver + 'net::ERR_CONNECTION_TIMED_OUT"'; Expected = $false },
+            @{ Name = 'an error page without a code'; Page = 'error page without a code: '; Expected = $false },
+            @{ Name = 'no answer'; Page = ''; Expected = $false })) {
+        Assert-Ok "self-test, name not found = $($case.Expected): $($case.Name)" ((Test-NameNotFound $case.Page) -eq $case.Expected)
+    }
+}
 function Test-Page($Browser, [string]$Site) { return (Get-Page $Browser $Site) -eq "$Site|$($titles[$Site])" }
 
 # --- A VPN that the child makes in Windows' own settings. The other end runs on this machine ---
@@ -320,6 +348,8 @@ try {
     New-LocalUser -Name $childName -Password $childPassword | Out-Null
     Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $childName -ErrorAction SilentlyContinue
     $childSid = (Get-LocalUser $childName).SID.Value
+
+    Invoke-NameNotFoundSelfTest
 
     # --- 0. Before OSRA ----------------------------------------------------------------------
     Assert-Ok 'before: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
@@ -445,8 +475,7 @@ try {
         Assert-Ok "child: $($browser.Name) opens the allowed site" $opened
         if (-not $opened) { continue } # its other rows would prove nothing
         $page = Get-Page $browser $blocked
-        # On its page Chrome writes DNS_PROBE_FINISHED_NXDOMAIN for ERR_NAME_NOT_RESOLVED, once it has asked again itself.
-        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($page)" ($page -match 'ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|dnsNotFound|error page: DNS_PROBE_FINISHED_NXDOMAIN$')
+        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($page)" (Test-NameNotFound $page)
     }
 
     # --- 3. A change is repaired --------------------------------------------------------------
@@ -511,6 +540,18 @@ try {
     }
 
     # --- 4. The parent allows the site; the service stops and starts ----------------------------
+    # Looked at in the moment in which Windows calls the service stopped. Mutant: let its process end while the web filter is
+    # still putting the DNS lists back. Whether a stop is caught in the middle is luck, so ten, and unit tests for the order.
+    $early = @()
+    foreach ($round in 1..10) {
+        Stop-Service $serviceName
+        $left = @((Get-Item 'HKLM:\SOFTWARE\OSRA\WebFilter\Dns' -ErrorAction SilentlyContinue).Property | Where-Object { $_ })
+        $ours = @((Get-Settings) -split "`n" | Where-Object { $_ -match '=(127\.0\.0\.1|::1)[, ]' })
+        if ($left.Count -gt 0 -or $ours.Count -gt 0) { $early += "round ${round}: $($left.Count) still to put back; $($ours -join '; ')" }
+        Start-Service $serviceName
+        if ((Wait-Until 60 { Test-Blocked $blocked }) -le 0) { $early += "round ${round}: the filter did not come back" }
+    }
+    Assert-Ok "ten stops: the service has stopped only when every DNS list is back ($($early -join ' | '))" ($early.Count -eq 0)
     Stop-Service $serviceName
     Assert-Ok "IPv6: the network's own DNS list is back once the service stops ($(Get-Dns6))" ((Get-Dns6) -eq $ipv6)
     & netsh.exe interface ipv6 set dnsservers name=$connection source=dhcp | Out-Null
@@ -708,6 +749,52 @@ try {
     Write-Pairing
     Start-Service $serviceName
     Assert-Ok 'paired again: the filter is on' ((Wait-Until 60 { Test-Blocked $blocked }) -gt 0)
+    # A stop that is cut off, as Windows may do when the computer shuts down: the process ends when only one of the two DNS lists
+    # is back. The next start and a normal stop put both right. IPv4 and IPv6 are looked at separately.
+    function Get-DnsPart { return @((Get-Settings) -split "`n" | Where-Object { $_ -match '^Tcpip6? ' }) -join "`n" }
+    # GitHub's machine has no DNS server for IPv6, and then the filter has no list to move. So the family types one in.
+    Stop-Service $serviceName
+    Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses 'fd00:624::53'
+    $ownLists = Get-DnsPart
+    Assert-Ok "the check itself: this connection has its own list for IPv4 and for IPv6 ($($ownLists -replace "`n", '; '))" ($ownLists -match 'Tcpip .*=9\.9\.9\.9,1\.1\.1\.1' -and $ownLists -match 'Tcpip6 .*=fd00:624::53')
+    Start-Service $serviceName
+    $card = (Get-NetAdapter -InterfaceIndex $connection).InterfaceGuid
+    $places = @(foreach ($family in 'Tcpip', 'Tcpip6') { "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\$family\Parameters\Interfaces\$card" })
+    function Test-Ours([int]$Place, [string]$First) { return ([string][Microsoft.Win32.Registry]::GetValue($places[$Place], 'NameServer', '')).StartsWith($First) }
+    # Windows would start a service that was ended by force again after 15 s, in the middle of a later row. The removal comes next.
+    & sc.exe failure $serviceName reset= 0 actions= '' | Out-Null
+    if ($LASTEXITCODE -ne 0 -or (& sc.exe qfailure $serviceName | Out-String) -match 'RESTART') { throw 'The restart of the service was not switched off' }
+    [Diagnostics.Process]::EnterDebugMode() # an administrator may end a service's process only with this right
+    $between = 0; $wrong = @()
+    foreach ($round in 1..5) {
+        if ((Wait-Until 20 { (Test-Ours 0 '127.0.0.1') -and (Test-Ours 1 '::1') }) -le 0) { throw 'Our two lists are not there' }
+        $process = [Diagnostics.Process]::GetProcessById((Get-Service4).ProcessId)
+        $control = [ServiceProcess.ServiceController]::new($serviceName)
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $control.Stop()
+        do {
+            $four = ([string][Microsoft.Win32.Registry]::GetValue($places[0], 'NameServer', '')).StartsWith('127.0.0.1')
+            $six = ([string][Microsoft.Win32.Registry]::GetValue($places[1], 'NameServer', '')).StartsWith('::1')
+        } while ($four -and $six -and $clock.ElapsedMilliseconds -lt 20000)
+        $process.Kill()
+        if (-not $process.WaitForExit(10000)) { throw 'The service did not end' }
+        Write-Host "  round ${round}: ended after $($clock.ElapsedMilliseconds) ms; ours at that moment: IPv4 $four, IPv6 $six"
+        if ($four -ne $six) { $between++ }
+        if ((Wait-Until 20 { (Get-Service4).State -eq 'Stopped' }) -eq 0) { throw 'Windows did not notice the end' }
+        Start-Service $serviceName
+        if ((Wait-Until 60 { Test-Blocked $blocked }) -le 0) { $wrong += "round ${round}: the filter did not come back" }
+        Stop-Service $serviceName
+        $now = Get-DnsPart
+        if ($now -ne $ownLists) { $wrong += "round ${round}: $($now -replace "`n", '; ')" }
+        Start-Service $serviceName
+        [void](Wait-Until 60 { Test-Blocked $blocked })
+    }
+    Assert-Ok "the check itself: the service was ended between the two lists ($between of 5)" ($between -gt 0)
+    Assert-Ok "a stop that is cut off: the next start and stop bring back every DNS list, IPv4 and IPv6 ($($wrong -join ' | '))" ($wrong.Count -eq 0)
+    Stop-Service $serviceName
+    & netsh.exe interface ipv6 set dnsservers name=$connection source=dhcp | Out-Null
+    Start-Service $serviceName
+    Assert-Ok 'after the stops that were cut off: the filter is on' ((Wait-Until 60 { Test-Blocked $blocked }) -gt 0)
     Stop-Service $serviceName
     Assert-Ok 'stopped before the removal: the rule for port 53 is there' ((Get-PortRules) -eq 2)
     Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', "$LogDir\web-uninstall-2.log")
