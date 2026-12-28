@@ -517,6 +517,7 @@ class CommsLogger @Inject constructor(
         noteConsentState(dao)
         if (consent.isPaused()) return@withLock // ADR-0008 §3
         val now = System.currentTimeMillis()
+        val readAt = scanQueue.readMoment(CommsSmsScanPolicy.APP_KEY)
         val stored = CommsWatermarkPolicy.normalize(dao.get(KEY_SMS_WATERMARK))
         var grantTime = CommsWatermarkPolicy.normalize(dao.get(KEY_SMS_SINCE))
         // Issue #260 review: a grant time in the future hides every message for as long as it is stored,
@@ -765,6 +766,7 @@ class CommsLogger @Inject constructor(
                     markerTimestampMs = candidate.timestampMs,
                     contactUncertain = false,
                     direction = candidate.direction,
+                    readAtMs = readAt,
                 )
                 if (admitted) {
                     scanQueue.recordContextLine(
@@ -837,6 +839,7 @@ class CommsLogger @Inject constructor(
 
     /** Uploads all buffered comms events; the Room table is cleared only on success. */
     override suspend fun flush() {
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId() ?: return
         // Issue #229: the same mutex as a harvest — otherwise `all()` + `clear()` can drop a row a
         // concurrent harvest inserted between them, and its watermark has already moved past it.

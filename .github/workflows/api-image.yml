@@ -59,12 +59,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The scenario step below runs `node --test` and greps its summary line; that line is the 20.x
+      # The scenario step below runs `node --test` and greps its summary line; that line is the 24.x
       # reporter's (`ℹ pass N`), where 18 prints `# pass N`. Pin the version rather than take whatever the
       # runner image happens to carry.
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - uses: docker/setup-buildx-action@v3
 
