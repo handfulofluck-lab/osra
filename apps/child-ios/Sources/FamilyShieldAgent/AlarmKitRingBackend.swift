@@ -107,6 +107,7 @@ public final class AlarmKitRingBackend: RingBackend {
             _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
         } catch {
             RingAlarmLog.error("schedule", error)
+            forget(id, existing: try? Set(AlarmManager.shared.alarms.map(\.id)))
             throw error
         }
         #else
@@ -116,16 +117,18 @@ public final class AlarmKitRingBackend: RingBackend {
 
     /// iOS refuses a new alarm when too many are waiting, and an alarm survives an app that was closed or replaced.
     /// `alarms` holds this app's own alarms only.
-    public func clearAlarms(except id: UUID) {
+    @discardableResult
+    public func clearAlarms(except id: UUID?) -> Bool {
         #if os(iOS)
-        guard #available(iOS 26.0, *) else { return }
+        guard #available(iOS 26.0, *) else { return true }
         let existing: Set<UUID>
         do {
             existing = Set(try AlarmManager.shared.alarms.map(\.id))
         } catch {
             RingAlarmLog.error("list old alarms", error)
-            return
+            return false
         }
+        activeAlarmIDs.formIntersection(existing) // a number without an alarm
         let stray = strayIDs(in: existing, for: id)
         var left = 0
         for alarm in stray {
@@ -139,6 +142,9 @@ public final class AlarmKitRingBackend: RingBackend {
         }
         persistActiveAlarmIDs()
         RingAlarmLog.info("old alarms found=\(stray.count) left=\(left)")
+        return left == 0
+        #else
+        return true
         #endif
     }
 
@@ -277,8 +283,17 @@ extension AlarmKitRingBackend {
     }
 
     /// Alarms of rings that are over. One phone has one ring, so everything that isn't this ring's is left over.
-    func strayIDs(in existing: Set<UUID>, for commandID: UUID) -> Set<UUID> {
-        existing.subtracting(alarmIDs(for: commandID))
+    func strayIDs(in existing: Set<UUID>, for commandID: UUID?) -> Set<UUID> {
+        guard let commandID else { return existing }
+        return existing.subtracting(alarmIDs(for: commandID))
+    }
+
+    /// An alarm that iOS refused leaves no number behind. When the list can't be read, the number stays: a later Stop
+    /// must still find an alarm that is there after all.
+    func forget(_ id: UUID, existing: Set<UUID>?) {
+        guard let existing, !existing.contains(id) else { return }
+        activeAlarmIDs.remove(id)
+        persistActiveAlarmIDs()
     }
 }
 

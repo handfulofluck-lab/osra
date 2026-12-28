@@ -50,7 +50,10 @@ private final class ScreenshotRingBackend: RingBackend {
     private var ids = Set<UUID>()
     func requestAuthorization() async -> Bool { true }
     func schedule(_ id: UUID, until: Date? = nil) async throws { ids.insert(id) }
-    func clearAlarms(except id: UUID) { ids.formIntersection([id]) }
+    func clearAlarms(except id: UUID?) -> Bool {
+        ids.formIntersection(id.map { [$0] } ?? [])
+        return true
+    }
     func stop(_ id: UUID) async throws { ids.remove(id) }
     func isAlerting(_ id: UUID) async -> Bool { false }
     func cancelSentinels(for id: UUID) async {}

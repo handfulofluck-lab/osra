@@ -162,9 +162,11 @@ public final class RingController: ObservableObject {
 
     @discardableResult
     public func stop(_ trigger: RingTrigger, commandId: UUID? = nil) async -> RingCommandError? {
-        guard let current = state ?? store.load(), commandId == nil || commandId == current.commandId else {
-            return commandId == nil ? nil : .invalidCommand
+        guard let current = state ?? store.load() else {
+            guard commandId == nil else { return .invalidCommand }
+            return trigger == .parentCommand ? await stopWithoutARing() : nil
         }
+        guard commandId == nil || commandId == current.commandId else { return .invalidCommand }
         if let pending = current.stopSource {
             guard pending == RingPolicy.stopSource(for: trigger) else { return nil }
             return await resume()
@@ -189,6 +191,8 @@ public final class RingController: ObservableObject {
             return .stopFailed
         }
         guard generation == operationGeneration else { return nil }
+        // This ring's own alarm was just cancelled above. Nothing older may still wait either; a second Stop looks again.
+        let cleared = backend.clearAlarms(except: current.commandId)
         history.record(current.commandId)
         lastScheduledIDs = []
         state = stopped
@@ -198,7 +202,17 @@ public final class RingController: ObservableObject {
         #endif
         await audioPlayer.stop()
         await report(event, for: stopped, generation: generation)
-        return nil
+        return cleared ? nil : .stopFailed
+    }
+
+    /// The parent's Stop with no ring stored: an alarm can wait all the same, or a ring is just being set. "Stopped" is
+    /// said only when none is left.
+    private func stopWithoutARing() async -> RingCommandError? {
+        cancelResumeTask()
+        operationGeneration += 1 // a ring that is just being set takes itself back
+        let cleared = backend.clearAlarms(except: nil)
+        await audioPlayer.stop()
+        return cleared ? nil : .stopFailed
     }
 
     public func stopForUnpair() async {
@@ -208,6 +222,7 @@ public final class RingController: ObservableObject {
         cancelDeadline()
         guard let current = state ?? store.load() else {
             if generation == operationGeneration {
+                backend.clearAlarms(except: nil)
                 store.save(nil)
                 state = nil
                 reporter.clear()
@@ -221,6 +236,7 @@ public final class RingController: ObservableObject {
         do {
             try await backend.stop(current.commandId)
             guard generation == operationGeneration else { return }
+            backend.clearAlarms(except: current.commandId)
             store.save(nil)
             state = nil
             lastScheduledIDs = []

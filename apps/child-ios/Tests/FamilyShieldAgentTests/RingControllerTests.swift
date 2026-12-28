@@ -52,9 +52,15 @@ final class FakeRingBackend: RingBackend {
 
     private(set) var clearCalls: [UUID] = []
 
-    func clearAlarms(except id: UUID) {
-        clearCalls.append(id)
-        scheduled.removeAll { !alarmIDs(for: id).contains($0) }
+    /// Alarms that iOS doesn't let go of.
+    var stuck: Set<UUID> = []
+
+    @discardableResult
+    func clearAlarms(except id: UUID?) -> Bool {
+        if let id { clearCalls.append(id) }
+        let kept = id.map { alarmIDs(for: $0) } ?? []
+        scheduled.removeAll { !kept.contains($0) && !stuck.contains($0) }
+        return stuck.isDisjoint(with: scheduled)
     }
 
     func stop(_ id: UUID) async throws {
@@ -1223,6 +1229,62 @@ extension RingControllerTests {
         XCTAssertEqual(relaunched.state?.commandId, id)
         XCTAssertEqual(backend.scheduled, [id])
         XCTAssertEqual(backend.clearCalls, [id, newer])
+    }
+
+    /// #1806. Mutants: answer "stopped" without looking; answer it while an alarm is left; stop for another ring's number.
+    func testAParentsStopWithoutAStoredRingClearsWhatStillWaits() async {
+        let left = UUID()
+        backend.scheduled = [left]
+        let controller = controller()
+        let other = await controller.stop(.parentCommand, commandId: UUID())
+        XCTAssertEqual(other, .invalidCommand)
+        XCTAssertEqual(backend.scheduled, [left])
+
+        backend.stuck = [left]
+        let refused = await controller.stop(.parentCommand)
+        XCTAssertEqual(refused, .stopFailed)
+
+        backend.stuck = []
+        let stopped = await controller.stop(.parentCommand)
+        XCTAssertNil(stopped)
+        XCTAssertTrue(backend.scheduled.isEmpty)
+    }
+
+    /// Mutant: stop only the ring that is stored.
+    func testStoppingARingAlsoClearsAnOlderAlarm() async {
+        let old = UUID()
+        let controller = controller()
+        await controller.start(id)
+        backend.scheduled.append(old)
+        backend.stuck = [old]
+        let first = await controller.stop(.parentCommand)
+        XCTAssertEqual(first, .stopFailed)
+        XCTAssertEqual(backend.scheduled, [old])
+        XCTAssertEqual(reporter.calls.map(\.state), [.parentStopped])
+
+        backend.stuck = []
+        let second = await controller.stop(.parentCommand)
+        XCTAssertNil(second)
+        XCTAssertTrue(backend.scheduled.isEmpty)
+    }
+
+    /// Mutant: leave the ring that is just being set alone.
+    func testAParentsStopWhileTheFirstRingIsBeingSetWins() async {
+        let controller = controller()
+        backend.scheduleGate = { @MainActor [backend] in
+            backend?.scheduleGate = nil
+            _ = await controller.stop(.parentCommand)
+        }
+        await controller.start(id)
+        XCTAssertTrue(backend.scheduled.isEmpty)
+        XCTAssertNil(controller.state)
+        XCTAssertNil(store.load())
+    }
+
+    func testUnpairingWithoutAStoredRingClearsWhatStillWaits() async {
+        backend.scheduled = [UUID()]
+        await controller().stopForUnpair()
+        XCTAssertTrue(backend.scheduled.isEmpty)
     }
 
     /// Mutant: `clearAlarms` before the check that this ring is still the newest one.

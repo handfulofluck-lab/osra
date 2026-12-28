@@ -36,6 +36,23 @@ final class AlarmKitRingBackendTests: XCTestCase {
         XCTAssertNotEqual(sentinel, commandID)
     }
 
+    /// #1806. Mutants: keep the number of a refused alarm; drop the number of one that is there, or may be.
+    func testARefusedAlarmLeavesNoNumberBehind() {
+        let first = backend()
+        first.activeAlarmIDs = [commandID]
+        first.forget(commandID, existing: nil)
+        first.forget(commandID, existing: [commandID])
+        XCTAssertEqual(first.activeAlarmIDs, [commandID])
+        first.forget(commandID, existing: [])
+        XCTAssertTrue(first.activeAlarmIDs.isEmpty)
+        XCTAssertTrue(backend().activeAlarmIDs.isEmpty, "also after the app was closed")
+    }
+
+    func testWithoutARingEveryAlarmIsLeftOver() {
+        let other = UUID()
+        XCTAssertEqual(backend().strayIDs(in: [commandID, other], for: nil), [commandID, other])
+    }
+
     func testSentinelIDsAreUniqueAcrossIndexes() {
         let backend = backend()
         let ids = Set((1...50).map { backend.sentinelID(for: commandID, index: $0) })
