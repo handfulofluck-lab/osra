@@ -4,6 +4,7 @@ import argon2 from "argon2";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { eraseFamilyData, eraseParentAccount } from "./accountDeletion.js";
+import { closeWithoutBirthDate } from "./childProfile.js";
 import { defaultRuleSetRow } from "./defaultRules.js";
 import { expireEndedCommands } from "./deviceCommands.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "./deviceToken.js";
@@ -41,6 +42,13 @@ const json = (act: RecordedAct, key: string): Prisma.InputJsonObject => {
   const value = act.detail[key];
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new RecordIsBroken(`restore record: act ${act.id} (${act.kind}) has no ${key}`);
   return value as Prisma.InputJsonObject;
+};
+
+/** `to_jsonb` writes a timestamp without a zone; the column holds UTC. */
+const time = (act: RecordedAct, key: string): Date => {
+  const value = new Date(`${text(act, key).replace(/Z$/, "")}Z`);
+  if (Number.isNaN(value.getTime())) throw new RecordIsBroken(`restore record: act ${act.id} (${act.kind}) has no valid ${key}`);
+  return value;
 };
 
 /** A valid hash of a password nobody knows: every check refuses, and "Forgot password" sets a new one. */
@@ -92,13 +100,30 @@ const STEPS: Record<string, Step> = {
     await prisma.consentRecord.updateMany({ where: { childId: subjectId, revokedAt: null }, data: { revokedAt: new Date(at) } });
     await expireEndedCommands(subjectId);
   },
-  // An adult child: the birth date that ended it may be lost, the parent's word isn't.
+  // Narrows what is still valid and never gives anything: a consent that was new since the backup is lost.
+  consent_narrowed: async (act) => {
+    const valid = { childId: act.subjectId, revokedAt: null };
+    if (!flag(act, "thirdPartySharing")) await prisma.consentRecord.updateMany({ where: valid, data: { thirdPartySharing: false } });
+    if (act.detail.expiresAt === null) return;
+    const expiresAt = time(act, "expiresAt");
+    await prisma.consentRecord.updateMany({ where: { ...valid, OR: [{ expiresAt: null }, { expiresAt: { gt: expiresAt } }] }, data: { expiresAt } });
+  },
+  time_zone_changed: async (act) => {
+    const { subjectId: id } = act;
+    await prisma.family.updateMany({ where: { id }, data: { timezone: text(act, "timezone"), timezoneSource: text(act, "timezoneSource") } });
+    await prisma.ruleSet.updateMany({ where: { child: { familyId: id } }, data: { rulesVersion: { increment: 1 } } });
+  },
+  protection_on_again: ({ subjectId, at }) => prisma.child.updateMany({
+    where: { id: subjectId, protectionEndConfirmedAt: { not: null } },
+    data: { protectionEndConfirmedAt: null, protectionEndConfirmedBy: null, protectionRestartedAt: new Date(at) },
+  }),
   protection_ended: async ({ subjectId, at, detail }) => {
     const by = typeof detail.protectionEndConfirmedBy === "string" ? detail.protectionEndConfirmedBy : null;
     await prisma.child.updateMany({
       where: { id: subjectId, protectionEndConfirmedAt: null },
       data: { protectionEndConfirmedAt: new Date(at), protectionEndConfirmedBy: by },
     });
+    await closeWithoutBirthDate(subjectId);
     await prisma.ruleSet.updateMany({ where: { childId: subjectId }, data: { rulesVersion: { increment: 1 } } });
     await expireEndedCommands(subjectId);
   },
@@ -124,10 +149,7 @@ const STEPS: Record<string, Step> = {
     await prisma.parent.updateMany({ where: { id: act.subjectId, sessionVersion: { lt: version } }, data: { sessionVersion: version } });
   },
   token_revoked: async (act) => {
-    // `to_jsonb` writes a timestamp without a zone; the column holds UTC.
-    const expiresAt = new Date(`${text(act, "expiresAt").replace(/Z$/, "")}Z`);
-    if (Number.isNaN(expiresAt.getTime())) throw new RecordIsBroken(`restore record: act ${act.id} has no valid expiresAt`);
-    const row = { parentId: text(act, "parentId"), expiresAt };
+    const row = { parentId: text(act, "parentId"), expiresAt: time(act, "expiresAt") };
     await prisma.revokedToken.upsert({ where: { jti: act.subjectId }, create: { jti: act.subjectId, ...row }, update: row });
   },
   push_token_removed: ({ subjectId }) => prisma.parentPushToken.deleteMany({ where: { id: subjectId } }),
@@ -189,7 +211,17 @@ const STEPS: Record<string, Step> = {
     });
   },
 };
+
+/** Nothing can be done again, because the record doesn't say who or which date. The parents are asked to look at it. */
+const LOOK_AGAIN = ["contacts_changed", "mutes_changed", "birth_date_changed"];
+for (const kind of LOOK_AGAIN) STEPS[kind] = async () => undefined;
 export const REPLAYED_KINDS = Object.keys(STEPS);
+
+/** For each of these kinds the children it is about. `everybody`: the record had a gap, so it can't say. */
+function lookAgain(acts: RecordedAct[], everybody: boolean): Prisma.InputJsonObject {
+  const children = (kind: string) => [...new Set(acts.filter((a) => a.kind === kind).map((a) => a.subjectId))];
+  return { everybody, ...Object.fromEntries(LOOK_AGAIN.map((kind) => [kind, children(kind)])) };
+}
 
 export interface ReplayPlan {
   from: number;
@@ -337,7 +369,7 @@ export async function replayRestoreRecord(store: RestoreRecordStore, opts: Repla
     for (const { file, body } of plan.files) await advance(tx, file, body);
     await tx.restoreRecordState.update({
       where: { id: 1 },
-      data: { restoreId: opts.restoreId, bucket: store.name, home: databaseHome(opts.env), lostAt: opts.lostAt, openedAt: null, aliveAt: null },
+      data: { restoreId: opts.restoreId, bucket: store.name, home: databaseHome(opts.env), lostAt: opts.lostAt, openedAt: null, aliveAt: null, lookAgain: lookAgain(plan.acts, opts.everybody ?? false) },
     });
   }, { timeout: 120_000 });
   return plan;

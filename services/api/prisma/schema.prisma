@@ -1297,4 +1297,6 @@ model RestoreRecordState {
   /// When the database before the last restore was lost, and when a server first opened after it.
   lostAt    DateTime? @db.Timestamptz(3)
   openedAt  DateTime? @db.Timestamptz(3)
+  /// After the last restore: the children whose parents have to look at something again, by kind of act (`lookAgain`).
+  lookAgain Json      @default("{}")
 }

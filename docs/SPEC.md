@@ -105,8 +105,8 @@ the same erasure as `DELETE /v1/family/children/:id`, then the family's rows, ev
 ids until their tokens would have expired (at most 8 days) and the database backups until they rotate
 out. A deleted parent's tokens answer `401 session_revoked` from then on.
 **After a restore from a backup.** What a family ended stays ended. Triggers (migration 0107) write one `RestoreAct` row
-in the same transaction as every deletion, withdrawal, ended access and closed SOS: the kind, a technical id, a few flags
-and the time, never a name, address or text. With `RESTORE_RECORD_BUCKET` set, the API copies the rows within seconds into
+in the same transaction as every deletion, withdrawal, ended access and closed SOS: the kind, a technical id, a few settings
+and the time, never a name, address, phone number, birth date or text. With `RESTORE_RECORD_BUCKET` set, the API copies the rows within seconds into
 numbered files outside the database that are written once and each carry the hash of the one before; an empty file every
 minute shows that the record goes on.
 - *Start.* Before the API listens or starts a job it compares both sides. It stays closed when the files hold acts the
@@ -124,16 +124,21 @@ minute shows that the record goes on.
   uses "Forgot password", and after a changed second step the 24 hours of #2397 begin. An open SOS goes on being repeated.
   Muted alerts, switched-off mails, a parent's own alert levels and the apps whose messages are checked are as the family
   left them. After an address was taken off the digest list, or a first list was chosen, nobody gets a digest until the
-  owner saves a list again, because the record holds no addresses. What was new since the backup is lost, also a muted
-  sender and a contact taken out of the message check: the parent sets them again.
+  owner saves a list again, because the record holds no addresses. Protection a parent ended stays ended: a child whose
+  new date of birth ended it has none until the owner enters it again. A family's time zone is as they left it, and an older
+  consent never shares more or lasts longer than a newer one allowed.
+- *What a parent has to look at again.* Everything else is as in the backup: time limits, blocked and allowed sites and apps,
+  names, answers to requests. A changed contact list, a muted sender and a changed date of birth are recorded only as "changed",
+  and `RestoreRecordState.lookAgain` holds the children concerned (`everybody` when the record had a gap).
 - *Gap.* The last line names how long before the loss the record was last complete (`completeTo`): a file that couldn't take
   every waiting act doesn't count. Above two minutes `--everybody` is needed: every
   session ends and every parent sets a new password.
 - *Answer.* `DELETE /v1/family`, `/v1/me`, `/v1/family/children/:id` and `POST .../consent/revoke` add `confirmed: true` when
   the act is outside, `false` when that is still on its way after three seconds. The act counts at once either way.
 
-Without the setting nothing is copied or compared, and the rows go after 21 days. A new table must be named in
-`test/restore-record-db.test.ts`, in the record or with the reason why not.
+Without the setting nothing is copied or compared, and the rows go after 21 days. Every column of every table has its answer
+in `services/api/test/restore-inventory.ts`: recorded, safe and why, not covered, or a plain fact. A test fails for a new
+column without one.
 **Account deletion from a web link (#442 PR 3, Play).** The API serves the page the Play listing names,
 `GET /v1/account/delete`: the in-app steps, what is deleted and kept, and a form for the account's email
 (English and Arabic, the Arabic right-to-left). The form posts `POST /v1/account/deletion-request {email}`

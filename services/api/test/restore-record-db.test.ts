@@ -10,6 +10,7 @@ import argon2 from "argon2";
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { deviceHeader } from "./helpers.js";
+import { RESTORE_INVENTORY } from "./restore-inventory.js";
 
 /**
  * What families ended stays ended when the database is brought back from a backup.
@@ -77,6 +78,9 @@ const { digestRoutes } = await import("../src/routes/digests.js");
 const { rulesRoutes } = await import("../src/routes/rules.js");
 const { defaultRuleSetRow } = await import("../src/lib/defaultRules.js");
 const { setEmailSender } = await import("../src/lib/email/index.js");
+const { updateChildProfile } = await import("../src/lib/childProfile.js");
+const { chooseFamilyTimeZone } = await import("../src/lib/familyTimeZone.js");
+const { checkActiveConsent } = await import("../src/lib/consent.js");
 const { isSocialMonitoringAppEnabled } = await import("../src/lib/socialMessageContext.js");
 type EmailMessage = import("../src/lib/email/index.js").EmailMessage;
 type Store = import("../src/lib/restoreRecordStore.js").RestoreRecordStore;
@@ -202,7 +206,7 @@ describeDatabase("after a restore from a backup", () => {
       },
     });
     const child = await prisma.child.create({ data: { familyId, displayName: "Made up", birthYear: 2015 } });
-    await prisma.consentRecord.create({ data: { childId: child.id, parentId: parent.id, method: "sms_plus", jurisdiction: "AE" } });
+    await prisma.consentRecord.create({ data: { childId: child.id, parentId: parent.id, method: "sms_plus", jurisdiction: "AE", thirdPartySharing: true } });
     const device = await prisma.device.create({ data: { childId: child.id, platform: "android", model: "Made up", osVersion: "14", pairedAt: new Date() } });
     return { familyId, parent, child, device };
   }
@@ -786,6 +790,122 @@ describeDatabase("after a restore from a backup", () => {
       }
       expect(isSocialMonitoringAppEnabled(rules.socialMonitoring, "tiktok")).toBe(true);
     });
+
+    it("off, on and off again over three files ends off, and off and on ends on", async () => {
+      const [off, on] = [await family(), await family()];
+      for (const f of [off, on]) {
+        await prisma.digestPrefs.create({ data: { familyId: f.familyId } });
+        await prisma.ruleSet.create({ data: { ...defaultRuleSetRow(f.child.id), socialMonitoring: { whatsapp: true } } });
+      }
+      await seal();
+      await backup();
+      for (const [f, values] of [[off, [false, true, false]], [on, [false, true]]] as const) {
+        for (const value of values) {
+          await as(f, "PUT", "/v1/digests/prefs", prefs([f.parent.email], { pushEnabled: value }));
+          await as(f, "PATCH", `/v1/rules/${f.child.id}`, { socialMonitoring: { whatsapp: value } });
+          await seal();
+        }
+      }
+      await lose();
+      await twice();
+      for (const [f, value] of [[off, false], [on, true]] as const) {
+        expect((await prisma.digestPrefs.findUniqueOrThrow({ where: { familyId: f.familyId } })).pushEnabled).toBe(value);
+        const { socialMonitoring } = await prisma.ruleSet.findUniqueOrThrow({ where: { childId: f.child.id } });
+        expect(isSocialMonitoringAppEnabled(socialMonitoring, "whatsapp")).toBe(value);
+      }
+    });
+
+    it("a newer consent without sharing, or with an end, narrows the older one, and never gives anything", async () => {
+      const [narrowed, wider, ended, sooner] = [await family(), await family(), await family(), await family()];
+      const start = Date.now();
+      const day = (n: number) => new Date(start + n * 86_400_000);
+      await prisma.consentRecord.updateMany({ where: { childId: wider.child.id }, data: { thirdPartySharing: false } });
+      await prisma.consentRecord.updateMany({ where: { childId: sooner.child.id }, data: { expiresAt: day(5) } });
+      await seal();
+      await backup();
+      const give = async (f: Made, more: object) => {
+        const answer = await app.inject({
+          method: "POST", url: `/v1/family/children/${f.child.id}/consent`, headers: bearer(await signIn(f.parent.email)), payload: { method: "sms_plus", jurisdiction: "AE", ...more },
+        });
+        expect(answer.statusCode, answer.body).toBe(201);
+      };
+      await give(narrowed, { thirdPartySharing: false });
+      await give(wider, { thirdPartySharing: true });
+      await give(ended, { thirdPartySharing: true, expiresAt: day(10).toISOString() });
+      await give(sooner, { expiresAt: day(20).toISOString() });
+      await lose();
+      await twice();
+      const now = async (f: Made) => (await checkActiveConsent(f.child.id)).consent;
+      expect(await now(narrowed)).toMatchObject({ thirdPartySharing: false, expiresAt: null });
+      expect(await now(wider)).toMatchObject({ thirdPartySharing: false, expiresAt: null });
+      expect(await now(ended)).toMatchObject({ thirdPartySharing: true, expiresAt: day(10) });
+      expect(await now(sooner)).toMatchObject({ expiresAt: day(5) });
+    });
+
+    describe("where the age rules hold", () => {
+      beforeEach(() => { vi.stubEnv("NODE_ENV", "production"); });
+      afterEach(() => { vi.stubEnv("NODE_ENV", "test"); });
+      const born = (years: number) => { const day = new Date(); day.setUTCFullYear(day.getUTCFullYear() - years, 0, 1); day.setUTCHours(0, 0, 0, 0); return day; };
+      const active = async (f: Made) => (await checkActiveConsent(f.child.id)).active;
+
+      it("protection a parent ended stays ended, by a date of birth or by a time zone, and one that began again goes on", async () => {
+        const made = [await family(), await family(), await family(), await family()];
+        const [byDate, byZone, again, before] = made;
+        for (const f of made) {
+          await prisma.child.update({ where: { id: f.child.id }, data: { birthDate: born(11), birthYear: born(11).getUTCFullYear() } });
+          await prisma.ruleSet.create({ data: defaultRuleSetRow(f.child.id) });
+        }
+        const zone = (f: Made, timezone: string) =>
+          chooseFamilyTimeZone({ familyId: f.familyId, parentId: f.parent.id, timezone, confirmEndsProtection: true });
+        await zone(before, "America/New_York"); // ended in the backup already
+        for (const f of [byDate, byZone, again]) expect(await active(f)).toBe(true);
+        await seal();
+        await backup();
+        expect(await updateChildProfile({ childId: byDate.child.id, parentId: byDate.parent.id, data: { birthDate: born(20) }, confirmEndsProtection: true })).toMatchObject({ ok: true });
+        await zone(byZone, "America/New_York");
+        await zone(again, "America/New_York");
+        for (const f of [again, before]) await zone(f, "Asia/Dubai");
+        await lose();
+        await twice();
+        for (const f of [byDate, byZone]) {
+          expect(await active(f)).toBe(false);
+          expect((await prisma.child.findUniqueOrThrow({ where: { id: f.child.id } })).protectionEndConfirmedBy).toBe(f.parent.id);
+        }
+        for (const f of [again, before]) {
+          expect(await active(f)).toBe(true);
+          expect(await prisma.child.findUnique({ where: { id: f.child.id } })).toMatchObject({
+            birthDate: born(11), protectionEndConfirmedAt: null, protectionEndConfirmedBy: null, protectionRestartedAt: expect.any(Date),
+          });
+          expect(await prisma.family.findUnique({ where: { id: f.familyId } })).toMatchObject({ timezone: "Asia/Dubai", timezoneSource: "parent" });
+        }
+        expect((await prisma.child.findUniqueOrThrow({ where: { id: byZone.child.id } })).birthDate).toEqual(born(11));
+        expect((await prisma.ruleSet.findUniqueOrThrow({ where: { childId: before.child.id } })).rulesVersion).toBeGreaterThan(2);
+      });
+    });
+
+    it("a changed contact list, a muted sender and a new date of birth are named for a second look, without who or when", async () => {
+      const made = [await family(), await family(), await family(), await family(), await family(), await family()];
+      const [contact, firstRules, muted, unmuted, birthday, quiet] = made;
+      for (const f of [contact, quiet]) await prisma.ruleSet.create({ data: defaultRuleSetRow(f.child.id) });
+      const mute = (f: Made, more: object = {}) => prisma.socialSenderMute.create({
+        data: { familyId: f.familyId, childId: f.child.id, senderKey: "made-up-sender", kind: "business", app: "sms", ...more },
+      });
+      await mute(unmuted);
+      await mute(quiet, { expiresAt: new Date(Date.now() - 60_000) });
+      await seal();
+      await backup();
+      for (const f of [contact, firstRules]) await as(f, "PATCH", `/v1/rules/${f.child.id}`, { contactAllowlist: ["+971500000009"] });
+      await as(quiet, "PATCH", `/v1/rules/${quiet.child.id}`, { dailyLimitMinutes: 60 });
+      for (const app of ["sms", "whatsapp"]) await mute(muted, { app });
+      await prisma.socialSenderMute.deleteMany({ where: { childId: { in: [unmuted.child.id, quiet.child.id] } } }); // the quiet one had expired
+      await updateChildProfile({ childId: birthday.child.id, parentId: birthday.parent.id, data: { birthDate: new Date("2014-05-06") } });
+      await lose();
+      expect([...bucket.files.values()].join("")).not.toMatch(/971500000009|made-up-sender|2014/);
+      await twice();
+      expect((await state()).lookAgain).toEqual({
+        everybody: false, contacts_changed: [contact.child.id, firstRules.child.id], mutes_changed: [muted.child.id, unmuted.child.id], birth_date_changed: [birthday.child.id],
+      });
+    });
   });
 
   it("a gap of more than two minutes needs a decision, and then every parent needs a new password", async () => {
@@ -798,6 +918,7 @@ describeDatabase("after a restore from a backup", () => {
     await expect(replay(lostAt)).rejects.toThrow("--everybody");
     expect(await me(session)).toBe(200); // nothing happened yet
     await replay(lostAt, { everybody: true });
+    expect((await state()).lookAgain).toMatchObject({ everybody: true });
     expect(await me(session)).toBe(401);
     for (const f of [a, b]) expect((await signIn(f.parent.email)).statusCode).toBe(401);
     expect(await prisma.mfaResetRequest.count()).toBe(0); // the 24 hours only when asked for
@@ -1066,26 +1187,23 @@ describeDatabase("after a restore from a backup", () => {
     }
   }, 180_000);
 
-  it("every table is either in the record or left out for a reason", () => {
-    const inRecord = [
-      "Family", "Parent", "Child", "Device", "ConsentRecord", "ParentConsentEvent", "RevokedToken", "ParentPushToken", "ParentMfaRecoveryCode",
-      "MfaResetRequest", "FamilyInvite", "SocialEventFeedback", "HelpRequest", "Geofence", "DigestPrefs", "DigestRecipient", "Alert", "RuleSet",
-    ];
-    const leftOut: Record<string, string[]> = {
-      "goes with the family, parent, child, device or vote that is in the record": [
-        "AiScanUsage", "ChildBirthYearChange", "PairingDecision", "DeviceApp", "PinOpening", "ComputerZone", "ComputerZoneAnswer", "ChildInternetOperation",
-        "UsageTelemetryWindow", "ActivityEventReceipt", "UploadReceipt", "ActivityGapCounter", "SocialLineSeen", "AlertSummarySkip", "TrainingFeedbackSample", "DeviceClientBuild",
-      ],
-      "deleted by age, which the replay does again": [
-        "ActivityEvent", "AppUsageDaily", "AppUsageLocalDaily", "WebVisit", "SocialEvent", "StagingScanOutcome", "LocationPing", "InstallRequest",
-      ],
-      "ended by every replay without looking at the record": ["PhoneVerificationChallenge", "AccountDeletionToken", "EmailVerificationToken", "DeviceCommand", "DigestSend"],
-      "a setting or an answer of a parent, which they see and set again": ["SocialSenderMute", "TimeRequestResolution", "AccessRequestResolution"],
-      "asked again at the store": ["FamilyPurchase", "RefundedPurchase", "ReplacedPurchase"],
-      "no family in it": ["TrainingBatchRun", "RestoreAct", "RestoreRecordState"],
-    };
-    const decided = [...inRecord, ...Object.values(leftOut).flat()];
-    expect(decided.sort()).toEqual(Prisma.dmmf.datamodel.models.map((m) => m.name).sort());
+  it("every column of every table has an answer in the list, and every kind of act in it has a trigger there", async () => {
+    const words = (of: Record<string, string> | undefined) => Object.values(of ?? {}).flatMap((columns) => columns.split(" "));
+    const listed = Object.entries(RESTORE_INVENTORY).flatMap(([table, { recorded, safe, notCovered, fact }]) =>
+      [...words(recorded), ...words(safe), ...words(notCovered), ...(fact?.split(" ") ?? [])].map((column) => `${table}.${column}`));
+    const { models } = Prisma.dmmf.datamodel;
+    expect(listed.sort()).toEqual(models.flatMap((m) => m.fields.filter((f) => f.kind !== "object").map((f) => `${m.name}.${f.name}`)).sort());
+
+    const named = Object.entries(RESTORE_INVENTORY).flatMap(([table, { recorded }]) => Object.keys(recorded ?? {}).map((kind) => `${table} ${kind}`));
+    const triggers = await prisma.$queryRaw<Array<{ table: string; definition: string }>>`
+      SELECT c.relname AS "table", pg_get_triggerdef(t.oid) AS "definition" FROM pg_trigger t
+      JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_proc p ON p.oid = t.tgfoid WHERE p.proname = 'osra_note_act'`;
+    const noted = triggers.map(({ table, definition }) =>
+      `${models.find((m) => (m.dbName ?? m.name) === table)!.name} ${/osra_note_act"?\('(\w+)'/.exec(definition)![1]}`);
+    // Done again through another table's act.
+    const elsewhere = ["Child birth_date_changed", "DigestRecipient digest_recipients_fewer", "TrainingFeedbackSample parent_consent_withdrawn", "TrainingFeedbackSample vote_withdrawn"];
+    expect(named.filter((n) => !noted.includes(n)).sort()).toEqual(elsewhere);
+    expect([...new Set(named.map((n) => n.split(" ")[1]))].sort()).toEqual([...REPLAYED_KINDS].sort());
   });
 
   it("does nothing without a bucket but delete old rows, and stays closed when all files are gone", async () => {
@@ -1110,6 +1228,8 @@ describeDatabase("after a restore from a backup", () => {
     const other = await family();
     const gone = await family();
     const p = { parentId: parent.id };
+    const birthDate = new Date("2015-01-02");
+    await prisma.child.update({ where: { id: child.id }, data: { birthDate } });
     const coParent = await prisma.parent.create({ data: { familyId, email: "restore-leaver@example.com", passwordHash, displayName: "Made up", role: "co-parent" } });
     const mover = await prisma.parent.create({ data: { familyId: gone.familyId, email: "restore-mover@example.com", passwordHash, displayName: "Made up" } });
     const codes = await Promise.all([1, 2].map((n) => prisma.parentMfaRecoveryCode.create({ data: { ...p, codeHash: `made-up-${n}` } })));
@@ -1153,6 +1273,13 @@ describeDatabase("after a restore from a backup", () => {
     await prisma.digestPrefs.update({ where: { familyId: other.familyId }, data: { pushEnabled: false } });
     await prisma.parent.update({ where: { id: other.parent.id }, data: { phoneNumber: "+971500000002" } });
     await prisma.alert.update({ where: { id: sos.id }, data: { acknowledged: true } });
+    await prisma.family.update({ where: { id: other.familyId }, data: { timezone: "Asia/Dubai", timezoneSource: "parent" } });
+    await prisma.consentRecord.create({ data: { childId: other.child.id, parentId: other.parent.id, method: "sms_plus", jurisdiction: "AE", grantedAt: new Date(0) } });
+    await updateChildProfile({ childId: other.child.id, parentId: other.parent.id, data: { birthDate: new Date("2015-05-06") } });
+    await prisma.socialSenderMute.create({ data: { familyId: other.familyId, childId: other.child.id, senderKey: "made-up-sender", kind: "business", app: "sms" } });
+    await prisma.ruleSet.create({ data: { ...defaultRuleSetRow(other.child.id), contactAllowlist: ["+971500000009"] } });
+    await prisma.child.update({ where: { id: other.child.id }, data: { protectionEndConfirmedAt: new Date() } });
+    await prisma.child.update({ where: { id: other.child.id }, data: { protectionEndConfirmedAt: null } });
     await prisma.parent.update({ where: { id: parent.id }, data: { notificationLevels: { battery: "quiet" } } });
     await prisma.ruleSet.create({ data: { ...defaultRuleSetRow(child.id), socialMonitoring: { whatsapp: false } } });
     await prisma.parent.update({ where: { id: parent.id }, data: { mfaSecret: "made-up-other-secret" } });
@@ -1198,7 +1325,9 @@ describeDatabase("after a restore from a backup", () => {
       recipients: await prisma.digestRecipient.count({ where: { familyId } }),
     };
     expect(counts).toEqual(Object.fromEntries(Object.keys(counts).map((k) => [k, 0])));
-    expect(await prisma.child.findUnique({ where: { id: child.id } })).toMatchObject({ protectionEndConfirmedAt: expect.any(Date), protectionEndConfirmedBy: parent.id });
+    expect(await prisma.child.findUnique({ where: { id: child.id } })).toMatchObject({
+      protectionEndConfirmedAt: expect.any(Date), protectionEndConfirmedBy: parent.id, birthDate, // no age rules on a test server
+    });
     const newest = await prisma.parentConsentEvent.findFirstOrThrow({ where: p, orderBy: { createdAt: "desc" } });
     expect(newest.action).toBe("withdrawn");
     expect(await prisma.digestPrefs.findUnique({ where: { familyId } })).toMatchObject({ dailyEmail: false, weeklyEmail: true, emails: [], recipientsUnknown: true });

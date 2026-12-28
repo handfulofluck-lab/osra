@@ -1,7 +1,8 @@
 -- What has to be done again after the database was brought back from a backup: every deletion, withdrawal and ended
 -- access, written by the database itself in the same transaction as the act, so no route can forget it. The server copies
 -- the rows to a place outside the database (`src/lib/restoreRecord.ts`) and deletes them here.
--- A row holds the kind of act, a technical id, a few flags and the time. Never a name, an address, a text or a hash.
+-- A row holds the kind of act, a technical id, a few settings (never a list of people) and the time. Never a name, an
+-- address, a number, a birth date, a text or a hash.
 CREATE TABLE "RestoreAct" (
   "id" TEXT NOT NULL DEFAULT gen_random_uuid(),
   "seq" BIGSERIAL NOT NULL,
@@ -27,6 +28,7 @@ CREATE TABLE "RestoreRecordState" (
   "restoreId" TEXT NOT NULL DEFAULT '',
   "lostAt" TIMESTAMPTZ(3),
   "openedAt" TIMESTAMPTZ(3),
+  "lookAgain" JSONB NOT NULL DEFAULT '{}',
   CONSTRAINT "RestoreRecordState_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "RestoreRecordState_one_row" CHECK ("id" = 1)
 );
@@ -68,6 +70,18 @@ CREATE TRIGGER "restore_device_removed" AFTER DELETE ON "Device"
 CREATE TRIGGER "restore_consent_withdrawn" AFTER UPDATE OF "revokedAt" ON "ConsentRecord"
   FOR EACH ROW WHEN (OLD."revokedAt" IS NULL AND NEW."revokedAt" IS NOT NULL)
   EXECUTE FUNCTION "osra_note_act"('consent_withdrawn', 'childId');
+
+-- The newest consent counts. One without sharing, or with an end, narrows an older one that is still valid.
+CREATE TRIGGER "restore_consent_narrowed" AFTER INSERT ON "ConsentRecord"
+  FOR EACH ROW WHEN (NOT NEW."thirdPartySharing" OR NEW."expiresAt" IS NOT NULL)
+  EXECUTE FUNCTION "osra_note_act"('consent_narrowed', 'childId', 'thirdPartySharing', 'expiresAt');
+-- The zone decides which country's rules hold for a child, so it can end protection and start it again.
+CREATE TRIGGER "restore_time_zone_changed" AFTER UPDATE OF "timezone", "timezoneSource" ON "Family"
+  FOR EACH ROW WHEN ((OLD."timezone", OLD."timezoneSource") IS DISTINCT FROM (NEW."timezone", NEW."timezoneSource"))
+  EXECUTE FUNCTION "osra_note_act"('time_zone_changed', 'id', 'timezone', 'timezoneSource');
+CREATE TRIGGER "restore_protection_on_again" AFTER UPDATE OF "protectionEndConfirmedAt" ON "Child"
+  FOR EACH ROW WHEN (OLD."protectionEndConfirmedAt" IS NOT NULL AND NEW."protectionEndConfirmedAt" IS NULL)
+  EXECUTE FUNCTION "osra_note_act"('protection_on_again', 'id');
 
 CREATE TRIGGER "restore_parent_deleted" AFTER DELETE ON "Parent"
   FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('parent_deleted', 'id');
@@ -142,3 +156,18 @@ CREATE TRIGGER "restore_monitoring_changed" AFTER UPDATE OF "socialMonitoring" O
   EXECUTE FUNCTION "osra_note_act"('monitoring_changed', 'childId', 'socialMonitoring', 'socialMonitoringOrigin', 'incomingPreviewRevisions');
 CREATE TRIGGER "restore_monitoring_first" AFTER INSERT ON "RuleSet"
   FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('monitoring_changed', 'childId', 'socialMonitoring', 'socialMonitoringOrigin', 'incomingPreviewRevisions');
+
+-- Only that it changed, never who or which date: the parents are asked to look at it again.
+CREATE TRIGGER "restore_contacts_changed" AFTER UPDATE OF "contactAllowlist" ON "RuleSet"
+  FOR EACH ROW WHEN (OLD."contactAllowlist" IS DISTINCT FROM NEW."contactAllowlist")
+  EXECUTE FUNCTION "osra_note_act"('contacts_changed', 'childId');
+CREATE TRIGGER "restore_contacts_first" AFTER INSERT ON "RuleSet"
+  FOR EACH ROW WHEN (NEW."contactAllowlist" <> '{}')
+  EXECUTE FUNCTION "osra_note_act"('contacts_changed', 'childId');
+CREATE TRIGGER "restore_sender_muted" AFTER INSERT ON "SocialSenderMute"
+  FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('mutes_changed', 'childId');
+CREATE TRIGGER "restore_sender_unmuted" AFTER DELETE ON "SocialSenderMute"
+  FOR EACH ROW WHEN (OLD."expiresAt" IS NULL OR OLD."expiresAt" > now() AT TIME ZONE 'UTC')
+  EXECUTE FUNCTION "osra_note_act"('mutes_changed', 'childId');
+CREATE TRIGGER "restore_birth_date_changed" AFTER INSERT ON "ChildBirthYearChange"
+  FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('birth_date_changed', 'childId');
