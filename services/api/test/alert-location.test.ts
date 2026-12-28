@@ -53,6 +53,17 @@ describe("alert location (issue #672)", () => {
     expect(readAlertLocation({ lng: 51.5211 })).toBeNull();
   });
 
+  // Mutant: accept any age. The email then throws on the date, and the app calls the place fresh.
+  it.each([10_000_000_000_000, "10000000000000", 100_000_000_000, 1e300])(
+    "an impossible age (%s) is not known, and the place stays (#2036)",
+    (ageSeconds) => {
+      const metadata = { deviceId: "dev-1", lat: 25.2769, lng: 51.5211, ageSeconds };
+      expect(readAlertLocation(metadata, now)).toEqual({ lat: 25.2769, lng: 51.5211 });
+      // What the app's alert carries.
+      expect(sanitizeAlertMetadata(metadata, now)).toEqual({ deviceId: "dev-1", lat: 25.2769, lng: 51.5211 });
+    },
+  );
+
   it("a location sent as strings is stored as numbers", () => {
     const stored = sanitizeAlertMetadata({ deviceId: "dev-1", lat: "25.2769", lng: "51.5211", accuracyM: "9.5" }, now)!;
     expect(stored.lat).toBe(25.2769);
