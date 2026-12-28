@@ -1282,7 +1282,7 @@
   "mfaVerify": "Activer la vérification en deux étapes",
   "mfaVerifying": "Vérification...",
   "mfaInvalidCode": "Ce code n’a pas été accepté. Vérifiez l’horloge de votre téléphone et essayez le code suivant.",
-  "mfaNotEnrolled": "Cette configuration n’est plus valable. Recommencez.",
+  "mfaNotEnrolled": "Cette configuration ne fonctionne plus. Recommencez.",
   "mfaSessionError": "Votre session est terminée. Connectez-vous à nouveau et réessayez.",
   "mfaRecoveryExpired": "Cette session de récupération est terminée. Recommencez la récupération.",
   "mfaTooManyAttempts": "Trop de tentatives. Attendez une minute et réessayez.",

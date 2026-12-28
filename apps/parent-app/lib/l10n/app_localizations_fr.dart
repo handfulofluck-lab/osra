@@ -2383,7 +2383,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaNotEnrolled =>
-      'Cette configuration n’est plus valable. Recommencez.';
+      'Cette configuration ne fonctionne plus. Recommencez.';
 
   @override
   String get mfaSessionError =>

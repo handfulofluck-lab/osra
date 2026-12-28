@@ -438,7 +438,7 @@ void main() {
       await flush(tester);
       await tester.pumpAndSettle();
 
-      expect(find.text('This setup is no longer valid. Start again.'), findsOneWidget);
+      expect(find.text('This setup no longer works. Start again.'), findsOneWidget);
       expect(find.byKey(const ValueKey('mfaEnrollQr')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('mfaEnrollRetry')));
       await flush(tester);

@@ -2371,8 +2371,7 @@ class AppLocalizationsUr extends AppLocalizations {
       'یہ کوڈ قبول نہیں کیا گیا۔ اپنے فون کا وقت چیک کریں اور اگلا کوڈ آزمائیں۔';
 
   @override
-  String get mfaNotEnrolled =>
-      'یہ سیٹ اپ اب کارآمد نہیں رہا۔ دوبارہ شروع کریں۔';
+  String get mfaNotEnrolled => 'یہ سیٹ اپ اب کام نہیں کرتا۔ دوبارہ شروع کریں۔';
 
   @override
   String get mfaSessionError =>

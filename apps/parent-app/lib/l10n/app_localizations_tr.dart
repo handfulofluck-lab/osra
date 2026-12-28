@@ -2354,8 +2354,7 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu kod kabul edilmedi. Telefonunuzun saatini kontrol edin ve sonraki kodu deneyin.';
 
   @override
-  String get mfaNotEnrolled =>
-      'Bu kurulum artık geçerli değil. Yeniden başlatın.';
+  String get mfaNotEnrolled => 'Bu kurulum artık çalışmıyor. Yeniden başlatın.';
 
   @override
   String get mfaSessionError =>

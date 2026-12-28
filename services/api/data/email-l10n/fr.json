@@ -77,7 +77,7 @@
   "digestConfirmCta": "Confirmer cette adresse",
   "securityAddedTitle": "Une application d’authentification a été ajoutée à votre compte",
   "securityAddedBody": "Cela s’est produit le {when}. Désormais, la connexion demande un code de cette application. Tous les autres appareils ont été déconnectés.",
-  "securityReplacedTitle": "L’application d’authentification de votre compte a été changée",
+  "securityReplacedTitle": "Votre application d’authentification a été changée",
   "securityReplacedBody": "Cela s’est produit le {when}. L’ancienne application d’authentification et les anciens codes de récupération ne fonctionnent plus. Tous les autres appareils ont été déconnectés.",
   "securityCodesTitle": "De nouveaux codes de récupération ont été créés pour votre compte",
   "securityCodesBody": "Cela s’est produit le {when}. Les anciens codes de récupération ne fonctionnent plus.",

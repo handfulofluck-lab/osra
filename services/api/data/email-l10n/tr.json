@@ -77,7 +77,7 @@
   "digestConfirmCta": "Bu adresi onayla",
   "securityAddedTitle": "Hesabınıza bir kimlik doğrulama uygulaması eklendi",
   "securityAddedBody": "Bu, {when} tarihinde oldu. Bundan sonra oturum açarken bu uygulamadan bir kod istenir. Diğer tüm cihazların oturumu kapatıldı.",
-  "securityReplacedTitle": "Hesabınızın kimlik doğrulama uygulaması değiştirildi",
+  "securityReplacedTitle": "Kimlik doğrulama uygulamanız değiştirildi",
   "securityReplacedBody": "Bu, {when} tarihinde oldu. Eski kimlik doğrulama uygulaması ve eski kurtarma kodları artık çalışmıyor. Diğer tüm cihazların oturumu kapatıldı.",
   "securityCodesTitle": "Hesabınız için yeni kurtarma kodları oluşturuldu",
   "securityCodesBody": "Bu, {when} tarihinde oldu. Eski kurtarma kodları artık çalışmıyor.",

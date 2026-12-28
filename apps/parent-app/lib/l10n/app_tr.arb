@@ -628,7 +628,7 @@
   "mfaVerify": "İki adımlı doğrulamayı aç",
   "mfaVerifying": "Kontrol ediliyor…",
   "mfaInvalidCode": "Bu kod kabul edilmedi. Telefonunuzun saatini kontrol edin ve sonraki kodu deneyin.",
-  "mfaNotEnrolled": "Bu kurulum artık geçerli değil. Yeniden başlatın.",
+  "mfaNotEnrolled": "Bu kurulum artık çalışmıyor. Yeniden başlatın.",
   "mfaSessionError": "Oturumunuz sona erdi. Tekrar giriş yapın ve yeniden deneyin.",
   "mfaRecoveryExpired": "Bu kurtarma oturumu sona erdi. Kurtarma işlemini yeniden başlatın.",
   "mfaTooManyAttempts": "Çok fazla deneme yapıldı. Bir dakika bekleyin ve tekrar deneyin.",

@@ -282,6 +282,18 @@ describe("accepting it", () => {
 
   it("happens once for two requests with the same code", async () => {
     const secret = (await enroll()).json().secret as string;
+    // Hold each one after its code was found right, until both are there.
+    let release = () => {};
+    const bothThere = new Promise<void>((resolve) => { release = resolve; });
+    const set = redis().set.getMockImplementation()!;
+    let arrived = 0;
+    redis().set.mockImplementation(async (...args: unknown[]) => {
+      if (String(args[0]).startsWith("mfa:lastcounter:")) {
+        if (++arrived === 2) release();
+        await bothThere;
+      }
+      return set(...args);
+    });
     const both = await Promise.all([verify(secret), verify(secret)]);
     expect(both.filter((r) => r.statusCode === 200)).toHaveLength(1);
     expect(account.sessionVersion).toBe(1);
@@ -313,12 +325,12 @@ describe("the email", () => {
 
   it("says which of the three it was and when, with no code, phone or link in it", async () => {
     const issued = (await post("/mfa/recovery-codes", { password: PASSWORD, code: oldCode() })).json().recoveryCodes as string[];
-    expect((await mail()).map((m) => m.subject)).toEqual(["New recovery codes were made for your account"]);
+    expect((await mail()).map((m) => m.subject)).toEqual(["New recovery codes were created for your account"]);
     const secret = (await enroll({ password: PASSWORD, code: oldCode(1) })).json().secret as string;
     // Asking for one changes nothing, so it sends nothing.
     expect(await mail()).toHaveLength(1);
     expect((await verify(secret)).statusCode).toBe(200);
-    expect((await mail()).at(-1)!.subject).toBe("The authenticator app of your account was changed");
+    expect((await mail()).at(-1)!.subject).toBe("Your authenticator app was changed");
     Object.assign(account, { mfaEnabled: false, mfaSecret: null });
     const added = (await enroll({ password: PASSWORD })).json().secret as string;
     expect((await verify(added)).statusCode).toBe(200);

@@ -2339,7 +2339,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'That code was not accepted. Check the clock on your phone and try the next code.';
 
   @override
-  String get mfaNotEnrolled => 'This setup is no longer valid. Start again.';
+  String get mfaNotEnrolled => 'This setup no longer works. Start again.';
 
   @override
   String get mfaSessionError => 'Your session ended. Sign in again and retry.';

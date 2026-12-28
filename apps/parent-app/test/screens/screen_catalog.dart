@@ -18,6 +18,7 @@ import 'package:familyshield_parent/features/map/family_map_screen.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
+import 'package:familyshield_parent/features/settings/mfa_settings_screen.dart';
 import 'package:familyshield_parent/features/settings/reauth_dialog.dart';
 import 'package:familyshield_parent/features/settings/recovery_codes_screen.dart';
 import 'package:familyshield_parent/features/settings/timezone_picker_sheet.dart';
@@ -571,10 +572,13 @@ Map<String, FakeRoute> _textOnly(GalleryFamily f) => {
 
 final _twoStep = [
   const ScreenCase('settings-mfa', route: '/settings/mfa'),
-  const ScreenCase('settings-mfa.on', route: '/settings/mfa', routes: _twoStepOn),
+  ScreenCase('settings-mfa.on', screen: (_) => const MfaSettingsScreen(mfaEnabledOverride: true), routes: _twoStepOn),
   ScreenCase('settings-mfa.confirm-dialog',
       route: '/settings/mfa', open: (d) => d.show((c) => showReauthDialog(c))),
-  ScreenCase('settings-mfa.confirm-dialog-both', route: '/settings/mfa', routes: _twoStepOn, open: (d) => d.tap('mfaRegenerateButton')),
+  ScreenCase('settings-mfa.confirm-dialog-both',
+      screen: (_) => const MfaSettingsScreen(mfaEnabledOverride: true),
+      routes: _twoStepOn,
+      open: (d) => d.tap('mfaRegenerateButton')),
   ScreenCase('settings-mfa.confirm-dialog-password-only',
       route: '/settings/mfa', routes: _textOnly, open: (d) => d.tap('mfaRegenerateButton')),
   ScreenCase('mfa-set-up.confirm-dialog', screen: (_) => const MfaEnrollScreen(), routes: _textOnly),

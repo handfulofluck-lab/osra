@@ -3909,7 +3909,7 @@ abstract class AppLocalizations {
   /// No description provided for @mfaNotEnrolled.
   ///
   /// In en, this message translates to:
-  /// **'This setup is no longer valid. Start again.'**
+  /// **'This setup no longer works. Start again.'**
   String get mfaNotEnrolled;
 
   /// No description provided for @mfaSessionError.

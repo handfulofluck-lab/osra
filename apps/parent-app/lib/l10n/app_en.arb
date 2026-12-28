@@ -1346,7 +1346,7 @@
   "mfaVerify": "Turn on two-step verification",
   "mfaVerifying": "Checking…",
   "mfaInvalidCode": "That code was not accepted. Check the clock on your phone and try the next code.",
-  "mfaNotEnrolled": "This setup is no longer valid. Start again.",
+  "mfaNotEnrolled": "This setup no longer works. Start again.",
   "mfaSessionError": "Your session ended. Sign in again and retry.",
   "mfaRecoveryExpired": "This recovery session has ended. Start recovery again.",
   "mfaTooManyAttempts": "Too many attempts. Wait a minute and try again.",
