@@ -25,7 +25,7 @@ class WhatOsraChecksActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val settings = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java).agentSettings()
-        if (!settings.isPairedSync()) {
+        if (!settings.isSignAndUploadAllowedSync()) {
             packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it) }
             finish()
             return
