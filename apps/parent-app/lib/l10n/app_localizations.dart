@@ -147,7 +147,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAccountFamilyStopsDevices.
   ///
   /// In en, this message translates to:
-  /// **'Every paired device is unlinked, and the agent stops monitoring.'**
+  /// **'Every paired device is unlinked, and OSRA Kids stops monitoring.'**
   String get deleteAccountFamilyStopsDevices;
 
   /// No description provided for @deleteAccountFamilyStopsParents.
@@ -209,12 +209,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That password or code was not accepted. Nothing was deleted.'**
   String get deleteAccountReauthFailed;
-
-  /// No description provided for @deleteAccountMfaReenroll.
-  ///
-  /// In en, this message translates to:
-  /// **'Your account needs two-step verification, but no authenticator is set up. Set one up first.'**
-  String get deleteAccountMfaReenroll;
 
   /// No description provided for @deleteAccountConsentHeld.
   ///
@@ -855,7 +849,7 @@ abstract class AppLocalizations {
   /// No description provided for @pauseInternetBody.
   ///
   /// In en, this message translates to:
-  /// **'Educational apps keep working.'**
+  /// **'Websites and apps that need the internet stop working until you resume. On phones and tablets, apps on your “Always allowed” list keep working. On iPhone and iPad, all other apps except Phone close too.'**
   String get pauseInternetBody;
 
   /// No description provided for @internetRetryPause.
@@ -1293,19 +1287,19 @@ abstract class AppLocalizations {
   /// No description provided for @commandRefusedBackgroundLocation.
   ///
   /// In en, this message translates to:
-  /// **'{command} was not sent to {device}: the phone has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.'**
+  /// **'{command} was not sent to {device}: the device has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.'**
   String commandRefusedBackgroundLocation(String command, String device);
 
   /// No description provided for @commandRefusedLocationPermission.
   ///
   /// In en, this message translates to:
-  /// **'{command} was not sent to {device}: the phone has no location permission. Ask your child to open OSRA Kids and grant location.'**
+  /// **'{command} was not sent to {device}: the device has no location permission. Ask your child to open OSRA Kids and grant location.'**
   String commandRefusedLocationPermission(String command, String device);
 
   /// No description provided for @commandRefusedLockScreen.
   ///
   /// In en, this message translates to:
-  /// **'The lock can\'t hold on your child\'s phone: turn on OSRA Kids\' accessibility service there.'**
+  /// **'The lock can\'t hold on your child\'s device: turn on OSRA Kids\' accessibility service there.'**
   String get commandRefusedLockScreen;
 
   /// No description provided for @commandRefusedLockScreenIos.
@@ -1323,31 +1317,31 @@ abstract class AppLocalizations {
   /// No description provided for @commandRefusedWebFilter.
   ///
   /// In en, this message translates to:
-  /// **'The web filter is not set up on your child\'s phone, so the internet was not paused.'**
+  /// **'The web filter is not set up on your child\'s device, so the internet was not paused.'**
   String get commandRefusedWebFilter;
 
   /// No description provided for @commandRefusedWebFilterStart.
   ///
   /// In en, this message translates to:
-  /// **'The internet pause couldn\'t start on your child\'s phone. Open OSRA Kids there and try again.'**
+  /// **'The internet pause couldn\'t start on your child\'s device. Open OSRA Kids there and try again.'**
   String get commandRefusedWebFilterStart;
 
   /// No description provided for @commandRefusedUnsupportedCommand.
   ///
   /// In en, this message translates to:
-  /// **'This command needs a newer OSRA Kids on your child\'s phone.'**
+  /// **'This command needs a newer OSRA Kids on your child\'s device.'**
   String get commandRefusedUnsupportedCommand;
 
   /// No description provided for @commandRefusedNotSupported.
   ///
   /// In en, this message translates to:
-  /// **'{command} isn\'t available on {device}: this phone or app version cannot do it, so nothing was sent.'**
+  /// **'{command} isn\'t available on {device}: this device or app version cannot do it, so nothing was sent.'**
   String commandRefusedNotSupported(String command, String device);
 
   /// No description provided for @commandRefusedInvalidPayload.
   ///
   /// In en, this message translates to:
-  /// **'The phone rejected this command\'s settings.'**
+  /// **'The device rejected this command\'s settings.'**
   String get commandRefusedInvalidPayload;
 
   /// No description provided for @rulesBehindHint.
@@ -5652,6 +5646,18 @@ abstract class AppLocalizations {
   /// **'The site\'s name is deleted after 90 days.'**
   String get blockedSiteNameDeleted;
 
+  /// No description provided for @blockedSiteNameWithheld.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family owner can give you access to site names.'**
+  String get blockedSiteNameWithheld;
+
+  /// No description provided for @alertBodySuggestiveSiteNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'{childName} opened a site that may not suit their age.'**
+  String alertBodySuggestiveSiteNoName(String childName);
+
   /// No description provided for @alertTitleDailyLimit.
   ///
   /// In en, this message translates to:
@@ -7334,6 +7340,12 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 time · last {time}} other{{count} times · last {time}}}'**
   String p14GroupedCount(int count, String time);
 
+  /// Under a web-filter category that is switched on, when one of the child's phones can't block it. {device} is the phone's name. Never name another version of the app here.
+  ///
+  /// In en, this message translates to:
+  /// **'Not blocked on {device}'**
+  String webCategoryNotBlockedOn(String device);
+
   /// P-12: pill on the enforcement banner when the filter is not applied on a device (UI/UX Bureau 7204314039).
   ///
   /// In en, this message translates to:
@@ -8765,7 +8777,7 @@ abstract class AppLocalizations {
   /// No description provided for @commandRefusedLocationServicesDisabled.
   ///
   /// In en, this message translates to:
-  /// **'{command} couldn\'t run because Location is turned off on {device}. Turn Location on in the phone\'s settings and try again.'**
+  /// **'{command} couldn\'t run because Location is turned off on {device}. Turn Location on in the device\'s settings and try again.'**
   String commandRefusedLocationServicesDisabled(String command, String device);
 
   /// No description provided for @homeAddPhoneTitle.
@@ -9086,10 +9098,10 @@ abstract class AppLocalizations {
   /// **'OSRA Kids was updated on a phone'**
   String get alertTitleAgentUpdated;
 
-  /// Tamper alert metadata.type 'device_silent': the phone has not checked in for a while (off, offline, or OSRA removed).
+  /// Tamper alert metadata.type 'device_silent': the phone, tablet or computer has not checked in for a while (off, offline, or OSRA removed).
   ///
   /// In en, this message translates to:
-  /// **'A phone stopped reporting'**
+  /// **'A device stopped reporting'**
   String get alertTitleDeviceSilent;
 
   /// Tamper alert metadata.type 'accessibility_off': OSRA's accessibility service was turned off on the child's phone.
@@ -11431,6 +11443,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA Kids couldn\'t read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.'**
   String get alertBodyPinPaused;
+
+  /// Shown instead of the password and code fields on Remove device, Delete child and Reset PIN, to a parent who uses text-message codes and has no authenticator app. Button below: mfaSetupAuthenticator.
+  ///
+  /// In en, this message translates to:
+  /// **'For this step you need an authenticator app. Set it up once, then come back here.'**
+  String get authenticatorNeeded;
+
+  /// Only on Reset PIN, below authenticatorNeeded: a new authenticator starts a 24-hour wait.
+  ///
+  /// In en, this message translates to:
+  /// **'You can reset a PIN 24 hours after you set up the authenticator app.'**
+  String get resetPinAfterAuthenticator;
 }
 
 class _AppLocalizationsDelegate
