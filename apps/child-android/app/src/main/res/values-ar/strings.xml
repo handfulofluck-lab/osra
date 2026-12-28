@@ -467,7 +467,7 @@
     </plurals>
     <string name="c02_hours_and_minutes">%1$s و%2$s</string>
     <string name="c02_rules_sheet_title">قواعدي</string>
-    <string name="c02_rules_daily_limit">وقت الشاشة اليومي: المستخدم %1$s، والحد %2$s</string>
+    <string name="c02_rules_daily_limit">وقت الشاشة اليومي: المستخدَم %1$s، والحد %2$s</string>
     <string name="c02_rules_daily_limit_no_limit">وقت الشاشة اليومي: بلا حد</string>
     <string name="c02_rules_bedtime">وقت النوم: %1$s</string>
     <string name="c02_rules_school">ساعات المدرسة: %1$s</string>
