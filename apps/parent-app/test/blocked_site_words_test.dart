@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 /// - Drop the `host` fallback: the Windows row fails.
 /// - Return only the plain sentence when a site is known: the named rows fail.
 /// - Ignore the server's mark, or go by the alert's age: the rows about a deleted name fail.
+/// - Ignore the mark for a name this parent has no access to, take any value of it, or put it before the mark for
+///   a deleted name: the rows about a withheld name fail.
 /// - Put "Your child tried to open" back in English: the English words row fails.
 void main() {
   Alert alert(Map<String, dynamic> metadata, {DateTime? createdAt}) => Alert(
@@ -41,6 +43,13 @@ void main() {
     expect(l10n.blockedSiteNameDeleted, "The site's name is deleted after 90 days.");
   });
 
+  test('English words: a name this parent has no access to', () {
+    final l10n = lookupAppLocalizations(AppLocalizations.supportedLocales
+        .firstWhere((locale) => locale.languageCode == 'en'));
+    expect(l10n.blockedSiteNameWithheld, 'Your family owner can give you access to site names.');
+    expect(l10n.alertBodySuggestiveSiteNoName('Omar'), 'Omar opened a site that may not suit their age.');
+  });
+
   for (final locale in AppLocalizations.supportedLocales) {
     final lang = locale.languageCode;
     final l10n = lookupAppLocalizations(locale);
@@ -63,6 +72,18 @@ void main() {
       expect(formatGeneralAlertBody(old, l10n: l10n, localeName: lang, now: DateTime.utc(2026, 12, 24)), never);
       expect(body(const {'siteNameDeleted': 'no'}), never);
       expect(body(const {'domain': 'example.org', 'siteNameDeleted': true}),
+          l10n.alertBodyWebThreatNamed('\u2066example.org\u2069'));
+    });
+
+    test('$lang: says who can give access only when the server withheld the name', () {
+      final withheld = '${l10n.alertBodyWebThreat}\n${l10n.blockedSiteNameWithheld}';
+      expect(body(const {'reason': 'category', 'siteNameWithheld': true}), withheld);
+      expect(body(const {'siteNameWithheld': 'no'}),
+          '${l10n.alertBodyWebThreat}\n${l10n.blockedSiteNamesNotCollected}');
+      // Access would not bring a deleted name back.
+      expect(body(const {'siteNameWithheld': true, 'siteNameDeleted': true}),
+          '${l10n.alertBodyWebThreat}\n${l10n.blockedSiteNameDeleted}');
+      expect(body(const {'domain': 'example.org', 'siteNameWithheld': true}),
           l10n.alertBodyWebThreatNamed('\u2066example.org\u2069'));
     });
 
