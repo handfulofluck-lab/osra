@@ -89,6 +89,15 @@ import {
 } from "../lib/sessions.js";
 import { encryptSecret, isEncryptedSecret } from "../lib/secretVault.js";
 import { verifyTotpFresh } from "../lib/mfaVerify.js";
+import {
+  putBackPendingAuthenticator,
+  readPendingAuthenticator,
+  returnProofAttempt,
+  storePendingAuthenticator,
+  takePendingAuthenticator,
+  takeProofAttempt,
+} from "../lib/pendingAuthenticator.js";
+import { startSecurityChangeNotice } from "../lib/securityNotices.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
 import { signupAllowed } from "../lib/signupList.js";
@@ -136,11 +145,8 @@ const MfaEnrollSchema = z.object({
   code: digitsSchema(6).optional(),
 });
 
-/**
- * ADR-0023: the same proof of parentage that replaces a TOTP secret also guards replacing the codes
- * that survive it — a stolen session alone must not hand itself a fresh batch.
- */
-const MfaRecoveryCodeRequestSchema = MfaEnrollSchema.extend({
+/** #894: what a new authenticator and new recovery codes both ask for, see `provesOwner`. */
+const MfaChangeSchema = MfaEnrollSchema.extend({
   // The same bound as change-password: argon2 never runs on an unbounded string from a session holder.
   password: z.string().min(1).max(256).optional(),
 });
@@ -429,6 +435,9 @@ export async function authRoutes(app: FastifyInstance) {
       if (parent.mfaSecret) {
         const code = (req.body as { code?: unknown })?.code;
         if (typeof code !== "string" || !(await verifyTotpFresh(parent.id, parent.mfaSecret, code))) {
+          // #894: counts with the wrong proofs of `provesOwner`. A wrong password doesn't: anybody could then use up
+          // the parent's tries.
+          if (code) await takeProofAttempt(parent.id).catch(() => undefined);
           return reply.code(401).send({ error: "mfa_required" });
         }
       } else if (parent.mfaSmsEnabled) {
@@ -631,25 +640,28 @@ export async function authRoutes(app: FastifyInstance) {
   };
 
   /**
-   * #139's rule, shared by the two routes that can replace a second factor or the codes guarding it:
-   * the account password (preferred) or a code from the current authenticator. Only meaningful when
-   * a secret exists — a first enrolment is onboarding, not a replacement.
+   * #894: the proof for a new authenticator and for new recovery codes. The password, and a current code as well when
+   * the account has an authenticator. The refusal never says which of the two was wrong, and wrong ones count for both
+   * routes together. Returns the refusal, or null.
    */
-  const provesParent = async (
-    req: FastifyRequest,
-    parent: { id: string; passwordHash: string; mfaSecret: string | null },
+  const provesOwner = async (
+    parent: { id: string; passwordHash: string; mfaEnabled: boolean; mfaSecret: string | null },
     data: { password?: string; code?: string },
-  ): Promise<boolean> => {
-    if (data.password) {
-      try {
-        if (await argon2.verify(parent.passwordHash, data.password)) return true;
-      } catch (err) {
-        req.log.warn({ err }, "MFA re-authentication password check failed");
-      }
-    }
-    if (data.code && parent.mfaSecret) return verifyTotpFresh(parent.id, parent.mfaSecret, data.code);
-    return false;
+  ): Promise<{ status: 401 | 429; error: string } | null> => {
+    const refused = { status: 401, error: "reauth_required" } as const;
+    if (!data.password && !data.code) return refused;
+    if (!(await takeProofAttempt(parent.id))) return { status: 429, error: "too_many_attempts" };
+    const proven =
+      Boolean(data.password) &&
+      (await argon2.verify(parent.passwordHash, data.password!).catch(() => false)) &&
+      (!hasAuthenticator(parent) || (Boolean(data.code) && (await verifyTotpFresh(parent.id, parent.mfaSecret, data.code!))));
+    if (!proven) return refused;
+    await returnProofAttempt(parent.id);
+    return null;
   };
+
+  /** A secret without `mfaEnabled` is from a set-up that was never finished before #894. It protects nothing. */
+  const hasAuthenticator = (parent: { mfaEnabled: boolean; mfaSecret: string | null }) => Boolean(parent.mfaEnabled && parent.mfaSecret);
 
   /**
    * A live parent session OR a live `mfa_recovery` token, for the two enrolment routes only.
@@ -689,12 +701,14 @@ export async function authRoutes(app: FastifyInstance) {
   /**
    * Generate a TOTP secret for the authenticated parent and return an otpauth URL.
    *
-   * First-time enrolment needs only the session (onboarding). Replacing an existing secret requires
-   * re-authentication with the account password or a current TOTP code — otherwise a bearer token
-   * alone would let whoever holds it rebind the second factor and lock the parent out.
+   * A session needs the proof of `provesOwner` (#894). A recovery token has already proved the password and a one-time
+   * code at `/mfa/recover`, or a whole reset (ADR-0031).
+   *
+   * Nothing in the account changes here. The new secret waits (`lib/pendingAuthenticator.ts`) until `/mfa/verify`
+   * accepts a code from it.
    */
   app.post("/mfa/enroll", { preHandler: requireParentOrMfaRecovery, config: RL }, async (req, reply) => {
-    const user = req.user as { sub: string; purpose?: string };
+    const user = req.user as { sub: string; purpose?: string; jti?: string };
     const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
 
@@ -706,33 +720,21 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.code(401).send({ error: "unauthorized" });
     }
 
-    if (parent.mfaSecret && user.purpose !== "mfa_recovery") {
-      // A recovery token has already proved password + a one-time code at `/mfa/recover`, and it is
-      // accepted here only before a new batch exists — so replacing an *unverified* secret with it
-      // (a retry after a bad scan, #183) is not the replacement #139 guards against.
-      const parsed = MfaEnrollSchema.safeParse(req.body ?? {});
+    if (user.purpose !== "mfa_recovery") {
+      const parsed = MfaChangeSchema.safeParse(req.body ?? {});
       if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-      if (!(await provesParent(req, parent, parsed.data))) {
-        return reply.code(401).send({ error: "reauth_required" });
-      }
+      const refusal = await provesOwner(parent, parsed.data);
+      if (refusal) return reply.code(refusal.status).send({ error: refusal.error });
     }
 
     const secret = generateTotpSecret();
-    const updated = await prisma.parent.update({
-      where: { id: parent.id },
-      data: {
-        mfaSecret: encryptSecret(secret),
-        // #894: with two-step verification on, the new secret counts at once, so this changes the account's second
-        // factor. A first set-up, and its repeat after a bad scan, changes nothing that protected the account.
-        ...(parent.mfaEnabled ? { lastSecurityChangeAt: new Date() } : {}),
-      },
-    });
-    const otpauthUrl = `otpauth://totp/OSRA:${encodeURIComponent(updated.email)}?secret=${secret}&issuer=OSRA`;
+    await storePendingAuthenticator(parent.id, user.jti, secret);
+    const otpauthUrl = `otpauth://totp/OSRA:${encodeURIComponent(parent.email)}?secret=${secret}&issuer=OSRA`;
     return { secret, otpauthUrl };
   });
 
   /**
-   * Verify a 6-digit TOTP code against the enrolled secret, enable MFA, and issue the account's
+   * Verify a 6-digit TOTP code against the waiting secret, make it the account's (#894), enable MFA, and issue the account's
    * one-time recovery codes (ADR-0023). This response is the **only** time the plaintext codes
    * exist: the rows hold SHA-256 hashes, no route reads them back, and a replacement batch is a
    * destructive overwrite.
@@ -742,14 +744,18 @@ export async function authRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const user = req.user as { sub: string; purpose?: string; jti?: string };
     const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
-    if (!parent?.mfaSecret) return reply.code(400).send({ error: "mfa_not_enrolled" });
+    if (!parent) return reply.code(400).send({ error: "mfa_not_enrolled" });
     // #183: the token's authority ends with the recovery, and a completed recovery is a live batch.
     if (user.purpose === "mfa_recovery" && (await holdsLiveRecoveryBatch(parent.id))) {
       return reply.code(401).send({ error: "unauthorized" });
     }
-    if (!(await verifyTotpFresh(parent.id, parent.mfaSecret, parsed.data.code))) {
+    const pending = await readPendingAuthenticator(parent.id, user.jti);
+    if (!pending) return reply.code(400).send({ error: "mfa_not_enrolled" });
+    if (!(await verifyTotpFresh(parent.id, encryptSecret(pending.secret), parsed.data.code, true))) {
       return reply.code(401).send({ error: "invalid_code" });
     }
+    // Of two requests with the same code only one goes on.
+    if (!(await takePendingAuthenticator(parent.id, pending))) return reply.code(400).send({ error: "mfa_not_enrolled" });
     const issuedAt = new Date();
     const { codes, rows } = newRecoveryCodeRows(parent.id, issuedAt);
     const priorVersion = typeof (parent as { sessionVersion?: unknown }).sessionVersion === "number"
@@ -763,7 +769,14 @@ export async function authRoutes(app: FastifyInstance) {
         await tx.$queryRaw`SELECT 1 FROM "Parent" WHERE "id" = ${parent.id} FOR NO KEY UPDATE`;
         const updated = await tx.parent.update({
           where: { id: parent.id },
-          data: { mfaEnabled: true, sessionVersion: { increment: 1 } },
+          data: {
+            mfaEnabled: true,
+            mfaSecret: encryptSecret(pending.secret),
+            // #894: with two-step verification on, this changes the account's second factor. A first set-up changes
+            // nothing that protected the account.
+            ...(parent.mfaEnabled ? { lastSecurityChangeAt: issuedAt } : {}),
+            sessionVersion: { increment: 1 },
+          },
         });
         // The previous batch belonged to the previous secret: it goes, even on a re-enrolment.
         await tx.parentMfaRecoveryCode.deleteMany({ where: { parentId: parent.id } });
@@ -772,6 +785,12 @@ export async function authRoutes(app: FastifyInstance) {
           ? (updated as { sessionVersion: number }).sessionVersion
           : priorVersion + 1;
       }),
+    ).catch(async (err: unknown) => {
+      await putBackPendingAuthenticator(parent.id, pending).catch(() => undefined);
+      throw err;
+    });
+    startSecurityChangeNotice(
+      parent.id, hasAuthenticator(parent) ? "authenticator_replaced" : "authenticator_added", issuedAt, parentEmailLocale(parent.id, req), req.log,
     );
     // The recovery token has done its job. The batch check above already refuses it once a new batch
     // exists, so the token is dead twice over and a failed delete only shortens the window.
@@ -818,30 +837,24 @@ export async function authRoutes(app: FastifyInstance) {
    * Generation and regeneration are the same operation: a batch exists only as hashes, so "show me
    * the codes again" is not possible by design — the only way to get codes is to replace them.
    *
-   * Every batch needs the #139 proof of parentage, **with or without an authenticator**: the account
-   * password, or a current authenticator code when one is set up. A recovery code signs a parent in
-   * without the second factor they have, so a session alone must not be able to mint them — for a
-   * parent whose second factor is text-message codes only, the password is the proof (hardening,
-   * osra-security#150). A wrong or missing proof is the same neutral `401 reauth_required`, and the
-   * route keeps the shared auth rate limit (`RL`).
+   * Every batch needs the same proof as a new authenticator (`provesOwner`, #894): the password, and a current code
+   * when an authenticator is set up. A parent who lost it uses a recovery code or the reset, as at sign-in.
    */
   app.post("/mfa/recovery-codes", { preHandler: requireJwt, config: RL }, async (req, reply) => {
     const user = req.user as { sub: string };
     const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
-    const parsed = MfaRecoveryCodeRequestSchema.safeParse(req.body ?? {});
+    const parsed = MfaChangeSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    // `provesParent` accepts an authenticator code only when `mfaSecret` exists, so a parent without one
-    // can pass with the password alone.
-    if (!(await provesParent(req, parent, parsed.data))) {
-      return reply.code(401).send({ error: "reauth_required" });
-    }
+    const refusal = await provesOwner(parent, parsed.data);
+    if (refusal) return reply.code(refusal.status).send({ error: refusal.error });
     const issuedAt = new Date();
     const { codes, rows } = newRecoveryCodeRows(parent.id, issuedAt);
     await prisma.$transaction(async (tx) => {
       await tx.parentMfaRecoveryCode.deleteMany({ where: { parentId: parent.id } });
       await tx.parentMfaRecoveryCode.createMany({ data: rows });
     });
+    startSecurityChangeNotice(parent.id, "recovery_codes", issuedAt, parentEmailLocale(parent.id, req), req.log);
     return { recoveryCodes: codes.map(formatRecoveryCode), recoveryCodesIssuedAt: issuedAt.toISOString() };
   });
 

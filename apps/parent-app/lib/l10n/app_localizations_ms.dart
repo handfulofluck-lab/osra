@@ -2300,10 +2300,6 @@ class AppLocalizationsMs extends AppLocalizations {
   String get mfaReauthTitle => 'Sahkan identiti anda';
 
   @override
-  String get mfaReauthExplanation =>
-      'Masukkan kata laluan anda atau kod pengesah semasa.';
-
-  @override
   String get mfaReauthCode => 'Kod pengesah';
 
   @override
@@ -2312,6 +2308,10 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get mfaReauthFailed => 'Kata laluan atau kod tersebut tidak diterima.';
+
+  @override
+  String get mfaReauthBoth =>
+      'Masukkan kata laluan anda dan kod pengesah semasa.';
 
   @override
   String get mfaReauthPasswordExplanation =>
@@ -2358,8 +2358,7 @@ class AppLocalizationsMs extends AppLocalizations {
       'Kod tersebut tidak diterima. Semak jam pada telefon anda dan cuba kod seterusnya.';
 
   @override
-  String get mfaNotEnrolled =>
-      'Mulakan persediaan semula — belum ada pengesah yang didaftarkan.';
+  String get mfaNotEnrolled => 'Persediaan ini tidak lagi sah. Mulakan semula.';
 
   @override
   String get mfaSessionError =>

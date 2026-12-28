@@ -2315,10 +2315,6 @@ class AppLocalizationsUr extends AppLocalizations {
   String get mfaReauthTitle => 'اپنی شناخت کی تصدیق کریں';
 
   @override
-  String get mfaReauthExplanation =>
-      'اپنا پاس ورڈ یا موجودہ توثیق کار کوڈ درج کریں۔';
-
-  @override
   String get mfaReauthCode => 'توثیق کار کوڈ';
 
   @override
@@ -2327,6 +2323,9 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get mfaReauthFailed => 'یہ پاس ورڈ یا کوڈ قبول نہیں کیا گیا۔';
+
+  @override
+  String get mfaReauthBoth => 'اپنا پاس ورڈ اور موجودہ توثیق کار کوڈ درج کریں۔';
 
   @override
   String get mfaReauthPasswordExplanation =>
@@ -2373,7 +2372,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get mfaNotEnrolled =>
-      'سیٹ اپ دوبارہ شروع کریں — ابھی کوئی توثیق کار رجسٹر نہیں ہے۔';
+      'یہ سیٹ اپ اب کارآمد نہیں رہا۔ دوبارہ شروع کریں۔';
 
   @override
   String get mfaSessionError =>

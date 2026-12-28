@@ -557,13 +557,34 @@ Map<String, FakeRoute> _twoStepOn(GalleryFamily f) => {
           },
     };
 
+Map<String, FakeRoute> _textOnly(GalleryFamily f) => {
+      ..._twoStepOn(f),
+      'GET /v1/auth/mfa/status': (_) => {
+            'mfaEnabled': true,
+            'totpEnabled': false,
+            'mfaSmsEnabled': true,
+            'phoneVerified': true,
+            'maskedPhone': '+971 •• ••• ••12',
+            'otpChannel': 'whatsapp',
+          },
+    };
+
 final _twoStep = [
   const ScreenCase('settings-mfa', route: '/settings/mfa'),
   const ScreenCase('settings-mfa.on', route: '/settings/mfa', routes: _twoStepOn),
-  for (final passwordOnly in [false, true])
-    ScreenCase('settings-mfa.confirm-dialog${passwordOnly ? '-password-only' : ''}',
-        route: '/settings/mfa', open: (d) => d.show((c) => showReauthDialog(c, passwordOnly: passwordOnly))),
-  ScreenCase('mfa-set-up', screen: (_) => const MfaEnrollScreen()),
+  ScreenCase('settings-mfa.confirm-dialog',
+      route: '/settings/mfa', open: (d) => d.show((c) => showReauthDialog(c))),
+  ScreenCase('settings-mfa.confirm-dialog-both', route: '/settings/mfa', routes: _twoStepOn, open: (d) => d.tap('mfaRegenerateButton')),
+  ScreenCase('settings-mfa.confirm-dialog-password-only',
+      route: '/settings/mfa', routes: _textOnly, open: (d) => d.tap('mfaRegenerateButton')),
+  ScreenCase('mfa-set-up.confirm-dialog', screen: (_) => const MfaEnrollScreen(), routes: _textOnly),
+  ScreenCase('mfa-set-up',
+      screen: (_) => const MfaEnrollScreen(),
+      routes: _textOnly,
+      open: (d) async {
+        await d.type('reauthPassword', 'a-made-up-password');
+        await d.tap('reauthConfirm');
+      }),
   ScreenCase('mfa-recovery-codes',
       screen: (_) => const RecoveryCodesScreen(
           batch: models.RecoveryCodeBatch(codes: GalleryFamily.recoveryCodes, sessionKept: true))),

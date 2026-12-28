@@ -450,3 +450,23 @@ specified in a separate ADR because the identity policy is the decision, not the
   remaining self-service lockout is #199 item 2 (a parent who loses the 15-minute token before
   `/mfa/verify`), and ADR-0023's Option B — a support-assisted path — is still the maintainer's
   decision (issue #297).
+
+## Amendment, 28 December 2026: changing the authenticator (#894)
+
+Decided by Ahmed (security) on 26 December 2026. It replaces property 2 in the context above and the proof of
+`/mfa/recovery-codes`.
+
+1. **Proof.** A new authenticator and new recovery codes ask for the account password, and for a current code as well
+   when the account has an authenticator. The refusal doesn't say which one was wrong. A recovery token still needs
+   nothing more: it is the way in for a parent who lost the authenticator.
+2. **The new secret waits** (`src/lib/pendingAuthenticator.ts`): encrypted, in Redis, for 15 minutes, for the session
+   that asked. A second request replaces the first. Until `/mfa/verify` accepts a code from it, the old secret alone
+   counts, everywhere.
+3. **Accepting it is one database step:** the secret, the 24 hours of ADR-0079, the end of all other sessions and the
+   new recovery codes. If the database fails, nothing has changed and the secret waits again.
+4. **Wrong proofs** count per parent, for both routes together, with the numbers of sign-in (20 in a minute). A right
+   password with a wrong code at sign-in counts too. A wrong password there doesn't, because anybody could then use up
+   the parent's tries. Sign-in itself is unchanged.
+5. **An email** in the parent's language says what changed and when, and what to do if it wasn't them
+   (`src/lib/securityNotices.ts`). The change doesn't wait for it. If it can't be sent, the five-minute job tries again
+   for a day.
