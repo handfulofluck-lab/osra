@@ -693,7 +693,8 @@ export function mfaResetConfirmEmail(
 export type MfaResetStage = "started" | "reminder" | "done";
 
 /** "own": the one push to the phones of the parent it is about. Else the stage, for the other parents. */
-export type MfaResetPushAbout = "own" | MfaResetStage;
+export const MFA_RESET_PUSHES = ["own", "started", "reminder", "done"] as const satisfies readonly ("own" | MfaResetStage)[];
+export type MfaResetPushAbout = (typeof MFA_RESET_PUSHES)[number];
 
 /** The push that belongs to these emails: fixed text, nothing filled in. It is here because the words are in the same catalogs. */
 export function mfaResetPushText(about: MfaResetPushAbout, locale: Locale = "both"): { title: string; body: string } {
