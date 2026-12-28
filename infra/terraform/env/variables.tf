@@ -294,6 +294,17 @@ variable "api_requests_per_target" {
   }
 }
 
+variable "api_command_wait_max_open" {
+  description = "How many computers may wait for a command at one API task (#2354, command_wait.tf). 0 = nobody waits. A usage limit: Karim agrees the number before it is set anywhere."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.api_command_wait_max_open == floor(var.api_command_wait_max_open) && var.api_command_wait_max_open >= 0 && var.api_command_wait_max_open <= 2000
+    error_message = "api_command_wait_max_open must be a whole number from 0 to 2000 (2000 is the most that was measured)."
+  }
+}
+
 variable "api_deployment_maximum_percent" {
   description = "How many API tasks may run during a deployment, in percent of the desired count. 200 doubles them; production uses 150, because each task may need up to 22 database connections (production.tfvars.example)."
   type        = number
@@ -595,6 +606,44 @@ variable "ai_engine" {
       contains([1, 2], var.ai_engine.tasks)
     )
     error_message = "ai_engine is for production only. It needs an image digest, a release-*.json name with its SHA-256, an approval SHA-256 or none, one or two accepted serving configurations that include the one being served, and 1 or 2 tasks."
+  }
+}
+
+variable "closed_exit" {
+  description = "Production: the API's tasks get no route to the internet, only a small service that sends the push messages (closed_exit.tf, ADR-0077 D1). It uses the network pieces that come with ai_engine."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.closed_exit || (var.environment == "production" && var.ai_engine != null)
+    error_message = "closed_exit is for production only and needs ai_engine, whose private AWS endpoints it uses."
+  }
+
+  validation {
+    condition     = !var.closed_exit || var.push_enabled
+    error_message = "closed_exit needs push_enabled: the exit's only task is to send pushes, and it does not start without the Google key."
+  }
+}
+
+variable "restore_record_enabled" {
+  description = "Production: the API copies deletions, withdrawals and ended sign-ins out of the database, and does not start on a database that is older than that record (restore_record.tf). Base must have restore_record_enabled first."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.restore_record_enabled || var.environment == "production"
+    error_message = "restore_record_enabled is for production only."
+  }
+}
+
+variable "restore_id" {
+  description = "The word of the last restore: a new one for each, the same that the replay got. Empty = never restored. Keep it until the next restore, or the API does not start."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.restore_id == "" || (var.restore_record_enabled && can(regex("^[A-Za-z0-9._:-]{1,64}$", var.restore_id)))
+    error_message = "restore_id needs restore_record_enabled, and is 1 to 64 letters, digits, dots, colons, dashes or underscores."
   }
 }
 
