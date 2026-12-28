@@ -310,6 +310,9 @@ run "staging_with_waf_and_audit_logs" {
     condition = (
       one([for r in aws_wafv2_web_acl.api[0].rule : one(r.rule_label).name if r.name == "pairing-code" && length(r.action[0].count) == 1]) == "pairing-code" &&
       one([for r in aws_wafv2_web_acl.api[0].rule : one(one(r.statement).byte_match_statement).search_string if r.name == "pairing-code"]) == "/v1/devices/pair/" &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(one(r.statement).byte_match_statement).positional_constraint if r.name == "pairing-code"]) == "STARTS_WITH" &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : length(one(one(one(r.statement).byte_match_statement).field_to_match).uri_path) if r.name == "pairing-code"]) == 1 &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(r.visibility_config).sampled_requests_enabled if r.name == "pairing-code"]) == false &&
       one([for r in aws_wafv2_web_acl.api[0].rule : toset([for t in one(one(r.statement).byte_match_statement).text_transformation : "${t.priority} ${t.type}"]) if r.name == "pairing-code"]) == toset(["0 URL_DECODE", "1 LOWERCASE"])
     )
     error_message = "every way to write a pairing address must get the mark, and the mark must refuse nothing"
@@ -320,7 +323,7 @@ run "staging_with_waf_and_audit_logs" {
       one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).behavior == "DROP" &&
       one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).requirement == "MEETS_ALL" &&
       flatten([for c in one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).condition : c.action_condition[*].action]) == ["ALLOW"] &&
-      length(flatten([for c in one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).condition : c.label_name_condition[*].label_name])) == 1
+      one(flatten([for c in one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).condition : c.label_name_condition[*].label_name])) == "awswaf:${data.aws_caller_identity.current.account_id}:webacl:${aws_wafv2_web_acl.api[0].name}:pairing-code"
     )
     error_message = "the log must leave out allowed pairing requests and nothing else"
   }
