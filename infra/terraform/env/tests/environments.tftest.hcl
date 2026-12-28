@@ -2482,6 +2482,66 @@ run "environment_must_be_staging_or_production" {
 
 # --- Load-test stack (loadtest/README.md, plan of 27 Nov 2026) ---------------------------------------------------
 
+# Staging with nothing optional on: its base makes no service credential (#637).
+run "minimal_staging_says_it_has_no_service_credential" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  override_data {
+    target = data.terraform_remote_state.base
+    values = {
+      outputs = {
+        certificate_arn                = "arn:aws:acm:eu-central-1:000000000000:certificate/test"
+        domain_name                    = "api.example.test"
+        hosted_zone_id                 = "ZTEST"
+        execution_role_arn             = "arn:aws:iam::000000000000:role/test-execution"
+        api_task_role_arn              = "arn:aws:iam::000000000000:role/osra-production-api-task"
+        database_url_secret_arn        = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:db"
+        jwt_secret_arn                 = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:jwt"
+        vault_key_secret_arn           = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:vault"
+        demo_password_secret_arn       = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:demo"
+        fcm_service_account_secret_arn = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:fcm"
+        apns_key_p8_secret_arn         = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apns"
+        log_group_name                 = "/ecs/test-api"
+        internal_hmac_secret_arn       = ""
+        execution_role_name            = "test-execution"
+        api_db_password_secret_arn     = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apidb"
+        redis_url_secret_arn           = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:redisurl"
+        ai_engine_repository_url       = "000000000000.dkr.ecr.eu-central-1.amazonaws.com/osra-production/ai-engine"
+        ai_release_bucket              = "osra-production-ai-releases-000000000000"
+      }
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "OSRA_NO_SERVICE_CREDENTIAL"]) == "1",
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x.name], "INTERNAL_HMAC_SECRET"),
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], "OSRA_DEPLOYMENT_SCOPE"),
+    ])
+    error_message = "without this setting the API would refuse to start on a plain staging stack"
+  }
+}
+
+run "staging_with_a_service_credential_must_use_it" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition = alltrue([
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], "OSRA_NO_SERVICE_CREDENTIAL"),
+      contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x.name], "INTERNAL_HMAC_SECRET"),
+    ])
+    error_message = "a stack that has the credential gets no excuse"
+  }
+}
+
 run "loadtest_mode_is_off_by_default" {
   command = apply
 
@@ -3049,6 +3109,12 @@ run "api_deployment_ceiling" {
   assert {
     condition     = aws_ecs_service.api[0].deployment_maximum_percent == 150 && aws_ecs_service.api[0].deployment_minimum_healthy_percent == 100
     error_message = "the deployment ceiling comes from api_deployment_maximum_percent, and no healthy task stops early"
+  }
+
+  # A new task that refuses its settings (services/api/src/lib/startSettings.ts) never gets healthy.
+  assert {
+    condition     = one(aws_ecs_service.api[0].deployment_circuit_breaker).enable && one(aws_ecs_service.api[0].deployment_circuit_breaker).rollback
+    error_message = "a deployment whose new tasks don't start goes back by itself, while the old tasks keep serving"
   }
 }
 
