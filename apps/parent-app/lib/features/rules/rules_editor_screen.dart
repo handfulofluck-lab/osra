@@ -20,6 +20,7 @@ import 'rules_behind_banner.dart';
 import 'rules_overview_list.dart';
 import 'app_display.dart';
 import 'app_picker.dart';
+import 'iphone_web_filter.dart';
 import 'optional_categories.dart';
 import 'web_filter_p12_screen.dart' show WebFilterP12Screen, p12WebFilterEnabledProvider;
 import '../../theme/app_tokens.dart';
@@ -27,6 +28,7 @@ import '../../widgets/error_retry_view.dart';
 import '../../widgets/fitting_text.dart';
 import '../../widgets/layout_helpers.dart';
 import '../../widgets/time_entry.dart';
+import '../../widgets/unsaved_child_notice.dart';
 
 const kLegacyWebCategories = ['pornography', 'gambling', 'violence', 'drugs', 'social_media', 'chat']; // legacy extras; the recommended 13 live in kRecommendedCategories (models.dart)
 
@@ -248,6 +250,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     // rulesProvider(childId) and related caches for other mounted views.
     final container = ProviderScope.containerOf(context, listen: false);
     final childId = widget.childId;
+    final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'rules');
     setState(() {
       _saving = true;
       _error = null;
@@ -280,7 +283,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
       _saved = submitted;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.rulesSaved)));
     } on DioException catch (e) {
-      if (!mounted) return;
+      if (!mounted) return unsaved.show();
       // Issue #437 & U43: consent refusals name consent, offline errors keep connection wording,
       // and server refusals keep edits intact with saveFailedServer.
       setState(() => _error = saveErrorText(l10n, e));
@@ -467,6 +470,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
   Widget _editorBody() => switch (_section) {
         null => RulesOverviewList(
             draft: _draft,
+            devices: ref.watch(familyProvider).valueOrNull?.devicesFor(widget.childId) ?? const <Device>[],
             displayTime: _onPhoneClock,
             onOpen: _open,
             onBedtimeChanged: _setBedtimeEnabled,
@@ -877,6 +881,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         ),
         const Divider(height: AppSpace.xl),
         Text(l10n.blockedCategories, style: Theme.of(context).textTheme.titleMedium),
+        IphoneWebFilterLines(devices: devices),
         for (final c in categories)
           CheckboxListTile(
             key: ValueKey('category-$c'),
@@ -885,6 +890,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
             subtitle: switch (phonesNotBlocking(c, devices)) {
               final phones when phones.isNotEmpty && wf.blockedCategories.contains(c) =>
                 NotBlockedOnNote(category: c, phones: phones),
+              _ when wf.blockedCategories.contains(c) && notOnIphone(c, devices) => Text(l10n.webCategoryNotOnIphone),
               _ => null,
             },
             value: wf.blockedCategories.contains(c),
