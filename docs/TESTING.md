@@ -2765,6 +2765,26 @@ Run `node --test scripts/check-staging-update-manifest.mjs` for synthetic promot
 failure cases. For the updater crash regression, inspect the minified Full candidate's Moshi adapter
 target, then record a signed-manifest parse and worker result on the approved pilot.
 
+### The self-update test while publishing is on hold (#1425)
+
+`.github/child-android-publish-hold` stops every publication of the child app. One test may pass it: two commits
+named in `.github/child-android-update-test.json`, each published once and in order to the **test** channel, until
+Sat 2 Jan 2027, 18:00 UAE. The stable channel, the promotion and Google Play stay on hold.
+
+1. Name the two commits in the file, in a pull request that Ahmed has read. Both are on `main`, the second contains
+   the first, and `child-android` passed on both. The first must contain #1791.
+2. Right before each run, read on staging which phones have `updateChannel = "test"`. Only the Redmi may be there.
+   If the list can't be read, stop.
+3. In **Child Android**, run the workflow on `main` with `update_test_commit` (the full commit) and
+   `test_channel_phones` = `1`. Leave `version_code` blank. The build number is that run's number.
+4. After the first run, download the artifact `child-update-test-<commit>`: the APK and `SHA256SUMS`. Install this
+   file by hand. The Full app is a separate app from the Play one (`com.osratech.child.full`), so it is paired anew.
+5. The second run's file reaches the phone only over the air.
+
+A run that fails before "Keep this exact file and its hash" can be started again as a new run. After that step the
+commit counts as used. `node --test scripts/check-child-update-test.mjs` runs every refusal and the job's own
+condition. After the test, remove the file, its script and the gate job.
+
 ## Which build is a device on (ADR-0060, #1683)
 
 The server keeps each device's current build, the previous one, when it changed, and the last 50 builds

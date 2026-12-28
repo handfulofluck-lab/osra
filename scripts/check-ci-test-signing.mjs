@@ -335,7 +335,7 @@ test("empty manual versionCode runs the Android suite and skips staging promotio
   assert.match(workflow, /^  workflow_dispatch:\n    inputs:\n      version_code:\n(?:        [^\n]+\n)*        required: false\n        default: ""\n/m);
   const child = workflowJob(workflow, "child-android");
   const promote = workflowJob(workflow, "promote-staging");
-  assert.match(child, /^    if: github\.event_name != 'workflow_dispatch' \|\| inputs\.version_code == ''$/m);
+  assert.match(child, /^    if: github\.event_name != 'workflow_dispatch' \|\| \(inputs\.version_code == '' && inputs\.update_test_commit == ''\)$/m);
   assert.match(promote, /^    if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch' && inputs\.version_code != '' && needs\.publish-hold\.outputs\.active == 'false'$/m);
 });
 
@@ -346,8 +346,9 @@ test("rolling publication is a main push job and stable promotion is a main disp
   const publish = workflowJob(workflow, "publish-staging");
   const promote = workflowJob(workflow, "promote-staging");
   assert.match(workflow, /^permissions:\s*\n  contents: read/m);
-  assert.match(publish, /^    needs: \[child-android, publish-hold\]$/m);
-  assert.match(publish, /^    if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'push' && needs\.publish-hold\.outputs\.active == 'false'$/m);
+  assert.match(publish, /^    needs: \[child-android, publish-hold, update-test-gate\]$/m);
+  // The whole condition, with the one manual way past the hold, is run row by row in check-child-update-test.mjs.
+  assert.match(publish, /github\.ref == 'refs\/heads\/main' && \(\n\s+\(github\.event_name == 'push' && needs\.child-android\.result == 'success' && needs\.publish-hold\.outputs\.active == 'false'\) \|\|/);
   assert.match(promote, /^    needs: publish-hold$/m);
   assert.match(publish, /environment: ci-test/);
   assert.match(publish, /permissions:\s*\n\s*contents: write/);
@@ -363,7 +364,7 @@ test("rolling publication is a main push job and stable promotion is a main disp
   assert.match(publish, /OSRA_STAGING_MANIFEST_ED25519_PEM: \$\{\{ secrets\.OSRA_STAGING_MANIFEST_ED25519_PEM \}\}/);
   assert.match(publish, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
   assert.match(publish, /latest\.json\.sig/);
-  const publicationStep = publish.split("- name: Publish rolling staging test update")[1];
+  const publicationStep = publish.split("- name: Publish rolling staging test update")[1].split("      - name:")[0];
   // Mutant: give the automatic push path the stable asset URL.
   assert.match(publicationStep, /--url "https:\/\/github\.com\/handfulofluck-lab\/osra\/releases\/download\/staging-child-test\/osra-child-full-staging-test\.apk"/);
   assert.doesNotMatch(publicationStep, /staging-child-latest/);

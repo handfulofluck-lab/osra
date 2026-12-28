@@ -1,0 +1,5 @@
+{
+  "why": "One self-update test on the Redmi (osra#1425), while .github/child-android-publish-hold stays in force. Limits: Ahmed, osra#1791 comment 8157218716.",
+  "endsAt": "2027-01-02T14:00:00Z",
+  "commits": [null, null]
+}
