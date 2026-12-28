@@ -3,7 +3,7 @@
 # Apple signs what it sends.
 
 variable "play_billing" {
-  description = "Google Play payments, or null for off. Names from Google Cloud and Play Console; tfvars only. Not for production yet (production_guard.tf). wif_provider must trust the role in the api_task_role_arn output and nothing else."
+  description = "Google Play payments, or null for off. Names from Google Cloud and Play Console; tfvars only. wif_provider must trust the role in the play_billing_role_arn output and nothing else. Production needs closed_exit."
   type = object({
     package_name               = optional(string, "com.osratech.parent")
     wif_provider               = string
@@ -40,11 +40,16 @@ variable "apple_iap" {
 }
 
 locals {
+  # What it takes to ask Google about a purchase. It goes to the exit when that is on (closed_exit.tf), otherwise to the API.
+  play_client_env = var.play_billing == null ? [] : [
+    { name = "PLAY_PACKAGE_NAME", value = var.play_billing.package_name },
+    { name = "PLAY_WIF_PROVIDER", value = var.play_billing.wif_provider },
+    { name = "PLAY_SERVICE_ACCOUNT_EMAIL", value = var.play_billing.service_account_email },
+  ]
   store_billing_env = concat(
+    # Behind the closed exit the API needs only to know that Play is on, and for which app.
+    var.closed_exit ? [for e in local.play_client_env : e if e.name == "PLAY_PACKAGE_NAME"] : local.play_client_env,
     var.play_billing == null ? [] : [
-      { name = "PLAY_PACKAGE_NAME", value = var.play_billing.package_name },
-      { name = "PLAY_WIF_PROVIDER", value = var.play_billing.wif_provider },
-      { name = "PLAY_SERVICE_ACCOUNT_EMAIL", value = var.play_billing.service_account_email },
       { name = "PLAY_RTDN_AUDIENCE", value = var.play_billing.rtdn_audience },
       { name = "PLAY_RTDN_SERVICE_ACCOUNT_EMAIL", value = var.play_billing.rtdn_service_account_email },
     ],
@@ -55,7 +60,7 @@ locals {
     ],
   )
   # A task carries one role, so Google recognises staging's SMS and WhatsApp role when there is one. Production's
-  # e-mail role is never trusted for Play: there the exit service asks Google (#637), see production_guard.tf.
+  # e-mail role is never trusted for Play: there the exit service asks Google with its own (closed_exit.tf, #637).
   billing_role_needed = var.play_billing != null && var.environment != "production" && !local.staging_api_task_enabled
   api_task_role_arn = (
     local.staging_api_task_enabled ? aws_iam_role.staging_api_task[0].arn :
@@ -83,7 +88,7 @@ resource "aws_iam_role" "api_billing" {
   })
 }
 
-output "api_task_role_arn" {
-  description = "The API task's AWS role, which the Google workload identity provider must trust. Null while none is needed."
-  value       = local.api_task_role_arn
+output "play_billing_role_arn" {
+  description = "The AWS role that the Google workload identity provider must trust, and no other. Null while Play is off."
+  value       = var.play_billing == null ? null : var.closed_exit ? one(aws_iam_role.exit_task[*].arn) : local.api_task_role_arn
 }

@@ -4,9 +4,10 @@
  *
  *   site/index.html            site/ar/index.html            home
  *   site/download/index.html   site/ar/download/index.html   downloads
+ *   site/install/index.html    site/ar/install/index.html    where the Parent app's "Send install link" leads
  *   site/guide/index.html      site/ar/guide/index.html      the public guide
  *
- * and gives the legal pages (privacy, terms, delete-account) the same top bar and footer, leaving their text
+ * and gives the legal pages (privacy, terms, delete-account in both languages) the same top bar and footer, leaving their text
  * untouched. Words live in copy.en.mjs / copy.ar.mjs and guide.en.html / guide.ar.html; style in site/style.css
  * (tokens only, checked by scripts/check-site-design.mjs). No script, tracker or third-party file on any page.
  *
@@ -95,7 +96,7 @@ function footer(c) {
 <div class="foot">
 <div><a class="brand" href="${c.root}" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a><p>${esc(f.tagline)}</p>${social}</div>
 <div><h4>${esc(f.product)}</h4><ul>${li(`${c.root}#features`, f.links.features)}${li(`${c.root}#how`, f.links.how)}${li(p(c, "/download/"), f.links.download)}${li(p(c, "/guide/"), f.links.guide)}</ul></div>
-<div><h4>${esc(f.support)}</h4><ul>${li("mailto:support@osratech.com", f.links.email)}${li("/delete-account", f.links.del, enOnly)}</ul></div>
+<div><h4>${esc(f.support)}</h4><ul>${li("mailto:support@osratech.com", f.links.email)}${li(p(c, "/delete-account"), f.links.del)}</ul></div>
 <div><h4>${esc(f.legal)}</h4><ul>${li("/privacy", f.links.privacy, enOnly)}${li("/terms", f.links.terms, enOnly)}</ul></div>
 </div>
 <div class="legal"><span dir="ltr">${esc(f.copy)} · osratech.com</span><span>${esc(f.notAffiliated)}</span></div>
@@ -241,6 +242,36 @@ ${comp(d.mac, "laptop", " later")}
   return page(c, { key: "download", path: p(c, "/download/"), alt: c.lang === "ar" ? "/download/" : "/ar/download/", title: d.title, description: d.description, body });
 }
 
+// The address the Parent app shares ("Send install link", pair_p05_screen.dart). It is opened on the child's phone,
+// so it names OSRA Kids only. The store badges become links when each store has the app.
+function install(c) {
+  const i = c.install;
+  const d = c.download;
+  const store = (label, top) => `<span class="store" aria-disabled="true"><span><small>${esc(top)}</small>${esc(label)}</span></span>`;
+  const body = `<section class="hero"><div class="wrap" style="grid-template-columns: 1fr">
+<div>
+<h1>${esc(i.h1)}</h1>
+<p class="lede">${esc(i.lede)}</p>
+</div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<ol class="steps">
+${i.steps.map((s) => `<li><h2 style="font-size: 18px; line-height: 24px; margin: 0 0 6px">${esc(s.title)}</h2><p>${esc(s.text)}</p></li>`).join("\n")}
+</ol>
+</div></section>
+
+<section class="band"><div class="wrap">
+<article class="card plat"><div class="head"><span class="tile">${icons.phone}</span><div><h2 style="font-size: 22px; line-height: 28px; margin: 0">${esc(d.kids.title)}</h2><p class="req">${esc(d.kids.sub)}</p></div></div>
+<p>${esc(d.kids.text)}</p>
+<span class="status">${esc(d.soon)}</span>
+<div class="actions">${store(d.play, d.getOn)}${store(d.appstore, d.downloadOn)}</div></article>
+<p class="fine"><a href="${p(c, "/guide/")}">${esc(i.link)}</a></p>
+</div></section>
+`;
+  return page(c, { key: "install", path: p(c, "/install/"), alt: c.lang === "ar" ? "/install/" : "/ar/install/", title: i.title, description: i.description, body });
+}
+
 function guide(c, html) {
   const g = c.guide;
   const content = html.replace(/<!--[\s\S]*?-->\s*/, "");
@@ -263,12 +294,16 @@ ${content.trim()}
 }
 
 // The legal pages keep their own text (reviewed and approved as it is); only the top bar and footer change.
-function legal(file, html) {
+// The delete-account page also exists in Arabic, so its two versions link to each other.
+function legal(file, html, c, alt) {
+  const enOnly = c.lang === "ar" ? ' hreflang="en"' : "";
+  const l = c.foot.links;
+  const other = alt ? `<a href="${alt}" hreflang="${c.other.lang}" lang="${c.other.lang}">${esc(c.other.label)}</a>` : "";
   const top = `<header class="top">
-<a class="brand" href="/" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a>
-<nav aria-label="Site"><a href="/#features">Features</a><a href="/guide/">Guide</a><a href="/download/">Download</a><a href="mailto:support@osratech.com">Support</a></nav>
+<a class="brand" href="${c.root}" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a>
+<nav aria-label="${esc(c.nav.site)}"><a href="${c.root}#features">${esc(c.nav.features)}</a><a href="${p(c, "/guide/")}">${esc(c.nav.guide)}</a><a href="${p(c, "/download/")}">${esc(c.nav.download)}</a>${other}<a href="mailto:support@osratech.com">${esc(c.foot.support)}</a></nav>
 </header>`;
-  const foot = `<footer>OSRA · <a href="/">osratech.com</a> · <a href="/guide/">Guide</a> · <a href="/download/">Download</a> · <a href="/privacy">Privacy policy</a> · <a href="/terms">Terms of use</a> · <a href="/delete-account">Delete your account</a> · <a href="mailto:support@osratech.com">support@osratech.com</a></footer>`;
+  const foot = `<footer>OSRA · <a href="${c.root}">osratech.com</a> · <a href="${p(c, "/guide/")}">${esc(c.nav.guide)}</a> · <a href="${p(c, "/download/")}">${esc(c.nav.download)}</a> · <a href="/privacy"${enOnly}>${esc(l.privacy)}</a> · <a href="/terms"${enOnly}>${esc(l.terms)}</a> · <a href="${p(c, "/delete-account")}">${esc(l.del)}</a> · <a href="mailto:support@osratech.com">support@osratech.com</a></footer>`;
   const out = html.replace(/<header class="top">[\s\S]*?<\/header>/, top).replace(/<footer>[\s\S]*?<\/footer>/, foot);
   if (out === html && !html.includes(top)) throw new Error(`${file}: no top bar or footer to replace`);
   return out;
@@ -279,10 +314,17 @@ const pages = {
   "ar/index.html": home(ar),
   "download/index.html": download(en),
   "ar/download/index.html": download(ar),
+  "install/index.html": install(en),
+  "ar/install/index.html": install(ar),
   "guide/index.html": guide(en, readFileSync(join(HERE, "guide.en.html"), "utf8")),
   "ar/guide/index.html": guide(ar, readFileSync(join(HERE, "guide.ar.html"), "utf8")),
 };
-for (const f of ["privacy/index.html", "terms/index.html", "delete-account/index.html"]) pages[f] = legal(f, readFileSync(join(SITE, f), "utf8"));
+for (const [f, c, alt] of [
+  ["privacy/index.html", en],
+  ["terms/index.html", en],
+  ["delete-account/index.html", en, "/ar/delete-account"],
+  ["ar/delete-account/index.html", ar, "/delete-account"],
+]) pages[f] = legal(f, readFileSync(join(SITE, f), "utf8"), c, alt);
 
 let differ = 0;
 for (const [rel, html] of Object.entries(pages)) {

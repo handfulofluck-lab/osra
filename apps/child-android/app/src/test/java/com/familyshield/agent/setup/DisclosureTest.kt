@@ -145,7 +145,7 @@ class DisclosureTest {
                 R.string.disclosure_accessibility_point_web,
                 R.string.disclosure_accessibility_point_text,
                 R.string.disclosure_accessibility_point_search,
-            ),
+            ) + EditionDisclosurePoints.accessibility,
             DisclosureTopic.ACCESSIBILITY.pointRes,
         )
         val strings = locate("src/main/res/values/strings.xml").readText()
