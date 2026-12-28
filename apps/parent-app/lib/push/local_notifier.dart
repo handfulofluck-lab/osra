@@ -153,7 +153,7 @@ class VisibleAlert {
       body = l10n.alertPushBodyGeneric;
     }
     try {
-      final pressed = sosPressedText(alert, l10n: l10n, now: now);
+      final pressed = sosPressedBanner(alert, l10n: l10n, now: now);
       if (pressed != null) body = '$pressed $body';
     } catch (_) {
       // An SOS without its time is better than no SOS: dates need locale data that may not be loaded.
@@ -387,6 +387,29 @@ class FlutterLocalNotifier implements LocalNotifier {
       payload: alert.isUnreadNotice
           ? null
           : 'v1:$generation:${alert.alertId}',
+    );
+  }
+
+  /// A finished text from the server about the account itself (#2397): it belongs to no alert, so a tap only opens
+  /// the app. One id, so a later one takes the place of the one before.
+  Future<void> showAccountMessage(
+    String title,
+    String body, {
+    String? localeCode,
+  }) async {
+    await _ensureInitialised();
+    await _plugin.show(
+      id: _idFor('osra-account'),
+      title: title,
+      body: body,
+      notificationDetails: notificationDetailsFor(
+        VisibleAlert(
+          alertId: 'osra-account',
+          title: title,
+          body: body,
+          localeCode: localeCode,
+        ),
+      ),
     );
   }
 

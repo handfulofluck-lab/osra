@@ -35,6 +35,7 @@ import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
+import 'after_restore_text.dart';
 import 'alert_safety_notes.dart';
 import 'alert_acknowledge_button.dart';
 import 'alert_review.dart';
@@ -215,6 +216,7 @@ String formatGeneralAlertBody(
     'alertBodyUpdateOverdue',
     'alertBodyUnpairedByParentPin',
     'alertBodyParentPinSet',
+    'alertBodyPreciseLocationOff',
     'alertBodyDevicePinReset',
     'alertBodyDevicePinResetRefused',
     'alertBodyUnlockedByParentPin',
@@ -309,6 +311,9 @@ String formatGeneralAlertBody(
     case 'alertBodyParentPinSet':
       final childName = stringParam('childName');
       if (childName.isNotEmpty) return l10n.alertBodyParentPinSet(firstStrongIsolate(childName));
+    case 'alertBodyPreciseLocationOff':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) return l10n.alertBodyPreciseLocationOff(firstStrongIsolate(childName));
     case 'alertBodyUnlockedByParentPin':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyUnlockedByParentPin(isolateDeviceLabel(model));
@@ -436,6 +441,9 @@ String formatGeneralAlertBody(
             ? l10n.alertBodyDevicePinReset(by, phone)
             : l10n.alertBodyDevicePinResetRefused(by, phone);
       }
+    case 'alertBodyAfterRestoreCheckSettings':
+      final afterRestore = afterRestoreBody(params, l10n, localeName);
+      if (afterRestore != null) return afterRestore;
     case 'alertBodyDeviceReplaced':
       final newModel = stringParam('newModel');
       if (newModel.isNotEmpty) {
@@ -1128,26 +1136,20 @@ class _SocialAlertDetailBodyState
             runSpacing: AppSpace.xs,
             children: [
               if (appLabel != null)
-                Chip(
+                WholeNameChip(
+                  ltrIsolate(appLabel),
                   key: const ValueKey('alertDetailAppChip'),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  avatar: Icon(socialAppIcon(appKey), size: 16),
-                  label: Text(ltrIsolate(appLabel)),
+                  icon: socialAppIcon(appKey),
                 ),
               for (final tag in concernTypes)
-                Chip(
+                WholeNameChip(
+                  l10n.searchRiskCategory(tag),
                   key: ValueKey('alertDetailConcern-$tag'),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  backgroundColor: sevDot.withValues(alpha: 0.14),
+                  color: sevDot.withValues(alpha: 0.14),
                   side: BorderSide(color: sevDot.withValues(alpha: 0.4)),
-                  label: Text(
-                    l10n.searchRiskCategory(tag),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: sevText,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: sevText,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
             ],
@@ -1635,6 +1637,18 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
               key: const ValueKey('alertDetailBody'),
               style: theme.textTheme.bodyLarge,
             ),
+          const SizedBox(height: AppSpace.md),
+        ],
+        if (alert.category == afterRestoreCategory) ...[
+          FilledButton(
+            key: const ValueKey('alertDetailCheckSettings'),
+            // Rules, dates of birth and pairing are on the child's page. With several children Home lists them.
+            onPressed: () {
+              final children = overview?.children ?? const <Child>[];
+              children.length == 1 ? context.push('/child/${children.single.id}') : context.go('/');
+            },
+            child: Text(l10n.alertAfterRestoreButton),
+          ),
           const SizedBox(height: AppSpace.md),
         ],
         // #2248: the time that was chosen with the PIN. An older server sends no `openUntil`.
