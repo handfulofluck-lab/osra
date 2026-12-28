@@ -3,6 +3,7 @@ import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { notifyParentsOfAlert } from "../lib/push/notify.js";
+import { recentRestore } from "../lib/restoreRecord.js";
 import { nextSosReminderMetadata, readSosDeliveryMetadata } from "../lib/sosDelivery.js";
 
 /**
@@ -85,7 +86,11 @@ export async function runSosReminderSweep(
   const intervalMs = sosReminderIntervalMs(env);
   const maxWindowMs = sosReminderMaxWindowMs(env);
   const maxAttempts = sosReminderMaxAttempts(env);
-  const lookback = new Date(nowMs - maxWindowMs);
+  // After a restore the time without a server doesn't count: an SOS that was still being repeated goes on.
+  const restored = await recentRestore(now);
+  const lookback = new Date(restored && nowMs - restored.openedAt.getTime() < maxWindowMs
+    ? restored.lostAt.getTime() - maxWindowMs
+    : nowMs - maxWindowMs);
   const claimTtlSeconds = Math.ceil(maxWindowMs / 1000);
 
   const candidates = await prisma.alert.findMany({

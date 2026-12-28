@@ -16,9 +16,16 @@ void main() {
   const latestRoute = '/v1/location/child-1/latest';
   const childId = 'child-1';
 
-  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+  // #1867: Android used to stay without the live channel after the retries ran out, also when the parent came
+  // back to the app. Now it catches up like iOS, but only when the channel is down.
+  // Mutants: iOS only again (row 2 red); reopen on every Android resume (row 3 red).
+  for (final (platform, tries, catchesUp) in [
+    (TargetPlatform.iOS, 10, true),
+    (TargetPlatform.android, 10, true),
+    (TargetPlatform.android, 0, false),
+  ]) {
     testWidgets(
-        'location and live channel on foreground resume on ${platform.name}',
+        'location and live channel on foreground resume on ${platform.name}, failed tries: $tries',
         (tester) async {
       FlutterSecureStorage.setMockInitialValues({'jwt': 'fixture-session'});
       SharedPreferences.setMockInitialValues({
@@ -59,7 +66,7 @@ void main() {
       final locationRequests = api.calls('GET', latestRoute).length;
       final connectionsBeforeResume = socketAttempts;
       latitude = 3.0;
-      container.read(wsRetryCountProvider.notifier).state = 10;
+      container.read(wsRetryCountProvider.notifier).state = tries;
 
       for (final state in [
         AppLifecycleState.inactive,
@@ -73,14 +80,14 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      // Removing the iOS resume handler leaves the cached location at 1.0 and
+      // Removing the resume handler leaves the cached location at 1.0 and
       // the exhausted realtime retry budget at 10.
-      final refreshes = platform == TargetPlatform.iOS ? 1 : 0;
+      final refreshes = catchesUp ? 1 : 0;
       expect(api.calls('GET', latestRoute),
           hasLength(locationRequests + refreshes));
       expect(location.read().valueOrNull?.lat, refreshes == 1 ? 3.0 : 1.0);
       expect(socketAttempts, connectionsBeforeResume + refreshes);
-      expect(container.read(wsRetryCountProvider), refreshes == 1 ? 0 : 10);
+      expect(container.read(wsRetryCountProvider), 0);
 
       // #1056: `FamilyShieldApp` now owns the bell badge's fallback poll, and a resume starts its 3 s
       // `BoundedRefetch` timer. Unmount so the poll is paused and no timer outlives this test.

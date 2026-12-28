@@ -10,6 +10,8 @@ import {
   type ClientIdentity,
   type UpdateVerdict,
 } from "../lib/clientHeader.js";
+import { normalizeEmailLocale } from "../lib/email/templates.js";
+import { primaryLanguageOf } from "../lib/otp/index.js";
 
 /**
  * ADR-0034 PR 1b: the header every client may send, the word every response carries, and the 426 gate.
@@ -52,6 +54,28 @@ function changes(
   }));
 }
 
+/**
+ * #2027: an SOS is sent when the parent makes no request, so the language has to be on the row by then. Only
+ * the parent app is believed (it sends the language it shows, #1691); a browser's header is not the app's
+ * setting. The header is only a hint about the language, never proof of which app is calling. Written only when
+ * it changes, and never able to fail the request.
+ */
+async function rememberParentLanguage(req: FastifyRequest): Promise<void> {
+  const user = req.user as { role?: string; sub?: string } | undefined;
+  if (user?.role !== "parent" || !user.sub || (req as unknown as WithClient).client?.app !== "parent-app") return;
+  const header = req.headers["accept-language"];
+  const language = normalizeEmailLocale(primaryLanguageOf(header));
+  if (language === "both") return;
+  try {
+    await prisma.parent.updateMany({
+      where: { id: user.sub, OR: [{ language: null }, { language: { not: language } }] },
+      data: { language },
+    });
+  } catch (err) {
+    req.log.warn({ err }, "parent language update failed");
+  }
+}
+
 export function registerClientHeader(app: FastifyInstance): void {
   const policy = parseClientPolicy(process.env.CLIENT_POLICY);
 
@@ -77,6 +101,7 @@ export function registerClientHeader(app: FastifyInstance): void {
   });
 
   app.addHook("onResponse", async (req: FastifyRequest) => {
+    await rememberParentLanguage(req);
     const client = (req as unknown as WithClient).client;
     if (!client) return; // legacy: nothing to store
     const user = req.user as { role?: string; deviceId?: string; sub?: string } | undefined;
