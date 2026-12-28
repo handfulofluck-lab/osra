@@ -58,6 +58,9 @@ public struct CapabilityReport: Equatable {
     public var groups: [Group]?
     /// #2288: how many allowed sites fit beside the helplines (`WebFilterPlan`).
     public var maxAllowedSites: Int
+    /// #2100: whether "Precise Location" is on. Nil while location is off, when the switch says nothing: the report
+    /// then leaves the field out.
+    public var preciseLocation: Bool?
 
     public init(client: Client, screenTime: ScreenTimeStatus, location: LocationGrant, backgroundRefreshOn: Bool,
                 groups: [Group]?, maxAllowedSites: Int = WebFilterPlan.maxSites) {
@@ -123,6 +126,7 @@ public struct CapabilityReport: Equatable {
                 "maxAllowedSites": maxAllowedSites,
             ] as [String: Any]
         }
+        if let preciseLocation { body["preciseLocation"] = preciseLocation }
         return body
     }
 
