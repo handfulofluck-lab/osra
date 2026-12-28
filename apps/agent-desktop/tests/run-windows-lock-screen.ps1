@@ -407,7 +407,7 @@ try {
     $null = Wait-Until 90 { @(Get-Content "$LogDir\api.out.txt" | Where-Object { $_ -like 'pin-*' }).Count -ge $before + 2 }
     $reports = @(Get-Content "$LogDir\api.out.txt" | Where-Object { $_ -like 'pin-*' } | Select-Object -Skip $before)
     $reports | ForEach-Object { Write-Host "  $_" }
-    $ok = $reports.Count -eq 2 -and $reports[0] -like 'pin-unlock=*"openMinutes":15*' -and $reports[1] -like 'pin-relock=*"locked":true*' -and ([regex]::Matches(($reports -join ' '), '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}').Value | Select-Object -Unique).Count -eq 1
+    $ok = $reports.Count -eq 2 -and $reports[0] -like 'pin-unlock=*"openMinutes":15*' -and $reports[1] -like 'pin-relock=*"locked":true*' -and @([regex]::Matches(($reports -join ' '), '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}').Value | Select-Object -Unique).Count -eq 1
     Assert-Ok 'both reports arrive afterwards, the opening first, with one id' $ok
     # Mutants: go on after a restart with a time that nobody counted; end "until a parent locks it again" with it.
     Unlock 'for one hour' $choices[1]
