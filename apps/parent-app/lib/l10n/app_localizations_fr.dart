@@ -3124,7 +3124,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'Si vous perdez votre méthode de connexion et tous ces codes, vous ne pourrez retrouver l’accès qu’avec l’aide de votre famille : un code sur le téléphone d’un enfant associé, ou l’approbation d’un autre propriétaire ou co-parent.';
+      'Si vous perdez votre méthode de connexion et tous ces codes, vous ne pourrez retrouver l’accès qu’avec l’aide de votre famille : un code sur le téléphone associé d’un enfant, ou l’approbation d’un autre propriétaire ou co-parent.';
 
   @override
   String get mfaResetWaitingTitle => 'Réinitialisation en cours';

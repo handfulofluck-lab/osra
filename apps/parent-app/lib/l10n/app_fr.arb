@@ -1674,7 +1674,7 @@
   "mfaResetLinkExpired": "Ce lien a expiré ou a déjà été utilisé.",
   "mfaResetEntry": "Plus aucun code de récupération ? Demander une réinitialisation",
   "mfaResetSettingsEntry": "Vous avez perdu votre authentificateur et vos codes de récupération ?",
-  "mfaResetSetupNote": "Si vous perdez votre méthode de connexion et tous ces codes, vous ne pourrez retrouver l’accès qu’avec l’aide de votre famille : un code sur le téléphone d’un enfant associé, ou l’approbation d’un autre propriétaire ou co-parent.",
+  "mfaResetSetupNote": "Si vous perdez votre méthode de connexion et tous ces codes, vous ne pourrez retrouver l’accès qu’avec l’aide de votre famille : un code sur le téléphone associé d’un enfant, ou l’approbation d’un autre propriétaire ou co-parent.",
   "mfaResetWaitingTitle": "Réinitialisation en cours",
   "mfaResetStageMailboxTitle": "Vérifiez votre email",
   "mfaResetStageMailboxBody": "Ouvrez le lien de réinitialisation envoyé à l’e-mail de ce compte dans les 30 minutes. L’ouverture du lien place un code à 8 chiffres sur le téléphone de votre enfant. Si un autre parent doit approuver à la place, il doit le faire à partir de son application.",
