@@ -101,6 +101,7 @@ namespace OSRA.WayOut
                 {
                     if (key == null) return ActionResult.Success;
                     OurRecord.DropCopy(machine);
+                    OurRecord.DropLast(machine);
                     key.DeleteSubKey("Removal", false);
                     using (var filter = key.OpenSubKey("WebFilter"))
                         if (filter != null)

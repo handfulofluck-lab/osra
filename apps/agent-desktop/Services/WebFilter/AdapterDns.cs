@@ -44,6 +44,11 @@ internal interface IAdapterBackend
 internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend backend, ILogger log, Func<long>? milliseconds = null, Action<TimeSpan>? wait = null)
 {
     internal const string JournalPath = @"HKLM\SOFTWARE\OSRA\WebFilter\Dns";
+    /// <summary>
+    /// The list that each connection had after our last stop. Windows can bring our list back when nobody looks any more, and
+    /// then the next start or the removal needs this. It counts only where our list is; the next start clears it.
+    /// </summary>
+    internal const string LastPath = @"HKLM\SOFTWARE\OSRA\WebFilter\LastDns";
     private const string Interfaces4 = @"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\";
     private const string Interfaces6 = @"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\";
     private const int NetworkServersInList = 3;
@@ -115,8 +120,14 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
         var name = JournalName(adapter.Id, slot);
         var current = Fixed(adapter.Id, slot);
         var saved = registry.Get(JournalPath, name) as string;
-        var known = saved is not null;
         var ours = IsOurs(current, v6);
+        if (registry.Get(LastPath, name) is string last)
+        {
+            // Our list came back after the last stop. The record moves before it is cleared, so a crash here loses nothing.
+            if (ours && saved is null) registry.Set(JournalPath, name, saved = last);
+            registry.Delete(LastPath, name);
+        }
+        var known = saved is not null;
         var tampered = false;
         if (slot.Profile && Parse(current).Count == 0) return false; // the normal case: no list for this network
         if (!ours)
@@ -167,7 +178,7 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
     public void Restore(bool forGood = false)
     {
         _ignoredSince = null;
-        var back = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var back = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in registry.Names(JournalPath))
         {
             if (name.Split('|') is not [var id, var code]) continue;
@@ -177,8 +188,9 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
                 var current = Fixed(id, slot) ?? "";
                 var servers = IsOurs(current, slot.V6) ? registry.Get(JournalPath, name) as string ?? "" : current;
                 if (servers != current) Write(id, slot, servers);
+                registry.Set(LastPath, name, servers);
                 registry.Delete(JournalPath, name);
-                back[name] = servers;
+                back.Add(name);
             }
             catch (Exception ex)
             {
@@ -192,10 +204,18 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
                 try
                 {
                     // Still saved means that it failed just above and is tried again next time.
-                    if (registry.Get(JournalPath, JournalName(id, slot)) is not null || !IsOurs(Fixed(id, slot), slot.V6)) continue;
-                    var servers = back.GetValueOrDefault(JournalName(id, slot), "");
+                    if (registry.Get(JournalPath, JournalName(id, slot)) is not null) continue;
+                    var last = registry.Get(LastPath, JournalName(id, slot)) as string;
+                    var current = Fixed(id, slot) ?? "";
+                    if (!IsOurs(current, slot.V6))
+                    {
+                        // Somebody chose another one since. From now on that is the one to keep.
+                        if (last is not null && last != current) registry.Set(LastPath, JournalName(id, slot), current);
+                        continue;
+                    }
+                    var servers = last ?? "";
                     Write(id, slot, servers);
-                    back[JournalName(id, slot)] = servers;
+                    back.Add(JournalName(id, slot));
                 }
                 catch (Exception ex)
                 {
@@ -203,7 +223,9 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
                 }
             }
         }
-        if (back.Count > 0 || forGood) KeepBack(back);
+        if (back.Count > 0 || forGood) KeepBack();
+        if (forGood)
+            foreach (var name in registry.Names(LastPath)) registry.Delete(LastPath, name);
         _upstreams = [];
     }
 
@@ -211,7 +233,7 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
     /// Seen on GitHub's Windows 11, seconds after a VPN had gone: Windows took the earlier list, and then our own was there
     /// again. So for one second this looks whether they stay. Where nothing was on our list there is no wait, except at the end.
     /// </summary>
-    private void KeepBack(Dictionary<string, string> back)
+    private void KeepBack()
     {
         for (var look = 0; look < LooksAfterwards; look++)
         {
@@ -224,7 +246,7 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
                     // Still saved: Windows refused it just above, and the next start or check tries again.
                     if (registry.Get(JournalPath, JournalName(id, slot)) is not null || !IsOurs(Fixed(id, slot), slot.V6)) continue;
                     log.LogWarning("Windows brought our DNS list back after it was gone ({Kind}, look {Look}); it is put back again", slot.Code, look + 1);
-                    Write(id, slot, back.GetValueOrDefault(JournalName(id, slot), ""));
+                    Write(id, slot, registry.Get(LastPath, JournalName(id, slot)) as string ?? "");
                 }
                 catch (Exception ex)
                 {

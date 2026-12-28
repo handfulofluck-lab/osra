@@ -124,6 +124,22 @@ namespace OSRA.WayOut
             }
         }
 
+        public string? Process()
+        {
+            var id = Status().ProcessId;
+            if (id == 0) return null;
+            var handle = OpenProcess(0x1000, false, id);
+            if (handle == IntPtr.Zero) return null;
+            try
+            {
+                return GetProcessTimes(handle, out var made, out _, out _, out _) ? id + " " + made : null;
+            }
+            finally
+            {
+                CloseHandle(handle);
+            }
+        }
+
         public void End(string program)
         {
             var id = Status().ProcessId;
@@ -205,6 +221,7 @@ namespace OSRA.WayOut
             string? needs, string? account, string? password, string? displayName);
         [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
         [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, uint process);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr process, out long made, out long ended, out long kernel, out long user);
         [DllImport("kernel32.dll", SetLastError = true)] private static extern bool TerminateProcess(IntPtr process, uint exitCode);
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]

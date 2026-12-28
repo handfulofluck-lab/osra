@@ -30,6 +30,9 @@ namespace OSRA.WayOut
 
         ServiceStart Start();
 
+        /// <summary>Number and start of the service's process, as Windows names them. Null when there is none.</summary>
+        string? Process();
+
         /// <summary>Ends our program at once. Windows can't stop a service that hangs.</summary>
         void End(string program);
 
@@ -79,8 +82,14 @@ namespace OSRA.WayOut
                 log("The OSRA service was switched off. It is switched on again.");
                 service.SwitchOn();
             }
+            // One that crashes and is started again and again can be running just when the time is over.
+            string? first = null;
+            var changed = false;
             for (var began = clock(); ;)
             {
+                var process = service.Process();
+                changed |= first != null && process != first;
+                first = first ?? process;
                 if (service.Stopped())
                 {
                     if (service.Start() == ServiceStart.CannotStart)
@@ -96,7 +105,7 @@ namespace OSRA.WayOut
                 }
                 if (clock() - began >= Longest)
                 {
-                    if (service.Stopped())
+                    if (changed || service.Stopped())
                     {
                         log("The OSRA service did not stay running for 60 seconds.");
                         return CanRun.No;
