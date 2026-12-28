@@ -98,7 +98,7 @@ read. So the co-parent and guardian columns show the same codes unless a route n
 | `GET /v1/family/children/:id/consent` | family 236 | 200 | 200 | 200 | 403f | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
 | `POST /v1/family/children/:id/consent/revoke` | family 270 | 200 | 403o | 403o | 403f | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
 | `GET /v1/family/deletion` (#2400) | family | 200 | 200 | 200 | own | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
-| `POST /v1/family/deletion/cancel` (#2400) | family | 200 | 200 | 200 | 409 | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
+| `POST /v1/family/deletion/cancel` (#2400; `403 owner_only` for the others after one of them cancelled the last request) | family | 200 | 200 | 200 | 409 | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
 | `GET /v1/family/export` | family 300 | 200 | 403o | 403o | own | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
 | `POST /v1/family/invites` | invites 33 | 201 | 403o | 403o | own | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
 | `GET /v1/family/invites` | invites 61 | 200 | 200 | 200 | own | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |

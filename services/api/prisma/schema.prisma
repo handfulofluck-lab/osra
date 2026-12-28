@@ -268,8 +268,12 @@ model FamilyDeletionRequest {
   familyId   String    @unique
   /// The owner it was asked for.
   parentId   String
-  /// `waiting`, then one of `cancelled`, `ended` (the server stopped it) or `deleting`.
+  /// `waiting`, then `deleting`, or one of the states in which nothing was deleted (KEPT in lib/familyDeletionWait.ts).
   state      String    @default("waiting")
+  /// How long it waits: 7, or 14 when another parent cancelled the last request.
+  days       Int       @default(7)
+  /// After another parent cancelled the last request: only the owner or support can stop this one.
+  ownerOnly  Boolean   @default(false)
   createdAt  DateTime  @default(now())
   deleteAt   DateTime
   /// When the last reminder to the owner went out. Nothing is deleted less than 24 hours after it.

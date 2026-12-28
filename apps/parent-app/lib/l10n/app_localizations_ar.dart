@@ -7289,6 +7289,11 @@ class AppLocalizationsAr extends AppLocalizations {
       'طلب مدير العائلة ذلك عبر الويب. إن لم تكن تتوقع ذلك، فتحدّث إلى مدير العائلة أو ألغِ الحذف هنا.';
 
   @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'طلب مدير العائلة ذلك مرة أخرى عبر الويب. هذه المرة، لا يمكن لأحد غير مدير العائلة إلغاء الحذف. إن كنت تعتقد أن مدير العائلة لم يطلب ذلك، فراسلنا على $email.';
+  }
+
+  @override
   String get familyDeletionCancel => 'إلغاء الحذف';
 
   @override

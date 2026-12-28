@@ -44,7 +44,7 @@ void main() {
   final card = find.byKey(const ValueKey('familyDeletionCard'));
   final cancel = find.byKey(const ValueKey('familyDeletionCancel'));
   final password = find.byKey(const ValueKey('familyDeletionChangePassword'));
-  final plain = RegExp('[\u2068\u2069]');
+  final plain = RegExp('[\u2066\u2068\u2069\u200B]');
   String shown(WidgetTester tester) =>
       tester.widgetList<Text>(find.descendant(of: card, matching: find.byType(Text))).map((t) => t.data ?? '').join('\n').replaceAll(plain, '');
 
@@ -89,6 +89,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(shown(tester), '${l10n.familyDeletionCancelled}\n${l10n.familyDeletionNothingDeleted}');
     expect(password, findsNothing);
+  });
+
+  testWidgets('after another parent cancelled one: no button, and where to write', (tester) async {
+    final answer = _waiting(byMe: false);
+    (answer['deletion'] as Map<String, dynamic>)['canCancel'] = false;
+    await pump(tester, {_get: (_) => answer});
+    expect(shown(tester), contains('This time only the owner can cancel.'));
+    expect(shown(tester), contains('support@osratech.com'));
+    expect(cancel, findsNothing);
+  });
+
+  testWidgets('the server says only the owner can cancel: the card is read again', (tester) async {
+    var canCancel = true;
+    await pump(tester, {
+      _get: (_) {
+        final answer = _waiting(byMe: false);
+        (answer['deletion'] as Map<String, dynamic>)['canCancel'] = canCancel;
+        return answer;
+      },
+      _post: (_) {
+        canCancel = false;
+        return const FakeHttpError(403, {'error': 'owner_only'});
+      },
+    });
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(cancel, findsNothing);
+    expect(shown(tester), contains('This time only the owner can cancel.'));
   });
 
   testWidgets('too late: it says so and never that nothing was deleted', (tester) async {

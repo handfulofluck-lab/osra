@@ -28,7 +28,7 @@ import { appPublicUrl, getEmailSender } from "../lib/email/index.js";
 import { CODE_PATTERN, digitsSchema } from "../lib/digits.js";
 import { accountDeletedEmail, accountDeletionEmail, timeWithZone } from "../lib/email/templates.js";
 import {
-  FAMILY_WAIT_CANCEL_PURPOSE, cancelFamilyWait, checkFamilyWait, isKept, openFamilyWait, startFamilyWait, type FamilyWaitEnd, type SignFamilyWait,
+  FAMILY_WAIT_CANCEL_PURPOSE, cancelFamilyWait, checkFamilyWait, isKept, nextFamilyWait, openFamilyWait, startFamilyWait, type FamilyWaitEnd, type SignFamilyWait,
 } from "../lib/familyDeletionWait.js";
 import { BUTTON, DANGER, INPUT, PRIMARY, err, esc, h, p, page, sendPage } from "../lib/htmlPage.js";
 import { safeMaskedPhone } from "../lib/phoneMfa.js";
@@ -408,18 +408,22 @@ function waitPage(time: Copy): string {
 }
 
 /** #2400: the seven days, for an owner with nothing else to prove who they are. Shown only after the password was right. */
-function waitOfferPage(token: string, who: Who, error?: Copy): string {
+function waitOfferPage(token: string, who: Who, again: boolean, error?: Copy): string {
   return page(
-    h("Delete the family after seven days") +
+    h(again ? "Delete the family after 14 days" : "Delete the family after seven days") +
       err(error?.en) +
       whatGoes(who, "en") +
-      p("This account has no authenticator, phone number or recovery code that we can check. So we wait seven days before we delete anything. We tell you by email and in the OSRA app, and you can cancel until the last minute.") +
-      stepForm(token, "wait", passwordField("en"), "Delete after seven days", DANGER),
-    h("حذف العائلة بعد سبعة أيام") +
+      p("This account has no authenticator, phone number or recovery code that we can check. " +
+        (again ? "Another parent cancelled your last request, so this time we wait 14 days before we delete anything." : "So we wait seven days before we delete anything.") +
+        " We tell you by email and in the OSRA app, and you can cancel until the last minute.") +
+      stepForm(token, "wait", passwordField("en"), again ? "Delete after 14 days" : "Delete after seven days", DANGER),
+    h(again ? "حذف العائلة بعد 14 يومًا" : "حذف العائلة بعد سبعة أيام") +
       err(error?.ar) +
       whatGoes(who, "ar") +
-      p("لا يوجد في هذا الحساب تطبيق مصادقة أو رقم هاتف أو رمز استرداد يمكننا التحقق منه. لذلك ننتظر سبعة أيام قبل حذف أي شيء. سنبلغك عبر البريد الإلكتروني وفي تطبيق أسرة، ويمكنك إلغاء الحذف حتى اللحظة الأخيرة.") +
-      stepForm(token, "wait", passwordField("ar"), "الحذف بعد سبعة أيام", DANGER),
+      p("لا يوجد في هذا الحساب تطبيق مصادقة أو رقم هاتف أو رمز استرداد يمكننا التحقق منه. " +
+        (again ? "ألغى ولي أمر آخر طلبك الأخير، لذلك ننتظر هذه المرة 14 يومًا قبل حذف أي شيء." : "لذلك ننتظر سبعة أيام قبل حذف أي شيء.") +
+        " سنبلغك عبر البريد الإلكتروني وفي تطبيق أسرة، ويمكنك إلغاء الحذف حتى اللحظة الأخيرة.") +
+      stepForm(token, "wait", passwordField("ar"), again ? "الحذف بعد 14 يومًا" : "الحذف بعد سبعة أيام", DANGER),
   );
 }
 
@@ -469,6 +473,12 @@ const waitCancelledByOtherPage = () =>
     h("أُلغي الحذف") + p("ألغى ولي أمر آخر في عائلتك الحذف. لم يُحذف شيء. لحذف العائلة، اطلب رابطًا جديدًا."),
   );
 
+const waitCancelledBySupportPage = () =>
+  page(
+    h("The deletion was cancelled") + p("OSRA support cancelled the deletion. Nothing was deleted. If you have questions, write to:") + linkLine(`mailto:${SUPPORT_EMAIL}`, SUPPORT_EMAIL),
+    h("أُلغي الحذف") + p("ألغى فريق الدعم في تطبيق أسرة الحذف. لم يُحذف شيء. إن كانت لديك أسئلة، فراسلنا على:") + linkLine(`mailto:${SUPPORT_EMAIL}`, SUPPORT_EMAIL),
+  );
+
 /** The server ended it itself. The same words as the email. */
 const WAIT_ENDED: Record<FamilyWaitEnd, Copy> = {
   ended: { en: "Nothing was deleted. If you still want to delete the family, ask for a new link.", ar: "لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا." },
@@ -482,6 +492,7 @@ const waitEndedPage = (why: FamilyWaitEnd) =>
 const waitKeptPage = (state: string | undefined) =>
   state === "ended" || state === "ended_changed" || state === "ended_family" ? waitEndedPage(state)
   : state === "cancelled_by_other" ? waitCancelledByOtherPage()
+  : state === "cancelled_by_support" ? waitCancelledBySupportPage()
   : waitCancelledPage();
 
 const waitTooLatePage = () =>
@@ -594,9 +605,10 @@ async function deleteWithCode(
     const running = await openFamilyWait(parent.familyId);
     if (running) return sendPage(reply, 200, waitRunningPage(await pageTime(running.deleteAt, parent.familyId)));
     if (!wait.ok) return sendPage(reply, 409, waitTooEarlyPage(await pageTime(wait.from, parent.familyId)));
-    if (str(body.step) !== "wait") return sendPage(reply, 200, waitOfferPage(token, who));
+    const again = (await nextFamilyWait(parent.familyId)).ownerOnly;
+    if (str(body.step) !== "wait") return sendPage(reply, 200, waitOfferPage(token, who, again));
     const started = await startFamilyWait(parent, sign, req.log);
-    if (!started) return sendPage(reply, 503, waitOfferPage(token, who, WAIT_NOT_STARTED));
+    if (!started) return sendPage(reply, 503, waitOfferPage(token, who, again, WAIT_NOT_STARTED));
     await consumeDeletionLink(link.id);
     return sendPage(reply, 200, waitRunningPage(await pageTime(started.deleteAt, parent.familyId)));
   }

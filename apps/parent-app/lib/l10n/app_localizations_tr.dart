@@ -6988,6 +6988,11 @@ class AppLocalizationsTr extends AppLocalizations {
       'Aile sahibi web üzerinden bunu istedi. Bu sizi şaşırttıysa aile sahibiyle konuşun veya buradan iptal edin.';
 
   @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'Aile sahibi web üzerinden bunu yeniden istedi. Bu kez yalnızca aile sahibi iptal edebilir. Bunu aile sahibinin istemediğini düşünüyorsanız $email adresine yazın.';
+  }
+
+  @override
   String get familyDeletionCancel => 'Silmeyi iptal et';
 
   @override

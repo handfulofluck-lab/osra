@@ -11,7 +11,13 @@ For everybody who answers support@osratech.com. Decided in #2379 and ADR-0031.
    the English one. It names the ways that exist.
 3. **Don't say whether an account exists** for an address, who is in a family, or how an account is protected.
 4. **Never ask for** a password, a code or an identity document. If somebody sends one, delete that email and say so.
-5. **None of the ways works for them?** Answer with the same text and write a line in the team's list: the date and which
+5. **"Our family is being deleted, and I don't think the owner asked for it."** OSRA tells a parent to write to us when
+   only the owner can cancel (#2400, ADR-0052). Support can stop that deletion and nothing else. Forward the email to
+   the technical lead on the same day. Whoever has access to the server runs `node dist/scripts/family-wait-stop.js` with
+   the SHA-256 of the sender's email address (`printf '%s' "$ADDRESS" | tr A-Z a-z | sha256sum`), so that the address is
+   in no log. Stopping is always safe: nothing is deleted, every parent gets an email, and the owner can ask again. Stop it
+   also when you're not sure. Answer only: "We looked at it. Every parent of a family gets an email when a deletion stops."
+6. **None of the ways works for them?** Answer with the same text and write a line in the team's list: the date and which
    way failed. No name, no address.
 
 ## The text

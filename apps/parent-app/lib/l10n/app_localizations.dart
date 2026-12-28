@@ -11072,6 +11072,12 @@ abstract class AppLocalizations {
   /// **'The owner asked for this on the web. If it surprises you, talk to the owner or cancel it here.'**
   String get familyDeletionByOwner;
 
+  /// No description provided for @familyDeletionOwnerOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'The owner asked for this again on the web. This time only the owner can cancel. If you think the owner didn\'t ask for it, write to {email}.'**
+  String familyDeletionOwnerOnly(String email);
+
   /// No description provided for @familyDeletionCancel.
   ///
   /// In en, this message translates to:

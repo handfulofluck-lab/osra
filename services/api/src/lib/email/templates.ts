@@ -140,11 +140,14 @@ interface EmailCatalog {
   familyWaitCancelledTitle: string;
   familyWaitCancelledBody: string;
   familyWaitCancelledOtherBody: string;
+  familyWaitCancelledSupportBody: string;
   familyWaitMemberTitle: string;
   familyWaitMemberBody: string;
+  familyWaitMemberOwnerOnlyBody: string;
   familyWaitMemberStoppedTitle: string;
   familyWaitMemberStoppedBody: string;
   familyWaitPush: string;
+  familyWaitPushOwnerOnly: string;
   familyWaitPushDone: string;
   familyWaitSms: string;
   sosSubjectNamed: string;
@@ -706,24 +709,24 @@ export function familyDeletedEmail(
 /**
  * #2400: the wait goes on ("waiting"), it is the last day ("last"), the server ended it ("ended…", see
  * FamilyWaitEnd), the owner cancelled it or the cancel link was used ("cancelled"), or another parent cancelled it in the
- * app ("cancelled_by_other").
+ * app ("cancelled_by_other"), or support did it.
  */
-export type FamilyWaitStage = "waiting" | "last" | "ended" | "ended_changed" | "ended_family" | "cancelled" | "cancelled_by_other";
+export type FamilyWaitStage = "waiting" | "last" | "ended" | "ended_changed" | "ended_family" | "cancelled" | "cancelled_by_other" | "cancelled_by_support";
 
 /**
  * #2400: the family will be deleted at `deleteAt`, or not any more. `cancelLink` is only for the owner. The other
- * parents (`cancelLink` null) cancel in the app.
+ * parents (`cancelLink` null) cancel in the app, or write to support when `ownerOnly`.
  */
 export function familyWaitEmail(
   to: string,
-  opts: { stage: FamilyWaitStage; deleteAt: Date; timeZone?: string | null; cancelLink: string | null },
+  opts: { stage: FamilyWaitStage; deleteAt: Date; timeZone?: string | null; cancelLink: string | null; ownerOnly?: boolean; supportEmail: string },
   locale: Locale = "both",
 ): EmailMessage {
   const over = opts.stage !== "waiting" && opts.stage !== "last";
   const words = (lang: EmailLanguage): [title: string, body: string] => {
     const c = catalogFor(lang);
     if (opts.cancelLink === null && opts.stage.startsWith("ended")) return [c.familyWaitStoppedTitle, c.familyWaitStoppedMemberBody];
-    if (opts.cancelLink === null) return over ? [c.familyWaitMemberStoppedTitle, c.familyWaitMemberStoppedBody] : [c.familyWaitMemberTitle, c.familyWaitMemberBody];
+    if (opts.cancelLink === null) return over ? [c.familyWaitMemberStoppedTitle, c.familyWaitMemberStoppedBody] : [c.familyWaitMemberTitle, opts.ownerOnly ? c.familyWaitMemberOwnerOnlyBody : c.familyWaitMemberBody];
     return ({
       waiting: [c.familyWaitTitle, c.familyWaitBody],
       last: [c.familyWaitLastTitle, c.familyWaitLastBody],
@@ -732,25 +735,26 @@ export function familyWaitEmail(
       ended_family: [c.familyWaitStoppedTitle, c.familyWaitStoppedFamilyBody],
       cancelled: [c.familyWaitCancelledTitle, c.familyWaitCancelledBody],
       cancelled_by_other: [c.familyWaitCancelledTitle, c.familyWaitCancelledOtherBody],
+      cancelled_by_support: [c.familyWaitCancelledTitle, c.familyWaitCancelledSupportBody],
     } satisfies Record<FamilyWaitStage, [string, string]>)[opts.stage];
   };
   const titleFor = (lang: EmailLanguage) => interpolateText(words(lang)[0], { date: dateInZone(lang, opts.deleteAt, opts.timeZone) });
   const { html, text } = shell((lang) => ({
     title: titleFor(lang),
-    body: [interpolatePart(words(lang)[1], { when: timeWithZone(lang, opts.deleteAt, opts.timeZone) })],
+    body: [interpolatePart(words(lang)[1], { when: timeWithZone(lang, opts.deleteAt, opts.timeZone), support: ltrIsolatedPart(opts.supportEmail) })],
     ...(over || opts.cancelLink === null ? {} : { cta: { label: catalogFor(lang).familyWaitCancelCta, href: opts.cancelLink } }),
   }), locale);
   return { to, subject: combineSubjects(locale, titleFor), html, text };
 }
 
-export const FAMILY_WAIT_PUSHES = ["soon", "done"] as const;
+export const FAMILY_WAIT_PUSHES = ["soon", "soon_owner_only", "done"] as const;
 export type FamilyWaitPushAbout = (typeof FAMILY_WAIT_PUSHES)[number];
 
 /** Fixed text for a push, or for the one text message at the start ("sms"). */
 export function familyWaitShortText(about: FamilyWaitPushAbout | "sms", locale: Locale = "both"): string {
   return resolveLanguages(locale).map((lang) => {
     const c = catalogFor(lang);
-    return { soon: c.familyWaitPush, done: c.familyWaitPushDone, sms: c.familyWaitSms }[about];
+    return { soon: c.familyWaitPush, soon_owner_only: c.familyWaitPushOwnerOnly, done: c.familyWaitPushDone, sms: c.familyWaitSms }[about];
   }).join("\n");
 }
 

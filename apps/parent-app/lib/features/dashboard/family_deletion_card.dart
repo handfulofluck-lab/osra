@@ -11,6 +11,8 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_deletion_provider.dart';
 import '../../theme/app_tokens.dart';
 
+const _supportEmail = 'support@osratech.com';
+
 enum _Answer { cancelled, cancelledMine, tooLate }
 
 /// #2400: at the top of the home page as long as the family waits for its deletion. Every parent sees it, and one tap
@@ -63,6 +65,9 @@ class _FamilyDeletionCardState extends ConsumerState<FamilyDeletionCard> {
     } on DioException catch (e) {
       if (e.response?.statusCode == 409) {
         answer = _Answer.tooLate;
+      } else if (e.response?.statusCode == 403) {
+        // Only the owner can cancel this one: the card says so once it is read again.
+        ref.invalidate(familyDeletionProvider);
       } else {
         error = e;
       }
@@ -97,7 +102,11 @@ class _FamilyDeletionCardState extends ConsumerState<FamilyDeletionCard> {
       _Answer.tooLate => (l10n.familyDeletionTooLate, l10n.familyDeletionTooLateBody),
       null when deletion != null && deleteAt != null => (
           l10n.familyDeletionTitle(firstStrongIsolate(_time(l10n, deleteAt))),
-          deletion.byMe ? l10n.familyDeletionMine : l10n.familyDeletionByOwner,
+          deletion.byMe
+              ? l10n.familyDeletionMine
+              : deletion.canCancel
+                  ? l10n.familyDeletionByOwner
+                  : l10n.familyDeletionOwnerOnly(ltrIsolateEmail(_supportEmail)),
         ),
       null when deletion != null => (
           l10n.familyDeletionEnded,
@@ -144,7 +153,7 @@ class _FamilyDeletionCardState extends ConsumerState<FamilyDeletionCard> {
                   style: theme.textTheme.bodyMedium?.copyWith(color: onColor),
                 ),
               ],
-              if (waiting && deletion != null) ...[
+              if (waiting && deletion != null && deletion.canCancel) ...[
                 const SizedBox(height: AppSpace.md),
                 FilledButton(
                   key: const ValueKey('familyDeletionCancel'),

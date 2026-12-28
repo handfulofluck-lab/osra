@@ -6,6 +6,8 @@ CREATE TABLE "FamilyDeletionRequest" (
     "familyId" TEXT NOT NULL,
     "parentId" TEXT NOT NULL,
     "state" TEXT NOT NULL DEFAULT 'waiting',
+    "days" INTEGER NOT NULL DEFAULT 7,
+    "ownerOnly" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "deleteAt" TIMESTAMP(3) NOT NULL,
     "remindedAt" TIMESTAMP(3),

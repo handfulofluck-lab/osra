@@ -6944,6 +6944,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'The owner asked for this on the web. If it surprises you, talk to the owner or cancel it here.';
 
   @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'The owner asked for this again on the web. This time only the owner can cancel. If you think the owner didn\'t ask for it, write to $email.';
+  }
+
+  @override
   String get familyDeletionCancel => 'Cancel the deletion';
 
   @override

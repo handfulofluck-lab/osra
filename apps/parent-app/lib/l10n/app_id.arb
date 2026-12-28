@@ -1891,6 +1891,7 @@
   "familyDeletionTitle": "Keluarga Anda akan dihapus pada {time}",
   "familyDeletionMine": "Seseorang yang mengetahui kata sandi Anda memintanya di web. Jika Anda tidak menginginkannya, batalkan di sini.",
   "familyDeletionByOwner": "Pemilik keluarga memintanya di web. Jika ini mengejutkan Anda, bicarakan dengan pemilik keluarga atau batalkan di sini.",
+  "familyDeletionOwnerOnly": "Pemilik keluarga kembali memintanya di web. Kali ini hanya pemilik keluarga yang dapat membatalkannya. Jika menurut Anda bukan pemilik keluarga yang memintanya, tulis ke {email}.",
   "familyDeletionCancel": "Batalkan penghapusan",
   "familyDeletionCancelled": "Penghapusan dibatalkan",
   "familyDeletionCancelledMine": "Tidak ada yang dihapus. Jika Anda tidak memintanya, seseorang mengetahui kata sandi Anda. Pilih kata sandi baru sekarang.",

@@ -4001,6 +4001,7 @@
   "familyDeletionTitle": "Votre famille sera supprimée le {time}",
   "familyDeletionMine": "Quelqu’un disposant de votre mot de passe a demandé cette suppression sur le web. Si vous ne le souhaitez pas, annulez-la ici.",
   "familyDeletionByOwner": "Le propriétaire a demandé cette suppression sur le web. Si cela vous surprend, parlez-en au propriétaire ou annulez-la ici.",
+  "familyDeletionOwnerOnly": "Le propriétaire a de nouveau demandé cette suppression sur le web. Cette fois, seul le propriétaire peut annuler. Si vous pensez que cette demande ne vient pas du propriétaire, écrivez à {email}.",
   "familyDeletionCancel": "Annuler la suppression",
   "familyDeletionCancelled": "La suppression est annulée",
   "familyDeletionCancelledMine": "Rien n’a été supprimé. Si vous n’êtes pas à l’origine de cette demande, quelqu’un connaît votre mot de passe. Choisissez-en un nouveau dès maintenant.",

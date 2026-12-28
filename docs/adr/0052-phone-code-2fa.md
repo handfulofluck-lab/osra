@@ -62,6 +62,7 @@ An owner can have two steps on and no second step left: no authenticator, no pho
 - Not within seven days after a changed password, phone number or second step. OSRA has no way to change the email address.
 - Emails and push messages at the start, in the middle, a day before and at the end, to every parent. One text message to the stored number at the start. The wait goes on when the text message fails, but doesn't start without the first email.
 - Every signed-in parent, a guardian too, sees it in the app and can cancel without a password until the last minute. The owner's emails have a cancel link. When another parent cancels, the owner's email and the page behind the link say so. Starting to delete and cancelling are one conditional update each, so only one happens.
+- **After another parent has cancelled a request, the next one waits 14 days, with one reminder more, and only its owner or support can stop it** (Karim, 28 December 2026). Otherwise one parent could keep the owner from ever deleting the family. The other parents read that, with the address of support. The request after that one is a normal one again.
 - Nothing is deleted less than 24 hours after the last reminder went to the owner. If it could not be sent, the time moves; after another seven days without it the request ends.
 - An authenticator that is set up is never replaced by the wait, also when its phone is lost.
 - The row holds ids and times only and is removed 12 months after the outcome, like a reset request, or with the family.

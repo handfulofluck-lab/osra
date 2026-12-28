@@ -7007,6 +7007,11 @@ class AppLocalizationsMs extends AppLocalizations {
       'Pemilik keluarga telah memintanya di web. Jika ini mengejutkan anda, bincang dengan pemilik keluarga atau batalkan di sini.';
 
   @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'Pemilik keluarga sekali lagi memintanya di web. Kali ini hanya pemilik keluarga boleh membatalkannya. Jika anda rasa bukan pemilik keluarga yang memintanya, tulis kepada $email.';
+  }
+
+  @override
   String get familyDeletionCancel => 'Batalkan pemadaman';
 
   @override

@@ -7076,6 +7076,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le propriétaire a demandé cette suppression sur le web. Si cela vous surprend, parlez-en au propriétaire ou annulez-la ici.';
 
   @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'Le propriétaire a de nouveau demandé cette suppression sur le web. Cette fois, seul le propriétaire peut annuler. Si vous pensez que cette demande ne vient pas du propriétaire, écrivez à $email.';
+  }
+
+  @override
   String get familyDeletionCancel => 'Annuler la suppression';
 
   @override

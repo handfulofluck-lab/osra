@@ -141,8 +141,9 @@ at the start. `GET /v1/family/deletion` tells every signed-in parent about it, a
 and the link in the owner's emails (`/v1/account/delete/cancel?token=`, the button on that page) cancel it without a
 password. A five-minute job checks the conditions in every round. When one doesn't hold any more, or the password, phone or
 a second step changed since the start, it ends the request at once and says so by email and, for seven days, in the app
-(`ended` in the same answer; only the owner gets the `reason`). Otherwise it runs the same erase at the end. It never deletes less than 24 hours after the last reminder to the owner; `deleteAt` moves instead. No route starts,
-shortens or finishes it for somebody else (`lib/familyDeletionWait.ts`, table `FamilyDeletionRequest`).
+(`ended` in the same answer; only the owner gets the `reason`). Otherwise it runs the same erase at the end. It never deletes less than 24 hours after the last reminder to the owner; `deleteAt` moves instead. After another parent has cancelled
+a request, the next one waits 14 days: only its owner can cancel it (`canCancel`, `403 owner_only`), or support with
+`scripts/family-wait-stop.ts`. No route starts, shortens or finishes it for somebody else (`lib/familyDeletionWait.ts`, table `FamilyDeletionRequest`).
 **When the owner deletes the family, every parent is told (#2401).** In the app and on the page alike: the owner gets
 the mail above, every other parent and guardian one that says the family and their account are gone and the
 children's devices are no longer protected. The addresses are read before the deletion, kept in memory only and used

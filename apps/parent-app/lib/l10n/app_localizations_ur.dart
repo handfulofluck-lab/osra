@@ -7006,6 +7006,11 @@ class AppLocalizationsUr extends AppLocalizations {
       'مالک نے ویب پر اس کی درخواست کی ہے۔ اگر یہ آپ کے لیے حیران کن ہے تو مالک سے بات کریں یا اسے یہاں منسوخ کریں۔';
 
   @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'مالک نے ویب پر دوبارہ اس کی درخواست کی ہے۔ اس بار صرف مالک اسے منسوخ کر سکتا ہے۔ اگر آپ کے خیال میں یہ درخواست مالک نے نہیں کی تو $email پر لکھیں۔';
+  }
+
+  @override
   String get familyDeletionCancel => 'حذف کرنا منسوخ کریں';
 
   @override

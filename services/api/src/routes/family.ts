@@ -595,12 +595,12 @@ export async function familyRoutes(app: FastifyInstance) {
     const wait = parent ? await openFamilyWait(parent.familyId) : null;
     const ended = parent && !wait ? await endedFamilyWait(parent.familyId) : null;
     return {
-      deletion: wait ? { id: wait.id, deleteAt: wait.deleteAt.toISOString(), byMe: wait.parentId === parent?.id } : null,
+      deletion: wait ? { id: wait.id, deleteAt: wait.deleteAt.toISOString(), byMe: wait.parentId === parent?.id, canCancel: wait.parentId === parent?.id || !wait.ownerOnly } : null,
       ended: ended ? { id: ended.id, byMe: ended.parentId === parent?.id, ...(ended.parentId === parent?.id ? { reason: ended.state } : {}) } : null,
     };
   });
 
-  /** Any signed-in parent of the family can cancel it, without a password: cancelling only keeps what is there. */
+  /** Any signed-in parent of the family can cancel it, without a password: cancelling only keeps what is there. After another parent has cancelled one, only the owner can cancel the next (`403 owner_only`). */
   app.post("/deletion/cancel", { preHandler: requireParent }, async (req, reply) => {
     const parsed = z.object({ id: z.string().min(1).max(64) }).safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
@@ -608,6 +608,7 @@ export async function familyRoutes(app: FastifyInstance) {
     const parent = await prisma.parent.findUnique({ where: { id: user.sub }, select: { familyId: true } });
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
     const done = await cancelFamilyWait({ id: parsed.data.id, familyId: parent.familyId }, (payload) => app.jwt.sign(payload), req.log, user.sub);
+    if (done === "owner_only") return reply.code(403).send({ error: "owner_only" });
     return done === "cancelled" ? { ok: true } : reply.code(409).send({ error: "deletion_not_waiting" });
   });
 

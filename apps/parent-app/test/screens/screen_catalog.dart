@@ -191,6 +191,8 @@ final _home = [
   // #2400: seven days before the family is deleted.
   ScreenCase('home.family-deletion', route: '/', routes: (f) => _familyDeletion(f)),
   ScreenCase('home.family-deletion-guardian', route: '/', routes: (f) => _familyDeletion(f, byMe: false)),
+  ScreenCase('home.family-deletion-owner-only',
+      route: '/', routes: (f) => _familyDeletion(f, byMe: false, canCancel: false)),
   ScreenCase('home.family-deletion-cancelled',
       route: '/', routes: (f) => _familyDeletion(f), open: (d) => d.tap('familyDeletionCancel')),
   ScreenCase('home.family-deletion-cancelled-guardian',
@@ -301,13 +303,14 @@ Map<String, FakeRoute> _familyDeletionEnded(GalleryFamily f, {String? reason}) =
           },
     };
 
-Map<String, FakeRoute> _familyDeletion(GalleryFamily f, {bool byMe = true, bool tooLate = false}) => {
+Map<String, FakeRoute> _familyDeletion(GalleryFamily f, {bool byMe = true, bool tooLate = false, bool canCancel = true}) => {
       ...f.routes(),
       'GET /v1/family/deletion': (_) => {
             'deletion': {
               'id': 'fd-1',
               'deleteAt': f.now.add(const Duration(days: 7)).toUtc().toIso8601String(),
               'byMe': byMe,
+              'canCancel': canCancel,
             },
           },
       'POST /v1/family/deletion/cancel': (_) =>

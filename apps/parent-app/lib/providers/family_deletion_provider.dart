@@ -13,7 +13,10 @@ class FamilyDeletion {
   final bool byMe;
   final String? reason;
 
-  const FamilyDeletion({required this.id, required this.byMe, this.deleteAt, this.reason});
+  /// False for the other parents when one of them has cancelled the last request. A server without the word says yes.
+  final bool canCancel;
+
+  const FamilyDeletion({required this.id, required this.byMe, this.deleteAt, this.reason, this.canCancel = true});
 }
 
 const _kDismissedKey = 'family_deletion_ended_dismissed';
@@ -52,6 +55,7 @@ final familyDeletionProvider = FutureProvider.autoDispose<FamilyDeletion?>((ref)
       id: '${deletion['id']}',
       deleteAt: DateTime.parse('${deletion['deleteAt']}'),
       byMe: deletion['byMe'] == true,
+      canCancel: deletion['canCancel'] != false,
     );
   } on DioException catch (e) {
     if (e.response?.statusCode == 404) return null;

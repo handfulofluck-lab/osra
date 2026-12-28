@@ -4,7 +4,7 @@ import { accountRoutes, settleDeletionRequests } from "../src/routes/account.js"
 import { familyRoutes } from "../src/routes/family.js";
 import { FAMILY_SCOPED_DELETES } from "../src/lib/accountDeletion.js";
 import { setEmailSender, type EmailMessage, type EmailResult } from "../src/lib/email/index.js";
-import { runFamilyWaits, settleFamilyWaits } from "../src/lib/familyDeletionWait.js";
+import { runFamilyWaits, settleFamilyWaits, stopFamilyWait } from "../src/lib/familyDeletionWait.js";
 import { settleFamilyDeletedMails } from "../src/lib/familyDeletedMail.js";
 import { setOtpSender } from "../src/lib/otp/index.js";
 import { setPushProviders } from "../src/lib/push/notify.js";
@@ -120,7 +120,7 @@ beforeEach(async () => {
   m.findMany.mockImplementation(async ({ where }: { where: Record<string, unknown> }) => rows.filter((x) => fits(x as never, where)).map((r) => ({ ...r })));
   m.create.mockImplementation(async ({ data }: { data: Partial<Row> }) => {
     if (rows.some((r) => r.familyId === data.familyId)) throw Object.assign(new Error("unique"), { code: "P2002" });
-    const row = { id: `wait-${++next}`, state: "waiting", remindedAt: null, claimedAt: null, outcomeAt: null, ...data } as Row;
+    const row = { id: `wait-${++next}`, state: "waiting", days: 7, ownerOnly: false, remindedAt: null, claimedAt: null, outcomeAt: null, ...data } as Row;
     rows.push(row);
     return { ...row };
   });
@@ -326,8 +326,8 @@ describe("#2400 the family is deleted after seven days", () => {
       expect((await inApp(OWNER.id)).json()).toEqual({ deletion: null, ended: null });
       await start();
       const deletion = { id: rows[0]!.id, deleteAt: new Date(START.getTime() + 7 * DAY).toISOString() };
-      expect((await inApp(OWNER.id)).json()).toEqual({ deletion: { ...deletion, byMe: true }, ended: null });
-      expect((await inApp(GUARDIAN.id)).json()).toEqual({ deletion: { ...deletion, byMe: false }, ended: null });
+      expect((await inApp(OWNER.id)).json()).toEqual({ deletion: { ...deletion, byMe: true, canCancel: true }, ended: null });
+      expect((await inApp(GUARDIAN.id)).json()).toEqual({ deletion: { ...deletion, byMe: false, canCancel: true }, ended: null });
       parents.push({ ...OWNER, id: "parent-9", email: "other@example.com", familyId: "fam-9" });
       expect((await inApp("parent-9")).json()).toEqual({ deletion: null, ended: null });
       expect((await cancelInApp("parent-9", rows[0]!.id)).statusCode).toBe(409);
@@ -423,6 +423,79 @@ describe("#2400 the family is deleted after seven days", () => {
       expect(link.body).toContain("The deletion has ended");
       expect(link.body).not.toContain("your password");
       expect(deleted()).toBe(false);
+    });
+  });
+
+  describe("after another parent has cancelled one (Karim, 28 December 2026)", () => {
+    const second = async () => {
+      await start();
+      expect((await cancelInApp(GUARDIAN.id, rows[0]!.id)).statusCode).toBe(200);
+      await settleFamilyWaits();
+      mails = [];
+      pushes = [];
+      const token = await newLink();
+      const offer = await step(token, "password");
+      expect(offer.body).toContain("Delete the family after 14 days");
+      expect(offer.body).toContain("Another parent cancelled your last request");
+      expect((await step(token, "wait")).body).toContain("24 Jan 2027");
+      await settleFamilyWaits();
+    };
+    it("the next one waits 14 days, and only the owner can cancel it", async () => {
+      await second();
+      expect(rows[0]).toMatchObject({ days: 14, ownerOnly: true });
+      expect((await inApp(GUARDIAN.id)).json().deletion).toMatchObject({ byMe: false, canCancel: false });
+      expect((await inApp(OWNER.id)).json().deletion).toMatchObject({ byMe: true, canCancel: true });
+      const refused = await cancelInApp(GUARDIAN.id, rows[0]!.id);
+      expect([refused.statusCode, refused.json()]).toEqual([403, { error: "owner_only" }]);
+      expect(rows[0]!.state).toBe("waiting");
+      expect(await tick(13.9 * DAY)).toEqual({ deleted: 0, ended: 0, failed: 0 });
+      expect((await cancelInApp(OWNER.id, rows[0]!.id)).statusCode).toBe(200);
+      expect(rows[0]!.state).toBe("cancelled");
+    });
+    it("the messages: start, middle, one more, a day before, the end; the others read where to write", async () => {
+      await second();
+      for (let at = 0; at <= 14 * DAY; at += HOUR) {
+        await tick(at);
+        if (at < 14 * DAY) expect(deleted(), `${at / DAY}`).toBe(false);
+      }
+      expect(deleted()).toBe(true);
+      for (const email of [OWNER.email, GUARDIAN.email]) expect(to(email), email).toHaveLength(5);
+      for (const mail of to(GUARDIAN.email).slice(0, 4)) {
+        expect(mail.text).toContain("This time only the owner can cancel");
+        expect(mail.text).toContain("support@osratech.com");
+        expect(mail.text).not.toContain("{");
+      }
+      const others = pushes.filter((p) => p.token === `phone-of-${GUARDIAN.id}`).map((p) => p.message.body!);
+      expect(others).toHaveLength(5);
+      for (const body of others.slice(0, 4)) expect(body).not.toContain("cancel");
+    });
+    it.each(["the owner cancelled it", "the server ended it"])("%s: the one after that is a normal one again", async (how) => {
+      await second();
+      if (how === "the owner cancelled it") await cancelInApp(OWNER.id, rows[0]!.id);
+      else { codesLeft = 1; await tick(HOUR); codesLeft = 0; }
+      await settleFamilyWaits();
+      expect((await step(await newLink(), "wait")).statusCode).toBe(200);
+      expect(rows[0]).toMatchObject({ days: 7, ownerOnly: false });
+    });
+    it("support stops it, every parent reads that, and nothing is deleted", async () => {
+      await second();
+      const token = cancelToken(to(OWNER.email)[0]!);
+      mails = [];
+      expect(await stopFamilyWait(rows[0]!.id, { error: () => {} })).toBe(true);
+      expect(await stopFamilyWait(rows[0]!.id, { error: () => {} })).toBe(false);
+      expect(to(OWNER.email)).toHaveLength(1);
+      expect(to(OWNER.email)[0]!.text).toContain("OSRA support cancelled the deletion");
+      expect(to(OWNER.email)[0]!.text).not.toContain("your password");
+      expect(to(GUARDIAN.email)).toHaveLength(1);
+      expect((await app.inject({ method: "GET", url: `/v1/account/delete/cancel?token=${token}` })).body).toContain("OSRA support cancelled the deletion");
+      for (const at of [13 * DAY, 14 * DAY, 15 * DAY]) await tick(at);
+      expect(deleted()).toBe(false);
+    });
+    it("support can't stop one that is being deleted", async () => {
+      await second();
+      rows[0]!.state = "deleting";
+      expect(await stopFamilyWait(rows[0]!.id, { error: () => {} })).toBe(false);
+      expect(rows[0]!.state).toBe("deleting");
     });
   });
 
