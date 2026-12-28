@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -246,6 +248,26 @@ void main() {
       expect(api.requests.where((r) => r.path == '/v1/family/me').length, before + 1);
       expect(find.byKey(const ValueKey('verifyEmailNote')), findsNothing);
       expect(tester.widget<FilledButton>(find.byKey(const ValueKey('verifyEmailCheck'))).onPressed, isNotNull);
+    });
+
+    testWidgets('the read on return is silent, and a tap during it does not ask the server twice', (tester) async {
+      final answer = Completer<Object>();
+      final api = await pump(tester, familyMeSequence: [
+        familyMe(verified: false, required: true),
+        FakeDeferred(answer.future),
+      ]);
+      int reads() => api.requests.where((r) => r.path == '/v1/family/me').length;
+      await leaveAndReturn(tester);
+      expect(reads(), 2);
+      // Mutant: sharing the button's busy flag shows a spinner that the parent did not ask for.
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('verifyEmailCheck')));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      answer.complete(familyMe(verified: false, required: true));
+      await tester.pumpAndSettle();
+      expect(reads(), 2);
+      expect(find.text(en.verifyEmailNotYet), findsOneWidget);
     });
 
     testWidgets('resend posts once and shows the same line whatever the server did', (tester) async {
