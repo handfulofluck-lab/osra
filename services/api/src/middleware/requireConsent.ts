@@ -1,12 +1,17 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { prisma } from "../db.js";
-import { checkActiveConsent } from "../lib/consent.js";
+import { checkActiveConsent, checkConsentRecord } from "../lib/consent.js";
 
 interface RequireConsentOptions {
   /** Request param name holding the childId (default "childId"). */
   param?: string;
   /** Where the id comes from: route params (default), the JSON body, or the query string. */
   source?: "params" | "body" | "query";
+  /**
+   * True for a request that brings what the child's age gate is missing: then the consent record alone decides here,
+   * and the handler must judge the gate itself. Never for a request that processes the child's data.
+   */
+  bringsMissingDate?: (req: FastifyRequest) => boolean;
 }
 
 /**
@@ -14,7 +19,7 @@ interface RequireConsentOptions {
  * Checks that the target child has a non-revoked, non-expired ConsentRecord matching
  * the family jurisdiction (spec §12.5, ADR-0002).
  */
-export function requireConsent({ param = "childId", source = "params" }: RequireConsentOptions = {}) {
+export function requireConsent({ param = "childId", source = "params", bringsMissingDate }: RequireConsentOptions = {}) {
   return async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
     const childId =
       source === "params"
@@ -46,7 +51,8 @@ export function requireConsent({ param = "childId", source = "params" }: Require
       }
     }
 
-    const result = await checkActiveConsent(childId, familyRegion);
+    const check = bringsMissingDate?.(req) ? checkConsentRecord : checkActiveConsent;
+    const result = await check(childId, familyRegion);
     if (!result.active) {
       await reply.code(428).send({
         error: result.reason ?? "parental_consent_required",

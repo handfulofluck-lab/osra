@@ -103,5 +103,11 @@
   "helpRequestCta": "Open OSRA",
   "childDeletedSubject": "{child} was removed from your OSRA family",
   "childDeletedTitle": "{child} was removed",
-  "childDeletedBody": "{who} removed {child} from your family on OSRA. {child}'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones."
+  "childDeletedBody": "{who} removed {child} from your family on OSRA. {child}'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones.",
+  "protectionEndedTitle": "OSRA protection has ended",
+  "protectionEndedBody": "{who} confirmed a date of birth that ends OSRA for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}'s devices.",
+  "timeZoneEndedBody": "With the family's time zone, OSRA ends for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}'s devices.",
+  "timeZoneCheckTitle": "Check the family's time zone",
+  "timeZoneCheckOwnerBody": "With the time zone {zone}, OSRA has stopped for {child}. Is this time zone right? Open the OSRA app to answer.",
+  "timeZoneCheckBody": "With the family's time zone, OSRA has stopped for {child}. The family owner is asked to check it."
 }

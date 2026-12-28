@@ -111,7 +111,7 @@ void main() {
                 TimeOfDay.fromDateTime(
                     DateTime.parse(_request['createdAt'] as String).toLocal()),
                 alwaysUse24HourFormat: narrow,
-              ));
+              )).replaceAll(' ', '\u00A0'); // AM/PM stays beside its time.
               expect(find.textContaining(time), findsWidgets);
               if (!detail) {
                 expect(find.textContaining(l10n.alertCategoryScreenTime),

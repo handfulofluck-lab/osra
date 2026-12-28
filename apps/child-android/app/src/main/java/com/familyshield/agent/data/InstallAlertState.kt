@@ -8,13 +8,16 @@ package com.familyshield.agent.data
  * suspend call, so the fixture hangs on matchers. A small interface costs one `override` per member
  * and lets the edge be driven by a plain in-memory fake.
  *
- * Seven members, all that the delivery path and the catch-up read or write. Everything else stays on
+ * Eight members, all that the delivery path and the catch-up read or write. Everything else stays on
  * [AgentSettings]; this is not a general settings port.
  */
 interface InstallAlertState {
     suspend fun childId(): String?
 
     suspend fun deviceId(): String?
+
+    /** #442: false until someone agreed that app information is sent. */
+    suspend fun appInfoShared(): Boolean
 
     suspend fun installAlertTimestamp(packageId: String): Long?
 
