@@ -6969,7 +6969,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'The deletion has started or is already finished.';
 
   @override
-  String get familyDeletionEnded => 'The deletion has ended';
+  String get familyDeletionEnded => 'Deletion stopped';
 
   @override
   String get familyDeletionEndedBody =>

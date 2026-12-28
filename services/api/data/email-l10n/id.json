@@ -101,7 +101,7 @@
   "familyWaitLastTitle": "Pengingat terakhir: keluarga Anda akan dihapus pada {date}",
   "familyWaitLastBody": "Keluarga dan semua datanya akan dihapus pada {when}. Ini pengingat terakhir. Anda masih dapat membatalkannya.",
   "familyWaitCancelCta": "Batalkan penghapusan",
-  "familyWaitStoppedTitle": "Penghapusan telah berakhir",
+  "familyWaitStoppedTitle": "Penghapusan dihentikan",
   "familyWaitStoppedBody": "Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.",
   "familyWaitStoppedChangedBody": "Kata sandi atau cara masuk Anda berubah, jadi kami menghentikannya. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.",
   "familyWaitStoppedFamilyBody": "Ada yang berubah dalam keluarga, jadi kami menghentikannya. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.",

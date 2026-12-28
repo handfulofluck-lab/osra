@@ -101,7 +101,7 @@
   "familyWaitLastTitle": "Last reminder: your family will be deleted on {date}",
   "familyWaitLastBody": "The family and all its data will be deleted on {when}. This is the last reminder. You can still cancel.",
   "familyWaitCancelCta": "Cancel the deletion",
-  "familyWaitStoppedTitle": "The deletion has ended",
+  "familyWaitStoppedTitle": "Deletion stopped",
   "familyWaitStoppedBody": "Nothing was deleted. If you still want to delete the family, ask for a new link.",
   "familyWaitStoppedChangedBody": "Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.",
   "familyWaitStoppedFamilyBody": "Something in the family changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.",

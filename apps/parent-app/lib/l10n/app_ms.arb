@@ -1898,7 +1898,7 @@
   "familyDeletionNothingDeleted": "Tiada apa-apa dipadam.",
   "familyDeletionTooLate": "Ini tidak boleh dibatalkan lagi",
   "familyDeletionTooLateBody": "Pemadaman telah bermula atau sudah selesai.",
-  "familyDeletionEnded": "Pemadaman telah tamat",
+  "familyDeletionEnded": "Pemadaman dihentikan",
   "familyDeletionEndedBody": "Tiada apa-apa dipadam. Jika anda masih mahu memadam keluarga, minta pautan baharu.",
   "familyDeletionEndedChanged": "Kata laluan atau cara log masuk anda telah berubah, jadi kami menghentikannya. Tiada apa-apa dipadam. Jika anda masih mahu memadam keluarga, minta pautan baharu.",
   "familyDeletionEndedFamily": "Ada yang berubah dalam keluarga, jadi kami menghentikannya. Tiada apa-apa dipadam. Jika anda masih mahu memadam keluarga, minta pautan baharu.",

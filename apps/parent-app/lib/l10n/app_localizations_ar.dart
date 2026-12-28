@@ -7290,7 +7290,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String familyDeletionOwnerOnly(String email) {
-    return 'طلب مدير العائلة ذلك مرة أخرى عبر الويب. هذه المرة، لا يمكن لأحد غير مدير العائلة إلغاء الحذف. إن كنت تعتقد أن مدير العائلة لم يطلب ذلك، فراسلنا على $email.';
+    return 'طلب مدير العائلة ذلك مرة أخرى عبر الويب. هذه المرة، لا يمكن لغير مدير العائلة إلغاء الحذف. إن كنت تعتقد أن مدير العائلة لم يطلب ذلك، فراسلنا على $email.';
   }
 
   @override
@@ -7313,7 +7313,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get familyDeletionTooLateBody => 'بدأ الحذف أو اكتمل بالفعل.';
 
   @override
-  String get familyDeletionEnded => 'انتهى طلب الحذف';
+  String get familyDeletionEnded => 'أُوقف حذف العائلة';
 
   @override
   String get familyDeletionEndedBody =>

@@ -11117,7 +11117,7 @@ abstract class AppLocalizations {
   /// No description provided for @familyDeletionEnded.
   ///
   /// In en, this message translates to:
-  /// **'The deletion has ended'**
+  /// **'Deletion stopped'**
   String get familyDeletionEnded;
 
   /// No description provided for @familyDeletionEndedBody.

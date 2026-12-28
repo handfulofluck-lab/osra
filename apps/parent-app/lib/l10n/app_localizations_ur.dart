@@ -7007,7 +7007,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String familyDeletionOwnerOnly(String email) {
-    return 'مالک نے ویب پر دوبارہ اس کی درخواست کی ہے۔ اس بار صرف مالک اسے منسوخ کر سکتا ہے۔ اگر آپ کے خیال میں یہ درخواست مالک نے نہیں کی تو $email پر لکھیں۔';
+    return 'مالک نے ویب پر دوبارہ اس کی درخواست کی ہے۔ اس بار صرف مالک ہی منسوخ کر سکتا ہے۔ اگر آپ کو لگتا ہے کہ مالک نے اس کی درخواست نہیں کی تو $email پر لکھیں۔';
   }
 
   @override
@@ -7031,7 +7031,7 @@ class AppLocalizationsUr extends AppLocalizations {
       'حذف کرنے کا عمل شروع ہو چکا ہے یا پہلے ہی مکمل ہو چکا ہے۔';
 
   @override
-  String get familyDeletionEnded => 'حذف کرنے کا عمل ختم ہو گیا';
+  String get familyDeletionEnded => 'حذف کرنا روک دیا گیا';
 
   @override
   String get familyDeletionEndedBody =>

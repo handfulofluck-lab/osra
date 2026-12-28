@@ -252,7 +252,7 @@ describe("#2400 the family is deleted after seven days", () => {
       expect(deleted()).toBe(false);
       expect(pushes).toHaveLength(0);
       expect(to(OWNER.email)).toHaveLength(1);
-      expect(to(OWNER.email)[0]!.subject).toContain("The deletion has ended");
+      expect(to(OWNER.email)[0]!.subject).toContain("Deletion stopped");
       expect(to(OWNER.email)[0]!.text).toContain(why);
       expect(to(GUARDIAN.email)).toHaveLength(1);
       expect(to(GUARDIAN.email)[0]!.text).toContain("Nothing was deleted.");
@@ -420,7 +420,7 @@ describe("#2400 the family is deleted after seven days", () => {
       for (let at = 6 * DAY; at <= 15 * DAY; at += 6 * HOUR) await tick(at);
       expect(rows[0]!.state).toBe("ended");
       const link = await app.inject({ method: "GET", url: `/v1/account/delete/cancel?token=${cancelToken(to(OWNER.email)[0]!)}` });
-      expect(link.body).toContain("The deletion has ended");
+      expect(link.body).toContain("Deletion stopped");
       expect(link.body).not.toContain("your password");
       expect(deleted()).toBe(false);
     });

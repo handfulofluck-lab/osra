@@ -7032,7 +7032,7 @@ class AppLocalizationsMs extends AppLocalizations {
       'Pemadaman telah bermula atau sudah selesai.';
 
   @override
-  String get familyDeletionEnded => 'Pemadaman telah tamat';
+  String get familyDeletionEnded => 'Pemadaman dihentikan';
 
   @override
   String get familyDeletionEndedBody =>

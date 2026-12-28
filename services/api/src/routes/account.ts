@@ -421,7 +421,7 @@ function waitOfferPage(token: string, who: Who, again: boolean, error?: Copy): s
       err(error?.ar) +
       whatGoes(who, "ar") +
       p("لا يوجد في هذا الحساب تطبيق مصادقة أو رقم هاتف أو رمز استرداد يمكننا التحقق منه. " +
-        (again ? "ألغى ولي أمر آخر طلبك الأخير، لذلك ننتظر هذه المرة 14 يومًا قبل حذف أي شيء." : "لذلك ننتظر سبعة أيام قبل حذف أي شيء.") +
+        (again ? "وقد ألغى وليّ أمر آخر طلبك الأخير، لذلك ننتظر هذه المرة 14 يومًا قبل حذف أي شيء." : "لذلك ننتظر سبعة أيام قبل حذف أي شيء.") +
         " سنبلغك عبر البريد الإلكتروني وفي تطبيق أسرة، ويمكنك إلغاء الحذف حتى اللحظة الأخيرة.") +
       stepForm(token, "wait", passwordField("ar"), again ? "الحذف بعد 14 يومًا" : "الحذف بعد سبعة أيام", DANGER),
   );
@@ -463,20 +463,20 @@ function waitCancelPage(token: string, time: Copy): string {
 const waitCancelledPage = () =>
   page(
     h("The deletion is cancelled") + p("Nothing was deleted. If you didn't ask for it, somebody knows your password. Change it now in the OSRA app, under Settings."),
-    h("أُلغي الحذف") + p("لم يُحذف شيء. إن لم تكن أنت من طلب الحذف، فهناك من يعرف كلمة مرورك. غيّرها الآن في تطبيق أسرة، من الإعدادات."),
+    h("أُلغي الحذف") + p("لم يُحذف شيء. إن لم تكن أنت من طلب الحذف، فهناك من يعرف كلمة مرورك. غيّرها الآن في تطبيق أسرة من «الإعدادات»."),
   );
 
 /** Another parent cancelled in the app: that explains it, so nothing about a password. */
 const waitCancelledByOtherPage = () =>
   page(
     h("The deletion was cancelled") + p("Another parent in your family cancelled the deletion. Nothing was deleted. To delete the family, ask for a new link."),
-    h("أُلغي الحذف") + p("ألغى ولي أمر آخر في عائلتك الحذف. لم يُحذف شيء. لحذف العائلة، اطلب رابطًا جديدًا."),
+    h("أُلغي الحذف") + p("ألغى وليّ أمر آخر في عائلتك الحذف. لم يُحذف شيء. لحذف العائلة، اطلب رابطًا جديدًا."),
   );
 
 const waitCancelledBySupportPage = () =>
   page(
     h("The deletion was cancelled") + p("OSRA support cancelled the deletion. Nothing was deleted. If you have questions, write to:") + linkLine(`mailto:${SUPPORT_EMAIL}`, SUPPORT_EMAIL),
-    h("أُلغي الحذف") + p("ألغى فريق الدعم في تطبيق أسرة الحذف. لم يُحذف شيء. إن كانت لديك أسئلة، فراسلنا على:") + linkLine(`mailto:${SUPPORT_EMAIL}`, SUPPORT_EMAIL),
+    h("أُلغي الحذف") + p("ألغى فريق دعم تطبيق أسرة الحذف. لم يُحذف شيء. إن كانت لديك أسئلة، فراسلنا على:") + linkLine(`mailto:${SUPPORT_EMAIL}`, SUPPORT_EMAIL),
   );
 
 /** The server ended it itself. The same words as the email. */
@@ -486,7 +486,7 @@ const WAIT_ENDED: Record<FamilyWaitEnd, Copy> = {
   ended_family: { en: "Something in the family changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.", ar: "تغيّر شيء في العائلة، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا." },
 };
 const waitEndedPage = (why: FamilyWaitEnd) =>
-  page(h("The deletion has ended") + p(WAIT_ENDED[why].en), h("انتهى طلب الحذف") + p(WAIT_ENDED[why].ar));
+  page(h("Deletion stopped") + p(WAIT_ENDED[why].en), h("أُوقف حذف العائلة") + p(WAIT_ENDED[why].ar));
 
 /** What the page behind the cancel link says when nothing will be deleted any more. */
 const waitKeptPage = (state: string | undefined) =>

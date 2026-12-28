@@ -101,7 +101,7 @@
   "familyWaitLastTitle": "Peringatan terakhir: keluarga anda akan dipadam pada {date}",
   "familyWaitLastBody": "Keluarga dan semua datanya akan dipadam pada {when}. Ini peringatan terakhir. Anda masih boleh membatalkannya.",
   "familyWaitCancelCta": "Batalkan pemadaman",
-  "familyWaitStoppedTitle": "Pemadaman telah tamat",
+  "familyWaitStoppedTitle": "Pemadaman dihentikan",
   "familyWaitStoppedBody": "Tiada apa-apa dipadam. Jika anda masih mahu memadam keluarga, minta pautan baharu.",
   "familyWaitStoppedChangedBody": "Kata laluan atau cara log masuk anda telah berubah, jadi kami menghentikannya. Tiada apa-apa dipadam. Jika anda masih mahu memadam keluarga, minta pautan baharu.",
   "familyWaitStoppedFamilyBody": "Ada yang berubah dalam keluarga, jadi kami menghentikannya. Tiada apa-apa dipadam. Jika anda masih mahu memadam keluarga, minta pautan baharu.",

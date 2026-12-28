@@ -6989,7 +6989,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String familyDeletionOwnerOnly(String email) {
-    return 'Aile sahibi web üzerinden bunu yeniden istedi. Bu kez yalnızca aile sahibi iptal edebilir. Bunu aile sahibinin istemediğini düşünüyorsanız $email adresine yazın.';
+    return 'Aile sahibi web üzerinden bunu tekrar istedi. Bu kez yalnızca aile sahibi iptal edebilir. Bunu aile sahibinin istemediğini düşünüyorsanız $email adresine yazın.';
   }
 
   @override
@@ -7013,7 +7013,7 @@ class AppLocalizationsTr extends AppLocalizations {
       'Silme işlemi başladı veya zaten tamamlandı.';
 
   @override
-  String get familyDeletionEnded => 'Silme işlemi sona erdi';
+  String get familyDeletionEnded => 'Silme işlemi durduruldu';
 
   @override
   String get familyDeletionEndedBody =>

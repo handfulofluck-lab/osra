@@ -7032,7 +7032,7 @@ class AppLocalizationsId extends AppLocalizations {
       'Penghapusan telah dimulai atau sudah selesai.';
 
   @override
-  String get familyDeletionEnded => 'Penghapusan telah berakhir';
+  String get familyDeletionEnded => 'Penghapusan dihentikan';
 
   @override
   String get familyDeletionEndedBody =>

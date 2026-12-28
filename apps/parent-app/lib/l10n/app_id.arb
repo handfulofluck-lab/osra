@@ -1898,7 +1898,7 @@
   "familyDeletionNothingDeleted": "Tidak ada yang dihapus.",
   "familyDeletionTooLate": "Ini tidak dapat dibatalkan lagi",
   "familyDeletionTooLateBody": "Penghapusan telah dimulai atau sudah selesai.",
-  "familyDeletionEnded": "Penghapusan telah berakhir",
+  "familyDeletionEnded": "Penghapusan dihentikan",
   "familyDeletionEndedBody": "Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.",
   "familyDeletionEndedChanged": "Kata sandi atau cara masuk Anda berubah, jadi kami menghentikannya. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.",
   "familyDeletionEndedFamily": "Ada yang berubah dalam keluarga, jadi kami menghentikannya. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.",
