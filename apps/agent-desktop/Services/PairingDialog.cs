@@ -82,18 +82,20 @@ internal static class PairingDialog
         private async void OnPair(object? sender, EventArgs e)
         {
             var code = _codeBox.Text.Trim();
-            var pin = ParentPinPolicy.Normalize(_pinBox.Text);
+            var pinError = ParentPinPolicy.Validate(_pinBox.Text);
             if (code.Length == 0)
             {
                 _status.Text = AgentStrings.PairingErrorCodeEmpty();
                 return;
             }
 
-            if (pin is null)
+            if (pinError is not null)
             {
                 _status.Text = AgentStrings.PairingErrorPinInvalid(ParentPinPolicy.MinLength, ParentPinPolicy.MaxLength);
                 return;
             }
+
+            var pin = ParentPinPolicy.Normalize(_pinBox.Text)!;
 
             if (!ParentPinPolicy.SamePin(pin, _pinConfirmBox.Text))
             {

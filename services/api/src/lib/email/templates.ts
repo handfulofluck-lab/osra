@@ -125,8 +125,16 @@ interface EmailCatalog {
   sosBodyPressedNamed: string;
   sosBodyPressedGeneric: string;
   sosMapLinkLabel: string;
+  sosPositionTime: string;
+  sosPositionTimeUnknown: string;
   sosBodyAction: string;
   sosCta: string;
+  sosSmsNamed: string;
+  sosSmsGeneric: string;
+  sosSmsNamedLocation: string;
+  sosSmsGenericLocation: string;
+  sosSmsNamedInApp: string;
+  sosSmsGenericInApp: string;
   phoneChangedSubject: string;
   phoneChangedTitle: string;
   phoneChangedBody1: string;
@@ -173,6 +181,12 @@ interface EmailCatalog {
   mfaResetPushOtherStarted: string;
   mfaResetPushOtherReminder: string;
   mfaResetPushOtherDone: string;
+  afterRestoreTitle: string;
+  afterRestoreBody: string;
+  afterRestoreRules: string;
+  afterRestoreNotifications: string;
+  afterRestoreBirthDates: string;
+  afterRestoreDevices: string;
 }
 
 function loadCatalog(lang: EmailLanguage): EmailCatalog {
@@ -759,8 +773,9 @@ function formatSosTimestamp(lang: EmailLanguage, triggeredAt: Date, timeZone: st
       day: "numeric",
       month: "long",
       year: "numeric",
-      hour: "numeric",
+      hour: "2-digit",
       minute: "2-digit",
+      hourCycle: "h23",
       timeZone,
     }).format(triggeredAt);
   }
@@ -782,7 +797,8 @@ export function sosAlertEmail(
     childName: string;
     triggeredAtIso: string;
     timeZone?: string | null;
-    location?: { lat: number; lng: number } | null;
+    /** `takenAt` is when the phone was there: a map link looks current even when the position is old (#2027). */
+    location?: { lat: number; lng: number; takenAt?: Date | null } | null;
     link: string;
   },
   locale: Locale = "both",
@@ -820,6 +836,11 @@ export function sosAlertEmail(
               text: `${c.sosMapLinkLabel}: ${mapUrl} (${rtl ? `\u2066${coords}\u2069` : coords})`,
               html: `<a href="${esc(mapUrl)}" style="color:#096a62;text-decoration:underline">${esc(c.sosMapLinkLabel)}</a> (${rtl ? `<bdi>${esc(coords)}</bdi>` : esc(coords)})`,
             },
+            opts.location?.takenAt
+              ? interpolateText(c.sosPositionTime, {
+                  when: `${formatSosTimestamp(lang, opts.location.takenAt, timeZone)}${interpolateText(c.sosZoneSuffix, { timeZone })}`,
+                })
+              : c.sosPositionTimeUnknown,
           ]
         : []),
       c.sosBodyAction,
@@ -838,6 +859,49 @@ export function sosAlertEmail(
   });
 
   return { to, subject, html, text };
+}
+
+/** 14:05 in the family's time zone, with the date when it was not today and "UTC" when the zone is unknown. */
+function formatSosPositionTime(lang: EmailLanguage, takenAt: Date, timeZone: string, now: Date): string {
+  const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone });
+  const text = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : `${lang}-u-nu-latn`, {
+    ...(day.format(takenAt) === day.format(now) ? {} : { day: "numeric", month: "short" }),
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone,
+  }).format(takenAt);
+  const arabicZone = () => interpolateText(catalogFor(lang).sosZoneSuffix, { timeZone });
+  const zone = timeZone !== "UTC" ? "" : lang === "ar" ? arabicZone() : " UTC";
+  // A narrow no-break space would push a French text out of the basic SMS alphabet and double its price.
+  return `${text.replace(/[\u00a0\u202f]/g, " ")}${zone}`;
+}
+
+/** Where the text says the child is: a dated map link, a hint that the app shows the place, or nothing. */
+export type SosSmsPlace = { mapUrl: string; takenAt: Date; timeZone?: string | null; now: Date } | "in_app" | null;
+
+/**
+ * #2027: the SOS text message. The words live with the SOS email's in `data/email-l10n/<lang>.json`, so a
+ * text is translated and reviewed with them. `"both"` is the English line, then the Arabic one, for a parent
+ * whose language the server does not know. A single language costs less: the provider bills per 160 Latin or
+ * 70 non-Latin characters.
+ */
+export function sosSmsText(opts: { childName: string | null; place: SosSmsPlace }, locale: Locale = "both"): string {
+  const { childName, place } = opts;
+  const line = (lang: EmailLanguage): string => {
+    const c = catalogFor(lang);
+    const name = childName ? (isRtlEmailLanguage(lang) ? `\u2068${childName}\u2069` : childName) : "";
+    if (place === null) return interpolateText(childName ? c.sosSmsNamed : c.sosSmsGeneric, { childName: name });
+    if (place === "in_app") {
+      return interpolateText(childName ? c.sosSmsNamedInApp : c.sosSmsGenericInApp, { childName: name });
+    }
+    return interpolateText(childName ? c.sosSmsNamedLocation : c.sosSmsGenericLocation, {
+      childName: name,
+      mapUrl: place.mapUrl,
+      time: formatSosPositionTime(lang, place.takenAt, resolveValidTimeZone(place.timeZone), place.now),
+    });
+  };
+  return locale === "both" ? `${line("en")}\n${line("ar")}` : line(locale);
 }
 
 /**
@@ -909,6 +973,33 @@ export function timeZoneProtectionEndedEmail(
     };
   }, locale);
   return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).protectionEndedTitle), html, text };
+}
+
+/** Once after a restore from a backup: what may be missing and what to look at. It names no reason and no child. */
+export function afterRestoreEmail(
+  to: string,
+  opts: { from: Date; to: Date; timeZone?: string | null; notifications: boolean; datesOfBirth: boolean },
+  locale: Locale = "both",
+): EmailMessage {
+  const timeZone = resolveValidTimeZone(opts.timeZone);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const zone = interpolateText(c.sosZoneSuffix, { timeZone });
+    // The Arabic sentence says "day" before each time, so the name of the day has to follow.
+    const day = (at: Date) => (lang === "ar" ? `${new Intl.DateTimeFormat("ar", { weekday: "long", timeZone }).format(at)} ` : "");
+    const when = (at: Date) => `${day(at)}${formatSosTimestamp(lang, at, timeZone)}${zone}`;
+    return {
+      title: c.afterRestoreTitle,
+      body: [
+        interpolateText(c.afterRestoreBody, { from: when(opts.from), to: when(opts.to) }),
+        c.afterRestoreRules,
+        ...(opts.notifications ? [c.afterRestoreNotifications] : []),
+        ...(opts.datesOfBirth ? [c.afterRestoreBirthDates] : []),
+        c.afterRestoreDevices,
+      ],
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).afterRestoreTitle), html, text };
 }
 
 /** The server filled the zone and nobody has confirmed it. Only the owner's email has `zone`, and asks. */

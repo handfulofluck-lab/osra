@@ -73,10 +73,13 @@ resource "terraform_data" "production_guard" {
       error_message = "production: email_provider must be exactly \"ses\", and it needs the API's task role. Set email_domain in base and apply base first; without the role every e-mail fails."
     }
     precondition {
-      # Google would have to trust the API's own role, and the API has no route to Google. The exit service gets its
-      # own role and the purchase calls first (#637, #685).
-      condition     = var.play_billing == null
-      error_message = "production: play_billing must stay unset until the exit service makes the Google Play calls (#637, #685)."
+      # Without the exit, Google would have to trust the API's own role, and the API has no route to Google (#637, #685).
+      condition     = var.play_billing == null || var.closed_exit
+      error_message = "production: play_billing needs closed_exit, because the exit service makes the Google Play calls (#637, #685)."
+    }
+    precondition {
+      condition     = !var.restore_record_enabled || local.restore_record_bucket != ""
+      error_message = "production: restore_record_enabled needs the bucket. Set it in base and apply base first."
     }
     precondition {
       condition     = var.signup_allowed != ""
