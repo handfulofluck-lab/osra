@@ -73,7 +73,7 @@ const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 
 const SEVEN = {
   accessibility: "granted", usage_access: "granted", overlay: "granted", device_admin: "granted",
-  web_filter: "granted", location: "granted", private_dns: "granted",
+  web_filter: "granted", location: "granted", private_dns: "granted", battery: "granted",
 } as const;
 const caps = (notificationListener: string) => ({
   client: { app: "child-android", version: "0.2.0", build: 42, flavour: "full" },

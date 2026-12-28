@@ -320,6 +320,7 @@ class SocialCapture @Inject constructor(
                 }
                 val trackerAtCapture = conversationSeen
                 val versionAtCapture = trackerAtCapture.captureVersion()
+                val readAt = queue.readMoment(appKey)
                 admissionScope.launch {
                     trackerAtCapture.newCapturesDurable(
                         appKey,
@@ -353,7 +354,9 @@ class SocialCapture @Inject constructor(
                             contactUncertain = assessed.contactUncertain,
                             userId = profileUserId,
                             direction = assessed.direction,
+                            arrivedAfterMs = assessed.arrivedAfterMs,
                             isValid = { trackerAtCapture.captureVersion() == versionAtCapture },
+                            readAtMs = readAt,
                         )
                     }
                 }
@@ -374,6 +377,7 @@ class SocialCapture @Inject constructor(
             val windowId = texts.mapNotNull { it.windowId }.distinct().singleOrNull()
             val continuityAtCapture = genericContinuity
             val versionAtCapture = conversationSeen.captureVersion()
+            val readAt = queue.readMoment(appKey)
             admissionScope.launch {
                 continuityAtCapture.newCapturesDurable(
                     appKey = appKey,
@@ -395,6 +399,7 @@ class SocialCapture @Inject constructor(
                         userId = profileUserId,
                         direction = capture.direction ?: Direction.UNKNOWN,
                         isValid = { conversationSeen.captureVersion() == versionAtCapture },
+                        readAtMs = readAt,
                     )
                 }
             }

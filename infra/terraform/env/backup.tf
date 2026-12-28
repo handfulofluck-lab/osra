@@ -64,7 +64,8 @@ resource "aws_backup_vault" "main" {
 resource "aws_iam_role" "backup" {
   count = local.backup_enabled ? 1 : 0
 
-  name = "${local.name_prefix}-backup"
+  name                 = "${local.name_prefix}-backup"
+  permissions_boundary = var.permissions_boundary_arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
