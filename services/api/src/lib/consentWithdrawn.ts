@@ -31,7 +31,7 @@ export async function tellConsentWithdrawn({ childId, familyId, parentId }: Cons
       severity: "critical",
       category: "tamper",
       title: `OSRA has stopped for ${childName}`,
-      body: `${who ?? "Another parent"} withdrew consent for ${childName}. SOS, alerts, location, rules and Lock stop working on ${childName}'s devices. OSRA collects no new data about ${childName}. Data collected before isn't deleted by this. ${who ?? "A parent"} can give consent again in the OSRA app, and then OSRA starts again.`,
+      body: `${who ?? "The family owner"} withdrew consent for ${childName}. SOS, alerts, location, rules and Lock stop working on ${childName}'s devices. OSRA collects no new data about ${childName}. Data collected before isn't deleted by this. ${who ?? "The family owner"} can give consent again in the OSRA app, and then OSRA starts again.`,
       ...(who
         ? { bodyKey: "alertBodyConsentWithdrawn" as const, params: { who, childName } }
         : { bodyKey: "alertBodyConsentWithdrawnNoName" as const, params: { childName } }),

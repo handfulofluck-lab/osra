@@ -965,7 +965,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertBodyConsentWithdrawnNoName(String child) {
-    return 'Un autre parent a retiré le consentement pour $child. Le SOS, les alertes, la position, les règles et le verrouillage cessent de fonctionner sur les appareils de $child. OSRA ne collecte plus de nouvelles données sur $child. Cela ne supprime pas les données déjà collectées. Un parent peut redonner le consentement dans l’app OSRA, et OSRA reprendra.';
+    return 'Le responsable de la famille a retiré le consentement pour $child. Le SOS, les alertes, la position, les règles et le verrouillage cessent de fonctionner sur les appareils de $child. OSRA ne collecte plus de nouvelles données sur $child. Cela ne supprime pas les données déjà collectées. Le responsable de la famille peut redonner le consentement dans l’app OSRA, et OSRA reprendra.';
   }
 
   @override

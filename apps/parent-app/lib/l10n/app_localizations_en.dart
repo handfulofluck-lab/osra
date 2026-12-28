@@ -949,7 +949,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertBodyConsentWithdrawnNoName(String child) {
-    return 'Another parent withdrew consent for $child. SOS, alerts, location, rules and Lock stop working on $child\'s devices. OSRA collects no new data about $child. Data collected before isn\'t deleted by this. A parent can give consent again in the OSRA app, and then OSRA starts again.';
+    return 'The family owner withdrew consent for $child. SOS, alerts, location, rules and Lock stop working on $child\'s devices. OSRA collects no new data about $child. Data collected before isn\'t deleted by this. The family owner can give consent again in the OSRA app, and then OSRA starts again.';
   }
 
   @override

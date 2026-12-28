@@ -953,7 +953,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertBodyConsentWithdrawnNoName(String child) {
-    return 'Başka bir ebeveyn $child için verilen onayı geri çekti. SOS, uyarılar, konum, kurallar ve Kilit, $child adlı çocuğun cihazlarında çalışmayı durdurur. OSRA, $child hakkında yeni veri toplamaz. Daha önce toplanan veriler bu işlemle silinmez. Bir ebeveyn OSRA uygulamasında yeniden onay verebilir; ardından OSRA yeniden çalışmaya başlar.';
+    return 'Aile sahibi, $child için verilen onayı geri çekti. SOS, uyarılar, konum, kurallar ve Kilit, $child adlı çocuğun cihazlarında çalışmayı durdurur. OSRA, $child hakkında yeni veri toplamaz. Daha önce toplanan veriler bu işlemle silinmez. Aile sahibi, OSRA uygulamasında yeniden onay verebilir; ardından OSRA yeniden çalışmaya başlar.';
   }
 
   @override

@@ -256,7 +256,7 @@
   "alertBodyProtectionEnded": "{who}, {child} için OSRA’yı sona erdiren bir doğum tarihini onayladı. Kurallar, Kilit, konum, uyarılar ve SOS artık {child} adlı çocuğun cihazlarında çalışmıyor.",
   "alertTitleConsentWithdrawn": "OSRA {child} için durdu",
   "alertBodyConsentWithdrawn": "{who}, {child} için verilen onayı geri çekti. SOS, uyarılar, konum, kurallar ve Kilit, {child} adlı çocuğun cihazlarında çalışmayı durdurur. OSRA, {child} hakkında yeni veri toplamaz. Daha önce toplanan veriler bu işlemle silinmez. {who}, OSRA uygulamasında yeniden onay verebilir; ardından OSRA yeniden çalışmaya başlar.",
-  "alertBodyConsentWithdrawnNoName": "Başka bir ebeveyn {child} için verilen onayı geri çekti. SOS, uyarılar, konum, kurallar ve Kilit, {child} adlı çocuğun cihazlarında çalışmayı durdurur. OSRA, {child} hakkında yeni veri toplamaz. Daha önce toplanan veriler bu işlemle silinmez. Bir ebeveyn OSRA uygulamasında yeniden onay verebilir; ardından OSRA yeniden çalışmaya başlar.",
+  "alertBodyConsentWithdrawnNoName": "Aile sahibi, {child} için verilen onayı geri çekti. SOS, uyarılar, konum, kurallar ve Kilit, {child} adlı çocuğun cihazlarında çalışmayı durdurur. OSRA, {child} hakkında yeni veri toplamaz. Daha önce toplanan veriler bu işlemle silinmez. Aile sahibi, OSRA uygulamasında yeniden onay verebilir; ardından OSRA yeniden çalışmaya başlar.",
   "p04AddTitle": "Çocuk ekle",
   "familyDone": "Bitti",
   "familyMembersTitle": "Aile üyeleri",

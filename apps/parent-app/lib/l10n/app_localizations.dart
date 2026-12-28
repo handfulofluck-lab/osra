@@ -1659,7 +1659,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyConsentWithdrawnNoName.
   ///
   /// In en, this message translates to:
-  /// **'Another parent withdrew consent for {child}. SOS, alerts, location, rules and Lock stop working on {child}\'s devices. OSRA collects no new data about {child}. Data collected before isn\'t deleted by this. A parent can give consent again in the OSRA app, and then OSRA starts again.'**
+  /// **'The family owner withdrew consent for {child}. SOS, alerts, location, rules and Lock stop working on {child}\'s devices. OSRA collects no new data about {child}. Data collected before isn\'t deleted by this. The family owner can give consent again in the OSRA app, and then OSRA starts again.'**
   String alertBodyConsentWithdrawnNoName(String child);
 
   /// No description provided for @p04AddTitle.

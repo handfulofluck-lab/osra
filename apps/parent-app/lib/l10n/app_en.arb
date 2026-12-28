@@ -533,7 +533,7 @@
   "@alertTitleConsentWithdrawn": {"placeholders": {"child": {"type": "String"}}},
   "alertBodyConsentWithdrawn": "{who} withdrew consent for {child}. SOS, alerts, location, rules and Lock stop working on {child}'s devices. OSRA collects no new data about {child}. Data collected before isn't deleted by this. {who} can give consent again in the OSRA app, and then OSRA starts again.",
   "@alertBodyConsentWithdrawn": {"placeholders": {"who": {"type": "String"}, "child": {"type": "String"}}},
-  "alertBodyConsentWithdrawnNoName": "Another parent withdrew consent for {child}. SOS, alerts, location, rules and Lock stop working on {child}'s devices. OSRA collects no new data about {child}. Data collected before isn't deleted by this. A parent can give consent again in the OSRA app, and then OSRA starts again.",
+  "alertBodyConsentWithdrawnNoName": "The family owner withdrew consent for {child}. SOS, alerts, location, rules and Lock stop working on {child}'s devices. OSRA collects no new data about {child}. Data collected before isn't deleted by this. The family owner can give consent again in the OSRA app, and then OSRA starts again.",
   "@alertBodyConsentWithdrawnNoName": {"placeholders": {"child": {"type": "String"}}},
   "@editBirthDateLocked": {"placeholders": {"email": {"type": "String"}}},
   "p04AddTitle": "Add a child",

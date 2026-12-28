@@ -132,14 +132,14 @@ describe("a parent withdraws the consent for a child", () => {
     expect(sent.filter((message) => message.to === OTHER.email)).toHaveLength(2);
   });
 
-  it("without a name it says another parent, in each parent's own language", async () => {
+  it("without a name it says the family owner, in each parent's own language", async () => {
     prismaMock.parent.findMany.mockResolvedValue([{ ...OWNER, displayName: null }, OTHER]);
     prismaMock.parentConsentEvent.findFirst.mockResolvedValue({ locale: "fr" });
     await withdraw({ "accept-language": "tr" });
     await settleConsentWithdrawnNotices();
     expect(alerts()[0]).toMatchObject({ metadata: { bodyKey: "alertBodyConsentWithdrawnNoName", bodyParams: { childName: "Layla" } } });
-    expect(alerts()[0]!.body).toMatch(/^Another parent withdrew consent for Layla\..*A parent can give consent again/);
+    expect(alerts()[0]!.body).toMatch(/^The family owner withdrew consent for Layla\..*The family owner can give consent again/);
     expect(plain(sent.find((message) => message.to === OWNER.email)!.text)).toContain("Layla için verilen onayı geri çektiniz.");
-    expect(plain(sent.find((message) => message.to === OTHER.email)!.text)).toContain("Un autre parent a retiré le consentement pour Layla.");
+    expect(plain(sent.find((message) => message.to === OTHER.email)!.text)).toContain("Le responsable de la famille a retiré le consentement pour Layla.");
   });
 });

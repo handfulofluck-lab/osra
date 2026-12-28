@@ -263,7 +263,7 @@ class GalleryFamily {
         ...extra,
       };
 
-  /// A parent withdrew consent for the child. One without a name is "another parent".
+  /// A parent withdrew consent for the child. Without a name it is "the family owner".
   Map<String, dynamic> consentWithdrawn(String? who) => alert('al-consent', 'critical', 'tamper', const Duration(minutes: 20), metadata: {
         'type': 'consent_withdrawn',
         'bodyKey': who == null ? 'alertBodyConsentWithdrawnNoName' : 'alertBodyConsentWithdrawn',

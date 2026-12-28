@@ -958,7 +958,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String alertBodyConsentWithdrawnNoName(String child) {
-    return 'Ibu atau bapa yang lain telah menarik balik persetujuan untuk $child. SOS, amaran, lokasi, peraturan dan Kunci berhenti berfungsi pada peranti $child. OSRA tidak mengumpulkan data baharu tentang $child. Data yang telah dikumpulkan tidak dipadamkan oleh tindakan ini. Ibu atau bapa boleh memberikan persetujuan semula dalam aplikasi OSRA, kemudian OSRA akan bermula semula.';
+    return 'Pemilik keluarga telah menarik balik persetujuan untuk $child. SOS, amaran, lokasi, peraturan dan Kunci berhenti berfungsi pada peranti $child. OSRA tidak mengumpulkan data baharu tentang $child. Data yang telah dikumpulkan tidak dipadamkan oleh tindakan ini. Pemilik keluarga boleh memberikan persetujuan semula dalam aplikasi OSRA, kemudian OSRA akan bermula semula.';
   }
 
   @override
