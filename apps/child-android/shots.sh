@@ -2,7 +2,7 @@ P=com.osratech.child; Q=com.familyshield.agent.escape
 S=app/src/main/java/com/familyshield/agent; K=:app:connectedPlayDebugAndroidTest
 mkdir -p shots; R=shots/result.txt
 adb shell settings put global hide_error_dialogs 1
-row() { adb shell am instrument -w -e class "$1" $P.test/androidx.test.runner.AndroidJUnitRunner; }
+row() { adb shell settings delete secure enabled_accessibility_services; adb shell settings put secure accessibility_enabled 0; sleep 3; adb shell am instrument -w -e class "$1" $P.test/androidx.test.runner.AndroidJUnitRunner; }
 if [ "$PART" = pics ]; then
   set -x
   ./gradlew :app:installPlayDebug :app:installPlayDebugAndroidTest --console=plain || exit 1
@@ -28,11 +28,14 @@ E
   else
     ./gradlew :app:installPlayDebug :app:installPlayDebugAndroidTest --console=plain > o.txt 2>&1 || { echo "$1: DOES NOT COMPILE" | tee -a $R; grep "^e: " o.txt; return; }
     row "$Q.PinOpenInstrumentedTest#$5" > o.txt; grep -q "^OK (" o.txt && x=GREEN || x=RED
-    echo "$1: $x" | tee -a $R; grep -m2 "Error in\|AssertionError" o.txt | tee -a $R
+    echo "$1: $x" | tee -a $R; sed -n '/^Error in/,/^$/p' o.txt | cut -c1-300 | head -12 | tee -a $R
   fi
 }
 if [ "$PART" = mutants ]; then
   A=rightPinOpensAfterTheTapAndLockComesBackByItself
+  for t in $A leavingThePageWithoutAChoiceKeepsThePhoneLocked wrongPinAndBackLeadToTheClosedScreen lockWaitsBehindAnOpenSos; do
+    mut "none, $t" commands/PinOpening.kt 'What the opening does to the phone.' 'What it does.' $t
+  done
   mut "grace is given" security/TamperGuardActivity.kt 'if (onPinVerified()) return@setOnClickListener' 'if (onPinVerified()) { TamperState.grantGrace(applicationContext, System.currentTimeMillis() + 120_000L); return@setOnClickListener }' $A
   mut "nobody asks for the end" services/AccessibilityMonitorService.kt 'commands.pinOpening.lockIfOver()' 'Unit' $A
   mut "the page survives Home" security/LockPinActivity.kt 'if (!isChangingConfigurations) finish()' '' leavingThePageWithoutAChoiceKeepsThePhoneLocked
