@@ -214,6 +214,7 @@ String formatGeneralAlertBody(
     'alertBodyUpdateOverdue',
     'alertBodyUnpairedByParentPin',
     'alertBodyParentPinSet',
+    'alertBodyPreciseLocationOff',
     'alertBodyDevicePinReset',
     'alertBodyDevicePinResetRefused',
     'alertBodyUnlockedByParentPin',
@@ -308,6 +309,9 @@ String formatGeneralAlertBody(
     case 'alertBodyParentPinSet':
       final childName = stringParam('childName');
       if (childName.isNotEmpty) return l10n.alertBodyParentPinSet(firstStrongIsolate(childName));
+    case 'alertBodyPreciseLocationOff':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) return l10n.alertBodyPreciseLocationOff(firstStrongIsolate(childName));
     case 'alertBodyUnlockedByParentPin':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyUnlockedByParentPin(isolateDeviceLabel(model));

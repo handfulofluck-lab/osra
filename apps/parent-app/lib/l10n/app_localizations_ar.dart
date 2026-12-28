@@ -6609,6 +6609,14 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا يمكن لتطبيق أسرة للأطفال عرض إشعاره على هاتف طفلك، لأن إشعاراته متوقفة. افتح التطبيق على ذلك الهاتف وفعّل الإشعارات.';
 
   @override
+  String get alertTitlePreciseLocationOff => 'تم إيقاف الموقع الدقيق';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return 'يشارك هاتف $childName الآن موقعًا تقريبيًا فقط. وقد لا يصلك تنبيه عند وصول $childName إلى مكان محفوظ أو عند المغادرة. على ذلك الهاتف، فعّل الموقع الدقيق لتطبيق أسرة للأطفال.';
+  }
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'إعداد البطارية يحتاج إلى متابعة';
 
