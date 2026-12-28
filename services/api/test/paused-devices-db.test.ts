@@ -63,6 +63,7 @@ vi.mock("../src/lib/internalAuth.js", async (original) => ({
 const { prisma } = await import("../src/db.js");
 const { grantEntitlement } = await import("../src/lib/entitlement.js");
 const { enqueueDeviceCommand } = await import("../src/lib/deviceCommands.js");
+const { announceService } = await import("../src/lib/pausedDevices.js");
 const { raiseAlertOnce } = await import("../src/lib/alerts.js");
 const { raiseAppUninstalledAlert } = await import("../src/lib/uninstallAlert.js");
 const { alertMissingPermissionsFromReport } = await import("../src/lib/deviceSetupTransitions.js");
@@ -239,6 +240,24 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
       await pause({ since: ago(3 * DAY) });
       await prisma.deviceCommand.create({ data: { deviceId: device, type: "unlock", status: "pending", createdAt: ago(3 * DAY - MIN), expiresAt: ago(2 * DAY) } });
       expect(await poll()).toContain("unlock");
+    });
+
+    // Mutant: count an expired "rules changed" as told.
+    it.each([
+      ["start", () => pause({ since: ago(3 * DAY) }), "paused"],
+      ["end", () => pause({ state: "running", version: 6, since: ago(3 * DAY), lastPausedAt: ago(9 * DAY) }), "running"],
+    ])("is told again, once, when it was away for three days across the %s of a pause", async (_name, given, service) => {
+      await given();
+      await announceService(family);
+      const sent = { deviceId: device, type: "rules_updated" };
+      // The announcement of that moment, which nobody fetched.
+      expect((await prisma.deviceCommand.updateMany({ where: sent, data: { createdAt: ago(3 * DAY - MIN), expiresAt: ago(2 * DAY - MIN) } })).count).toBe(1);
+      expect((await poll()).filter((type) => type === "rules_updated")).toHaveLength(1);
+      expect(await rules()).toMatchObject({ service });
+      await poll();
+      await ackAll();
+      expect(await poll()).toEqual([]);
+      expect(await prisma.deviceCommand.count({ where: sent })).toBe(2);
     });
 
     it("is released again when a lock slipped in after the release", async () => {
