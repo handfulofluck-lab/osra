@@ -6501,7 +6501,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String stUsedToday(String used) {
-    return 'المستخدم اليوم: $used';
+    return 'المستخدَم اليوم: $used';
   }
 
   @override
