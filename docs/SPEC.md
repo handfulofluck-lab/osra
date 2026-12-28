@@ -272,6 +272,10 @@ LocationPing, Geofence, Alert, ConsentRecord (exact shapes as originally specifi
     `delivered`-but-unacked row after 120 s, up to three attempts. Re-delivery is **at-least-once** —
     a `ring` whose ack POST failed rings again — which is the price of never leaving a row stuck at
     `delivered` because one ack was lost (issue #231).
+    A computer may add `wait=1` (issue #2354, off unless `COMMAND_WAIT_MAX_OPEN` is set): with nothing to
+    fetch, the question stays open for up to 50 s, until a command comes or the protection changes. That
+    answer is always an empty list; the command comes with the next ordinary question, after every check.
+    `X-Command-Wait: again` = ask once more now. `off`, no header or any other status = ask after `X-Poll-After`.
 - src/routes/rules.ts — GENERATE THIS: GET /:childId; PUT /:childId (zod-validated upsert);
     PATCH /:childId (partial). On every update publish to Redis `child:${childId}:rules`.
     Validate bedtime/school windows do not overlap unless explicitly allowed.
@@ -568,8 +572,8 @@ wsProvider) should live in lib/providers/ and use the ApiClient from lib/api/cli
 ## §8 Desktop Agent (`apps/agent-desktop`, C# .NET 8)
 
 DONE: FamilyShield.Agent.csproj (Worker SDK, net8.0-windows; refs: Hosting, Http,
-Microsoft.Data.Sqlite, System.Reactive, Titanium.Web.Proxy), Program.cs (registers
-ApiClient HttpClient + hosted services WebFilterProxy, ProcessMonitor, ScreenTimeEnforcer,
+Microsoft.Data.Sqlite, System.Reactive), Program.cs (registers
+ApiClient HttpClient + hosted services WebFilterService, ProcessMonitor, ScreenTimeEnforcer,
 RuleSyncService, TelemetryUploader; singleton LocalRuleStore).
 
 GENERATE THIS (all under Services/, plus ApiClient):
@@ -578,9 +582,8 @@ GENERATE THIS (all under Services/, plus ApiClient):
 - LocalRuleStore.cs — SQLite: tables ruleset (single-row JSON), blocklist_categories,
   blocklist_domains, app_usage (per-day per-process minutes), url_log; ShouldBlock(host,url);
   MinutesUsedToday(processName); Sync(RuleSet).
-- WebFilterProxy.cs — Titanium proxy on 127.0.0.1:8877; BeforeRequest → ShouldBlock →
-  200 HTML "Blocked by FamilyShield"; SafeSearch rewrite for google/bing/youtube; log to
-  SQLite; WinINET registry proxy autoconfig.
+- WebFilter/ — a DNS resolver on 127.0.0.1 and ::1 for the whole computer, with a firewall rule and browser policies
+  (#624, ADR-0083). It replaced the first version's local proxy.
 - ProcessMonitor.cs — poll processes every 5 s; match AppRules; kill or topmost overlay;
   foreground window title via GetForegroundWindow/GetWindowText.
 - ScreenTimeEnforcer.cs — daily counters from LocalRuleStore; limit reached → topmost
@@ -904,6 +907,10 @@ POST /v1/billing/apple/verify         (owner JWT, verified email)  { signedTrans
 POST /v1/billing/apple/notifications  (App Store Server Notifications V2)  { signedPayload }
   → 204 applied, repeated or not ours | 400 malformed | 401 not signed by Apple for this app | 503 send again
 ```
+
+Play access (#685) uses no Google key: the API signs a `GetCallerIdentity` request with its AWS task role, Google
+checks it with AWS and lets that one role act as one service account, for one hour, for the Play Developer API
+only. A missing setting or a refusal at any step answers 503 and changes no plan.
 
 App Store messages (#621) prove themselves by Apple's signature, checked with Apple's own library against a
 pinned Apple root, the bundle id and the app id; the server holds no Apple credential and makes no call to
