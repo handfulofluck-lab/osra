@@ -39,15 +39,16 @@ locals {
 resource "aws_route53_resolver_firewall_domain_list" "allowed" {
   count = local.dns_allow_list_enabled ? 1 : 0
 
-  name    = "${local.name_prefix}-allowed"
-  domains = local.dns_allowed_names
+  name = "${local.name_prefix}-allowed"
+  # AWS stores every name with a dot at the end. Written without it, each plan shows both lists as changed.
+  domains = [for name in local.dns_allowed_names : "${name}."]
 }
 
 resource "aws_route53_resolver_firewall_domain_list" "everything" {
   count = local.dns_allow_list_enabled ? 1 : 0
 
   name    = "${local.name_prefix}-everything"
-  domains = ["*"]
+  domains = ["*."]
 }
 
 resource "aws_route53_resolver_firewall_rule_group" "main" {
