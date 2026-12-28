@@ -670,7 +670,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            l10n.pairP05ConfirmDeviceTitle,
+                            l10n.pairClaimTitle,
                             style: textTheme.titleMedium?.copyWith(
                               color: tokens.onPrimaryContainer,
                               fontWeight: FontWeight.w600,
@@ -678,7 +678,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                           ),
                           const SizedBox(height: AppSpace.xs),
                           Text(
-                            l10n.pairP05ConfirmDeviceBody(firstStrongIsolate(claimDeviceLabel)),
+                            l10n.pairClaimBody(firstStrongIsolate(claimDeviceLabel)),
                             style: textTheme.bodyMedium?.copyWith(
                               color: tokens.onPrimaryContainer,
                             ),
@@ -708,13 +708,13 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                                 key: const ValueKey('p05ConfirmLinkButton'),
                                 onPressed: _deciding ? null : () => _decide(allow: true),
                                 style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                                child: Text(l10n.pairP05ConfirmLink),
+                                child: Text(l10n.allowAction),
                               ),
                               OutlinedButton(
                                 key: const ValueKey('p05DeclineButton'),
                                 onPressed: _deciding ? null : () => _decide(allow: false),
                                 style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-                                child: Text(l10n.pairP05Decline),
+                                child: Text(l10n.pairClaimDeny),
                               ),
                             ],
                           ),
@@ -865,7 +865,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                     ),
                   ),
               ],
-              if (_unavailableText == null) ...[
+              if (showsFullChildHelp && _unavailableText == null) ...[
                 const SizedBox(height: AppSpace.lg),
                 PlayProtectUpdateCard.pairing(childName: childName),
               ],
