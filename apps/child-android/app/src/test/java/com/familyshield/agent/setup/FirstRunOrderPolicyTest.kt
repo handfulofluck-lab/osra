@@ -321,6 +321,8 @@ class FirstRunOrderPolicyTest {
         val blockActivity = File(root, "java/com/familyshield/agent/enforcement/BlockActivity.kt").readText()
         val settings = File(root, "java/com/familyshield/agent/data/AgentSettings.kt").readText()
         val enStrings = File(root, "res/values/strings.xml").readText()
+        val fullEnStrings = File(root, "../full/res/values/full_setup_strings.xml").readText()
+        val fullArStrings = File(root, "../full/res/values-ar/full_setup_strings.xml").readText()
         val arStrings = File(root, "res/values-ar/strings.xml").readText()
 
         // U74 fix 1: Open app info button sits inside the step loop right after step 1 (index == 0).
@@ -348,8 +350,8 @@ class FirstRunOrderPolicyTest {
         assertTrue(enStrings.contains("<string name=\"c05_pair_code_hint\">6-digit code</string>"))
         assertTrue(enStrings.contains("<string name=\"c05_pair_connect\">Connect</string>"))
         assertTrue(enStrings.contains("<string name=\"c05_pair_scan_qr\">Scan QR code</string>"))
-        assertTrue(enStrings.contains("<string name=\"setup_call_sms_invite\">Optional: let OSRA check calls and texts for safety</string>"))
-        assertTrue(enStrings.contains("<string name=\"setup_grant_call_sms\">Allow calls and texts</string>"))
+        assertTrue(fullEnStrings.contains("<string name=\"setup_call_sms_invite\">Optional: let OSRA check calls and texts for safety</string>"))
+        assertTrue(fullEnStrings.contains("<string name=\"setup_grant_call_sms\">Allow calls and texts</string>"))
         assertTrue(enStrings.contains("<string name=\"onboarding_progress\">%1\$s of %2\$s steps done</string>"))
         assertTrue(enStrings.contains("<string name=\"onboarding_progress_complete\">All done. Your phone is protected.</string>"))
         assertTrue(enStrings.contains("<string name=\"setup_grant_button\">Allow %1\$s</string>"))
@@ -363,8 +365,8 @@ class FirstRunOrderPolicyTest {
         assertTrue(arStrings.contains("<string name=\"onboarding_progress\">الخطوات المكتملة: %1\$s من %2\$s</string>"))
         assertTrue(arStrings.contains("<string name=\"onboarding_progress_complete\">اكتمل كل شيء. هاتفك محمي الآن.</string>"))
         assertTrue(arStrings.contains("<string name=\"setup_grant_button\">منح إذن: %1\$s</string>"))
-        assertTrue(arStrings.contains("<string name=\"setup_call_sms_invite\">اختياري: السماح لتطبيق أسرة للأطفال بفحص المكالمات والرسائل القصيرة حفاظًا على سلامتك.</string>"))
-        assertTrue(arStrings.contains("<string name=\"setup_grant_call_sms\">السماح بالمكالمات والرسائل القصيرة</string>"))
+        assertTrue(fullArStrings.contains("<string name=\"setup_call_sms_invite\">اختياري: السماح لتطبيق أسرة للأطفال بفحص المكالمات والرسائل القصيرة حفاظًا على سلامتك.</string>"))
+        assertTrue(fullArStrings.contains("<string name=\"setup_grant_call_sms\">السماح بالمكالمات والرسائل القصيرة</string>"))
 
         // #1174 + osra-security#80: PairingActivity routes unpaired flow and latches completion.
         val policySource = File(root, "java/com/familyshield/agent/setup/FirstRunOrderPolicy.kt").readText()
@@ -404,14 +406,15 @@ class FirstRunOrderPolicyTest {
         assertTrue(grantChecks.contains("MiuiBackgroundPopupPolicy.miuiPermEditorIntent(context)"))
 
         // UI/UX Bureau (7199957531) & Arabic Bureau (7199958781) exact strings + EN/AR parity.
-        assertTrue(enStrings.contains("Parents only see messages that look risky"))
+        assertTrue(enStrings.contains("If something looks risky, your parent can see the beginning of that text."))
         assertTrue(enStrings.contains("<string name=\"c05_roadmap_heading\">Next</string>"))
         assertTrue(enStrings.contains("<string name=\"c05_continue_to_pairing\">Continue</string>"))
         assertTrue(enStrings.contains("Done, let\\'s start"))
         assertTrue(arStrings.contains("اقرؤوا هذه القواعد معًا قبل البدء باستخدام هاتفك."))
         assertTrue(arStrings.contains("يمكن لأهلك مساعدتك في منح الأذونات."))
         assertTrue(arStrings.contains("لا شيء مخفي"))
-        assertTrue(arStrings.contains("لا يطّلع أهلك إلا على الرسائل الخطرة، لا على كل محادثاتك."))
+        // #442 ruling 7987995317: every message is checked, and a flagged one shows its first characters.
+        assertTrue(arStrings.contains("وإذا بدا شيء ما خطرًا، يمكن لأهلك رؤية بداية ذلك النص."))
 
         assertTrue(arStrings.contains("<string name=\"c05_rule_time_window\">من %1\$s إلى %2\$s</string>"))
         assertTrue(arStrings.contains("<string name=\"c05_rule_blocked_categories_title\">الفئات المحظورة</string>"))
@@ -442,6 +445,7 @@ class FirstRunOrderPolicyTest {
             "c05_checks_messages_subtitle",
             "c05_checks_searches_title",
             "c05_checks_searches_subtitle",
+            "disclosure_who_agrees",
             "c05_roadmap_heading",
             "c05_roadmap_step_1",
             "c05_roadmap_step_2",
@@ -461,6 +465,32 @@ class FirstRunOrderPolicyTest {
             assertTrue("AR strings missing $key", arStrings.contains("name=\"$key\""))
             val arLine = arStrings.lineSequence().firstOrNull { it.contains("name=\"$key\"") }.orEmpty()
             assertFalse("AR string $key must not contain Latin OSRA: $arLine", arLine.contains("OSRA"))
+        }
+    }
+
+    /**
+     * #1882, taken over from #1898: searches in other apps are on for new children, so neither search text may say
+     * that the parent turned them on.
+     *
+     * Mutant: put the old words back in any language -> this fails.
+     */
+    @Test
+    fun searchTextsAreTrueWhenOtherAppsStartOnInAllSevenLocales() {
+        val phrases = mapOf(
+            "values" to listOf("in other apps if your parent has it on", "in other apps if your parent has that on"),
+            "values-ar" to listOf("إذا كان ذلك مفعّلًا لدى أهلك"),
+            "values-fr" to listOf("si c’est activé dans les paramètres de votre parent"),
+            "values-in" to listOf("jika aktif di pengaturan orang tuamu"),
+            "values-ms" to listOf("jika aktif dalam tetapan ibu bapa anda"),
+            "values-tr" to listOf("ebeveyninin ayarlarında açıksa"),
+            "values-ur" to listOf("اگر آپ کے والدین نے یہ آن رکھا ہو"),
+        )
+        for ((dir, allowed) in phrases) {
+            val xml = File(findAppSrcRoot(), "res/$dir/strings.xml").readText()
+            for (key in listOf("c05_checks_searches_subtitle", "disclosure_accessibility_point_search")) {
+                val text = Regex("<string name=\"$key\">([^<]+)</string>").find(xml)?.groupValues?.get(1)
+                assertTrue("$dir $key: $text", text != null && allowed.any { it in text })
+            }
         }
     }
 
