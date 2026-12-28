@@ -2,14 +2,19 @@ package com.familyshield.agent.network
 
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.DeviceAdminManager
+import com.familyshield.agent.security.ParentPinStore
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.vpn.FilterVpnService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,12 +40,17 @@ internal data class UnlinkStep(val name: String, val run: suspend () -> Unit)
  *   `forgetRules`, `clearPending`) throw `CancellationException`, `runCatching` swallows it, and the
  *   phone can end up with the admin removed and the notice shown but the pairing still stored.
  *   Whoever started an unlink, it finishes.
+ * - **Android switches the admin off a moment after it was asked to**, so the answer is awaited for up to
+ *   [adminWaitMs]. Asked only once, it was still "active" and the mark of a finished removal stayed.
  */
 internal suspend fun runUnlinkSteps(
     steps: List<UnlinkStep>,
     markPending: suspend () -> Unit,
     clearPending: suspend () -> Unit,
+    /** Runs only after every step succeeded and the admin is off; false or a throw leaves the mark for the next start. */
+    deletePin: suspend () -> Boolean = { true },
     isAdminActive: () -> Boolean,
+    adminWaitMs: Long = ADMIN_OFF_WAIT_MS,
     onFailure: (UnlinkStep, Throwable) -> Unit = { _, _ -> },
 ): Boolean = withContext(NonCancellable) {
     runCatching { markPending() }
@@ -51,9 +61,23 @@ internal suspend fun runUnlinkSteps(
             onFailure(step, failure)
         }
     }
-    val done = allSucceeded && !isAdminActive()
+    val done = allSucceeded && awaitAdminOff(isAdminActive, adminWaitMs) &&
+        runCatching { deletePin() }.getOrDefault(false)
     if (done) runCatching { clearPending() }
     done
+}
+
+internal const val ADMIN_OFF_WAIT_MS: Long = 10_000L
+private const val ADMIN_OFF_POLL_MS: Long = 100L
+
+private suspend fun awaitAdminOff(isAdminActive: () -> Boolean, waitMs: Long): Boolean {
+    var waited = 0L
+    while (isAdminActive()) {
+        if (waited >= waitMs) return false
+        delay(ADMIN_OFF_POLL_MS)
+        waited += ADMIN_OFF_POLL_MS
+    }
+    return true
 }
 
 /**
@@ -106,15 +130,25 @@ class DeviceUnlinker @Inject constructor(
     private val settings: AgentSettings,
     private val rules: RuleRepository,
     private val admin: DeviceAdminManager,
+    private val pin: ParentPinStore,
 ) {
 
-    /** True once this has run in this process; [UnlinkPolicy.isUnlinked] is the durable answer. */
+    /** True once this has run in this process. */
     @Volatile
     var unlinked: Boolean = false
         private set
 
-    suspend fun unlink() {
-        if (unlinked) return
+    /** Replaceable in tests, which have no app resources. */
+    internal var showNotice: (Context) -> Unit = { UnlinkedNotice.show(it) }
+
+    private val running = Mutex()
+
+    /**
+     * Runs once per pairing, not once per process: a phone that was paired again since the last unlink has a device id
+     * again, and its next removal has to run too. A second caller waits for the first and then finds nothing to do.
+     */
+    suspend fun unlink() = running.withLock {
+        if (unlinked && settings.deviceId().isNullOrBlank()) return@withLock
         runUnlinkSteps(
             steps = buildUnlinkSteps(
                 stopVpn = { FilterVpnService.stop(context) },
@@ -130,14 +164,23 @@ class DeviceUnlinker @Inject constructor(
                 clearPairing = { settings.clearPairing() },
                 forgetRules = { rules.forgetRules() },
                 removeAdmin = { admin.removeAdmin() },
-                notify = { UnlinkedNotice.show(context) },
+                notify = {
+                    if (settings.removalNoticeDue()) {
+                        showNotice(context)
+                        settings.recordRemovalNotice()
+                    }
+                },
             ),
             markPending = {
                 settings.setUnlinkPending(true)
                 com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
             },
-            clearPending = { settings.setUnlinkPending(false) },
+            clearPending = { settings.finishUnlink() },
+            // The next parent must not find a PIN that somebody else set. "Pair again" keeps it: it only clears the
+            // pairing. A phone that was paired again in the meantime keeps its PIN too.
+            deletePin = { !settings.deviceId().isNullOrBlank() || pin.clear() },
             isAdminActive = { admin.isAdminActive() },
+            onFailure = { step, error -> Log.w("DeviceUnlinker", "unlink step ${step.name} failed: ${error.javaClass.simpleName}") },
         )
         unlinked = true
         // Issue #471: the unlink runs on a coroutine, so a status screen that is already on top kept
@@ -145,6 +188,7 @@ class DeviceUnlinker @Inject constructor(
         // opposite of what this sequence just did. The broadcast is package-scoped and carries no data:
         // the screen re-reads the state it already trusts instead of being told what it is.
         runCatching { context.sendBroadcast(Intent(ACTION_UNLINKED).setPackage(context.packageName)) }
+        Unit
     }
 
     companion object {

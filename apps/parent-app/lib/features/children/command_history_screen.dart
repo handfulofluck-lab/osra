@@ -5,31 +5,10 @@ import 'package:intl/intl.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../l10n/l10n.dart';
-import '../../theme/app_tokens.dart';
 import 'command_messages.dart';
+export 'command_messages.dart' show commandStatusColor, commandStatusIcon;
 import 'pending_command_watcher.dart';
 import '../../providers/family_provider.dart';
-
-IconData commandStatusIcon(String status) => switch (status) {
-      'acked' => Icons.check_circle,
-      'delivered' => Icons.cloud_done,
-      'failed' => Icons.error,
-      'expired' => Icons.history_toggle_off,
-      _ => Icons.schedule,
-    };
-
-/// #935 / UI/UX Bureau contrast fix: use [AppTokens] text-safe semantic foregrounds
-/// (>= 4.5:1 WCAG AA against light/dark card surfaces) instead of raw Material shades.
-Color commandStatusColor(BuildContext context, String status) {
-  final tokens = context.tokens;
-  return switch (status) {
-    'acked' => tokens.ok,
-    'delivered' => tokens.severityInfoText,
-    'failed' => tokens.danger,
-    'expired' => tokens.onSurfaceVariant,
-    _ => tokens.warn,
-  };
-}
 
 String formatCommandTime(BuildContext context, DateTime? at) => at == null
     ? context.l10n.timeUnknown
@@ -187,7 +166,7 @@ class _CommandTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final color = commandStatusColor(context, command.status);
+    final color = commandColor(context, command);
     final events = <String>[
       l10n.createdEvent(formatCommandTime(context, command.createdAt)),
       if (command.deliveredAt != null)
@@ -198,12 +177,12 @@ class _CommandTile extends StatelessWidget {
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
-      leading: Icon(commandStatusIcon(command.status), color: color, size: 20),
+      leading: Icon(commandIcon(command), color: color, size: 20),
       title: Text(l10n.commandType(command.type)),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.commandStatus(command.status),
+          Text(commandStatusText(l10n, command),
               style: TextStyle(color: color)),
           Text(events.join(' · '),
               style: Theme.of(context).textTheme.bodySmall),
