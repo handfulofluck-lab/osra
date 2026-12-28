@@ -166,6 +166,12 @@ anyone else only their own account (`DELETE /v1/me`'s `eraseParentAccount`). An 
 malformed link gets one "expired" page. Both POSTs carry `AUTH_RATE_LIMIT` (20 a minute, fails closed).
 Every page is `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and never framed, and the request
 log redacts `?token=` and `?ticket=` values (`lib/logRedaction.ts`).
+**The same page without an authenticator (#2379, ADR-0052 amendment).** When two steps are on and no
+authenticator is set up, the page asks for the password first and says the same for every such account. The right
+password sends a six-digit code to the phone the parent signs in with (`step=code` then deletes); with
+`way=recovery` the page takes the password and one unused recovery code instead (`step=recovery`). The code lives
+10 minutes, belongs to that one link, and a number verified less than 24 hours ago gets none. After any deletion
+on this page the account's address gets one mail with what was deleted and when.
 **Mailed links (#789).** Every mail carries `APP_PUBLIC_URL` + a path, and the API serves the page behind each one
 (`routes/linkPages.ts`, outside `/v1`): `GET /reset`, `GET /mfa/reset/confirm`, `GET /mfa/reset/cancel`,
 `GET /invite/accept` and `GET /dashboard`. A `GET` changes nothing; each change is a `POST` to the same path from a

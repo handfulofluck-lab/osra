@@ -111,6 +111,12 @@ interface EmailCatalog {
   accountDeletionBody1: string;
   accountDeletionBody2: string;
   accountDeletionCta: string;
+  accountDeletedSubject: string;
+  accountDeletedTitle: string;
+  accountDeletedFamilyTitle: string;
+  accountDeletedFamilyBody: string;
+  accountDeletedSelfBody: string;
+  accountDeletedNotYou: string;
   sosSubjectNamed: string;
   sosSubjectGeneric: string;
   sosTitleNamed: string;
@@ -613,6 +619,36 @@ export function accountDeletionEmail(to: string, opts: { link: string }, locale:
     html,
     text,
   };
+}
+
+/**
+ * #2379: the account was deleted from the web page. It goes to the address the account had, says what was
+ * deleted and when, and where to write if it was somebody else. No name and no phone number in it.
+ */
+export function accountDeletedEmail(
+  to: string,
+  opts: { family: boolean; deletedAt: Date; timeZone?: string | null; supportEmail: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const when = timeWithZone(lang, opts.deletedAt, opts.timeZone);
+    return {
+      title: opts.family ? c.accountDeletedFamilyTitle : c.accountDeletedTitle,
+      body: [
+        interpolatePart(opts.family ? c.accountDeletedFamilyBody : c.accountDeletedSelfBody, { when }),
+        interpolatePart(c.accountDeletedNotYou, { support: ltrIsolatedPart(opts.supportEmail) }),
+      ],
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) =>
+    opts.family ? catalogFor(lang).accountDeletedFamilyTitle : catalogFor(lang).accountDeletedSubject), html, text };
+}
+
+/** A moment in the family's time zone, with the zone's name: the page and the mail of a web deletion say it alike. */
+export function timeWithZone(lang: EmailLanguage, at: Date, timeZone: string | null | undefined): string {
+  const zone = resolveValidTimeZone(timeZone);
+  return `${formatSosTimestamp(lang, at, zone)}${interpolateText(catalogFor(lang).sosZoneSuffix, { timeZone: zone })}`;
 }
 
 function resolveValidTimeZone(tz: string | null | undefined): string {
