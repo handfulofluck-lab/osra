@@ -11,11 +11,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [web-filter]
         include:
-          - { os: windows-11-arm, rid: win-arm64, extra: -Windows11 }
-          - { os: windows-11-arm, rid: win-x64, extra: -Windows11 }
-          - { os: windows-latest, rid: win-x64, extra: "" }
+          - { part: web-filter, os: windows-11-arm, rid: win-arm64, extra: -Windows11 }
+          - { part: web-filter, os: windows-11-arm, rid: win-x64, extra: -Windows11 }
+          - { part: web-filter, os: windows-latest, rid: win-x64, extra: "" }
     env:
       DOTNET_ROLL_FORWARD: Major
     defaults:
