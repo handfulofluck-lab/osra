@@ -74,22 +74,27 @@ fun OsraBrandBlock(
     brandLabel: String,
     modifier: Modifier = Modifier,
 ) {
-    val palette = OsraTheme.LocalOsraPalette.current
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         OsraBrandTile(size = 72.dp, cornerRadius = 20.dp)
-        Text(
-            text = brandLabel,
-            style = MaterialTheme.typography.titleMedium.copy(
-                textDirection = TextDirection.Unspecified,
-            ),
-            color = palette.ink,
-            textAlign = TextAlign.Center,
-        )
+        OsraBrandName(brandLabel)
     }
+}
+
+/** The name below the icon tile of [OsraBrandBlock]. */
+@Composable
+fun OsraBrandName(brandLabel: String) {
+    Text(
+        text = brandLabel,
+        style = MaterialTheme.typography.titleMedium.copy(
+            textDirection = TextDirection.Unspecified,
+        ),
+        color = OsraTheme.LocalOsraPalette.current.ink,
+        textAlign = TextAlign.Center,
+    )
 }
 
 /**

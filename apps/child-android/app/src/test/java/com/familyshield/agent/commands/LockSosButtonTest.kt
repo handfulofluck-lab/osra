@@ -67,15 +67,19 @@ class LockSosButtonTest {
                 lockSrc.contains("SosActivity::class.java"),
         )
 
-        // U30 / Build Condition 5: no red/danger color on Lock screen.
-        val overlayBody = lockSrc.substringAfter("private fun OverlayScreen(")
-        val emergencyIdx = overlayBody.indexOf("R.string.lock_emergency_call")
-        val callParentIdx = overlayBody.indexOf("R.string.c02_call_parent")
-        val sendSosIdx = overlayBody.indexOf("R.string.c02_send_sos_row")
+        // "Call a parent", "Emergency call" and SOS stand below the part that scrolls.
+        val overlayBody = lockSrc.substringAfter("internal fun OverlayScreen(")
+        val scrollingIdx = overlayBody.indexOf("LockPageColumn(")
+        val fixedIdx = overlayBody.indexOf("LockUrgentButtons(")
+        assertTrue("the fixed buttons must follow the scrolling part", scrollingIdx in 0 until fixedIdx)
         assertTrue(
-            "c02_send_sos_row must appear right after c02_call_parent on LockActivity",
-            emergencyIdx in 0 until callParentIdx && callParentIdx < sendSosIdx,
+            "OverlayScreen must hand all three actions to the fixed buttons",
+            overlayBody.contains("LockUrgentButtons(pageHeight = pageHeight, onCallParent = onCallParent, onEmergencyCall = onEmergencyCall, onSendSos = onSendSos)"),
         )
+        // U30 / Build Condition 5: no red/danger color on Lock screen.
+        val fixed = sourceFile("app/src/main/java/com/familyshield/agent/commands/LockUrgentButtons.kt")
+        assertTrue(fixed.contains("R.string.lock_emergency_call") && fixed.contains("R.string.c02_send_sos_row"))
+        assertFalse("The fixed buttons must not use palette.danger", fixed.contains("palette.danger"))
         assertFalse("Lock screen must not use palette.danger", overlayBody.contains("palette.danger"))
     }
 

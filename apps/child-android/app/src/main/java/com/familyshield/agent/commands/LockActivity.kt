@@ -35,9 +35,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,13 +44,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
@@ -60,7 +67,8 @@ import androidx.core.view.WindowCompat
 import com.familyshield.agent.R
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.dto.ParentCallContactDto
-import com.familyshield.agent.ui.brand.OsraBrandBlock
+import com.familyshield.agent.ui.brand.OsraBrandName
+import com.familyshield.agent.ui.brand.OsraBrandTile
 import com.familyshield.agent.ui.brand.OsraEmergencyNoteBox
 import com.familyshield.agent.ui.brand.OsraSloganFooter
 import com.familyshield.agent.ui.brand.OsraStateBadge
@@ -486,7 +494,7 @@ class LockActivity : ComponentActivity() {
 }
 
 @Composable
-private fun OverlayScreen(
+internal fun OverlayScreen(
     mode: String,
     alwaysAllowedApps: List<AlwaysAllowedShortcut> = emptyList(),
     onOpenAllowedApp: (String) -> Unit = {},
@@ -517,139 +525,115 @@ private fun OverlayScreen(
     // status bar and the cutout. The root keeps its 32 dp and adds whatever the system bars take.
     // #829 (U30): OsraTheme ground, top brand block, 56 dp state badge, calm non-red call controls,
     // tint emergency note box, and hairline + slogan + plain non-clickable osratech.com footer.
+    // On a low screen half of that room above and below goes to the text: with large letters the headline needs it.
+    val edge = if (LocalConfiguration.current.screenHeightDp < LOW_SCREEN_DP) 16.dp else 32.dp
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(32.dp),
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 32.dp, vertical = edge),
     ) {
-        val viewportHeight = maxHeight
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .heightIn(min = viewportHeight),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            OsraBrandBlock(brandLabel = stringResource(R.string.brand_header))
-
-            Column(
+        val pageHeight = maxHeight
+        val scroll = rememberScrollState()
+        val density = LocalDensity.current
+        val measurer = rememberTextMeasurer()
+        val reason = stringResource(subtitle)
+        val reasonStyle = MaterialTheme.typography.bodyMedium.copy(
+            textDirection = TextDirection.Unspecified,
+            textAlign = TextAlign.Center,
+        )
+        Column(modifier = Modifier.fillMaxSize()) {
+            BoxWithConstraints(
+                // More below: the page fades out until its end is reached. Asked while drawing, when the end is known.
+                modifier = Modifier.fillMaxWidth().weight(1f).drawWithContent {
+                    drawContent()
+                    if (scroll.canScrollForward) {
+                        val from = size.height - LOWER_EDGE_FADE.toPx()
+                        drawRect(
+                            brush = Brush.verticalGradient(listOf(palette.page.copy(alpha = 0f), palette.page), startY = from, endY = size.height),
+                            topLeft = Offset(0f, from),
+                            size = Size(size.width, size.height - from),
+                        )
+                    }
+                },
+            ) {
+                LockPageColumn(
+                    room = maxHeight,
+                    fade = LOWER_EDGE_FADE,
+                    modifier = Modifier.fillMaxWidth().verticalScroll(scroll),
+                    logo = { OsraBrandTile(size = 72.dp, cornerRadius = 20.dp) },
+                    name = { OsraBrandName(stringResource(R.string.brand_header)) },
+                    badge = { OsraStateBadge(iconRes = stateIcon) },
+                    headline = {
+                        Text(
+                            text = stringResource(title),
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                textDirection = TextDirection.Unspecified,
+                            ),
+                            color = palette.ink,
+                            textAlign = TextAlign.Center,
+                        )
+                    },
+                    reason = { Text(text = reason, style = reasonStyle, color = palette.muted) },
+                    twoLinesOfReason = { width ->
+                        measurer.measure(reason, reasonStyle, maxLines = 2, constraints = Constraints(maxWidth = width)).size.height
+                    },
+                    rest = {
+                        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (alwaysAllowedApps.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(spaces.xl))
+                                Text(
+                                    text = stringResource(R.string.lock_always_allowed_heading),
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        textDirection = TextDirection.Unspecified,
+                                    ),
+                                    color = palette.muted,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(modifier = Modifier.height(spaces.md))
+                                alwaysAllowedApps.chunked(3).forEach { rowApps ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                                    ) {
+                                        rowApps.forEach { app ->
+                                            AllowedAppIconTile(
+                                                app = app,
+                                                onClick = { onOpenAllowedApp(app.packageId) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            // osra-security#95/#97 L4: calling a parent, the emergency call and SOS stand fixed below, also when the
+                            // parent has configured no always-allowed apps.
+                            Spacer(modifier = Modifier.height(spaces.xl))
+                            OsraEmergencyNoteBox(text = stringResource(R.string.lock_emergency_note))
+                        }
+                    },
+                    footer = {
+                        OsraSloganFooter(
+                            slogan = stringResource(R.string.brand_slogan),
+                            domain = stringResource(R.string.brand_domain),
+                        )
+                    },
+                )
+            }
+            // The line between the part that scrolls and the three buttons that don't.
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = spaces.xl),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                OsraStateBadge(iconRes = stateIcon)
-                Spacer(modifier = Modifier.height(spaces.lg))
-                Text(
-                    text = stringResource(title),
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        textDirection = TextDirection.Unspecified,
-                    ),
-                    color = palette.ink,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(spaces.sm))
-                Text(
-                    text = stringResource(subtitle),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        textDirection = TextDirection.Unspecified,
-                    ),
-                    color = palette.muted,
-                    textAlign = TextAlign.Center,
-                )
-                if (alwaysAllowedApps.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(spaces.xl))
-                    Text(
-                        text = stringResource(R.string.lock_always_allowed_heading),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            textDirection = TextDirection.Unspecified,
-                        ),
-                        color = palette.muted,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(modifier = Modifier.height(spaces.md))
-                    alwaysAllowedApps.chunked(3).forEach { rowApps ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                        ) {
-                            rowApps.forEach { app ->
-                                AllowedAppIconTile(
-                                    app = app,
-                                    onClick = { onOpenAllowedApp(app.packageId) },
-                                )
-                            }
-                        }
-                    }
-        }
-                // osra-security#95/#97 L4: emergency calling and calling a parent stay directly reachable
-                // under Lock/Pause even when the parent has configured no always-allowed apps.
-                // #829 (U30): no red on lock screens — a lock is not a danger.
-                Spacer(modifier = Modifier.height(spaces.xl))
-                OutlinedButton(
-                    onClick = onEmergencyCall,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
-                    shape = controlShape,
-                    border = BorderStroke(1.dp, palette.border),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = palette.card,
-                        contentColor = palette.ink,
-                    ),
-                ) {
-                    Text(
-                        text = stringResource(R.string.lock_emergency_call),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Unspecified,
-                        ),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                OutlinedButton(
-                    onClick = onCallParent,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
-                    shape = controlShape,
-                    border = BorderStroke(1.dp, palette.border),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = palette.raised,
-                        contentColor = palette.ink,
-                    ),
-                ) {
-                    Text(
-                        text = stringResource(R.string.c02_call_parent),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Unspecified,
-                        ),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                OutlinedButton(
-                    onClick = onSendSos,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
-                    shape = controlShape,
-                    border = BorderStroke(1.dp, palette.border),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = palette.raised,
-                        contentColor = palette.ink,
-                    ),
-                ) {
-                    Text(
-                        text = stringResource(R.string.c02_send_sos_row),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Unspecified,
-                        ),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                Spacer(modifier = Modifier.height(spaces.md))
-                OsraEmergencyNoteBox(text = stringResource(R.string.lock_emergency_note))
-            }
-
-            OsraSloganFooter(
-                slogan = stringResource(R.string.brand_slogan),
-                domain = stringResource(R.string.brand_domain),
+                    .height(1.dp)
+                    .drawBehind { if (scroll.canScrollForward || scroll.canScrollBackward) drawRect(palette.border) },
             )
+            Spacer(modifier = Modifier.height(8.dp))
+            LockUrgentButtons(pageHeight = pageHeight, onCallParent = onCallParent, onEmergencyCall = onEmergencyCall, onSendSos = onSendSos)
         }
     }
 }
+
+/** While there is more below, the lower edge of the part that scrolls fades over this height. */
+private val LOWER_EDGE_FADE = 28.dp
+
+/** Small phones, and every phone that lies on its side. */
+private const val LOW_SCREEN_DP = 600
 
 @Composable
 private fun AllowedAppIconTile(

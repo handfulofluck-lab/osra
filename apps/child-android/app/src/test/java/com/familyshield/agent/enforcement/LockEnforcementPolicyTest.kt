@@ -560,6 +560,7 @@ class LockEnforcementPolicyTest {
         val mainRoot = java.io.File("src/main").takeIf { it.isDirectory }
             ?: java.io.File("app/src/main")
         val lockSrc = java.io.File(mainRoot, "java/com/familyshield/agent/commands/LockActivity.kt").readText()
+        val urgentSrc = java.io.File(mainRoot, "java/com/familyshield/agent/commands/LockUrgentButtons.kt").readText()
         val enStrings = java.io.File(mainRoot, "res/values/strings.xml").readText()
         val arStrings = java.io.File(mainRoot, "res/values-ar/strings.xml").readText()
 
@@ -591,15 +592,14 @@ class LockEnforcementPolicyTest {
             "LockActivity must stay on public SDK (no @SystemApi createLaunchEmergencyDialerIntent)",
             lockSrc.contains("createLaunchEmergencyDialerIntent"),
         )
-        val overlayBody = lockSrc.substringAfter("private fun OverlayScreen(")
+        val overlayBody = lockSrc.substringAfter("internal fun OverlayScreen(")
         val afterAlwaysAllowed = overlayBody.substringAfter("alwaysAllowedApps.chunked(3)")
             .substringAfter("        }")
         assertTrue(
             "Emergency call and Call a parent buttons must render outside if (alwaysAllowedApps.isNotEmpty())",
-            afterAlwaysAllowed.contains("onClick = onEmergencyCall") &&
-                afterAlwaysAllowed.contains("R.string.lock_emergency_call") &&
-                afterAlwaysAllowed.contains("onClick = onCallParent") &&
-                afterAlwaysAllowed.contains("R.string.c02_call_parent") &&
+            afterAlwaysAllowed.contains("LockUrgentButtons(pageHeight = pageHeight, onCallParent = onCallParent, onEmergencyCall = onEmergencyCall") &&
+                urgentSrc.contains("UrgentButton(stringResource(R.string.lock_emergency_call), palette.card, onEmergencyCall)") &&
+                urgentSrc.contains("UrgentButton(stringResource(R.string.c02_call_parent), palette.raised, onCallParent)") &&
                 afterAlwaysAllowed.contains("R.string.lock_emergency_note"),
         )
         assertTrue(
