@@ -236,6 +236,11 @@ final _alerts = [
   ScreenCase('alert-computer-zone',
       route: '/alerts/al-computer-zone',
       routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer()]), alerts: [f.computerZoneAlert])),
+  ScreenCase('alert-consent-withdrawn',
+      route: '/alerts/al-consent', routes: (f) => f.routes(alerts: [f.consentWithdrawn('Omar')])),
+  ScreenCase('alert-consent-withdrawn.no-name',
+      route: '/alerts/al-consent', routes: (f) => f.routes(alerts: [f.consentWithdrawn(null)])),
+  ScreenCase('alerts.consent-withdrawn', route: '/alerts', routes: (f) => f.routes(alerts: [f.consentWithdrawn('Omar')])),
   const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
   // The advice for parents, one card after another as they look once opened.
   for (final (part, cards) in [CoachCardId.values.take(6), CoachCardId.values.skip(6)].indexed)

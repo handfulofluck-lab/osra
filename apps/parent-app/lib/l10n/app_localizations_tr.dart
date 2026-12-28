@@ -942,6 +942,21 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertTitleConsentWithdrawn(String child) {
+    return 'OSRA $child için durdu';
+  }
+
+  @override
+  String alertBodyConsentWithdrawn(String who, String child) {
+    return '$who, $child için verilen onayı geri çekti. SOS, uyarılar, konum, kurallar ve Kilit, $child adlı çocuğun cihazlarında çalışmayı durdurur. OSRA, $child hakkında yeni veri toplamaz. Daha önce toplanan veriler bu işlemle silinmez. $who, OSRA uygulamasında yeniden onay verebilir; ardından OSRA yeniden çalışmaya başlar.';
+  }
+
+  @override
+  String alertBodyConsentWithdrawnNoName(String child) {
+    return 'Başka bir ebeveyn $child için verilen onayı geri çekti. SOS, uyarılar, konum, kurallar ve Kilit, $child adlı çocuğun cihazlarında çalışmayı durdurur. OSRA, $child hakkında yeni veri toplamaz. Daha önce toplanan veriler bu işlemle silinmez. Bir ebeveyn OSRA uygulamasında yeniden onay verebilir; ardından OSRA yeniden çalışmaya başlar.';
+  }
+
+  @override
   String get p04AddTitle => 'Çocuk ekle';
 
   @override

@@ -966,6 +966,21 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertTitleConsentWithdrawn(String child) {
+    return 'توقف تطبيق أسرة عن العمل لـ$child';
+  }
+
+  @override
+  String alertBodyConsentWithdrawn(String who, String child) {
+    return 'تم سحب الموافقة الخاصة بـ$child بقرار من $who. تتوقف الاستغاثة والتنبيهات والموقع والقواعد والقفل عن العمل على أجهزة $child. لا يجمع تطبيق أسرة أي بيانات جديدة عن $child. لا يؤدي ذلك إلى حذف البيانات التي سبق جمعها. بإمكان $who منح الموافقة مجددًا في تطبيق أسرة، وعندها يعود التطبيق إلى العمل.';
+  }
+
+  @override
+  String alertBodyConsentWithdrawnNoName(String child) {
+    return 'سحب أحد الوالدين الموافقة الخاصة بـ$child. تتوقف الاستغاثة والتنبيهات والموقع والقواعد والقفل عن العمل على أجهزة $child. لا يجمع تطبيق أسرة أي بيانات جديدة عن $child. لا يؤدي ذلك إلى حذف البيانات التي سبق جمعها. يمكن لأحد الوالدين منح الموافقة مجددًا في تطبيق أسرة، وعندها يعود التطبيق إلى العمل.';
+  }
+
+  @override
   String get p04AddTitle => 'إضافة طفل';
 
   @override

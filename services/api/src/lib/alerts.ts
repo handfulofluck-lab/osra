@@ -78,6 +78,8 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyProtectionRemovedForUninstall: [],
   alertBodyProtectionEnded: ["who", "child"],
   alertBodyTimeZoneEnded: ["child"],
+  alertBodyConsentWithdrawn: ["who", "childName"],
+  alertBodyConsentWithdrawnNoName: ["childName"],
   alertBodyTimeZoneCheck: ["child", "zone"],
   alertBodyProtectionOnAgain: ["child"],
   alertBodyUnpairedByParentPin: ["childName"],
@@ -205,6 +207,7 @@ function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> 
     record.type === "app_uninstalled" ||
     record.type === "unpaired_by_parent_pin" ||
     record.type === "protection_ended" ||
+    record.type === "consent_withdrawn" ||
     record.type === "time_zone_check" ||
     record.type === "protection_on_again" ||
     record.type === "unlocked_by_parent_pin" ||

@@ -144,6 +144,10 @@ interface EmailCatalog {
   protectionEndedTitle: string;
   protectionEndedBody: string;
   timeZoneEndedBody: string;
+  consentWithdrawnTitle: string;
+  consentWithdrawnBody: string;
+  consentWithdrawnNoNameBody: string;
+  consentWithdrawnOwnBody: string;
   timeZoneCheckTitle: string;
   timeZoneCheckOwnerBody: string;
   timeZoneCheckBody: string;
@@ -891,6 +895,31 @@ export function protectionEndedEmail(
     };
   }, locale);
   return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).protectionEndedTitle), html, text };
+}
+
+/** A parent withdrew consent for a child. `by` is "you" in the email to that parent, else their name, if there is one. */
+export function consentWithdrawnEmail(
+  to: string,
+  opts: { childName: string; by: "you" | { name: string | null } },
+  locale: Locale = "both",
+): EmailMessage {
+  const childName = optionalName(opts.childName);
+  const who = opts.by === "you" ? null : optionalName(opts.by.name);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const child = isolatedNamePart(childName ?? c.childDeletedFallbackChild);
+    const body = opts.by === "you"
+      ? interpolatePart(c.consentWithdrawnOwnBody, { child })
+      : who
+        ? interpolatePart(c.consentWithdrawnBody, { child, who: isolatedNamePart(who) })
+        : interpolatePart(c.consentWithdrawnNoNameBody, { child });
+    return { title: interpolatePart(c.consentWithdrawnTitle, { child }), body: [body] };
+  }, locale);
+  const subject = combineSubjects(locale, (lang) => {
+    const c = catalogFor(lang);
+    return interpolateText(c.consentWithdrawnTitle, { child: childName ?? c.childDeletedFallbackChild });
+  });
+  return { to, subject, html, text };
 }
 
 /** The same notice when the family's time zone ends OSRA for a child. It doesn't name the zone. */

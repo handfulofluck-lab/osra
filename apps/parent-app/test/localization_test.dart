@@ -862,6 +862,7 @@ void main() {
         'app_uninstalled',
         'protection_removed_for_uninstall',
         'protection_ended',
+        'consent_withdrawn',
         'setup_complete',
         'setup_incomplete',
         'setup_incomplete_permissions',

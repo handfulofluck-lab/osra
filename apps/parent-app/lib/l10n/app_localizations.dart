@@ -1644,6 +1644,24 @@ abstract class AppLocalizations {
   /// **'{who} confirmed a date of birth that ends OSRA for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}\'s devices.'**
   String alertBodyProtectionEnded(String who, String child);
 
+  /// No description provided for @alertTitleConsentWithdrawn.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA has stopped for {child}'**
+  String alertTitleConsentWithdrawn(String child);
+
+  /// No description provided for @alertBodyConsentWithdrawn.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} withdrew consent for {child}. SOS, alerts, location, rules and Lock stop working on {child}\'s devices. OSRA collects no new data about {child}. Data collected before isn\'t deleted by this. {who} can give consent again in the OSRA app, and then OSRA starts again.'**
+  String alertBodyConsentWithdrawn(String who, String child);
+
+  /// No description provided for @alertBodyConsentWithdrawnNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'Another parent withdrew consent for {child}. SOS, alerts, location, rules and Lock stop working on {child}\'s devices. OSRA collects no new data about {child}. Data collected before isn\'t deleted by this. A parent can give consent again in the OSRA app, and then OSRA starts again.'**
+  String alertBodyConsentWithdrawnNoName(String child);
+
   /// No description provided for @p04AddTitle.
   ///
   /// In en, this message translates to:

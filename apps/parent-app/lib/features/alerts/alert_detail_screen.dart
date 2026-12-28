@@ -180,6 +180,8 @@ String formatGeneralAlertBody(
     'alertBodyAppUninstalled',
     'alertBodyChildDeleted',
     'alertBodyProtectionEnded',
+    'alertBodyConsentWithdrawn',
+    'alertBodyConsentWithdrawnNoName',
     'alertBodyTimeZoneEnded',
     'alertBodyTimeZoneCheck',
     'alertBodyComputerZone',
@@ -320,6 +322,15 @@ String formatGeneralAlertBody(
       if (who.isNotEmpty && child.isNotEmpty) {
         return l10n.alertBodyProtectionEnded(firstStrongIsolate(who), firstStrongIsolate(child));
       }
+    case 'alertBodyConsentWithdrawn':
+      final who = stringParam('who');
+      final child = stringParam('childName');
+      if (who.isNotEmpty && child.isNotEmpty) {
+        return l10n.alertBodyConsentWithdrawn(firstStrongIsolate(who), firstStrongIsolate(child));
+      }
+    case 'alertBodyConsentWithdrawnNoName':
+      final child = stringParam('childName');
+      if (child.isNotEmpty) return l10n.alertBodyConsentWithdrawnNoName(firstStrongIsolate(child));
     case 'alertBodyTimeZoneEnded':
       final child = stringParam('child');
       if (child.isNotEmpty) return l10n.alertBodyTimeZoneEnded(firstStrongIsolate(child));

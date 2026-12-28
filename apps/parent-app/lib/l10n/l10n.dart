@@ -205,6 +205,8 @@ extension AppLocalizationsLabels on AppLocalizations {
             'protection_removed_for_uninstall' =>
               alertTitleProtectionRemovedForUninstall,
             'protection_ended' => alertTitleProtectionEnded,
+            'consent_withdrawn' => alertTitleConsentWithdrawn(
+                (childName ?? '').trim().isEmpty ? childFallback : firstStrongIsolate(childName!.trim())),
             'time_zone_check' => alertTitleTimeZoneCheck,
             'protection_on_again' => alertTitleProtectionOnAgain,
             'setup_complete' => alertTitleSetupComplete,
