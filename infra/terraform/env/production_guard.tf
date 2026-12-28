@@ -78,6 +78,10 @@ resource "terraform_data" "production_guard" {
       error_message = "production: play_billing needs closed_exit, because the exit service makes the Google Play calls (#637, #685)."
     }
     precondition {
+      condition     = !var.restore_record_enabled || local.restore_record_bucket != ""
+      error_message = "production: restore_record_enabled needs the bucket. Set it in base and apply base first."
+    }
+    precondition {
       condition     = var.signup_allowed != ""
       error_message = "production: signup_allowed must say who may create an account: the digests of the allowed addresses, or \"open\"."
     }
