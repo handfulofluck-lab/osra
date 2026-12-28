@@ -90,6 +90,8 @@ public final class RingController: ObservableObject {
             await audioPlayer.stop()
             guard generation == operationGeneration else { return nil }
         }
+        // #1806: only here, where a new ring replaces everything before it. Setting a ring's alarm again never clears.
+        backend.clearAlarms(except: id)
         schedulingCommandId = id
         defer { schedulingCommandId = nil }
         do {
