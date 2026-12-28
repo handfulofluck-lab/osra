@@ -12,7 +12,9 @@ import 'sign_out.dart';
 /// is opened it holds back child data and refuses pairing. So this is a step, not a banner over an empty home:
 /// a banner would sit on top of a family that looks empty for a reason the parent cannot see.
 ///
-/// "I've confirmed it" re-reads `/v1/family/me`; the router moves on by itself when the server says verified.
+/// Coming back to the app (from the mail app or the browser) re-reads `/v1/family/me` by itself, and says
+/// nothing when the answer is still "not yet": the parent did not ask. "I've confirmed it" does the same read
+/// on request and does answer; the router moves on by itself when the server says verified.
 /// "Send a new link" answers the same whatever the server did (cooldown, cap), so the line under it never says
 /// whether an email went out.
 class VerifyEmailScreen extends ConsumerStatefulWidget {
@@ -26,15 +28,40 @@ enum _Note { none, notYet, checkFailed, resent, resendFailed }
 
 class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   bool _checking = false;
+
+  /// The read that is under way. The one on return is silent, so the button stays as it is; a tap during it
+  /// waits for the same answer instead of asking twice.
+  Future<bool>? _reading;
   bool _sending = false;
   _Note _note = _Note.none;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _checkOnReturn);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _checkOnReturn() async {
+    if (_reading != null || _sending) return;
+    await _read();
+  }
+
+  Future<bool> _read() => _reading ??=
+      ref.read(authProvider.notifier).refreshVerification().whenComplete(() => _reading = null);
 
   Future<void> _check() async {
     setState(() {
       _checking = true;
       _note = _Note.none;
     });
-    final checked = await ref.read(authProvider.notifier).refreshVerification();
+    final checked = await _read();
     if (!mounted) return;
     final stillWaiting = ref.read(authProvider).parent?.needsEmailVerification ?? false;
     setState(() {
