@@ -4,9 +4,10 @@
  * new task never takes traffic, and the old one keeps running (infra/terraform/env/ecs.tf).
  *
  * Staging, the load test and the CI image check run with NODE_ENV=production too, so they are checked as well.
- * One difference: those stacks have no service credential, so INTERNAL_HMAC_SECRET is asked for everywhere
- * except under their two OSRA_DEPLOYMENT_SCOPE values. The live task may not name either of them
- * (scripts/check-production-taskdef.mjs), so it can't opt out.
+ * One difference: those stacks have no service credential. INTERNAL_HMAC_SECRET is asked for everywhere except
+ * under their two OSRA_DEPLOYMENT_SCOPE values, and where Terraform says OSRA_NO_SERVICE_CREDENTIAL=1: a staging
+ * stack without its optional parts names no scope. The live task may carry neither
+ * (scripts/check-production-taskdef.mjs), so it can't opt out. A credential that is only missing never excuses.
  *
  * A message names the setting only, never its value or its length.
  */
@@ -31,7 +32,9 @@ export function assertStartSettings(env: NodeJS.ProcessEnv): void {
   }
   if (!env.VAULT_KEY?.trim()) throw new Error("VAULT_KEY must be set in production (snippet vault encryption key)");
   if (!env.DATABASE_URL?.trim()) throw new Error("DATABASE_URL must be set in production");
-  if (!SCOPES_WITHOUT_SERVICE_CREDENTIAL.has(env.OSRA_DEPLOYMENT_SCOPE ?? "") && !env.INTERNAL_HMAC_SECRET?.trim()) {
+  const excused =
+    SCOPES_WITHOUT_SERVICE_CREDENTIAL.has(env.OSRA_DEPLOYMENT_SCOPE ?? "") || env.OSRA_NO_SERVICE_CREDENTIAL === "1";
+  if (!excused && !env.INTERNAL_HMAC_SECRET?.trim()) {
     throw new Error("INTERNAL_HMAC_SECRET must be set in production (service credential)");
   }
 }

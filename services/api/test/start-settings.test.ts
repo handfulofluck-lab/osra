@@ -35,6 +35,20 @@ describe("settings production can't start without (#637)", () => {
     );
   });
 
+  it("starts on a staging stack without optional parts: no scope, only Terraform's word that it has no credential", () => {
+    expect(() => assertStartSettings({ ...without("INTERNAL_HMAC_SECRET"), OSRA_NO_SERVICE_CREDENTIAL: "1" })).not.toThrow();
+  });
+
+  it.each(["", "0", "true", " 1"])("OSRA_NO_SERVICE_CREDENTIAL=%j excuses nothing", (value) => {
+    expect(() => assertStartSettings({ ...without("INTERNAL_HMAC_SECRET"), OSRA_NO_SERVICE_CREDENTIAL: value })).toThrow(
+      /INTERNAL_HMAC_SECRET must be set/,
+    );
+  });
+
+  it.each(["JWT_SECRET", "VAULT_KEY", "DATABASE_URL"])("OSRA_NO_SERVICE_CREDENTIAL doesn't excuse a missing %s", (name) => {
+    expect(() => assertStartSettings({ ...without(name), OSRA_NO_SERVICE_CREDENTIAL: "1" })).toThrow(new RegExp(`^${name} must be set`));
+  });
+
   it.each(["JWT_SECRET", "VAULT_KEY", "DATABASE_URL", "INTERNAL_HMAC_SECRET"])("refuses a missing or blank %s", (name) => {
     expect(() => assertStartSettings(without(name))).toThrow(new RegExp(`^${name} must be set`));
     expect(() => assertStartSettings({ ...live(), [name]: "  " })).toThrow(new RegExp(`^${name} must be set`));
