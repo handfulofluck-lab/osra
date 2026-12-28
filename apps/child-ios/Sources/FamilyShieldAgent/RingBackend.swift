@@ -6,6 +6,9 @@ public protocol RingBackend {
     var available: Bool { get }
     func requestAuthorization() async -> Bool
     func schedule(_ id: UUID, until: Date?) async throws
+    /// Removes every alarm of an earlier ring. Not `async` on purpose: nothing can come in between the caller's check
+    /// that its ring is still the newest one and this.
+    func clearAlarms(except id: UUID)
     func stop(_ id: UUID) async throws
     func isAlerting(_ id: UUID) async -> Bool
     func cancelSentinels(for id: UUID) async

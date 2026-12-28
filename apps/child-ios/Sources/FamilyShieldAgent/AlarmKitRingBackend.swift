@@ -15,24 +15,12 @@ enum RingAlarmLog {
 
     static func error(_ operation: String, _ error: Error) {
         let nsError = error as NSError
-        logger.error("\(operation, privacy: .public) failed type=\(String(describing: type(of: error)), privacy: .public) code=\(nsError.code, privacy: .public)")
+        logger.error("\(operation, privacy: .public) failed type=\(String(describing: type(of: error)), privacy: .public) domain=\(nsError.domain, privacy: .public) code=\(nsError.code, privacy: .public)")
     }
 }
 
 @available(iOS 26.0, *)
 private struct RingAlarmMetadata: AlarmMetadata {}
-
-@available(iOS 26.0, *)
-struct OpenRingIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource {
-        LocalizedStringResource("ring_dismiss", table: "Localizable", bundle: .module)
-    }
-    static var openAppWhenRun: Bool { true }
-
-    func perform() async throws -> some IntentResult {
-        return .result()
-    }
-}
 
 @available(iOS 26.0, *)
 struct StopRingButtonIntent: LiveActivityIntent {
@@ -109,15 +97,13 @@ public final class AlarmKitRingBackend: RingBackend {
             let alert = AlarmPresentation.Alert(
                 title: LocalizedStringResource("ring_alarm_title", table: "Localizable", bundle: .module),
                 stopButton: AlarmButton(text: LocalizedStringResource("ring_dismiss", table: "Localizable", bundle: .module),
-                                        textColor: .white, systemImageName: "arrow.up.forward.app"),
-                secondaryButton: nil,
-                secondaryButtonBehavior: .custom)
+                                        textColor: .white, systemImageName: "arrow.up.forward.app"))
             let attributes = AlarmAttributes<RingAlarmMetadata>(
                 presentation: AlarmPresentation(alert: alert), metadata: RingAlarmMetadata(),
                 tintColor: Color(red: 11 / 255, green: 93 / 255, blue: 87 / 255))
             let configuration: AlarmManager.AlarmConfiguration<RingAlarmMetadata> = .alarm(
                 schedule: .fixed(fireDate), attributes: attributes,
-                stopIntent: StopRingButtonIntent(), secondaryIntent: OpenRingIntent(), sound: .default)
+                stopIntent: StopRingButtonIntent(), sound: .default)
             _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
         } catch {
             RingAlarmLog.error("schedule", error)
@@ -125,6 +111,34 @@ public final class AlarmKitRingBackend: RingBackend {
         }
         #else
         throw RingCommandError.unsupportedOS
+        #endif
+    }
+
+    /// iOS refuses a new alarm when too many are waiting, and an alarm survives an app that was closed or replaced.
+    /// `alarms` holds this app's own alarms only.
+    public func clearAlarms(except id: UUID) {
+        #if os(iOS)
+        guard #available(iOS 26.0, *) else { return }
+        let existing: Set<UUID>
+        do {
+            existing = Set(try AlarmManager.shared.alarms.map(\.id))
+        } catch {
+            RingAlarmLog.error("list old alarms", error)
+            return
+        }
+        let stray = strayIDs(in: existing, for: id)
+        var left = 0
+        for alarm in stray {
+            do {
+                try AlarmManager.shared.cancel(id: alarm)
+                activeAlarmIDs.remove(alarm)
+            } catch {
+                RingAlarmLog.error("cancel old alarm", error)
+                left += 1
+            }
+        }
+        persistActiveAlarmIDs()
+        RingAlarmLog.info("old alarms found=\(stray.count) left=\(left)")
         #endif
     }
 
@@ -260,6 +274,11 @@ extension AlarmKitRingBackend {
 
     func alarmIDs(for commandID: UUID, until: Date? = nil) -> Set<UUID> {
         Set([commandID] + sentinelIDs(for: commandID, until: until))
+    }
+
+    /// Alarms of rings that are over. One phone has one ring, so everything that isn't this ring's is left over.
+    func strayIDs(in existing: Set<UUID>, for commandID: UUID) -> Set<UUID> {
+        existing.subtracting(alarmIDs(for: commandID))
     }
 }
 

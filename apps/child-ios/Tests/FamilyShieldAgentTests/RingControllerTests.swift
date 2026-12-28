@@ -50,6 +50,13 @@ final class FakeRingBackend: RingBackend {
         scheduleUntil[id] = until
     }
 
+    private(set) var clearCalls: [UUID] = []
+
+    func clearAlarms(except id: UUID) {
+        clearCalls.append(id)
+        scheduled.removeAll { !alarmIDs(for: id).contains($0) }
+    }
+
     func stop(_ id: UUID) async throws {
         if let stopError { throw stopError }
         if let stopGate { await stopGate() }
@@ -1189,6 +1196,48 @@ extension RingControllerTests {
         let error = await controller.start(replacement)
         XCTAssertNil(error)
         XCTAssertTrue(backend.scheduled.contains(replacement))
+    }
+
+    /// #1806. Mutant: no `clearAlarms` in `start`, or one for every alarm that is set again.
+    func testANewRingClearsOldAlarmsAndSettingTheSameRingAgainDoesNot() async {
+        let old = UUID(), unrelated = UUID(), newer = UUID()
+        backend.scheduled = [old]
+        let controller = controller()
+        await controller.start(id)
+        XCTAssertEqual(backend.scheduled, [id])
+
+        // Set again after a dismissal, and after the app was closed.
+        backend.scheduled = [unrelated]
+        await controller.process(scheduledIDs: [unrelated])
+        XCTAssertEqual(backend.scheduled, [unrelated, id])
+        let relaunched = self.controller()
+        backend.scheduled = [unrelated]
+        await relaunched.resume()
+        XCTAssertEqual(backend.clearCalls, [id])
+
+        // Set again because its replacement failed.
+        backend.scheduleError = TransportFailure()
+        backend.scheduleErrorID = newer
+        let error = await relaunched.start(newer)
+        XCTAssertEqual(error, .scheduleFailed)
+        XCTAssertEqual(relaunched.state?.commandId, id)
+        XCTAssertEqual(backend.scheduled, [id])
+        XCTAssertEqual(backend.clearCalls, [id, newer])
+    }
+
+    /// Mutant: `clearAlarms` before the check that this ring is still the newest one.
+    func testARingThatWasOvertakenClearsNothing() async {
+        let overtaken = UUID(), newest = UUID()
+        let controller = controller()
+        await controller.start(id)
+        backend.stopGate = { @MainActor [backend] in
+            backend?.stopGate = nil
+            _ = await controller.start(newest)
+        }
+        await controller.start(overtaken)
+        XCTAssertEqual(controller.state?.commandId, newest)
+        XCTAssertEqual(backend.scheduled, [newest])
+        XCTAssertEqual(backend.clearCalls, [id, newest])
     }
 
     func testActiveRingReplayKeepsOriginalDeadline() async {
