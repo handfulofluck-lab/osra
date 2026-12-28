@@ -17,6 +17,8 @@ class FamilyShieldApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // ADR-0094: as early as possible after a restart, so a date changed later can't count as time that has passed.
+        appScope.launch { runCatching { com.familyshield.agent.data.WaitingClock.get(this@FamilyShieldApp).now() } }
         // #1240 (B2): upgrade migration — drop any retired pre-#1183 "paused_internet" full-screen
         // overlay mode immediately on app startup while keeping network-only VPN pause intact.
         LockState.clearLegacyPausedOverlay(this)
@@ -54,6 +56,9 @@ class FamilyShieldApp : Application() {
         entry.consentState().protectionEnd()?.let { kind ->
             appScope.launch { entry.commandDispatcher().releaseForProtectionEnd(kind) }
         }
+        // #1900: the queue must be listening before the first read of the server, or an end of permission or a new
+        // pairing learned in this process would leave its waiting chat lines on the phone.
+        runCatching { entry.socialScanQueue() }
         // #1710: route matched server-projected time-request decisions to a de-duplicated child
         // notification whenever AskParentActivity is not in front.
         val ruleRepo = entry.ruleRepository()
@@ -69,7 +74,7 @@ class FamilyShieldApp : Application() {
                 com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(this@FamilyShieldApp)
                 entry.deviceUnlinker().unlink()
             } else if (com.familyshield.agent.recovery.ServiceRevivalPolicy.shouldRunStartupRecovery(unlinkPending)) {
-                val paired = entry.agentSettings().isPairedSync()
+                val paired = entry.agentSettings().isManagedToStartNew()
                 // #1658 Part B: belt-and-braces one-time migration for MIUI/force-stopped updates where
                 // ACTION_MY_PACKAGE_REPLACED may not have fired, dropping legacy NetworkType.CONNECTED jobs.
                 runCatching {

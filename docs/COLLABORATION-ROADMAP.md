@@ -76,7 +76,7 @@ To outperform Qustodio and Google Family Link, we must ensure each component lev
 * **Foreground Tracking**: Integrate `UsageStatsManager` with `AccessibilityService` for persistent foreground tracking resistant to process kills.
 
 ### D. Windows Desktop Agent (`apps/agent-desktop`)
-* **Runtime**: .NET 8 (C#) (Kept — self-contained, high performance).
+* **Runtime**: .NET 10 (C#) (Kept — self-contained, high performance).
 * **Web Filtering Engine**: Titanium.Web.Proxy (Kept — excellent performance).
   * **Fix**: Hook `BeforeTunnelConnectRequest` to inspect SNI on HTTPS connections and block categories without requiring root CA certificates.
 * **Service Deployment**: **Upgrade Required**

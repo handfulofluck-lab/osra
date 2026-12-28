@@ -1,5 +1,7 @@
+import 'package:dio/dio.dart';
 import 'package:familyshield_parent/api/models.dart' as models;
 import 'package:familyshield_parent/api/phone_mfa_api.dart';
+import 'package:familyshield_parent/core/owner_presence.dart';
 import 'package:familyshield_parent/features/auth/forgot_password_screen.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/auth/mfa_recovery_screen.dart';
@@ -14,6 +16,7 @@ import 'package:familyshield_parent/features/coach/coach_content.dart';
 import 'package:familyshield_parent/features/content/snippet_vault_modal.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
+import 'package:familyshield_parent/features/pairing/pair_p05_screen.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
@@ -64,6 +67,10 @@ Future<void> _submitLogin(ScreenDriver d) async {
 
 final _signIn = [
   const ScreenCase('starting', route: '/starting', auth: _signedOut),
+  ScreenCase('no-connection',
+      route: '/no-connection', auth: (_) => const AuthState(waiting: SessionWait.noConnection)),
+  ScreenCase('no-connection.server-unavailable',
+      route: '/no-connection', auth: (_) => const AuthState(waiting: SessionWait.serverUnavailable)),
   const ScreenCase('verify-email', route: '/verify-email', auth: _unverified),
   const ScreenCase('welcome', route: '/welcome', auth: _signedOut),
   // A debug build also shows the server address; parents get the store build, which does not.
@@ -174,6 +181,38 @@ final _home = [
             'POST /v1/devices/dev-1/command': (_) => {'status': 'failed', 'reason': 'lock_screen_unavailable'},
           },
       open: (d) => d.tap('homeActionLock-child-1')),
+  // Home pauses at once; the question comes when a pause that did not reach every device is tried again.
+  ScreenCase('home.pause-again-dialog',
+      route: '/',
+      routes: (f) => {
+            ...f.routes(alerts: []),
+            'GET /v1/controls/children/child-2/status': (_) => {
+                  'paused': true,
+                  'internetRequest': {
+                    'id': 'request-1',
+                    'action': 'pause',
+                    'devices': [
+                      {'deviceId': 'dev-2', 'commandId': 'c1', 'status': 'acked'},
+                    ],
+                  },
+                },
+          },
+      open: (d) => d.tap('retryInternet-child-2')),
+  ScreenCase('home.lock-refused-later',
+      route: '/',
+      routes: (f) => {
+            ...f.routes(
+          me: f.me(devices: [
+            for (final d in f.me()['devices'] as List) {...(d as Map<String, dynamic>), 'childId': 'child-1', 'status': 'online'},
+          ]),
+          alerts: []),
+            'GET /v1/devices/dev-2/commands/history': (_) => {
+                  'items': [
+                    commandJson('late', 'lock', 'failed', f.now.subtract(const Duration(minutes: 5)),
+                        deviceId: 'dev-2', result: const {'reason': 'lock_screen_unavailable'}),
+                  ],
+                },
+          }),
   ScreenCase('home.offline', route: '/', routes: (_) => {'GET /v1/family/me': (_) => const FakeNetworkError()}),
   ScreenCase('home.reset-request',
       route: '/',
@@ -199,9 +238,40 @@ final _alerts = [
   const ScreenCase('alerts', route: '/alerts'),
   const ScreenCase('alerts-requests', route: '/alerts?segment=requests'),
   ScreenCase('alerts.none', route: '/alerts', routes: (f) => f.routes(alerts: [])),
+  // The family has more alerts than the app has loaded: the count reads "2+", also right to left.
+  ScreenCase('alerts.many', route: '/alerts', routes: (f) {
+    final first = f.routes()['GET /v1/alerts']!;
+    return {
+      ...f.routes(),
+      'GET /v1/alerts': (req) => {...first(req) as Map<String, dynamic>, 'total': 90, 'meta': {'total': 90, 'page': 1, 'limit': 50}},
+    };
+  }),
   ScreenCase('alerts.menu', route: '/alerts', open: (d) => d.tap('alerts-overflow-menu')),
   for (final id in ['sos', 'social', 'search', 'time', 'access', 'update', 'setup', 'web'])
     ScreenCase('alert-$id', route: '/alerts/al-$id'),
+  // The server had the site's name and deleted it after 90 days.
+  ScreenCase('alert-web.name-deleted',
+      route: '/alerts/al-web',
+      routes: (f) => f.routes(alerts: [
+            f.alert('al-web', 'warning', 'web_threat', const Duration(days: 95),
+                body: 'A blocked site was opened.', metadata: {'siteNameDeleted': true}),
+          ])),
+  // The server left the site's name out, because this parent's access doesn't include it.
+  ScreenCase('alert-web.name-withheld',
+      route: '/alerts/al-web',
+      routes: (f) => f.routes(alerts: [
+            f.alert('al-web', 'warning', 'web_threat', const Duration(minutes: 50),
+                body: 'A blocked site was opened.', metadata: {'siteNameWithheld': true}),
+          ])),
+  ScreenCase('alert-suggestive.name-withheld',
+      route: '/alerts/al-suggestive',
+      routes: (f) => f.routes(alerts: [
+            f.alert('al-suggestive', 'warning', 'suggestive_site', const Duration(minutes: 50), metadata: {
+              'siteNameWithheld': true,
+              'bodyKey': 'alertBodySuggestiveSite',
+              'bodyParams': {'childName': 'Omar'},
+            }),
+          ])),
   ScreenCase('alert-social.block-dialog', route: '/alerts/al-social', open: (d) => d.tap('p15Action-helpBlock')),
   ScreenCase('alert-search.reviewed', route: '/alerts/al-search', open: (d) => d.tapText(d.l10n.alertMarkReviewed)),
   // The answer is saved, but marking the alert as reviewed failed.
@@ -219,6 +289,14 @@ final _alerts = [
         await d.tester.pump(const Duration(seconds: 15));
         await d.settle();
       }),
+  // #1133: the time zone on a computer was changed.
+  ScreenCase('alert-computer-zone',
+      route: '/alerts/al-computer-zone',
+      routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer()]), alerts: [f.computerZoneAlert])),
+  ScreenCase('alert-child-removed',
+      route: '/alerts/al-child-removed', routes: (f) => f.routes(alerts: [f.childRemovedAlert])),
+  ScreenCase('alert-newer', route: '/alerts/al-newer', routes: (f) => f.routes(alerts: [f.newerAlert])),
+  ScreenCase('alerts.newer', route: '/alerts', routes: (f) => f.routes(alerts: [f.newerAlert])),
   const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
   // The advice for parents, one card after another as they look once opened.
   for (final (part, cards) in [CoachCardId.values.take(6), CoachCardId.values.skip(6)].indexed)
@@ -236,6 +314,17 @@ final _alerts = [
 ];
 
 Map<String, FakeRoute> _iphoneOnly(GalleryFamily f) => f.routes(me: f.me(devices: [f.mayaPhone, f.omarIphone]));
+
+const _notConfirmed = [
+  ('unlock-closed', OwnerPresence.cancelled),
+  ('no-screen-lock', OwnerPresence.unavailable),
+];
+
+/// The pairing page asks the server about the code every two seconds.
+Future<void> _nextClaimRead(ScreenDriver d) async {
+  await d.tester.pump(const Duration(seconds: 2));
+  await d.settle();
+}
 
 Future<void> _deviceMenu(ScreenDriver d, String item) async {
   await d.tap('deviceActionsMenu-dev-1');
@@ -267,10 +356,34 @@ final _child = [
         await d.tapText(MaterialLocalizations.of(d.tester.element(find.byType(CalendarDatePicker))).okButtonLabel);
         await d.tap('editBirthDateSave');
       }),
+  ScreenCase('child.computer-zone',
+      route: '/child/child-1', routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer()]))),
+  ScreenCase('child.computer-zone-kept',
+      route: '/child/child-1', routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer(kept: true)]))),
   ScreenCase('child.device-menu', route: '/child/child-1', open: (d) => d.tap('deviceActionsMenu-dev-1')),
   ScreenCase('child.about-device-sheet', route: '/child/child-1', open: (d) => _deviceMenu(d, 'about')),
   ScreenCase('child.rename-device-sheet', route: '/child/child-1', open: (d) => _deviceMenu(d, 'rename')),
+  ScreenCase('child.reset-pin', route: '/child/child-1', open: (d) async {
+    await d.tap('deviceActionsMenu-dev-1');
+    await d.tap('resetPinMenuItem-dev-1');
+  }),
+  // #2375: this parent has no authenticator, so the page says what to do instead of asking for a code.
+  ScreenCase('child.reset-pin-text-codes-only', route: '/child/child-1', routes: _textCodesOnly, open: (d) async {
+    await d.tap('deviceActionsMenu-dev-1');
+    await d.tap('resetPinMenuItem-dev-1');
+  }),
   ScreenCase('child.remove-device-dialog', route: '/child/child-1', open: (d) => _deviceMenu(d, 'remove')),
+  ScreenCase('child.remove-device-dialog-text-codes-only',
+      route: '/child/child-1', routes: _textCodesOnly, open: (d) => _deviceMenu(d, 'remove')),
+  // The parent closed the phone's own unlock window, or the phone has no screen lock: nothing was sent.
+  for (final (name, result) in _notConfirmed)
+    ScreenCase('child.remove-device-$name',
+        route: '/child/child-1',
+        routes: (_) => {'DELETE /v1/devices/dev-1': (_) => FakeNotConfirmed(result)}, open: (d) async {
+      await _deviceMenu(d, 'remove');
+      await d.type('removeDevicePasswordField', 'a-made-up-password');
+      await d.tap('removeDeviceConfirmButton');
+    }),
   ScreenCase('child.wind-down-dialog',
       route: '/child/child-1', open: (d) => d.tapOn(find.widgetWithText(OutlinedButton, d.l10n.windDown))),
   ScreenCase('child.apps-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabApps)),
@@ -304,6 +417,20 @@ final _child = [
     ScreenCase('child-pair.$status',
         route: '/child/child-1/pair',
         routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)}),
+  // The pairing page of a build without the new one (OSRA_UX_P05 off), from a child and in the first setup.
+  for (final status in ['pending', 'paired']) ...[
+    ScreenCase('child-pair.first-page-$status',
+        route: '/child/child-1/pair',
+        overrides: [p05PairEnabledProvider.overrideWithValue(false)],
+        routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)},
+        open: _nextClaimRead),
+    ScreenCase('setup-pair.first-page-$status',
+        route: '/setup/pair',
+        prefs: const {'onboarding_child_id': 'child-1'},
+        overrides: [p05PairEnabledProvider.overrideWithValue(false)],
+        routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)},
+        open: _nextClaimRead),
+  ],
   const ScreenCase('child-commands', route: '/child/child-1/commands'),
   const ScreenCase('child-consent', route: '/child/child-1/consent'),
   for (final reason in ['revoked', 'expired'])
@@ -314,7 +441,54 @@ final _child = [
       open: (d) => d.tap('consentGrantButton')),
   const ScreenCase('child-consent-revoke', route: '/child/child-1/consent/revoke', extra: 'Maya'),
   const ScreenCase('child-remove', route: '/child/child-1/remove', extra: 'Maya'),
+  const ScreenCase('child-remove.text-codes-only',
+      route: '/child/child-1/remove', extra: 'Maya', routes: _textCodesOnly),
+  for (final (name, result) in _notConfirmed)
+    ScreenCase('child-remove.$name',
+        route: '/child/child-1/remove',
+        extra: 'Maya',
+        routes: (_) => {'DELETE /v1/family/children/child-1': (_) => FakeNotConfirmed(result)}, open: (d) async {
+      await d.type('removeChildPasswordField', 'a-made-up-password');
+      await d.tap('removeChildConfirmButton');
+    }),
   const ScreenCase('child-reports', route: '/child/child-1/reports'),
+  ScreenCase('child-reports.app-list-off', route: '/child/child-1/reports', routes: (f) {
+    final all = f.insights('child-1');
+    const nothing = {'usedMinutes': 0, 'limitMinutes': 120, 'bonusMinutes': 0, 'effectiveLimitMinutes': 120};
+    return {
+      ..._appListOff(f),
+      'GET /v1/reports/insights': (_) => {
+            ...all,
+            'totalAppMinutes': 0,
+            'avgDailyMinutes': 0,
+            'categories': <Object>[],
+            'apps': <Object>[],
+            'trend': [for (final day in all['trend'] as List) {...day as Map<String, dynamic>, 'minutes': 0}],
+            'limitRings': {'daily': nothing, 'apps': <Object>[]},
+            'timeline': [(all['timeline'] as List).last],
+            'summary': {...f.summary, 'totalAppMinutes': 0, 'topApps': <Object>[]},
+          },
+    };
+  }),
+  // OSRA Kids from Google Play reads no calls or texts, so nothing on the page speaks of them.
+  ScreenCase('child-reports.store-edition',
+      route: '/child/child-2/reports',
+      routes: (f) {
+        final all = f.insights('child-2');
+        final none = {...f.summary, 'calls': 0, 'sms': 0};
+        return {
+          ...f.routes(),
+          'GET /v1/reports/insights': (_) => {
+                ...all,
+                'timeline': [
+                  for (final item in all['timeline'] as List)
+                    if (item['kind'] != 'call' && item['kind'] != 'sms') item,
+                ],
+                'summary': none,
+              },
+        };
+      },
+      open: (d) => d.tap('insightsSection-social')),
   const ScreenCase('child-reports.iphone', route: '/child/child-2/reports', routes: _iphoneOnly),
   const ScreenCase('child-history', route: '/child/child-1/history'),
   const ScreenCase('child-social', route: '/child/child-1/social'),
@@ -329,7 +503,7 @@ final _child = [
             title: 'Unknown number',
             snippet: 'nobody likes you, do not come to school tomorrow',
             severity: 'critical',
-            concernTypes: const ['bullying', 'grooming'],
+            concernTypes: const ['cyberbullying', 'grooming'],
             sourceLabel: 'WhatsApp',
             timestamp: DateTime.now().subtract(const Duration(minutes: 20)),
             flaggedDirection: 'inbound',
@@ -372,7 +546,13 @@ final _rules = [
   ScreenCase('child-rules.app-picker-app-list-off',
       screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya'), routes: _appListOff),
   const ScreenCase('child-rules', route: '/child/child-1/rules'),
-  ScreenCase('child-rules.time-dialog', route: '/child/child-1/rules', open: (d) => d.tapOn(find.textContaining(RegExp(r'(9|21)[:.]00')))),
+  // The Web filter row opens the page that `child-web-filter` shows.
+  for (final section in const ['limits', 'bedtime', 'schoolHours'])
+    ScreenCase('child-rules.$section', route: '/child/child-1/rules', open: (d) => d.tap('rulesRow-$section')),
+  ScreenCase('child-rules.time-dialog', route: '/child/child-1/rules', open: (d) async {
+    await d.tap('rulesRow-bedtime');
+    await d.tapOn(find.textContaining(RegExp(r'(9|21)[:.]00')));
+  }),
   ScreenCase('child-rules.leave-dialog', route: '/child/child-1/rules', open: (d) async {
     await d.tap('bedtimeEnabledSwitch');
     await d.back();
@@ -380,13 +560,29 @@ final _rules = [
   const ScreenCase('child-rules.apps-tab', route: '/child/child-1/rules?tab=apps'),
   ScreenCase('child-rules.app-picker', screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya')),
   ScreenCase('child-rules.routines-tab',
-      route: '/child/child-1/rules', open: (d) => d.tapText(d.l10n.tabRoutines)),
+      route: '/child/child-1/rules', open: (d) => d.tap('rulesRow-routines')),
   ScreenCase('child-rules.routine-dialog', route: '/child/child-1/rules', open: (d) async {
-    await d.tapText(d.l10n.tabRoutines);
+    await d.tap('rulesRow-routines');
     await d.tapText('Homework');
   }),
   const ScreenCase('child-web-filter', route: '/child/child-1/web-filter'),
   const ScreenCase('child-web-filter.iphone', route: '/child/child-2/web-filter'),
+  const ScreenCase('child-web-filter.iphone-only', route: '/child/child-2/web-filter', routes: _iphoneOnly),
+  // One allowed site more than the iPhone takes.
+  ScreenCase('child-web-filter.iphone-too-many-sites',
+      route: '/child/child-2/web-filter',
+      routes: (f) => {
+            ..._iphoneOnly(f),
+            'GET /v1/rules/child-2': (_) => ruleSetPayload('child-2',
+                    webFilter: {
+                      'enabled': true,
+                      'blockedCategories': ['pornography', 'gambling'],
+                      'allowedDomains': [for (var i = 1; i <= 28; i++) 'site$i.example'],
+                      'blockedDomains': <String>[],
+                      'enforceSafeSearch': true,
+                      'youtubeRestrictedMode': 'strict',
+                    }),
+          }),
   ScreenCase('child-web-filter.site-dialog',
       route: '/child/child-1/web-filter', open: (d) => d.tapText(d.l10n.p12AllowSite)),
   ScreenCase('child-web-filter.turn-off-dialog', route: '/child/child-1/web-filter', open: (d) async {
@@ -435,6 +631,17 @@ final _settings = [
   const ScreenCase('settings', route: '/settings'),
   ScreenCase('settings.sign-out-everywhere-dialog',
       route: '/settings', open: (d) => d.tap('settingsRow-signOutAll')),
+  ScreenCase('settings.sign-out-failed',
+      route: '/settings',
+      secure: const {'jwt': 'made-up', 'refresh': 'made-up'},
+      routes: (_) => {
+            'POST /v1/auth/logout': (request) => throw DioException(
+                requestOptions: RequestOptions(path: request.path), type: DioExceptionType.connectionTimeout),
+          },
+      open: (d) async {
+        await d.tap('settingsRow-signOut');
+        await d.holdSnackBar();
+      }),
   ScreenCase('settings.time-zone-sheet', route: '/settings', open: (d) => d.tap('settingsRow-timeZone')),
   // The chosen zone would end OSRA for a child, so the server asks first.
   ScreenCase('settings.time-zone-ends-osra',
@@ -464,19 +671,22 @@ final _settings = [
   ScreenCase('settings-privacy.choose-child-sheet',
       route: '/settings/privacy', open: (d) => d.tap('privacyConsent')),
   const ScreenCase('settings-delete-account', route: '/settings/delete-account'),
+  const ScreenCase('settings-delete-account.text-codes-only', route: '/settings/delete-account', routes: _textCodesOnly),
 ];
 
-Map<String, FakeRoute> _twoStepOn(GalleryFamily f) => {
+Map<String, FakeRoute> _twoStepOn(GalleryFamily f, {bool authenticator = true}) => {
       ...f.routes(me: f.me(parent: f.parent(mfa: true))),
       'GET /v1/auth/mfa/status': (_) => {
             'mfaEnabled': true,
-            'totpEnabled': true,
+            'totpEnabled': authenticator,
             'mfaSmsEnabled': true,
             'phoneVerified': true,
             'maskedPhone': '+971 •• ••• ••12',
             'otpChannel': 'whatsapp',
           },
     };
+
+Map<String, FakeRoute> _textCodesOnly(GalleryFamily f) => _twoStepOn(f, authenticator: false);
 
 final _twoStep = [
   const ScreenCase('settings-mfa', route: '/settings/mfa'),

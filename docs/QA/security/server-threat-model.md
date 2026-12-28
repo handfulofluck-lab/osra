@@ -22,7 +22,7 @@ can check it. It describes the design. It does not describe any unfixed weakness
 |---|---|---|---|
 | A1 | A child's location history | Says where a child is and has been | PostgreSQL, 30 days (ADR-0028 decision 5) |
 | A2 | Flagged message excerpts and search text | A child's private words | PostgreSQL, encrypted with `VAULT_KEY` before it is stored (ADR-0006); 90 days |
-| A3 | Activity, app use, alerts, rules | A family's daily life | PostgreSQL; 90 days for events, 365 for daily totals, 12 months for alerts |
+| A3 | Activity, app use, alerts, rules | A family's daily life | PostgreSQL; 90 days for events, 365 for daily totals, 12 months for alerts (the sender's name goes after 90 days, ADR-0097) |
 | A10 | The family's subscription state | A forged entitlement gives the paid product away; a forged cancellation takes it from a paying family | PostgreSQL; the truth is Google Play's (ADR-0041) |
 | A4 | Parent accounts: e-mail, password hash, MFA secret, sessions | Whoever holds one controls a child's device | PostgreSQL (argon2 hashes; MFA secret encrypted), Redis (session caches) |
 | A5 | Per-device secrets | Whoever holds one can speak as that child's device | PostgreSQL, encrypted with `VAULT_KEY` before it is stored (#839; [ADR-0003](../../adr/0003-per-device-hmac-agent-auth.md)) |
