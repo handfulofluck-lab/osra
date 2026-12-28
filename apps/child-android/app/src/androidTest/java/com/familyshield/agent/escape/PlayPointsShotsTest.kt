@@ -30,7 +30,13 @@ class PlayPointsShotsTest {
     private val device = UiDevice.getInstance(ins)
     private lateinit var activity: Activity
     private fun sh(c: String) = EscapeTestSupport.runShell(ins, c)
-    private fun shot(n: String) { device.waitForIdle(); Thread.sleep(700); sh("screencap -p /sdcard/Download/shots/$n.png") }
+    private fun closeAnr() {
+        repeat(3) {
+            val b = device.findObject(By.res("android:id/aerr_close")) ?: device.findObject(By.text("Close app")) ?: return
+            runCatching { b.click() }; Thread.sleep(1_500)
+        }
+    }
+    private fun shot(n: String) { closeAnr(); device.waitForIdle(); Thread.sleep(700); sh("screencap -p /sdcard/Download/shots/$n.png") }
 
     private fun open(tag: String, night: Boolean, scale: String) {
         sh("cmd uimode night ${if (night) "yes" else "no"}")
@@ -58,6 +64,7 @@ class PlayPointsShotsTest {
 
     private fun scrollEnd() { repeat(4) { device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 5, 20) } }
     private fun tap(res: Int) {
+        closeAnr()
         val text = activity.getString(res)
         val o = device.wait(Until.findObject(By.text(text)), 3_000) ?: run { scrollEnd(); device.wait(Until.findObject(By.text(text)), 3_000) }
         checkNotNull(o) { "no button: $text" }.click()
