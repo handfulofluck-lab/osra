@@ -40,9 +40,9 @@ final class LocationTests: XCTestCase {
         LocationPing(lat: 25 + Double(i) / 1000, lng: 51.5, accuracyM: 65, timestamp: date.addingTimeInterval(Double(i)))
     }
 
-    private func location(ageSeconds: TimeInterval, now: Date = Date()) -> CLLocation {
+    private func location(ageSeconds: TimeInterval, now: Date = Date(), accuracy: CLLocationAccuracy = 48) -> CLLocation {
         CLLocation(coordinate: CLLocationCoordinate2D(latitude: 25.2854, longitude: 51.531), altitude: 0,
-                   horizontalAccuracy: 48, verticalAccuracy: -1, timestamp: now.addingTimeInterval(-ageSeconds))
+                   horizontalAccuracy: accuracy, verticalAccuracy: -1, timestamp: now.addingTimeInterval(-ageSeconds))
     }
 
     private func body(of request: (request: URLRequest, body: Data)?) -> [String: Any]? {
@@ -255,6 +255,22 @@ final class LocationTests: XCTestCase {
         XCTAssertTrue(LocationBuffer.load().isEmpty)
     }
 
+    func testAPositionCoreLocationCallsInvalidIsNeitherKeptNorSent() async throws {
+        pair()
+        StubProtocol.response = (201, Data("{}".utf8))
+        await controller.record([location(ageSeconds: 0, accuracy: -1)])
+        XCTAssertTrue(StubProtocol.requests.isEmpty, "nothing to send")
+        XCTAssertTrue(LocationBuffer.load().isEmpty)
+
+        await controller.record([location(ageSeconds: 9, accuracy: -1), location(ageSeconds: 0)])
+        let sent = try XCTUnwrap(body(of: StubProtocol.requests.first)?["pings"] as? [[String: Any]])
+        XCTAssertEqual(sent.map { $0["accuracyM"] as? Double }, [48], "the valid position beside it still goes")
+
+        XCTAssertNil(LocationPing(CLLocation(coordinate: kCLLocationCoordinate2DInvalid, altitude: 0, horizontalAccuracy: 5,
+                                             verticalAccuracy: -1, timestamp: Date())))
+        XCTAssertEqual(LocationPing(location(ageSeconds: 0, accuracy: 0))?.accuracyM, 0, "0 is not negative")
+    }
+
     func testUnpairedRecordsNothing() async {
         await controller.record([location(ageSeconds: 0)])
         XCTAssertTrue(LocationBuffer.load().isEmpty)
@@ -342,6 +358,29 @@ final class LocationTests: XCTestCase {
         let stale = await controller.locateNow(now: now)
         XCTAssertEqual(stale, .failed(reason: "location_unavailable"), "over five minutes is not where the child is now")
         XCTAssertTrue(StubProtocol.requests.isEmpty)
+    }
+
+    func testLocateNowTakesTheHeldFixWhenTheNewOneIsInvalid() async throws {
+        pair()
+        let now = Date()
+        StubProtocol.response = (201, Data("{}".utf8))
+        source.nextFix = location(ageSeconds: 0, now: now, accuracy: -1)
+        source.lastFix = location(ageSeconds: 120, now: now)
+        let ack = await controller.locateNow(now: now)
+        XCTAssertEqual(ack, .ok(fix: "cached"))
+        let sent = try XCTUnwrap(body(of: StubProtocol.requests.first)?["pings"] as? [[String: Any]])
+        XCTAssertEqual(sent.map { $0["accuracyM"] as? Double }, [48])
+    }
+
+    func testLocateNowSaysUnavailableWhenEveryPositionIsInvalid() async {
+        pair()
+        let now = Date()
+        source.nextFix = location(ageSeconds: 0, now: now, accuracy: -1)
+        source.lastFix = location(ageSeconds: 0, now: now, accuracy: -1)
+        let ack = await controller.locateNow(now: now)
+        XCTAssertEqual(ack, .failed(reason: "location_unavailable"), "never a point with an accuracy of 0 m")
+        XCTAssertTrue(StubProtocol.requests.isEmpty)
+        XCTAssertTrue(LocationBuffer.load().isEmpty)
     }
 
     // MARK: - One request for a fix at a time (Claude on #390)
