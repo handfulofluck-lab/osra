@@ -3131,19 +3131,21 @@ class PairingActivity : ComponentActivity() {
             )
         }
 
-        val activityItems = usageSnapshot.entries
-            .filter { it.value > 0 }
-            .sortedByDescending { it.value }
-            .take(10)
-            .map { (pkg, mins) ->
-                val resolved = runCatching {
-                    packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-                }.getOrNull()?.takeIf { it.isNotBlank() } ?: pkg
-                com.familyshield.agent.ui.home.ChildActivityItemUi(
-                    appName = com.familyshield.agent.ui.home.AdultsNameFormatter.firstStrongIsolate(resolved),
-                    durationText = formatChildHomeDuration(mins),
-                )
+        val activityItems = com.familyshield.agent.ui.home.ChildActivityPolicy.lines(usageSnapshot) { pkg ->
+            runCatching {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+            }.getOrNull()
+        }.map { line ->
+            val name = when (line) {
+                is com.familyshield.agent.ui.home.ChildActivityLine.OwnApp -> getString(R.string.c01_activity_own_app)
+                is com.familyshield.agent.ui.home.ChildActivityLine.App -> line.label
+                is com.familyshield.agent.ui.home.ChildActivityLine.OtherApps -> getString(R.string.c01_activity_other_apps)
             }
+            com.familyshield.agent.ui.home.ChildActivityItemUi(
+                appName = com.familyshield.agent.ui.home.AdultsNameFormatter.firstStrongIsolate(name),
+                durationText = formatChildHomeDuration(line.minutes),
+            )
+        }
 
         val hasLimit = budget.effectiveLimitMinutes != null && budget.remainingMinutes != null
         val ringNumber = com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(budget.remainingMinutes ?: 0)
