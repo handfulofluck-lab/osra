@@ -104,6 +104,10 @@ the same erasure as `DELETE /v1/family/children/:id`, then the family's rows, ev
 `409 owner_must_delete_family` route each role to its operation. Nothing is kept except `RevokedToken`
 ids until their tokens would have expired (at most 8 days) and the database backups until they rotate
 out. A deleted parent's tokens answer `401 session_revoked` from then on.
+**24 hours after a completed reset (ADR-0031, amendment of 28 December 2026).** The two routes above, `DELETE
+/v1/family/children/:id` and `DELETE /v1/devices/:id` answer `409 recent_two_step_reset` with `retryAt` for the parent whose
+two-step verification was reset, once the password and the code are right. The web page below shows the time in the
+place of the form. Another parent who may do the step doesn't wait.
 **Account deletion from a web link (#442 PR 3, Play).** The API serves the page the Play listing names,
 `GET /v1/account/delete`: the in-app steps, what is deleted and kept, and a form for the account's email
 (English and Arabic, the Arabic right-to-left). The form posts `POST /v1/account/deletion-request {email}`

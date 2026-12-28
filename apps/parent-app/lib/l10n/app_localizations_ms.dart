@@ -6956,6 +6956,11 @@ class AppLocalizationsMs extends AppLocalizations {
       'Telefon anak anda tidak lagi bersambung. Gandingkan semula dahulu.';
 
   @override
+  String waitAfterReset(String time) {
+    return 'Pengesahan dua langkah akaun anda telah ditetapkan semula. Untuk melindungi keluarga anda, ini boleh dilakukan selepas $time.';
+  }
+
+  @override
   String resetPinRecentChange(String time) {
     return 'Kata laluan atau kod log masuk anda baru sahaja berubah. Untuk melindungi keluarga anda, PIN boleh ditetapkan semula selepas $time.';
   }
