@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { requireVerifiedEmail } from "../middleware/requireVerifiedEmail.js";
 import { z } from "zod";
+import { fromHttp } from "@aws-sdk/credential-provider-http";
 import { prisma } from "../db.js";
 import { requireOwner, requireParent } from "../middleware/requireFamily.js";
 import {
@@ -19,10 +20,10 @@ import {
   PurchaseRejected,
   assertPurchaseBelongsToFamily,
   createPlayClient,
-  createServiceAccountTokenProvider,
   type PlayClient,
   type VerifiedPurchase,
 } from "../lib/billing/google.js";
+import { createFederatedTokenProvider } from "../lib/billing/googleFederation.js";
 import {
   MalformedNotification,
   createGoogleOidcVerifier,
@@ -49,11 +50,9 @@ import {
 export interface BillingDeps {
   /**
    * The Play client, or `null` for "not configured". Injected by tests; by default built from
-   * `PLAY_PACKAGE_NAME` and the service-account secret named by `PLAY_SERVICE_ACCOUNT_SECRET_NAME`.
+   * `PLAY_PACKAGE_NAME`, `PLAY_WIF_PROVIDER` and `PLAY_SERVICE_ACCOUNT_EMAIL`.
    */
   play?: PlayClient | null;
-  /** Fetch a secret's contents by name. The route supplies it (see `PLAY_SERVICE_ACCOUNT_SECRET_NAME`). */
-  loadSecret?: (name: string) => Promise<string>;
   /** Pub/Sub OIDC verifier. Injected by tests; by default built from the two `PLAY_RTDN_*` names. */
   verifyPushToken?: OidcVerifier;
   /** RTDN dedupe set. Injected by tests; by default Redis (`SET NX`). */
@@ -108,31 +107,32 @@ function pushVerifier(opts: BillingDeps): OidcVerifier | null {
 }
 
 /**
- * The Play client from the environment, or `null` when this deployment has no Play credentials.
- *
- * The service-account JSON is fetched **by name** through [BillingDeps.loadSecret]; without a loader
- * this route cannot talk to Play at all, which is a 503 rather than a guess. No key, path or project id
- * appears here — how the deployment obtains the service account is Workload Identity Federation's
- * problem, and deliberately not something an environment variable carries.
+ * The Play client from the environment, or `null` when this deployment has no Play settings, which is a 503
+ * rather than a guess. None of the three settings is a secret: access comes from this task's own AWS role
+ * (`googleFederation.ts`, #685), and no Google key exists anywhere.
  */
-async function buildEnvPlay(opts: BillingDeps, log: Log): Promise<PlayClient | null> {
+async function buildEnvPlay(log: Log): Promise<PlayClient | null> {
   const packageName = process.env.PLAY_PACKAGE_NAME?.trim();
-  const secretName = process.env.PLAY_SERVICE_ACCOUNT_SECRET_NAME?.trim();
-  if (!packageName || !secretName) {
-    log("billing.play.not_configured", { missing: [!packageName && "PLAY_PACKAGE_NAME", !secretName && "PLAY_SERVICE_ACCOUNT_SECRET_NAME"].filter(Boolean) });
+  const provider = process.env.PLAY_WIF_PROVIDER?.trim();
+  const serviceAccountEmail = process.env.PLAY_SERVICE_ACCOUNT_EMAIL?.trim();
+  if (!packageName || !provider || !serviceAccountEmail) {
+    log("billing.play.not_configured", {
+      missing: [
+        !packageName && "PLAY_PACKAGE_NAME",
+        !provider && "PLAY_WIF_PROVIDER",
+        !serviceAccountEmail && "PLAY_SERVICE_ACCOUNT_EMAIL",
+      ].filter(Boolean),
+    });
     return null;
   }
-  if (!opts.loadSecret) {
-    log("billing.play.no_secret_loader", { secretName });
-    return null;
-  }
-  const serviceAccountJson = await opts.loadSecret(secretName);
-  return createPlayClient({ packageName, getAccessToken: createServiceAccountTokenProvider(serviceAccountJson) });
+  // The task role only: never a key somebody left in the environment.
+  const getAccessToken = createFederatedTokenProvider({ provider, serviceAccountEmail, credentials: fromHttp() });
+  return createPlayClient({ packageName, getAccessToken });
 }
 
 async function resolvePlay(opts: BillingDeps, log: Log): Promise<PlayClient | null> {
   if (opts.play !== undefined) return opts.play;
-  envPlay ??= buildEnvPlay(opts, log).catch((err: unknown) => {
+  envPlay ??= buildEnvPlay(log).catch((err: unknown) => {
     // A failed secret fetch is not cached: the next request tries again rather than staying dark.
     envPlay = null;
     throw err;
