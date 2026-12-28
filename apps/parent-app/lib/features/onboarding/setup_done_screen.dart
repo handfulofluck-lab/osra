@@ -35,6 +35,8 @@ class SetupDoneScreen extends ConsumerStatefulWidget {
 
   static List<String> _requiredGrantsFor(Device device) => [
         ..._androidRequiredGrants,
+        // ADR-0098: every Android phone, except one whose settings have no such switch.
+        if (device.capabilityGrants['battery'] != 'not_applicable') 'battery',
         if (device.capabilityFlavour == 'full') 'notification_listener',
         // Only a phone that reports it: older child builds never send this key and must still finish.
         if (device.capabilityGrants.containsKey('notifications'))
@@ -136,6 +138,10 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                   final complete = isAndroid &&
                       device.capabilityFlavour.isNotEmpty &&
                       confirmed == requiredGrants.length;
+                  // The heading says that all is done only when nothing on this page is left to do.
+                  final allSet = (complete || isIos) &&
+                      confirmed == requiredGrants.length &&
+                      device.capabilityGrants['battery'] != 'missing';
                   return SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(AppSpace.xl),
@@ -156,8 +162,10 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                           Semantics(
                             header: true,
                             child: Text(
-                              l10n.p06ProgressTitle(
-                                  firstStrongIsolate(childName)),
+                              allSet
+                                  ? l10n.onboardingDoneTitle
+                                  : l10n.p06ProgressTitle(
+                                      firstStrongIsolate(childName)),
                               key: const ValueKey('onboardingDoneTitle'),
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),

@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
@@ -39,6 +40,10 @@ import java.util.concurrent.TimeUnit
  * count so a higher count is posted while a retry of the same work is a no-op.
  */
 class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    /** The same as [com.familyshield.agent.commands.CommandPollWorker], also for a job that is already stored. */
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        com.familyshield.agent.commands.CommandPollWorker.jobNotice(applicationContext)
 
     override suspend fun doWork(): Result {
         return try {
