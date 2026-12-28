@@ -140,6 +140,13 @@ def look(build, lang):
 
 
 shell("settings put secure show_ime_with_hard_keyboard 0")
+shell("settings put global hide_error_dialogs 1")
+shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
+time.sleep(30)
+for _ in range(4):
+    wait = find(nodes(), "Wait")
+    if not wait: break
+    print("the launcher was slow, waiting", flush=True); tap(wait); time.sleep(20)
 ok = True
 for build in ("store", "older"):
     adb("uninstall", PKG)
