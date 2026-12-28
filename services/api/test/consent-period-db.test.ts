@@ -466,6 +466,13 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
       expect((await send()).statusCode).toBe(201);
     });
 
+    it("judges a search without a reference by when the phone read it", async () => {
+      await breakConsent();
+      expect((await search({ capturedAgoMs: 60 * 60_000 })).json()).toEqual({ error: ENDED });
+      expect(await stored()).toEqual([0, 0, 0]);
+      expect((await search({ capturedAgoMs: 0 })).statusCode).toBe(201);
+    });
+
     it("lets the reference decide alone, whatever the phone's clock says", async () => {
       const { before, now } = await breakConsent();
       expect((await search({ consentPeriod: now, timestamp: ago(1000).toISOString() })).statusCode).toBe(201);
