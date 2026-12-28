@@ -81,6 +81,8 @@ export async function sendFamilyDigest(
   // Roadmap 2.7 (osra-security#2): only addresses that proved they want the digest. A parent's own
   // address counts as proved; any other address must have confirmed, and a requested address with no
   // proof is skipped here rather than refused at write time (the proof arrives later, out of band).
+  // After a restore nobody knows whom the family had taken off the list, and an empty list would mean every parent.
+  if (prefs?.recipientsUnknown) return { sent: false, to: [], reason: "no_recipients", retryable: true };
   const requested = prefs?.emails?.length ? prefs.emails : parents.map((p) => p.email);
   const to = await confirmedRecipients(
     familyId,

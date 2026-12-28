@@ -5,14 +5,20 @@ import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Explicit request state for C-02 (`BlockedAppScreen`).
+ * Explicit request state for C-02 (`BlockedAppScreen`) and fallback `BlockScreen`.
  *
  * #1295 (Codex acceptance): [DENIED] is entered ONLY when there is an explicit parent decision
  * (`kept_blocked`) matching the active request — never from a still-blocked rule sync alone.
+ *
+ * Offline / failed send: [WAITING] is entered ONLY after `POST /v1/alerts/internal` succeeds;
+ * any network or server failure enters [FAILED] so the screen says so and stays retryable with no
+ * background queue.
  */
 enum class AccessRequestUiState {
     IDLE,
+    SENDING,
     WAITING,
+    FAILED,
     DENIED,
 }
 
