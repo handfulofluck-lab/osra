@@ -4607,6 +4607,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String webCategoryNotBlockedOn(String device) {
+    return '$device cihazında engellenmiyor';
+  }
+
+  @override
   String get p12NotBlockingYet => 'Henüz engellemiyor';
 
   @override
