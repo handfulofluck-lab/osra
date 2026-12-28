@@ -9,6 +9,7 @@ import 'command_messages.dart';
 export 'command_messages.dart' show commandStatusColor, commandStatusIcon;
 import 'pending_command_watcher.dart';
 import '../../providers/family_provider.dart';
+import '../../widgets/layout_helpers.dart';
 
 String formatCommandTime(BuildContext context, DateTime? at) => at == null
     ? context.l10n.timeUnknown
@@ -95,11 +96,7 @@ class _DeviceCommandSection extends ConsumerWidget {
             Row(
               children: [
                 Icon(
-                  switch (device.platform) {
-                    'android' => Icons.android,
-                    'ios' => Icons.apple,
-                    _ => Icons.devices_other,
-                  },
+                  devicePlatformIcon(device.platform),
                   size: 20,
                 ),
                 const SizedBox(width: 8),

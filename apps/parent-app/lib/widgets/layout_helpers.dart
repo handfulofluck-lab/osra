@@ -75,6 +75,10 @@ String formatDevicePlatformLabel(String platform, String osVersion) {
     base = 'Android';
   } else if (normalized == 'ios') {
     base = osVersion.trim().isEmpty ? 'iPhone' : 'iOS';
+  } else if (normalized == 'windows') {
+    base = 'Windows';
+  } else if (normalized == 'macos') {
+    base = 'macOS';
   } else {
     base = trimmedPlatform;
   }
@@ -88,6 +92,15 @@ String formatDevicePlatformLabel(String platform, String osVersion) {
   }
   return trimmedVersion;
 }
+
+/// The icon of a child's device, by the platform the server names.
+IconData devicePlatformIcon(String platform) => switch (platform.toLowerCase()) {
+      'android' => Icons.android,
+      'ios' => Icons.apple,
+      'windows' => Icons.desktop_windows_outlined,
+      'macos' => Icons.laptop_mac,
+      _ => Icons.devices_other,
+    };
 
 /// A label/value pair that keeps [label] intact and lays [value] out beside
 /// it when space permits, or cleanly wraps [value] onto the next line without
