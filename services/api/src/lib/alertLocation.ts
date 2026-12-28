@@ -52,6 +52,9 @@ function numeric(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+/** Before 2001 no phone took this fix: a time that far back is a broken clock or a broken number. */
+const EARLIEST_FIX_MS = 1_000_000_000_000;
+
 /** A `takenAt` in the past (or within a minute of now): an ISO string or epoch milliseconds. */
 function takenAt(value: unknown, nowMs: number): Date | undefined {
   let date: Date | undefined;
@@ -62,7 +65,7 @@ function takenAt(value: unknown, nowMs: number): Date | undefined {
     const ms = numeric(value);
     // Epoch milliseconds only: a producer sending seconds lands in 1970, which is a fix we cannot age
     // confidently, and a bare "176…" is far more likely a mistake than a date.
-    if (ms !== undefined && ms > 1_000_000_000_000) date = new Date(ms);
+    if (ms !== undefined && ms > EARLIEST_FIX_MS) date = new Date(ms);
   }
   if (!date || Number.isNaN(date.getTime())) return undefined;
   // A fix from the future cannot be aged. A minute of clock skew is allowed; a year is a broken clock.
@@ -90,7 +93,10 @@ export function readAlertLocation(metadata: unknown, nowMs: number = Date.now())
   const at = takenAt(values.takenAt, nowMs);
   if (at) location.takenAt = at;
   const ageSeconds = numeric(values.ageSeconds);
-  if (ageSeconds !== undefined && ageSeconds >= 0) location.ageSeconds = Math.round(ageSeconds);
+  // An age that leads to no usable time is "not known". Counting back from it gives an invalid date, and writing
+  // that into the SOS email threw, so the parent got no email (#2036).
+  const dated = ageSeconds !== undefined && nowMs - ageSeconds * 1000 > EARLIEST_FIX_MS;
+  if (dated && ageSeconds >= 0) location.ageSeconds = Math.round(ageSeconds);
   return location;
 }
 
