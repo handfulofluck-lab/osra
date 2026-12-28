@@ -7286,4 +7286,14 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'توثیقی ایپ سیٹ اپ کرنے کے 24 گھنٹے بعد آپ PIN ری سیٹ کر سکتے ہیں۔';
+
+  @override
+  String roughLocationNote(String child) {
+    return '$child\'s phone shares only a rough location. You may not get alerts when $child arrives or leaves. On that phone, turn on precise location for OSRA Kids.';
+  }
+
+  @override
+  String alertBodyGeofenceRoughBefore(String duration) {
+    return 'Only a rough location for $duration before this.';
+  }
 }

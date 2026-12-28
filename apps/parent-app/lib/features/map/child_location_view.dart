@@ -11,8 +11,11 @@ import 'package:latlong2/latlong.dart' as ll;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/models.dart';
+import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
+import '../../providers/family_provider.dart';
 import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../theme/app_tokens.dart';
 import 'map_engine.dart';
@@ -210,6 +213,68 @@ class PlaceSummaryLine extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: body),
+      ),
+    );
+  }
+}
+
+/// Rough positions for this long, and none that says more, are the phone's setting and no longer a bad moment.
+const Duration kRoughLocationAfter = Duration(hours: 3);
+
+/// How far before the newest position [roughLocationProvider] looks. A phone can be silent for a night.
+const Duration _roughLocationLookBack = Duration(hours: 24);
+
+/// True when one device has sent only rough positions for [kRoughLocationAfter], counted back from its newest one.
+/// Each device counts on its own: a tablet that knows its place says nothing about the phone.
+bool sharesOnlyRoughLocation(List<LocationPing> pings) {
+  final byDevice = <String, List<LocationPing>>{};
+  for (final p in pings) {
+    if (p.timestamp != null) (byDevice[p.deviceId] ??= []).add(p);
+  }
+  return byDevice.values.any((own) {
+    own.sort((a, b) => b.timestamp!.compareTo(a.timestamp!));
+    final rough = own.takeWhile((p) => p.accuracyM > kNoStreetNameAboveM);
+    return rough.isNotEmpty && rough.first.timestamp!.difference(rough.last.timestamp!) >= kRoughLocationAfter;
+  });
+}
+
+/// Whether the parent has to know that place alerts may not come (#1867). Asked again with every new position. Without
+/// an answer from the server it is an error, and [RoughLocationNote] says nothing.
+final roughLocationProvider = FutureProvider.autoDispose.family<bool, String>((ref, childId) async {
+  final devices = ref.watch(familyProvider.select((f) => f.valueOrNull?.devicesFor(childId).length ?? 0));
+  final newest = await ref.watch(locationProvider(childId).future);
+  final at = newest?.timestamp;
+  if (newest == null || at == null) return false;
+  // With one device the newest position already answers it, so most families never ask for the history.
+  if (devices < 2 && newest.accuracyM <= kNoStreetNameAboveM) return false;
+  final res = await ref.watch(apiClientProvider).raw.get('/v1/location/$childId/history', queryParameters: {
+    'from': at.subtract(_roughLocationLookBack).toUtc().toIso8601String(),
+  });
+  final pings = res.data is Map ? (res.data as Map)['pings'] : null;
+  return sharesOnlyRoughLocation([
+    for (final p in pings is List ? pings : const [])
+      if (p is Map) LocationPing.fromJson(Map<String, dynamic>.from(p)),
+  ]);
+});
+
+/// Tells the parent why place alerts may not come, and what to change on the child's phone. Nothing while the phone
+/// shares a precise location.
+class RoughLocationNote extends ConsumerWidget {
+  final String childId;
+  final String childName;
+  const RoughLocationNote({super.key, required this.childId, required this.childName});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(roughLocationProvider(childId)).valueOrNull != true) return const SizedBox.shrink();
+    return Card(
+      key: const ValueKey('roughLocationNote'),
+      child: ListTile(
+        leading: Icon(Icons.info_outline, color: context.tokens.onSurfaceVariant),
+        title: Text(
+          context.l10n.roughLocationNote(firstStrongIsolate(childName)),
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
       ),
     );
   }
