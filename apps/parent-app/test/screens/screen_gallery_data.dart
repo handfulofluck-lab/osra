@@ -99,7 +99,7 @@ class GalleryFamily {
         'childId': 'child-1',
         'platform': 'windows',
         'model': 'Home laptop',
-        'osVersion': '11',
+        'osVersion': 'Microsoft Windows NT 10.0.26200.0',
         'status': 'online',
         'lastSeen': at(const Duration(minutes: 1)),
         'setupCompletedAt': at(const Duration(days: 60)),

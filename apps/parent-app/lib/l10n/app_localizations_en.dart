@@ -447,6 +447,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get internetRetryResume => 'Send resume to all devices again';
 
   @override
+  String get internetRetryPauseSentence => 'Send pause to all devices again.';
+
+  @override
+  String get internetRetryResumeSentence => 'Send resume to all devices again.';
+
+  @override
   String get resumeInternetBody => 'Saved app and website rules still apply.';
 
   @override
@@ -3082,7 +3088,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'If you lose the authenticator and every one of these codes, you can only get back in with a family witness: a paired child device or another owner or co-parent.';
+      'If you lose your sign-in method and all of these codes, you can only get back in with the help of your family: a code on a paired child\'s phone, or another owner or co-parent who approves it.';
 
   @override
   String get mfaResetWaitingTitle => 'Reset in progress';
@@ -3703,6 +3709,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'This phone could not check for the latest OSRA Kids update.';
 
   @override
+  String get updateWindowsFirstTitle => 'Update Windows first';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids can\'t update on this computer until Windows has all its updates.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.';
 
@@ -3886,7 +3899,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'Two-step verification was reset but not finished. Open \"Lost your authenticator?\" if you still have the setup screen open; otherwise contact support.';
+      'Your two-step verification was reset, but the new authenticator isn\'t set up yet. Tap \"Lost your authenticator?\" and request a reset again.';
 
   @override
   String get familyInviteFailed =>
@@ -5243,6 +5256,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t send that. Check your connection and try again.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'We couldn\'t send the email to $email. Try again in a few minutes.';
+  }
+
+  @override
   String get phoneSectionTitle => 'Text-message codes';
 
   @override
@@ -6231,6 +6249,15 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertBodyNotificationsOff =>
       'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.';
+
+  @override
+  String get alertTitlePreciseLocationOff =>
+      'Precise location was switched off';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return '$childName\'s phone now shares only a rough location. You may not get alerts when $childName arrives or leaves. On that phone, turn on precise location for OSRA Kids.';
+  }
 
   @override
   String get alertTitleBatteryExemptionLost =>
