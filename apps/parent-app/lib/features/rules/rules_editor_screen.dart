@@ -20,6 +20,7 @@ import 'rules_behind_banner.dart';
 import 'rules_overview_list.dart';
 import 'app_display.dart';
 import 'app_picker.dart';
+import 'iphone_web_filter.dart';
 import 'optional_categories.dart';
 import 'web_filter_p12_screen.dart' show WebFilterP12Screen, p12WebFilterEnabledProvider;
 import '../../theme/app_tokens.dart';
@@ -469,6 +470,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
   Widget _editorBody() => switch (_section) {
         null => RulesOverviewList(
             draft: _draft,
+            devices: ref.watch(familyProvider).valueOrNull?.devicesFor(widget.childId) ?? const <Device>[],
             displayTime: _onPhoneClock,
             onOpen: _open,
             onBedtimeChanged: _setBedtimeEnabled,
@@ -879,6 +881,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         ),
         const Divider(height: AppSpace.xl),
         Text(l10n.blockedCategories, style: Theme.of(context).textTheme.titleMedium),
+        IphoneWebFilterLines(devices: devices),
         for (final c in categories)
           CheckboxListTile(
             key: ValueKey('category-$c'),
@@ -887,6 +890,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
             subtitle: switch (phonesNotBlocking(c, devices)) {
               final phones when phones.isNotEmpty && wf.blockedCategories.contains(c) =>
                 NotBlockedOnNote(category: c, phones: phones),
+              _ when wf.blockedCategories.contains(c) && notOnIphone(c, devices) => Text(l10n.webCategoryNotOnIphone),
               _ => null,
             },
             value: wf.blockedCategories.contains(c),
