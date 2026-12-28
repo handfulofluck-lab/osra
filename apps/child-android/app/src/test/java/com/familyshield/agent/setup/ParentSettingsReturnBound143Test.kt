@@ -338,9 +338,9 @@ class ParentSettingsReturnBound143Test {
     }
 
     @Test
-    fun `the three prompts launched for a result are marked pending and their callbacks clear it first`() {
+    fun `the four prompts launched for a result are marked pending and their callbacks clear it first`() {
         val activity = readSource("src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
-        for (launch in listOf("guardLauncher.launch(", "vpnConsentLauncher.launch(", "deviceAdminLauncher.launch(")) {
+        for (launch in listOf("guardLauncher.launch(", "vpnConsentLauncher.launch(", "deviceAdminLauncher.launch(", "disclosureLauncher.launch(")) {
             val before = activity.substringBefore(launch).takeLast(400)
             assertTrue(
                 launch,
@@ -354,6 +354,11 @@ class ParentSettingsReturnBound143Test {
                 Regex("^\\s*closeParentSettingsIfReturnIsStale\\(\\)\\s*ownPromptResultPending = false").containsMatchIn(body),
             )
         }
+        val disclosure = activity.substringAfter("private val disclosureLauncher = registerForActivityResult(DisclosureActivity.Contract()) { agreed ->\n", "")
+        assertTrue(
+            "disclosureLauncher",
+            Regex("^\\s*closeParentSettingsIfReturnIsStale\\(\\)\\s*ownPromptResultPending = false").containsMatchIn(disclosure),
+        )
         val resume = activity.substringAfter("override fun onResume() {", "").substringBefore("lifecycleScope.launch", "")
         assertTrue(resume.contains("val returningFromExternalSetup = awaitingExternalSetupReturn && !ownPromptResultPending"))
     }
@@ -374,7 +379,7 @@ class ParentSettingsReturnBound143Test {
         // handler's first statement.
         val callbacks = Regex("registerForActivityResult\\((?:[^{]*?)\\)\\s*\\{(?:\\s*\\w+\\s*->)?\\s*(\\S[^\\n]*)", RegexOption.DOT_MATCHES_ALL)
             .findAll(activity).map { it.groupValues[1].trim() }.toList()
-        assertEquals("guide, admin, VPN, PIN, comms, location, background location, QR scan", 8, callbacks.size)
+        assertEquals("guide, admin, disclosure, VPN, PIN, comms, location, background location, QR scan", 9, callbacks.size)
         assertEquals(listOf("onCommsPermissionsResult() }"), callbacks.filter { it != "closeParentSettingsIfReturnIsStale()" })
         val comms = activity.substringAfter("private fun onCommsPermissionsResult() {", "")
         assertTrue(comms.trimStart().startsWith("closeParentSettingsIfReturnIsStale()"))

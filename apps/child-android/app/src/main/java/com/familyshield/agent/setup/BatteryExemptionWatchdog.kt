@@ -87,7 +87,7 @@ object BatteryExemptionWatchdog {
         // #1636 (notice row): lead the child phone back to the battery step, once per drop episode. Guarded like
         // every other step here: a notification that cannot be posted must not cost a receiver its broadcast.
         val noticeShown = runCatching { settings.batteryDropNoticeShown() }.getOrNull()
-        val paired = runCatching { settings.isPaired() }.getOrNull()
+        val paired = runCatching { settings.isSignAndUploadAllowed() }.getOrNull()
         // #1707: "after a positive setup". While the required steps are still open the battery step is in front
         // of the parent, so nothing is said yet; an unreadable latch is unknown, not "complete".
         val setupComplete = runCatching { setupCompleteFor(context, settings) }.getOrNull()
@@ -134,8 +134,17 @@ object BatteryExemptionWatchdog {
         return SetupCompletionStore.isCompletedForDevice(context, deviceId)
     }
 
-    /** @return the OS answer, or `null` when the service is missing — an absent service is not a lost exemption. */
-    private fun ignoringOptimizations(context: Context): Boolean? =
-        context.getSystemService(PowerManager::class.java)
-            ?.isIgnoringBatteryOptimizations(context.packageName)
+    /**
+     * @return the OS answer, or `null` when the service is missing — an absent service is not a lost exemption. Also
+     * `null` on a phone without any screen for the setting (ADR-0098): a notice there would ask for something that
+     * nobody can do.
+     */
+    private fun ignoringOptimizations(context: Context): Boolean? {
+        val exempt = context.getSystemService(PowerManager::class.java)
+            ?.isIgnoringBatteryOptimizations(context.packageName) ?: return null
+        if (exempt || MiuiAutostartPolicy.hasBatterySaverScreen(context)) return exempt
+        return exempt.takeIf {
+            BatterySwitchPolicy.routeFor(context, activeDeviceAdmin = false) != BatterySwitchRoute.NONE
+        }
+    }
 }
