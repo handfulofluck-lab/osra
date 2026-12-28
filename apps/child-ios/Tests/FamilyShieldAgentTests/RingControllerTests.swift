@@ -1268,17 +1268,167 @@ extension RingControllerTests {
         XCTAssertTrue(backend.scheduled.isEmpty)
     }
 
-    /// Mutant: leave the ring that is just being set alone.
+    /// The report is still waiting after the first Stop, so the second Stop finds the ring stored.
+    /// Mutants: confirm the second Stop because the ring is over; cancel this ring's own alarm once more.
+    func testASecondStopLooksAgainWhileTheReportWaits() async {
+        let old = UUID()
+        reporter.statuses = [500, 500, 500, 201]
+        var controller = controller()
+        await controller.start(id)
+        backend.scheduled.append(old)
+        backend.stuck = [old]
+        let first = await controller.stop(.parentCommand)
+        XCTAssertEqual(first, .stopFailed)
+        let second = await controller.stop(.parentCommand)
+        XCTAssertEqual(second, .stopFailed)
+        controller = self.controller() // closed and opened again
+        let third = await controller.stop(.parentCommand, commandId: id)
+        XCTAssertEqual(third, .stopFailed)
+        XCTAssertEqual(backend.scheduled, [old])
+
+        backend.stuck = []
+        let fourth = await controller.stop(.parentCommand, commandId: id)
+        XCTAssertNil(fourth)
+        XCTAssertTrue(backend.scheduled.isEmpty)
+        XCTAssertNil(store.load())
+        XCTAssertEqual(backend.stopCalls, [id])
+        XCTAssertEqual(reporter.calls.map(\.state), Array(repeating: .parentStopped, count: 4))
+    }
+
+    /// The Parent app names the ring in every Stop. Mutants: refuse the number of a ring that is over; clear a newer ring.
+    func testASecondStopForARingThatIsOverLooksAgain() async {
+        let old = UUID(), newer = UUID()
+        let controller = controller()
+        await controller.start(id)
+        backend.scheduled.append(old)
+        backend.stuck = [old]
+        let first = await controller.stop(.parentCommand, commandId: id)
+        XCTAssertEqual(first, .stopFailed)
+        XCTAssertNil(store.load())
+        let second = await controller.stop(.parentCommand, commandId: id)
+        XCTAssertEqual(second, .stopFailed)
+        backend.stuck = []
+        let third = await controller.stop(.parentCommand, commandId: id)
+        XCTAssertNil(third)
+        XCTAssertTrue(backend.scheduled.isEmpty)
+
+        await controller.start(newer)
+        let late = await controller.stop(.parentCommand, commandId: id)
+        XCTAssertEqual(late, .invalidCommand)
+        XCTAssertEqual(backend.scheduled, [newer])
+        XCTAssertEqual(controller.state?.commandId, newer)
+    }
+
+    /// Mutant: a parent's Stop does nothing while a timeout is still being told.
+    func testAParentsStopAfterATimeoutLooksAgain() async {
+        let old = UUID()
+        reporter.statuses = [500, 201]
+        let controller = controller()
+        await controller.start(id)
+        backend.scheduled.append(old)
+        backend.stuck = [old]
+        await controller.stop(.timeout)
+        let stopped = await controller.stop(.parentCommand, commandId: id)
+        XCTAssertEqual(stopped, .stopFailed)
+        XCTAssertEqual(reporter.calls.map(\.state), [.timedOut, .timedOut])
+    }
+
+    /// The app was closed between "stopping" and "stopped", and the alarm is still there.
+    /// Mutant: confirm the Stop because `resume` had no error.
+    func testAStopThatWasCutOffIsDoneAfterARelaunch() async {
+        await controller().start(id)
+        var cutOff = store.load()
+        cutOff?.stopSource = .parentCommand
+        store.save(cutOff)
+        let relaunched = controller()
+        let stopped = await relaunched.stop(.parentCommand)
+        XCTAssertNil(stopped)
+        XCTAssertTrue(backend.scheduled.isEmpty)
+        XCTAssertNil(store.load())
+        XCTAssertEqual(reporter.calls.map(\.state), [.parentStopped])
+    }
+
+    /// Mutants: leave the ring that is just being set alone; confirm the Stop before iOS has answered.
     func testAParentsStopWhileTheFirstRingIsBeingSetWins() async {
         let controller = controller()
+        var during: RingCommandError?
         backend.scheduleGate = { @MainActor [backend] in
             backend?.scheduleGate = nil
-            _ = await controller.stop(.parentCommand)
+            during = await controller.stop(.parentCommand)
         }
         await controller.start(id)
+        XCTAssertEqual(during, .stopFailed)
         XCTAssertTrue(backend.scheduled.isEmpty)
         XCTAssertNil(controller.state)
         XCTAssertNil(store.load())
+        let after = await controller.stop(.parentCommand)
+        XCTAssertNil(after)
+    }
+
+    /// Mutant: a Stop that a newer ring has overtaken clears that ring too.
+    func testAStopOvertakenByANewerRingLeavesThatRing() async {
+        let old = UUID(), newer = UUID()
+        let controller = controller()
+        await controller.start(id)
+        backend.stopGate = { @MainActor [backend] in
+            backend?.stopGate = nil
+            await controller.start(newer)
+            backend?.scheduled.append(old)
+        }
+        let stopped = await controller.stop(.parentCommand, commandId: id)
+        XCTAssertNil(stopped)
+        XCTAssertEqual(backend.scheduled, [newer])
+        XCTAssertEqual(controller.state?.commandId, newer)
+    }
+
+    /// The same, but iOS doesn't let go of the late alarm. Mutant: confirm the Stop before iOS has answered.
+    func testALateAlarmThatStaysIsNeverConfirmedAsStopped() async {
+        let controller = controller()
+        var during: RingCommandError?
+        backend.scheduleGate = { @MainActor [backend, id] in
+            backend?.scheduleGate = nil
+            during = await controller.stop(.parentCommand)
+            backend?.stopError = TransportFailure()
+            backend?.stuck = [id]
+        }
+        await controller.start(id)
+        XCTAssertEqual(during, .stopFailed)
+        XCTAssertEqual(backend.scheduled, [id])
+        let still = await controller.stop(.parentCommand)
+        XCTAssertEqual(still, .stopFailed)
+        backend.stuck = []
+        let gone = await controller.stop(.parentCommand)
+        XCTAssertNil(gone)
+        XCTAssertTrue(backend.scheduled.isEmpty)
+    }
+
+    /// Mutants: keep an alarm that arrives after its ring was stopped; take a newer ring's alarm with it.
+    func testAStopWhileARingIsSetAgainOrReplacedLeavesNoLateAlarm() async {
+        let controller = controller()
+        await controller.start(id)
+        var during: RingCommandError?
+        backend.scheduled = []
+        backend.scheduleGate = { @MainActor [backend] in
+            backend?.scheduleGate = nil
+            during = await controller.stop(.parentCommand)
+        }
+        reporter.statuses = [500, 201] // the ring stays stored
+        await controller.process(scheduledIDs: [])
+        XCTAssertEqual(during, .stopFailed)
+        XCTAssertTrue(backend.scheduled.isEmpty)
+        let after = await controller.stop(.parentCommand)
+        XCTAssertNil(after)
+
+        let slow = UUID(), newest = UUID()
+        backend.scheduleGate = { @MainActor [backend] in
+            backend?.scheduleGate = nil
+            during = await controller.stop(.parentCommand)
+            await controller.start(newest)
+        }
+        await controller.start(slow)
+        XCTAssertEqual(during, .stopFailed)
+        XCTAssertEqual(backend.scheduled, [newest])
+        XCTAssertEqual(controller.state?.commandId, newest)
     }
 
     func testUnpairingWithoutAStoredRingClearsWhatStillWaits() async {
