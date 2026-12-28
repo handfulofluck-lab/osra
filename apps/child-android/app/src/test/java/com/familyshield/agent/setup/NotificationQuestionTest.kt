@@ -56,13 +56,26 @@ class NotificationQuestionTest {
 
     @Test
     fun `Settings opens only when Android showed no question`() {
-        fun page(granted: Boolean = false, answered: Boolean = true, before: Boolean = false, after: Boolean = false) =
-            NotificationQuestion.needsSettingsPage(granted, answered, before, after)
+        fun page(granted: Boolean = false, answered: Boolean = true, before: Boolean = false, after: Boolean = false, ms: Long = 200) =
+            NotificationQuestion.needsSettingsPage(granted, answered, before, after, ms)
         assertTrue(page())
         assertFalse("allowed", page(granted = true))
         assertFalse("the first question in this setup", page(answered = false))
         assertFalse("the second refusal", page(before = true))
         assertFalse("the first refusal", page(after = true))
+        assertFalse("somebody went back without an answer", page(ms = 1_000))
+    }
+
+    /** Mutant: leave the time out of one of the two launches, and its answer always counts as slow. */
+    @Test
+    fun `both questions remember when they were asked`() {
+        val source = pairing()
+        for (launcher in listOf("notificationPermissionLauncher", "locationPermissionLauncher")) {
+            assertTrue(
+                launcher,
+                source.contains("askedAndroidAtMs = android.os.SystemClock.elapsedRealtime()\n        runCatching { $launcher.launch("),
+            )
+        }
     }
 
     private fun pairing(): String {
