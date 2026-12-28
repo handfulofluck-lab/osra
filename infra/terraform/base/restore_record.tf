@@ -100,12 +100,13 @@ resource "aws_s3_bucket_policy" "restore_record" {
       },
       {
         # Ids and times only, but they show who ended what and when. The replay runs with the API's role too. A rehearsal
-        # runs with another one, so it cannot reach this record.
+        # runs with another one, so it cannot reach this record. ListBucket stays out: Terraform's own look at the bucket
+        # needs it, and the file names are numbers.
         Sid       = "OnlyTheApiReadsAndWrites"
         Effect    = "Deny"
         Principal = "*"
-        Action    = ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject", "s3:ListBucket"]
-        Resource  = [local.restore_record_arn, "${local.restore_record_arn}/*"]
+        Action    = ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject"]
+        Resource  = "${local.restore_record_arn}/*"
         Condition = { ArnNotEquals = { "aws:PrincipalArn" = one(aws_iam_role.api_task[*].arn) } }
       },
     ]

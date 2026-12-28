@@ -869,9 +869,9 @@ and security group, and a `node` command. Post the results on #637:
 
 A restored database holds again what families had deleted or withdrawn since the backup. With `restore_record_enabled`
 in base and then in env, the API copies each such act into numbered files in its own bucket, and does not start on a
-database that is older than these files (`services/api/src/lib/restoreRecord.ts`). Only the API's role may list, read and
-write, and nobody may overwrite or delete, administrators included. Files go after 21 days. It works with and without the
-closed exit.
+database that is older than these files (`services/api/src/lib/restoreRecord.ts`). Only the API's role may read and
+write files, and nobody may overwrite or delete, administrators included. Files go after 21 days. It works with and
+without the closed exit. If the roles have an upper limit (`permissions_boundary_arn`), it must allow this bucket first.
 
 **After a restore.** Each step has its own check, and its result is written down before the next one:
 
