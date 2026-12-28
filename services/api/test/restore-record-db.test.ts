@@ -1154,7 +1154,7 @@ describeDatabase("after a restore from a backup", () => {
         const server = await run(["src/server.ts"], more);
         expect(server.code).toBe(1);
         expect(server.out).toContain("[restore-record] closed: restore record:");
-        expect(server.out).not.toContain("listening");
+        expect(server.out).not.toMatch(/listening (at|on)/i); // a log line about another test's message has "listening":false
       }
       expect((await run([command, "replay", "--lost-at", "2026-12-31T08:15:00", "--by", "test"])).out).toContain("usage:");
       expect((await run([command, "check", ...lost], { RESTORE_ID: "" })).out).toContain("RESTORE_ID isn't set");

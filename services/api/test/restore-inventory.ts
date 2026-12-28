@@ -34,6 +34,7 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
       second_step_changed: "mfaEnabled mfaSecret mfaSmsEnabled lastSecurityChangeAt", phone_changed: "phoneNumber phoneVerifiedAt",
       sessions_ended: "sessionVersion", alert_levels_changed: "notificationLevels notificationLevelsOnSince",
     },
+    safe: { "the parent's app reports it again": "language" },
     fact: "email displayName createdAt emailVerifiedAt emailVerificationRequiredAt",
   },
   Child: {
