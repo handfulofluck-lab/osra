@@ -2,7 +2,8 @@ package com.familyshield.agent.escape
 
 import android.app.Activity
 import android.app.Application
-import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.provider.Settings
 import android.widget.Button
 import android.widget.EditText
@@ -119,7 +120,10 @@ class PinOpenInstrumentedTest {
         val gate = openGate()
         enter(gate, EscapeTestSupport.validTestCode())
         assertTrue(shows(R.string.pin_open_title))
-        EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) { device.pressHome() }
+        // The screen goes off: after Home the service would bring the closed screen back and hide a page that stays.
+        EscapeTestSupport.awaitActivityDestroyed(app, LockPinActivity::class.java) { device.sleep() }
+        device.wakeUp()
+        EscapeTestSupport.runShell(instrumentation, "wm dismiss-keyguard")
         assertTrue(LockState.isActive(app))
         assertTrue(shows(R.string.lock_locked_title))
         assertFalse(device.hasObject(text(R.string.pin_open_title)))
@@ -134,7 +138,16 @@ class PinOpenInstrumentedTest {
         enter(gate, EscapeTestSupport.wrongTestCode())
         assertTrue(shows(R.string.pin_gate_wrong))
         assertEquals("the one count of all PIN pages", 1, gate.attemptStore.read().failures)
-        EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) { device.pressBack(); device.pressBack() }
+        // The service would bring the closed screen back from Home too, so watch what the gate itself starts.
+        val home = instrumentation.addMonitor(IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME) }, null, false)
+        EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) {
+            instrumentation.runOnMainSync {
+                EscapeTestSupport.findViews(gate.window.decorView, Button::class.java)
+                    .first { it.text.toString() == gate.getString(R.string.pin_gate_back) }.performClick()
+            }
+        }
+        instrumentation.removeMonitor(home)
+        assertEquals("not by way of Home", 0, home.hits)
         assertTrue(LockState.isActive(app))
     }
 
@@ -147,7 +160,7 @@ class PinOpenInstrumentedTest {
         choose(R.string.pin_open_1_hour)
         EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
             app.startActivity(
-                android.content.Intent(app, SosActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }
         letTimePass()
