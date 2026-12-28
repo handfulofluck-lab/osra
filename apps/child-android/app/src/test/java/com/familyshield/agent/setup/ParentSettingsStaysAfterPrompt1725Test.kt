@@ -158,22 +158,22 @@ class ParentSettingsStaysAfterPrompt1725Test {
     fun `a prompt result at the STATUS stage goes through the one redraw that asks the policy`() {
         val activity = readSource("src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
         val returned = activity.substringAfter("private fun onPermissionOrActionReturned(", "")
-            .substringBefore("private fun parentSettingsOnDisplay()", "")
+            .substringBefore("private fun parentSettingsOnDisplay(", "")
         assertTrue(
-            returned.contains("if (next == GuidedStage.STATUS && parentSettingsOnDisplay()) refreshStatusScreen() else renderStage(next)"),
+            returned.contains("if (next == GuidedStage.STATUS && parentSettingsOnDisplay(pinStatus)) refreshStatusScreen(pinStatus) else renderStage(next)"),
         )
         assertEquals("the returned stage is rendered from that one line", 1, Regex("renderStage\\(").findAll(returned).count())
 
-        val onDisplay = activity.substringAfter("private fun parentSettingsOnDisplay()", "")
-            .substringBefore("private fun refreshStatusScreen()", "")
+        val onDisplay = activity.substringAfter("private fun parentSettingsOnDisplay(pinStatus: ParentPinStatus)", "")
+            .substringBefore("private fun refreshStatusScreen(", "")
         assertTrue(onDisplay.contains("SetupResumePolicy.statusRefreshKeepsParentSettings("))
         assertTrue("the flag is read at the moment of the redraw", onDisplay.contains("parentSettingsVisible = legacyStatusVisible"))
         assertTrue(onDisplay.contains("activeStage = activeGuidedStage"))
-        assertTrue(onDisplay.contains("pinConfigured = pinStore.isConfigured()"))
+        assertTrue(onDisplay.contains("pinConfigured = pinStatus == ParentPinStatus.SET"))
 
-        val refresh = activity.substringAfter("private fun refreshStatusScreen() {", "")
+        val refresh = activity.substringAfter("private fun refreshStatusScreen(pinStatus: ParentPinStatus? = null) {", "")
             .substringBefore("private fun renderUnpairedStage(", "")
-        assertTrue(refresh.contains("if (parentSettingsOnDisplay()) forceLegacyStatusView = true"))
+        assertTrue(refresh.contains("if (keeps) forceLegacyStatusView = true"))
         assertTrue(refresh.contains("showStatus()"))
         assertFalse("a redraw that keeps nothing draws what showStatus() always drew", refresh.contains("renderStage("))
     }
@@ -192,11 +192,11 @@ class ParentSettingsStaysAfterPrompt1725Test {
         assertEquals(
             "web filter reconnect and location restart",
             2,
-            Regex("delay\\(\\d+\\)\\s*;?\\s*(if \\(settings\\.isPaired\\(\\)\\) )?refreshStatusScreen\\(\\)").findAll(activity).count(),
+            Regex("delay\\(\\d+\\)\\s*;?\\s*(if \\(settings\\.(?:isPaired|isSignAndUploadAllowed)\\(\\)\\) )?refreshStatusScreen\\(\\)").findAll(activity).count(),
         )
         // Lead's ruling on #1724: Remove protection ends on Child Home, so its redraw is the plain one, and it
         // is the only delayed redraw left that is.
-        val plain = Regex("delay\\(\\d+\\)\\s*;?\\s*(//[^\\n]*\\s*)?(if \\(settings\\.isPaired\\(\\)\\) )?showStatus\\(\\)").findAll(activity).toList()
+        val plain = Regex("delay\\(\\d+\\)\\s*;?\\s*(//[^\\n]*\\s*)?(if \\(settings\\.(?:isPaired|isSignAndUploadAllowed)\\(\\)\\) )?showStatus\\(\\)").findAll(activity).toList()
         assertEquals(1, plain.size)
         val remove = activity.substringAfter("requirePinWithStatus(TamperGuardActivity.REASON_REMOVE)", "").take(700)
         assertTrue(remove.contains(plain.single().value))

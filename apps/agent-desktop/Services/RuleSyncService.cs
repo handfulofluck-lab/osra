@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace FamilyShield.Agent.Services;
@@ -15,16 +14,10 @@ public sealed class RuleSyncService : BackgroundService
 
     private readonly ITrayCommandSink? _tray;
 
-    // Feature #19/#20 test seams (same pattern as Delay): production defaults touch the registry /
-    // status flag / NIC table; tests substitute fakes.
-    internal Func<string, object?> ReadRegistryValue = TamperChecks.RegistryReader;
-    internal Func<bool> ProxyRunningReader = () => AgentStatus.ProxyRunning;
+    // Feature #20 test seam: production reads the NIC table; tests substitute a fake.
     internal Func<IReadOnlyList<TamperChecks.VpnInterfaceInfo>> VpnInterfacesReader = TamperChecks.ListInterfaces;
-    internal Action EnsureProxyEnforced = () => WebFilterProxy.EnsureSystemProxy();
 
-    // Feature #19/#20: each alert family is throttled to one per hour so a persistent tamper
-    // state cannot spam the parent; internal set so tests can rewind the throttle window.
-    internal DateTime LastTamperAlertUtc { get; set; } = DateTime.MinValue;
+    // Feature #20: throttled to one per hour so a tunnel that stays up cannot spam the parent; internal set so tests can rewind the throttle window.
     internal DateTime LastVpnAlertUtc { get; set; } = DateTime.MinValue;
 
     /// <summary>Creates the sync service.</summary>
@@ -44,6 +37,8 @@ public sealed class RuleSyncService : BackgroundService
         using var timer = new PeriodicTimer(PollInterval);
         try
         {
+            // The service may have stopped halfway through letting go.
+            if (_store.ProtectionEnded) LetGo();
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
                 try
@@ -62,8 +57,10 @@ public sealed class RuleSyncService : BackgroundService
         }
     }
 
-    private async Task Tick(CancellationToken ct)
+    internal async Task Tick(CancellationToken ct)
     {
+        // Every time, also without a network: a tray that starts later may still hold the old rules.
+        if (_store.ProtectionEnded) LetGo();
         var childId = _config.ChildId;
         if (string.IsNullOrEmpty(childId))
         {
@@ -71,12 +68,8 @@ public sealed class RuleSyncService : BackgroundService
         }
         else
         {
-            var rules = await _api.GetRules(childId, ct);
-            if (rules is not null)
+            if (await SyncRules(childId, ct))
             {
-                _store.Sync(rules);
-                if (_tray is not null)
-                    _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)));
                 _log.LogDebug("Rule set synced for child {ChildId}", childId);
             }
             else
@@ -113,8 +106,12 @@ public sealed class RuleSyncService : BackgroundService
             return;
         }
 
-        foreach (var command in await _api.GetCommands(deviceId, ct))
+        var commands = await _api.GetCommands(deviceId, ct);
+        OnPaused(commands.Paused);
+        foreach (var command in commands.Value ?? [])
         {
+            // An old lock or pause from before the end is thrown away. Bonus time isn't confirmed, so it stays waiting.
+            if (!PausedAnswer.MayRun(_store.ProtectionEnded, command.Type)) continue;
             if (command.Type == "bonus_time" && !string.IsNullOrEmpty(command.Id))
             {
                 var now = DateTime.Now;
@@ -131,62 +128,68 @@ public sealed class RuleSyncService : BackgroundService
             _store.CompleteBonusReceipt(deviceId, commandId, DateTime.Now);
         }
 
-        // Feature #19/#20: tamper (proxy disabled) + VPN detection ride the same 60 s cadence.
+        // Feature #20: VPN detection rides the same 60 s cadence.
         try
         {
-            CheckTamperAndVpn();
+            CheckVpn();
         }
         catch (Exception ex)
         {
-            _log.LogError(ex, "Tamper/VPN check failed");
+            _log.LogError(ex, "VPN check failed");
         }
     }
 
+    /// <summary>Reads the rules and applies the answer; false when there were none.</summary>
+    private async Task<bool> SyncRules(string childId, CancellationToken ct)
+    {
+        var answer = await _api.GetRules(childId, ct);
+        OnPaused(answer.Paused);
+        if (answer.Value is not { } rules) return false;
+        rules.LocalProtectionEnded = false;
+        if (!_store.Sync(rules)) return true;
+        if (_tray is not null)
+            _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)));
+        return true;
+    }
+
     /// <summary>
-    /// One cadence pass of the Feature #19 tamper check and the Feature #20 VPN check; internal so
-    /// the wiring (decision → throttled alert) is unit-testable without a 60 s timer.
+    /// A 428 to a signed-in read. The mark ends protection on this computer; the parent's waiting safe commands run
+    /// with or without it. No network, a timeout or any other status never gets here with an answer.
     /// </summary>
-    internal void CheckTamperAndVpn()
+    private void OnPaused(PausedAnswer? answer)
+    {
+        if (answer is null) return;
+        if (answer.ProtectionEnded && !_store.ProtectionEnded)
+        {
+            _log.LogInformation("Protection has ended; letting go of this computer");
+            _store.EndProtection();
+            LetGo();
+        }
+        foreach (var command in answer.ReleaseCommands) Dispatch(command.Type);
+    }
+
+    /// <summary>
+    /// The tray's part. The rules go first, so it has no limit left when its screen closes. The web filter lets go by
+    /// itself as soon as the store says so.
+    /// </summary>
+    private void LetGo()
+    {
+        if (_tray is not null)
+        {
+            _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules,
+                JsonSerializer.SerializeToElement(new RuleSetDto { LocalProtectionEnded = true })));
+            _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.unlock));
+        }
+    }
+
+    /// <summary>One pass of the Feature #20 VPN check; internal so it is testable without a 60 s timer.</summary>
+    internal void CheckVpn()
     {
         if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
-
-        // Feature #19: the agent proxy is running but the WinINET proxy is off or repointed —
-        // the child disabled it in Windows settings.
-        try
-        {
-            if (_config.SetSystemProxy)
-            {
-                var settings = TamperChecks.ReadProxySettings(ReadRegistryValue);
-                if (TamperChecks.ShouldAlertProxyDisabled(ProxyRunningReader(), settings))
-                {
-                    // Re-enforce proxy automatically if disabled by child (WIN-06 self-healing)
-                    EnsureProxyEnforced();
-
-                    if ((DateTime.UtcNow - LastTamperAlertUtc) >= TimeSpan.FromHours(1))
-                    {
-                        LastTamperAlertUtc = DateTime.UtcNow;
-                        _log.LogWarning("OSRA proxy disabled in Windows settings; re-enforced and raising tamper alert");
-                        _ = _api.PostAlert(new AlertDto
-                        {
-                            ChildId = _config.ChildId,
-                            DeviceId = _config.DeviceId,
-                            Severity = "critical",
-                            Category = "tamper",
-                            Title = "Web filter was bypassed",
-                            Body = "The OSRA proxy was disabled in Windows settings",
-                            Metadata = new Dictionary<string, object> { ["type"] = "proxy_disabled" },
-                        });
-                    }
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            _log.LogError(ex, "Proxy tamper check failed");
-        }
+        if (_store.ServicePaused) return; // #2024: the filter is off, so there is nothing to bypass
 
         // Feature #20: an up tap/tun/wireguard interface means a VPN tunnel may route traffic
-        // around the filter (HTTPS would then bypass the proxy entirely).
+        // around the filter.
         try
         {
             foreach (var ni in VpnInterfacesReader())
@@ -224,6 +227,12 @@ public sealed class RuleSyncService : BackgroundService
 
     internal void Dispatch(string? type, JsonElement? payload = null, DateTimeOffset? issuedAt = null)
     {
+        // #2024: a command that waited since before the pause. The ones that release, ring or refresh go on.
+        if (_store.ServicePaused && type is ("lock" or "pause" or "wind_down" or "pause_internet"))
+        {
+            _log.LogInformation("Command: {Type} dropped, the family's plan is paused", type);
+            return;
+        }
         var routed = TrayCommandRouter.Route(new DeviceCommandDto { Type = type, Payload = payload });
         if (routed is not null)
         {
@@ -233,7 +242,7 @@ public sealed class RuleSyncService : BackgroundService
         switch (type)
         {
             case "pause_internet":
-                // Feature #11: sinkhole all web traffic at the proxy except allowedDomains.
+                // Feature #11: from now on no website resolves.
                 _log.LogInformation("Command: pause_internet");
                 _store.SetPaused(true);
                 break;
@@ -244,6 +253,10 @@ public sealed class RuleSyncService : BackgroundService
             case "sos_clear":
                 // NOTE: SOS state lives server-side; there is no local SOS UI to clear on desktop.
                 _log.LogInformation("Command: sos_clear (no-op locally)");
+                break;
+            case "stop_ring":
+                // The ring stops by itself after five tones.
+                _log.LogInformation("Command: stop_ring (no-op locally)");
                 break;
             case "bonus_time":
             {
@@ -267,13 +280,7 @@ public sealed class RuleSyncService : BackgroundService
         {
             var childId = _config.ChildId;
             if (string.IsNullOrEmpty(childId)) return;
-            var rules = await _api.GetRules(childId);
-            if (rules is not null)
-            {
-                _store.Sync(rules);
-                if (_tray is not null)
-                    _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)));
-            }
+            await SyncRules(childId, CancellationToken.None);
             var pack = await _api.GetBlocklists();
             if (pack is not null) _store.SyncBlocklists(pack);
             else _log.LogWarning("Blocklist pack fetch failed during rules_updated; keeping existing lists");
