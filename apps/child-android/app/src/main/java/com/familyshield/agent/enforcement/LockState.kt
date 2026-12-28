@@ -164,6 +164,118 @@ object LockEnforcementPolicy {
         return named && facts.isSystemApp(pkg)
     }
 
+    /**
+     * The home screen or another app is in front of SOS. Our own windows, Android's own, a dialer and a call are not.
+     * Without a window of its own in the list the app in front needs an event ([lastEventMs]) from after [sosPausedAtMs]:
+     * an older name says nothing about now.
+     */
+    fun isSosLeftFor(
+        snapshot: WindowSnapshot,
+        ownPackage: String,
+        facts: PackageFacts,
+        sosPausedAtMs: Long?,
+        lastEventMs: (String) -> Long?,
+    ): Boolean {
+        val active = snapshot.activePackage
+        if (active.isNullOrBlank() || active == ownPackage || isEmergencyOrSystemExempt(active, facts)) return false
+        val named = lastEventMs(active)
+        val isNew = sosPausedAtMs != null && named != null && named > sosPausedAtMs
+        if (!isNew && snapshot.windows.none { it.packageName == active }) return false
+        return snapshot.windows.mapNotNull { it.packageName }
+            .none { it != "com.android.systemui" && it != ownPackage && isEmergencyOrSystemExempt(it, facts) }
+    }
+
+    /**
+     * Another app is in front of SOS, also behind the notification panel. The home screen is none. This counts during a
+     * countdown too, where [isSosLeftFor] would let the home screen end it.
+     */
+    fun isAnotherAppOverSos(
+        snapshot: WindowSnapshot,
+        ownPackage: String,
+        facts: PackageFacts,
+        sosPausedAtMs: Long?,
+        lastEventMs: (String) -> Long?,
+    ): Boolean {
+        fun isApp(pkg: String) = pkg.isNotBlank() && pkg != ownPackage && pkg != EssentialPackages.FRAMEWORK_PACKAGE &&
+            pkg !in facts.homePackages() && !isEmergencyOrSystemExempt(pkg, facts)
+        val active = snapshot.activePackage ?: return false
+        if (active != "com.android.systemui") {
+            return isApp(active) && isSosLeftFor(snapshot, ownPackage, facts, sosPausedAtMs, lastEventMs)
+        }
+        val visible = snapshot.windows.mapNotNull { it.packageName }.filter { it != active }
+        return sosPausedAtMs != null && visible.any(::isApp) &&
+            visible.none { it != ownPackage && isEmergencyOrSystemExempt(it, facts) }
+    }
+
+    /** The active window is a dialer or a call. The system UI is exempt from Lock too, but it is no dialer. */
+    fun isDialerInFront(snapshot: WindowSnapshot, facts: PackageFacts): Boolean {
+        val active = snapshot.activePackage ?: return false
+        return active != "com.android.systemui" && isEmergencyOrSystemExempt(active, facts)
+    }
+
+    /** Only the notification panel is in sight. A running call can be behind it. */
+    fun isOnlyPanelInSight(snapshot: WindowSnapshot): Boolean {
+        val named = (snapshot.windows.map { it.packageName } + snapshot.activePackage).filterNot { it.isNullOrBlank() }
+        return "com.android.systemui" in named &&
+            named.all { it == "com.android.systemui" || it == EssentialPackages.FRAMEWORK_PACKAGE }
+    }
+
+    /** What is in sight, for the log: kinds of windows and never the name of an app. */
+    fun describe(snapshot: WindowSnapshot, ownPackage: String, facts: PackageFacts): String =
+        "active ${kindOf(snapshot.activePackage, ownPackage, facts)}, " +
+            "windows ${snapshot.windows.map { kindOf(it.packageName, ownPackage, facts) }}"
+
+    /** The kind of app for the log, never its name. */
+    fun kindOf(pkg: String?, ownPackage: String, facts: PackageFacts): String = when {
+        pkg.isNullOrBlank() -> "none"
+        pkg == ownPackage -> "ours"
+        pkg == "com.android.systemui" || pkg == EssentialPackages.FRAMEWORK_PACKAGE -> "android"
+        pkg in facts.homePackages() -> "home"
+        isEmergencyOrSystemExempt(pkg, facts) -> "dialer"
+        else -> "app"
+    }
+
+    /**
+     * The app that reported something last since [sinceMs], from [reportedAtMs]. Android's own windows say nothing about
+     * the app behind them, and our own report can come late, from the Lock that makes room for the dialer.
+     */
+    fun lastReportedApp(reportedAtMs: Map<String, Long>, ownPackage: String, sinceMs: Long): String? = reportedAtMs
+        .filter { (_, atMs) -> atMs >= sinceMs }
+        .filterKeys { it != ownPackage && it != "com.android.systemui" && it != EssentialPackages.FRAMEWORK_PACKAGE }
+        .maxByOrNull { it.value }?.key
+
+    /**
+     * The dialer is open behind the notification panel. Android leaves a window that is fully covered out of the list,
+     * so the list alone cannot tell the dialer from the home screen there. [lastResumed] is the app Android opened last.
+     * Without it (no usage access) the last app that reported something after the tap counts, and only while Android's own
+     * windows are all there is in sight. When none did, the dialer we opened is still the last thing we know.
+     */
+    fun isDialerBehindPanel(
+        snapshot: WindowSnapshot,
+        ownPackage: String,
+        facts: PackageFacts,
+        lastResumed: String?,
+        lastReported: String?,
+    ): Boolean {
+        if (snapshot.activePackage in facts.homePackages() || !mayWaitForDialer(snapshot, ownPackage, facts)) return false
+        fun isDialer(pkg: String) = pkg != "com.android.systemui" && isEmergencyOrSystemExempt(pkg, facts)
+        if (lastResumed != null) return isDialer(lastResumed)
+        val onlyAndroid = (snapshot.windows.map { it.packageName } + snapshot.activePackage).all { pkg ->
+            pkg.isNullOrBlank() || pkg == "com.android.systemui" || pkg == EssentialPackages.FRAMEWORK_PACKAGE
+        }
+        return onlyAndroid && (lastReported == null || isDialer(lastReported))
+    }
+
+    /**
+     * Whether Lock may wait for a dialer that is opening: nothing is in sight but us, the home screen, Android's own
+     * windows and the dialer. Any other app ends the wait at once.
+     */
+    fun mayWaitForDialer(snapshot: WindowSnapshot, ownPackage: String, facts: PackageFacts): Boolean =
+        (snapshot.windows.map { it.packageName } + snapshot.activePackage).all { pkg ->
+            pkg.isNullOrBlank() || pkg == ownPackage || pkg == EssentialPackages.FRAMEWORK_PACKAGE ||
+                pkg in facts.homePackages() || isEmergencyOrSystemExempt(pkg, facts)
+        }
+
     const val LOCK_ACTIVITY_CLASS: String = "com.familyshield.agent.commands.LockActivity"
 
     /**

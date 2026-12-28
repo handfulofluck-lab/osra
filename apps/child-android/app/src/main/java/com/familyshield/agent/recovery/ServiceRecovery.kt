@@ -45,7 +45,7 @@ object ServiceRecovery {
             readState = { readState(context) },
             restartFilter = { step("web filter") { FilterVpnService.start(context) } },
             restartLocation = { step("location service") { startLocation(context) } },
-            showLock = { step("lock screen") { showLock(context, LockState.mode(context)) } },
+            showLock = { step("lock screen") { LockRecovery.check(context) } },
             onAccessibilityUnbound = if (reportUnboundAccessibility) {
                 { step("accessibility unbound alert") { enqueueUnboundAccessibilityAlert(context) } }
             } else {
@@ -100,6 +100,7 @@ object ServiceRecovery {
             ),
             locationRunning = LocationService.isServiceRunning,
             lockActive = LockEnforcementPolicy.isLockingMode(LockState.mode(context)),
+            lockShowing = LockActivity.isShowing,
             accessibilityEnabled = accessibilityEnabled(context),
             // #1359: both in-process running state AND AccessibilityManager.getEnabledAccessibilityServiceList().
             accessibilityBound = AccessibilityMonitorService.isRunning &&
@@ -210,22 +211,6 @@ object ServiceRecovery {
         // Its own guard: `startForegroundService` obliges the service to reach `startForeground()`, and a
         // background-only grant is not enough to hold one (issue #128).
         ContextCompat.startForegroundService(context, Intent(context, LocationService::class.java))
-    }
-
-    private fun showLock(context: Context, mode: String) {
-        // Android 10+ drops a background activity launch with neither the overlay app-op nor a bound
-        // accessibility service (Hydrogen's #1098 review). Trying anyway would log a "recovery" that never
-        // reached the screen; the gap stays in the plan either way.
-        val canLaunch = Settings.canDrawOverlays(context) || AccessibilityMonitorService.isRunning
-        if (!canLaunch) {
-            Log.w(TAG, "lock screen not shown: no overlay app-op and no bound accessibility service")
-            return
-        }
-        context.startActivity(
-            Intent(context, LockActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                .putExtra(LockActivity.EXTRA_MODE, mode),
-        )
     }
 
     private fun granted(context: Context, permission: String): Boolean =

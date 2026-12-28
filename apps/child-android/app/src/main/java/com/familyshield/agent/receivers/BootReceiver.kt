@@ -8,7 +8,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
-import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.setup.BatteryExemptionWatchdog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,8 +16,6 @@ import kotlinx.coroutines.launch
 import com.familyshield.agent.data.WorkScheduler
 import com.familyshield.agent.update.ChildUpdateSchedule
 import com.familyshield.agent.di.WorkerEntryPoint
-import com.familyshield.agent.enforcement.LockEnforcementPolicy
-import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.services.PendingPingWorker
 import com.familyshield.agent.vpn.FilterVpnService
@@ -65,14 +62,7 @@ class BootReceiver : BroadcastReceiver() {
         }
         // Plan 1.3: a lock/pause the parent set before the reboot is still in force after it.
         guardStep("lock screen") {
-            val mode = LockState.mode(ctx)
-            if (LockEnforcementPolicy.isLockingMode(mode)) {
-                ctx.startActivity(
-                    Intent(ctx, LockActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        .putExtra(LockActivity.EXTRA_MODE, mode),
-                )
-            }
+            com.familyshield.agent.recovery.LockRecovery.check(ctx)
         }
     }
 

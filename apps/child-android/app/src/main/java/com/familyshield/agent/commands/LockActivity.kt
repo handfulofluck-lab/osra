@@ -174,11 +174,30 @@ class LockActivity : ComponentActivity() {
                 // Intercept and swallow back press: lock/pause overlay cannot be dismissed by child (AND-05)
             }
         })
+        // Finished before it has a window, so SOS below it stays what the child sees.
+        if (sosIsBack(intent)) {
+            finish()
+            return
+        }
         applyMode(intent)
+    }
+
+    /** SOS comes first: the child was back in it before this start reached us. The service raises Lock when SOS is left again. */
+    private fun sosIsBack(intent: Intent): Boolean {
+        val leftAt = intent.getLongExtra(EXTRA_SOS_LEFT_AT_MS, -1L)
+        return leftAt >= 0 && com.familyshield.agent.sos.SosActivity.isBackSince(leftAt)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (sosIsBack(intent)) {
+            com.familyshield.agent.sos.SosActivity.noteOpening()
+            startActivity(
+                Intent(this, com.familyshield.agent.sos.SosActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(com.familyshield.agent.sos.SosActivity.EXTRA_REOPEN, true),
+            )
+        }
         applyMode(intent)
     }
 
@@ -226,6 +245,7 @@ class LockActivity : ComponentActivity() {
         // nothing an unlock can take down, and a blind launch would only recreate the blocked
         // activity record F2 describes.
         onStartedVisible()
+        emergencyDialerOpenedAtMs = null
     }
 
     override fun onStop() {
@@ -383,6 +403,8 @@ class LockActivity : ComponentActivity() {
     }
 
     private fun openEmergencyDialer() {
+        dialerOpening.tapped(android.os.SystemClock.elapsedRealtime(), android.os.SystemClock.uptimeMillis())
+        emergencyDialerOpenedAtMs = android.os.SystemClock.elapsedRealtime()
         val emergencyIntent = Intent(LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val hasHandler = runCatching {
@@ -422,6 +444,7 @@ class LockActivity : ComponentActivity() {
 
     /** The parent number, when the policy picked one; the emergency path keeps [openDialer] untouched. */
     private fun openParentDialer(phoneE164: String?) {
+        dialerOpening.tapped(android.os.SystemClock.elapsedRealtime(), android.os.SystemClock.uptimeMillis())
         runCatching {
             startActivity(Intent(Intent.ACTION_DIAL).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -432,6 +455,7 @@ class LockActivity : ComponentActivity() {
 
     /** Opens OSRA's full-screen SOS screen directly from Lock (#1854 keeps SOS on top of Lock). */
     private fun openSos() {
+        com.familyshield.agent.sos.SosActivity.noteOpening()
         runCatching {
             startActivity(
                 Intent(this, com.familyshield.agent.sos.SosActivity::class.java)
@@ -445,6 +469,9 @@ class LockActivity : ComponentActivity() {
 
         /** Intent extra selecting the mode (MODE_LOCKED, MODE_BEDTIME, MODE_PAUSED_INTERNET, MODE_UNLOCK or MODE_DISMISS). */
         const val EXTRA_MODE: String = "mode"
+
+        /** When the child had left SOS, for a start that relies on it. */
+        internal const val EXTRA_SOS_LEFT_AT_MS: String = "sosLeftAtMs"
 
         /** Shows the lock overlay. */
         const val MODE_LOCKED: String = "locked"
@@ -478,6 +505,13 @@ class LockActivity : ComponentActivity() {
         /** True while at least one instance of this activity is visible. */
         val isShowing: Boolean
             get() = visible.isShowing
+
+        /** When Lock opened the emergency dialer, on the monotonic clock; `null` once Lock is back in front. */
+        @Volatile
+        internal var emergencyDialerOpenedAtMs: Long? = null
+
+        /** Not ended by Lock becoming visible: Lock can flicker while the dialer is still opening. */
+        internal val dialerOpening = DialerOpening()
 
         internal fun onStartedVisible() = visible.started()
 
