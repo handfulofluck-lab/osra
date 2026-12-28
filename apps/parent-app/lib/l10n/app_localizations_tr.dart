@@ -449,6 +449,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Yeniden açmayı tüm cihazlara tekrar gönder';
 
   @override
+  String get internetRetryPauseSentence =>
+      'Duraklatmayı tüm cihazlara tekrar gönder.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Yeniden açmayı tüm cihazlara tekrar gönder.';
+
+  @override
   String get resumeInternetBody =>
       'Kayıtlı uygulama ve site kuralları geçerli kalır.';
 
@@ -3099,7 +3107,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'Kimlik doğrulama uygulamasını ve bu kodların tamamını kaybederseniz hesabınıza yalnızca bir aile tanığıyla (eşleştirilmiş bir çocuk cihazı ya da başka bir aile sahibi veya ortak ebeveyn) yeniden erişebilirsiniz.';
+      'Giriş yönteminizi ve bu kodların tamamını kaybederseniz hesabınıza yalnızca ailenizin yardımıyla yeniden erişebilirsiniz: eşleştirilmiş bir çocuk telefonundaki kod ya da başka bir aile sahibinin veya ortak ebeveynin onayı.';
 
   @override
   String get mfaResetWaitingTitle => 'Sıfırlama sürüyor';
@@ -3721,6 +3729,13 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu telefon en son OSRA Kids güncellemesini denetleyemedi.';
 
   @override
+  String get updateWindowsFirstTitle => 'Önce Windows\'u güncelleyin';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'Windows\'un tüm güncellemeleri yüklenene kadar OSRA Kids bu bilgisayarda güncellenemez.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'Son kurallarınız bu iPhone\'da henüz etkin değil. İnternete bağlıyken bu iPhone\'da OSRA Kids\'i açın; uygulama yeniden deneyecektir.';
 
@@ -3906,7 +3921,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'İki adımlı doğrulama sıfırlandı ancak tamamlanmadı. Kurulum ekranı hâlâ açıksa \"Kimlik doğrulama uygulamanızı mı kaybettiniz?\" seçeneğini açın; değilse destekle iletişime geçin.';
+      'İki adımlı doğrulamanız sıfırlandı ancak yeni kimlik doğrulama uygulaması henüz kurulmadı. \"Kimlik doğrulama uygulamanızı mı kaybettiniz?\" seçeneğine dokunun ve yeniden sıfırlama isteyin.';
 
   @override
   String get familyInviteFailed =>
@@ -5267,6 +5282,11 @@ class AppLocalizationsTr extends AppLocalizations {
       'Gönderilemedi. Bağlantınızı kontrol edip tekrar deneyin.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return '$email adresine e-posta gönderemedik. Birkaç dakika sonra tekrar deneyin.';
+  }
+
+  @override
   String get phoneSectionTitle => 'SMS kodları';
 
   @override
@@ -6263,6 +6283,14 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertBodyNotificationsOff =>
       'OSRA Kids, bildirimleri kapalı olduğu için çocuğunuzun telefonunda bildirimini gösteremiyor. O telefonda OSRA Kids’i açın ve bildirimleri açın.';
+
+  @override
+  String get alertTitlePreciseLocationOff => 'Tam konum kapatıldı';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return '$childName adlı çocuğunuzun telefonu artık yalnızca yaklaşık konum paylaşıyor. $childName geldiğinde veya ayrıldığında uyarı almayabilirsiniz. O telefonda OSRA Kids için tam konumu açın.';
+  }
 
   @override
   String get alertTitleBatteryExemptionLost => 'Pil ayarı dikkat gerektiriyor';
@@ -7453,4 +7481,37 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.';
+
+  @override
+  String get alertTitleAfterRestore =>
+      'Lütfen ailenizin ayarlarını kontrol edin';
+
+  @override
+  String alertBodyAfterRestoreCheckSettings(String from, String to) {
+    return 'OSRA’yı bir yedekten geri yüklememiz gerekti. $from ile $to arasında yapılan değişiklikler eksik olabilir. Lütfen bunları bir kez kontrol edin:';
+  }
+
+  @override
+  String get alertAfterRestoreRules =>
+      'Kurallar, süre sınırları ve engellenen siteler: her şey ayarladığınız gibi mi?';
+
+  @override
+  String get alertAfterRestoreNotifications =>
+      'Bildirimler ve mesaj kontrolleri: doğru kişiler ve uyarılar açık mı?';
+
+  @override
+  String get alertAfterRestoreBirthDates =>
+      'Doğum tarihleri: her çocuk için hâlâ doğru mu?';
+
+  @override
+  String get alertAfterRestoreDevices =>
+      'Cihazlar: bu süre içinde bir cihaz bağladıysanız yeniden bağlayın. Çocuğunuzun sayfasını açın ve \"Cihaz eşleştir\" seçeneğine dokunun.';
+
+  @override
+  String alertAfterRestoreTime(String time, String zone) {
+    return '$time ($zone)';
+  }
+
+  @override
+  String get alertAfterRestoreButton => 'Ayarları kontrol et';
 }
