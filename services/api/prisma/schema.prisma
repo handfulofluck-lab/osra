@@ -20,6 +20,9 @@ model Family {
   createdAt DateTime @default(now())
   /// ADR-0041 D1: opaque random purchase-account identifier, created on first owner purchase use.
   storeAccountId String? @unique @map("store_account_id") @db.Char(32)
+  /// #2400: when a parent or a paired device last left this family (for families from before migration 0106, that day).
+  /// Only the server reads it.
+  membersChangedAt DateTime @default(now()) @db.Timestamptz(3)
   /// Not read since ADR-0090 (#1981): previews have no switch of their own. Dropped in a later migration.
   /// ADR-0076 (#1981): the family switch for incoming message previews. Off until the owner turns it on. The
   /// version rises by one with every accepted change, so a phone or a parent screen can tell an old state.
@@ -274,6 +277,8 @@ model FamilyDeletionRequest {
   days       Int       @default(7)
   /// After another parent cancelled the last request: only the owner or support can stop this one.
   ownerOnly  Boolean   @default(false)
+  /// The account has an authenticator, and the owner asked without it.
+  withoutAuthenticator Boolean @default(false)
   createdAt  DateTime  @default(now())
   deleteAt   DateTime
   /// When the last reminder to the owner went out. Nothing is deleted less than 24 hours after it.

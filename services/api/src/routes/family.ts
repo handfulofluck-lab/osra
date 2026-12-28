@@ -142,7 +142,7 @@ export async function familyRoutes(app: FastifyInstance) {
     const parent = parents.find((p) => p.id === user.sub) ?? parents[0];
     const caller = parents.find((p) => p.id === user.sub);
     if (caller && caller.emailVerificationRequired && !caller.emailVerified) {
-      const { parents: _p, storeAccountId: _s, children: _c, ...familyBare } = family;
+      const { parents: _p, storeAccountId: _s, children: _c, membersChangedAt: _m, ...familyBare } = family;
       return { family: { ...familyBare, children: [] }, parent, parents, children: [], devices: [], childDataWithheld: true };
     }
     // Strip internal secrets and push tokens from parent-facing payloads, and include screenTimeTodayMinutes (FLT-02)
@@ -214,7 +214,7 @@ export async function familyRoutes(app: FastifyInstance) {
     );
     const devices = children.flatMap((c) => c.devices);
     // The purchase-account id has exactly one read: the owner's entitlement response above.
-    const { parents: _parents, storeAccountId: _storeAccountId, ...familyRest } = family;
+    const { parents: _parents, storeAccountId: _storeAccountId, membersChangedAt: _m, ...familyRest } = family;
     // ADR-0014 amendment, decision 2: a guardian without `location` must not receive the family's
     // geofences through this broad read after the narrow `GET /v1/location/geofences/:childId`
     // refuses them. Owners, co-parents and device tokens are unwithheld (`guardianPermissions` is
@@ -570,6 +570,7 @@ export async function familyRoutes(app: FastifyInstance) {
       },
     });
     if (!family) return reply.code(404).send({ error: "family_not_found" });
+    const { membersChangedAt: _m, ...familyOwn } = family;
     reply.header("Content-Disposition", `attachment; filename="osra-export-${family.id}.json"`);
     // Strip internal secrets and push tokens from the export too.
     const exportChildren = family.children.map((c) => ({
@@ -583,7 +584,7 @@ export async function familyRoutes(app: FastifyInstance) {
     }));
     return {
       exportedAt: new Date().toISOString(),
-      family: { ...family, parents: family.parents.map(sanitizeParent), children: exportChildren },
+      family: { ...familyOwn, parents: family.parents.map(sanitizeParent), children: exportChildren },
     };
   });
 

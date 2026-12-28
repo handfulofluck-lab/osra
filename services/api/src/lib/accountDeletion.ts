@@ -226,9 +226,10 @@ export async function eraseParentAccount(parent: { id: string; familyId: string;
   await invalidateSessionsBefore(parent.id);
   const scope = { parentId: parent.id, familyId: parent.familyId, email: parent.email };
   const names = Object.keys(PARENT_SCOPED_DELETES);
-  const results = await prisma.$transaction(
-    names.map((name) => deleteManyOf(name)({ where: PARENT_SCOPED_DELETES[name](scope) })) as never[],
-  );
+  const results = await prisma.$transaction([
+    ...names.map((name) => deleteManyOf(name)({ where: PARENT_SCOPED_DELETES[name](scope) })),
+    prisma.family.updateMany({ where: { id: parent.familyId }, data: { membersChangedAt: new Date() } }),
+  ] as never[]);
   const rows: Record<string, number> = {};
   names.forEach((name, i) => {
     const r = results[i] as { count?: number } | undefined;
