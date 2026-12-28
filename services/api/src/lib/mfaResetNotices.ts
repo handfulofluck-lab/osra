@@ -4,7 +4,8 @@ import { getRedis } from "../redis.js";
 import { appPublicUrl, getEmailSender } from "./email/index.js";
 import { mfaResetNoticeEmail, normalizeEmailLocale, type Locale, type MfaResetStage } from "./email/templates.js";
 import { MFA_RESET_WINDOW_GRACE_MS, resetEndsAt } from "./mfaReset.js";
-import { pushTargetsOf, resetPushMessage, sendResetPush, type PushTarget } from "./mfaResetPush.js";
+import { pushTargetsOf, sendResetPush, type PushTarget } from "./mfaResetPush.js";
+import { buildResetPushMessage } from "./push/messages.js";
 import { primaryLanguageOf } from "./otp/index.js";
 
 /**
@@ -105,7 +106,7 @@ async function pushToOtherParent(requestId: string, stage: MfaResetStage, parent
   const key = `${noticeKey(requestId, stage, parentId)}:push`;
   if ((await getRedis().set(key, "sending", "EX", SENDING_TTL_SECONDS, "NX")) !== "OK") return;
   const targets = await pushTargetsOf(prisma, parentId);
-  const taken = targets.length === 0 ? 0 : await sendResetPush(targets, resetPushMessage(stage, await parentEmailLocale(parentId)), log);
+  const taken = targets.length === 0 ? 0 : await sendResetPush(targets, buildResetPushMessage(stage, await parentEmailLocale(parentId)), log);
   if (taken > 0 || targets.length === 0) await getRedis().set(key, "sent", "EX", SENT_TTL_SECONDS);
   else await getRedis().del(key);
 }
@@ -116,7 +117,7 @@ async function pushToOtherParent(requestId: string, stage: MfaResetStage, parent
  */
 export function startOwnResetPush(parentId: string, targets: PushTarget[], log: Log): void {
   if (targets.length === 0) return;
-  track(parentEmailLocale(parentId).then((locale) => sendResetPush(targets, resetPushMessage("own", locale), log)), log);
+  track(parentEmailLocale(parentId).then((locale) => sendResetPush(targets, buildResetPushMessage("own", locale), log)), log);
 }
 
 const inFlight = new Set<Promise<unknown>>();
