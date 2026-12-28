@@ -30,6 +30,7 @@ const rules = (socialMonitoring: unknown) => ({ socialMonitoring });
  * - End the alerts of chat apps too -> the "via whatsapp" alert is lost.
  * - Leave the key out of `withStoredInAppSearch` -> an older Parent app changes the answer.
  * - Keep the key in `sameSocialMonitoring` -> answering changes the origin of the app choice.
+ * - Leave the country or the released markets out of `textFeaturesFor` -> the Parent app is told something else.
  * - Leave the country out of `filterAgentRules` -> a phone in the US is told to read calls and texts.
  */
 describe("the parent's switch for the list of calls and texts", () => {
@@ -116,6 +117,26 @@ describe("the parent's switch for the list of calls and texts", () => {
   it("starts without an answer for a new child", () => {
     expect(newChildRuleSetRow("child-1").socialMonitoring).not.toHaveProperty("call_text_list");
     expect(DEFAULT_RULESET.socialMonitoring).not.toHaveProperty("call_text_list");
+  });
+
+  it("tells the Parent app what this family can have, and never the phone", async () => {
+    const read = async (family: object | null, header: (app: Awaited<ReturnType<typeof buildApp>>) => Record<string, string>) => {
+      const app = await buildApp(rulesRoutes, "/v1/rules");
+      prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1", consentStatus: "granted", family });
+      prismaMock.device.findUnique.mockResolvedValue({ id: "dev-1", childId: "child-1", child: { familyId: "fam-1" } });
+      prismaMock.ruleSet.findUnique.mockResolvedValue(null);
+      const res = await app.inject({ method: "GET", url: "/v1/rules/child-1", headers: header(app) });
+      await app.close();
+      expect(res.statusCode).toBe(200);
+      return res.json().textFeatures;
+    };
+    expect(await read(DUBAI, authHeader)).toEqual({ callTextList: true, textCheck: true });
+    expect((await read(US, authHeader)).callTextList).toBe(false);
+    expect(await read(null, authHeader)).toEqual({ callTextList: false, textCheck: false });
+    expect(await read(DUBAI, deviceHeader)).toBeUndefined();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("OSRA_DEPLOYMENT_SCOPE", "production");
+    expect(await read(DUBAI, authHeader)).toEqual({ callTextList: true, textCheck: false });
   });
 
   it("tells the phone the answer, and no in the United States", async () => {

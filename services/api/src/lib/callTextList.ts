@@ -1,5 +1,5 @@
 import { prisma } from "../db.js";
-import { callAndTextListOpen, type MarketSignals } from "./marketGate.js";
+import { callAndTextListOpen, chatCheckAvailability, type MarketSignals } from "./marketGate.js";
 
 /**
  * The parent's switch for the list of calls and text messages in OSRA Kids Full, WhatsApp calls included. It lives in
@@ -33,6 +33,19 @@ export async function callTextListRefusalFor(childId: string): Promise<CallTextL
       ruleSet: { select: { socialMonitoring: true } },
     },
   }));
+}
+
+/**
+ * For the Parent app: whether this family can have the list, and whether texts can be checked for signs of danger.
+ * It shows the question and the row "Text messages" only then. A child or family that cannot be read has neither.
+ */
+export async function textFeaturesFor(childId: string): Promise<{ callTextList: boolean; textCheck: boolean }> {
+  const child = await prisma.child.findUnique({
+    where: { id: childId },
+    select: { family: { select: { region: true, timezone: true, timezoneSource: true } } },
+  });
+  if (!child?.family) return { callTextList: false, textCheck: false };
+  return { callTextList: callAndTextListOpen(child.family), textCheck: chatCheckAvailability(child.family).available };
 }
 
 /**

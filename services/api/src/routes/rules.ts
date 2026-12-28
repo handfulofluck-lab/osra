@@ -7,7 +7,7 @@ import { requireParent, requireFamily, requirePermission } from "../middleware/r
 import { requireConsent } from "../middleware/requireConsent.js";
 import { assertDeviceReadAllowed } from "../lib/consent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
-import { CALL_TEXT_LIST_KEY } from "../lib/callTextList.js";
+import { CALL_TEXT_LIST_KEY, textFeaturesFor } from "../lib/callTextList.js";
 import { DEFAULT_RULESET } from "../lib/defaultRules.js";
 import { nextPreviewRevisions, type PreviewRevisions } from "../lib/incomingPreviews.js";
 import { filterAgentRules, toApiRuleSet } from "../lib/ruleSync.js";
@@ -323,7 +323,7 @@ export async function rulesRoutes(app: FastifyInstance) {
     const rules = row
       ? toApiRuleSet(row as unknown as Record<string, unknown>)
       : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
-    if (user?.role !== "device") return rules;
+    if (user?.role !== "device") return { ...rules, textFeatures: await textFeaturesFor(childId) };
     // #1133: a computer also gets the time zone a parent chose for it. A failed look-up leaves it out: it keeps its own.
     const zone = await computerZoneForRules(user.deviceId ?? user.sub).catch(() => ({}));
     return { ...(await filterAgentRules(childId, rules)), ...zone };
