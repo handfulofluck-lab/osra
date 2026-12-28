@@ -173,7 +173,6 @@ ms | 320-200 | setup-pair.paired | shortened | Sambungkan telefon Maya
 ms | 320-200 | setup-pair.paired | wordBroken | Telefon disambungkan.
 ms | 320-200 | setup-pair.pending | shortened | Sambungkan telefon Maya
 ms | 390-100 | settings-delete-account | shortened | Taip e-mel anda untuk mengesahkan: parent@example.com
-tr | 320-200 | alert-search | boxTooSmall | Kendine zarar verme
 tr | 320-200 | child-consent-revoke | shortened | Onaylamak için Maya yazın
 tr | 320-200 | child-history | boxTooSmall | Yalnızca engellenenler
 tr | 320-200 | child-pair | shortened | Maya için telefonu bağlayın

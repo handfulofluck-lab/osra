@@ -234,6 +234,12 @@ final _alerts = [
   ScreenCase('alerts.menu', route: '/alerts', open: (d) => d.tap('alerts-overflow-menu')),
   for (final id in ['sos', 'social', 'search', 'time', 'access', 'update', 'setup', 'web'])
     ScreenCase('alert-$id', route: '/alerts/al-$id'),
+  // The longest app name: the second WhatsApp on a phone.
+  ScreenCase('alert-social.second-copy',
+      route: '/alerts/al-social',
+      routes: (f) => f.routes(alerts: [
+            {...f.socialAlert, 'metadata': {...f.socialAlert['metadata'] as Map, 'secondCopy': true}},
+          ])),
   // The server had the site's name and deleted it after 90 days.
   ScreenCase('alert-web.name-deleted',
       route: '/alerts/al-web',
