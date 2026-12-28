@@ -150,6 +150,11 @@ interface EmailCatalog {
   servicePauseBodyEnded: string;
   servicePauseOwnerEnded: string;
   servicePauseCoParentEnded: string;
+  servicePauseTrialEndingTitle: string;
+  servicePauseTrialEndsOn: string;
+  servicePauseTrialEnded: string;
+  servicePauseTrialOwner: string;
+  servicePauseTrialCoParent: string;
   servicePauseLeave: string;
   servicePauseLeaveAndroid: string;
   servicePauseLeaveIos: string;
@@ -879,7 +884,9 @@ export function pauseWarningEmail(
     reason: "payment" | "store_paused" | "ended";
     /** The warning that the 48 hours count from. `false`: an earlier one, for a plan that will not renew. */
     reminder: boolean;
-    /** Only for `ended`: when the plan ends, or null when it is over already. */
+    /** Only for `ended`: the free trial ends (#2484), not a plan somebody paid for. */
+    trial?: boolean;
+    /** Only for `ended`: when it ends, or null when it is over already. */
     endsAt: Date | null;
     platforms: string[];
     owner: boolean;
@@ -890,7 +897,7 @@ export function pauseWarningEmail(
   locale: Locale = "both",
 ): EmailMessage {
   const store = STORE_SUBSCRIPTIONS[opts.store];
-  const endedTitle = (c: ReturnType<typeof catalogFor>) => (opts.reminder ? c.servicePauseStopTitle : c.servicePauseEndingTitle);
+  const endedTitle = (c: ReturnType<typeof catalogFor>) => (opts.reminder ? c.servicePauseStopTitle : opts.trial ? c.servicePauseTrialEndingTitle : c.servicePauseEndingTitle);
   const devices = (c: ReturnType<typeof catalogFor>, at: (time: Date) => string) => [
     ...opts.offline.map(({ name, since, opensWithPin }) =>
       interpolatePart(opensWithPin ? c.servicePauseOfflinePin : c.servicePauseOffline, { device: isolatedNamePart(name), when: at(since) })),
@@ -909,8 +916,10 @@ export function pauseWarningEmail(
       return {
         title: endedTitle(c),
         body: [
-          `${opts.endsAt ? interpolateText(c.servicePauseEndsOn, { end: at(opts.endsAt) }) : c.servicePauseEnded} ${interpolateText(c.servicePauseBodyEnded, { when: at(opts.pausesAt) })}`,
-          opts.owner ? c.servicePauseOwnerEnded : c.servicePauseCoParentEnded,
+          `${opts.endsAt ? interpolateText(opts.trial ? c.servicePauseTrialEndsOn : c.servicePauseEndsOn, { end: at(opts.endsAt) }) : opts.trial ? c.servicePauseTrialEnded : c.servicePauseEnded} ${interpolateText(c.servicePauseBodyEnded, { when: at(opts.pausesAt) })}`,
+          opts.trial
+            ? opts.owner ? c.servicePauseTrialOwner : c.servicePauseTrialCoParent
+            : opts.owner ? c.servicePauseOwnerEnded : c.servicePauseCoParentEnded,
           ...devices(c, at),
           ...(known.length > 0 ? [c.servicePauseLeave, ...known] : []),
         ],

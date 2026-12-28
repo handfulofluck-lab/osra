@@ -964,6 +964,11 @@ before, or once only when the end is less than about three days away. Protection
 day after the end, and never less than 48 hours after the last warning. `service_pauses.reason` keeps why: when a failed
 payment turns into an ended plan, the parents are warned anew. The e-mail says how to remove OSRA Kids without paying.
 
+A **free trial** (#2484) has no store, so its own date ends it. The first warning comes 7 days before the end, the
+last at least 48 hours before the pause. A purchase ends the trial and any announced pause. A payment that has not
+cleared is asked about first, and without the store's answer nothing is paused. Trials are not counted in the safety
+stop for many families at once, because they end every day by themselves.
+
 During a pause that answer also has nothing switched on, for apps that do not know the field; the parents' own rules stay
 as they are. At each check-in a paused device gets `unlock`, and `resume_internet` if its internet was paused, until a
 release stands after its last lock. `lock`, `pause`, `wind_down`, `pause_internet`, `locate_now` and `bonus_time` are
