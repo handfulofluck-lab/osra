@@ -6609,6 +6609,14 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا يمكن لتطبيق أسرة للأطفال عرض إشعاره على هاتف طفلك، لأن إشعاراته متوقفة. افتح التطبيق على ذلك الهاتف وفعّل الإشعارات.';
 
   @override
+  String get alertTitlePreciseLocationOff => 'تم إيقاف الموقع الدقيق';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return 'يشارك هاتف $childName الآن موقعًا تقريبيًا فقط. وقد لا يصلك تنبيه عند وصول $childName إلى مكان محفوظ أو عند المغادرة. على ذلك الهاتف، فعّل الموقع الدقيق لتطبيق أسرة للأطفال.';
+  }
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'إعداد البطارية يحتاج إلى متابعة';
 
@@ -7643,4 +7651,36 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'يمكنك إعادة تعيين رمز PIN بعد 24 ساعة من إعداد تطبيق المصادقة.';
+
+  @override
+  String get alertTitleAfterRestore => 'يُرجى مراجعة إعدادات عائلتك';
+
+  @override
+  String alertBodyAfterRestoreCheckSettings(String from, String to) {
+    return 'اضطررنا إلى استعادة بيانات تطبيق أسرة من نسخة احتياطية. قد تكون التغييرات التي أُجريت بين يوم $from ويوم $to مفقودة. يُرجى مراجعة ما يلي:';
+  }
+
+  @override
+  String get alertAfterRestoreRules =>
+      'القواعد والحدود الزمنية والمواقع المحظورة: هل كل شيء كما ضبطته؟';
+
+  @override
+  String get alertAfterRestoreNotifications =>
+      'الإشعارات وفحص الرسائل: هل فُعّلت التنبيهات المناسبة للأشخاص المناسبين؟';
+
+  @override
+  String get alertAfterRestoreBirthDates =>
+      'تواريخ الميلاد: هل ما زالت صحيحة لكل طفل؟';
+
+  @override
+  String get alertAfterRestoreDevices =>
+      'الأجهزة: إذا أقرنت جهازًا خلال تلك الفترة، فأقرنه مرة أخرى. افتح صفحة طفلك واضغط على «إقران جهاز».';
+
+  @override
+  String alertAfterRestoreTime(String time, String zone) {
+    return '$time بتوقيت $zone';
+  }
+
+  @override
+  String get alertAfterRestoreButton => 'مراجعة الإعدادات';
 }

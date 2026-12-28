@@ -6310,6 +6310,14 @@ class AppLocalizationsUr extends AppLocalizations {
       'OSRA Kids آپ کے بچے کے فون پر اپنی اطلاع نہیں دکھا سکتی کیونکہ اس کی اطلاعات بند ہیں۔ اس فون پر OSRA Kids کھولیں اور اطلاعات آن کریں۔';
 
   @override
+  String get alertTitlePreciseLocationOff => 'قطعی مقام بند کر دیا گیا';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return '$childName کا فون اب صرف تخمینی مقام شیئر کرتا ہے۔ جب $childName کہیں پہنچے یا وہاں سے نکلے تو ہو سکتا ہے آپ کو الرٹس نہ ملیں۔ اس فون پر OSRA Kids کے لیے قطعی مقام آن کریں۔';
+  }
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'بیٹری کی ترتیب پر توجہ درکار ہے';
 
@@ -7341,4 +7349,37 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'توثیقی ایپ سیٹ اپ کرنے کے 24 گھنٹے بعد آپ PIN ری سیٹ کر سکتے ہیں۔';
+
+  @override
+  String get alertTitleAfterRestore =>
+      'براہِ کرم اپنے خاندان کی ترتیبات چیک کریں';
+
+  @override
+  String alertBodyAfterRestoreCheckSettings(String from, String to) {
+    return 'ہمیں OSRA کو بیک اپ سے بحال کرنا پڑا۔ $from اور $to کے درمیان کی گئی تبدیلیاں غائب ہو سکتی ہیں۔ براہِ کرم ایک بار ان چیزوں کو دیکھ لیں:';
+  }
+
+  @override
+  String get alertAfterRestoreRules =>
+      'قواعد، وقت کی حدیں اور بلاک کردہ سائٹس: کیا سب کچھ ویسا ہی ہے جیسا آپ نے سیٹ کیا تھا؟';
+
+  @override
+  String get alertAfterRestoreNotifications =>
+      'اطلاعات اور پیغامات کی جانچ: کیا درست افراد اور الرٹس آن ہیں؟';
+
+  @override
+  String get alertAfterRestoreBirthDates =>
+      'تاریخِ پیدائش: کیا ہر بچے کے لیے اب بھی درست ہے؟';
+
+  @override
+  String get alertAfterRestoreDevices =>
+      'ڈیوائسز: اگر آپ نے اس دوران کوئی ڈیوائس منسلک کی تھی تو اسے دوبارہ منسلک کریں۔ اپنے بچے کا صفحہ کھولیں اور «ڈیوائس جوڑیں» پر ٹیپ کریں۔';
+
+  @override
+  String alertAfterRestoreTime(String time, String zone) {
+    return '$time ($zone)';
+  }
+
+  @override
+  String get alertAfterRestoreButton => 'ترتیبات چیک کریں';
 }

@@ -6362,6 +6362,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA Kids ne peut pas afficher sa notification sur le téléphone de votre enfant, car ses notifications sont désactivées. Sur ce téléphone, ouvrez OSRA Kids et réactivez-les.';
 
   @override
+  String get alertTitlePreciseLocationOff => 'Position exacte désactivée';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return 'Le téléphone de $childName ne partage désormais qu’une position approximative. Vous risquez de ne pas recevoir d’alertes lorsque $childName arrive ou part. Sur ce téléphone, activez la position exacte pour OSRA Kids.';
+  }
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'Paramètre de batterie à vérifier';
 
@@ -7415,4 +7423,37 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.';
+
+  @override
+  String get alertTitleAfterRestore =>
+      'Veuillez vérifier les paramètres de votre famille';
+
+  @override
+  String alertBodyAfterRestoreCheckSettings(String from, String to) {
+    return 'Nous avons dû restaurer OSRA à partir d’une sauvegarde. Les modifications effectuées entre $from et $to peuvent manquer. Veuillez vérifier ces éléments une fois :';
+  }
+
+  @override
+  String get alertAfterRestoreRules =>
+      'Règles, limites de temps et sites bloqués : tout est-il réglé comme vous l’aviez défini ?';
+
+  @override
+  String get alertAfterRestoreNotifications =>
+      'Notifications et vérifications des messages : les bonnes personnes et les bonnes alertes sont-elles activées ?';
+
+  @override
+  String get alertAfterRestoreBirthDates =>
+      'Dates de naissance : sont-elles toujours exactes pour chaque enfant ?';
+
+  @override
+  String get alertAfterRestoreDevices =>
+      'Appareils : si vous avez connecté un appareil pendant cette période, connectez-le à nouveau. Ouvrez la page de votre enfant et appuyez sur « Associer un appareil ».';
+
+  @override
+  String alertAfterRestoreTime(String time, String zone) {
+    return '$time ($zone)';
+  }
+
+  @override
+  String get alertAfterRestoreButton => 'Vérifier les paramètres';
 }

@@ -768,6 +768,14 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "warning";
     }
 
+    // The phone doesn't know the child's name, so the server writes the sentence.
+    const isPreciseLocationOff = category === "tamper" && acceptedMetadata.type === "precise_location_off";
+    if (isPreciseLocationOff) {
+      acceptedMetadata = { type: "precise_location_off" };
+      effectiveTitle = "Precise location was switched off";
+      effectiveBody = `${child.displayName}'s phone now shares only a rough location. You may not get alerts when ${child.displayName} arrives or leaves. On that phone, turn on precise location for OSRA Kids.`;
+    }
+
     if (isAccessibilityRestored) {
       acceptedMetadata = {
         type: "accessibility_restored",
@@ -858,7 +866,9 @@ export async function alertsRoutes(app: FastifyInstance) {
                 ? { bodyKey: "alertBodyLockScreenMissing" as const, params: { model: lockScreenMissingOn } }
                 : isParentPinSet
                   ? { bodyKey: "alertBodyParentPinSet" as const, params: { childName: child.displayName } }
-                  : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+                  : isPreciseLocationOff
+                    ? { bodyKey: "alertBodyPreciseLocationOff" as const, params: { childName: child.displayName } }
+                    : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
       // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
       // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it

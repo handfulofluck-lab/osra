@@ -9926,6 +9926,18 @@ abstract class AppLocalizations {
   /// **'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.'**
   String get alertBodyNotificationsOff;
 
+  /// No description provided for @alertTitlePreciseLocationOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Precise location was switched off'**
+  String get alertTitlePreciseLocationOff;
+
+  /// Alert body when the exact location was switched off on the child's phone after the setup.
+  ///
+  /// In en, this message translates to:
+  /// **'{childName}\'s phone now shares only a rough location. You may not get alerts when {childName} arrives or leaves. On that phone, turn on precise location for OSRA Kids.'**
+  String alertBodyPreciseLocationOff(String childName);
+
   /// No description provided for @alertTitleBatteryExemptionLost.
   ///
   /// In en, this message translates to:
@@ -11503,6 +11515,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You can reset a PIN 24 hours after you set up the authenticator app.'**
   String get resetPinAfterAuthenticator;
+
+  /// An alert to every parent, once after a restore from a backup. The words are the email's (services/api/data/email-l10n).
+  ///
+  /// In en, this message translates to:
+  /// **'Please check your family\'s settings'**
+  String get alertTitleAfterRestore;
+
+  /// Then the lines alertAfterRestoreRules, …Notifications, …BirthDates and …Devices.
+  ///
+  /// In en, this message translates to:
+  /// **'We had to restore OSRA from a backup. Changes made between {from} and {to} may be missing. Please look at these once:'**
+  String alertBodyAfterRestoreCheckSettings(String from, String to);
+
+  /// No description provided for @alertAfterRestoreRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Rules, time limits and blocked sites: is everything as you set it?'**
+  String get alertAfterRestoreRules;
+
+  /// No description provided for @alertAfterRestoreNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications and message checks: are the right people and alerts switched on?'**
+  String get alertAfterRestoreNotifications;
+
+  /// No description provided for @alertAfterRestoreBirthDates.
+  ///
+  /// In en, this message translates to:
+  /// **'Dates of birth: are they still right for each child?'**
+  String get alertAfterRestoreBirthDates;
+
+  /// No description provided for @alertAfterRestoreDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices: if you connected a device in that time, connect it again. Open your child\'s page and tap Pair a device.'**
+  String get alertAfterRestoreDevices;
+
+  /// {from} and {to} of alertBodyAfterRestoreCheckSettings: date and time, then the family's time zone, like the email.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} ({zone})'**
+  String alertAfterRestoreTime(String time, String zone);
+
+  /// Below the alert. Opens Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Check settings'**
+  String get alertAfterRestoreButton;
 }
 
 class _AppLocalizationsDelegate
