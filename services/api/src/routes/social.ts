@@ -51,7 +51,7 @@ import {
 } from "../lib/incomingPreviews.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { cutPreview } from "../lib/previewCut.js";
-import { messageTimes, replayKey } from "../lib/messageReplay.js";
+import { MAX_CAPTURED_AGO_MS, messageTimes, replayKey } from "../lib/messageReplay.js";
 import {
   EVENT_ID_REUSED,
   UPLOAD_UNFINISHED,
@@ -73,8 +73,6 @@ import { keepMostSerious } from "../lib/concernTypes.js";
 
 /** The largest time a JavaScript date can hold. */
 const MAX_DATE_MS = 8.64e15;
-/** What waits on a phone is kept for 7 days (ADR-0094), and a line is compared with the 48 hours before it (ADR-0096). */
-const MAX_CAPTURED_AGO_MS = 10 * 24 * 60 * 60_000;
 
 const ScanSchema = z.object({
   childId: z.string().min(1),
