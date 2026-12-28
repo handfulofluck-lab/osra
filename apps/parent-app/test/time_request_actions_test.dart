@@ -542,7 +542,7 @@ void main() {
       'req-old-expired',
     ]);
     expect(merged.last.timeRequestExpired, isTrue);
-    expect(computeP14BadgeCount([expired, openToday]), 1);
+    expect([expired, openToday].where(p14NeedsParent).length, 1);
   });
 
   // #1602 + #1583/#1584 review (Codex 7517064962): 60-minute (1 h) asks must classify identically
