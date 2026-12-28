@@ -295,6 +295,18 @@ void main() {
       await unmount(tester);
     });
 
+    // #2484. Mutant: say that it did not work, without the reason.
+    testWidgets('Allow for a first device without a trial or subscription says what is needed', (tester) async {
+      final api = claimApi(() => pending, approve: const FakeHttpError(402, {'error': 'plan_required'}));
+      await pumpScreen(tester, api);
+      await nextRead(tester);
+      await tester.tap(find.byKey(const ValueKey('pairClaimAllow')));
+      await flushFakeHttp(tester);
+      expect(find.text('To connect your first device, your family needs a subscription.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('pairClaimDeny')), findsOneWidget);
+      await unmount(tester);
+    });
+
     testWidgets('a failed decision says so and keeps Allow and Deny', (tester) async {
       final api = claimApi(() => pending,
           approve: const FakeHttpError(409, {'error': 'claim_not_pending'}));

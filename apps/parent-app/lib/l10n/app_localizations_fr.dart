@@ -7550,4 +7550,77 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.';
+
+  @override
+  String trialSignupTitle(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days jours gratuits',
+      one: '1 jour gratuit',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialSignupStart =>
+      'Vos jours gratuits commencent quand vous confirmez votre adresse e-mail. Aucun moyen de paiement n’est nécessaire et rien n’est débité automatiquement. Vous pouvez vous abonner à tout moment.';
+
+  @override
+  String trialSignupPrice(String month, String year) {
+    return 'Après les jours gratuits, l’abonnement coûte $month par mois ou $year par an.';
+  }
+
+  @override
+  String trialSignupPriceLater(String store) {
+    return 'Le prix s’affiche dans $store avant que vous vous abonniez.';
+  }
+
+  @override
+  String get trialSignupEnd =>
+      'Sans abonnement, OSRA est suspendu après les jours gratuits et ne protège plus les appareils de vos enfants.';
+
+  @override
+  String get trialActive => 'Votre essai gratuit est en cours.';
+
+  @override
+  String trialDaysLeft(int days, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Il reste $days jours. L’essai gratuit se termine le $date.',
+      one: 'Il reste 1 jour. L’essai gratuit se termine le $date.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialNoCharge =>
+      'Rien n’est débité automatiquement. Sans abonnement, OSRA est suspendu après l’essai gratuit et ne protège plus les appareils de vos enfants.';
+
+  @override
+  String trialLostDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other:
+          'Si vous vous abonnez maintenant, vous payez aujourd’hui et perdez les $days jours gratuits restants.',
+      one:
+          'Si vous vous abonnez maintenant, vous payez aujourd’hui et perdez votre dernier jour gratuit.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String trialEnding(String date) {
+    return 'Votre essai gratuit se termine le $date. Sans abonnement, OSRA ne protégera plus ensuite les appareils de vos enfants.';
+  }
+
+  @override
+  String get trialEnded =>
+      'Votre essai gratuit est terminé. OSRA a besoin d’un abonnement pour protéger les appareils de vos enfants.';
+
+  @override
+  String get pairNeedsPlan =>
+      'Pour connecter votre premier appareil, votre famille a besoin d’un abonnement.';
 }

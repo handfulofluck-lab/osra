@@ -7414,4 +7414,76 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'You can reset a PIN 24 hours after you set up the authenticator app.';
+
+  @override
+  String trialSignupTitle(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days free',
+      one: '1 day free',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialSignupStart =>
+      'Your free days start when you confirm your email address. You don’t need a payment method, and nothing is charged automatically. You can subscribe at any time.';
+
+  @override
+  String trialSignupPrice(String month, String year) {
+    return 'After the free days, a subscription costs $month per month or $year per year.';
+  }
+
+  @override
+  String trialSignupPriceLater(String store) {
+    return '$store shows you the price before you subscribe.';
+  }
+
+  @override
+  String get trialSignupEnd =>
+      'If you don’t subscribe, OSRA pauses after the free days and stops protecting your children’s devices.';
+
+  @override
+  String get trialActive => 'Your free trial is running.';
+
+  @override
+  String trialDaysLeft(int days, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days left. The free trial ends on $date.',
+      one: '1 day left. The free trial ends on $date.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialNoCharge =>
+      'Nothing is charged automatically. Without a subscription, OSRA pauses after the free trial and stops protecting your children’s devices.';
+
+  @override
+  String trialLostDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other:
+          'If you subscribe now, you pay today and lose the $days free days you have left.',
+      one: 'If you subscribe now, you pay today and lose your last free day.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String trialEnding(String date) {
+    return 'Your free trial ends on $date. Without a subscription, OSRA then stops protecting your children’s devices.';
+  }
+
+  @override
+  String get trialEnded =>
+      'Your free trial has ended. OSRA needs a subscription to protect your children’s devices.';
+
+  @override
+  String get pairNeedsPlan =>
+      'To connect your first device, your family needs a subscription.';
 }

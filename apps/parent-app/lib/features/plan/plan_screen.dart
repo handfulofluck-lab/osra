@@ -34,6 +34,9 @@ String? planWarningText(BuildContext context, FamilyPlan plan, PlanStore fallbac
     PlanStatus.paused => plan.isOwner ? l10n.planPaused(store) : l10n.planPausedCoParent,
     PlanStatus.pending => l10n.planPending(store),
     PlanStatus.ended => l10n.planEnded,
+    PlanStatus.none when plan.trialEnded(DateTime.now()) => l10n.trialEnded,
+    PlanStatus.active when plan.onTrial && plan.endsSoon(DateTime.now()) =>
+      l10n.trialEnding(_planDate(context, plan.until!)),
     PlanStatus.active when plan.endsSoon(DateTime.now()) => l10n.planEnding(_planDate(context, plan.until!)),
     _ => null,
   };
@@ -83,9 +86,15 @@ class _PlanBody extends ConsumerWidget {
     final manageOn = plan.manageOn;
     // Paid, or being paid: "no plan yet" and the prices would invite a second payment.
     final waiting = plan.canBuy && activity.paymentOpen;
-    final warning = waiting ? null : planWarningText(context, plan, here);
+    final days = plan.trialDaysLeft(DateTime.now());
+    // During the trial the lines below the headline already say when it ends and what stops then.
+    final warning = waiting || days > 0 ? null : planWarningText(context, plan, here);
     final headline = _headline(l10n);
-    final date = warning == null ? _dateLine(context) : null;
+    final date = days > 0
+        ? l10n.trialDaysLeft(days, _planDate(context, plan.trialUntil!))
+        : warning == null
+            ? _dateLine(context)
+            : null;
     const gap = SizedBox(height: AppSpace.lg);
 
     return ListView(
@@ -98,6 +107,10 @@ class _PlanBody extends ConsumerWidget {
         if (date != null) ...[
           const SizedBox(height: AppSpace.xs),
           Text(date, key: const ValueKey('planDate'), style: text.bodyMedium),
+        ],
+        if (days > 0) ...[
+          const SizedBox(height: AppSpace.xs),
+          Text(l10n.trialNoCharge, key: const ValueKey('trialNoCharge'), style: text.bodyMedium),
         ],
         if (warning != null) ...[
           if (headline != null) const SizedBox(height: AppSpace.sm),
@@ -130,7 +143,7 @@ class _PlanBody extends ConsumerWidget {
               child: Text(l10n.planManage(planStoreName(l10n, manageOn)), textAlign: TextAlign.center),
             ),
         ],
-        if (plan.canBuy && !waiting) ...[gap, _Offers(ended: plan.status == PlanStatus.ended)],
+        if (plan.canBuy && !waiting) ...[gap, _Offers(ended: plan.status == PlanStatus.ended, freeDaysLost: days)],
         // "Check again" does the same while a payment is being confirmed.
         if (plan.isOwner &&
             (manageOn == null || manageOn == here) &&
@@ -148,6 +161,8 @@ class _PlanBody extends ConsumerWidget {
 
   /// Null for a status whose warning says it all.
   String? _headline(AppLocalizations l10n) => switch (plan.status) {
+        PlanStatus.active when plan.onTrial => l10n.trialActive,
+        PlanStatus.none when plan.trialUntil != null => null,
         PlanStatus.active => l10n.planActive,
         PlanStatus.none => l10n.planNone,
         PlanStatus.unknown => l10n.planUnknown,
@@ -204,9 +219,12 @@ class _Notice extends ConsumerWidget {
 }
 
 class _Offers extends ConsumerWidget {
-  const _Offers({required this.ended});
+  const _Offers({required this.ended, required this.freeDaysLost});
 
   final bool ended;
+
+  /// A purchase ends the free days that are left (Karim, 28 December 2026). Said above the prices, before any tap.
+  final int freeDaysLost;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -226,6 +244,10 @@ class _Offers extends ConsumerWidget {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (freeDaysLost > 0) ...[
+                      Text(l10n.trialLostDays(freeDaysLost), key: const ValueKey('trialLostDays')),
+                      const SizedBox(height: AppSpace.md),
+                    ],
                     for (final offer in offers) _offer(context, ref, offer, blocked),
                     Text(l10n.planAutoRenewNote(store), style: Theme.of(context).textTheme.bodySmall),
                     Wrap(children: [
@@ -331,7 +353,8 @@ class PlanBanner extends ConsumerWidget {
     final label = switch (plan) {
       // Only where the plan screen can open the store that bills the family.
       _ when plan.isOwner && plan.paymentFailed && plan.manageOn == here => l10n.planUpdatePayment,
-      _ when plan.canBuy => l10n.planResubscribe,
+      _ when plan.canBuy && plan.status == PlanStatus.ended => l10n.planResubscribe,
+      _ when plan.canBuy => l10n.planSubscribe,
       _ => l10n.planTitle,
     };
     return _WarningCard(

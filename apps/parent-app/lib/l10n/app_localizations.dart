@@ -11707,6 +11707,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You can reset a PIN 24 hours after you set up the authenticator app.'**
   String get resetPinAfterAuthenticator;
+
+  /// #2484: title of the free trial card on Create account, above the consent box.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{1 day free} other{{days} days free}}'**
+  String trialSignupTitle(int days);
+
+  /// Body of that card.
+  ///
+  /// In en, this message translates to:
+  /// **'Your free days start when you confirm your email address. You don’t need a payment method, and nothing is charged automatically. You can subscribe at any time.'**
+  String get trialSignupStart;
+
+  /// On that card. Both prices come from the store, currency included.
+  ///
+  /// In en, this message translates to:
+  /// **'After the free days, a subscription costs {month} per month or {year} per year.'**
+  String trialSignupPrice(String month, String year);
+
+  /// On that card when the store does not answer. store: Google Play or planAppStoreName.
+  ///
+  /// In en, this message translates to:
+  /// **'{store} shows you the price before you subscribe.'**
+  String trialSignupPriceLater(String store);
+
+  /// Last sentence of that card.
+  ///
+  /// In en, this message translates to:
+  /// **'If you don’t subscribe, OSRA pauses after the free days and stops protecting your children’s devices.'**
+  String get trialSignupEnd;
+
+  /// Headline on Family plan during the free trial.
+  ///
+  /// In en, this message translates to:
+  /// **'Your free trial is running.'**
+  String get trialActive;
+
+  /// Below trialActive. days counts the running day; date is written in the app language.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{1 day left. The free trial ends on {date}.} other{{days} days left. The free trial ends on {date}.}}'**
+  String trialDaysLeft(int days, String date);
+
+  /// Below trialDaysLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is charged automatically. Without a subscription, OSRA pauses after the free trial and stops protecting your children’s devices.'**
+  String get trialNoCharge;
+
+  /// Above the prices on Family plan while free days are left: a subscription ends them.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{If you subscribe now, you pay today and lose your last free day.} other{If you subscribe now, you pay today and lose the {days} free days you have left.}}'**
+  String trialLostDays(int days);
+
+  /// Warning on Home and Family plan in the last 7 days of the free trial, for every parent. A co-parent cannot subscribe, so it gives no order.
+  ///
+  /// In en, this message translates to:
+  /// **'Your free trial ends on {date}. Without a subscription, OSRA then stops protecting your children’s devices.'**
+  String trialEnding(String date);
+
+  /// Warning on Home and Family plan after the free trial, without a subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Your free trial has ended. OSRA needs a subscription to protect your children’s devices.'**
+  String get trialEnded;
+
+  /// On the pairing screens and under Allow, when the server refuses a first device because the free trial is over. Button below: planTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'To connect your first device, your family needs a subscription.'**
+  String get pairNeedsPlan;
 }
 
 class _AppLocalizationsDelegate

@@ -4106,5 +4106,17 @@
   "alertTitlePinPaused": "Le code parental est en pause sur cet ordinateur",
   "alertBodyPinPaused": "OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment.",
   "authenticatorNeeded": "Pour cette étape, il vous faut une application d’authentification. Configurez-la une seule fois, puis revenez ici.",
-  "resetPinAfterAuthenticator": "Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification."
+  "resetPinAfterAuthenticator": "Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.",
+  "trialSignupTitle": "{days, plural, =1{1 jour gratuit} other{{days} jours gratuits}}",
+  "trialSignupStart": "Vos jours gratuits commencent quand vous confirmez votre adresse e-mail. Aucun moyen de paiement n’est nécessaire et rien n’est débité automatiquement. Vous pouvez vous abonner à tout moment.",
+  "trialSignupPrice": "Après les jours gratuits, l’abonnement coûte {month} par mois ou {year} par an.",
+  "trialSignupPriceLater": "Le prix s’affiche dans {store} avant que vous vous abonniez.",
+  "trialSignupEnd": "Sans abonnement, OSRA est suspendu après les jours gratuits et ne protège plus les appareils de vos enfants.",
+  "trialActive": "Votre essai gratuit est en cours.",
+  "trialDaysLeft": "{days, plural, =1{Il reste 1 jour. L’essai gratuit se termine le {date}.} other{Il reste {days} jours. L’essai gratuit se termine le {date}.}}",
+  "trialNoCharge": "Rien n’est débité automatiquement. Sans abonnement, OSRA est suspendu après l’essai gratuit et ne protège plus les appareils de vos enfants.",
+  "trialLostDays": "{days, plural, =1{Si vous vous abonnez maintenant, vous payez aujourd’hui et perdez votre dernier jour gratuit.} other{Si vous vous abonnez maintenant, vous payez aujourd’hui et perdez les {days} jours gratuits restants.}}",
+  "trialEnding": "Votre essai gratuit se termine le {date}. Sans abonnement, OSRA ne protégera plus ensuite les appareils de vos enfants.",
+  "trialEnded": "Votre essai gratuit est terminé. OSRA a besoin d’un abonnement pour protéger les appareils de vos enfants.",
+  "pairNeedsPlan": "Pour connecter votre premier appareil, votre famille a besoin d’un abonnement."
 }

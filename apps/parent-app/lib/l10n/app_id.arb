@@ -1996,5 +1996,17 @@
   "alertTitlePinPaused": "PIN orang tua dijeda di komputer ini",
   "alertBodyPinPaused": "OSRA Kids tidak dapat membaca jumlah percobaan PIN-nya. Demi keamanan, PIN orang tua akan berfungsi kembali dalam 1 jam. Anda dapat membuka kunci komputer dari ponsel Anda kapan saja.",
   "authenticatorNeeded": "Untuk langkah ini, Anda memerlukan aplikasi autentikator. Atur sekali saja, lalu kembali ke sini.",
-  "resetPinAfterAuthenticator": "Anda dapat mengatur ulang PIN 24 jam setelah autentikator diatur."
+  "resetPinAfterAuthenticator": "Anda dapat mengatur ulang PIN 24 jam setelah autentikator diatur.",
+  "trialSignupTitle": "{days, plural, other{{days} hari gratis}}",
+  "trialSignupStart": "Hari gratis dimulai saat Anda mengonfirmasi alamat email. Anda tidak memerlukan metode pembayaran, dan tidak ada biaya yang ditagih otomatis. Anda dapat berlangganan kapan saja.",
+  "trialSignupPrice": "Setelah hari gratis, biaya langganan {month} per bulan atau {year} per tahun.",
+  "trialSignupPriceLater": "{store} menampilkan harga sebelum Anda berlangganan.",
+  "trialSignupEnd": "Jika Anda tidak berlangganan, OSRA dijeda setelah hari gratis dan berhenti melindungi perangkat anak Anda.",
+  "trialActive": "Uji coba gratis Anda sedang berjalan.",
+  "trialDaysLeft": "{days, plural, other{Tersisa {days} hari. Uji coba gratis berakhir pada {date}.}}",
+  "trialNoCharge": "Tidak ada biaya yang ditagih otomatis. Tanpa langganan, OSRA dijeda setelah uji coba gratis dan berhenti melindungi perangkat anak Anda.",
+  "trialLostDays": "{days, plural, other{Jika berlangganan sekarang, Anda membayar hari ini dan kehilangan {days} hari gratis yang tersisa.}}",
+  "trialEnding": "Uji coba gratis Anda berakhir pada {date}. Tanpa langganan, OSRA kemudian berhenti melindungi perangkat anak Anda.",
+  "trialEnded": "Uji coba gratis Anda telah berakhir. OSRA memerlukan langganan untuk melindungi perangkat anak Anda.",
+  "pairNeedsPlan": "Untuk menghubungkan perangkat pertama, keluarga Anda memerlukan langganan."
 }

@@ -7475,4 +7475,77 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'توثیقی ایپ سیٹ اپ کرنے کے 24 گھنٹے بعد آپ PIN ری سیٹ کر سکتے ہیں۔';
+
+  @override
+  String trialSignupTitle(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days دن مفت',
+      one: '1 دن مفت',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialSignupStart =>
+      'آپ کے مفت دن اس وقت شروع ہوتے ہیں جب آپ اپنے ای میل پتے کی تصدیق کرتے ہیں۔ ادائیگی کے طریقے کی ضرورت نہیں، اور خود بخود کوئی رقم نہیں کٹتی۔ آپ کسی بھی وقت سبسکرائب کر سکتے ہیں۔';
+
+  @override
+  String trialSignupPrice(String month, String year) {
+    return 'مفت دنوں کے بعد سبسکرپشن کی قیمت $month فی مہینہ یا $year فی سال ہے۔';
+  }
+
+  @override
+  String trialSignupPriceLater(String store) {
+    return 'سبسکرائب کرنے سے پہلے $store آپ کو قیمت دکھاتا ہے۔';
+  }
+
+  @override
+  String get trialSignupEnd =>
+      'اگر آپ سبسکرائب نہیں کرتے تو مفت دنوں کے بعد OSRA عارضی طور پر رک جاتا ہے اور آپ کے بچوں کے آلات کی حفاظت نہیں کرتا۔';
+
+  @override
+  String get trialActive => 'آپ کی مفت آزمائش جاری ہے۔';
+
+  @override
+  String trialDaysLeft(int days, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days دن باقی ہیں۔ مفت آزمائش ختم ہونے کی تاریخ: $date۔',
+      one: '1 دن باقی ہے۔ مفت آزمائش ختم ہونے کی تاریخ: $date۔',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialNoCharge =>
+      'خود بخود کوئی رقم نہیں کٹتی۔ سبسکرپشن کے بغیر مفت آزمائش کے بعد OSRA عارضی طور پر رک جاتا ہے اور آپ کے بچوں کے آلات کی حفاظت نہیں کرتا۔';
+
+  @override
+  String trialLostDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other:
+          'اگر آپ ابھی سبسکرائب کریں تو آپ آج ادائیگی کریں گے اور آپ کے باقی $days مفت دن ختم ہو جائیں گے۔',
+      one:
+          'اگر آپ ابھی سبسکرائب کریں تو آپ آج ادائیگی کریں گے اور آپ کا آخری مفت دن ختم ہو جائے گا۔',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String trialEnding(String date) {
+    return 'آپ کی مفت آزمائش $date کو ختم ہو رہی ہے۔ سبسکرپشن کے بغیر OSRA اس کے بعد آپ کے بچوں کے آلات کی حفاظت نہیں کرے گا۔';
+  }
+
+  @override
+  String get trialEnded =>
+      'آپ کی مفت آزمائش ختم ہو گئی ہے۔ آپ کے بچوں کے آلات کی حفاظت کے لیے OSRA کو سبسکرپشن درکار ہے۔';
+
+  @override
+  String get pairNeedsPlan =>
+      'پہلا آلہ جوڑنے کے لیے آپ کے خاندان کو سبسکرپشن درکار ہے۔';
 }

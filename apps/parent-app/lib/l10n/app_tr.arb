@@ -2045,5 +2045,17 @@
   "alertTitlePinPaused": "Bu bilgisayarda ebeveyn PIN’i duraklatıldı",
   "alertBodyPinPaused": "OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz.",
   "authenticatorNeeded": "Bu adım için bir kimlik doğrulayıcı uygulamasına ihtiyacınız var. Bir kez kurun, sonra buraya dönün.",
-  "resetPinAfterAuthenticator": "Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz."
+  "resetPinAfterAuthenticator": "Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.",
+  "trialSignupTitle": "{days, plural, =1{1 gün ücretsiz} other{{days} gün ücretsiz}}",
+  "trialSignupStart": "Ücretsiz günleriniz, e-posta adresinizi onayladığınızda başlar. Ödeme yöntemi gerekmez ve otomatik olarak ücret alınmaz. İstediğiniz zaman abone olabilirsiniz.",
+  "trialSignupPrice": "Ücretsiz günlerden sonra abonelik ücreti ayda {month} veya yılda {year}.",
+  "trialSignupPriceLater": "Abone olmadan önce fiyatı {store} üzerinde görürsünüz.",
+  "trialSignupEnd": "Abone olmazsanız OSRA ücretsiz günlerden sonra duraklatılır ve çocuklarınızın cihazlarını korumayı bırakır.",
+  "trialActive": "Ücretsiz deneme süreniz devam ediyor.",
+  "trialDaysLeft": "{days, plural, =1{1 gün kaldı. Ücretsiz denemenin bitiş tarihi: {date}.} other{{days} gün kaldı. Ücretsiz denemenin bitiş tarihi: {date}.}}",
+  "trialNoCharge": "Otomatik olarak ücret alınmaz. Abonelik yoksa OSRA ücretsiz denemeden sonra duraklatılır ve çocuklarınızın cihazlarını korumayı bırakır.",
+  "trialLostDays": "{days, plural, =1{Şimdi abone olursanız ödemeyi bugün yapar ve son ücretsiz gününüzü kaybedersiniz.} other{Şimdi abone olursanız ödemeyi bugün yapar ve kalan {days} ücretsiz gününüzü kaybedersiniz.}}",
+  "trialEnding": "Ücretsiz denemenizin bitiş tarihi: {date}. Abonelik yoksa OSRA bu tarihten sonra çocuklarınızın cihazlarını korumayı bırakır.",
+  "trialEnded": "Ücretsiz denemeniz sona erdi. OSRA’nın çocuklarınızın cihazlarını koruması için abonelik gerekir.",
+  "pairNeedsPlan": "İlk cihazınızı bağlamak için ailenizin bir aboneliği olmalı."
 }

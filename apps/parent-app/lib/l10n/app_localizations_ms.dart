@@ -7475,4 +7475,73 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'Anda boleh menetapkan semula PIN 24 jam selepas pengesah disediakan.';
+
+  @override
+  String trialSignupTitle(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days hari percuma',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialSignupStart =>
+      'Hari percuma bermula apabila anda mengesahkan alamat e-mel. Anda tidak memerlukan kaedah pembayaran, dan tiada bayaran dikenakan secara automatik. Anda boleh melanggan pada bila-bila masa.';
+
+  @override
+  String trialSignupPrice(String month, String year) {
+    return 'Selepas hari percuma, harga langganan ialah $month sebulan atau $year setahun.';
+  }
+
+  @override
+  String trialSignupPriceLater(String store) {
+    return '$store memaparkan harga sebelum anda melanggan.';
+  }
+
+  @override
+  String get trialSignupEnd =>
+      'Jika anda tidak melanggan, OSRA dijeda selepas hari percuma dan berhenti melindungi peranti anak anda.';
+
+  @override
+  String get trialActive => 'Percubaan percuma anda sedang berjalan.';
+
+  @override
+  String trialDaysLeft(int days, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Tinggal $days hari. Percubaan percuma tamat pada $date.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialNoCharge =>
+      'Tiada bayaran dikenakan secara automatik. Tanpa langganan, OSRA dijeda selepas percubaan percuma dan berhenti melindungi peranti anak anda.';
+
+  @override
+  String trialLostDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other:
+          'Jika melanggan sekarang, anda membayar hari ini dan kehilangan $days hari percuma yang tinggal.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String trialEnding(String date) {
+    return 'Percubaan percuma anda tamat pada $date. Tanpa langganan, OSRA kemudian berhenti melindungi peranti anak anda.';
+  }
+
+  @override
+  String get trialEnded =>
+      'Percubaan percuma anda telah tamat. OSRA memerlukan langganan untuk melindungi peranti anak anda.';
+
+  @override
+  String get pairNeedsPlan =>
+      'Untuk menyambungkan peranti pertama, keluarga anda memerlukan langganan.';
 }

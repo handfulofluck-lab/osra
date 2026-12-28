@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
 
 /// #1372: shown instead of a pairing code when the server keeps this child closed. The parent did nothing wrong, so
@@ -10,7 +11,10 @@ class ChildNotAvailableNotice extends StatelessWidget {
   /// Null leaves the screen the way the back arrow does.
   final VoidCallback? onBack;
 
-  const ChildNotAvailableNotice({super.key, required this.text, this.onBack});
+  /// #2484: opens the family plan. Null where a plan would not help.
+  final VoidCallback? onOpenPlan;
+
+  const ChildNotAvailableNotice({super.key, required this.text, this.onBack, this.onOpenPlan});
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +26,15 @@ class ChildNotAvailableNotice extends StatelessWidget {
           child: Text(text, style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: context.tokens.onSurface)),
         ),
         const SizedBox(height: AppSpace.md),
+        if (onOpenPlan != null) ...[
+          FilledButton(
+            key: const ValueKey('pairOpenPlan'),
+            onPressed: onOpenPlan,
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+            child: Text(context.l10n.planTitle, textAlign: TextAlign.center),
+          ),
+          const SizedBox(height: AppSpace.sm),
+        ],
         OutlinedButton(
           key: const ValueKey('childNotAvailableBack'),
           onPressed: onBack ?? () => Navigator.of(context).maybePop(),
