@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { prisma } from "../db.js";
+import { startTrialOfParent } from "./trial.js";
 
 export const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
 export const EMAIL_VERIFICATION_RESEND_COOLDOWN_MS = 60 * 1000;
@@ -152,6 +153,7 @@ export async function consumeEmailVerificationToken(
       where: { id: row.parentId },
       data: { emailVerifiedAt: new Date() },
     });
+    await startTrialOfParent(row.parentId, tx);
     return "verified";
   });
 }
@@ -169,6 +171,7 @@ export async function verifyEmailFromRecovery(
     if (!(await lockParent(tx, parentId))) return;
     const now = new Date();
     await tx.parent.updateMany({ where: { id: parentId, emailVerifiedAt: null }, data: { emailVerifiedAt: now } });
+    await startTrialOfParent(parentId, tx);
     await tx.emailVerificationToken.updateMany({
       where: { parentId, usedAt: null },
       data: { usedAt: now },
@@ -227,6 +230,7 @@ export async function markEmailVerifiedForStagingFixture(
       where: { id: parentId },
       data: { emailVerifiedAt: now },
     });
+    await startTrialOfParent(parentId, tx);
     return "verified";
   });
 }

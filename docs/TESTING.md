@@ -2765,6 +2765,20 @@ Run `node --test scripts/check-staging-update-manifest.mjs` for synthetic promot
 failure cases. For the updater crash regression, inspect the minified Full candidate's Moshi adapter
 target, then record a signed-manifest parse and worker result on the approved pilot.
 
+## Free access for test families (#2484)
+
+`PAIRING_NEEDS_PLAN=true` asks a family for a plan before its first device. Families that test today, and the accounts of
+the stores' reviewers, get a grant first, with a one-off ECS task from the API image (AWS IAM decides who may):
+
+1. `["node","dist/ops/plan-grant-cli.js","--connected","--until","2027-03-31"]` counts the families that have a connected
+   device and no plan. It changes nothing.
+2. The same with `"--apply","<families>"` and the number from step 1 gives them the plan to the end of that day, UTC. With
+   another number it changes nothing.
+3. One family: `["node","dist/ops/plan-grant-cli.js","--family","<familyId>","--until","2027-03-31"]`. Again with another
+   day moves the end.
+
+A grant ends on its day without a warning, so write the day down.
+
 ## Which build is a device on (ADR-0060, #1683)
 
 The server keeps each device's current build, the previous one, when it changed, and the last 50 builds

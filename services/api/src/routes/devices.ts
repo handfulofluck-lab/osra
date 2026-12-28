@@ -29,6 +29,7 @@ import {
 import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
 import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
 import { CALL_AND_TEXT_TYPES, callAndTextListOpenFor } from "../lib/marketGate.js";
+import { mayConnectDevice } from "../lib/planGate.js";
 import { childAccountSinceUpdate, commandRefusal, parseCapabilities, resetPinRefusal, setupFor, withStoredAlwaysOpen, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
@@ -468,6 +469,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         ...(consent.jurisdiction ? { jurisdiction: consent.jurisdiction } : {}),
       });
     }
+    if (!(await mayConnectDevice(user.familyId))) return reply.code(402).send({ error: "plan_required" });
     const { childId, ...rest } = parsed.data;
     // Issue #790: this is the parent's own enrollment — no phone claimed anything, so there is nothing
     // to prove and `pairedAt` is set here rather than left null. A null would make the row invisible to
@@ -503,6 +505,8 @@ export async function deviceRoutes(app: FastifyInstance) {
         ...(consent.jurisdiction ? { jurisdiction: consent.jurisdiction } : {}),
       });
     }
+    // After the consent answer: a child who may not use OSRA yet must not lead a parent to a purchase.
+    if (!(await mayConnectDevice(user.familyId))) return reply.code(402).send({ error: "plan_required" });
     const { code, expiresAt } = await createPairingCode({ childId: child.id, familyId: user.familyId });
     return reply.code(201).send({ code, expiresAt });
   });
@@ -597,6 +601,10 @@ export async function deviceRoutes(app: FastifyInstance) {
       const current = await readClaim(claimId);
       if (!current || current.record.familyId !== user.familyId) {
         return reply.code(404).send({ error: "claim_not_found" });
+      }
+      // Asked again: the plan may have ended since the code was made. The phone keeps waiting, and Deny always works.
+      if (action === "approve" && !(await mayConnectDevice(user.familyId))) {
+        return reply.code(402).send({ error: "plan_required" });
       }
       if (!(await decideClaim(current, decision, user.sub))) {
         return reply.code(409).send({ error: "claim_not_pending", status: current.record.status });
