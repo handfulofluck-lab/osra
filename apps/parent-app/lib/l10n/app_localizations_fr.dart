@@ -4659,6 +4659,11 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String webCategoryNotBlockedOn(String device) {
+    return 'Pas bloqué sur $device';
+  }
+
+  @override
   String get p12NotBlockingYet => 'Blocage pas encore actif';
 
   @override
