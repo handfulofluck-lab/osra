@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/alerts/access_request_actions.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
+import 'package:familyshield_parent/features/alerts/alerts_p14_screen.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/alerts/app_alert_presentation.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
@@ -699,6 +700,55 @@ void main() {
     expect(find.text('Allow'), findsOneWidget);
     expect(find.text('Keep blocked'), findsOneWidget);
   });
+
+  // Only a request for an app can be allowed from an alert. A site alert never offers it, so nobody can allow a
+  // site whose name the alert doesn't show them.
+  // Mutant: accept `web_threat` or `suggestive_site` in `isAccessRequestAlert`, or drop its category check.
+  for (final category in ['web_threat', 'suggestive_site']) {
+    for (final (who, role, permissions) in [
+      ('the owner', 'owner', <String>[]),
+      ('a helper without Social access', 'guardian', ['alerts', 'rules']),
+    ]) {
+      for (final (name, siteFields) in [
+        ('named', {'domain': 'example.org'}),
+        ('without a name', {'siteNameWithheld': true}),
+      ]) {
+        testWidgets('$category $name marked as a request: $who gets no Allow',
+            (tester) async {
+          final alert = Alert(
+            id: 'site-1',
+            childId: 'child-1',
+            deviceId: 'dev-1',
+            severity: 'warning',
+            category: category,
+            // The oldest child apps marked a request by this title alone.
+            title: 'Access requested',
+            body: 'Child requested access to a site',
+            metadata: {'requestType': 'access', ...siteFields},
+            createdAt: DateTime.utc(2026, 11, 25, 8),
+          );
+          final family = familyMeTwoChildren();
+          family['parent'] = {
+            ...family['parent'] as Map<String, dynamic>,
+            'role': role,
+            'permissions': permissions,
+          };
+          await _pumpDetail(tester, alert,
+              api: FakeApiClient(_routes([alert], family: family)));
+
+          expect(find.byKey(const ValueKey('alertDetailTitle')), findsOneWidget);
+          expect(find.byKey(const ValueKey('access-request-actions')), findsNothing);
+          expect(find.byKey(const ValueKey('access-allow')), findsNothing);
+          // Home and the Requests list take their cards from the same rule.
+          expect(isP14RequestAlert(alert), isFalse);
+          expect(
+              isP14RequestAlert(alert.copyWith(
+                  metadata: {'requestType': null, ...siteFields})),
+              isFalse);
+        });
+      }
+    }
+  }
 
   testWidgets('a live co-parent resolution replaces the unanswered actions',
       (tester) async {

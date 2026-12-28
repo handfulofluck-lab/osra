@@ -71,6 +71,7 @@ class ProtectionEndInstrumentedTest {
                     deviceJwt = "test-jwt-protection-end",
                     deviceId = DEVICE_ID,
                     childId = CHILD_ID,
+                    hmacSecret = "test-hmac",
                 ),
             )
         }
@@ -307,6 +308,8 @@ class ProtectionEndInstrumentedTest {
         assertTrue(consent.removalReleased())
         assertEquals(DEVICE_ID, entry.agentSettings().deviceIdSync())
 
+        // "Pair again" clears the old pairing first, as the app does; a phone that is still paired refuses a new one.
+        runBlocking { entry.agentSettings().clearPairing() }
         assertTrue(pair(jwt = "test-jwt-paired-again", deviceId = "test-device-paired-again"))
         assertNull("the old end is gone at once", consent.protectionEnd())
         assertFalse(consent.removalReleased())
@@ -318,7 +321,7 @@ class ProtectionEndInstrumentedTest {
     }
 
     private fun pair(jwt: String, deviceId: String): Boolean = runBlocking {
-        entry.agentSettings().savePairing(server.baseUrl, jwt, deviceId, CHILD_ID)
+        entry.agentSettings().savePairing(server.baseUrl, jwt, deviceId, CHILD_ID, "test-hmac")
     }
 
     private companion object {
