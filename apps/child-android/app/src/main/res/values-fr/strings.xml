@@ -5,7 +5,7 @@
     <string name="lock_emergency_note">Les appels d’urgence restent possibles.</string>
     <string name="sos_tile_label">SOS OSRA</string>
     <string name="accessibility_service_label">Accessibilité OSRA Kids</string>
-    <string name="accessibility_description">OSRA Kids utilise l’Accessibilité pour bloquer des applications, appliquer les limites de temps d’écran, protéger ses propres paramètres et vérifier les recherches ainsi que le texte affiché à l’écran dans les applications de discussion, sociales et vidéo, sauf si votre parent a désactivé cette option.</string>
+    <string name="accessibility_description">OSRA Kids utilise l’Accessibilité pour bloquer des applications et des pages web, appliquer les limites de temps d’écran, protéger ses propres paramètres, vérifier les recherches et vérifier le texte affiché à l’écran dans les applications de discussion, sociales et vidéo, sauf si votre parent a désactivé ces vérifications.</string>
     <string name="device_admin_label">Contrôle parental OSRA Kids</string>
     <string name="device_admin_description">Permet à OSRA de verrouiller cet appareil et empêche de supprimer l’app sans le code parental.</string>
     <string name="reset_code_title">Un code pour votre parent</string>
@@ -20,6 +20,7 @@
     <string name="reset_code_instruction">Montrez-lui le code en personne. Ne l’envoyez pas et ne le lisez pas pendant un appel.</string>
     <string name="reset_code_safety">Si quelqu’un d’autre vous demande le code, dites non et parlez à un adulte de confiance. OSRA ne vous le demandera jamais.</string>
     <string name="reset_code_notification_text">Touchez pour voir le code. Montrez-le uniquement à votre parent, en personne.</string>
+    <string name="pin_reset_notice">Votre parent a réinitialisé le code parental</string>
     <string name="reset_code_close">Fermer</string>
     <string name="pair_intro">Associez cet appareil à votre serveur OSRA.</string>
     <string name="pair_server_label">Adresse du serveur</string>
@@ -156,6 +157,8 @@
     <string name="c05_grant_location_title">Localisation</string>
     <string name="c05_grant_location_why">Permet à votre parent de voir où se trouve ce téléphone, même lorsqu’OSRA est fermé.</string>
     <string name="c05_grant_location_button">Toujours autoriser la localisation</string>
+    <string name="c05_grant_notifications_title">Notifications</string>
+    <string name="c05_grant_notifications_why">OSRA Kids peut indiquer lorsque le partage de position ou le filtre web est activé. L’application peut aussi vous prévenir lorsque votre parent a lancé un compte à rebours avant le verrouillage de l’écran, répondu à votre demande de temps supplémentaire ou modifié le code parental.</string>
     <string name="c05_grant_private_dns_title">DNS privé</string>
     <string name="c05_grant_private_dns_why">Un fournisseur DNS privé contourne le filtre Web. Définissez-le sur Automatique ou Désactivé.</string>
     <string name="c05_grant_private_dns_button">Ouvrir les paramètres de DNS privé</string>
@@ -164,9 +167,6 @@
     <string name="c05_grant_battery_button">Autoriser l’utilisation en arrière-plan</string>
     <string name="c05_grant_usb_title">Débogage USB</string>
     <string name="c05_grant_usb_button">Ouvrir les options pour les développeurs</string>
-    <string name="c05_grant_notification_title">Accès aux notifications</string>
-    <string name="c05_grant_notification_why">Permet à OSRA de vérifier les messages des applications de chat pour plus de sécurité.</string>
-    <string name="c05_grant_notification_button">Autoriser l’accès aux notifications</string>
     <string name="setup_protect_title">Protégez cet appareil</string>
     <string name="setup_protect_body">Sur l’écran suivant, appuyez sur « Activer » pour donner à OSRA les droits d’administrateur de l’appareil. Avec cette autorisation, cette application ne peut pas être désinstallée sans le code parental et votre parent peut verrouiller l’appareil à distance. Sans elle, la protection se limite aux alertes.</string>
     <string name="setup_activate_admin">Activer l’administrateur de l’appareil</string>
@@ -175,9 +175,6 @@
     <string name="setup_continue_without">Continuer sans protection</string>
     <string name="setup_complete_title">Configuration terminée</string>
     <string name="setup_complete_body">L’agent surveille maintenant cet appareil.</string>
-    <string name="setup_call_sms_invite">Facultatif : autorisez OSRA à vérifier vos appels et vos SMS pour votre sécurité.</string>
-    <string name="setup_grant_call_sms">Autoriser les appels et les SMS</string>
-    <string name="setup_call_sms_done">✓ Appels et SMS : activés</string>
     <string name="setup_open_status">Ouvrir l’état</string>
     <string name="setup_checklist_first_title">Terminer la protection de cet appareil</string>
     <string name="setup_checklist_title">Liste de contrôle de la protection</string>
@@ -187,7 +184,7 @@
     <string name="setup_done">Terminé</string>
     <string name="setup_recommended">Recommandé</string>
     <string name="setup_grant_button">Autoriser %1$s</string>
-    <string name="setup_web_filter_missing">⚠️ Filtre Web non configuré — autorisez le VPN OSRA (il filtre uniquement les adresses Web sur ce téléphone ; rien ne quitte l’appareil).</string>
+    <string name="setup_web_filter_missing">⚠️ Filtre web non configuré. Autorisez le VPN OSRA, qui filtre les adresses web sur ce téléphone.</string>
     <string name="setup_web_filter_setup">Configurer le filtre web</string>
     <string name="setup_web_filter_connected">✓ Filtre Web : connecté (SafeSearch, sites bloqués, suspension d’Internet)</string>
     <string name="setup_web_filter_disconnected">⚠️ Filtre Web : non connecté</string>
@@ -213,11 +210,6 @@
     </plurals>
     <string name="onboarding_grant_accessibility_title">Service d’accessibilité</string>
     <string name="onboarding_grant_accessibility_why">Bloque les applications, applique les limites, protège les écrans de désinstallation et vérifie les recherches ainsi que le texte affiché à l’écran dans les applications de discussion, sociales et vidéo, sauf si votre parent a désactivé cette option. Rien ne fonctionne sans ce service.</string>
-    <string name="restricted_settings_step_1">Appuyez une fois sur %1$s. Android dira « Paramètres restreints ». Appuyez sur OK.</string>
-    <string name="restricted_settings_open_app_info">Ouvrir les informations sur l’application</string>
-    <string name="restricted_settings_step_2">Appuyez sur ⋮ (en haut à droite), puis sur « Autoriser les paramètres restreints », puis confirmez.</string>
-    <string name="restricted_settings_step_3">Retournez dans Accessibilité et activez %1$s.</string>
-    <string name="restricted_settings_waiting">En attente de l’activation de %1$s…</string>
     <string name="onboarding_grant_usage_title">Accès aux données d’utilisation</string>
     <string name="onboarding_grant_usage_why">Compte le temps d’écran par application afin que les limites quotidiennes et les rapports soient corrects.</string>
     <string name="onboarding_grant_overlay_title">Afficher par-dessus d’autres applis</string>
@@ -234,8 +226,6 @@
     <string name="onboarding_grant_battery_why">Sans cela, le téléphone peut mettre l’agent en pause en arrière-plan et les commandes arrivent en retard.</string>
     <string name="onboarding_grant_usb_title">Débogage USB désactivé</string>
     <string name="onboarding_grant_usb_why">Avec le débogage USB activé, toute personne disposant d’un ordinateur peut effacer les données d’OSRA sur ce téléphone. Désactivez-le dans les Options pour les développeurs.</string>
-    <string name="onboarding_grant_notification_title">Accès aux notifications</string>
-    <string name="onboarding_grant_notification_why">Lit les notifications des applications surveillées pour l’analyse de sécurité.</string>
     <string name="onboarding_progress">%1$s étape(s) sur %2$s terminée(s)</string>
     <string name="onboarding_progress_complete">Votre téléphone est protégé.</string>
     <string name="onboarding_capture_screen_only">Cette version capture uniquement les messages affichés à l’écran.</string>
@@ -288,6 +278,10 @@
     <string name="location_status_active">✓ Suivi de localisation : actif</string>
     <string name="location_action_grant">Accorder l’autorisation de localisation</string>
     <string name="location_action_allow_all_time">Toujours autoriser la localisation</string>
+    <string name="location_status_approximate">⚠️ Localisation : approximative uniquement. Localiser affiche une zone large, et les alertes pour les lieux sauvegardés peuvent être inexactes ou ne pas arriver.</string>
+    <string name="location_action_precise">Autoriser la position exacte</string>
+    <string name="location_approximate_why">Ce téléphone ne partage actuellement que sa position approximative. Votre parent voit une zone large, et les alertes pour les lieux sauvegardés peuvent être inexactes ou ne pas arriver. Pour partager l’emplacement exact, autorisez la position exacte.</string>
+    <string name="location_approximate_keep">Conserver la position approximative</string>
     <string name="location_action_start">Démarrer le service de localisation</string>
     <string name="notification_channel_commands">Commandes parentales</string>
     <string name="notification_wind_down_title">Temps d’écran bientôt terminé</string>
@@ -323,7 +317,7 @@
     <string name="overlay_part2_title">Fenêtres pop-up en arrière-plan et écran de verrouillage</string>
     <string name="overlay_part2_why">L’affichage par-dessus d’autres applis est activé. Autorisez maintenant les fenêtres pop-up en arrière-plan et « Afficher sur l’écran de verrouillage » afin que les écrans d’OSRA puissent s’afficher même lorsque le téléphone est verrouillé.</string>
     <string name="overlay_part2_button">Autoriser les pop-ups et l’écran de verrouillage</string>
-    <string name="notification_paused_internet_body">Les applications hors ligne fonctionnent toujours pendant que l’accès à Internet est suspendu.</string>
+    <string name="notification_paused_internet_body">Les applications hors ligne et celles que votre parent autorise toujours continuent de fonctionner.</string>
     <string name="lock_always_allowed_heading">Toujours autorisées</string>
     <string name="lock_emergency_call">Appel d’urgence</string>
     <string name="c02_paused_title">%1$s est en pause</string>
@@ -425,6 +419,8 @@
     <string name="c01_transparency_safety">Alertes de sécurité (si activées par %1$s)</string>
     <string name="c01_open_device_setup">Configuration et état de l’appareil</string>
     <string name="c01_activity_empty">Aucune activité d’application n’a été enregistrée pour le moment.</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">Autres applications</string>
     <string name="c01_close">Fermer</string>
     <string name="c01_request_failed">Impossible d’envoyer votre demande pour le moment. Vérifiez votre connexion et essayez à nouveau.</string>
     <plurals name="c01_hours">
@@ -464,9 +460,6 @@
     <string name="c03_sent_to_line">Envoyée à %1$s · %2$s</string>
     <string name="c03_no_daily_limit">Aucune limite quotidienne de temps d’écran n’est active en ce moment.</string>
     <string name="c03_footer_honest">Vous verrez la réponse dans Demandes. Une demande à la fois.</string>
-    <string name="onboarding_grant_updates_title">Autoriser OSRA à installer ses mises à jour</string>
-    <string name="onboarding_grant_updates_why">Gardez cette application enfant à jour sans télécharger chaque version vous-même.</string>
-    <string name="onboarding_grant_updates_button">Ouvrir les paramètres</string>
     <string name="c01_parent_settings">Paramètres parent</string>
     <string name="c01_parent_settings_subtitle">Associer à nouveau ou retirer la protection (code parental)</string>
     <string name="c01_finish_setup_title">Terminer la configuration</string>
@@ -496,6 +489,8 @@
     <string name="pin_error_digits_only">Le code PIN ne doit contenir que des chiffres.</string>
     <string name="pin_error_same_digit">Choisissez un code PIN dont tous les chiffres ne sont pas identiques.</string>
     <string name="pin_error_weak">Choisissez un code PIN moins prévisible.</string>
+    <string name="battery_list_hint">Une liste d’applications s’ouvre. Choisissez « Toutes les applis » en haut, appuyez sur OSRA Kids, choisissez « Ne pas optimiser », puis appuyez sur « Terminé ».</string>
+    <string name="battery_list_hint_samsung">Une liste d’applications s’ouvre. Choisissez « Tout » en haut, trouvez OSRA Kids et désactivez l’interrupteur à côté.</string>
     <string name="oem_hint_samsung_battery">Samsung : Paramètres › Batterie › Limites utilisation arrière-plan → ajoutez « OSRA Kids » à la liste des applications jamais mises en veille, puis désactivez « Mise en veille applis inutilisées ».</string>
     <string name="oem_hint_samsung_accessibility">Samsung : Paramètres › Accessibilité › Applications installées › « OSRA Kids » → Activé. Si le service se désactive seul, ajoutez « OSRA Kids » à la liste des applications jamais mises en veille (Paramètres › Batterie › Limites utilisation arrière-plan).</string>
     <string name="oem_hint_huawei_battery">Huawei : ouvrez les paramètres de lancement d’application dans la batterie pour « OSRA Kids », désactivez la gestion automatique et autorisez le lancement automatique, le lancement secondaire et l’exécution en arrière-plan.</string>
