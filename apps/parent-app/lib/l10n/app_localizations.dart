@@ -147,7 +147,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAccountFamilyStopsDevices.
   ///
   /// In en, this message translates to:
-  /// **'Every paired device is unlinked, and the agent stops monitoring.'**
+  /// **'Every paired device is unlinked, and OSRA Kids stops monitoring.'**
   String get deleteAccountFamilyStopsDevices;
 
   /// No description provided for @deleteAccountFamilyStopsParents.
@@ -209,12 +209,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That password or code was not accepted. Nothing was deleted.'**
   String get deleteAccountReauthFailed;
-
-  /// No description provided for @deleteAccountMfaReenroll.
-  ///
-  /// In en, this message translates to:
-  /// **'Your account needs two-step verification, but no authenticator is set up. Set one up first.'**
-  String get deleteAccountMfaReenroll;
 
   /// No description provided for @deleteAccountConsentHeld.
   ///
@@ -855,7 +849,7 @@ abstract class AppLocalizations {
   /// No description provided for @pauseInternetBody.
   ///
   /// In en, this message translates to:
-  /// **'Educational apps keep working.'**
+  /// **'Websites and apps that need the internet stop working until you resume. On phones and tablets, apps on your “Always allowed” list keep working. On iPhone and iPad, all other apps except Phone close too.'**
   String get pauseInternetBody;
 
   /// No description provided for @internetRetryPause.
@@ -1293,19 +1287,19 @@ abstract class AppLocalizations {
   /// No description provided for @commandRefusedBackgroundLocation.
   ///
   /// In en, this message translates to:
-  /// **'{command} was not sent to {device}: the phone has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.'**
+  /// **'{command} was not sent to {device}: the device has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.'**
   String commandRefusedBackgroundLocation(String command, String device);
 
   /// No description provided for @commandRefusedLocationPermission.
   ///
   /// In en, this message translates to:
-  /// **'{command} was not sent to {device}: the phone has no location permission. Ask your child to open OSRA Kids and grant location.'**
+  /// **'{command} was not sent to {device}: the device has no location permission. Ask your child to open OSRA Kids and grant location.'**
   String commandRefusedLocationPermission(String command, String device);
 
   /// No description provided for @commandRefusedLockScreen.
   ///
   /// In en, this message translates to:
-  /// **'The lock can\'t hold on your child\'s phone: turn on OSRA Kids\' accessibility service there.'**
+  /// **'The lock can\'t hold on your child\'s device: turn on OSRA Kids\' accessibility service there.'**
   String get commandRefusedLockScreen;
 
   /// No description provided for @commandRefusedLockScreenIos.
@@ -1323,31 +1317,31 @@ abstract class AppLocalizations {
   /// No description provided for @commandRefusedWebFilter.
   ///
   /// In en, this message translates to:
-  /// **'The web filter is not set up on your child\'s phone, so the internet was not paused.'**
+  /// **'The web filter is not set up on your child\'s device, so the internet was not paused.'**
   String get commandRefusedWebFilter;
 
   /// No description provided for @commandRefusedWebFilterStart.
   ///
   /// In en, this message translates to:
-  /// **'The internet pause couldn\'t start on your child\'s phone. Open OSRA Kids there and try again.'**
+  /// **'The internet pause couldn\'t start on your child\'s device. Open OSRA Kids there and try again.'**
   String get commandRefusedWebFilterStart;
 
   /// No description provided for @commandRefusedUnsupportedCommand.
   ///
   /// In en, this message translates to:
-  /// **'This command needs a newer OSRA Kids on your child\'s phone.'**
+  /// **'This command needs a newer OSRA Kids on your child\'s device.'**
   String get commandRefusedUnsupportedCommand;
 
   /// No description provided for @commandRefusedNotSupported.
   ///
   /// In en, this message translates to:
-  /// **'{command} isn\'t available on {device}: this phone or app version cannot do it, so nothing was sent.'**
+  /// **'{command} isn\'t available on {device}: this device or app version cannot do it, so nothing was sent.'**
   String commandRefusedNotSupported(String command, String device);
 
   /// No description provided for @commandRefusedInvalidPayload.
   ///
   /// In en, this message translates to:
-  /// **'The phone rejected this command\'s settings.'**
+  /// **'The device rejected this command\'s settings.'**
   String get commandRefusedInvalidPayload;
 
   /// No description provided for @rulesBehindHint.
@@ -5646,6 +5640,24 @@ abstract class AppLocalizations {
   /// **'Site names aren\'t collected yet, so only the block is shown.'**
   String get blockedSiteNamesNotCollected;
 
+  /// No description provided for @blockedSiteNameDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'The site\'s name is deleted after 90 days.'**
+  String get blockedSiteNameDeleted;
+
+  /// No description provided for @blockedSiteNameWithheld.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family owner can give you access to site names.'**
+  String get blockedSiteNameWithheld;
+
+  /// No description provided for @alertBodySuggestiveSiteNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'{childName} opened a site that may not suit their age.'**
+  String alertBodySuggestiveSiteNoName(String childName);
+
   /// No description provided for @alertTitleDailyLimit.
   ///
   /// In en, this message translates to:
@@ -5724,6 +5736,12 @@ abstract class AppLocalizations {
   /// **'OSRA Kids was uninstalled'**
   String get alertTitleAppUninstalled;
 
+  /// No description provided for @alertTitleLockScreenMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The lock screen isn\'t showing'**
+  String get alertTitleLockScreenMissing;
+
   /// No description provided for @alertTitleProtectionRemovedForUninstall.
   ///
   /// In en, this message translates to:
@@ -5783,6 +5801,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{n, plural, =1{Last location: {coords}, more than 1 hour ago} other{Last location: {coords}, more than {n} hours ago}}'**
   String alertSosWhereHours(int n, String coords);
+
+  /// No description provided for @alertSosLocationNoTime.
+  ///
+  /// In en, this message translates to:
+  /// **'The time of this position is not known. Tap to see it on the map.'**
+  String get alertSosLocationNoTime;
+
+  /// No description provided for @alertSosWhereNoTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Last location: {coords}. The time of this position is not known.'**
+  String alertSosWhereNoTime(String coords);
+
+  /// #2027: first sentence of the SOS notification, so that a late or repeated one is not taken for a new SOS. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime.
+  ///
+  /// In en, this message translates to:
+  /// **'SOS pressed {when}.'**
+  String alertSosPressedWhen(String when);
 
   /// #672, UI/UX Bureau: the notification body. A location exists and is this old — no coordinates on a lock screen; a tap opens the alert.
   ///
@@ -6883,6 +6919,12 @@ abstract class AppLocalizations {
   /// **'OSRA Kids was uninstalled from {childName}\'s {model}.'**
   String alertBodyAppUninstalled(String childName, String model);
 
+  /// No description provided for @alertBodyLockScreenMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA can\'t show the lock screen on {model} right now and keeps trying. An error can cause this too. Please check the computer yourself.'**
+  String alertBodyLockScreenMissing(String model);
+
   /// No description provided for @alertBodyProtectionRemovedForUninstall.
   ///
   /// In en, this message translates to:
@@ -7297,6 +7339,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 time · last {time}} other{{count} times · last {time}}}'**
   String p14GroupedCount(int count, String time);
+
+  /// Under a web-filter category that is switched on, when one of the child's phones can't block it. {device} is the phone's name. Never name another version of the app here.
+  ///
+  /// In en, this message translates to:
+  /// **'Not blocked on {device}'**
+  String webCategoryNotBlockedOn(String device);
 
   /// P-12: pill on the enforcement banner when the filter is not applied on a device (UI/UX Bureau 7204314039).
   ///
@@ -8684,6 +8732,12 @@ abstract class AppLocalizations {
   /// **'{who} removed {child} from your family on OSRA. {child}\'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones.'**
   String alertBodyChildDeleted(String who, String child);
 
+  /// No description provided for @alertBodyChildDeletedNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} removed a child from your family on OSRA. The child\'s data was deleted, and their devices are no longer protected. Your family list shows who is still there. If this was a mistake, {who} can add the child again and pair their devices.'**
+  String alertBodyChildDeletedNoName(String who);
+
   /// No description provided for @alertTitleLocationDisabled.
   ///
   /// In en, this message translates to:
@@ -8723,7 +8777,7 @@ abstract class AppLocalizations {
   /// No description provided for @commandRefusedLocationServicesDisabled.
   ///
   /// In en, this message translates to:
-  /// **'{command} couldn\'t run because Location is turned off on {device}. Turn Location on in the phone\'s settings and try again.'**
+  /// **'{command} couldn\'t run because Location is turned off on {device}. Turn Location on in the device\'s settings and try again.'**
   String commandRefusedLocationServicesDisabled(String command, String device);
 
   /// No description provided for @homeAddPhoneTitle.
@@ -9044,10 +9098,10 @@ abstract class AppLocalizations {
   /// **'OSRA Kids was updated on a phone'**
   String get alertTitleAgentUpdated;
 
-  /// Tamper alert metadata.type 'device_silent': the phone has not checked in for a while (off, offline, or OSRA removed).
+  /// Tamper alert metadata.type 'device_silent': the phone, tablet or computer has not checked in for a while (off, offline, or OSRA removed).
   ///
   /// In en, this message translates to:
-  /// **'A phone stopped reporting'**
+  /// **'A device stopped reporting'**
   String get alertTitleDeviceSilent;
 
   /// Tamper alert metadata.type 'accessibility_off': OSRA's accessibility service was turned off on the child's phone.
@@ -9223,6 +9277,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open OSRA to review this alert.'**
   String get alertBodyGeneric;
+
+  /// No description provided for @alertOnlyInEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'This alert isn\'t in your language yet, so you see it in English. An update of the OSRA app may change that.'**
+  String get alertOnlyInEnglish;
 
   /// No description provided for @alertBodyDeviceSilent.
   ///
@@ -9499,6 +9559,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{device} was unlocked with the parent PIN. If no parent did this, change the PIN.'**
   String alertBodyUnlockedByParentPin(String device);
+
+  /// No description provided for @alertTitleParentPinSet.
+  ///
+  /// In en, this message translates to:
+  /// **'A parent PIN was set'**
+  String get alertTitleParentPinSet;
+
+  /// Alert body when the first parent PIN was set on a child phone that was connected before. Every parent reads it, also the one who did it.
+  ///
+  /// In en, this message translates to:
+  /// **'A parent PIN was set in OSRA Kids on {childName}\'s phone. If no parent did this, change the PIN.'**
+  String alertBodyParentPinSet(String childName);
 
   /// No description provided for @alertTitleUnpairedByParentPin.
   ///
@@ -10844,6 +10916,456 @@ abstract class AppLocalizations {
   /// **'Could not load the current search setting.'**
   String get setupMonitoringInAppSearchLoadFailed;
 
+  /// Settings row and title of the family plan screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Family plan'**
+  String get planTitle;
+
+  /// What the plan covers.
+  ///
+  /// In en, this message translates to:
+  /// **'One plan covers every child and device in your family.'**
+  String get planIntro;
+
+  /// The plan is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family plan is active.'**
+  String get planActive;
+
+  /// Next automatic payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Renews on {date}'**
+  String planRenewsOn(String date);
+
+  /// The plan will not renew.
+  ///
+  /// In en, this message translates to:
+  /// **'Ends on {date}'**
+  String planEndsOn(String date);
+
+  /// Apple’s store as it reads inside a sentence ("in the App Store"). It fills {store} in the other plan strings. Keep the brand App Store in Latin letters.
+  ///
+  /// In en, this message translates to:
+  /// **'the App Store'**
+  String get planAppStoreName;
+
+  /// Renewal payment failed; service still runs for a short time. Warning before a pause.
+  ///
+  /// In en, this message translates to:
+  /// **'Your last payment didn’t go through. Update your payment method in {store} soon, or OSRA will pause and stop protecting your children’s devices.'**
+  String planGrace(String store);
+
+  /// Same moment as planGrace, for a parent who is not the family owner and cannot change the payment.
+  ///
+  /// In en, this message translates to:
+  /// **'The last payment for your family plan didn’t go through. Ask the family owner to update the payment method soon, or OSRA will pause and stop protecting your children’s devices.'**
+  String get planGraceCoParent;
+
+  /// Service is paused because the renewal payment failed. Nothing is unpaired.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is paused because your payment didn’t go through. Your children’s devices are not protected. Update your payment method in {store} to start again. The devices stay paired.'**
+  String planOnHold(String store);
+
+  /// Same moment as planOnHold, for a parent who is not the family owner.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is paused because a payment didn’t go through. Your children’s devices are not protected. Ask the family owner to update the payment method. The devices stay paired.'**
+  String get planOnHoldCoParent;
+
+  /// The parent paused the subscription in the store.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is paused because the subscription is paused in {store}. Your children’s devices are not protected. Resume the subscription there to start again.'**
+  String planPaused(String store);
+
+  /// Same moment as planPaused, for a parent who is not the family owner.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is paused because the subscription is paused. Your children’s devices are not protected. Ask the family owner to resume it.'**
+  String get planPausedCoParent;
+
+  /// First payment has not cleared yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Your payment is still being processed by {store}. The plan starts when it goes through.'**
+  String planPending(String store);
+
+  /// Warning in the last 7 days of a plan that will not renew.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family plan ends on {date}. After that, OSRA stops protecting your children’s devices.'**
+  String planEnding(String date);
+
+  /// The family had a plan and it ended.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family plan has ended. Your children’s devices are not protected.'**
+  String get planEnded;
+
+  /// The family never had a plan.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family does not have a plan yet.'**
+  String get planNone;
+
+  /// The app cannot read the plan status, usually because it is out of date.
+  ///
+  /// In en, this message translates to:
+  /// **'This version of the app can’t show your plan. Update the OSRA app.'**
+  String get planUnknown;
+
+  /// Name of the monthly choice.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly'**
+  String get planMonthly;
+
+  /// Name of the yearly choice.
+  ///
+  /// In en, this message translates to:
+  /// **'Yearly'**
+  String get planYearly;
+
+  /// Price as the store formats it, per month.
+  ///
+  /// In en, this message translates to:
+  /// **'{price} per month'**
+  String planPricePerMonth(String price);
+
+  /// Price as the store formats it, per year.
+  ///
+  /// In en, this message translates to:
+  /// **'{price} per year'**
+  String planPricePerYear(String price);
+
+  /// Button that opens the store purchase sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribe'**
+  String get planSubscribe;
+
+  /// Same button for a family whose plan ended.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribe again'**
+  String get planResubscribe;
+
+  /// Renewal terms next to the price. Both stores require this.
+  ///
+  /// In en, this message translates to:
+  /// **'The subscription renews automatically until you cancel. You can cancel at any time in {store}.'**
+  String planAutoRenewNote(String store);
+
+  /// Link to the terms of use.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms of use'**
+  String get planTermsLink;
+
+  /// Link to the privacy policy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy policy'**
+  String get planPrivacyLink;
+
+  /// Button that looks for a purchase already made. Never charges.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore purchases'**
+  String get planRestore;
+
+  /// Restore found nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'No purchase was found for this store account.'**
+  String get planRestoreNone;
+
+  /// Button that opens the subscription page of the store.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage in {store}'**
+  String planManage(String store);
+
+  /// Button on the warning that a payment failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Update payment'**
+  String get planUpdatePayment;
+
+  /// Bought on the other kind of phone. No link to a payment page.
+  ///
+  /// In en, this message translates to:
+  /// **'This plan was bought in {store} and is managed there.'**
+  String planOtherStore(String store);
+
+  /// Shown to a parent who is not the family owner.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the family owner can subscribe or change the plan.'**
+  String get planOwnerOnly;
+
+  /// Asked before any money is taken.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your email address first, then subscribe. You have not been charged.'**
+  String get planConfirmEmail;
+
+  /// The store cannot sell right now.
+  ///
+  /// In en, this message translates to:
+  /// **'We can’t reach {store} right now. Try again later.'**
+  String planStoreUnavailable(String store);
+
+  /// The store reported a failed purchase or restore.
+  ///
+  /// In en, this message translates to:
+  /// **'That didn’t work. If you see a payment in {store}, tap Restore purchases.'**
+  String planPurchaseFailed(String store);
+
+  /// Paid in the store, not yet confirmed by our server.
+  ///
+  /// In en, this message translates to:
+  /// **'Your payment went through and we are still confirming it. Do not pay again.'**
+  String get planConfirming;
+
+  /// Button beside planConfirming.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get planCheckAgain;
+
+  /// The store account already pays for a different family.
+  ///
+  /// In en, this message translates to:
+  /// **'This purchase belongs to another family account.'**
+  String get planOtherFamily;
+
+  /// The plan could not be read from the server.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load your plan.'**
+  String get planLoadFailed;
+
+  /// No description provided for @commandResetPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset PIN'**
+  String get commandResetPin;
+
+  /// No description provided for @statusUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not confirmed by the device'**
+  String get statusUnconfirmed;
+
+  /// No description provided for @resetPinTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset the PIN on {device}'**
+  String resetPinTitle(String device);
+
+  /// No description provided for @resetPinIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a new parent PIN for your child\'s phone. Your child will be told that the PIN was reset, but won\'t see it.'**
+  String get resetPinIntro;
+
+  /// No description provided for @resetPinNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New PIN'**
+  String get resetPinNew;
+
+  /// No description provided for @showPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Show PIN'**
+  String get showPin;
+
+  /// No description provided for @hidePin.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide PIN'**
+  String get hidePin;
+
+  /// No description provided for @resetPinRepeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat the new PIN'**
+  String get resetPinRepeat;
+
+  /// No description provided for @resetPinRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Use 4 to 8 digits.'**
+  String get resetPinRule;
+
+  /// No description provided for @resetPinWeak.
+  ///
+  /// In en, this message translates to:
+  /// **'This PIN is too easy to guess. Choose another one.'**
+  String get resetPinWeak;
+
+  /// No description provided for @resetPinMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The two PINs don\'t match.'**
+  String get resetPinMismatch;
+
+  /// No description provided for @resetPinProof.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm it\'s you'**
+  String get resetPinProof;
+
+  /// No description provided for @resetPinWrongProof.
+  ///
+  /// In en, this message translates to:
+  /// **'That password or code isn\'t right. The PIN wasn\'t changed.'**
+  String get resetPinWrongProof;
+
+  /// No description provided for @resetPinWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent. Waiting for your child\'s phone'**
+  String get resetPinWaiting;
+
+  /// No description provided for @resetPinWaitingDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone needs to be on and online. The request ends after 15 minutes.'**
+  String get resetPinWaitingDetail;
+
+  /// No description provided for @resetPinChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN changed'**
+  String get resetPinChanged;
+
+  /// On the page after a PIN reset, only while the phone is still open from an unlock with the parent PIN. {name} is the child.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}\'s phone was opened with the old PIN and may still be open. You can lock it now.'**
+  String resetPinStillOpen(String name);
+
+  /// No description provided for @resetPinLockNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock now'**
+  String get resetPinLockNow;
+
+  /// No description provided for @resetPinNotDelivered.
+  ///
+  /// In en, this message translates to:
+  /// **'Not delivered'**
+  String get resetPinNotDelivered;
+
+  /// No description provided for @resetPinNotDeliveredDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Your child\'s phone didn\'t receive the new PIN in time. The old PIN still works.'**
+  String get resetPinNotDeliveredDetail;
+
+  /// No description provided for @resetPinUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t confirm whether the PIN changed'**
+  String get resetPinUnconfirmed;
+
+  /// No description provided for @resetPinUnconfirmedDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Your child\'s phone received the request but didn\'t answer. Try the new PIN on it first. If it doesn\'t work, use the old one.'**
+  String get resetPinUnconfirmedDetail;
+
+  /// No description provided for @resetPinReplaced.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced by a newer reset'**
+  String get resetPinReplaced;
+
+  /// No description provided for @resetPinUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check what happened'**
+  String get resetPinUnknown;
+
+  /// No description provided for @resetPinCheckAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get resetPinCheckAgain;
+
+  /// No description provided for @resetPinNotSupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Not supported on this device yet'**
+  String get resetPinNotSupported;
+
+  /// No description provided for @resetPinCannotCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check your child\'s phone. Open OSRA Kids on it and try again.'**
+  String get resetPinCannotCheck;
+
+  /// No description provided for @resetPinNotPaired.
+  ///
+  /// In en, this message translates to:
+  /// **'Your child\'s phone is no longer connected. Pair it again first.'**
+  String get resetPinNotPaired;
+
+  /// No description provided for @resetPinRecentChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password or sign-in codes changed recently. To protect your family, you can reset a PIN after {time}.'**
+  String resetPinRecentChange(String time);
+
+  /// No description provided for @resetPinLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many PIN resets on this device. Try again after {time}.'**
+  String resetPinLimit(String time);
+
+  /// No description provided for @commandRefusedPinNotChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The PIN on your child\'s phone wasn\'t changed. The current PIN still works.'**
+  String get commandRefusedPinNotChanged;
+
+  /// No description provided for @commandRefusedPinExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'The PIN wasn\'t changed. Check the date and time on your child\'s phone, then try again.'**
+  String get commandRefusedPinExpired;
+
+  /// No description provided for @alertTitleDevicePinReset.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN reset sent'**
+  String get alertTitleDevicePinReset;
+
+  /// No description provided for @alertTitleDevicePinResetRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN reset refused'**
+  String get alertTitleDevicePinResetRefused;
+
+  /// No description provided for @alertBodyDevicePinReset.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} sent a new PIN to {device}. The old PIN stops working when the phone receives it.'**
+  String alertBodyDevicePinReset(String who, String device);
+
+  /// No description provided for @alertBodyDevicePinResetRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} tried to reset the PIN on {device}. OSRA refused because the password or sign-in codes on that account changed in the last 24 hours.'**
+  String alertBodyDevicePinResetRefused(String who, String device);
+
   /// No description provided for @childNotAvailableYet.
   ///
   /// In en, this message translates to:
@@ -11012,6 +11534,18 @@ abstract class AppLocalizations {
   /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
   String get alertReviewFailedAnswerSaved;
 
+  /// osra#2243: page shown when the app opens with a saved sign-in but cannot reach OSRA. Under the sentence that says why; above the Try again and Sign out buttons.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone stays signed in. OSRA keeps trying to connect.'**
+  String get noConnectionStaysSignedIn;
+
+  /// Shown for a moment when the parent taps Sign out and the server cannot be reached. The parent is still signed in.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t sign out. Check your connection and try again.'**
+  String get signOutFailed;
+
   /// Insights: name of the row that opens the time per app and per category.
   ///
   /// In en, this message translates to:
@@ -11114,6 +11648,36 @@ abstract class AppLocalizations {
   /// **'Should be locked again since {time}. Not confirmed yet.'**
   String pinLockNotConfirmed(String time);
 
+  /// Tamper alert metadata.type 'computer_zone_changed' (Windows), and the title of the question on the child's page (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'The time zone on this computer was changed'**
+  String get alertTitleComputerZone;
+
+  /// The sentence below alertTitleComputerZone. {newZone} is what the computer says now, {oldZone} what its rules follow, both as in settingsTimeZone (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'The computer now says {newZone}. Bedtime and time limits still follow {oldZone}. If you\'ve moved or are traveling, use the new time zone. If not, keep the old one.'**
+  String alertBodyComputerZone(String newZone, String oldZone);
+
+  /// Button: the computer's bedtime and time limits follow this new zone (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'Use {zone}'**
+  String computerZoneUse(String zone);
+
+  /// Button: they go on following this old zone (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'Keep {zone}'**
+  String computerZoneKeep(String zone);
+
+  /// A quiet line on the child's page after a parent chose computerZoneKeep, while the two clocks differ. Below it computerZoneUse (#1133).
+  ///
+  /// In en, this message translates to:
+  /// **'This computer\'s clock says {newZone}. Bedtime and time limits follow {oldZone}.'**
+  String computerZoneKept(String newZone, String oldZone);
+
   /// Tamper alert metadata.type 'parent_pin_count_reset' (Windows): the parent PIN is paused for an hour.
   ///
   /// In en, this message translates to:
@@ -11125,6 +11689,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA Kids couldn\'t read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.'**
   String get alertBodyPinPaused;
+
+  /// Shown instead of the password and code fields on Remove device, Delete child and Reset PIN, to a parent who uses text-message codes and has no authenticator app. Button below: mfaSetupAuthenticator.
+  ///
+  /// In en, this message translates to:
+  /// **'For this step you need an authenticator app. Set it up once, then come back here.'**
+  String get authenticatorNeeded;
+
+  /// Only on Reset PIN, below authenticatorNeeded: a new authenticator starts a 24-hour wait.
+  ///
+  /// In en, this message translates to:
+  /// **'You can reset a PIN 24 hours after you set up the authenticator app.'**
+  String get resetPinAfterAuthenticator;
 }
 
 class _AppLocalizationsDelegate
