@@ -352,7 +352,7 @@ describe("#1454 item 1: check-ins, command acks, and activity refresh lastSeen &
             device_admin: "granted",
             web_filter: "granted",
             location: "granted",
-            private_dns: "granted",
+            private_dns: "granted", battery: "granted",
             battery: "granted",
             usb_debugging: "granted",
             notification_listener: "granted",
