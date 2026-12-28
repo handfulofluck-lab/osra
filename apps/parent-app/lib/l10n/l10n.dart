@@ -164,6 +164,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'child_deleted' => alertCategoryChildDeleted,
         'helpline_visit' => alertCategoryHelplineVisit,
         'device_pin_reset' => commandResetPin,
+        'after_restore' => alertTitleAfterRestore,
         _ => category,
       };
 
@@ -202,6 +203,8 @@ extension AppLocalizationsLabels on AppLocalizations {
             'block_bypass' => alertTitleBlockBypass,
             'agent_data_cleared' => alertTitleDataCleared,
             'app_uninstalled' => alertTitleAppUninstalled,
+            // A computer could not put up the lock screen for a Lock or a bedtime (#628).
+            'lock_screen_missing' => alertTitleLockScreenMissing,
             'protection_removed_for_uninstall' =>
               alertTitleProtectionRemovedForUninstall,
             'protection_ended' => alertTitleProtectionEnded,
@@ -227,12 +230,14 @@ extension AppLocalizationsLabels on AppLocalizations {
             // #1707: the child phone is not exempt from battery limits (sent once per episode).
             'battery_exemption_lost' => alertTitleBatteryExemptionLost,
             'notifications_off' => alertTitleNotificationsOff,
+            'precise_location_off' => alertTitlePreciseLocationOff,
             'replaced' => alertTitleAgentUpdated,
             'device_silent' => alertTitleDeviceSilent,
             // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.
             'accessibility' || 'accessibility_off' => alertTitleProtectionOff,
             'device_admin_removed' => alertTitleAdminRemoved,
             'unpaired_by_parent_pin' => alertTitleUnpairedByParentPin,
+            'parent_pin_set' => alertTitleParentPinSet,
             // #2024: a locked child phone was opened with the parent PIN.
             'unlocked_by_parent_pin' => alertTitleUnlockedByParentPin,
             'protection_screen_opened' => alertTitleRemovalAttempt,
@@ -262,6 +267,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'device_pin_reset' => tamperType == 'device_pin_reset_refused'
             ? alertTitleDevicePinResetRefused
             : alertTitleDevicePinReset,
+        'after_restore' => alertTitleAfterRestore,
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 

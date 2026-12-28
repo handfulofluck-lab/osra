@@ -99,7 +99,7 @@ class GalleryFamily {
         'childId': 'child-1',
         'platform': 'windows',
         'model': 'Home laptop',
-        'osVersion': '11',
+        'osVersion': 'Microsoft Windows NT 10.0.26200.0',
         'status': 'online',
         'lastSeen': at(const Duration(minutes: 1)),
         'setupCompletedAt': at(const Duration(days: 60)),
@@ -113,6 +113,35 @@ class GalleryFamily {
           if (kept) 'kept': true,
         },
       };
+
+  Map<String, dynamic> get childRemovedAlert => {
+        ...alert('al-child-removed', 'warning', 'child_deleted', const Duration(hours: 1), title: 'Child removed', metadata: {
+          'bodyKey': 'alertBodyChildDeletedNoName',
+          'bodyParams': {'who': 'Nadia'},
+        }),
+        'childId': null,
+        'deviceId': null,
+      };
+
+  Map<String, dynamic> get afterRestoreAlert => {
+        ...alert('al-after-restore', 'warning', 'after_restore', const Duration(hours: 1), metadata: {
+          'bodyKey': 'alertBodyAfterRestoreCheckSettings',
+          'bodyParams': {
+            'from': at(const Duration(hours: 14)),
+            'to': at(const Duration(hours: 3)),
+            'timeZone': 'Asia/Dubai',
+            'notifications': true,
+            'datesOfBirth': true,
+          },
+        }),
+        'childId': null,
+        'deviceId': null,
+      };
+
+  /// The server knows a kind of alert that this app has no text for.
+  Map<String, dynamic> get newerAlert => alert('al-newer', 'warning', 'child_deleted', const Duration(hours: 1),
+      body: "Maya's profile was moved to another family (a made-up text). Ask the other parent about it.",
+      metadata: {'bodyKey': 'alertBodyFromALaterVersion'});
 
   Map<String, dynamic> get computerZoneAlert =>
       alert('al-computer-zone', 'warning', 'tamper', const Duration(minutes: 4), metadata: {
@@ -189,10 +218,12 @@ class GalleryFamily {
           'features': {
             'app_blocking': 'ready',
             'screen_time': 'ready',
-            'web_filter': 'ready',
+            // What every iPhone says: one category only (#2288).
+            'web_filter': 'degraded',
             'location': 'degraded',
           },
           'missing': <String>[],
+          'webFilter': {'adultFilter': true, 'maxBlockedSites': 50, 'maxAllowedSites': 27},
           'groups': [
             {'id': 'g1', 'label': 'Games', 'apps': 4, 'categories': 1, 'sites': 0},
           ],

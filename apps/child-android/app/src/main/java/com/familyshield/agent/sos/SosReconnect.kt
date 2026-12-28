@@ -18,16 +18,30 @@ internal object SosReconnect {
     private val pending = ConcurrentHashMap<String, Pending>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var watching = false
+    @Volatile private var app: Context? = null
+
+    /** From the start of the app, so an SOS of an earlier process can end its second wake-up too. */
+    fun attach(context: Context) {
+        app = context.applicationContext
+    }
+
+    /** Before the SOS is stored: an alarm without a record sends nothing, a record without an alarm could wait long. */
+    fun armSecondWake(key: String) {
+        app?.let { SosSecondWake.arm(it, key) }
+    }
 
     fun track(context: Context, request: SosAlertCodec.Queued, progress: SosDeliveryProgress) {
         val key = request.alert.dedupeKey ?: return
+        attach(context)
         pending[key] = Pending(request, progress)
         progress.queued()
         watch(context.applicationContext)
     }
 
     fun finish(key: String?, delivered: Boolean) {
-        val progress = key?.let { pending.remove(it)?.progress } ?: return
+        key ?: return
+        app?.let { SosSecondWake.end(it, key) }
+        val progress = pending.remove(key)?.progress ?: return
         if (delivered) progress.delivered() else progress.failed()
     }
 

@@ -32,8 +32,10 @@ const _allServerAlertBodyKeys = <String>[
   'alertBodySetupIncomplete',
   'alertBodyDataCleared',
   'alertBodyAppUninstalled',
+  'alertBodyLockScreenMissing',
   'alertBodyProtectionRemovedForUninstall',
   'alertBodyChildDeleted',
+  'alertBodyChildDeletedNoName',
   'alertBodyProtectionEnded',
   'alertBodyRingChildDismissed',
   'alertBodyRingPinStopped',
@@ -53,6 +55,7 @@ const _allServerAlertBodyKeys = <String>[
   'alertBodyLocationDisabled',
   'alertBodyLocationRestored',
   'alertBodyDeviceReplaced',
+  'alertBodyPreciseLocationOff',
   'alertBodyPermissionMissing',
   'alertBodyPhoneBlockedScreen',
   'alertBodyComputerPartNotStarted',
@@ -235,6 +238,59 @@ void main() {
       expect(socOut, contains('\u2068WhatsApp\u2069'), reason: '$code social concern FSI');
       expect(socOut, isNot('SERVER ENGLISH BODY'));
     }
+  });
+
+  // Mutant: drop the case or the title mapping -> a parent reads the English line or "tampering".
+  test('a first parent PIN on a connected phone names the child in every language', () {
+    final alert = keyedAlert(
+      category: 'tamper',
+      bodyKey: 'alertBodyParentPinSet',
+      bodyParams: const {'childName': 'Zayd'},
+      extraMeta: const {'type': 'parent_pin_set'},
+    );
+    final titles = <String>{};
+    final bodies = <String>{};
+    for (final code in kSupportedLanguageCodes) {
+      final l10n = catalogs[code]!;
+      final body = formatGeneralAlertBody(alert, l10n: l10n, localeName: code);
+      expect(body, contains('Zayd'), reason: code);
+      expect(body, contains(code == 'ar' ? 'أسرة للأطفال' : 'OSRA Kids'), reason: code);
+      expect(body, isNot(contains('SERVER')), reason: code);
+      bodies.add(body);
+      final title = l10n.alertTitleFor('tamper', 'x', isEnglish: code == 'en', tamperType: 'parent_pin_set');
+      expect(title, isNot(l10n.alertTitleTamper), reason: code);
+      titles.add(title);
+    }
+    expect(titles, hasLength(kSupportedLanguageCodes.length));
+    expect(bodies, hasLength(kSupportedLanguageCodes.length));
+    final unnamed = keyedAlert(category: 'tamper', bodyKey: 'alertBodyParentPinSet');
+    expect(formatGeneralAlertBody(unnamed, l10n: catalogs['ar']!, localeName: 'ar'), isEmpty);
+  });
+
+  // Mutant: drop the case, the title mapping or the closed list -> a parent reads the English line or "tampering".
+  test('a switched-off precise location names the child in every language', () {
+    final alert = keyedAlert(
+      category: 'tamper',
+      bodyKey: 'alertBodyPreciseLocationOff',
+      bodyParams: const {'childName': 'Zayd'},
+      extraMeta: const {'type': 'precise_location_off'},
+    );
+    final titles = <String>{};
+    final bodies = <String>{};
+    for (final code in kSupportedLanguageCodes) {
+      final l10n = catalogs[code]!;
+      final body = formatGeneralAlertBody(alert, l10n: l10n, localeName: code);
+      expect(body, contains('\u2068Zayd\u2069'), reason: code);
+      expect(body, isNot(contains('SERVER')), reason: code);
+      bodies.add(body);
+      final title = l10n.alertTitleFor('tamper', 'x', isEnglish: code == 'en', tamperType: 'precise_location_off');
+      expect(title, isNot(l10n.alertTitleTamper), reason: code);
+      titles.add(title);
+    }
+    expect(titles, hasLength(kSupportedLanguageCodes.length));
+    expect(bodies, hasLength(kSupportedLanguageCodes.length));
+    final unnamed = keyedAlert(category: 'tamper', bodyKey: 'alertBodyPreciseLocationOff');
+    expect(formatGeneralAlertBody(unnamed, l10n: catalogs['ar']!, localeName: 'ar'), isEmpty);
   });
 
   test('#1108: both PIN reset alerts say who and which phone, in every language', () {

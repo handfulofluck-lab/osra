@@ -35,6 +35,8 @@ import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
 import 'features/settings/about_screen.dart';
 import 'features/rules/screen_time_screen.dart';
 import 'features/settings/appearance_screen.dart';
+import 'features/plan/family_plan.dart';
+import 'features/plan/plan_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/settings/digest_prefs_screen.dart';
 import 'features/settings/notification_levels_screen.dart';
@@ -64,6 +66,17 @@ import 'widgets/fitting_text.dart';
 const _setupRoutes = {'/no-connection', '/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/routine', '/setup/pair', '/setup/monitoring', '/setup/done'};
 
 bool _isSetupRoute(String location) => _setupRoutes.contains(location);
+
+/// A page about one child. The router reuses a page when only the id in the address changes, and a page that keeps
+/// its state would then show, or save, the previous child's edits under the new one. The key gives every child a
+/// page of their own.
+GoRoute _childRoute(String path, Widget Function(GoRouterState state, String childId) build) => GoRoute(
+      path: path,
+      builder: (_, state) {
+        final childId = state.pathParameters['id']!;
+        return KeyedSubtree(key: ValueKey('childRoute-$childId'), child: build(state, childId));
+      },
+    );
 
 final List<RouteBase> appRoutes = [
   GoRoute(path: '/starting', builder: (_, __) => const StartupScreen()),
@@ -104,64 +117,71 @@ final List<RouteBase> appRoutes = [
       ),
     ],
   ),
-  GoRoute(
-    path: '/child/:id',
-    builder: (_, s) => ChildDetailScreen(
-      childId: s.pathParameters['id']!,
+  _childRoute(
+    '/child/:id',
+    (s, childId) => ChildDetailScreen(
+      childId: childId,
       initialTab: s.uri.queryParameters['tab'] == 'location' ? ChildDetailScreen.locationTab : 0,
     ),
   ),
   // #1290: every dashboard entry to pairing passes the routine gate (home banner, dashboard, child page).
-  GoRoute(
-    path: '/child/:id/pair',
-    builder: (_, s) => RoutineBeforePairing(
-      childId: s.pathParameters['id']!,
-      child: PairingQrScreen(childId: s.pathParameters['id']!),
+  _childRoute(
+    '/child/:id/pair',
+    (s, childId) => RoutineBeforePairing(
+      childId: childId,
+      child: PairingQrScreen(childId: childId),
     ),
   ),
-  GoRoute(path: '/child/:id/commands', builder: (_, s) => CommandHistoryScreen(childId: s.pathParameters['id']!)),
-  GoRoute(path: '/child/:id/consent', builder: (_, s) => ConsentScreen(childId: s.pathParameters['id']!)),
-  GoRoute(
-    path: '/child/:id/consent/revoke',
-    builder: (_, s) => ConsentRevokeScreen(
-      childId: s.pathParameters['id']!,
+  _childRoute('/child/:id/commands', (s, childId) => CommandHistoryScreen(childId: childId)),
+  _childRoute('/child/:id/consent', (s, childId) => ConsentScreen(childId: childId)),
+  _childRoute(
+    '/child/:id/consent/revoke',
+    (s, childId) => ConsentRevokeScreen(
+      childId: childId,
       childName: s.extra is String ? s.extra as String : null,
     ),
   ),
-  GoRoute(
-    path: '/child/:id/remove',
-    builder: (_, s) => RemoveChildScreen(
-      childId: s.pathParameters['id']!,
+  _childRoute(
+    '/child/:id/remove',
+    (s, childId) => RemoveChildScreen(
+      childId: childId,
       initialChildName: s.extra is String ? s.extra as String : null,
     ),
   ),
-  GoRoute(path: '/child/:id/reports', builder: (_, s) => ReportsScreen(childId: s.pathParameters['id']!)),
-  GoRoute(path: '/child/:id/history', builder: (_, s) => UsageHistoryScreen(childId: s.pathParameters['id']!)),
-  GoRoute(path: '/child/:id/screen-time', builder: (_, s) => ScreenTimeScreen(childId: s.pathParameters['id']!)),
-  GoRoute(
-    path: '/child/:id/rules',
-    builder: (_, s) => RulesEditorScreen(
-      childId: s.pathParameters['id']!,
+  _childRoute('/child/:id/reports', (s, childId) => ReportsScreen(childId: childId)),
+  _childRoute('/child/:id/history', (s, childId) => UsageHistoryScreen(childId: childId)),
+  _childRoute('/child/:id/screen-time', (s, childId) => ScreenTimeScreen(childId: childId)),
+  _childRoute(
+    '/child/:id/rules',
+    (s, childId) => RulesEditorScreen(
+      childId: childId,
       initialSection: s.uri.queryParameters['tab'] == 'apps' ? RulesSection.apps : null,
     ),
   ),
-  GoRoute(
-    path: '/child/:id/social',
-    builder: (_, s) => SocialScreen(
-      childId: s.pathParameters['id']!,
+  _childRoute(
+    '/child/:id/social',
+    (s, childId) => SocialScreen(
+      childId: childId,
       concernId: s.uri.queryParameters['concernId'],
     ),
   ),
-  GoRoute(path: '/child/:id/searches', builder: (_, s) => SearchSafetyScreen(childId: s.pathParameters['id']!)),
+  _childRoute('/child/:id/searches', (s, childId) => SearchSafetyScreen(childId: childId)),
   // P-22 (#1179): the grouped Settings list, behind `OSRA_UX_P22`.
   GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
+  // Settings and Home hide the way here while the plan is off. A link must not get past that.
+  GoRoute(
+    path: '/settings/plan',
+    redirect: (context, _) =>
+        ProviderScope.containerOf(context, listen: false).read(planEnabledProvider) ? null : '/settings',
+    builder: (_, __) => const PlanScreen(),
+  ),
   GoRoute(path: '/settings/about', builder: (_, __) => const AboutScreen()),
 
   // #1229 P-12: one entry point for the web filter. The switch decides between the
   // P-12 screen and the legacy web-filter tab, so a link never dead-ends.
-  GoRoute(
-    path: '/child/:id/web-filter',
-    builder: (_, s) => WebFilterP12Route(childId: s.pathParameters['id']!),
+  _childRoute(
+    '/child/:id/web-filter',
+    (s, childId) => WebFilterP12Route(childId: childId),
   ),
   GoRoute(path: '/settings/digests', builder: (_, __) => const DigestPrefsScreen()),
   GoRoute(path: '/settings/notifications', builder: (_, __) => const NotificationLevelsScreen()),
@@ -283,7 +303,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Sign-in cannot be skipped: every unauthenticated location resolves to
       // either Welcome (fresh) or the account step (a resume that lost its
       // session).
-      if (location == '/sign-in' || location == '/create-account') return null;
+      // Welcome opens those two pages on top of itself, so the location stays '/welcome' while one of them
+      // is open. Moving on from here would replace the open page, with everything typed into it.
+      if (location == '/welcome' || location == '/sign-in' || location == '/create-account') return null;
       return onboarding.step == OnboardingStep.none ? '/welcome' : '/sign-in';
     }
 
@@ -372,8 +394,8 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
   }
 
   // Social concerns keep their own resume listener: the badge's poll is started by the widget below, and the
-  // two signals answer different caches. On iOS resume we also catch up on locations and reopen the realtime
-  // channel — main's `_appRefreshProvider` did that; #1056 replaced that provider with this one, so its
+  // two signals answer different caches. On resume we also catch up on locations and reopen the realtime
+  // channel (iOS always, others when it is down) — main's `_appRefreshProvider` did that; #1056 replaced that provider with this one, so its
   // behaviour lives here.
   final lifecycle = AppLifecycleListener(
     onResume: () {
@@ -381,8 +403,10 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
       if (ref.read(authProvider).isAuthenticated) {
         unawaited(ref.read(apiClientProvider).renewSessionIfOld());
       }
-      if (defaultTargetPlatform == TargetPlatform.iOS &&
-          ref.read(authProvider).isAuthenticated) {
+      // #1867: iOS drops the channel in the background without telling us, so it is always reopened there.
+      // Elsewhere only when it is known to be down, so a quick look at another app opens nothing new.
+      final reopen = defaultTargetPlatform == TargetPlatform.iOS || ref.read(wsRetryCountProvider) != 0;
+      if (reopen && ref.read(authProvider).isAuthenticated) {
         ref.invalidate(locationProvider);
         ref.read(wsRetryCountProvider.notifier).state = 0;
         ref.invalidate(wsProvider);
