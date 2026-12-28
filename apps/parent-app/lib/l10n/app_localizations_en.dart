@@ -5781,6 +5781,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertBodyAgentUpdated => 'OSRA Kids was updated on a phone.';
 
   @override
+  String alertBodyAgentUpdatedVersioned(String build) {
+    return 'OSRA Kids was updated to build $build on a phone.';
+  }
+
+  @override
   String alertBodyDeviceReplaced(String newModel) {
     return '$newModel was connected to OSRA again, and its older entry was removed. If you didn\'t do this, check your child\'s devices.';
   }
@@ -5940,8 +5945,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.';
 
   @override
+  String alertBodyUpdateBlockedVersioned(String build) {
+    return 'The phone couldn\'t install OSRA Kids build $build on its own. Open OSRA Kids on that phone and tap Continue to install.';
+  }
+
+  @override
   String get alertBodyUpdateNotificationsBlocked =>
       'Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.';
+
+  @override
+  String alertBodyUpdateNotificationsBlockedVersioned(String build) {
+    return 'Notifications for OSRA Kids are off on that phone, so build $build is waiting. Open OSRA Kids there and tap Continue to install.';
+  }
 
   @override
   String get alertBodyUpdateVerificationRefused =>
@@ -6204,6 +6219,22 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".';
+
+  @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'OSRA Kids can\'t keep running in the background on this phone, so protection may stop. On the phone, open OSRA Kids, tap Finish setup and enter your parent PIN. The app shows you the steps.';
+
+  @override
+  String get alertTitleBatterySettingOpened =>
+      'OSRA\'s battery setting was opened';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'The parent PIN was used on your child\'s device to change OSRA\'s battery setting. Device admin, which protects OSRA from being removed, is off until the last step is done. If you or another parent didn\'t do this, check the device.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'The parent PIN was used on your child\'s device to change OSRA\'s battery setting. Device admin is on again. If you or another parent didn\'t do this, check the device.';
 
   @override
   String get alertTitlePermissionMissing => 'A permission is missing';

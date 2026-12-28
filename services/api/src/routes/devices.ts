@@ -78,6 +78,7 @@ import {
 } from "../lib/deviceSetupTransitions.js";
 import { encryptSecret } from "../lib/secretVault.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { noteAdminAfterBatterySetting } from "../lib/batterySettingOpened.js";
 // Re-exported for existing importers/tests; the constant and its contract live in lib/deviceToken.ts.
 export { DEVICE_TOKEN_TTL_SECONDS };
 
@@ -1727,6 +1728,11 @@ export async function deviceRoutes(app: FastifyInstance) {
           .catch((err) => req.log.warn({ err, deviceId: id }, "clear open update_blocked alerts failed (telemetry)"));
       }
       const recoveryFamilyId = (device as unknown as SetupTransitionDevice).child?.familyId;
+      const admin = capabilitiesParsed.grants.device_admin;
+      if (recoveryFamilyId && (admin === "granted" || admin === "missing")) {
+        await noteAdminAfterBatterySetting({ deviceId: id, familyId: recoveryFamilyId, admin, now })
+          .catch((err) => req.log.warn({ err, deviceId: id }, "device admin after battery setting failed (telemetry)"));
+      }
       if (
         recoveryFamilyId &&
         capabilitiesParsed.grants.accessibility === "granted" &&

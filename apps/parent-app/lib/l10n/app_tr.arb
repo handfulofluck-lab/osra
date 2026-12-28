@@ -1562,6 +1562,14 @@
   "alertBodyGrooming": "Olası istismar amaçlı yaklaşım algılandı. İncelemek için OSRA'yı açın.",
   "alertBodyTamper": "OSRA koruması ilginizi gerektiriyor. Ne olduğunu incelemek için OSRA'yı açın.",
   "alertBodyAgentUpdated": "OSRA Kids bir telefonda güncellendi.",
+  "alertBodyAgentUpdatedVersioned": "OSRA Kids bir telefonda {build} numaralı sürüme güncellendi.",
+  "@alertBodyAgentUpdatedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyDeviceReplaced": "{newModel} OSRA'ya yeniden bağlandı ve eski kaydı kaldırıldı. Bunu siz yapmadıysanız çocuğunuzun cihazlarını kontrol edin.",
   "alertBodyVpnDetected": "OSRA korumasını atlatabilecek bir VPN algılandı.",
   "alertBodyAppFirstUsed": "{app}, {child} adlı çocuğunuzun telefonunda ilk kez açıldı.",
@@ -1626,7 +1634,23 @@
   },
   "alertTitleUpdateBlockedGeneric": "Çocuğunuzun telefonunda OSRA Kids güncellemesi gerekli",
   "alertBodyUpdateBlocked": "Telefon OSRA Kids uygulamasını otomatik olarak güncelleyemedi. O telefonda OSRA Kids uygulamasını açın ve güncelleme talimatlarını izleyin.",
+  "alertBodyUpdateBlockedVersioned": "Telefon, OSRA Kids’in {build} numaralı sürümünü kendi başına yükleyemedi. O telefonda OSRA Kids’i açın ve Yüklemeye devam et’e dokunun.",
+  "@alertBodyUpdateBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateNotificationsBlocked": "O telefonda OSRA Kids bildirimleri kapalı. Güncellemeye devam etmek için o telefonda OSRA Kids uygulamasını açın.",
+  "alertBodyUpdateNotificationsBlockedVersioned": "O telefonda OSRA Kids bildirimleri kapalı, bu yüzden {build} numaralı sürüm bekliyor. OSRA Kids’i orada açın ve Yüklemeye devam et’e dokunun.",
+  "@alertBodyUpdateNotificationsBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateVerificationRefused": "Android, doğrulama sırasında OSRA Kids güncellemesini engelledi. Güncellemeyi kontrol etmek için o telefonda OSRA Kids uygulamasını açın.",
   "playProtectPairingCardTitle": "Google Play Protect sorarsa",
   "playProtectPairingCardBody": "Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA Kids güvenlidir; kurulum veya güncelleme sırasında Yine de yükle seçeneğine dokunun.",
@@ -1729,6 +1753,10 @@
   "stWhereTimeWent": "Bugünkü kullanım dağılımı",
   "alertTitleBatteryExemptionLost": "Pil ayarı dikkat gerektiriyor",
   "alertBodyBatteryExemptionLost": "Bu telefon OSRA Kids'in arka planda çalışmasına izin vermiyor; koruma durabilir. Telefonda OSRA Kids'i açın ve pili \"Kısıtlama yok\" olarak ayarlayın.",
+  "alertBodyBatteryExemptionLostSteps": "OSRA Kids bu telefonda arka planda çalışmaya devam edemiyor; koruma durabilir. Telefonda OSRA Kids'i açın, \"Kurulumu tamamla\"ya dokunun ve ebeveyn PIN'inizi girin. Uygulama size adımları gösterir.",
+  "alertTitleBatterySettingOpened": "OSRA'nın pil ayarı açıldı",
+  "alertBodyBatterySettingOpened": "Çocuğunuzun cihazında OSRA'nın pil ayarını değiştirmek için ebeveyn PIN'i kullanıldı. OSRA'yı kaldırılmaya karşı koruyan Cihaz Yöneticisi, son adım tamamlanana kadar kapalı. Bunu siz veya başka bir ebeveyn yapmadıysa cihazı kontrol edin.",
+  "alertBodyBatterySettingOpenedAdminOn": "Çocuğunuzun cihazında OSRA'nın pil ayarını değiştirmek için ebeveyn PIN'i kullanıldı. Cihaz Yöneticisi yeniden açık. Bunu siz veya başka bir ebeveyn yapmadıysa cihazı kontrol edin.",
   "alertTitlePermissionMissing": "Bir izin eksik",
   "alertBodyPermissionMissing": "OSRA'nın {childName} adlı çocuğunuzun telefonunda şuna ihtiyacı var: {steps}. İzin vermek için o telefonda OSRA Kids'i açın.",
   "alertTitlePhoneBlockedScreen": "Telefon bir OSRA ekranını engelledi",

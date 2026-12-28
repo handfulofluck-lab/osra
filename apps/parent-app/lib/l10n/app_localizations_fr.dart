@@ -5875,6 +5875,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA Kids a été mis à jour sur un téléphone.';
 
   @override
+  String alertBodyAgentUpdatedVersioned(String build) {
+    return 'OSRA Kids a été mis à jour vers la version $build sur un téléphone.';
+  }
+
+  @override
   String alertBodyDeviceReplaced(String newModel) {
     return '$newModel a été reconnecté à OSRA et son ancienne entrée a été supprimée. Si ce n’est pas vous, vérifiez les appareils de votre enfant.';
   }
@@ -6039,8 +6044,18 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le téléphone n’a pas pu mettre à jour OSRA Kids automatiquement. Ouvrez OSRA Kids sur ce téléphone et suivez les instructions de mise à jour.';
 
   @override
+  String alertBodyUpdateBlockedVersioned(String build) {
+    return 'Le téléphone n’a pas pu installer tout seul la version $build d’OSRA Kids. Ouvrez OSRA Kids sur ce téléphone et appuyez sur « Continuer l’installation ».';
+  }
+
+  @override
   String get alertBodyUpdateNotificationsBlocked =>
       'Les notifications d’OSRA Kids sont désactivées sur ce téléphone. Ouvrez OSRA Kids sur cet appareil pour poursuivre la mise à jour.';
+
+  @override
+  String alertBodyUpdateNotificationsBlockedVersioned(String build) {
+    return 'Les notifications d’OSRA Kids sont désactivées sur ce téléphone : la version $build est donc en attente. Ouvrez OSRA Kids sur cet appareil et appuyez sur « Continuer l’installation ».';
+  }
 
   @override
   String get alertBodyUpdateVerificationRefused =>
@@ -6313,6 +6328,22 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».';
+
+  @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'OSRA Kids ne peut pas rester actif en arrière-plan sur ce téléphone : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids, touchez « Terminer la configuration » et saisissez votre code parental. L’app vous montre les étapes.';
+
+  @override
+  String get alertTitleBatterySettingOpened =>
+      'Le réglage de batterie d’OSRA a été ouvert';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'Le code parental a été utilisé sur l’appareil de votre enfant pour modifier le réglage de batterie d’OSRA. L’administrateur de l’appareil, qui empêche la suppression d’OSRA, est désactivé jusqu’à la dernière étape. Si ni vous ni un autre parent ne l’avez fait, vérifiez l’appareil.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'Le code parental a été utilisé sur l’appareil de votre enfant pour modifier le réglage de batterie d’OSRA. L’administrateur de l’appareil est de nouveau activé. Si ni vous ni un autre parent ne l’avez fait, vérifiez l’appareil.';
 
   @override
   String get alertTitlePermissionMissing => 'Une autorisation est manquante';

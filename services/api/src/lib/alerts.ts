@@ -109,6 +109,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyVpnDetected: [],
   alertBodyAccessibilityRestored: [],
   alertBodyBatteryExemptionLost: [],
+  alertBodyBatterySettingOpened: [],
   alertBodyNotificationsOff: [],
   alertBodyPermissionMissing: ["childName", "steps"],
   alertBodyPhoneBlockedScreen: [],
@@ -210,6 +211,7 @@ export function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "meta
     record.type === "app_uninstalled" ||
     record.type === "unpaired_by_parent_pin" ||
     record.type === "parent_pin_set" ||
+    record.type === "battery_setting_opened" ||
     record.type === "protection_ended" ||
     record.type === "time_zone_check" ||
     record.type === "protection_on_again" ||

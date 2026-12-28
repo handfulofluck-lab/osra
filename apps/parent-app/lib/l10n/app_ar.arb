@@ -2056,6 +2056,14 @@
   "alertBodyGrooming": "تم رصد احتمال استدراج. افتح تطبيق أسرة لمراجعته.",
   "alertBodyTamper": "تحتاج حماية تطبيق أسرة إلى انتباهك. افتح تطبيق أسرة لمراجعة ما حدث.",
   "alertBodyAgentUpdated": "تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.",
+  "alertBodyAgentUpdatedVersioned": "تم تحديث تطبيق أسرة للأطفال إلى الإصدار {build} على أحد الهواتف.",
+  "@alertBodyAgentUpdatedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyDeviceReplaced": "أُعيد إقران {newModel} بتطبيق أسرة، وأُزيل إدخاله القديم من قائمة الأجهزة. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.",
   "alertBodyVpnDetected": "تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.",
   "alertBodyAppFirstUsed": "فُتح {app} لأول مرة على هاتف {child}.",
@@ -2120,7 +2128,23 @@
   },
   "alertTitleUpdateBlockedGeneric": "مطلوب تحديث تطبيق أسرة للأطفال على هاتف طفلك",
   "alertBodyUpdateBlocked": "تعذّر على الهاتف تحديث تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واتبع تعليمات التحديث.",
+  "alertBodyUpdateBlockedVersioned": "تعذّر على الهاتف تثبيت الإصدار {build} من تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واضغط «المتابعة للتثبيت».",
+  "@alertBodyUpdateBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateNotificationsBlocked": "إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف. افتح التطبيق هناك لمتابعة التحديث.",
+  "alertBodyUpdateNotificationsBlockedVersioned": "إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف، فالإصدار {build} في انتظار التثبيت. افتح التطبيق هناك واضغط «المتابعة للتثبيت».",
+  "@alertBodyUpdateNotificationsBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateVerificationRefused": "منع نظام Android تحديث تطبيق أسرة للأطفال أثناء التحقق. افتح التطبيق على ذلك الهاتف للتحقق من التحديث.",
   "playProtectPairingCardTitle": "إذا ظهر تنبيه Google Play Protect",
   "playProtectPairingCardBody": "يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال» أثناء التثبيت أو التحديث.",
@@ -2285,6 +2309,10 @@
   "alertBodyNotificationsOff": "لا يمكن لتطبيق أسرة للأطفال عرض إشعاره على هاتف طفلك، لأن إشعاراته متوقفة. افتح التطبيق على ذلك الهاتف وفعّل الإشعارات.",
   "alertTitleBatteryExemptionLost": "إعداد البطارية يحتاج إلى متابعة",
   "alertBodyBatteryExemptionLost": "هذا الهاتف لا يسمح لتطبيق أسرة للأطفال بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضبط البطارية على «بلا قيود».",
+  "alertBodyBatteryExemptionLostSteps": "لا يمكن لتطبيق أسرة للأطفال مواصلة العمل في الخلفية على هذا الهاتف، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضغط على «إكمال الإعداد» وأدخل رمز PIN للوالدين. سيعرض لك التطبيق الخطوات.",
+  "alertTitleBatterySettingOpened": "تم فتح إعداد البطارية لتطبيق أسرة للأطفال",
+  "alertBodyBatterySettingOpened": "استُخدم رمز PIN للوالدين على جهاز طفلك لتغيير إعداد البطارية لتطبيق أسرة للأطفال. صلاحية «مسؤول الجهاز»، التي تحمي التطبيق من الإزالة، متوقفة حتى تكتمل الخطوة الأخيرة. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.",
+  "alertBodyBatterySettingOpenedAdminOn": "استُخدم رمز PIN للوالدين على جهاز طفلك لتغيير إعداد البطارية لتطبيق أسرة للأطفال. صلاحية «مسؤول الجهاز» مفعّلة من جديد. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.",
   "alertTitlePermissionMissing": "أحد الأذونات ناقص",
   "alertBodyPermissionMissing": "يحتاج تطبيق أسرة إلى ما يلي على هاتف {childName}: {steps}. افتح تطبيق أسرة للأطفال على ذلك الهاتف للسماح به.",
   "alertTitlePhoneBlockedScreen": "منع الهاتف فتح شاشة لتطبيق أسرة للأطفال",

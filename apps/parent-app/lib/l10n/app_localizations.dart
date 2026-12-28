@@ -9200,6 +9200,12 @@ abstract class AppLocalizations {
   /// **'OSRA Kids was updated on a phone.'**
   String get alertBodyAgentUpdated;
 
+  /// Information row after OSRA Kids was updated; {build} is the installed build in Western digits (#1799).
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids was updated to build {build} on a phone.'**
+  String alertBodyAgentUpdatedVersioned(String build);
+
   /// No description provided for @alertBodyDeviceReplaced.
   ///
   /// In en, this message translates to:
@@ -9440,11 +9446,23 @@ abstract class AppLocalizations {
   /// **'The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.'**
   String get alertBodyUpdateBlocked;
 
+  /// Alert body when the phone refused to install a Child Full update by itself; {build} is the waiting build in Western digits (#1799). The last words are the button on the child phone, full_update_guide_continue.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone couldn\'t install OSRA Kids build {build} on its own. Open OSRA Kids on that phone and tap Continue to install.'**
+  String alertBodyUpdateBlockedVersioned(String build);
+
   /// No description provided for @alertBodyUpdateNotificationsBlocked.
   ///
   /// In en, this message translates to:
   /// **'Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.'**
   String get alertBodyUpdateNotificationsBlocked;
+
+  /// Same as alertBodyUpdateBlockedVersioned when OSRA Kids notifications are off on the child phone (#1799).
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications for OSRA Kids are off on that phone, so build {build} is waiting. Open OSRA Kids there and tap Continue to install.'**
+  String alertBodyUpdateNotificationsBlockedVersioned(String build);
 
   /// No description provided for @alertBodyUpdateVerificationRefused.
   ///
@@ -9865,6 +9883,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".'**
   String get alertBodyBatteryExemptionLost;
+
+  /// No description provided for @alertBodyBatteryExemptionLostSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids can\'t keep running in the background on this phone, so protection may stop. On the phone, open OSRA Kids, tap Finish setup and enter your parent PIN. The app shows you the steps.'**
+  String get alertBodyBatteryExemptionLostSteps;
+
+  /// No description provided for @alertTitleBatterySettingOpened.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA\'s battery setting was opened'**
+  String get alertTitleBatterySettingOpened;
+
+  /// No description provided for @alertBodyBatterySettingOpened.
+  ///
+  /// In en, this message translates to:
+  /// **'The parent PIN was used on your child\'s device to change OSRA\'s battery setting. Device admin, which protects OSRA from being removed, is off until the last step is done. If you or another parent didn\'t do this, check the device.'**
+  String get alertBodyBatterySettingOpened;
+
+  /// No description provided for @alertBodyBatterySettingOpenedAdminOn.
+  ///
+  /// In en, this message translates to:
+  /// **'The parent PIN was used on your child\'s device to change OSRA\'s battery setting. Device admin is on again. If you or another parent didn\'t do this, check the device.'**
+  String get alertBodyBatterySettingOpenedAdminOn;
 
   /// Tamper alert metadata.type 'permission_missing': setup was completed before, and a permission is now off or was added by an update.
   ///

@@ -162,7 +162,14 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                             category = "tamper",
                             title = TITLES[type] ?: "Protection was changed",
                             body = bodyFor(type, detail, guardWindow),
-                            metadata = metadataFor(type, app, layout, accessibilityState, recoveryRoute),
+                            metadata = metadataFor(
+                                type,
+                                app,
+                                layout,
+                                accessibilityState,
+                                recoveryRoute,
+                                batteryOpening(applicationContext, type, app, inputData.getLong(KEY_EVENT_AT_MS, 0L)),
+                            ),
                             dedupeKey = dedupeKey,
                             attemptCount = when (type) {
                                 TYPE_GUARD_TRIGGERED -> guardWindow?.count
@@ -171,6 +178,10 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                             },
                         ),
                     )
+                }
+                // #1636: also when this key was already posted, so a mark lost to a kill is repaired here.
+                if (type == TYPE_BATTERY_EXEMPTION_LOST) {
+                    settings.markBatteryAlertDelivered(inputData.getLong(KEY_EVENT_AT_MS, 0L))
                 }
                 if (postedNow) {
                     Log.i(TAG, TamperAlertDedupe.formatWorkerSentLog(type, dedupeKey, deviceId, guardWindow))
@@ -329,6 +340,15 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
          * episode by `BatteryExemptionWatchdog`, together with the child-phone notice.
          */
         const val TYPE_BATTERY_EXEMPTION_LOST = "battery_exemption_lost"
+
+        /**
+         * ADR-0098: the parent PIN opened the battery steps, for which Device admin goes off. Once per use of the PIN. `app`
+         * carries [com.familyshield.agent.setup.BatteryOpening].
+         */
+        const val TYPE_BATTERY_SETTING_OPENED = "battery_setting_opened"
+
+        /** `app` of [TYPE_BATTERY_EXEMPTION_LOST] when OSRA's home page on the phone has "Finish setup". */
+        const val FINISH_SETUP = "finish_setup"
         private const val KEY_TYPE = "type"
         private const val KEY_DETAIL = "detail"
         private const val KEY_EVENT_AT_MS = "event_at_ms"
@@ -369,7 +389,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         internal fun severityFor(type: String): String = when (type) {
             TYPE_SETUP_INCOMPLETE -> "warning"
             // #1707: protection may stop, but nobody tampered: a warning, like unfinished setup.
-            TYPE_BATTERY_EXEMPTION_LOST -> "warning"
+            TYPE_BATTERY_EXEMPTION_LOST, TYPE_BATTERY_SETTING_OPENED -> "warning"
             TYPE_LOCATION_RESTORED, TYPE_ACCESSIBILITY_RESTORED -> "info"
             else -> "critical"
         }
@@ -387,6 +407,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_LOCATION_DISABLED to "Location was turned off",
             TYPE_LOCATION_RESTORED to "Location was turned back on",
             TYPE_BATTERY_EXEMPTION_LOST to "Battery setting needs attention",
+            TYPE_BATTERY_SETTING_OPENED to "OSRA's battery setting was opened",
         )
         private val BODIES = mapOf(
             TYPE_ACCESSIBILITY_OFF to "The OSRA accessibility service was turned off on this device",
@@ -400,6 +421,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_LOCATION_DISABLED to "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
             TYPE_LOCATION_RESTORED to "Location is back on for this device. Normal use has resumed.",
             TYPE_BATTERY_EXEMPTION_LOST to "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set Battery to \"No restrictions\".",
+            TYPE_BATTERY_SETTING_OPENED to "The parent PIN was used on your child's device to change OSRA's battery setting. Device admin, which protects OSRA from being removed, is off until the last step is done. If you or another parent didn't do this, check the device.",
         )
 
         /** Issue #175 / #1359: structured alert metadata (e.g. block bypass layout or MIUI accessibility recovery route). */
@@ -409,7 +431,11 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             layout: String,
             accessibilityState: String = "",
             recoveryRoute: String = "",
+            batteryOpening: Map<String, String> = emptyMap(),
         ): Map<String, String> = when (type) {
+            TYPE_BATTERY_SETTING_OPENED -> batteryOpening + ("type" to type)
+            TYPE_BATTERY_EXEMPTION_LOST ->
+                if (app == FINISH_SETUP) mapOf("type" to type, "finishSetup" to "true") else mapOf("type" to type)
             TYPE_BLOCK_BYPASS -> mapOf("type" to type, "app" to app, "layout" to layout)
             TYPE_SETUP_INCOMPLETE -> mapOf("type" to type, "missingGrants" to app)
             TYPE_MIUI_LAUNCH_BLOCKED -> mapOf(
@@ -423,6 +449,20 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             }
             else -> mapOf("type" to type)
         }
+
+        /** Counted again for every try, because the alert may go out long after the PIN was typed. */
+        private fun batteryOpening(context: Context, type: String, app: String, eventAtMs: Long): Map<String, String> =
+            if (type != TYPE_BATTERY_SETTING_OPENED) {
+                emptyMap()
+            } else {
+                com.familyshield.agent.setup.BatteryOpening.metadata(
+                    raw = app,
+                    eventAtMs = eventAtMs,
+                    nowElapsedMs = android.os.SystemClock.elapsedRealtime(),
+                    nowMs = System.currentTimeMillis(),
+                    nowBootCount = com.familyshield.agent.telemetry.BootClock.bootCountNow(context),
+                )
+            }
 
         /**
          * #813 review (Claude): the dedupe key as a pure function, so a test can drive it. It used to be computed
@@ -468,6 +508,9 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             // #1707: one row per episode; a retry of the same episode carries the same instant.
             TYPE_BATTERY_EXEMPTION_LOST ->
                 eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.batteryExemptionLostKey(deviceId, it) }
+            // ADR-0098: one row per use of the PIN, also for a second one in the same hour.
+            TYPE_BATTERY_SETTING_OPENED ->
+                eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.batterySettingOpenedKey(deviceId, it) }
             else -> null
         }
 
@@ -602,7 +645,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             (type == TYPE_LOCATION_DISABLED || type == TYPE_LOCATION_RESTORED) && windowStartMs > 0L ->
                 "tamper_alert_${type}_$windowStartMs"
             // #1707: one work item per battery episode, so a later episode cannot cancel this one's retry.
-            type == TYPE_BATTERY_EXEMPTION_LOST && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
+            (type == TYPE_BATTERY_EXEMPTION_LOST || type == TYPE_BATTERY_SETTING_OPENED) && windowStartMs > 0L ->
+                "tamper_alert_${type}_$windowStartMs"
             else -> "tamper_alert_$type"
         }
 
@@ -620,7 +664,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 type == TYPE_VPN_REVOKED ||
                 type == TYPE_LOCATION_DISABLED ||
                 type == TYPE_LOCATION_RESTORED ||
-                type == TYPE_BATTERY_EXEMPTION_LOST
+                type == TYPE_BATTERY_EXEMPTION_LOST ||
+                type == TYPE_BATTERY_SETTING_OPENED
             ) {
                 eventAtMs
             } else {
@@ -646,6 +691,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             recoveryRoute: String = "",
             initialDelaySeconds: Long = 0L,
             recheckBeforeSend: Boolean = false,
+            existingWorkPolicy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
         ) {
             val builder = OneTimeWorkRequestBuilder<TamperAlertWorker>()
                 // #1658: no network constraint. With OSRA's VPN up, Android can leave a CONNECTED job waiting for
@@ -685,7 +731,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 // U1 (Antigravity) for the unbind and #792 B1 for the lockout: without this both types passed 0L and
                 // every event of the type collapsed onto one static work name, cancelling the previous one's retry.
                 uniqueWorkName(type, workNameInstant(type, eventAtMs, windowStartMs), app),
-                ExistingWorkPolicy.REPLACE,
+                existingWorkPolicy,
                 request,
             )
         }
@@ -909,6 +955,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             layout: String = "",
             accessibilityState: String = "",
             recoveryRoute: String = "",
+            existingWorkPolicy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
         ) {
             val appContext = context.applicationContext
             runCatching {
@@ -922,6 +969,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     layout = layout,
                     accessibilityState = accessibilityState,
                     recoveryRoute = recoveryRoute,
+                    existingWorkPolicy = existingWorkPolicy,
                 )
             }.onFailure { Log.w(TAG, "could not enqueue expedited tamper alert '$type'", it) }
 
@@ -985,7 +1033,14 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                                         category = "tamper",
                                         title = TITLES[type] ?: "Protection was changed",
                                         body = bodyFor(type, detail, null),
-                                        metadata = metadataFor(type, app, layout, accessibilityState, recoveryRoute),
+                                        metadata = metadataFor(
+                                            type,
+                                            app,
+                                            layout,
+                                            accessibilityState,
+                                            recoveryRoute,
+                                            batteryOpening(appContext, type, app, eventAtMs),
+                                        ),
                                         dedupeKey = dedupeKey,
                                         attemptCount = when (type) {
                                             TYPE_PIN_LOCKOUT -> attemptCount.takeIf { it > 0 }
@@ -994,6 +1049,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                                     ),
                                 )
                             }
+                            if (type == TYPE_BATTERY_EXEMPTION_LOST) settings.markBatteryAlertDelivered(eventAtMs)
                             if (postedNow) {
                                 if (type == TYPE_ACCESSIBILITY_OFF && eventAtMs > 0L) {
                                     AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored(

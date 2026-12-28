@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
+import { BATTERY_SETTING_OPENED } from "../lib/batterySettingOpened.js";
 import { storeAlertOnce, type KeyedRaiseAlertInput } from "../lib/alerts.js";
 import { runDeviceSetupCheck } from "../lib/deviceSetupTransitions.js";
 import { getDeviceWakeSender, getPushProviders } from "../lib/push/notify.js";
@@ -181,7 +182,12 @@ export const UNINSTALL_PROBE_PRECURSOR_LOOKBACK_MS = 30 * 60_000;
 /** Dedicated probe cadence: the generic silence check ticks every 5 minutes, which alone caps the alert. */
 const PROBE_TICK_MS = 60_000;
 const ADMIN_REMOVAL_LOOKBACK_MS = 24 * 60 * 60_000;
-const UNINSTALL_PRECURSOR_TYPES = new Set(["device_admin_removed", "protection_removed_for_uninstall"]);
+const UNINSTALL_PRECURSOR_TYPES = new Set([
+  "device_admin_removed",
+  "protection_removed_for_uninstall",
+  // ADR-0098: Device admin is off for about a minute, so OSRA could be removed then. Only until it is on again.
+  BATTERY_SETTING_OPENED,
+]);
 
 export function uninstallProbeAfterMinutes(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.DEVICE_UNINSTALL_PROBE_MINUTES;
@@ -268,7 +274,8 @@ export async function runDeviceUninstallProbe(
  */
 export function isUninstallPrecursor(metadata: unknown): boolean {
   if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return false;
-  const type = (metadata as Record<string, unknown>).type;
+  const { type, adminOnAgainAt } = metadata as Record<string, unknown>;
+  if (type === BATTERY_SETTING_OPENED && adminOnAgainAt) return false;
   return typeof type === "string" && UNINSTALL_PRECURSOR_TYPES.has(type);
 }
 
@@ -326,11 +333,19 @@ async function hadRecentAdminRemoval(deviceId: string, now: Date): Promise<boole
       orderBy: { createdAt: "desc" },
       select: { id: true, metadata: true },
     });
-    if (!recent || typeof recent.metadata !== "object" || recent.metadata === null || Array.isArray(recent.metadata)) {
-      return false;
-    }
-    const type = (recent.metadata as Record<string, unknown>).type;
-    return typeof type === "string" && UNINSTALL_PRECURSOR_TYPES.has(type);
+    if (isUninstallPrecursor(recent?.metadata)) return true;
+    // The battery steps stopped halfway stay a sign until Device admin is on again, also under a newer alert: after
+    // ten minutes "A permission is missing" follows them.
+    const batterySteps = await prisma.alert.findMany({
+      where: {
+        deviceId,
+        category: "tamper",
+        createdAt: { gte: since },
+        metadata: { path: ["type"], equals: BATTERY_SETTING_OPENED },
+      },
+      select: { metadata: true },
+    });
+    return (batterySteps ?? []).some((row) => isUninstallPrecursor(row.metadata));
   } catch {
     return false;
   }

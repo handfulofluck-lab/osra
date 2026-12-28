@@ -6136,6 +6136,11 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.';
 
   @override
+  String alertBodyAgentUpdatedVersioned(String build) {
+    return 'تم تحديث تطبيق أسرة للأطفال إلى الإصدار $build على أحد الهواتف.';
+  }
+
+  @override
   String alertBodyDeviceReplaced(String newModel) {
     return 'أُعيد إقران $newModel بتطبيق أسرة، وأُزيل إدخاله القديم من قائمة الأجهزة. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.';
   }
@@ -6294,8 +6299,18 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر على الهاتف تحديث تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واتبع تعليمات التحديث.';
 
   @override
+  String alertBodyUpdateBlockedVersioned(String build) {
+    return 'تعذّر على الهاتف تثبيت الإصدار $build من تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واضغط «المتابعة للتثبيت».';
+  }
+
+  @override
   String get alertBodyUpdateNotificationsBlocked =>
       'إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف. افتح التطبيق هناك لمتابعة التحديث.';
+
+  @override
+  String alertBodyUpdateNotificationsBlockedVersioned(String build) {
+    return 'إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف، فالإصدار $build في انتظار التثبيت. افتح التطبيق هناك واضغط «المتابعة للتثبيت».';
+  }
 
   @override
   String get alertBodyUpdateVerificationRefused =>
@@ -6560,6 +6575,22 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'هذا الهاتف لا يسمح لتطبيق أسرة للأطفال بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضبط البطارية على «بلا قيود».';
+
+  @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'لا يمكن لتطبيق أسرة للأطفال مواصلة العمل في الخلفية على هذا الهاتف، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضغط على «إكمال الإعداد» وأدخل رمز PIN للوالدين. سيعرض لك التطبيق الخطوات.';
+
+  @override
+  String get alertTitleBatterySettingOpened =>
+      'تم فتح إعداد البطارية لتطبيق أسرة للأطفال';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'استُخدم رمز PIN للوالدين على جهاز طفلك لتغيير إعداد البطارية لتطبيق أسرة للأطفال. صلاحية «مسؤول الجهاز»، التي تحمي التطبيق من الإزالة، متوقفة حتى تكتمل الخطوة الأخيرة. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'استُخدم رمز PIN للوالدين على جهاز طفلك لتغيير إعداد البطارية لتطبيق أسرة للأطفال. صلاحية «مسؤول الجهاز» مفعّلة من جديد. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.';
 
   @override
   String get alertTitlePermissionMissing => 'أحد الأذونات ناقص';

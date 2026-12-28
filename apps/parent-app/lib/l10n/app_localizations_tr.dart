@@ -5809,6 +5809,11 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertBodyAgentUpdated => 'OSRA Kids bir telefonda güncellendi.';
 
   @override
+  String alertBodyAgentUpdatedVersioned(String build) {
+    return 'OSRA Kids bir telefonda $build numaralı sürüme güncellendi.';
+  }
+
+  @override
   String alertBodyDeviceReplaced(String newModel) {
     return '$newModel OSRA\'ya yeniden bağlandı ve eski kaydı kaldırıldı. Bunu siz yapmadıysanız çocuğunuzun cihazlarını kontrol edin.';
   }
@@ -5971,8 +5976,18 @@ class AppLocalizationsTr extends AppLocalizations {
       'Telefon OSRA Kids uygulamasını otomatik olarak güncelleyemedi. O telefonda OSRA Kids uygulamasını açın ve güncelleme talimatlarını izleyin.';
 
   @override
+  String alertBodyUpdateBlockedVersioned(String build) {
+    return 'Telefon, OSRA Kids’in $build numaralı sürümünü kendi başına yükleyemedi. O telefonda OSRA Kids’i açın ve Yüklemeye devam et’e dokunun.';
+  }
+
+  @override
   String get alertBodyUpdateNotificationsBlocked =>
       'O telefonda OSRA Kids bildirimleri kapalı. Güncellemeye devam etmek için o telefonda OSRA Kids uygulamasını açın.';
+
+  @override
+  String alertBodyUpdateNotificationsBlockedVersioned(String build) {
+    return 'O telefonda OSRA Kids bildirimleri kapalı, bu yüzden $build numaralı sürüm bekliyor. OSRA Kids’i orada açın ve Yüklemeye devam et’e dokunun.';
+  }
 
   @override
   String get alertBodyUpdateVerificationRefused =>
@@ -6236,6 +6251,21 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'Bu telefon OSRA Kids\'in arka planda çalışmasına izin vermiyor; koruma durabilir. Telefonda OSRA Kids\'i açın ve pili \"Kısıtlama yok\" olarak ayarlayın.';
+
+  @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'OSRA Kids bu telefonda arka planda çalışmaya devam edemiyor; koruma durabilir. Telefonda OSRA Kids\'i açın, \"Kurulumu tamamla\"ya dokunun ve ebeveyn PIN\'inizi girin. Uygulama size adımları gösterir.';
+
+  @override
+  String get alertTitleBatterySettingOpened => 'OSRA\'nın pil ayarı açıldı';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'Çocuğunuzun cihazında OSRA\'nın pil ayarını değiştirmek için ebeveyn PIN\'i kullanıldı. OSRA\'yı kaldırılmaya karşı koruyan Cihaz Yöneticisi, son adım tamamlanana kadar kapalı. Bunu siz veya başka bir ebeveyn yapmadıysa cihazı kontrol edin.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'Çocuğunuzun cihazında OSRA\'nın pil ayarını değiştirmek için ebeveyn PIN\'i kullanıldı. Cihaz Yöneticisi yeniden açık. Bunu siz veya başka bir ebeveyn yapmadıysa cihazı kontrol edin.';
 
   @override
   String get alertTitlePermissionMissing => 'Bir izin eksik';
