@@ -69,7 +69,7 @@ resource "aws_sesv2_account_suppression_attributes" "main" {
   suppressed_reasons = ["BOUNCE", "COMPLAINT"]
 }
 
-# --- The API task role: send as this domain, nothing else ----------------------------------------
+# --- The API task role: send as this domain (and write the restore record, restore_record.tf) -----
 # Production's API had no AWS permission at all until now. scripts/check-production-taskdef.mjs accepts this
 # role by name and no other.
 
@@ -78,7 +78,7 @@ resource "aws_iam_role" "api_task" {
 
   name                 = "${local.name_prefix}-api-task"
   permissions_boundary = var.permissions_boundary_arn
-  description          = "Runtime role of the OSRA API task: send e-mail as ${var.email_domain} through SES, nothing else."
+  description          = "Runtime role of the OSRA API task: send e-mail as ${var.email_domain} through SES${local.restore_record_enabled ? ", and write the restore record" : ", nothing else"}."
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{

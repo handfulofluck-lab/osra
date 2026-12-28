@@ -71,10 +71,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'لم تُقبل كلمة المرور أو الرمز. لم يُحذف أي شيء.';
 
   @override
-  String get deleteAccountMfaReenroll =>
-      'يتطلب حسابك التحقق بخطوتين، لكنك لم تُعدّ تطبيق مصادقة بعد. أعدّ تطبيق المصادقة أولًا.';
-
-  @override
   String get deleteAccountConsentHeld =>
       'لديك سجلات موافقة لطفل في عائلة أخرى، لذا لا يمكن حذف هذا الحساب الآن.';
 
@@ -462,7 +458,8 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'تظل التطبيقات التعليمية تعمل.';
+  String get pauseInternetBody =>
+      'تتوقف المواقع والتطبيقات التي تحتاج إلى الإنترنت عن العمل حتى تستأنفه. على الهواتف والأجهزة اللوحية، تظل التطبيقات المدرجة في قائمة «مسموح دائمًا» تعمل. وعلى آيفون وآيباد، تُغلق أيضًا جميع التطبيقات الأخرى ما عدا تطبيق «الهاتف».';
 
   @override
   String get internetRetryPause => 'إعادة إرسال الإيقاف إلى جميع الأجهزة';
@@ -741,17 +738,17 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return 'لم يُرسل «$command» إلى $device: لم يمنح الهاتف إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.';
+    return 'لم يُرسل «$command» إلى $device: لم يمنح الجهاز إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return 'لم يُرسل «$command» إلى $device: لا يوجد إذن موقع على الهاتف. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح إذن الموقع.';
+    return 'لم يُرسل «$command» إلى $device: لا يوجد إذن موقع على الجهاز. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح إذن الموقع.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'لا يمكن تثبيت القفل على هاتف طفلك: فعّل خدمة إمكانية الوصول لتطبيق أسرة للأطفال على ذلك الهاتف.';
+      'لا يمكن تثبيت القفل على جهاز طفلك: فعّل خدمة إمكانية الوصول لتطبيق أسرة للأطفال على ذلك الجهاز.';
 
   @override
   String get commandRefusedLockScreenIos =>
@@ -763,23 +760,23 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'تصفية الويب غير مُعدّة على هاتف طفلك، لذا لم يتوقف الإنترنت.';
+      'تصفية الويب غير مُعدّة على جهاز طفلك، لذا لم يتوقف الإنترنت.';
 
   @override
   String get commandRefusedWebFilterStart =>
-      'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف وحاول مرة أخرى.';
+      'تعذّر بدء إيقاف الإنترنت على جهاز طفلك. افتح تطبيق أسرة للأطفال على ذلك الجهاز وحاول مرة أخرى.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'يحتاج هذا الأمر إلى إصدار أحدث من تطبيق أسرة للأطفال على هاتف طفلك.';
+      'يحتاج هذا الأمر إلى إصدار أحدث من تطبيق أسرة للأطفال على جهاز طفلك.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '«$command» غير متاح على $device: لا يستطيع هذا الهاتف أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.';
+    return '«$command» غير متاح على $device: لا يستطيع هذا الجهاز أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.';
   }
 
   @override
-  String get commandRefusedInvalidPayload => 'رفض الهاتف إعدادات هذا الأمر.';
+  String get commandRefusedInvalidPayload => 'رفض الجهاز إعدادات هذا الأمر.';
 
   @override
   String get rulesBehindHint => 'لم يستلم الهاتف هذا التغيير بعد.';
@@ -1519,7 +1516,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get enforceSafeSearch => 'تفعيل البحث الآمن';
 
   @override
-  String get youtubeRestrictedMode => 'الوضع المحظور في يوتيوب';
+  String get youtubeRestrictedMode => 'وضع تقييد المحتوى في يوتيوب';
 
   @override
   String get youtubeRestrictedDesc =>
@@ -2126,6 +2123,14 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get saveFailedServer =>
       'تعذّر حفظ التغييرات. ما زالت تغييراتك هنا، فحاول مرة أخرى.';
+
+  @override
+  String unsavedChildChange(String child) {
+    return 'تعذّر حفظ التغيير الخاص بـ$child.';
+  }
+
+  @override
+  String get unsavedChildChangeOpen => 'فتح';
 
   @override
   String get saveMonitoring => 'حفظ إعدادات المراقبة';
@@ -3601,6 +3606,15 @@ class AppLocalizationsAr extends AppLocalizations {
       'يُحذف اسم الموقع الإلكتروني بعد 90 يومًا.';
 
   @override
+  String get blockedSiteNameWithheld =>
+      'يمكن لمدير العائلة منحك حق الوصول إلى أسماء المواقع الإلكترونية.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return 'فُتح على جهاز $childName موقع إلكتروني قد لا يناسب عمر طفلك.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'تم بلوغ الحد اليومي';
 
   @override
@@ -4908,6 +4922,32 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String webCategoryNotBlockedOn(String device) {
+    return 'غير محظور على $device';
+  }
+
+  @override
+  String webFilterIphoneCan(String device) {
+    return 'على $device، يمكن لتطبيق أسرة حظر المواقع الإباحية والمواقع التي تضيفها فقط.';
+  }
+
+  @override
+  String get webCategoryNotOnIphone => 'غير متاح على آيفون';
+
+  @override
+  String webSitesFirstOnly(int count, String device) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'على $device، تُحتسب أول $countString من مواقع هذه القائمة فقط.';
+  }
+
+  @override
+  String get webFilterIphoneBrowsers =>
+      'على آيفون، يعمل ذلك في Safari والمتصفحات الأخرى. أما البحث الآمن ووضع تقييد المحتوى في يوتيوب فلا يتوفران بعد على آيفون.';
+
+  @override
   String get p12NotBlockingYet => 'لم يبدأ الحظر بعد';
 
   @override
@@ -5824,7 +5864,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return 'تعذّر تنفيذ $command لأن خدمة الموقع متوقفة على $device. شغّل الموقع من إعدادات الهاتف ثم حاول مرة أخرى.';
+    return 'تعذّر تنفيذ $command لأن خدمة الموقع متوقفة على $device. شغّل الموقع من إعدادات الجهاز ثم حاول مرة أخرى.';
   }
 
   @override
@@ -6072,7 +6112,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف';
 
   @override
-  String get alertTitleDeviceSilent => 'توقّف أحد الهواتف عن إرسال حالته';
+  String get alertTitleDeviceSilent => 'توقّف أحد الأجهزة عن إرسال حالته';
 
   @override
   String get alertTitleProtectionOff => 'تم إيقاف حماية تطبيق أسرة للأطفال';
@@ -7594,4 +7634,12 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'تعذّر على تطبيق أسرة للأطفال قراءة عدد محاولات إدخال رمز PIN للوالدين. ومن باب الاحتياط، لن يعمل الرمز إلا بعد ساعة. يمكنك فتح قفل الكمبيوتر من هاتفك في أي وقت.';
+
+  @override
+  String get authenticatorNeeded =>
+      'تتطلب هذه الخطوة تطبيق مصادقة. أعدّه مرة واحدة، ثم ارجع إلى هنا.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'يمكنك إعادة تعيين رمز PIN بعد 24 ساعة من إعداد تطبيق المصادقة.';
 }
