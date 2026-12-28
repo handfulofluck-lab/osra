@@ -220,11 +220,11 @@ describe.skipIf(!schemaUrl)("location fix freshness on PostgreSQL (#1867)", () =
     const phone = await device({ model: "Phone model", pairedAt: new Date() });
     const pending = await device({ model: "Never finished", pairedAt: null });
     const app = await buildApp(locationRoutes, "/v1/location");
-    const upload = (deviceId: string, lat: number, timestamp: string) => app.inject({
+    const upload = (deviceId: string, lat: number, timestamp: string, accuracyM = 5) => app.inject({
       method: "POST",
       url: "/v1/location/ping",
       headers: deviceHeader(app, { deviceId, childId: child.id, familyId: family.id }),
-      payload: { lat, lng: 2, accuracyM: 5, timestamp },
+      payload: { lat, lng: 2, accuracyM, timestamp },
     });
     return { family, child, parent, device, phone, pending, app, upload };
   }
@@ -273,6 +273,56 @@ describe.skipIf(!schemaUrl)("location fix freshness on PostgreSQL (#1867)", () =
         ["Left School · Kitchen tablet", "Kitchen tablet"],
         ["Left School · Phone model", "Phone model"],
       ]);
+    } finally {
+      await app.close();
+    }
+  }, 20_000);
+
+  // Mutants: compare with the newest stored position only (the first notice is missing); search all devices of the
+  // child; a search of 499 or without a limit; skip the search when the upload is clear; judge a repeat again.
+  it("after a long time with only rough positions, the last clear one within 500 counts", async () => {
+    const { child, device, phone, app, upload } = await familyWithDevices("rough");
+    try {
+      await prisma.geofence.create({ data: { childId: child.id, label: "School", lat: 1, lng: 2, radiusM: 200 } });
+      const notices = async () => (await prisma.alert.findMany({ where: { childId: child.id }, orderBy: { createdAt: "asc" } }))
+        .map((alert) => ({ body: alert.body, params: (alert.metadata as { bodyParams: Record<string, unknown> }).bodyParams }));
+      const start = Date.parse("2026-12-01T08:00:00.000Z");
+      const minute = (n: number) => new Date(start + n * 60_000).toISOString();
+      const rough = (deviceId: string, from: number, count: number) => prisma.locationPing.createMany({
+        data: Array.from({ length: count }, (_, i) => ({
+          childId: child.id, deviceId, lat: 1.01, lng: 2, accuracyM: 2000, timestamp: new Date(start + (from + i) * 60_000),
+        })),
+      });
+
+      // School, then 499 rough ones: the clear one is number 500 of the search.
+      await upload(phone.id, 1, minute(0));
+      await rough(phone.id, 1, 499);
+      expect((await upload(phone.id, 1.01, minute(500), 2000)).statusCode).toBe(201);
+      expect(await notices()).toEqual([]);
+      await prisma.locationPing.deleteMany({ where: { deviceId: phone.id, timestamp: new Date(minute(500)) } });
+      expect((await upload(phone.id, 1.5, minute(501))).statusCode).toBe(201);
+      const [left, ...more] = await notices();
+      expect(more).toEqual([]);
+      expect(left.body).toBe('Left School (geofence "School", 200 m radius). Only a rough location for 8 h 21 min before this.');
+      expect(left.params).toEqual({ label: "School", radiusM: 200, roughMinutes: 501 });
+
+      // The same upload again, and an older rough one that arrives late: nothing new.
+      await upload(phone.id, 1.5, minute(501));
+      await upload(phone.id, 1, minute(400), 2000);
+      expect(await notices()).toHaveLength(1);
+
+      // 500 rough ones: the next clear position is a first one.
+      await rough(phone.id, 502, 500);
+      await upload(phone.id, 1, minute(1002));
+      expect(await notices()).toHaveLength(1);
+      await upload(phone.id, 1.5, minute(1003));
+      expect(await notices()).toHaveLength(2);
+
+      // The tablet has never sent a clear position; the phone's don't count for it.
+      const tablet = await device({ model: "Tablet model", pairedAt: new Date() });
+      await rough(tablet.id, 1004, 1);
+      await upload(tablet.id, 1, minute(1005));
+      expect(await notices()).toHaveLength(2);
     } finally {
       await app.close();
     }

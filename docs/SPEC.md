@@ -301,6 +301,13 @@ LocationPing, Geofence, Alert, ConsentRecord (exact shapes as originally specifi
     still collapsed to its last step: only the newest pair is judged. The pair is chosen by
     `pickTransitionPair()` and the transition itself decided by `geofenceTransition()` in
     `services/api/src/lib/geo.ts`.
+    Rough positions (#1867): each position gives one of three answers per place (`placeAnswer()`). **Inside**:
+    its middle is inside and its accuracy is no worse than the radius (at least 100 m, at most 500 m are
+    allowed). **Outside**: it would be outside even if it were twice as wrong as it says. **Unclear**:
+    everything else; it raises nothing and is skipped, so "before" and "now" above are always clear positions
+    of the same device. The last clear one is searched in the device's newest 500 stored positions; if there is
+    none, the next clear position is a baseline. After 3 h or more with only unclear positions in between, the
+    body says "Only a rough location for 7 h before this." with `roughMinutes` instead of `gapMinutes`.
     `routineId` is accepted and stored on a fence for compatibility, but it has **no effect** yet:
     nothing carries fence state to the agent, whose school rule is time-only. The create-fence
     dialog therefore offers no routine switch (issue #245) — a control that does nothing is worse

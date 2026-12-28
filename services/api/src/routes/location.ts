@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { storeAlertOnce, type StoredAlert } from "../lib/alerts.js";
-import { geofenceTransition, pickTransitionPair, type GeofencePoint } from "../lib/geo.js";
+import { judgePlace, placeAnswer, type GeofencePoint } from "../lib/geo.js";
 import { publishChildRules } from "../lib/ruleSync.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
@@ -114,19 +114,39 @@ function formatStaleGap(minutes: number): string {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
-type GeofenceContext = { fences: Geofence[]; previous: LocationPing | null };
+type GeofenceContext = { fences: Geofence[]; stored: GeofencePoint[] };
+
+/**
+ * How many positions of a device are searched for the last clear one, newest first: about two days of a phone that
+ * reports every 6 minutes. If none of them is clear, the next clear position is a first one and raises nothing.
+ */
+const CLEAR_POSITION_SEARCH = 500;
 
 /** What a crossing is judged against. Read before the upload is saved: afterwards the newest row is the upload itself. */
-async function loadGeofenceContext(tx: Prisma.TransactionClient, childId: string, deviceId: string): Promise<GeofenceContext | null> {
+async function loadGeofenceContext(
+  tx: Prisma.TransactionClient,
+  childId: string,
+  deviceId: string,
+  upload: GeofencePoint[],
+): Promise<GeofenceContext | null> {
   const fences = await tx.geofence.findMany({ where: { childId } });
   if (fences.length === 0) return null;
-  // Review API-9: scope the previous ping to THIS device — with multiple devices a
+  // Review API-9: scope the stored pings to THIS device — with multiple devices a
   // cross-device latest ping would misfire enter/exit transitions.
-  const previous = await tx.locationPing.findFirst({
-    where: { childId, deviceId },
-    orderBy: { timestamp: "desc" },
+  const query = { where: { childId, deviceId }, orderBy: { timestamp: "desc" as const } };
+  const newest = await tx.locationPing.findFirst(query);
+  if (newest === null) return { fences, stored: [] };
+  // Nearly always the newest position is clear and enough. Further back only for a place it says nothing about,
+  // and only when the upload says something about that place.
+  const searchBack = fences.some((fence) =>
+    placeAnswer(newest, fence) === "unclear" && upload.some((ping) => placeAnswer(ping, fence) !== "unclear"));
+  if (!searchBack) return { fences, stored: [newest] };
+  const stored = await tx.locationPing.findMany({
+    ...query,
+    take: CLEAR_POSITION_SEARCH,
+    select: { lat: true, lng: true, accuracyM: true, timestamp: true },
   });
-  return { fences, previous };
+  return { fences, stored };
 }
 
 /**
@@ -184,13 +204,13 @@ async function storeAlertOrGoOn(
 /**
  * Store geofence transitions in the same transaction as the new fixes.
  *
- * `upload` is the batch as received, in whatever order the agent sent it: `pickTransitionPair` sorts
- * it and chooses the two pings to judge, so an unordered `mem + stored` upload is read from its
- * newest ping (issue #243 review, F2).
+ * `upload` is the batch as received, in whatever order the agent sent it: `judgePlace` chooses the two
+ * pings to judge for each place, so an unordered `mem + stored` upload is read from its newest clear
+ * ping (issue #243 review, F2).
  */
 async function storeGeofenceTransitions(
   tx: Prisma.TransactionClient,
-  { fences, previous }: GeofenceContext,
+  { fences, stored }: GeofenceContext,
   childId: string,
   familyId: string,
   upload: GeofencePoint[],
@@ -199,24 +219,26 @@ async function storeGeofenceTransitions(
   log: FastifyRequest["log"],
 ) {
   const dispatch: Array<() => Promise<void>> = [];
-  // Issue #243: `null` means the upload is not newer than what is stored; `{ baseline: true }` means
-  // there is no `before` at all (first ping ever, or retention deleted the history). Neither raises
-  // an alert, and neither fires the school-routine nudge.
-  const pair = pickTransitionPair(previous, upload, receivedAt);
-  if (!pair || "baseline" in pair) return dispatch;
   let device: string | null | undefined;
   for (const fence of fences) {
-    const transition = geofenceTransition(pair.before, pair.now, fence);
-    if (transition.kind !== "entered" && transition.kind !== "exited") continue;
-    const entered = transition.kind === "entered";
+    // Null also for a first clear position and for an upload older than the stored one (issue #243): no alert,
+    // and no school-routine nudge.
+    const crossing = judgePlace(fence, stored, upload, receivedAt);
+    if (!crossing) continue;
+    const { gapMinutes, roughMinutes } = crossing;
+    const entered = crossing.kind === "entered";
     const notifyEnter = entered && fence.notifyOnEnter;
     const notifyExit = !entered && fence.notifyOnExit;
     if (!notifyEnter && !notifyExit) continue;
     if (device === undefined) device = await nameAmongSeveral(tx, childId, deviceId);
     const title = `${entered ? "Entered" : "Left"} ${fence.label}${device ? ` · ${device}` : ""}`;
-    const gapNote = transition.gapMinutes === null
-      ? ""
-      : ` No location for ${formatStaleGap(transition.gapMinutes)} before this.`;
+    const note = roughMinutes !== null
+      ? ` Only a rough location for ${formatStaleGap(roughMinutes)} before this.`
+      : gapMinutes !== null ? ` No location for ${formatStaleGap(gapMinutes)} before this.` : "";
+    const ages = {
+      ...(gapMinutes === null ? {} : { gapMinutes }),
+      ...(roughMinutes === null ? {} : { roughMinutes }),
+    };
     const announce = await storeAlertOrGoOn(tx, log, () => storeAlertOnce({
       childId,
       familyId,
@@ -224,14 +246,14 @@ async function storeGeofenceTransitions(
       severity: "info",
       category: "geofence",
       title,
-      body: `${title} (geofence "${fence.label}", ${fence.radiusM} m radius).${gapNote}`,
+      body: `${title} (geofence "${fence.label}", ${fence.radiusM} m radius).${note}`,
       bodyKey: entered ? "alertBodyGeofenceEnter" : "alertBodyGeofenceExit",
       params: {
         label: fence.label,
         radiusM: fence.radiusM,
         // An app that doesn't know this param goes on showing its sentence without the device.
         ...(device ? { device } : {}),
-        ...(transition.gapMinutes === null ? {} : { gapMinutes: transition.gapMinutes }),
+        ...ages,
       },
       // Privacy (Claude's #242 review): the alert names the fence, never the child's position. A
       // geofence crossing used to carry lat/lng in metadata, and Alert rows are not touched by the
@@ -241,7 +263,7 @@ async function storeGeofenceTransitions(
       metadata: {
         geofenceId: fence.id,
         label: fence.label,
-        ...(transition.gapMinutes === null ? {} : { gapMinutes: transition.gapMinutes }),
+        ...ages,
       },
     }, tx));
     if (announce) dispatch.push(announce);
@@ -375,7 +397,7 @@ export async function locationRoutes(app: FastifyInstance) {
       ({ createdPings, announcements } = await storeOneUploadAtATime(effectiveDeviceId, async (tx) => {
         const fresh = await withoutStoredPings(tx, effectiveChildId, effectiveDeviceId, pingsList);
         if (fresh.length === 0) return { createdPings: [], announcements: [] };
-        const context = await loadGeofenceContext(tx, effectiveChildId, effectiveDeviceId);
+        const context = await loadGeofenceContext(tx, effectiveChildId, effectiveDeviceId, fresh);
         // One statement, so the upload is saved whole or not at all: after a 503 the phone sends all of it again.
         const created = await tx.locationPing.createManyAndReturn({
           data: fresh.map((p) => ({
