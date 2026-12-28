@@ -200,6 +200,16 @@ function Enter-Pin([string]$When) {
     $null = Ask "type 120 $(ConvertTo-Keys $digits) 0D"
     Assert-Ok "${When}: after the right PIN the page asks how long" (Wait-Until 10 { Test-Choices })
 }
+# The same question in another language, with a picture. The page stays; a choice or the phone ends it.
+function Show-HowLong([string]$Language) {
+    $null = Ask "type 120 $(ConvertTo-Keys $digits) 0D"
+    $asked = Wait-Until 10 {
+        $front = Get-Front
+        $front.words -like "*$(Get-Word $Language 'PinOpenTitle')*" -and @('PinOpen15Minutes', 'PinOpen1Hour', 'PinOpenUntilLocked' | Where-Object { (Get-Word $Language $_) -notin $front.buttons }).Count -eq 0
+    }
+    Start-Sleep 1; $null = Ask "picture $LogDir\pictures\$Language-how-long.png"
+    Assert-Ok "after the right PIN the page asks how long, in $Language" $asked
+}
 # 15 minutes unless a row says something else: only that ends with the next start of the service.
 function Unlock([string]$When, [string]$Choice = $choices[0]) {
     Enter-Pin $When
@@ -525,6 +535,8 @@ try {
         Assert-Ok 'and when it is closed, the page can be typed into again' (Wait-Until 5 { Test-Page })
         # In the last one also the wait after too many wrong PINs.
         if ($language -eq 'fr') {
+            Show-HowLong 'fr'
+            Assert-Ok 'and without a choice the PIN field is back by itself' (Wait-Until 75 { Test-Page })
             $few = (Get-Word 'fr' 'PinWaitFew') -split '\{0\}'
             Assert-Ok 'too many wrong PINs: the page says how long to wait' (Wait-Until 60 {
                     $null = Ask "type 120 $(ConvertTo-Keys $wrong) 0D"; Start-Sleep 1
@@ -542,6 +554,7 @@ try {
             Assert-Ok 'the page stays there for longer than 35 seconds, with the same helper' (-not $other -and (Test-Page) -and @(Get-Pages)[0].ProcessId -eq $page)
             Assert-Ok 'and nobody is told that a part of OSRA has stopped' ((Get-Alerts 'tray_offline_fallback') -eq $fallbacks)
         }
+        if ($language -ne 'fr') { Show-HowLong $language } # the last one had it before the wrong PINs
         $unlock = Send-Command 'unlock'
         Assert-Ok "the phone unlocks it" ((Wait-Receipt $unlock 'ok') -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 10 { @(Get-Pages).Count -eq 0 }))
     }

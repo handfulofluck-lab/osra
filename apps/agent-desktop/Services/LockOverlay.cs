@@ -532,7 +532,12 @@ internal static class LockOverlay
                          (PinOpenChoice.until_locked, AgentStrings.PinOpenUntilLocked()),
                      })
             {
-                var button = new Button { Text = name, AutoSize = true, BackColor = SystemColors.Control, Visible = false };
+                // High enough for a finger, with the letters of the sentence above them.
+                var button = new Button
+                {
+                    Text = name, AutoSize = true, MinimumSize = new Size(120, 48), Padding = new Padding(8, 0, 8, 0),
+                    Font = new Font(FontFamily.GenericSansSerif, 12f), BackColor = SystemColors.Control, Visible = false,
+                };
                 button.Click += async (_, _) =>
                 {
                     foreach (var each in _choices) each.Enabled = false; // one choice

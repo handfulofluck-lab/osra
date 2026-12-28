@@ -178,7 +178,7 @@ public sealed class LockPageTests
                 Assert.DoesNotContain(keys, key => key.Visible);
                 var times = All(page).OfType<Button>().Where(each => each.Visible).ToArray();
                 Assert.Equal(3, times.Length);
-                Assert.All(times, each => Assert.True(each.Parent!.ClientRectangle.Contains(each.Bounds), each.Text + each.Bounds));
+                Assert.All(times, each => Assert.True(each.Height >= 44 && each.Parent!.ClientRectangle.Contains(each.Bounds), each.Text + each.Bounds));
                 if (said.Count > 0) Assert.Contains($"{AgentStrings.PinOpenTitle()} {AgentStrings.PinOpenNote()}", said);
                 Picture(page, $"lock-page-help-how-long-{language}");
 
@@ -413,6 +413,7 @@ public sealed class LockPageTests
             Assert.Contains(All(page).OfType<Label>(), label => label.Visible && label.Text == AgentStrings.PinOpenNote());
             Assert.False(page.ActiveControl is Button);
             Assert.All(choices, each => Assert.True(each.Parent!.ClientRectangle.Contains(each.Bounds), each.Text + each.Bounds));
+            Assert.All(choices, each => Assert.True(each.Height >= 44, each.Text + each.Bounds)); // for a finger
             page.TypeAgain(byWindows: false);
             Assert.True(page.IsChoosing);
             Picture(page, $"lock-page-how-long-{language}");
