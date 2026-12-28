@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
+import { refusedAfterReset } from "../lib/resetWait.js";
 import { childForParent, updateChildProfile } from "../lib/childProfile.js";
 import { awaitingTimeZoneAnswer, chooseFamilyTimeZone, fillFamilyTimeZone } from "../lib/familyTimeZone.js";
 import { ageGroup, BirthDateSchema } from "../lib/childAge.js";
@@ -384,6 +385,7 @@ export async function familyRoutes(app: FastifyInstance) {
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
+    if (await refusedAfterReset(parent.id, reply)) return reply;
 
     const { id } = req.params as { id: string };
     const reqChild = (req as unknown as { child?: { id?: string; displayName?: string; familyId?: string } }).child;
@@ -601,6 +603,7 @@ export async function familyRoutes(app: FastifyInstance) {
     if (parent.role !== "owner") return reply.code(403).send({ error: "owner_role_required" });
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
+    if (await refusedAfterReset(parent.id, reply)) return reply;
     const parentIds = (await prisma.parent.findMany({ where: { familyId: parent.familyId }, select: { id: true } })).map((p) => p.id);
     if ((await consentHeldElsewhere(parentIds, parent.familyId)) > 0) {
       return reply.code(409).send({ error: "consent_records_held" });
