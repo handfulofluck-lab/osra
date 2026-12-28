@@ -75,6 +75,8 @@ class MonitoringNoticeInstrumentedTest {
     @After
     fun tearDown() {
         runCatching { EscapeTestSupport.clearLockAndDismiss(targetContext) }
+        // A test that stopped halfway must not leave the channel off for the next class.
+        runCatching { if (!MonitoringNotice.canShow(app)) setChannel(on = true) }
         runCatching { EscapeTestSupport.clearParentCodeAndGrace(targetContext) }
         runCatching { runBlocking { entry.agentSettings().clearPairing() } }
         runCatching { server.close() }
