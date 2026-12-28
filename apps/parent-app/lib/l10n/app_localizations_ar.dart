@@ -7273,7 +7273,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String waitAfterReset(String time) {
-    return 'أُعيد تعيين التحقق بخطوتين لحسابك. لحماية عائلتك، يمكنك فعل ذلك بعد $time.';
+    return 'أُعيد تعيين التحقق بخطوتين لحسابك. لحماية عائلتك، لا يمكنك فعل ذلك قبل هذا الموعد: $time.';
   }
 
   @override
