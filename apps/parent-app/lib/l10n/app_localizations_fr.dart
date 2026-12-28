@@ -3141,7 +3141,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'Si vous perdez l’authentificateur et tous ces codes, vous ne pourrez retrouver l’accès qu’avec un témoin familial : un appareil enfant associé ou un autre propriétaire ou co-parent.';
+      'Si vous perdez votre méthode de connexion et tous ces codes, vous ne pourrez retrouver l’accès qu’avec l’aide de votre famille : un code sur le téléphone associé d’un enfant, ou l’approbation d’un autre propriétaire ou co-parent.';
 
   @override
   String get mfaResetWaitingTitle => 'Réinitialisation en cours';
@@ -3970,7 +3970,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'La vérification en deux étapes a été réinitialisée mais n’a pas été terminée. Ouvrez « Vous avez perdu votre authentificateur ? » si vous avez toujours l’écran de configuration ouvert ; sinon contactez le support.';
+      'Votre vérification en deux étapes a été réinitialisée, mais le nouvel authentificateur n’est pas encore configuré. Touchez « Vous avez perdu votre authentificateur ? » et demandez à nouveau une réinitialisation.';
 
   @override
   String get familyInviteFailed =>

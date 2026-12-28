@@ -3107,7 +3107,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'Kimlik doğrulama uygulamasını ve bu kodların tamamını kaybederseniz hesabınıza yalnızca bir aile tanığıyla (eşleştirilmiş bir çocuk cihazı ya da başka bir aile sahibi veya ortak ebeveyn) yeniden erişebilirsiniz.';
+      'Giriş yönteminizi ve bu kodların tamamını kaybederseniz hesabınıza yalnızca ailenizin yardımıyla yeniden erişebilirsiniz: eşleştirilmiş bir çocuk telefonundaki kod ya da başka bir aile sahibinin veya ortak ebeveynin onayı.';
 
   @override
   String get mfaResetWaitingTitle => 'Sıfırlama sürüyor';
@@ -3921,7 +3921,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'İki adımlı doğrulama sıfırlandı ancak tamamlanmadı. Kurulum ekranı hâlâ açıksa \"Kimlik doğrulama uygulamanızı mı kaybettiniz?\" seçeneğini açın; değilse destekle iletişime geçin.';
+      'İki adımlı doğrulamanız sıfırlandı ancak yeni kimlik doğrulama uygulaması henüz kurulmadı. \"Kimlik doğrulama uygulamanızı mı kaybettiniz?\" seçeneğine dokunun ve yeniden sıfırlama isteyin.';
 
   @override
   String get familyInviteFailed =>
