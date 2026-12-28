@@ -44,9 +44,9 @@ beforeEach(() => {
   for (const model of new Set([...CHILD_SCOPED_DELETE_ORDER, ...Object.keys(FAMILY_SCOPED_DELETES)])) {
     if (model !== "child") (prismaMock as unknown as Record<string, Record<string, ReturnType<typeof vi.fn>>>)[model].deleteMany.mockResolvedValue({ count: 1 });
   }
-  prismaMock.mfaResetRequest.findFirst.mockImplementation(async ({ where }: { where: Partial<Reset> }) =>
+  prismaMock.mfaResetRequest.findFirst.mockImplementation(async ({ where, orderBy }: { where: Partial<Reset>; orderBy: { completedAt: "asc" | "desc" } }) =>
     resets.filter((r) => r.parentId === where.parentId && r.state === where.state)
-      .sort((a, b) => b.completedAt!.getTime() - a.completedAt!.getTime())[0] ?? null);
+      .sort((a, b) => (orderBy.completedAt === "desc" ? 1 : -1) * (b.completedAt!.getTime() - a.completedAt!.getTime()))[0] ?? null);
   prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id?: string } }) => people.find((p) => p.id === where.id) ?? null);
   prismaMock.parent.findMany.mockResolvedValue([]);
   prismaMock.child.findMany.mockResolvedValue([{ id: "child-1" }]);
