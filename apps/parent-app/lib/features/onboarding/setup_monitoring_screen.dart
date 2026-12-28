@@ -11,6 +11,7 @@ import '../../providers/family_provider.dart';
 import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../../widgets/setup_stages.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../social/social_app_catalog.dart';
@@ -445,8 +446,9 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
         if (!didPop && !_saving) _backToPair();
       },
       child: Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.setupMonitoringAppBarTitle),
+      appBar: fittingAppBar(
+        context,
+        title: l10n.setupMonitoringAppBarTitle,
         leading: BackButton(
           onPressed: _saving ? null : _backToPair,
         ),

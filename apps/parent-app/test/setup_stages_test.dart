@@ -4,6 +4,7 @@ import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:familyshield_parent/widgets/setup_stages.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,6 +92,10 @@ void main() {
       testWidgets('frame: $name', (tester) async {
         await pump(tester, pair(), locale: locale, dark: dark, narrow: narrow);
         expect(tester.takeException(), isNull);
+        // Mutant: a plain AppBar ends the title in "…" at large text.
+        final title = tester.renderObject<RenderParagraph>(
+            find.descendant(of: find.byType(AppBar), matching: find.byType(RichText)).first);
+        expect(title.softWrap || title.getMaxIntrinsicWidth(double.infinity) <= title.size.width + 0.5, isTrue);
         await maybeCaptureFrame(tester, '$name.png');
         await tester.pumpWidget(const SizedBox());
       });

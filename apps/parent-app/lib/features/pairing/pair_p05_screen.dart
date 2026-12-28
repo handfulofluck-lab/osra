@@ -14,6 +14,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../../widgets/setup_stages.dart';
 import '../../widgets/play_protect_update_card.dart';
 import 'child_not_available_notice.dart';
@@ -577,13 +578,10 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
     final isDenied = claimStatus == 'denied';
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: fittingAppBar(
+        context,
         leading: widget.onBack != null ? BackButton(onPressed: widget.onBack) : null,
-        title: Text(
-          safeChild != null ? l10n.pairP05Title(safeChild) : l10n.pairP05TitleGeneric,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        title: safeChild != null ? l10n.pairP05Title(safeChild) : l10n.pairP05TitleGeneric,
       ),
       body: SafeArea(
         child: _withStage(SingleChildScrollView(
