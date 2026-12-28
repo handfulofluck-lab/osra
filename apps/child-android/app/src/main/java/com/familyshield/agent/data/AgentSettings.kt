@@ -798,6 +798,17 @@ class AgentSettings internal constructor(
         adopted
     }.getOrDefault(false)
 
+    /**
+     * For the start of the app: a pairing that was interrupted is finished, with what [savePairing] does after its last
+     * write.
+     */
+    suspend fun finishSavedPairing() = transitionMutex.withLock {
+        if (classifyReadOnly(saveLockHeld = false).state != PairingLifecycleState.PAIRED) return@withLock
+        val enrollmentKey = durableEnrollmentKey() ?: return@withLock
+        com.familyshield.agent.security.PriorPairingEvidenceStore.markPairingCommitted(context, deviceId())
+        TamperState.finishActiveProtectionRemovedEnrollmentKey(context, enrollmentKey)
+    }
+
     /** True when verified S1 signing & upload is allowed. */
     @Deprecated("Use capability-specific helpers (isSignAndUploadAllowed / isManaged* / mayCollect)")
     suspend fun isPaired(): Boolean = isSignAndUploadAllowed()
