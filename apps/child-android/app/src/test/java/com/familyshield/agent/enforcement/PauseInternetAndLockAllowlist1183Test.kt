@@ -367,6 +367,14 @@ class PauseInternetAndLockAllowlist1183Test {
         }
     }
 
+    /** #624: a closed notice cuts the sentence after one line, so the opened one must hold all of it. */
+    @Test
+    fun `the pause notice shows its whole sentence when it is opened`() {
+        val dispatcher = File(findAppSrcRoot(), "java/com/familyshield/agent/commands/CommandDispatcher.kt").readText()
+        val notice = dispatcher.substringAfter("private fun postPausedInternetNotification()").substringBefore("nm.notify(PAUSED_INTERNET_NOTIFICATION_ID")
+        assertTrue(notice.contains("BigTextStyle().bigText(context.getString(R.string.notification_paused_internet_body))"))
+    }
+
     private fun findAppSrcRoot(): File {
         var dir = File(System.getProperty("user.dir") ?: ".")
         repeat(5) {
