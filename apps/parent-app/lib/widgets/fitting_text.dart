@@ -188,11 +188,12 @@ class FittingDropdown<T> extends StatelessWidget {
 /// With large text on a narrow phone the longest word can need more room than a line has, and Flutter then breaks
 /// it in the middle. Here the whole text gets just small enough for that word. [textKey] goes to the [Text].
 class WholeWordText extends StatelessWidget {
-  const WholeWordText(this.text, {super.key, this.textKey, this.style});
+  const WholeWordText(this.text, {super.key, this.textKey, this.style, this.textAlign});
 
   final String text;
   final Key? textKey;
   final TextStyle? style;
+  final TextAlign? textAlign;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
@@ -209,7 +210,7 @@ class WholeWordText extends StatelessWidget {
         final fitted = size == null || widest <= constraints.maxWidth
             ? style
             : full.copyWith(fontSize: size * constraints.maxWidth / widest * 0.99);
-        return Text(text, key: textKey, style: fitted);
+        return Text(text, key: textKey, style: fitted, textAlign: textAlign);
       });
 }
 

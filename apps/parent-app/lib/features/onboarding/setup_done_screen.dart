@@ -10,6 +10,8 @@ import '../../l10n/l10n.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
+import '../../widgets/layout_helpers.dart';
 import '../../widgets/setup_stages.dart';
 import '../children/phone_setup_section.dart';
 
@@ -173,7 +175,7 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                           ],
                           Semantics(
                             header: true,
-                            child: Text(
+                            child: WholeWordText(
                               !allSet
                                   ? l10n.p06ProgressTitle(
                                       firstStrongIsolate(childName))
@@ -181,7 +183,7 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                                       ? l10n.setupPhoneProtectedGeneric
                                       : l10n.setupPhoneProtected(
                                           firstStrongIsolate(childName)),
-                              key: const ValueKey('onboardingDoneTitle'),
+                              textKey: const ValueKey('onboardingDoneTitle'),
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),
                           ),
@@ -254,7 +256,7 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
       builder: (dialogContext) => AlertDialog(
         // A small phone at 200 % text doesn't fit all of it.
         scrollable: true,
-        title: Text(l10n.p06GuideTitle(firstStrongIsolate(childName))),
+        title: FittingDialogTitle(l10n.p06GuideTitle(firstStrongIsolate(childName))),
         content: Text(l10n.p06GuideBody(firstStrongIsolate(childName))),
         actions: [
           TextButton(
@@ -369,11 +371,11 @@ class _PendingBody extends StatelessWidget {
             ExcludeSemantics(
                 child: Icon(Icons.schedule, size: 64, color: tokens.warn)),
             const SizedBox(height: AppSpace.lg),
-            Text(title,
+            WholeWordText(title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height: AppSpace.sm),
-            Text(body,
+            WholeWordText(body,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyLarge),
             const SizedBox(height: AppSpace.xl),

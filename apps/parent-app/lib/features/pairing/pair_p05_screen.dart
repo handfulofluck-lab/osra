@@ -658,9 +658,9 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
+                        WholeWordText(
                           l10n.pairClaimDenied,
-                          key: const ValueKey('pairClaimDenied'),
+                          textKey: const ValueKey('pairClaimDenied'),
                           style: textTheme.bodyLarge?.copyWith(color: tokens.onSurface),
                         ),
                         const SizedBox(height: AppSpace.md),
@@ -877,7 +877,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                               Icon(Icons.check_circle, color: tokens.ok),
                               const SizedBox(width: AppSpace.sm),
                               Expanded(
-                                child: Text(
+                                child: WholeWordText(
                                   l10n.pairP05Connected,
                                   style: textTheme.titleMedium?.copyWith(color: tokens.ok),
                                 ),

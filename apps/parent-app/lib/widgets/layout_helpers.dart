@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../theme/app_tokens.dart';
+import 'fitting_text.dart';
 
 /// A narrow phone with large text: a picture beside the words leaves too little room for whole words.
 bool isTightForWords(BuildContext context) =>
@@ -11,16 +12,24 @@ bool isTightForWords(BuildContext context) =>
 
 /// A dialog title that grows less than the text under it where words are tight, as Flutter's app bar titles
 /// do. It is still the largest text of the dialog, and its long words stay whole.
+///
+/// An Urdu letter such as "ک" reaches past the start of its line and above it. At large text that would cross the
+/// edge of the dialog, so there the title gets room on both sides.
 class FittingDialogTitle extends StatelessWidget {
   const FittingDialogTitle(this.title, {super.key});
 
   final String title;
 
   @override
-  Widget build(BuildContext context) => Text(
-        title,
-        textScaler: isTightForWords(context) ? MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5) : null,
-      );
+  Widget build(BuildContext context) {
+    final text = Text(
+      title,
+      textScaler: isTightForWords(context) ? MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5) : null,
+    );
+    final urdu = Localizations.maybeLocaleOf(context)?.languageCode == 'ur';
+    if (!urdu || !isLargeText(context)) return text;
+    return Padding(padding: const EdgeInsetsDirectional.only(start: AppSpace.md, top: AppSpace.sm), child: text);
+  }
 }
 
 /// Shows [segmented], or [wrapped] when the choices with these [labels] don't fit side by side: a row that

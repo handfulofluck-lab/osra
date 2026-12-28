@@ -155,7 +155,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       value: selected,
       horizontalTitleGap: AppSpace.sm,
       title: Text(app.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(app.appKey == 'youtube'
+      subtitle: WholeWordText(app.appKey == 'youtube'
           ? l10n.socialCommentsAndChats
           : selected
               ? l10n.socialChecking
@@ -255,7 +255,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
                   const Icon(Icons.search, size: 18),
                   const SizedBox(width: AppSpace.sm),
                   Expanded(
-                    child: Text(
+                    child: WholeWordText(
                       l10n.socialInAppSearchTitle,
                       style: theme.textTheme.titleSmall,
                     ),
@@ -309,7 +309,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
                   const Icon(Icons.search, size: 18),
                   const SizedBox(width: AppSpace.sm),
                   Expanded(
-                    child: Text(
+                    child: WholeWordText(
                       l10n.socialInAppSearchTitle,
                       style: theme.textTheme.titleSmall,
                     ),
@@ -349,7 +349,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
                 const Icon(Icons.search, size: 18),
                 const SizedBox(width: AppSpace.sm),
                 Expanded(
-                  child: Text(
+                  child: WholeWordText(
                     l10n.socialInAppSearchTitle,
                     style: theme.textTheme.titleSmall,
                   ),
