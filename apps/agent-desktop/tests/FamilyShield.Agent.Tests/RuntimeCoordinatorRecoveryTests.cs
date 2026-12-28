@@ -1182,6 +1182,75 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         Assert.Equal((1, 0), (hosts[0].StopCalls, hosts[0].DisposeCalls));
     }
 
+    [Fact] // without the look at the end of the service in the hand-over: (0, 0), and sampling goes on
+    public async Task AStartThatFinishesAfterTheEndIsStoppedAgain()
+    {
+        var hosts = new List<FakeHost>();
+        var activity = new FakeActivityGate();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var coordinator = CreateCoordinator(() => Config("enroll-a", "device-a"), hosts, activity,
+            (config, carry) => _store.CommitEnrollmentBoundary(config.LocalEnrollmentId!, carry),
+            new DeterministicDelayController().DelayAsync, TimeSpan.FromMilliseconds(100),
+            hostFactoryHook: host => host.StartTaskOverride = _ =>
+            {
+                entered.TrySetResult();
+                return release.Task;
+            });
+
+        var start = coordinator.StartPairedRuntime(1, CancellationToken.None);
+        try
+        {
+            await entered.Task.WaitAsync(TestWatchdog);
+            await coordinator.StopAsync(CancellationToken.None).WaitAsync(TestWatchdog);
+            Assert.Equal((0, 0), (hosts[0].StopCalls, hosts[0].DisposeCalls)); // its start still owns it
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        var outcome = await Record.ExceptionAsync(() => start.WaitAsync(TestWatchdog));
+
+        var late = Assert.Single(hosts);
+        Assert.Equal((1, 1), (late.StopCalls, late.DisposeCalls));
+        Assert.IsAssignableFrom<OperationCanceledException>(outcome);
+        Assert.False(coordinator.RuntimeStarted);
+        Assert.True(activity.EnrollmentSamplingPaused);
+    }
+
+    [Fact] // without the mark that a change is stopping the host: the end asks it to stop a second time
+    public async Task TheEndDoesNotStopAHostThatAChangeIsAlreadyStopping()
+    {
+        var hosts = new List<FakeHost>();
+        var loaded = Config("enroll-a", "device-a");
+        var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var coordinator = CreateCoordinator(() => loaded, hosts, new FakeActivityGate(),
+            (config, carry) => _store.CommitEnrollmentBoundary(config.LocalEnrollmentId!, carry),
+            new DeterministicDelayController().DelayAsync, TimeSpan.FromMilliseconds(100),
+            hostFactoryHook: host => host.StopTaskOverride = _ =>
+            {
+                stopping.TrySetResult();
+                return release.Task;
+            });
+        await coordinator.StartPairedRuntime(1, CancellationToken.None);
+        loaded = Config("enroll-b", "device-b");
+        var change = coordinator.StartPairedRuntime(1, CancellationToken.None);
+        try
+        {
+            await stopping.Task.WaitAsync(TestWatchdog);
+            await coordinator.StopAsync(CancellationToken.None).WaitAsync(TestWatchdog);
+            Assert.Equal((1, 0), (hosts[0].StopCalls, hosts[0].DisposeCalls));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        await Record.ExceptionAsync(() => change.WaitAsync(TestWatchdog));
+        Assert.All(hosts, host => Assert.Equal((1, 1), (host.StopCalls, host.DisposeCalls)));
+        Assert.False(coordinator.RuntimeStarted);
+    }
+
     // Row 8 (Persistent failure backoff cap and bounded logging) — Mutants killed:
     // 1. Uncapped exponential backoff exceeds 30 s.
     // 2. Stopping retries after a finite count wedges the service instead of retrying indefinitely at 30 s.
