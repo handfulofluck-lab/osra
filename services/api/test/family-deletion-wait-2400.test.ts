@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from "node:fs";
 import argon2 from "argon2";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { accountRoutes, settleDeletionRequests } from "../src/routes/account.js";
@@ -497,6 +498,16 @@ describe("#2400 the family is deleted after seven days", () => {
       expect(await stopFamilyWait(rows[0]!.id, { error: () => {} })).toBe(false);
       expect(rows[0]!.state).toBe("deleting");
     });
+  });
+
+  it("only the job of the server deletes, and the server starts it after it has compared its database with the restore record", () => {
+    const src = new URL("../src/", import.meta.url);
+    const users = (readdirSync(src, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts"))
+      .filter((f) => /runFamilyWaits|startFamilyDeletionWaitScheduler/.test(readFileSync(new URL(f.replaceAll("\\", "/"), src), "utf8")));
+    expect(users.map((f) => f.replaceAll("\\", "/")).sort()).toEqual(["jobs/familyDeletionWait.ts", "lib/familyDeletionWait.ts", "server.ts"]);
+    const server = readFileSync(new URL("server.ts", src), "utf8");
+    expect(server.indexOf("await startRestoreRecord();")).toBeGreaterThan(0);
+    expect(server.lastIndexOf("startFamilyDeletionWaitScheduler(")).toBeGreaterThan(server.indexOf("await startRestoreRecord();"));
   });
 
   describe("K5 cancelling wins", () => {

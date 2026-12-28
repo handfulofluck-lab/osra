@@ -407,7 +407,7 @@
     <string name="overlay_part2_title">Background pop-ups and lock screen</string>
     <string name="overlay_part2_why">Display over other apps is on. Now allow background pop-ups and Show on Lock screen, so OSRA\'s screens can appear even when the phone is locked.</string>
     <string name="overlay_part2_button">Allow pop-ups and lock screen</string>
-    <string name="notification_paused_internet_body">Offline apps still work while internet is paused.</string>
+    <string name="notification_paused_internet_body">Offline apps and apps your parent always allows still work.</string>
     <string name="lock_always_allowed_heading">Always allowed</string>
     <string name="lock_emergency_call">Emergency call</string>
 
@@ -490,7 +490,7 @@
     <string name="c01_what_adults_see">What %1$s can see</string>
     <string name="c01_rules_and_shared">Your rules and what is shared</string>
     <string name="c01_my_activity">My activity</string>
-    <string name="c01_same_numbers">The same numbers %1$s see</string>
+    <string name="c01_same_numbers">The same numbers that %1$s can see</string>
     <string name="c01_open">Open</string>
     <string name="c01_send_sos">Send SOS to %1$s</string>
     <string name="c01_requests_title">Ask for more time</string>
@@ -513,6 +513,8 @@
     <string name="c01_transparency_safety">Safety alerts when configured by %1$s</string>
     <string name="c01_open_device_setup">Device setup &amp; status</string>
     <string name="c01_activity_empty">No app activity recorded yet today.</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">Other apps</string>
     <string name="c01_close">Close</string>
     <string name="c01_request_failed">Could not send your request right now. Check your connection and try again.</string>
     <plurals name="c01_hours">

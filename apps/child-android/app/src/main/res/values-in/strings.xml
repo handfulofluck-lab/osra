@@ -299,7 +299,7 @@
     <string name="overlay_part2_title">Pop-up latar belakang dan layar kunci</string>
     <string name="overlay_part2_why">Tampilkan di atas aplikasi lain sudah aktif. Sekarang izinkan pop-up latar belakang dan Tampilkan di Layar kunci agar layar OSRA tetap muncul meski ponsel terkunci.</string>
     <string name="overlay_part2_button">Izinkan pop-up dan layar kunci</string>
-    <string name="notification_paused_internet_body">Aplikasi offline tetap berfungsi saat internet dijeda.</string>
+    <string name="notification_paused_internet_body">Aplikasi offline dan aplikasi yang selalu diizinkan orang tuamu tetap berfungsi.</string>
     <string name="lock_always_allowed_heading">Selalu diizinkan</string>
     <string name="lock_emergency_call">Panggilan darurat</string>
     <string name="c02_paused_title">%1$s sedang dijeda</string>
@@ -393,6 +393,8 @@
     <string name="c01_transparency_safety">Peringatan keamanan saat diatur oleh %1$s</string>
     <string name="c01_open_device_setup">Penyiapan &amp; status perangkat</string>
     <string name="c01_activity_empty">Belum ada aktivitas aplikasi tercatat hari ini.</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">Aplikasi lain</string>
     <string name="c01_close">Tutup</string>
     <string name="c01_request_failed">Permintaanmu belum bisa dikirim sekarang. Periksa koneksi lalu coba lagi.</string>
     <string name="c01_hours_and_minutes">%1$s %2$s</string>

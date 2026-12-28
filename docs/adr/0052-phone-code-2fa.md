@@ -65,6 +65,7 @@ An owner can have two steps on and no second step left: no authenticator, no pho
 - **After another parent has cancelled a request, the next one waits 14 days, with one reminder more, and only its owner or support can stop it** (Karim, 28 December 2026). Otherwise one parent could keep the owner from ever deleting the family. The other parents read that, with the address of support. The request after that one is a normal one again.
 - Nothing is deleted less than 24 hours after the last reminder went to the owner. If it could not be sent, the time moves; after another seven days without it the request ends.
 - An authenticator that is set up is not replaced by this wait. For a lost one, see the next amendment.
+- **After a restore from a backup every open request ends** and the parents get the email that it was stopped. A parent may have stopped it since the backup. The job starts only after the server has compared its database with the restore record.
 - The row holds ids and times only and is removed 12 months after the outcome, like a reset request, or with the family.
 
 ## Amendment 2026-12-28 (2): 14 days when the authenticator is lost (#2400)
