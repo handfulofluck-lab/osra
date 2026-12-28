@@ -173,7 +173,7 @@ class LocationServiceCadenceWiringTest {
         val after = push.substringAfter("WorkScheduler.syncNow(applicationContext)")
         assertTrue(after.contains("if (reachedServer) {"))
         assertTrue("inside FCM's window", after.contains("withTimeoutOrNull(UPLOAD_BUDGET_MS)"))
-        assertTrue(after.contains("PositionUploads.afterContact(positions)"))
+        assertTrue(after.contains("PositionUploads.afterContact(positions, UPLOAD_LIMIT_MS)"))
         val worker = sourceFile("$main/commands/CommandPollWorker.kt").readText()
         val poll = worker.indexOf("entryPoint.commandPoller().pollOnce()\n")
         assertTrue(poll in 0 until worker.indexOf("PositionUploads.afterContact(entryPoint.positionUploads())"))

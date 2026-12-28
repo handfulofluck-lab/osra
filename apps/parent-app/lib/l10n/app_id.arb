@@ -1950,5 +1950,7 @@
   "alertTitlePinPaused": "PIN orang tua dijeda di komputer ini",
   "alertBodyPinPaused": "OSRA Kids tidak dapat membaca jumlah percobaan PIN-nya. Demi keamanan, PIN orang tua akan berfungsi kembali dalam 1 jam. Anda dapat membuka kunci komputer dari ponsel Anda kapan saja.",
   "authenticatorNeeded": "Untuk langkah ini, Anda memerlukan aplikasi autentikator. Atur sekali saja, lalu kembali ke sini.",
-  "resetPinAfterAuthenticator": "Anda dapat mengatur ulang PIN 24 jam setelah autentikator diatur."
+  "resetPinAfterAuthenticator": "Anda dapat mengatur ulang PIN 24 jam setelah autentikator diatur.",
+  "roughLocationNote": "Ponsel {child} hanya membagikan lokasi perkiraan. Anda mungkin tidak menerima peringatan saat {child} tiba atau pergi. Di ponsel tersebut, aktifkan lokasi tepat untuk OSRA Kids.",
+  "alertBodyGeofenceRoughBefore": "Hanya lokasi perkiraan selama {duration} sebelum ini."
 }

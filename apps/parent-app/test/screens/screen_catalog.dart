@@ -285,6 +285,18 @@ final _alerts = [
         }),
 ];
 
+/// Maya's phone shares only its approximate location (#1867).
+Map<String, FakeRoute> _roughLocation(GalleryFamily f) {
+  Map<String, dynamic> rough(Duration ago) => {...f.ping('dev-1', 25.2048, 55.2708, ago), 'accuracyM': 2000};
+  return {
+    ...f.routes(),
+    'GET /v1/location/child-1/latest': (_) => {'latest': rough(const Duration(minutes: 4))},
+    'GET /v1/location/child-1/history': (_) => {
+          'pings': [for (final h in [1, 2, 4]) rough(Duration(hours: h))],
+        },
+  };
+}
+
 Map<String, FakeRoute> _iphoneOnly(GalleryFamily f) => f.routes(me: f.me(devices: [f.mayaPhone, f.omarIphone]));
 
 Future<void> _deviceMenu(ScreenDriver d, String item) async {
@@ -356,6 +368,7 @@ final _child = [
   }),
   ScreenCase('child.social-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabSocial)),
   const ScreenCase('child.location-tab', route: '/child/child-1?tab=location'),
+  const ScreenCase('child.location-tab-rough', route: '/child/child-1?tab=location', routes: _roughLocation),
   ScreenCase('child.alerts-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabAlerts)),
   const ScreenCase('child-pair', route: '/child/child-1/pair'),
   const ScreenCase('child-pair.routine-first',
@@ -507,6 +520,7 @@ final _rules = [
 
 final _places = [
   const ScreenCase('map', route: '/map'),
+  const ScreenCase('map.rough-location', route: '/map', routes: _roughLocation),
   ScreenCase('map.earlier-today-sheet', route: '/map', open: (d) => d.tap('p13EarlierTodayRow')),
   ScreenCase('map.add-place-dialog', route: '/map', open: (d) => d.tap('p13AddPlaceButton')),
   ScreenCase('map.focus',

@@ -7285,4 +7285,14 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'Anda boleh menetapkan semula PIN 24 jam selepas pengesah disediakan.';
+
+  @override
+  String roughLocationNote(String child) {
+    return 'Telefon $child hanya berkongsi lokasi anggaran. Anda mungkin tidak menerima amaran apabila $child tiba atau keluar. Pada telefon itu, hidupkan lokasi tepat untuk OSRA Kids.';
+  }
+
+  @override
+  String alertBodyGeofenceRoughBefore(String duration) {
+    return 'Hanya lokasi anggaran selama $duration sebelum ini.';
+  }
 }

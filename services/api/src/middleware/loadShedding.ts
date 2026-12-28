@@ -19,6 +19,9 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
  * (long-lived, not a request waiting on the pool). The exemptions are exact: `/health/deep` reads Postgres and
  * Redis, and an `Upgrade: websocket` header on any other route does not upgrade anything (Antigravity's R3
  * review of #1405: a header-only exemption let any client bypass the limit).
+ *
+ * A computer's question that waits for a command (#2354) is counted while it works and gives its place back when it
+ * starts to wait: the route calls [leaveInFlight] after all its checks, so nothing in a request can ask for that.
  */
 export const DEFAULT_MAX_IN_FLIGHT = 200;
 export const RETRY_AFTER_SECONDS = 2;
@@ -28,7 +31,14 @@ const EXEMPT_PATHS = new Set(["/health", "/health/ready"]);
 export const WEBSOCKET_PATH = "/v1/ws";
 const COUNTED = Symbol("loadShedCounted");
 
-type CountedRequest = FastifyRequest & { [COUNTED]?: boolean };
+const RELEASE = Symbol("loadShedRelease");
+
+type CountedRequest = FastifyRequest & { [COUNTED]?: boolean; [RELEASE]?: () => void };
+
+/** This request has done its work and only waits now (`lib/commandWait.ts`, which has its own limit). */
+export function leaveInFlight(req: FastifyRequest): void {
+  (req as CountedRequest)[RELEASE]?.();
+}
 
 export function maxInFlightFromEnv(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === "") return DEFAULT_MAX_IN_FLIGHT;
@@ -57,6 +67,7 @@ export function registerLoadShedding(app: FastifyInstance, maxInFlight = maxInFl
     }
     inFlight += 1;
     req[COUNTED] = true;
+    req[RELEASE] = () => release(req);
   });
   // onResponse runs once a reply is sent, on success and on error; onRequestAbort covers a client that
   // hangs up first. `release` is idempotent, so a request that sees both is released once.
