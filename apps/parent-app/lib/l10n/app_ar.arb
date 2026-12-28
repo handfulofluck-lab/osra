@@ -1249,6 +1249,8 @@
   "phoneSetupUpdateStale": "تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.",
   "grantNotifications": "إشعارات تطبيق أسرة للأطفال",
   "phoneSetupOffSince": "متوقفة منذ {time}",
+  "updateWindowsFirstTitle": "حدّث ويندوز أولًا",
+  "updateWindowsFirstBody": "لا يمكن تحديث تطبيق أسرة للأطفال على هذا الكمبيوتر إلا بعد تثبيت كل تحديثات ويندوز.",
   "phoneSetupRulesNotActive": "لم تُفعَّل أحدث قواعدك على هذا الآيفون بعد. افتح تطبيق أسرة للأطفال عليه وهو متصل بالإنترنت، وسيحاول مرة أخرى.",
   "grantNotificationListener": "الوصول إلى الإشعارات",
   "grantFullScreenIntent": "تنبيهات ملء الشاشة",
