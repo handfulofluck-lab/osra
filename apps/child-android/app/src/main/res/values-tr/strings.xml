@@ -6,7 +6,7 @@
     <string name="lock_emergency_note">Acil aramalar çalışmaya devam eder.</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">OSRA Kids erişilebilirlik</string>
-    <string name="accessibility_description">OSRA Kids; uygulamaları engellemek, ekran süresi sınırlarını uygulamak, kendi ayarlarını korumak ve ebeveynin kapatmadıysa aramaları ve sohbet, sosyal medya ve video uygulamalarında ekrandaki metinleri kontrol etmek için Erişilebilirlik’i kullanır.</string>
+    <string name="accessibility_description">OSRA Kids; uygulamaları ve web sayfalarını engellemek, ekran süresi sınırlarını uygulamak, kendi ayarlarını korumak ve ebeveynin kapatmadıysa aramaları ve sohbet, sosyal medya ve video uygulamalarında ekrandaki metinleri kontrol etmek için Erişilebilirlik’i kullanır.</string>
     <string name="device_admin_label">OSRA Kids ebeveyn denetimleri</string>
     <string name="device_admin_description">OSRA\'nın cihazı kilitlemesine izin verir ve uygulamanın ebeveyn PIN\'i olmadan kaldırılmasını önler.</string>
 
@@ -174,6 +174,7 @@
     <string name="c05_grant_location_why">OSRA kapalıyken bile ebeveyninin bu telefonun nerede olduğunu görmesini sağlar.</string>
     <string name="c05_grant_location_button">Konuma her zaman izin ver</string>
     <string name="c05_grant_notifications_title">Bildirimler</string>
+    <string name="c05_grant_notifications_why">OSRA Kids, konum paylaşımının veya web filtresinin açık olduğunu gösterebilir. Ayrıca ebeveynin ekran kilidi için geri sayım başlattığında, ek süre isteğine yanıt verdiğinde veya ebeveyn PIN’ini değiştirdiğinde sana haber verebilir.</string>
     <string name="c05_grant_private_dns_title">Özel DNS</string>
     <string name="c05_grant_private_dns_why">Bir Özel DNS sağlayıcısı web filtresini aşabilir. Bunu Otomatik veya Kapalı olarak ayarla.</string>
     <string name="c05_grant_private_dns_button">Özel DNS ayarlarını aç</string>
@@ -201,7 +202,7 @@
     <string name="setup_done">Bitti</string>
     <string name="setup_recommended">Önerilen</string>
     <string name="setup_grant_button">İzin ver: %1$s</string>
-    <string name="setup_web_filter_missing">⚠️ Web filtresi kurulu değil — OSRA VPN\'ine izin verin (yalnızca bu telefondaki web adreslerini filtreler; cihazdan dışarı veri gönderilmez).</string>
+    <string name="setup_web_filter_missing">⚠️ Web filtresi kurulu değil. Bu telefondaki web adreslerini filtreleyen OSRA VPN’ine izin verin.</string>
     <string name="setup_web_filter_setup">Web filtresini kur</string>
     <string name="setup_web_filter_connected">✓ Web filtresi: bağlı (Güvenli Arama, engellenen siteler, interneti duraklatma)</string>
     <string name="setup_web_filter_disconnected">⚠️ Web filtresi: bağlı değil</string>
@@ -313,6 +314,10 @@
     <string name="location_status_active">✓ Konum takibi: Etkin</string>
     <string name="location_action_grant">Konum izni ver</string>
     <string name="location_action_allow_all_time">Konuma her zaman izin ver</string>
+    <string name="location_status_approximate">⚠️ Konum: yalnızca yaklaşık. Konum bulma geniş bir alan gösterir ve kayıtlı yerler için uyarılar yanlış olabilir veya hiç gelmeyebilir.</string>
+    <string name="location_action_precise">Tam konuma izin ver</string>
+    <string name="location_approximate_why">Bu telefon şu anda yalnızca yaklaşık konumunu paylaşıyor. Ebeveynin geniş bir alan görür ve kayıtlı yerler için uyarılar yanlış olabilir veya hiç gelmeyebilir. Tam yeri paylaşmak için tam konuma izin ver.</string>
+    <string name="location_approximate_keep">Yaklaşık konumu koru</string>
     <string name="location_action_start">Konum hizmetini başlat</string>
 
     <!-- Notifications -->

@@ -4,7 +4,7 @@
     <string name="brand_header">OSRA</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">Aksesibilitas OSRA Kids</string>
-    <string name="accessibility_description">OSRA Kids menggunakan Aksesibilitas untuk memblokir aplikasi, menjaga batas durasi layar, melindungi pengaturannya sendiri, serta memeriksa pencarian dan teks di layar pada aplikasi obrolan, media sosial, dan video, kecuali jika orang tuamu menonaktifkannya.</string>
+    <string name="accessibility_description">OSRA Kids menggunakan Aksesibilitas untuk memblokir aplikasi dan halaman web, menjaga batas durasi layar, melindungi pengaturannya sendiri, serta memeriksa pencarian dan memeriksa teks di layar pada aplikasi obrolan, media sosial, dan video, kecuali jika orang tuamu menonaktifkan pemeriksaan tersebut.</string>
     <string name="device_admin_label">Kontrol orang tua OSRA Kids</string>
     <string name="device_admin_description">Mengizinkan OSRA mengunci perangkat dan mencegah aplikasi dihapus tanpa PIN orang tua.</string>
     <string name="reset_code_title">Kode untuk orang tuamu</string>
@@ -141,6 +141,7 @@
     <string name="c05_grant_location_why">Memungkinkan orang tuamu melihat lokasi ponsel ini, bahkan saat OSRA ditutup.</string>
     <string name="c05_grant_location_button">Izinkan lokasi sepanjang waktu</string>
     <string name="c05_grant_notifications_title">Notifikasi</string>
+    <string name="c05_grant_notifications_why">OSRA Kids bisa menampilkan saat berbagi lokasi atau filter web sedang aktif. OSRA Kids juga bisa memberi tahumu saat orang tuamu memulai hitung mundur penguncian layar, menjawab permintaan tambahan waktumu, atau mengubah PIN orang tua.</string>
     <string name="c05_grant_private_dns_title">DNS Pribadi</string>
     <string name="c05_grant_private_dns_why">Penyedia DNS Pribadi bisa melewati filter web. Atur ke Otomatis atau Nonaktif.</string>
     <string name="c05_grant_private_dns_button">Buka pengaturan DNS Pribadi</string>
@@ -166,7 +167,7 @@
     <string name="setup_done">Selesai</string>
     <string name="setup_recommended">Disarankan</string>
     <string name="setup_grant_button">Izinkan %1$s</string>
-    <string name="setup_web_filter_missing">⚠️ Filter web belum disiapkan — izinkan VPN OSRA (hanya menyaring alamat web di ponsel ini; tidak ada data yang keluar dari perangkat).</string>
+    <string name="setup_web_filter_missing">⚠️ Filter web belum disiapkan. Izinkan VPN OSRA, yang menyaring alamat web di ponsel ini.</string>
     <string name="setup_web_filter_setup">Siapkan filter web</string>
     <string name="setup_web_filter_connected">✓ Filter web: terhubung (SafeSearch, situs diblokir, jeda internet)</string>
     <string name="setup_web_filter_disconnected">⚠️ Filter web: tidak terhubung</string>
@@ -256,6 +257,10 @@
     <string name="location_status_active">✓ Pelacakan lokasi: Aktif</string>
     <string name="location_action_grant">Berikan izin lokasi</string>
     <string name="location_action_allow_all_time">Izinkan lokasi sepanjang waktu</string>
+    <string name="location_status_approximate">⚠️ Lokasi: hanya perkiraan. Fitur Temukan menampilkan area yang luas, dan peringatan untuk tempat tersimpan bisa salah atau tidak muncul.</string>
+    <string name="location_action_precise">Izinkan lokasi tepat</string>
+    <string name="location_approximate_why">Ponsel ini sekarang hanya membagikan lokasi perkiraan. Orang tuamu hanya melihat area yang luas, dan peringatan untuk tempat tersimpan bisa salah atau tidak muncul. Untuk membagikan lokasi persisnya, izinkan lokasi tepat.</string>
+    <string name="location_approximate_keep">Tetap gunakan lokasi perkiraan</string>
     <string name="location_action_start">Mulai layanan lokasi</string>
     <string name="notification_channel_commands">Perintah orang tua</string>
     <string name="notification_wind_down_title">Durasi layar hampir habis</string>
