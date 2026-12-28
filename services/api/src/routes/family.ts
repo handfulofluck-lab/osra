@@ -20,7 +20,9 @@ import { getRedis } from "../redis.js";
 import { dayKey, eraseChildData, familyUsageCalendar, screenTimeTodayFromDb, usageDay } from "../lib/usageModel.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
 import { isValidTimeZone, utcOffsetMinutes } from "../lib/digestSchedule.js";
-import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseFamilyData } from "../lib/accountDeletion.js";
+import { ReauthSchema, checkReauth, consentHeldElsewhere } from "../lib/accountDeletion.js";
+import { eraseFamilyAndTell } from "../lib/familyDeletedMail.js";
+import { parentEmailLocale } from "../lib/mfaResetNotices.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { getEmailSender } from "../lib/email/index.js";
 import { childDeletedEmail } from "../lib/email/templates.js";
@@ -591,6 +593,8 @@ export async function familyRoutes(app: FastifyInstance) {
    * `401 reauth_failed`, counted with the auth routes' limits (`AUTH_RATE_LIMIT`, fails closed), so a
    * stolen session cannot guess the password through this route faster than through `/login`.
    * `409 consent_records_held`: see `consentHeldElsewhere`.
+   *
+   * Every parent of the family gets one email about it (#2401); the answer doesn't wait for them.
    */
   app.delete("/", { preHandler: requireParent, config: { rateLimit: AUTH_RATE_LIMIT } }, async (req, reply) => {
     const parsed = ReauthSchema.safeParse(req.body);
@@ -605,6 +609,7 @@ export async function familyRoutes(app: FastifyInstance) {
     if ((await consentHeldElsewhere(parentIds, parent.familyId)) > 0) {
       return reply.code(409).send({ error: "consent_records_held" });
     }
-    return reply.code(200).send(await eraseFamilyData(parent.familyId));
+    const locale = await parentEmailLocale(parent.id, req);
+    return reply.code(200).send(await eraseFamilyAndTell({ id: parent.id, familyId: parent.familyId, from: "app", locale }, req.log));
   });
 }

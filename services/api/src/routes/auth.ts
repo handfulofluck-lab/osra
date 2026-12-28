@@ -6,6 +6,8 @@ import type { MfaResetRequest as MfaResetRequestRow } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { fillFamilyTimeZone } from "../lib/familyTimeZone.js";
+import { cancelResetLink, cancelTokenSigner, parentEmailLocale, startOwnResetPush, startResetNotices } from "../lib/mfaResetNotices.js";
+import { pushTargetsOf, type PushTarget } from "../lib/mfaResetPush.js";
 import { appPublicUrl, emailConfigured, getEmailSender } from "../lib/email/index.js";
 import {
   emailVerificationEmail,
@@ -13,6 +15,7 @@ import {
   mfaRecoveredEmail,
   passwordChangedEmail,
   passwordResetEmail,
+  mfaResetConfirmEmail,
   phoneChangedEmail,
 } from "../lib/email/templates.js";
 import {
@@ -23,24 +26,21 @@ import {
   verifyEmailFromRecovery,
 } from "../lib/emailVerification.js";
 import { getSmsSender, normalizeE164Phone, smsEnabled } from "../lib/sms/index.js";
-import { getOtpSender, primaryLanguageOf } from "../lib/otp/index.js";
+import { getOtpSender } from "../lib/otp/index.js";
 import {
   LINK_CHALLENGE_TTL_MS,
   LOGIN_CHALLENGE_TTL_MS,
-  PHONE_CHALLENGE_MAX_ATTEMPTS,
   RESEND_COOLDOWN_SECONDS,
   buildPhoneChangedNoticeSmsBody,
   claimSmsSendQuotas,
   computePhoneChallengeDigest,
   generateSixDigitCode,
-  isAccountAttemptBudgetExhausted,
   isAllowedSmsCountry,
-  recordAccountFailedAttempt,
   releaseSmsCooldown,
   safeMaskedPhone,
-  verifyPhoneChallengeDigest,
   type PhoneChallengePurpose,
 } from "../lib/phoneMfa.js";
+import { otpLocaleFor, verifyAndSpendPhoneChallenge } from "../lib/phoneChallenge.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { republishRulesAfterParentPhoneChange } from "../lib/ruleSync.js";
 import {
@@ -49,6 +49,7 @@ import {
   recordSignupConsent,
 } from "../lib/parentConsent.js";
 import {
+  latestResetEnd,
   MFA_RESET_CODE_TTL_SECONDS,
   MFA_RESET_MAILBOX_TTL_SECONDS,
   MFA_RESET_MAX_CODE_ATTEMPTS,
@@ -117,33 +118,6 @@ const RegisterSchema = z.object({
     marketingEmail: z.boolean().optional(),
   }),
 });
-
-/**
- * The parent's app language for a sign-in code message (#1691): the request's `Accept-Language` (the
- * parent app sends its current language), else the language stored with the parent's newest consent
- * record (older app builds), else `null` and the sender uses its fallback. Never fails the send.
- */
-async function otpLocaleFor(
-  req: FastifyRequest,
-  parentId: string,
-  channel: "whatsapp" | "sms",
-): Promise<string | null> {
-  // Only the WhatsApp template has a language; the SMS path stays free of the extra read.
-  if (channel !== "whatsapp") return null;
-  const header = req.headers["accept-language"];
-  const fromHeader = primaryLanguageOf(Array.isArray(header) ? header[0] : header);
-  if (fromHeader) return fromHeader;
-  try {
-    const row = await prisma.parentConsentEvent.findFirst({
-      where: { parentId },
-      orderBy: { createdAt: "desc" },
-      select: { locale: true },
-    });
-    return primaryLanguageOf(row?.locale);
-  } catch {
-    return null;
-  }
-}
 
 const LoginSchema = z.object({
   email: z.string().email().transform((e) => e.trim().toLowerCase()),
@@ -974,11 +948,11 @@ export async function authRoutes(app: FastifyInstance) {
   // window. Nothing here reads, stores or logs the plaintext device code except the `show_reset_code`
   // payload itself, which the device command queue clears (claim 6).
   //
-  // Email and push templates are deliberately not built with this API half: the send points are
-  // `[mfa-reset] ... hook` log lines, and the 24-hour reminder has no sender at all (the expiry job
-  // says so). The parent-app and Android screens are out of scope too.
+  // The emails (#2397) are in `lib/mfaResetNotices.ts`; the expiry job sends the reminder and repeats one that failed.
   const resetConfirmKey = (jti: string) => `mfa:reset:confirm:${jti}`;
   const echoResetTokens = !emailConfigured() && process.env.NODE_ENV !== "production";
+
+  const signCancelToken = cancelTokenSigner((payload) => app.jwt.sign(payload));
 
   /** The two witnesses decision 6 asks about, counted for a family before anything is written. */
   const familyWitnesses = async (familyId: string, parentId: string) => {
@@ -1005,7 +979,11 @@ export async function authRoutes(app: FastifyInstance) {
     witness: { kind: "device" | "parent"; ref: string | null },
     req: FastifyRequest,
   ): Promise<Date | null> => {
-    await revokeAllRefreshTokens(request.parentId);
+    // Read in the step that signs the parent out and empties their push list, right before it does.
+    let ownPhones: PushTarget[] = [];
+    await revokeAllRefreshTokens(request.parentId, async (tx) => {
+      ownPhones = await pushTargetsOf(tx, request.parentId);
+    });
     const witnessAt = new Date();
     const windowEndsAt = resetWindowEndsAt(witnessAt);
     const claimed = await prisma.mfaResetRequest.updateMany({
@@ -1013,6 +991,8 @@ export async function authRoutes(app: FastifyInstance) {
       data: { state: "witness_passed", witnessKind: witness.kind, witnessRef: witness.ref, witnessAt, windowEndsAt },
     });
     if (claimed.count !== 1) return null;
+    startOwnResetPush(request.parentId, ownPhones, req.log);
+    startResetNotices(request.id, "started", signCancelToken, req.log);
     // The code has done its job; nothing in the command queue may keep it.
     await clearResetCodePayloads(request.id).catch((err) =>
       req.log.warn({ err }, "[mfa-reset] could not clear the device code payload after the witness"),
@@ -1064,8 +1044,15 @@ export async function authRoutes(app: FastifyInstance) {
     // The limit is counted before anything is superseded: a request that is about to be refused as the
     // fourth in 30 days must not first expire the open one it then cannot replace. Rows are never
     // deleted by a supersede, so a superseded attempt still counts (decision 7, three per 30 days).
+    // Requests from before a completed reset don't count (amendment 2026-12-27), so a parent can always ask again after one.
+    const lastCompleted = await prisma.mfaResetRequest.findFirst({
+      where: { parentId: parent.id, state: "completed", completedAt: { not: null } },
+      orderBy: { completedAt: "desc" },
+      select: { completedAt: true },
+    });
+    const countFrom = new Date(Math.max(Date.now() - MFA_RESET_REQUEST_WINDOW_MS, lastCompleted?.completedAt?.getTime() ?? 0));
     const recent = await prisma.mfaResetRequest.count({
-      where: { parentId: parent.id, createdAt: { gt: new Date(Date.now() - MFA_RESET_REQUEST_WINDOW_MS) } },
+      where: { parentId: parent.id, createdAt: { gt: countFrom } },
     });
     if (recent >= MFA_RESET_MAX_PER_WINDOW) return reply.code(429).send({ error: "reset_limit_reached" });
 
@@ -1074,19 +1061,7 @@ export async function authRoutes(app: FastifyInstance) {
     // `mailbox_confirmed` answering `reset_already_pending` until the 24-hour sweep, having already
     // spent one of the three attempts. It is superseded here — `expired`, `outcomeAt` now, its code
     // cleared from the child's phone — and the attempt keeps counting.
-    const superseded = open.filter((request) => request.state === "requested" || request.state === "mailbox_confirmed");
-    if (superseded.length > 0) {
-      await prisma.mfaResetRequest.updateMany({
-        where: { parentId: parent.id, state: { in: ["requested", "mailbox_confirmed"] } },
-        data: { state: "expired", outcomeAt: new Date() },
-      });
-      // A superseded request must not keep a live code on the child's phone for its remaining minutes.
-      for (const request of superseded) {
-        await clearResetCodePayloads(request.id).catch((err) =>
-          req.log.warn({ err, requestId: request.id }, "[mfa-reset] could not clear the code of a superseded request"),
-        );
-      }
-    }
+    // The old request ends only once the new link is on its way (below, #2397).
 
     const row = await prisma.mfaResetRequest.create({
       data: { parentId: parent.id, familyId: parent.familyId, state: "requested" },
@@ -1099,21 +1074,48 @@ export async function authRoutes(app: FastifyInstance) {
       { expiresIn: `${MFA_RESET_MAILBOX_TTL_SECONDS / 60}m` },
     );
     await getRedis().set(resetConfirmKey(jti), `${row.id}|${parent.id}`, "EX", MFA_RESET_MAILBOX_TTL_SECONDS);
-    const cancelToken = app.jwt.sign(
-      { sub: parent.id, purpose: "mfa_reset_cancel", requestId: row.id },
-      { expiresIn: "7d" },
-    );
-    const linkBase = `${appPublicUrl()}/mfa/reset`;
-    const link = `${linkBase}/confirm?token=${encodeURIComponent(token)}`;
-    const cancelLink = `${linkBase}/cancel?token=${encodeURIComponent(cancelToken)}`;
-    // Email hook, templates deferred (see CHANGELOG.d/2026-10-22-mfa-reset-api.md). In dev and test the
-    // link is logged so the flow can be walked by hand; in production only the request id is logged,
-    // because a live single-use link belongs in the mailbox and nowhere else.
-    if (process.env.NODE_ENV !== "production") {
-      req.log.info({ email: parent.email, requestId: row.id, link, cancelLink }, "[mfa-reset] email hook: confirm + cancel (templates deferred)");
-    } else {
-      req.log.info({ requestId: row.id }, "[mfa-reset] email hook: confirm + cancel not sent (templates deferred)");
+    // #2397: "Check your email" is only true when the email went out. If it didn't, this attempt leaves nothing
+    // behind: it doesn't count as one of the three, and an older open request stays as it was.
+    const sent = await getEmailSender()
+      .send(mfaResetConfirmEmail(
+        parent.email,
+        {
+          link: `${appPublicUrl()}/mfa/reset/confirm?token=${encodeURIComponent(token)}`,
+          cancelLink: cancelResetLink(signCancelToken(parent.id, row.id, latestResetEnd())),
+        },
+        await parentEmailLocale(parent.id, req),
+      ))
+      .catch((err: unknown) => ({ ok: false as const, reason: (err as Error)?.name ?? "threw" }));
+    // Without a provider the sender only writes to the console: fine on a developer's machine, not in production.
+    if (!sent.ok || (sent.delivered === false && process.env.NODE_ENV === "production")) {
+      req.log.error({ reason: sent.ok ? "no_provider" : sent.reason, requestId: row.id }, "[mfa-reset] confirmation email failed");
+      await getRedis().del(resetConfirmKey(jti)).catch(() => 0);
+      await prisma.mfaResetRequest.deleteMany({ where: { id: row.id, state: "requested" } });
+      return reply.code(503).send({ error: "reset_unavailable" });
     }
+
+    const superseded = open.filter((request) => request.state === "requested" || request.state === "mailbox_confirmed");
+    if (superseded.length > 0) {
+      const ended = await prisma.mfaResetRequest.updateMany({
+        where: { id: { in: superseded.map((request) => request.id) }, state: { in: ["requested", "mailbox_confirmed"] } },
+        data: { state: "expired", outcomeAt: new Date() },
+      });
+      // Its witness passed while the email was on its way: that wait goes on, and the new request ends instead.
+      if (ended.count < superseded.length) {
+        const passed = await prisma.mfaResetRequest.findMany({ where: { parentId: parent.id, state: "witness_passed" }, select: { id: true } });
+        if (passed.length > 0) {
+          await prisma.mfaResetRequest.updateMany({ where: { id: row.id, state: "requested" }, data: { state: "expired", outcomeAt: new Date() } });
+          return reply.code(409).send({ error: "reset_already_pending" });
+        }
+      }
+      // A superseded request must not keep a live code on the child's phone for its remaining minutes.
+      for (const request of superseded) {
+        await clearResetCodePayloads(request.id).catch((err) =>
+          req.log.warn({ err, requestId: request.id }, "[mfa-reset] could not clear the code of a superseded request"),
+        );
+      }
+    }
+
     return {
       ok: true,
       requestId: row.id,
@@ -1432,8 +1434,7 @@ export async function authRoutes(app: FastifyInstance) {
       { sub: parent.id, purpose: "mfa_recovery", jti },
       { expiresIn: `${RECOVERY_CODE_TTL_MINUTES}m` },
     );
-    // Completion notice hook, templates deferred (ADR-0031 decision 4).
-    req.log.info({ requestId: request.id }, "[mfa-reset] completion notice hook: email + push not sent (templates deferred)");
+    startResetNotices(request.id, "done", signCancelToken, req.log);
     return { recoveryToken };
   });
 
@@ -1987,131 +1988,6 @@ export async function authRoutes(app: FastifyInstance) {
       }
     }
     return { ok: false, error: "reauth_required" };
-  };
-
-  /**
-   * Constant-time verification + atomic single-use spend of a durable `PhoneVerificationChallenge`.
-   * Locks the challenge after 5 wrong guesses and charges the account-wide attempt budget across
-   * resends so requesting a new code never replenishes guesses.
-   */
-  const verifyAndSpendPhoneChallenge = async (opts: {
-    challengeId: string;
-    expectedParentId?: string;
-    allowedPurposes: PhoneChallengePurpose[];
-    code: string;
-  }): Promise<
-    | {
-      ok: true;
-      challenge: {
-        id: string; parentId: string; purpose: PhoneChallengePurpose; targetPhone: string;
-        parentSessionVersion: number | null;
-      };
-    }
-    | { ok: false; statusCode: number; error: string }
-  > => {
-    const challenge = await prisma.phoneVerificationChallenge.findUnique({ where: { id: opts.challengeId } });
-    if (
-      !challenge ||
-      (opts.expectedParentId && challenge.parentId !== opts.expectedParentId) ||
-      !opts.allowedPurposes.includes(challenge.purpose as PhoneChallengePurpose)
-    ) {
-      return { ok: false, statusCode: 401, error: "invalid_or_expired_challenge" };
-    }
-    if (await isAccountAttemptBudgetExhausted(challenge.parentId)) {
-      return { ok: false, statusCode: 429, error: "too_many_attempts" };
-    }
-    const now = new Date();
-    if (challenge.lockedAt || challenge.attempts >= PHONE_CHALLENGE_MAX_ATTEMPTS) {
-      return { ok: false, statusCode: 429, error: "challenge_locked" };
-    }
-    if (challenge.usedAt || challenge.invalidatedAt || challenge.expiresAt.getTime() <= now.getTime()) {
-      return { ok: false, statusCode: 401, error: "invalid_or_expired_challenge" };
-    }
-
-    // Atomically claim one attempt slot BEFORE comparing the digest (Ahmed #1323 Finding 2):
-    // concurrent wrong guesses cannot exceed PHONE_CHALLENGE_MAX_ATTEMPTS comparisons.
-    const claimed = await prisma.phoneVerificationChallenge.updateMany({
-      where: {
-        id: challenge.id,
-        parentId: challenge.parentId,
-        purpose: challenge.purpose,
-        attempts: { lt: PHONE_CHALLENGE_MAX_ATTEMPTS },
-        lockedAt: null,
-        usedAt: null,
-        invalidatedAt: null,
-        expiresAt: { gt: now },
-      },
-      data: { attempts: { increment: 1 } },
-    });
-    if (!claimed || claimed.count !== 1) {
-      const latest = await prisma.phoneVerificationChallenge.findUnique({ where: { id: challenge.id } });
-      if (latest && (latest.lockedAt || latest.attempts >= PHONE_CHALLENGE_MAX_ATTEMPTS)) {
-        return { ok: false, statusCode: 429, error: "challenge_locked" };
-      }
-      return { ok: false, statusCode: 401, error: "invalid_or_expired_challenge" };
-    }
-
-    const matches = verifyPhoneChallengeDigest(challenge.codeDigest, {
-      challengeId: challenge.id,
-      parentId: challenge.parentId,
-      purpose: challenge.purpose as PhoneChallengePurpose,
-      targetPhone: challenge.targetPhone,
-      code: opts.code,
-    });
-    if (!matches) {
-      const locked = await prisma.phoneVerificationChallenge.updateMany({
-        where: {
-          id: challenge.id,
-          attempts: { gte: PHONE_CHALLENGE_MAX_ATTEMPTS },
-          lockedAt: null,
-          usedAt: null,
-        },
-        data: { lockedAt: now },
-      });
-      const acct = await recordAccountFailedAttempt(challenge.parentId);
-      if (acct.exhausted) {
-        await prisma.phoneVerificationChallenge
-          .updateMany({
-            where: { parentId: challenge.parentId, usedAt: null, invalidatedAt: null },
-            data: { invalidatedAt: now },
-          })
-          .catch(() => undefined);
-      }
-      if (locked && locked.count > 0) {
-        return { ok: false, statusCode: 429, error: "challenge_locked" };
-      }
-      const post = await prisma.phoneVerificationChallenge.findUnique({ where: { id: challenge.id } });
-      if (post && (post.lockedAt || post.attempts >= PHONE_CHALLENGE_MAX_ATTEMPTS)) {
-        return { ok: false, statusCode: 429, error: "challenge_locked" };
-      }
-      if (acct.exhausted) return { ok: false, statusCode: 429, error: "too_many_attempts" };
-      return { ok: false, statusCode: 401, error: "invalid_code" };
-    }
-
-    const spent = await prisma.phoneVerificationChallenge.updateMany({
-      where: {
-        id: challenge.id,
-        usedAt: null,
-        lockedAt: null,
-        invalidatedAt: null,
-        expiresAt: { gt: now },
-      },
-      data: { usedAt: now },
-    });
-    if (!spent || spent.count !== 1) {
-      return { ok: false, statusCode: 401, error: "invalid_or_expired_challenge" };
-    }
-
-    return {
-      ok: true,
-      challenge: {
-        id: challenge.id,
-        parentId: challenge.parentId,
-        purpose: challenge.purpose as PhoneChallengePurpose,
-        targetPhone: challenge.targetPhone,
-        parentSessionVersion: typeof challenge.parentSessionVersion === "number" ? challenge.parentSessionVersion : null,
-      },
-    };
   };
 
   /** Return MFA and masked phone status for the authenticated parent (never exposes raw phone). */
