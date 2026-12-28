@@ -123,6 +123,21 @@ class GalleryFamily {
         'deviceId': null,
       };
 
+  Map<String, dynamic> get afterRestoreAlert => {
+        ...alert('al-after-restore', 'warning', 'after_restore', const Duration(hours: 1), metadata: {
+          'bodyKey': 'alertBodyAfterRestoreCheckSettings',
+          'bodyParams': {
+            'from': at(const Duration(hours: 14)),
+            'to': at(const Duration(hours: 3)),
+            'timeZone': 'Asia/Dubai',
+            'notifications': true,
+            'datesOfBirth': true,
+          },
+        }),
+        'childId': null,
+        'deviceId': null,
+      };
+
   /// The server knows a kind of alert that this app has no text for.
   Map<String, dynamic> get newerAlert => alert('al-newer', 'warning', 'child_deleted', const Duration(hours: 1),
       body: "Maya's profile was moved to another family (a made-up text). Ask the other parent about it.",
