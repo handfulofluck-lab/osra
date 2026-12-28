@@ -975,7 +975,19 @@ describeDatabase("after a restore from a backup", () => {
       await prisma.socialSenderMute.deleteMany({ where: { childId: { in: [unmuted.child.id, quiet.child.id] } } }); // the quiet one had expired
       await updateChildProfile({ childId: birthday.child.id, parentId: birthday.parent.id, data: { birthDate: new Date("2014-05-06") } });
       await lose();
-      expect([...bucket.files.values()].join("")).not.toMatch(/971500000009|made-up-sender|2014/);
+      const sealed = [...bucket.files.values()].join("");
+      expect(sealed).not.toMatch(/971500000009|made-up-sender|2014-05-06/);
+      // Mutants: storing any field on `birth_date_changed` (even another date or a non-birth key), or adding any
+      // birth-date/birth-year/dob field anywhere in the sealed record, must still fail even without matching "2014".
+      const recordedActs = [...bucket.files.values()].flatMap(
+        (body) => (JSON.parse(body) as { acts: Array<{ kind: string; detail: Record<string, unknown> }> }).acts,
+      );
+      expect(recordedActs.some((act) => act.kind === "birth_date_changed")).toBe(true);
+      for (const act of recordedActs) {
+        if (act.kind === "birth_date_changed") expect(act.detail).toEqual({});
+        expect(Object.keys(act.detail).some((key) => /birth|dob/i.test(key))).toBe(false);
+      }
+      expect(sealed).not.toMatch(/"[^"]*(?:birth|dob)[^"]*"\s*:/i);
       await twice();
       expect((await state()).lookAgain).toEqual({
         everybody: false, contacts_changed: [contact.child.id, firstRules.child.id], mutes_changed: [muted.child.id, unmuted.child.id], birth_date_changed: [birthday.child.id],
