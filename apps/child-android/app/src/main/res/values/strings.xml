@@ -296,9 +296,7 @@
     <string name="onboarding_progress">%1$s of %2$s steps done</string>
     <string name="onboarding_progress_complete">All done. Your phone is protected.</string>
     <!-- ADR-0021 B3: what this build cannot capture. Three whole lines, one per case. -->
-    <string name="onboarding_capture_notifications">This build captures messages from the screen only. The sideloaded Full build adds notification capture.</string>
-    <string name="onboarding_capture_call_sms">This build captures messages from the screen only. The sideloaded Full build adds call and SMS capture.</string>
-    <string name="onboarding_capture_both">This build captures messages from the screen only. The sideloaded Full build adds notification and call and SMS capture.</string>
+    <string name="onboarding_capture_screen_only">This version captures messages from the screen only.</string>
 
     <!-- AdminEnrolmentMessages: the stale-Knox dead end and the parent-PIN removal note. The Settings route
          in the middle of that message stays English on purpose: the sweep holds the phone's own menu names
@@ -617,8 +615,20 @@
     <string name="disclosure_accessibility_point_text">read messages and other text on the screen in chat, social and video apps, unless your parent turned that off. This can include posts, comments and video titles. Pieces of this text are sent to OSRA\'s servers and checked for signs of danger, such as bullying, grooming or self-harm</string>
     <string name="disclosure_accessibility_point_search">read searches in browsers, YouTube, the Google app and some chat and social apps, unless your parent turned that off, and in other apps if your parent has that on. Searches are sent to OSRA\'s servers and checked for signs of danger</string>
     <string name="disclosure_accessibility_closing">Phone numbers and email addresses in formats OSRA Kids recognises are hidden inside the text and searches before anything is sent. If a chat shows the other person\'s name or number, that is also sent, and it is not hidden. If something looks risky, your parent can see the beginning of that text. Your parent can also see a preview of each search OSRA collects, even harmless ones. OSRA doesn\'t use this for ads and doesn\'t sell it.</string>
+    <!-- #442: sent only after Agree; the switch is AppInfoSharing. A new use of app data changes these lines first. -->
+    <string name="disclosure_app_info_title">How OSRA Kids uses app information</string>
+    <string name="disclosure_app_info_intro">OSRA Kids collects information about the apps on this phone, even when OSRA Kids is closed or not in use. Your parent needs it to see which apps are installed, choose rules for them and follow screen time. OSRA Kids sends to OSRA\'s servers:</string>
+    <string name="disclosure_app_info_point_list">the list of installed apps, with their names and icons</string>
+    <string name="disclosure_app_info_point_use">screen time: which app is open now, which apps are used, for how long, and how often the open app changes</string>
+    <string name="disclosure_app_info_point_new">when a new app is installed or opened for the first time</string>
+    <string name="disclosure_app_info_closing">Your parent can see this in the OSRA app. OSRA doesn\'t use it for ads and doesn\'t sell it. Setup can\'t finish without your agreement. If you choose Not now, none of this is sent, and you can come back to this step at any time. If this phone was already set up, the rules your parent set keep working, and your parent still gets an alert when a blocked app is opened.</string>
+    <!-- %1$s is the web address. -->
+    <string name="privacy_policy_link">Privacy policy: %1$s</string>
     <string name="disclosure_location_title">How OSRA Kids uses location</string>
     <string name="disclosure_location_intro">OSRA Kids collects this phone\'s location so your parent can see where it is and get alerts when it reaches or leaves saved places, even when the app is closed or not in use. The location is sent to OSRA\'s servers. OSRA doesn\'t use it for ads and doesn\'t sell it.</string>
     <string name="disclosure_web_filter_title">How OSRA Kids uses the web filter</string>
     <string name="disclosure_web_filter_intro">OSRA Kids sets up a VPN on this phone to check website names and block unsafe sites. The check happens on this phone. Your web traffic doesn\'t go through OSRA\'s servers. OSRA can tell your parent when this phone tries to reach a blocked site or a help or crisis service. For a help or crisis service, the alert includes its name.</string>
+    <string name="pin_gate_unverifiable_title">OSRA Kids can\'t check the parent PIN right now</string>
+    <string name="pin_gate_unverifiable_message">You can\'t continue right now. Try again, or call a parent.</string>
+    <string name="setup_retry_temporarily_unavailable">OSRA Kids can\'t continue on this phone right now. Try again in a moment. If this keeps happening, write to support@osratech.com.</string>
 </resources>

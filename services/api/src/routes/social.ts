@@ -47,15 +47,32 @@ import {
   previewTokens,
   previewUploadRefusal,
   provesLegacyFull,
+  recordPreviewReport,
 } from "../lib/incomingPreviews.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { cutPreview } from "../lib/previewCut.js";
+import { replayKey } from "../lib/messageReplay.js";
+import {
+  EVENT_ID_REUSED,
+  UPLOAD_UNFINISHED,
+  claimUpload,
+  finishCountedAlert,
+  releaseUpload,
+  settleAlert,
+  storeUploadAnswer,
+  uploadFingerprint,
+  type UploadClaim,
+} from "../lib/uploadReceipt.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { isValidTimeZone } from "../lib/digestSchedule.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { failedProviders, flaggedProviders, readProviderAnalysis, readOwnScanScoreReceipt, readProviderModelSnapshot, type OwnScanScoreReceipt, type ProviderReceipts } from "../lib/stagingProviderOutcomes.js";
 import { reserveStagingAiCall } from "../lib/stagingAiQuota.js";
 import { STAGING_QA_MODEL, STAGING_QA_REGION, stagingAiAllChildrenEnabled, stagingQaDeadline, stagingQaModel, stagingQaModelEnabled, type StagingQaModel } from "../lib/stagingQaModel.js";
+import { keepMostSerious } from "../lib/concernTypes.js";
+
+/** The largest time a JavaScript date can hold. */
+const MAX_DATE_MS = 8.64e15;
 
 const ScanSchema = z.object({
   childId: z.string().min(1),
@@ -78,10 +95,26 @@ const ScanSchema = z.object({
   previewToken: z.string().max(128).optional(),
   /** The settings period the line was captured in, as the phone got it with its rules. */
   consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
+  /**
+   * #1981: the message's own time (epoch milliseconds) and its place among equal lines of that time, from 0. Only
+   * used to recognise the same message again. An unusable value counts as absent; it never costs the message its check.
+   */
+  messageAt: z.number().int().positive().max(MAX_DATE_MS).nullish().catch(null),
+  messageIndex: z.number().int().min(0).max(999).nullish().transform((v): number | null => v ?? 0).catch(null),
+  /** #1603: the phone's own ID for this item, the same in every attempt. An unusable one counts as absent. */
+  eventId: z.string().uuid().transform((id): string | null => id.toLowerCase()).nullish().catch(null),
 });
 
-/** ADR-0076 (#1981): the permission check names the phone and nothing else, not even the app a message came from. */
-const PreviewPermissionSchema = z.object({ deviceId: z.string().min(1) }).strict();
+/**
+ * ADR-0090 (#1981): the permission check names the phone and what it says about itself: the notice that was passed on
+ * it, and Android's notification access. Nothing about a message, not even the app it came from. A phone that leaves
+ * either one out has said nothing, and nothing is stored.
+ */
+const PreviewPermissionSchema = z.object({
+  deviceId: z.string().min(1),
+  passedDisclosureId: z.string().max(128).nullable().optional(),
+  notificationAccess: z.boolean().optional(),
+}).strict();
 
 /**
  * #490: an agent sends a flush as one request of up to [SCAN_BATCH_MAX] items instead of one request per
@@ -224,6 +257,8 @@ type ScanItemResult =
       contextReceipt?: string;
       /** #1531: the parent muted this sender, so the event was stored and no alert was raised. */
       muted?: boolean;
+      /** #1981: the same message was already stored and its alert dealt with, so nothing was added. */
+      repeated?: boolean;
     }
   | { ok: false; reason: string; status: number; body?: Record<string, unknown> };
 
@@ -280,14 +315,43 @@ function previewRefused(reason: string, childId: string): ScanItemResult {
     : { ok: false, reason, status: 428, body: { error: reason, childId } };
 }
 
+/** The answer for a message that is stored and whose alert is dealt with: what the phone was told the first time. */
+function repeatedMessage(event: { severity: string; concernTypes: string[] }): ScanItemResult {
+  return { ok: true, flagged: true, severity: event.severity as Severity, concernTypes: event.concernTypes, repeated: true };
+}
+
+const UNFINISHED: ScanItemResult = { ok: false, reason: UPLOAD_UNFINISHED, status: 503 };
+
+/** The claim of the item being scanned, for the code that has to give it back. */
+type ClaimHolder = { eventId?: string; claim?: UploadClaim };
+
+/**
+ * [scanItem], and for an item with an ID also: a failure is "try again", never an error the phone takes for final, and
+ * the claim is given back unless the item was finished (#1603).
+ */
+async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity, requestFlavour?: string): Promise<ScanItemResult> {
+  const holder: ClaimHolder = {};
+  let result: ScanItemResult;
+  try {
+    result = await scanItem(input, device, holder, log, batchDeadline, requestFlavour);
+  } catch (err) {
+    if (!holder.eventId) throw err;
+    log?.warn({ err }, "scan with an upload ID failed");
+    result = UNFINISHED;
+  }
+  if (!result.ok && holder.claim) await releaseUpload(holder.claim).catch((err) => log?.warn({ err }, "upload claim not released"));
+  return result;
+}
+
 /**
  * Scans one capture: ownership, consent, the verdict, the vault write and the throttled alert. Shared
  * by the single-item body and each item of a batch (#490), so the checks are identical for both.
  */
-async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity, requestFlavour?: string): Promise<ScanItemResult> {
+async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder, log: FastifyRequest["log"] | undefined, batchDeadline: number, requestFlavour?: string): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod, messageAt, messageIndex } = parsed.data;
+  holder.eventId = parsed.data.eventId ?? undefined;
   const isSmsApp = appName.trim().toLowerCase() === "sms";
   const isSmsSource = source === "sms";
   if (isSmsApp !== isSmsSource) {
@@ -333,11 +397,11 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     return { ok: false, reason: "social_monitoring_disabled", status: 403 };
   }
 
-  // ADR-0076 (#1981): a message preview from the Play edition needs consent, both preview switches on, and the
+  // ADR-0090 (#1981): a message preview from the Play edition needs every condition in lib/incomingPreviews.ts and the
   // current permission token. All of it is read from the server's own records. Checked before any analyzer, usage counter, vault write or alert, for a single item and for each item of a batch.
   const isPlayPreview = previewSwitchesApply({ source, storedFlavour: device?.clientFlavour, requestFlavour });
   const previewRefusal = async () => isPlayPreview
-    ? previewUploadRefusal(await loadPreviewPermission(childId), { deviceId: device?.id, childId, app: appName, token: previewToken })
+    ? previewUploadRefusal(await loadPreviewPermission(childId), { deviceId: device?.id, app: appName, token: previewToken })
     : null;
   if (device && !isPlayPreview) {
     if (editionUnconfirmed(source, device)) return { ok: false, reason: EDITION_UNCONFIRMED, status: 403 };
@@ -352,6 +416,26 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   }
   const refusedBefore = await previewRefusal();
   if (refusedBefore) return previewRefused(refusedBefore, childId);
+
+  // #1981: the phone reads an unread message again after a restart. Known and dealt with: no second analysis, entry,
+  // count or push. Stored but without its alert (the first try broke off): go on, so the alert isn't lost.
+  const replay = replayKey({ childId, app: appName, contact, contactUncertain, secondCopy, text, messageAt, messageIndex });
+  let known = replay ? await prisma.socialEvent.findUnique({ where: { replayKey: replay } }) : null;
+  if (known?.alertSettledAt) return repeatedMessage(known);
+  // #1603: the same upload again, because its reply was lost. After every check above, so a repeat needs them too.
+  // The ID counts per phone, so without a phone's own signature it means nothing.
+  if (device && holder.eventId) {
+    const upload = await claimUpload(
+      { deviceId: device.id, route: "scan", eventId: holder.eventId },
+      uploadFingerprint(childId, "scan", [appName, contact, text, source ?? null]),
+    );
+    if (upload.kind === "busy") return UNFINISHED;
+    if (upload.kind === "reused") return { ok: false, reason: EVENT_ID_REUSED, status: 409 };
+    if (upload.kind === "answered") return { ok: true, ...upload.answer, repeated: true };
+    holder.claim = upload.claim;
+    known ??= upload.event;
+  }
+  const { claim } = holder;
 
   const qa = allChildren && !familyRegion ? null
     : stagingQaModel({ device, deviceId, childId, app: appName, source, text, socialMonitoring: child.ruleSet?.socialMonitoring });
@@ -373,12 +457,15 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   // Union, not "model wins" (Antigravity, #938 B3): when both flag, the concern types are merged and the
   // higher severity stands. The earlier short-circuit kept the model's verdict whole, so a mixed message
   // ("you loser, أريد أن أموت") lost the Arabic self_harm clause and downgraded critical to warning.
-  const verdict = ai.verdict?.flagged
+  // #1981: a known message whose alert is still owed keeps its first verdict, also when the model is down now.
+  const verdict: Verdict = known
+    ? { flagged: true, severity: known.severity as Severity, concernTypes: known.concernTypes }
+    : ai.verdict?.flagged
     ? local.flagged
       ? {
           flagged: true,
           severity: SEVERITY_RANK[ai.verdict.severity] >= SEVERITY_RANK[local.severity] ? ai.verdict.severity : local.severity,
-          concernTypes: [...new Set([...ai.verdict.concernTypes, ...local.concernTypes])].slice(0, 3),
+          concernTypes: keepMostSerious([...ai.verdict.concernTypes, ...local.concernTypes], 3),
         }
       : ai.verdict
     : local.flagged
@@ -414,6 +501,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   const receipt = ai.providers && qa ? { childId, traceId: qa.traceId, providers: ai.providers } : undefined;
   if (!verdict.flagged) {
     if (receipt) await prisma.stagingScanOutcome.create({ data: receipt });
+    if (claim) await storeUploadAnswer(prisma, claim, false);
     if (qaProof) log?.info(qaProof, "staging QA scan resolved without alert");
     return { ok: true, flagged: false, severity: "info", concernTypes: [] };
   }
@@ -447,12 +535,41 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     cutoff: model?.cutoff ?? null,
     path: rulesOnly ? "rules" : model?.path ?? null,
     ...aiStatusColumns(aiStatus),
+    ...(replay ? { replayKey: replay } : {}),
   };
-  const event = receipt ? await prisma.$transaction(async (tx) => {
+  const store = () => receipt || claim ? prisma.$transaction(async (tx) => {
     const created = await tx.socialEvent.create({ data: eventData });
-    await tx.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created.id } });
+    if (receipt) await tx.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created.id } });
+    if (claim) await storeUploadAnswer(tx, claim, true, created.id);
     return created;
-  }) : await prisma.socialEvent.create({ data: eventData });
+  }) : prisma.socialEvent.create({ data: eventData });
+  let event = known;
+  let stored = false;
+  if (!event) {
+    try {
+      event = await store();
+      stored = true;
+    } catch (err) {
+      // The same message arrived twice at once and the other request stored it first.
+      if (!replay || (err as { code?: string }).code !== "P2002") throw err;
+      event = await prisma.socialEvent.findUnique({ where: { replayKey: replay } });
+      if (!event) throw err;
+    }
+  }
+  // An event that was there already, from an earlier attempt or from the same message under another ID.
+  if (claim && !stored) {
+    await storeUploadAnswer(prisma, claim, true, event.id);
+  }
+  if (event?.alertSettledAt) return repeatedMessage(event);
+  const settle = async () => {
+    if ((!replay && !claim) || !event?.id) return;
+    try {
+      await settleAlert(event.id);
+    } catch (err) {
+      // The alert is out. Without the mark a repeat alerts once more, which is better than an error for this one.
+      log?.warn({ err }, "message replay mark failed");
+    }
+  };
 
   // Issue #1029: 10-minute alert window per (child, app, salted contact hash). Repeat flagged
   // messages update the existing alert in place (running count + latestAt), higher severity
@@ -469,6 +586,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
       })
     : null;
   if (mutedBy) {
+    await settle();
     return {
       ok: true,
       flagged: true,
@@ -476,6 +594,11 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
       concernTypes: verdict.concernTypes,
       muted: true,
     };
+  }
+
+  if (known && (await finishCountedAlert(child.familyId, known, child.displayName))) {
+    await settle();
+    return repeatedMessage(known);
   }
 
   const category = GAMING_APPS.has(appName.toLowerCase()) ? "gaming_chat" : "social_concern";
@@ -491,6 +614,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     contact,
     contactUncertain,
     secondCopy,
+    text,
     source,
     category,
     severity: verdict.severity,
@@ -499,9 +623,12 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   });
   const alertId = alertOutcome.alertId;
   const throttled = alertOutcome.throttled;
+  if (!alertOutcome.retryable) await settle();
+  else if (claim) return UNFINISHED;
   if (qaProof) log?.info({ ...qaProof, socialEventId: event?.id, alertId, throttled, bypassed: alertOutcome.bypassed, flaggedCount: alertOutcome.flaggedCount }, "staging QA scan resolved");
   const boundDeviceId = device?.id;
   const contextReceipt = contextEnabled &&
+      !isPlayPreview &&
       isSocialMonitoringAppEnabled(child.ruleSet?.socialMonitoring, appName) &&
       event?.id &&
       boundDeviceId
@@ -547,9 +674,10 @@ export async function socialRoutes(app: FastifyInstance) {
   registerRawBodyParser(app);
 
   /**
-   * ADR-0076 (#1981): what a Play phone may read right now. One token per allowed app and the disclosure id; an app
-   * that is off is absent. The phone asks at start and again after a message arrives, before it reads the message,
-   * so the answer must never be cached. Signed like a scan, and it carries no message content.
+   * ADR-0090 (#1981): what a Play phone may read right now. One token per allowed app and the disclosure id; an app
+   * that is off is absent, and the id is null while previews are not offered to this phone. The phone asks at start,
+   * after "Agree and continue", when notification access changes, with its regular report, and after a message arrives,
+   * before it reads the message. So the answer must never be cached. Signed like a scan, without message content.
    */
   app.post("/preview-permission", async (req, reply) => {
     const auth = await authenticateInternalRequest(
@@ -570,10 +698,15 @@ export async function socialRoutes(app: FastifyInstance) {
       storedFlavour: clientFlavour,
       requestFlavour: parseClientHeader(req.headers["x-osra-client"])?.flavour,
     })) return { tokens: {}, disclosureId: null };
-    const state = await loadPreviewPermission(childId);
+    const { passedDisclosureId, notificationAccess } = parsed.data;
+    const state = passedDisclosureId === undefined || notificationAccess === undefined
+      ? await loadPreviewPermission(childId)
+      : await recordPreviewReport(childId, deviceId, { passedDisclosureId, notificationAccess });
     return {
-      tokens: previewTokens(state, deviceId, childId),
-      disclosureId: previewDisclosureId(state, deviceId, childId),
+      tokens: previewTokens(state, deviceId),
+      disclosureId: previewDisclosureId(state, deviceId),
+      // A phone that isn't sure whether it checked a message before a restart may send it again: `replayKey` stops a second alert.
+      repeatsKnown: true,
     };
   });
 
@@ -602,12 +735,18 @@ export async function socialRoutes(app: FastifyInstance) {
       // Leave five seconds for persistence and the response before Android's 30-second read timeout.
       const batchDeadline = Date.now() + 25000;
       const scanned = await Promise.all(batch.data.items.map((item) => scanOne(item, auth.device, req.log, batchDeadline, requestFlavour)));
+      // One unfinished item makes the whole reply a 503, which every phone answers by keeping the batch. The finished
+      // items get their stored answers next time (#1603).
+      if (scanned.some((r) => !r.ok && r.reason === UPLOAD_UNFINISHED)) {
+        return reply.code(503).header("retry-after", "30").send({ error: UPLOAD_UNFINISHED });
+      }
       // A failed item carries its reason only; status codes belong to the single-item body.
       const results = scanned.map((r) => (r.ok ? r : { ok: false, reason: r.reason }));
       return { results };
     }
     const single = await scanOne(req.body, auth.device, req.log, Infinity, requestFlavour);
     if (!single.ok) {
+      if (single.reason === UPLOAD_UNFINISHED) reply.header("retry-after", "30");
       return reply.code(single.status).send(single.body ?? { error: single.reason });
     }
     return {
@@ -642,7 +781,7 @@ export async function socialRoutes(app: FastifyInstance) {
     }
     const parsed = SocialContextUploadSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const { deviceId, receipt, before, after, previewToken } = parsed.data;
+    const { deviceId, receipt, before, after, consentPeriod } = parsed.data;
 
     if (deviceId !== auth.device.id) {
       return reply.code(400).send({ error: "device_mismatch" });
@@ -706,6 +845,11 @@ export async function socialRoutes(app: FastifyInstance) {
       if (!consent.active) {
         return { status: 428, error: consent.reason ?? "parental_consent_required", childId };
       }
+      // Both must belong to the current settings period: the message itself and the lines around it.
+      const period = await loadConsentPeriod(childId, tx);
+      if (fromEndedPeriod(period, { capturedAt: event.createdAt }) || fromEndedPeriod(period, { reference: consentPeriod })) {
+        return { status: 403, error: CONSENT_PERIOD_ENDED };
+      }
 
       const ruleSet = await tx.ruleSet.findUnique({
         where: { childId },
@@ -715,13 +859,8 @@ export async function socialRoutes(app: FastifyInstance) {
         return { status: 403, error: "social_monitoring_disabled" };
       }
 
-      // ADR-0076 (#1981): lines around a Play preview are previews too, so they need the same current permission.
-      if (event.origin === PLAY_PREVIEW_ORIGIN) {
-        const refused = previewUploadRefusal(await loadPreviewPermission(childId, tx), {
-          deviceId: auth.device!.id, childId, app: event.app, token: previewToken,
-        });
-        if (refused) return { status: 403, error: refused };
-      }
+      // ADR-0076 (#1981): the family is told that no preview is kept except a flagged one, so its neighbours never are.
+      if (event.origin === PLAY_PREVIEW_ORIGIN) return { status: 403, error: "preview_context_not_kept" };
 
       if (!isWithinPostContextWindow(event.createdAt)) {
         return { status: 409, error: "context_window_closed" };
@@ -847,12 +986,7 @@ export async function socialRoutes(app: FastifyInstance) {
         parentId,
         verdict: parsed.data.verdict,
         modelVersion: event.modelVersion,
-        lang: event.lang,
         topCategory: event.topCategory,
-        topScore: event.topScore,
-        cutoff: event.cutoff,
-        path: event.path,
-        severity: event.severity,
       });
       feedbackRow = await prisma.socialEventFeedback.findUniqueOrThrow({
         where,

@@ -266,8 +266,8 @@ export async function retireSupersededDevices(
               deviceId: current.id,
               severity: "warning",
               category: "tamper",
-              title: "Device enrollment replaced",
-              body: `A newly paired ${newName} replaced the previous ${replacedName} enrollment and revoked its access. If you did not re-pair this phone, check your child's devices.${notDeliveredSuffix}`,
+              title: "A device was connected again",
+              body: `${newName} was connected to OSRA again, and its older entry was removed. If you didn't do this, check your child's devices.${notDeliveredSuffix}`,
               metadata: {
                 type: "device_replaced",
                 replacedDeviceId: old.id,

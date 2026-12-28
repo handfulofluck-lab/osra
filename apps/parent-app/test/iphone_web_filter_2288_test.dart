@@ -2,6 +2,7 @@ import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/rules/iphone_web_filter.dart';
 import 'package:familyshield_parent/features/rules/optional_categories.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:familyshield_parent/features/rules/web_filter_p12_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -18,7 +19,7 @@ import 'test_app.dart';
 /// #2288: an iPhone blocks adult websites and the sites a parent adds, and no other category. The app says so from what
 /// the phone reports, never from the platform alone.
 ///
-/// Mutants: "Blocked" or its green kept on a category an iPhone can't block; the line shown for a phone that didn't report the
+/// Mutants: every category that is on counted in the rules list; "Blocked" or its green kept on a category an iPhone can't block; the line shown for a phone that didn't report the
 /// filter; the banner kept for one that did; the adult row green although one of two iPhones doesn't block it; the
 /// iPhone's rows used beside an Android phone; the 50th site counted as too many.
 
@@ -66,10 +67,14 @@ Future<void> _pump(
   List<String> blockedDomains = const [],
   List<String> allowedDomains = const [],
   bool p12 = true,
+  double textScale = 1,
+  RulesSection? section = RulesSection.webFilter,
 }) async {
   tester.view.physicalSize = const Size(420, 9000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   final routes = standardRoutes(familyMe: _family(phones));
   final rules = ruleSetPayload('child-1', blockedCategories: categories);
   rules['webFilter'] = {
@@ -84,7 +89,7 @@ Future<void> _pump(
       p12WebFilterEnabledProvider.overrideWithValue(p12),
     ],
     child: localizedTestApp(
-      const RulesEditorScreen(childId: 'child-1', initialTab: RulesEditorScreen.webFilterTab),
+      RulesEditorScreen(childId: 'child-1', initialSection: section),
     ),
   ));
   await tester.pumpAndSettle();
@@ -130,23 +135,36 @@ void main() {
     (child: 'an older iPhone and Android', phones: [_old, _android], lines: 0, banner: true, adult: 'Blocked', other: 'Blocked'),
     (child: 'Android only', phones: [_android], lines: 0, banner: false, adult: 'Blocked', other: 'Blocked'),
   ]) {
-    testWidgets('$child: "$adult" on adult content, "$other" on gambling', (tester) async {
-      await _pump(tester, phones);
-      expect(find.textContaining('OSRA can only block adult websites'), findsNWidgets(lines));
-      expect(find.byKey(const ValueKey('p12-enforcement-banner')), banner ? findsOneWidget : findsNothing);
-      expect(_in('pornography', adult), findsOneWidget);
-      expect(_in('gambling', other), findsOneWidget);
-      for (final (category, shown) in [('pornography', adult), ('gambling', other)]) {
-        if (shown != 'Blocked') expect(_in(category, 'Blocked'), findsNothing);
-      }
-      // The tile is green only with the word "Blocked".
-      final tile = find.byKey(const ValueKey('p12-category-gambling'));
-      final box = tester.widget<Container>(find.descendant(of: tile, matching: find.byType(Container)).first);
-      final border = (box.decoration! as BoxDecoration).border! as Border;
-      final ok = tester.element(tile).tokens.ok;
-      expect(border.top.color, other == 'Blocked' ? ok : isNot(ok));
-      // A category that is switched off reads as before.
-      expect(_in('drugs', 'Allowed'), findsOneWidget);
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('$child, text at $scale: "$adult" on adult content, "$other" on gambling', (tester) async {
+        await _pump(tester, phones, textScale: scale);
+        expect(find.textContaining('OSRA can only block adult websites'), findsNWidgets(lines));
+        expect(find.byKey(const ValueKey('p12-enforcement-banner')), banner ? findsOneWidget : findsNothing);
+        expect(_in('pornography', adult), findsOneWidget);
+        expect(_in('gambling', other), findsOneWidget);
+        for (final (category, shown) in [('pornography', adult), ('gambling', other)]) {
+          if (shown != 'Blocked') expect(_in(category, 'Blocked'), findsNothing);
+        }
+        // The tile is green only with the word "Blocked".
+        final tile = find.byKey(const ValueKey('p12-category-gambling'));
+        final box = tester.widget<Container>(find.descendant(of: tile, matching: find.byType(Container)).first);
+        final border = (box.decoration! as BoxDecoration).border! as Border;
+        final ok = tester.element(tile).tokens.ok;
+        expect(border.top.color, other == 'Blocked' ? ok : isNot(ok));
+        // A category that is switched off reads as before.
+        expect(_in('drugs', 'Allowed'), findsOneWidget);
+      });
+    }
+  }
+
+  for (final (phones, counted) in [
+    ([_new], '1 category blocked'),
+    ([_old], 'No categories blocked'),
+    ([_new, _android], '2 categories blocked'),
+  ]) {
+    testWidgets('the rules list says "$counted" for ${phones.map((p) => p.platform).join(' and ')}', (tester) async {
+      await _pump(tester, phones, section: null);
+      expect(find.textContaining(counted), findsOneWidget);
     });
   }
 

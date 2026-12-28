@@ -50,7 +50,7 @@ class SocialScanQueue @Inject constructor(
     private val rules: RuleRepository,
     private val dao: com.familyshield.agent.data.db.PendingScanDao,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
-    consent: com.familyshield.agent.data.ConsentState,
+    private val consent: com.familyshield.agent.data.ConsentState,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -111,9 +111,13 @@ class SocialScanQueue @Inject constructor(
     init {
         settings.addPairingListener { _, _ ->
             onAllContextInvalidated()
+            scope.launch { reconcileLifecycle() }
         }
         consent.addListener { paused ->
-            if (paused) onAllContextInvalidated()
+            if (paused) {
+                onAllContextInvalidated()
+                scope.launch { clearForConsentWithdrawal() }
+            }
         }
         rules.addRulesAppliedListener {
             synchronized(contextLock) {
@@ -156,7 +160,10 @@ class SocialScanQueue @Inject constructor(
                     buildDebug = BuildConfig.DEBUG,
                     builtInBaseUrl = BuildConfig.API_BASE,
                     activeBaseUrl = settings.baseUrlSync(),
-                    paired = settings.isPairedSync(),
+                    paired = settings.mayCollectSync(
+                        consentCurrent = !consentPaused,
+                        scopeStillCurrent = !settings.unlinkPendingSync(),
+                    ),
                     consentPaused = consentPaused,
                 )
             ) return@runCatching
@@ -250,6 +257,15 @@ class SocialScanQueue @Inject constructor(
         if (text.isBlank()) return true
         return mutex.withLock {
             if (!isValid()) return@withLock false
+            val decision = resolveDecisionLocked(app)
+            if (decision.scanScopeDecision == com.familyshield.agent.setup.ScanScopeDecision.Unpaired || consent.isPaused()) {
+                clearPendingLocked(purgeAll = true)
+                return@withLock false
+            }
+            val activeCollectScope = decision.collectScope?.takeIf { it.isNotBlank() } ?: run {
+                resetTransientQueueStateLocked()
+                return@withLock false
+            }
             if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId)) return@withLock true
             if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
                 return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
@@ -264,6 +280,7 @@ class SocialScanQueue @Inject constructor(
                 contactUncertain = contactUncertain,
                 secondCopy = userId > 0,
                 direction = directionToScanWire(direction),
+                scanScope = activeCollectScope,
             )
             val insertionResult = runCatching {
                 if (ScanQueuePolicy.hasDurableOccurrenceIdentity(source, occurrenceId)) {
@@ -279,7 +296,7 @@ class SocialScanQueue @Inject constructor(
             }
             val (newlyInserted, insertedRowId) = insertionResult.getOrDefault(false to null)
             dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId)
-            if (newlyInserted) {
+            if (newlyInserted && decision.canSignAndUpload) {
                 if (contextEnabled && insertedRowId != null && !occurrenceId.isNullOrBlank()) {
                     synchronized(contextLock) {
                         rememberOccurrenceLocked(insertedRowId, occurrenceId)
@@ -302,8 +319,10 @@ class SocialScanQueue @Inject constructor(
 
     /**
      * Sends the oldest queued rows (serialized), [ScanQueuePolicy.ITEMS_PER_REQUEST] per request (#490).
-     * A row is deleted when the server answers `ok` for it, kept with `attempts + 1` otherwise, and purged by [ScanQueuePolicy.shouldKeep]'s limits; when a network failure leaves
-     * rows behind, [ScanFlushWorker] is scheduled to retry under a network constraint.
+     * Held states (S2/S3/Transition/Unclassified) pause delivery with no purge because of a hold;
+     * existing retention expiry ([ScanQueuePolicy.MAX_AGE_MS] 48h / [ScanQueuePolicy.MAX_ATTEMPTS] 8 attempts)
+     * continues running unchanged in [flush]. Only S0 confirmed unlink or consent withdrawal purges for
+     * scope/consent, and only validated S1 cleans up prior/unstamped scopes.
      */
     suspend fun flush() {
         val contextUploads = mutableListOf<MessageContextBuffer.ContextUpload>()
@@ -315,15 +334,35 @@ class SocialScanQueue @Inject constructor(
             val now = System.currentTimeMillis()
             runCatching { dao.purge(now - ScanQueuePolicy.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
                 .onFailure { if (it is CancellationException) throw it }
-            val batch = runCatching { dao.oldest(ScanQueuePolicy.BATCH_SIZE) }
+
+            val decision = resolveDecisionLocked(app = null)
+            if (decision.scanScopeDecision == com.familyshield.agent.setup.ScanScopeDecision.Unpaired || consent.isPaused()) {
+                clearPendingLocked(purgeAll = true)
+                return@withLock
+            }
+            val valueScope = (decision.scanScopeDecision as? com.familyshield.agent.setup.ScanScopeDecision.Value)?.scope
+            if (valueScope == null || !decision.canSignAndUpload) {
+                // No purge because of a hold (S2/S3/transition/unclassified).
+                // Existing 48h / 8-attempt retention expiry above remains unchanged.
+                resetTransientQueueStateLocked()
+                return@withLock
+            }
+
+            // Repeatable post-S1 validation cleanup (F4 / A16-A17 / Claude Row A unstamped rows).
+            runCatching { dao.deleteOtherScopes(valueScope) }
+                .onFailure { if (it is CancellationException) throw it }
+
+            val batch = runCatching { dao.oldestForScope(valueScope, ScanQueuePolicy.BATCH_SIZE) }
                 .onFailure { if (it is CancellationException) throw it }
                 .getOrDefault(emptyList())
             if (batch.isEmpty()) return@withLock
             val childId = settings.childId()
             val deviceId = settings.deviceId()
-            if (childId == null || deviceId == null) {
-                if (contextEnabled) synchronized(contextLock) { clearContextStateLocked() }
-                return@withLock // not paired: keep the rows for after pairing
+            if (childId == null || deviceId == null ||
+                com.familyshield.agent.setup.PairingClassifier.enrollmentScope(childId, deviceId) != valueScope
+            ) {
+                resetTransientQueueStateLocked()
+                return@withLock
             }
             // #490: one request per ITEMS_PER_REQUEST rows, not one per row; each row is settled by its
             // own answer, so one bad capture never drops the others.
@@ -399,8 +438,104 @@ class SocialScanQueue @Inject constructor(
         }
     }
 
-    /** Rows waiting to be sent (for the status screen and tests). */
+    /** Rows waiting to be sent (non-destructive; never purges on hold states). */
     suspend fun pendingCount(): Int = runCatching { dao.count() }.getOrDefault(0)
+
+    /**
+     * Entry point 3: aligns durable queue lifecycle with verified pairing state.
+     * Purges ALL only on confirmed S0 (`Unpaired`), purges foreign/unstamped scopes only on
+     * verified S1 (`Value`), and leaves held rows completely intact on S2/S3/Transition/Unclassified.
+     */
+    suspend fun reconcileLifecycle(): com.familyshield.agent.setup.ScanScopeDecision = mutex.withLock {
+        val decision = resolveDecisionLocked(app = null)
+        when (val scopeDecision = decision.scanScopeDecision) {
+            com.familyshield.agent.setup.ScanScopeDecision.Unpaired -> {
+                clearPendingLocked(purgeAll = true)
+            }
+            is com.familyshield.agent.setup.ScanScopeDecision.Value -> {
+                if (consent.isPaused()) {
+                    clearPendingLocked(purgeAll = true)
+                } else {
+                    runCatching { dao.deleteOtherScopes(scopeDecision.scope) }
+                }
+            }
+            com.familyshield.agent.setup.ScanScopeDecision.HoldUnclassified,
+            com.familyshield.agent.setup.ScanScopeDecision.HoldUnavailable,
+            com.familyshield.agent.setup.ScanScopeDecision.HoldPairingRequired,
+            com.familyshield.agent.setup.ScanScopeDecision.HoldTransition -> {
+                resetTransientQueueStateLocked()
+            }
+        }
+        decision.scanScopeDecision
+    }
+
+    /** Entry point 4: scope-aware count query (never purges on hold states). */
+    suspend fun pendingCountForCurrentScope(): Int = mutex.withLock {
+        val decision = resolveDecisionLocked(app = null)
+        when (val scopeDecision = decision.scanScopeDecision) {
+            com.familyshield.agent.setup.ScanScopeDecision.Unpaired -> {
+                clearPendingLocked(purgeAll = true)
+                0
+            }
+            is com.familyshield.agent.setup.ScanScopeDecision.Value ->
+                runCatching { dao.countForScope(scopeDecision.scope) }.getOrDefault(0)
+            com.familyshield.agent.setup.ScanScopeDecision.HoldUnclassified,
+            com.familyshield.agent.setup.ScanScopeDecision.HoldUnavailable,
+            com.familyshield.agent.setup.ScanScopeDecision.HoldPairingRequired,
+            com.familyshield.agent.setup.ScanScopeDecision.HoldTransition -> {
+                resetTransientQueueStateLocked()
+                runCatching { dao.count() }.getOrDefault(0)
+            }
+        }
+    }
+
+    /** A20: deletes all queued rows when parent withdraws consent. */
+    suspend fun clearForConsentWithdrawal() {
+        mutex.withLock {
+            if (consent.isPaused()) {
+                clearPendingLocked(purgeAll = true)
+            }
+        }
+    }
+
+    /** A20: deletes queued rows for an app whose monitoring was explicitly turned off. */
+    suspend fun clearForMonitoringDisabled(app: String) {
+        mutex.withLock {
+            if (!rules.socialMonitoringEnabled(app)) {
+                runCatching { dao.deleteForApp(app) }
+            }
+        }
+    }
+
+    private suspend fun resolveDecisionLocked(app: String?): com.familyshield.agent.setup.PairingDecision {
+        val consentOk = !consent.isPaused()
+        val scopeOk = !settings.unlinkPendingSync() && (app == null || rules.socialMonitoringEnabled(app))
+        return runCatching {
+            settings.classifyPairingState(consentCurrent = consentOk, scopeStillCurrent = scopeOk)
+        }.getOrNull() ?: com.familyshield.agent.setup.PairingClassifier.classify(
+            com.familyshield.agent.setup.PairingSnapshot(
+                initialized = false,
+                settingsReadable = false,
+                secureReadable = false,
+            ),
+        )
+    }
+
+    private fun resetTransientQueueStateLocked() {
+        flushJob?.cancel()
+        flushJob = null
+        flushDelayMs = Long.MAX_VALUE
+        dedupe.clear()
+        if (contextEnabled) synchronized(contextLock) { clearContextStateLocked() }
+    }
+
+    private suspend fun clearPendingLocked(purgeAll: Boolean) {
+        resetTransientQueueStateLocked()
+        if (purgeAll) {
+            runCatching { dao.deleteAll() }
+                .onFailure { if (it is CancellationException) throw it }
+        }
+    }
 
     private fun rememberOccurrenceLocked(rowId: Long, occurrenceId: String) {
         pendingOccurrences.remove(rowId)

@@ -25,7 +25,6 @@ import 'fake_api_client.dart';
 /// - Screen time without `amountValid`, without `rulesKnown`, without `bonusHistoryKnown`: the
 ///   matching "Screen time:" test.
 /// - The daily ring drawn at or over the limit: "the daily ring in Insights".
-/// - The percent drawn at 200 % text: "left out of the ring only when text is enlarged".
 /// - Screen time using `stNoLimitSet` for a rest-of-today grant: "the same family".
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -386,7 +385,7 @@ void main() {
     }
 
     for (final scale in const [1.0, 2.0]) {
-      testWidgets('percent label is left out of the ring only when text is enlarged, x$scale',
+      testWidgets('percent label stands beside its bar and stays when text is enlarged, x$scale',
           (tester) async {
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -407,11 +406,10 @@ void main() {
               of: find.byKey(const ValueKey('appLimitRing-app.0')),
               matching: find.text(text),
             );
-        expect(inTile(l10n.insightsSharePercent(158)),
-            scale == 1.0 ? findsOneWidget : findsNothing);
+        expect(inTile(l10n.insightsSharePercent(158)), findsOneWidget);
         expect(inTile(l10n.insightsRingUsedOfLimit('1 h 35 min', '1 h')),
             findsOneWidget,
-            reason: 'the figures stay readable beside the ring');
+            reason: 'the figures stay readable beside the bar');
       });
     }
   });

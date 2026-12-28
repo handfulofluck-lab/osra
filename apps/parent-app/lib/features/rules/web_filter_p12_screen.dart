@@ -8,9 +8,11 @@ import '../../l10n/l10n.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import 'iphone_web_filter.dart';
 import 'optional_categories.dart';
 import 'rules_editor_screen.dart' show RulesEditorScreen, kLegacyWebCategories;
+import 'rules_overview_list.dart' show RulesSection;
 
 /// Build-time switch for the P-12 Web filter redesign (#1179, `OSRA_UX_P12`).
 /// Defaults to `false` so the legacy `RulesEditorScreen` web-filter tab remains
@@ -25,8 +27,8 @@ const bool kP12WebFilterDefault = bool.fromEnvironment(
 final p12WebFilterEnabledProvider = Provider<bool>((ref) => kP12WebFilterDefault);
 
 /// `/child/:id/web-filter` (#1229): one entry point to the web filter. It opens
-/// the rules editor on its web-filter tab, and the editor's own switch decides
-/// whether that tab is P-12 or the legacy body — so the parent always lands on
+/// the rules editor on its web filter, and the editor's own switch decides
+/// whether that page is P-12 or the legacy body — so the parent always lands on
 /// an editor that owns one draft and one Save.
 class WebFilterP12Route extends StatelessWidget {
   final String childId;
@@ -35,7 +37,7 @@ class WebFilterP12Route extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      RulesEditorScreen(childId: childId, initialTab: RulesEditorScreen.webFilterTab);
+      RulesEditorScreen(childId: childId, initialSection: RulesSection.webFilter);
 }
 
 /// P-12 Web filter (#1229, row P-12 of the UX final breakdown).
@@ -384,45 +386,53 @@ class WebFilterP12Screen extends ConsumerWidget {
     final iphoneCannot = on && notOnIphone(category, devices);
     final blocked = on && !nowhere;
     final color = blocked ? tokens.ok : tokens.onSurfaceVariant;
+    final name = Text(
+      l10n.webCategory(category),
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
+      softWrap: true,
+    );
+    final state = Text(
+      iphoneCannot ? l10n.webCategoryNotOnIphone : (blocked ? l10n.blocked : l10n.allowed),
+      key: ValueKey('p12-category-state-$category'),
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
+    );
     return Material(
       color: Colors.transparent,
-      child: InkWell(
-        key: ValueKey('p12-category-$category'),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        onTap: () => _setCategoryBlocked(category, !on),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 120),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
-          decoration: BoxDecoration(
-            color: blocked ? tokens.ok.withValues(alpha: 0.10) : tokens.surfaceContainer,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: blocked ? tokens.ok : tokens.border),
-          ),
-          child: Semantics(
-            toggled: nowhere ? true : null,
+      child: Semantics(
+        button: true,
+        toggled: nowhere ? true : null,
+        child: InkWell(
+          key: ValueKey('p12-category-$category'),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: () => _setCategoryBlocked(category, !on),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 120),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
+            decoration: BoxDecoration(
+              color: blocked ? tokens.ok.withValues(alpha: 0.10) : tokens.surfaceContainer,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: blocked ? tokens.ok : tokens.border),
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               // Centred, so a tile without a note looks as before.
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // The state moves under the name when both don't fit on one line (large text).
-                Wrap(
-                  spacing: AppSpace.sm,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      l10n.webCategory(category),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
-                    ),
-                    if (!nowhere || iphoneCannot)
-                      Text(
-                        iphoneCannot ? l10n.webCategoryNotOnIphone : (blocked ? l10n.blocked : l10n.allowed),
-                        key: ValueKey('p12-category-state-$category'),
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
-                      ),
-                  ],
-                ),
+                if (isLargeText(context))
+                  Wrap(
+                    spacing: AppSpace.sm,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [name, if (!nowhere || iphoneCannot) state],
+                  )
+                else
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: name),
+                      if (!nowhere || iphoneCannot) ...[const SizedBox(width: AppSpace.sm), state],
+                    ],
+                  ),
                 if (notOn.isNotEmpty) NotBlockedOnNote(category: category, phones: notOn),
               ],
             ),
@@ -613,13 +623,27 @@ class WebFilterP12Screen extends ConsumerWidget {
           runSpacing: AppSpace.xs,
           children: [
             for (final d in domains)
-              InputChip(
-                key: ValueKey('p12-site-${allowed ? 'allow' : 'block'}-$d'),
-                label: Text(ltrIsolateHost(d)),
-                onDeleted: () => _removeDomain(d, allowed: allowed),
-                deleteIcon: const Icon(Icons.close, size: 18),
-                materialTapTargetSize: MaterialTapTargetSize.padded,
-              ),
+              // A chip keeps its label on one line, so a large address gets a row that may wrap.
+              if (isLargeText(context))
+                Row(
+                  key: ValueKey('p12-site-${allowed ? 'allow' : 'block'}-$d'),
+                  children: [
+                    Expanded(child: Text(ltrIsolateHost(d), style: Theme.of(context).textTheme.bodyMedium)),
+                    IconButton(
+                      tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => _removeDomain(d, allowed: allowed),
+                    ),
+                  ],
+                )
+              else
+                InputChip(
+                  key: ValueKey('p12-site-${allowed ? 'allow' : 'block'}-$d'),
+                  label: Text(ltrIsolateHost(d)),
+                  onDeleted: () => _removeDomain(d, allowed: allowed),
+                  deleteIcon: const Icon(Icons.close, size: 18),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                ),
           ],
         ),
       const SizedBox(height: AppSpace.xs),
@@ -845,7 +869,7 @@ class WebFilterP12Screen extends ConsumerWidget {
     return Card(
       child: ListTile(
         key: const ValueKey('p12-searches-row'),
-        leading: Icon(Icons.manage_search, color: tokens.primary),
+        leading: isLargeText(context) ? null : Icon(Icons.manage_search, color: tokens.primary),
         title: Text(l10n.searchSafetyTitle),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => context.push('/child/$childId/searches'),
