@@ -14,7 +14,7 @@ these gates exist, see `docs/adr/0005-adversarial-acceptance-gate.md` and
 | Flutter | `cd apps/parent-app && flutter pub get && flutter analyze && flutter test` (needs `C:\KARIM\tools\flutter\bin` on `PATH` — §2) | Dashboard, rules editor, providers, light/dark design tokens and contrast, layout at 320×568, English/Arabic localization (ARB key parity + every translated screen in Arabic/RTL at 320×568) | UI/contract regressions, a missing Arabic string, an RTL overflow |
 | Android JVM | `cd apps/child-android && ./gradlew testPlayDebugUnitTest testFullDebugUnitTest` (ADR-0016: two flavors, both must stay green) | Rule engine, counters, monitored apps, HMAC signing logic, flavor manifest difference, **the merged manifest** of both flavours (ADR-0021) | Agent logic regressions, a Play build that gained the notification permission or any Play-forbidden permission **through a dependency's manifest** |
 | Android emulator escape | `cd apps/child-android && ./gradlew :app:connectedPlayDebugAndroidTest` (CI job `child-android-emulator`, API 34 KVM, #741) | On-device child-escape instrumentation tests for the Parent PIN gate (`PinGateEscapeInstrumentedTest`, 5 tests), Ring (`RingEscapeInstrumentedTest`, 4 tests), Device Lock (`LockEscapeInstrumentedTest` row `AL01`, 6 tests), Blocked App (`BlockEscapeInstrumentedTest` row `AB01`, 5 tests), Cross-Gate Handoff (`CrossGateEscapeInstrumentedTest` row `AB05`, 2 tests), Ring Edge Cases (`RingEdgeEscapeInstrumentedTest` row `AR06`, 2 tests), Bedtime Lock (`BedtimeEscapeInstrumentedTest` row `AT01`, 2 tests), Settings App Info Tamper Guard (`TamperGuardEscapeInstrumentedTest` rows `AS01`/`AS05`/`AS06`, 2 tests), Child SOS (`SosEscapeInstrumentedTest` row `AQ01`, 1 test), Ring Audio & Rotation (`RingAudioEscapeInstrumentedTest` rows `AR04`/`E14`, 2 tests), PIN Brute-Force & Auto-Clicker (`PinBruteForceEscapeInstrumentedTest` rows `AG02`/`AG03`, 2 tests), Developer Options (`DeveloperOptionsEscapeInstrumentedTest` row `AS11`, 2 tests), Offline & Low-Battery Survival (`OfflineAndBatteryEscapeInstrumentedTest` rows `AO01`/`AO02`, 2 tests), and Paired Child Home / Re-pair PIN Gate (`PairingTamperEscapeInstrumentedTest` row `AY01`, 1 test) | Any child-escape regression in `TamperGuardActivity`, `PinLockout`, `RingActivity`, `Ringer`, `LockActivity`, `BlockActivity`, `SosActivity`, `PairingActivity`, `RuleRepository`, or `AccessibilityMonitorService`, or fewer than 38 executed tests |
-| Windows (xunit) | `cd apps/agent-desktop && dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo && dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo` | Configuration isolation, enrollment boundary fencing, coordinator lifecycle recovery, service/tray supervision, per-session pipe, proxy/process/screen-time/tamper logic, pairing and capabilities | Agent logic regressions |
+| Windows (xunit) | `cd apps/agent-desktop && dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo && dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo` | Configuration isolation, enrollment boundary fencing, coordinator lifecycle recovery, service/tray supervision, per-session pipe, web filter decisions and settings, process/screen-time/tamper logic, pairing and capabilities | Agent logic regressions |
 | AI engine | `cd services/ai-engine && pytest tests -q` | Classifier + API smoke (skips what is absent) | Classification/API regressions |
 | iOS + shared macOS core | `.github/workflows/ios-ci.yml` (macOS runner) | Native macOS SwiftPM build + test discovery + tests; iOS SwiftPM and simulator builds | Swift compile/behaviour regressions, or a portable test excluded from macOS |
 | **Hardware** (device) | section 5 | Crash-loop, FGS start, location upload, overlays | Anything the emulator cannot show |
@@ -65,6 +65,13 @@ variable at a dedicated `osra_test_*` database on loopback, with trust-only loca
 `psql` on `PATH` (or set `PSQL_BIN`). The harness rejects remote hosts, other database names and URLs
 with passwords, runs the real migrations, seed and cleanup, and leaves an empty schema. Never point it
 at a shared, staging or production database.
+
+For location freshness (#1867), run `test/location-freshness-db.test.ts` with the same database
+settings. It uses the isolated `location_1867` schema and checks ten concurrent retries, a full upload of
+500 positions sent three times at once (499 rows, one geofence alert), an upload whose alert meets a
+temporary fault (503, nothing kept) or a lasting one (201, only that alert is missing), a place deleted meanwhile, legacy rows, device scope, server arrival
+times and an uncached latest-position response. Taking out the device lock (`storeOneUploadAtATime`) must turn red.
+The test does not require a handset or staging access.
 
 `test/social-feedback-db.test.ts` is a second, independently destructive integration suite for #1065. It
 requires the exact loopback database name `osra_feedback_1065`; CI creates that database in `api.yml` and
@@ -741,7 +748,7 @@ detached signature that does not match `OSRA_FULL_UPDATE_STAGING_KEY` before any
 set through `GITHUB_ENV`, not the unavailable job-level `runner.temp` expression context.
 `scripts/staging-update-manifest.mjs` requires the named CI-test key for signing and the built-in `GITHUB_TOKEN`
 only for publication on `refs/heads/main`; local contract tests never create a release or use real key material. |
-| `agent-desktop.yml` | `apps/agent-desktop/**` | Debug and Release `dotnet test`, co-located self-contained win-x64 service/tray publishes and the unsigned `OSRA.Windows-W1-unsigned` artifact, on a Windows runner (billed above the Linux rate, about 1.67× at the 2026 rates) |
+| `agent-desktop.yml` | `apps/agent-desktop/**` | Debug and Release `dotnet test`, co-located self-contained win-x64 service/tray publishes and the unsigned `OSRA.Windows-W1-unsigned` artifact, on a Windows runner (billed above the Linux rate, about 1.67× at the 2026 rates). A second job, `web-filter`, runs `run-windows-web-filter.ps1` on a machine of its own |
 | `ai-engine.yml` | `services/ai-engine/**` | `pytest`, then the evaluation banks, the generated-set check and the regex-scorer evaluation |
 | `ios-ci.yml` | six path patterns: `apps/child-ios/**`, `apps/parent-app/ios/**`, the workflow itself, and the three API contract files (`services/api/src/routes/devices.ts`, `services/api/src/routes/alerts.ts`, `services/api/src/lib/internalAuth.ts`); `push` runs on `main` only, plus weekly Monday 01:23 and `workflow_dispatch` | The **child** agent's iOS gate (SwiftPM build + `generic/platform=iOS Simulator`). Since 2026-10-24 it is no longer the only iOS gate: the parent app's Flutter iOS build is the `parent-app-ios` job in `parent-app.yml` |
 | `api-image.yml` | PRs touching what the image is built from: `services/api/**`, `packages/**`, the root package files, `.dockerignore` | Builds `services/api/Dockerfile` from the repo root (`docker/build-push-action`, `push: false`, `linux/arm64` on GitHub's arm64 runner) and runs `services/api/scripts/verify-image.sh` inside the result, then migrates, seeds twice and boots the image against Postgres and Redis. `verify-image.sh` also checks that the single `eu-central-1` RDS root CA is at `/app/certs/rds-eu-central-1-rsa2048-g1.pem` (exactly one certificate, readable and not writable by the API's user, #919), that with `DATABASE_TLS_VERIFY=required` the image refuses to boot on an unverified database URL or on a multi-certificate `sslcert` bundle (`/app/certs/rds-global-bundle.pem`) without printing the URL (#766 item 3, #919), and runs `scripts/check-db-tls.mjs` inside the `linux/arm64` image against a local TLS PostgreSQL wire server to prove right-first 2-cert bundles connect while wrong-first 2-cert bundles are refused on OpenSSL (#924 review). The Dockerfile has no `|| true`, so a failed install or build fails the PR, and a build that cannot migrate or seed fails it too. ECR stores images rather than building them; publishing needs an OIDC role scoped to the one repository (#258) |
@@ -988,9 +995,86 @@ slot. Loading corrupt state leaves its bytes untouched until explicit fallback r
 locked state; no separate audit quarantine is claimed. A green local suite alone does not prove the real
 Windows boundary.
 
+#### The web filter on a real Windows machine (#624, ADR-0083)
+
+`tests/run-windows-web-filter.ps1` changes DNS, the firewall, accounts and browser policies. **Never run it, or a paired
+`OSRA.Service.exe`, on a development PC**; the script refuses to start outside a GitHub runner. It installs an older and
+then the current unsigned MSI with a made-up family whose rules are written by `tests/WebFilterProbe`, and points OSRA's
+server name at `127.0.0.1`, so production is never contacted. Rows:
+
+- a child with a standard account: the blocked site has no address, and other DNS servers on ports 53 and 853 are closed;
+- Chrome, Edge and Firefox, each with its own encrypted DNS chosen by the child: the allowed site opens, the blocked site
+  does not, and it opens once the parent allows it;
+- a changed DNS list is put right, and the first filter's old proxy setting is cleaned while another proxy stays;
+- the first filter's certificate is removed from the child's account; other entries beside it are left alone, and 20,000 of
+  them don't delay the filter;
+- four kinds of very many DNS questions from the child's account, and a program that takes the whole processor, one minute
+  each: the blocked site stays closed;
+- port 53 belongs to the service: a program in the child's account cannot take it, on four addresses, while the filter runs,
+  is stopped or has crashed. It can again when the plan is paused, protection has ended or OSRA is removed, also when the
+  service was dead or stopped at that moment. When an administrator's program has it, websites open,
+  the service's log names the program, and the filter comes on by itself afterwards;
+- after ten crashes Windows still has one rule for the port for IPv4 and one for IPv6, and with OSRA dead a site opens for the
+  child at once. One that was blocked until the crash opens within 10 seconds; the log says after how many;
+- a program of the child has the port at the first installation: websites open, and the parent's alert arrives even though
+  OSRA's server could not be reached at first. A small server on the runner takes the alert;
+- the firewall rule lets only the service through, and only in its own account;
+- Windows' connection sharing, only where the machine has a second connection; the log says `NOT TESTED` otherwise;
+- a stop, and a crash before Windows restarts the service: names resolve, the first one within 5 seconds;
+- the family's plan is paused (#2024): nothing is filtered and every setting is as before OSRA, also after a stop and
+  after the process is killed; the filter is back when the plan runs again. That nothing about visited sites is recorded
+  or reported during the pause is a unit test (`NothingAboutVisitedSitesIsKeptOrSentWhileThePlanIsPaused`), not a row here;
+- ten stops of the service: in the moment in which Windows calls it stopped, every DNS list is back;
+- five stops that are cut off between IPv4 and IPv6, as Windows may do when the computer shuts down: the next start and a normal
+  stop bring both back. A real restart in the middle of a stop is part of the check by hand;
+- removal right after a crash: every DNS list and browser policy is as it was before OSRA.
+
+##### Hand check on a real computer with Windows 11 (about an hour)
+
+The machines above have no Wi-Fi, no lid and no parent's phone. So a person does this once before the first family gets the
+Windows app. **Never on a family's or a team member's own computer**: a computer that nobody needs that day.
+
+Have ready:
+
+- a computer with Windows 11 and an Intel or AMD processor, an administrator account and a standard account "child";
+- the installer (`OSRA.Windows-W1-msi-unsigned` from the workflow run of the version under test; write the run's number down);
+- a **test family**, never a real one: OSRA Parent on a phone, a test child, and `example.com` blocked for that child.
+  `wikipedia.org` stays allowed. This build talks to the real server;
+- two Wi-Fi networks, one of them a home router (the other may be a phone's hotspot), and one more device with Wi-Fi.
+
+If the computer loses its internet at any point, that is a **failure of this check**: write down the step, take a photo of the
+output of `Get-DnsClientServerAddress`, then go to "Way back for everything" below.
+
+"The sites are right" means: as the child, in a new window, `https://example.com` does not open and `https://wikipedia.org` does.
+Commands are for PowerShell, opened as administrator.
+
+| # | Step | What should be seen | Way back |
+|---|---|---|---|
+| 1 | Before installing: `Get-DnsClientServerAddress \| Out-File C:\dns-before.txt` | The file lists each connection | None needed |
+| 2 | Install OSRA Kids, pair it with the test child, sign in as the child, wait 2 minutes | The sites are right in Chrome, Edge and Firefox. `Get-DnsClientServerAddress` starts with `127.0.0.1` for the Wi-Fi | Step 13 |
+| 3 | On the home router's Wi-Fi: `Resolve-DnsName example.com`, and look whether the Wi-Fi's IPv6 row in `Get-DnsClientServerAddress` has servers | `0.0.0.0`. With IPv6 servers in the row, it starts with `::1`. Without them, write "router gives no IPv6 DNS" | None needed |
+| 4 | A real home network with IPv6, for example the home router or a phone's hotspot. `Test-Connection ipv6.google.com` answers when the network has it | As the child, `https://example.com` stays closed and `https://wikipedia.org` opens in Chrome, Edge and Firefox. If no network at hand has IPv6, write "not tested": the check is then not complete | None needed |
+| 5 | Change to the second Wi-Fi, wait 1 minute, then back to the first | On both, the sites are right. No sign-in or error page from OSRA | Choose the first Wi-Fi again |
+| 6 | Close the lid (or Start, Power, Sleep) for 5 minutes, then open it and sign in | Within 1 minute the sites are right | None needed |
+| 7 | Sleep again, and wake it where only the second Wi-Fi is in reach (switch the first one off) | Within 1 minute the sites are right | Switch the first Wi-Fi on |
+| 8 | Settings, Network & internet, **Mobile hotspot** on. Connect the other device | The other device opens `wikipedia.org`. On the computer the sites are right. Write down whether `example.com` opens on the other device: OSRA does not promise either | Mobile hotspot off |
+| 9 | Only if a company's VPN is at hand: connect it as the child | The sites are right, or the VPN does not connect. Write down which program and what happened | Disconnect the VPN |
+| 10 | Restart the computer, sign in as the child | Within 2 minutes the sites are right | None needed |
+| 11 | Port taken: `Stop-Service 'OSRA Service'`, then `$u = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback, 53))`, then `Start-Service 'OSRA Service'` | Both sites open. On the phone: the alert "The web filter was disconnected", and "Not available" for the web filter on the computer's page | `$u.Close()`. Within 2 minutes the sites are right, and about 5 minutes later the phone says "Limited" |
+| 12 | `taskkill /F /IM OSRA.Service.exe` four times, each time after `Get-Service 'OSRA Service'` says Running again (after about 15 seconds, 1 minute and 5 minutes). Write down the time of the fourth | It stays stopped. Both sites open. 30 to 35 minutes later the phone gets "Device stopped reporting" | Restart the computer: within 2 minutes the sites are right |
+| 13 | As administrator: Settings, Apps, Installed apps, OSRA Kids, Uninstall | Both sites open at once, and again after a restart. `Get-DnsClientServerAddress` shows the same as `C:\dns-before.txt`, on the same Wi-Fi | None needed |
+
+The waiting in step 12 is the longest part. Write the results down meanwhile: date, name, Windows version (`winver`), the
+workflow run, and for each step "as expected" or what happened instead. They go into #624.
+
+**Way back for everything:** uninstall OSRA Kids as in step 13. If a site still does not open, run
+`Get-NetAdapter | Set-DnsClientServerAddress -ResetServerAddresses` and restart the computer. At the end remove the computer
+from the test family in OSRA Parent.
+
+For a Debug build on a development PC set `FS_WEB_FILTER=0` first; a Release build ignores it.
+
 W1b's salted PIN hashing and W3's installed-directory ACLs, MSI/service recovery and signing are required
-before a build reaches outsiders. W2 DNS/firewall/browser-policy replacement and W4's signed updater are
-separate. This artifact has no MSI or ARM64 build, signing, AWS, store or production action.
+before a build reaches outsiders. W4's signed updater is separate. This artifact has no MSI or ARM64 build, signing, AWS, store or production action.
 
 ### The shared Swift package on macOS (roadmap 5.9 step i, #653)
 
@@ -1125,6 +1209,11 @@ Store. The Parent app explains that only with `--dart-define=OSRA_FULL_CHILD_HEL
 (`lib/widgets/play_protect_update_card.dart`); it is off by default, and the staging APK and the debug test APK set
 it. A store build stops with it on: on Android every build with `OSRA_UPLOAD_KEYSTORE` that isn't only an APK, on
 iPhone an `ipa`. Run `flutter test test/full_child_help_test.dart`.
+
+**Optional web-filter category.** `OPTIONAL_BLOCK_CATEGORIES` goes with OSRA Kids Full only. The Parent app offers it
+with the same `OSRA_FULL_CHILD_HELP` switch, so no store build does; one that a family turned on before stays listed
+until the parent switches it off. OSRA Kids from Google Play drops it from the rules it receives. Run
+`flutter test test/optional_categories_test.dart` and `RuleRepositoryRefreshTest` in both Android flavours.
 
 **Google's map only.** The privacy text names Google Maps only, so every Parent map screen draws Google's map
 or says that the map can't load and offers "Open in Maps" (`lib/features/map/map_engine.dart`). A test build
@@ -1501,6 +1590,9 @@ command reports `unconfirmed` at that deadline if it received no acknowledgement
 newer request gets a new ID and that missing or newly paired devices show unknown. Check the actual
 allowed app and site separately after Resume.
 
+`services/api/test/command-taken-back-db.test.ts` holds the way back (ADR-0095): a Windows computer answers `lost` for a
+Lock or Pause it has confirmed, and `ok` when it holds again. It needs the same real database as the rows above.
+
 On both Parent dashboard variants, check the child card after Pause and Resume. The waiting state persists
 while the phones are queued or have only fetched the command. Verify that a recorded request with
 no devices or only unknown devices shows an unconfirmed result. A completed chip requires receipts
@@ -1579,6 +1671,25 @@ red ring screen on over the lock screen; Back and the volume keys must not stop 
 and `{"command":"stop_ring"}` must stop it from the parent side. `{"command":"locate_now"}` must
 produce a `LocationPing` whose `timestamp` is within 30 s of the command (`GET /v1/children/:id/location`
 or the `LocationPing` table) — not the last cached fix.
+
+**Fresh position without a command (#1867).** `adb logcat -s LocationService:I` shows one `fix:` line per position (when
+it was taken, its age, how exact, whether it was queued, whether the phone counts as moving) and one `upload:` line per
+request (count, age of the newest and the oldest position, result). Neither has coordinates; keep it that way.
+
+1. **Walk** 10 minutes with the screen off. `moving=true` must appear by the second position of the walk, then about one
+   position every 30 s and one upload a minute. In the parent app "Updated … ago" stays under 15 minutes throughout.
+2. **Rest** for an hour with the screen off. No two `queued=true` lines have the same `taken=`, `moving=false` is back
+   3 to 5 minutes after the walk, and there is about one upload every 10 minutes. The whole phone stays at 3 requests per
+   10 minutes or fewer (#353). In deep sleep Android runs the service's one-minute check late, so write down the
+   longest gap instead of expecting an exact 10 minutes.
+3. **Offline:** more than 500 saved positions go up as several `upload:` lines, the first with the smallest
+   `newest_age_s`, all with `result=ok`.
+4. **A night (#2335):** unplugged, screen off, untouched for at least 8 hours. Uploads are also decided when a position
+   arrives and when a contact with the server ends. No pause between two `result=ok` lines is longer than 30 minutes.
+   Write down the battery level at both ends, the longest pause between two positions and between two uploads.
+   `upload: stopped after 9 s` means that the phone had no answer in the 10 seconds it stays awake for one upload: count
+   those lines. Afterwards turn the screen on and switch OSRA's accessibility off: the parent's alert comes within about
+   a minute.
 
 ## 5f. The ten-bypass probe (plan 1.9 — the Phase 1 gate)
 
@@ -1772,11 +1883,16 @@ delivery to a signed phone.
 
 On a dedicated staging family, use the signed Parent cut paired with the matching server cut and
 agree on the synthetic input and timing in the test record. Send five flagged events from one
-app to one child within two minutes. Count three immediate Parent notifications and one summary
-after the configured window. Repeat with a critical fourth event and record its immediate
+app to one child within two minutes, with different words. Count three immediate Parent notifications and
+one summary after the configured window, also when all five come from one person (ADR-0091). Repeat with a critical fourth event and record its immediate
 notification. Check an existing contact and a separate contact so their cards and the shared
 per-app budget are both covered. Record visible notifications and tap destinations for each
 Parent platform. Keep the raw notification content and device identifiers off the shared record.
+
+**Three per person, each message once (ADR-0091).** On the server run `test/three-per-person-1430-db.test.ts` (needs
+`OSRA_TEST_DATABASE_URL`) and `test/social-alert-window.test.ts`. On phones: five different messages of one person within
+two minutes give three notifications and, after ten minutes, one summary. The same message twice, or read from the
+notification and then in the open chat, gives one. In the ten minutes after the summary two more messages notify.
 
 **The summary skips what a parent saw (ADR-0088).** On the server run `test/summary-seen-lines-1139-db.test.ts` (needs
 `OSRA_TEST_DATABASE_URL`): the six cases of #1139 through the route, the sweep, the push and the alert list, and that nothing is recorded while
@@ -1805,6 +1921,11 @@ its count and has a later activity time: it rings once, a resent notification do
 more than 50 alerts arrive while the feed is open and the parent marks them read there, those beyond the
 first 50 stay on the bell until the next visit.
 
+**One act, one notification (ADR-0092).** On the server run `test/one-act-one-notice-2299-db.test.ts` (needs
+`OSRA_TEST_DATABASE_URL`) and `test/device-setup-one-notice-1208.test.ts`. The first covers both orders, the act and two
+reports at the same moment, pushes that reach no phone, and every case that must still ring. A new alert type for a required permission belongs in
+`TAMPER_GRANT` (`src/lib/deviceSetup.ts`), or it rings next to the notice.
+
 **What became of a review (#1908).** Run
 `flutter test test/alert_review_outcomes_1908_test.dart test/child_alerts_older_1824_test.dart`. Each failure has
 its own sentence in the footer, and Retry only where it can help. "Reviewed" shows after the server's answer.
@@ -1817,10 +1938,30 @@ long previews.
 From `services/api`, with `OSRA_TEST_DATABASE_URL` set, run
 `pnpm exec vitest run test/device-owner-lock-db.test.ts test/device-setup-order-db.test.ts`. On a real Postgres,
 every writer that changes a device and stores an alert for it (setup reminder, phone's setup notice, the two
-uninstall alerts) meets the deletion of the same child in both orders. Expected: the deletion always finishes, no
-alert is left behind, no error is logged. Rule for new code: call `lockDeviceWithOwner`
+uninstall alerts, the silence alert) meets the deletion of the same child in both orders, and so does a grant of extra
+time. Expected: the deletion always finishes, no alert is left behind, no error is logged. A child deleted during the
+silence check, or an alert that cannot be stored, does not stop the check for the other devices. Rule for new code: call `lockDeviceWithOwner`
 (`src/lib/deviceOwnerLock.ts`) first in such a transaction. The control row takes the device first and must end in
 a Postgres deadlock; if it stops doing so, the other rows prove nothing.
+
+### Nightly removal of locations from old alerts (#2297)
+
+From `services/api`, with `OSRA_TEST_DATABASE_URL` set, run
+`pnpm exec vitest run test/retention-alert-pages-2297-db.test.ts`. On a real Postgres, with a session time zone that
+isn't UTC: more than two pages of old alerts are all cleaned with at most 500 rows held at once, a second run reads
+none of them, one row that fails doesn't stop the others and the run still fails, and an alert changed meanwhile keeps
+the change. Rule for new steps of `applyRetention` that read rows: use `cleanInPages`, and let the read select only
+rows that still need work.
+
+`test/alert-sender-names-2378-db.test.ts` checks ADR-0097 the same way: 90 days after its last message an alert no longer
+holds the sender's name, number or the digest of it anywhere in its row, and everything else in it is unchanged. New
+alerts in it are written by the server's own code, so a new place for the name turns the test red.
+It also covers alerts about a flagged video (channel, title, video id) and the deletion of ended "Not concerning" entries,
+and the name of a help service.
+
+`test/rollup-day-pages-2297-db.test.ts` does the same for the nightly summary of app minutes: one very full day gives
+exactly the minutes that one read of the whole day gives, every child is reached, and one that fails doesn't stop the
+others.
 
 ### Parent session identity boundary (ADR-0067)
 
@@ -2299,7 +2440,7 @@ Hardware-host traps above (2026-10-17, TR-13…18); build/API traps below.
 | A workflow shows as failed with **0 jobs** | GitHub rejected the workflow file (schema), YAML parsers accept it | `node scripts/check-workflows.mjs --strict` |
 | A PR shows **"No checks reported"** — an empty checks area, no `pull_request` run queued — while every other PR is running CI normally | **The branch conflicts with its base.** GitHub runs `pull_request` workflows against the synthetic merge commit `refs/pull/<n>/merge`, and it creates no such ref for a PR whose `mergeable` is `CONFLICTING` — so the workflow is never triggered at all. "No checks" is not "pending": waiting for it never ends. Diagnosed on #96 (2026-10-18), where it read as "CI did not start" before the merge ref was suspected | Confirm the state (`gh pr view <n> --json mergeable,mergeStateStatus` → `CONFLICTING`/`DIRTY`), then **merge the base into the branch and push**: `git fetch origin && git merge origin/main`, resolve, `git push`. The merge ref appears and the run starts. Never report a PR as "CI pending" on an empty checks list, and never merge one: an unmergeable PR by definition has no merge commit to gate |
 | An issue closes itself when a PR merges, although the PR said it should stay open | GitHub matches `close #N`, `fixes #N` and `resolves #N` anywhere in a PR body, **even negated** — "does not close #136" closed #136 when #144 merged (TR-80, 2026-10-19) | Never write a closing keyword next to an issue you mean to leave open; write "leaves #N open". Check the PR's linked issues before merging. Commit messages that land on `main` count too (`0b32f43` closed it a second time), and if it happens, reopen the issue and say why on it. |
-| Connections fail for some apps after agent testing | WinINET proxy left on a dead `127.0.0.1:8877` (and the `Connections` blob survives `reset-proxy.bat`) | See issue `#32`; delete the `Connections` values after resetting. Set `FS_SET_SYSTEM_PROXY=0` for developer machine test isolation; `reset-proxy.bat` now flushes WinINET immediately |
+| Connections fail for some apps after agent testing | WinINET proxy left on a dead `127.0.0.1:8877` (and the `Connections` blob survives `reset-proxy.bat`) | Only builds from before #624 did this. A newer service clears it when that account signs in; by hand, turn the proxy off in Windows' settings (issue `#32`) |
 | Emulator: no location, ever | Emulator GPS injection does not reach agents | Verify location on the physical device only |
 | CI: `Process completed with exit code 126` | A committed script lacks the executable bit in git (Windows-authored repos strip it) | `git update-index --chmod=+x <file>`; check both `gradlew` wrappers, `.sh` scripts and `.githooks/*`. This bit `gradlew` (the Android job) and the pre-push hook itself — on a Linux/macOS clone the hook would not have run at all |
 | A running API dies right after you regenerate the Prisma client | `prisma generate` rewrites the client files the running process has loaded | Treat "migrate + generate" as a restart-and-start sequence: stop the server, `prisma generate`, start it. The deploy scripts do this for you; doing it by hand under a live server will kill it |
@@ -2672,3 +2813,18 @@ Native source controls (isolated fixture against `MainActivity.kt` / `AppDelegat
 - **Stale timer control:** start share A, finish it by return or let its 120 s bound clear `chooserLaunched`, then start share B and replay A's old 60 s and 120 s callbacks. B's pending result and chooser-in-hand state must survive; removing the launch-id guard must fail this control.
 - Also check focus loss/regain without pause, pause then resume, `ActivityNotFoundException` → `unavailable`, other launch errors → `failed`, destroy → `ambiguous`, and exactly one result per call. On iOS check the free/busy/dismissing/inactive-scene `sharePresentationBlocked` controls, Swift parse, and completion mapping; `copyToPasteboard` completes as `presented` without Dart copying again.
 - Still separate build/device rows: physical Android chooser and focus behavior on Android 7.0+ (minSdk 24), iOS/iPadOS 15.0+ cancellation/error behavior and real iPad popover placement, packaged builds and the live `https://osratech.com/install`.
+
+## Message previews without their own switch, server (#1981, ADR-0090)
+
+From `services/api`:
+
+1. `npx vitest run test/preview-permission-1981.test.ts test/market-gate.test.ts`: each condition alone turns the
+   permission off; the permission never returns to an earlier value in any history of up to four changes; the word the
+   parent gets; what a parent's answer must not contain.
+2. With `OSRA_TEST_DATABASE_URL` set: `npx vitest run --pool=forks test/incoming-previews-1981-db.test.ts
+   test/message-replay-1981-db.test.ts`: the new columns, a new pairing, reports that arrive at once, real saves.
+3. `node scripts/check-production-taskdef.mjs --selftest` from the root: production refuses `INCOMING_PREVIEWS_ENABLED`.
+
+To try it on a test server, set `INCOMING_PREVIEWS_ENABLED=true` and use a family with a known time zone outside the
+United States. A family in the United States gets no notice and no permission there either. Owed on a real phone, once
+the phone part exists: switch an app off while a preview waits on the phone, and nothing arrives.
