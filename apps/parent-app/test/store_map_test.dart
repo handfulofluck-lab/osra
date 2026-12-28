@@ -143,6 +143,9 @@ void main() {
     });
 
     test('the OpenStreetMap switch is off unless a build asks for it', () => expect(kOsmTestMaps, isFalse));
+
+    /// Mutant: name the address without asking the switch -> it stands in the store build's file (build 3308).
+    test("without the switch the build doesn't hold OpenStreetMap's address", () => expect(kOsmTestTileUrl, isEmpty));
   });
 
   test('no map ID, which would cost money per load, and one place that names the OpenStreetMap server', () {

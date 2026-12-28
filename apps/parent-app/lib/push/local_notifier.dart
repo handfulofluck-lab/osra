@@ -382,6 +382,29 @@ class FlutterLocalNotifier implements LocalNotifier {
     );
   }
 
+  /// A finished text from the server about the account itself (#2397): it belongs to no alert, so a tap only opens
+  /// the app. One id, so a later one takes the place of the one before.
+  Future<void> showAccountMessage(
+    String title,
+    String body, {
+    String? localeCode,
+  }) async {
+    await _ensureInitialised();
+    await _plugin.show(
+      id: _idFor('osra-account'),
+      title: title,
+      body: body,
+      notificationDetails: notificationDetailsFor(
+        VisibleAlert(
+          alertId: 'osra-account',
+          title: title,
+          body: body,
+          localeCode: localeCode,
+        ),
+      ),
+    );
+  }
+
   @override
   Future<void> dismiss(VisibleAlert alert) async {
     await _plugin.cancel(
