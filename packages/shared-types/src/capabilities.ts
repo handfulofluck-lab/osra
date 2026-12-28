@@ -44,6 +44,8 @@ export const GRANT_KEYS = [
   "family_controls",
   "background_refresh",
   "install_updates",
+  // Android child: OSRA's own notices can be shown. Not `notification_listener`, which reads other apps' notifications.
+  "notifications",
 ] as const;
 export type GrantKey = (typeof GRANT_KEYS)[number];
 
@@ -67,6 +69,10 @@ export type GrantState = (typeof GRANT_STATES)[number];
  * absent case is why this is an enum state and not a boolean, which could not tell "not reported" from
  * "reported and fine". Only `agent-desktop` and `agent-macos` may carry it; `parseCapabilities` refuses it
  * from any other app.
+ *
+ * `reset_pin` (#1108) says the agent can take a new parent PIN from the parent app. It is the one feature a
+ * command needs a **positive, fresh** answer for (`resetPinRefusal`): absent is never read as "try it". An
+ * Android claim leaves it out, so a first pairing still works against an API that does not know the key.
  */
 export const FEATURE_KEYS = [
   "lock_screen",
@@ -80,6 +86,7 @@ export const FEATURE_KEYS = [
   "notification_scan",
   "call_sms_log",
   "child_account_admin",
+  "reset_pin",
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
@@ -144,6 +151,32 @@ export interface AppGroupReport {
   sites: number;
 }
 
+/** Apple's limit for each of the two site lists of the iPhone's web filter. */
+export const IPHONE_WEB_FILTER_MAX_SITES = 50;
+
+/**
+ * #2288: what this iPhone's web filter can do. It is there only when OSRA Kids uses Apple's own adult filter for the
+ * `pornography` category and Screen Time is allowed; no other category is blocked on an iPhone. The parent app reads
+ * this and never guesses from the platform. It says what the build can do, not that a site was seen blocked.
+ */
+export interface IphoneWebFilterReport {
+  adultFilter: true;
+  /** How many of the parent's blocked sites the phone applies, from the start of the list. */
+  maxBlockedSites: number;
+  /** The same for the allowed sites. Smaller, because the helplines that stay open share Apple's limit with them. */
+  maxAllowedSites: number;
+}
+
+/** #1627: how many single apps a parent can keep open on an iPhone during a Lock, bedtime, the daily limit, school hours and routines. */
+export const ALWAYS_OPEN_APPS_MAX = 20;
+
+/** #1627: that choice as the iPhone reports it. The apps are opaque tokens that never leave the phone, so it is a count. */
+export interface AlwaysOpenReport {
+  apps: number;
+  /** A random UUID the phone makes with every saved choice, so the server sees a change that keeps the count. */
+  revision: string;
+}
+
 /** ADR-0034 decision 1: the whole report. */
 export interface DeviceCapabilitiesV1 {
   client: CapabilityClient;
@@ -157,13 +190,22 @@ export interface DeviceCapabilitiesV1 {
   profiles?: DeviceProfiles;
   /** ADR-0037, `child-ios` only and optional: a report without it keeps the stored groups. */
   groups?: AppGroupReport[];
+  /** #2288, `child-ios` only. Not carried over: a report without it says that this phone can't do it (any more). */
+  webFilter?: IphoneWebFilterReport;
+  /** #1627, `child-ios` only and optional: a report without it keeps the stored one. */
+  alwaysOpen?: AlwaysOpenReport;
   /** Windows: the interactive tray supplied this report; it is not a service attestation. */
   source?: "tray";
+  /**
+   * Windows only: whether a parent has chosen the child's Windows account on this computer. Yes or no, never the
+   * account's name or its Windows ID. An older build omits it, and the parent then sees nothing new.
+   */
+  childAccountNamed?: boolean;
   /** ADR-0039: a verified manifest expired or was superseded. Full Android only. */
   updateStatus?: "update_stale";
   /** #1646: verified Child Full update waiting for install on the child's phone. Full Android only. */
   pendingUpdate?: PendingUpdateReport;
-  /** ADR-0060 (#1683): the self-updater's last check. Full Android and the Mac (#628). */
+  /** ADR-0060 (#1683): the self-updater's last check. Full Android, the Mac (#628) and Windows (#626). */
   update?: SelfUpdateReport;
 }
 
@@ -175,9 +217,10 @@ export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
  * ADR-0060 (#1683): the outcome of the self-updater's last check, one meaning each (agreed with K31-Mac on #1683):
  * `up_to_date` (verified manifest, nothing newer), `downloaded` (APK staged, verified, installer session committed,
  * not yet installed), `prompted` (the system install prompt was shown), `installed` (sent after the update, from the
- * new build), `failed` (with a `failureCode`).
+ * new build), `failed` (with a `failureCode`), `waiting_for_restart` (Windows only, #626 follow-up 3: msiexec answered
+ * 3010, so the update waits for a restart of Windows; `build` is the build it waits for and is required).
  */
-export const UPDATE_RESULTS = ["up_to_date", "downloaded", "prompted", "installed", "failed"] as const;
+export const UPDATE_RESULTS = ["up_to_date", "downloaded", "prompted", "installed", "failed", "waiting_for_restart"] as const;
 export type UpdateResult = (typeof UPDATE_RESULTS)[number];
 
 /** `UpdateRefusal` names lower-cased, plus the download/install failures. Anything else is sent and stored as `other`. */
@@ -196,7 +239,7 @@ export const UPDATE_FAILURE_CODES = [
   "storage",
   "install_session",
   "install_denied",
-  // The Mac's own (#628, ADR-0041's amendment of 2026-12-25).
+  // The Mac's own (#628, ADR-0041's amendment of 2026-12-25), also used by Windows (#626).
   "expired_manifest",
   "wrong_platform",
   "no_team",
@@ -204,6 +247,9 @@ export const UPDATE_FAILURE_CODES = [
   "gatekeeper_off",
   "wrong_contents",
   "installer_failed",
+  // Windows below the installer's own limit (#2287, #626): asked again at every check, uses no try. The only code
+  // a parent is told about.
+  "windows_too_old",
   "not_started",
   "interrupted",
   "other",
@@ -217,7 +263,7 @@ export interface SelfUpdateReport {
   lastResult: UpdateResult;
   /** Present only when `lastResult` is `failed`. */
   failureCode?: UpdateFailureCode | null;
-  /** #628: the build the result is about, when a verified manifest named one. Not the build that runs. */
+  /** #628, #626: the build the result is about, when a verified manifest named one. Not the build that runs. */
   build?: number;
 }
 
@@ -233,6 +279,13 @@ export interface PendingUpdateReport {
 
 /** The largest serialized report the server accepts (A2). */
 export const CAPABILITIES_MAX_BYTES = 4096;
+
+/**
+ * What is still open about the child's account on a computer: `not_named` while no account is chosen, `no_answer` when
+ * one is chosen and the computer has gone on reporting for more than a day without being able to check it.
+ */
+export const CHILD_ACCOUNT_STEPS = ["not_named", "no_answer"] as const;
+export type ChildAccountStep = (typeof CHILD_ACCOUNT_STEPS)[number];
 
 /**
  * What `GET /v1/devices` and `GET /v1/devices/:id` add for the parent's "Phone setup" screen (decision 3).
@@ -252,6 +305,15 @@ export interface DeviceSetup {
   profiles: DeviceProfiles | null;
   /** ADR-0037: the iPhone's app groups as last reported, or null when no report has carried them. */
   groups: AppGroupReport[] | null;
-  updateStatus?: DeviceCapabilitiesV1["updateStatus"];
+  /** #2288: absent unless the last report of an iPhone carried it. */
+  webFilter?: IphoneWebFilterReport;
+  /** #1627: absent until the iPhone has reported a choice. [changedAt] is the server's time, never the phone's. */
+  alwaysOpen?: { apps: number; changedAt: string | null };
+  /** `windows_too_old` is the server's reading of a Windows report's `update` (#2287); the device never sends it here. */
+  updateStatus?: DeviceCapabilitiesV1["updateStatus"] | "windows_too_old";
   pendingUpdate?: PendingUpdateReport;
+  /** When OSRA's own notifications went off, by the phone's clock. Present only while `notifications` is missing. */
+  notificationsOffSince?: string;
+  /** Windows only, and present only while something is open. The day is counted on the server's clock. */
+  childAccount?: ChildAccountStep;
 }

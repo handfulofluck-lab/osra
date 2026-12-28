@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:familyshield_parent/api/models.dart' as models;
+import 'package:familyshield_parent/api/push_api.dart';
 import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/features/map/child_location_view.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
@@ -12,6 +13,7 @@ import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
+import 'package:familyshield_parent/push/push_registration.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:familyshield_parent/widgets/fitting_text.dart';
 import 'package:flutter/material.dart';
@@ -95,7 +97,9 @@ class CaseResult {
 }
 
 class _SignedIn extends AuthNotifier {
-  _SignedIn(super.api, AuthState initial) {
+  // No push service here, so that "Sign out" doesn't wait for one.
+  _SignedIn(FakeApiClient api, AuthState initial)
+      : super(api, push: PushRegistration(api: PushApi(api), source: const UnavailablePushTokenSource())) {
     state = initial;
   }
 }
@@ -135,6 +139,17 @@ class ScreenDriver {
     await tester.ensureVisible(target);
     await settle();
     await tester.tap(target, warnIfMissed: false);
+    await settle();
+  }
+
+  /// Keeps the message at the bottom on screen until the picture is taken; the app hides it after 4 seconds.
+  Future<void> holdSnackBar() async {
+    final finder = find.byType(SnackBar);
+    if (finder.evaluate().isEmpty) fail('no message at the bottom to hold');
+    final shown = tester.widget<SnackBar>(finder);
+    ScaffoldMessenger.of(tester.element(finder))
+      ..removeCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: shown.content, duration: const Duration(minutes: 2)));
     await settle();
   }
 
@@ -252,6 +267,8 @@ Future<CaseResult> runScreenCase(
     if (text.contains('overflowed by')) return;
     result.broken.add('error: ${text.split('\n').first}');
   };
+  // English, Arabic and Urdu show a phone with a 12-hour clock, the others one with 24 hours.
+  tester.platformDispatcher.alwaysUse24HourFormatTestValue = !const {'en', 'ar', 'ur'}.contains(language);
   try {
     driver.resize(screenCase.open == null ? size.height : _tallPage);
     final container = ProviderContainer(
