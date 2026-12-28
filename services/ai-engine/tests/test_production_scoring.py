@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 import app as app_module
 import production_scoring as ps
-from own_model_service import LABELS, MANIFEST_FILES, LoadedModel, sha256_file
+from own_model_service import LABELS, LABELS_WITH_GAMBLING, MANIFEST_FILES, LoadedModel, sha256_file
 
 ENGINE = Path(__file__).resolve().parent.parent
 CONTROLS = {
@@ -427,16 +427,28 @@ def test_invalid_input_is_not_echoed(production):
 
 
 def test_the_loader_passes_every_pin(production, monkeypatch, tmp_path):
+    # Mutant: omitting `labels=config.labels_for_tag(tag)` in `load_pinned_model` defaults to seven classes
+    # and rejects every eight-class production checkpoint at startup.
     calls = {}
     monkeypatch.setenv("OSRA_AI_RELEASE_BUCKET", "bucket")
     monkeypatch.setattr(ps, "ensure_model_dir", lambda tag, **kw: calls.update(fetch=kw) or tmp_path)
     monkeypatch.setattr(ps, "load_hf_cpu_model", lambda tag, path, **kw: calls.update(load=kw))
-    scorer, _ = production()
-    pin = scorer.release.models["v11"]
-    ps.load_pinned_model("v11", pin, scorer.release.config)
-    assert calls["fetch"] == {"s3_bucket": "bucket", "s3_key": pin.archive_key,
-                              "archive_sha256": pin.archive_sha256, "s3_region": "eu-central-1"}
-    assert calls["load"]["expected_manifest"] == pin.manifest
+    mixed_thresholds = {
+        "en": {label: 0.5 for label in LABELS_WITH_GAMBLING},
+        "fr": {label: 0.5 for label in LABELS},
+    }
+    scorer, _ = production(
+        start=False,
+        config={"labels_by_tag": {"v11": list(LABELS_WITH_GAMBLING)}, "thresholds": mixed_thresholds},
+    )
+    release = ps.load_release("release.json", os.environ["OSRA_AI_RELEASE_SHA256"], production.directory)
+    for tag, expected_labels in (("v11", LABELS_WITH_GAMBLING), ("v9b", LABELS)):
+        pin = release.models[tag]
+        ps.load_pinned_model(tag, pin, release.config)
+        assert calls["fetch"] == {"s3_bucket": "bucket", "s3_key": pin.archive_key,
+                                  "archive_sha256": pin.archive_sha256, "s3_region": "eu-central-1"}
+        assert calls["load"]["expected_manifest"] == pin.manifest
+        assert calls["load"]["labels"] == expected_labels
 
 
 def test_production_process_has_no_staging_route_and_no_provider_client():
@@ -482,3 +494,92 @@ def test_the_approval_comes_from_the_release_store_under_its_digest(monkeypatch)
     with pytest.raises(ps.ReleaseError, match="approval_missing"):
         ps.fetch_approval("e" * 64)
     assert asked == [{"Bucket": "store", "Key": f"own-model/approvals/{'e' * 64}.json"}]
+
+
+@pytest.mark.parametrize("config_labels", [
+    {"labels": list(LABELS), "labels_by_tag": {"v11": list(LABELS_WITH_GAMBLING)}},
+    {"labels": list(LABELS_WITH_GAMBLING), "labels_by_tag": {"v9b": list(LABELS)}},
+])
+def test_mixed_seven_and_eight_class_routes_score_and_prove_their_own_labels(
+    production, capsys, monkeypatch, config_labels
+):
+    # Mutant: keeping `LABELS` in `ProductionScorer.score` drops `gambling` from the eight-class response;
+    # keeping `LABELS` in `prove()` records `0.01` instead of `0.92` when gambling alone is highest;
+    # returning `gambling` on the seven-class route leaks an absent head; dropping warning-only turns
+    # gambling into critical.
+    mixed_thresholds = {
+        "en": {**{label: 0.5 for label in LABELS}, "gambling": 0.7},
+        "fr": {label: 0.5 for label in LABELS},
+    }
+
+    def load_mixed(tag, pin, config):
+        route_labels = config.labels_for_tag(tag)
+
+        def score(text):
+            harmful = text in HARMFUL
+            if tag == "v11":
+                assert route_labels == LABELS_WITH_GAMBLING
+                return {label: 0.92 if harmful and label == "gambling" else 0.01 for label in route_labels}
+            assert route_labels == LABELS
+            return {label: 0.9 if harmful and label == "cyberbullying" else 0.01 for label in route_labels}
+
+        return LoadedModel(
+            tag=tag,
+            model_name=f"osra-own-{tag}",
+            model_sha256=pin.manifest["model.safetensors"],
+            scorer=score,
+        )
+
+    _, client = production(start=False, config={**config_labels, "thresholds": mixed_thresholds})
+    scorer = ps.ProductionScorer(
+        load_model=load_mixed,
+        load_approval=lambda sha: (production.directory / f"{sha}.approval").read_bytes(),
+    )
+    monkeypatch.setattr(ps, "scorer", scorer)
+    scorer.start(production.directory)
+    assert client.get("/health/ready").status_code == 200
+
+    # Seven-class route (`fr` on `v9b`): never includes `gambling`.
+    fr_hit = ask(client, CONTROLS["fr"]["model_positive"])
+    assert fr_hit.status_code == 200
+    fr_body = fr_hit.json()
+    assert set(fr_body["categories"]) == set(LABELS) | {"safe"}
+    assert "gambling" not in fr_body["categories"]
+    assert (fr_body["flagged"], fr_body["flagged_categories"], fr_body["severity"]) == (True, ["cyberbullying"], "warning")
+
+    # Eight-class route (`en` on `v11`): gambling alone is highest (0.92), included, and warning-only.
+    en_hit = ask(client, CONTROLS["en"]["model_positive"])
+    assert en_hit.status_code == 200
+    en_body = en_hit.json()
+    assert set(en_body["categories"]) == set(LABELS_WITH_GAMBLING) | {"safe"}
+    assert en_body["categories"]["gambling"] == 0.92
+    assert en_body["categories"]["safe"] == 0.08
+    assert (en_body["flagged"], en_body["flagged_categories"], en_body["severity"]) == (True, ["gambling"], "warning")
+
+    # Proof records the gambling top_score (0.92) on the eight-class route and never counts `safe`.
+    monkeypatch.delenv("OSRA_AI_APPROVAL_SHA256")
+    proof_scorer = ps.ProductionScorer(load_model=load_mixed)
+    assert ps.prove(proof_scorer, production.directory) == 0
+    out = capsys.readouterr().out
+    proof = json.loads(out)
+    assert (proof["failure"], proof["proof"]["ok"]) == (None, True)
+    by_case = {(row["route"], row["case"]): row for row in proof["cases"]}
+    assert (by_case[("en", "model_positive")]["flagged"], by_case[("en", "model_positive")]["top_score"]) == (True, 0.92)
+    assert (by_case[("fr", "model_positive")]["flagged"], by_case[("fr", "model_positive")]["top_score"]) == (True, 0.9)
+    for route in ("en", "fr"):
+        for neg_case in ("model_negative", "plain_negative"):
+            assert (by_case[(route, neg_case)]["flagged"], by_case[(route, neg_case)]["top_score"]) == (False, 0.01)
+    assert not any(text in out for cases in CONTROLS.values() for text in cases.values())
+
+
+@pytest.mark.parametrize("bad_config", [
+    {"labels": [*LABELS, "scam"]},
+    {"labels": ["gambling", *LABELS]},
+    {"labels_by_tag": {"v11": [*LABELS, "scam"]}},
+    {"labels_by_tag": {"v11": ["gambling", *LABELS]}},
+])
+def test_production_refuses_unknown_or_reordered_labels(production, bad_config):
+    # Mutant: relaxing label validation in `load_serving_config` lets unapproved classes into production.
+    scorer, client = production(config=bad_config)
+    assert scorer._failure == "serving_config"
+    assert client.get("/health/ready").status_code == 503

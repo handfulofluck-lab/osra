@@ -1,5 +1,6 @@
 package com.familyshield.agent.recovery
 
+import androidx.work.Data
 import com.familyshield.agent.security.TamperAlertWorker
 import java.io.File
 import java.io.IOException
@@ -146,7 +147,8 @@ class WorkerStallPartB1658Test {
         assertTrue(workerSrc.contains("reenqueueWithSlowTlsBackoff(type)"))
         assertTrue(workerSrc.contains("setInitialDelay(TLS_SLOW_RETRY_DELAY_SECONDS, TimeUnit.SECONDS)"))
         assertTrue(workerSrc.contains("ExistingWorkPolicy.APPEND_OR_REPLACE"))
-        assertTrue(workerSrc.contains("KEY_TLS_SLOW_MODE to true"))
+        assertTrue(workerSrc.contains("setInputData(copyOfInput(inputData))"))
+        assertTrue(TamperAlertWorker.copyOfInput(Data.EMPTY).getBoolean("tls_slow_mode", false))
     }
 
     @Test

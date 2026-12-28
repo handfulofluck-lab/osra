@@ -386,8 +386,13 @@ def load_serving_config(
         raise AdapterUnavailable("serving config must be a JSON object")
 
     labels = raw.get("labels")
-    if not isinstance(labels, list) or tuple(labels) != LABELS:
-        raise AdapterUnavailable(f"serving config labels must match {list(LABELS)}")
+    if (
+        not isinstance(labels, list)
+        or not all(isinstance(item, str) for item in labels)
+        or tuple(labels) not in SUPPORTED_LABEL_SETS
+    ):
+        raise AdapterUnavailable("serving config labels must be a supported label set")
+    default_labels = tuple(labels)
     activation = raw.get("activation")
     if activation != "sigmoid":
         raise AdapterUnavailable("serving config activation must be 'sigmoid'")
@@ -415,7 +420,11 @@ def load_serving_config(
     for tag, tag_labels in labels_by_tag_raw.items():
         if tag not in model_by_lang.values():
             raise AdapterUnavailable(f"serving config labels_by_tag names unused model tag {tag!r}")
-        if not isinstance(tag_labels, list) or tuple(tag_labels) not in SUPPORTED_LABEL_SETS:
+        if (
+            not isinstance(tag_labels, list)
+            or not all(isinstance(item, str) for item in tag_labels)
+            or tuple(tag_labels) not in SUPPORTED_LABEL_SETS
+        ):
             raise AdapterUnavailable(f"serving config labels_by_tag for {tag!r} is not a supported label set")
         labels_by_tag[tag] = tuple(tag_labels)
 
@@ -423,7 +432,7 @@ def load_serving_config(
     for lang, mapping in thresholds_raw.items():
         if not isinstance(mapping, dict):
             raise AdapterUnavailable(f"thresholds for {lang!r} must be a map")
-        lang_labels = labels_by_tag.get(model_by_lang.get(lang, ""), LABELS)
+        lang_labels = labels_by_tag.get(model_by_lang.get(lang, ""), default_labels)
         if set(mapping) != set(lang_labels):
             raise AdapterUnavailable(f"thresholds for {lang!r} must name exactly {list(lang_labels)}")
         resolved: dict[str, float] = {}
@@ -455,7 +464,7 @@ def load_serving_config(
     return ServingConfig(
         model_by_lang=model_by_lang,
         thresholds=thresholds,
-        labels=LABELS,
+        labels=default_labels,
         max_len=max_len,
         activation=activation,
         sha256=actual_sha,
