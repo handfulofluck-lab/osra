@@ -1699,6 +1699,8 @@
   "aboutDeviceAppKids": "OSRA Kids",
   "alertTitleNotificationsOff": "OSRA Kids bildirimleri kapalı",
   "alertBodyNotificationsOff": "OSRA Kids, bildirimleri kapalı olduğu için çocuğunuzun telefonunda bildirimini gösteremiyor. O telefonda OSRA Kids’i açın ve bildirimleri açın.",
+  "alertTitlePreciseLocationOff": "Tam konum kapatıldı",
+  "alertBodyPreciseLocationOff": "{childName} adlı çocuğunuzun telefonu artık yalnızca yaklaşık konum paylaşıyor. {childName} geldiğinde veya ayrıldığında uyarı almayabilirsiniz. O telefonda OSRA Kids için tam konumu açın.",
   "screenTimeOpenDesc": "Sınırlar, ek süre ve bugünkü kullanım",
   "stAddTimeHeader": "Süre ekle · yalnızca bugün",
   "stEveryWeekHeader": "Her hafta",

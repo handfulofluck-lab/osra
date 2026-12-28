@@ -3788,6 +3788,8 @@
   "stWhereTimeWent": "Répartition du temps aujourd’hui",
   "alertTitleNotificationsOff": "Les notifications d’OSRA Kids sont désactivées",
   "alertBodyNotificationsOff": "OSRA Kids ne peut pas afficher sa notification sur le téléphone de votre enfant, car ses notifications sont désactivées. Sur ce téléphone, ouvrez OSRA Kids et réactivez-les.",
+  "alertTitlePreciseLocationOff": "Position exacte désactivée",
+  "alertBodyPreciseLocationOff": "Le téléphone de {childName} ne partage désormais qu’une position approximative. Vous risquez de ne pas recevoir d’alertes lorsque {childName} arrive ou part. Sur ce téléphone, activez la position exacte pour OSRA Kids.",
   "alertTitleBatteryExemptionLost": "Paramètre de batterie à vérifier",
   "alertBodyBatteryExemptionLost": "Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».",
   "alertTitlePermissionMissing": "Une autorisation est manquante",

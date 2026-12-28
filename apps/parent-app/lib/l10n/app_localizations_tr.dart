@@ -6231,12 +6231,11 @@ class AppLocalizationsTr extends AppLocalizations {
       'OSRA Kids, bildirimleri kapalı olduğu için çocuğunuzun telefonunda bildirimini gösteremiyor. O telefonda OSRA Kids’i açın ve bildirimleri açın.';
 
   @override
-  String get alertTitlePreciseLocationOff =>
-      'Precise location was switched off';
+  String get alertTitlePreciseLocationOff => 'Tam konum kapatıldı';
 
   @override
   String alertBodyPreciseLocationOff(String childName) {
-    return '$childName\'s phone now shares only a rough location. You may not get alerts when $childName arrives or leaves. On that phone, turn on precise location for OSRA Kids.';
+    return '$childName adlı çocuğunuzun telefonu artık yalnızca yaklaşık konum paylaşıyor. $childName geldiğinde veya ayrıldığında uyarı almayabilirsiniz. O telefonda OSRA Kids için tam konumu açın.';
   }
 
   @override

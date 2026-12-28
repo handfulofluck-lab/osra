@@ -6307,12 +6307,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA Kids ne peut pas afficher sa notification sur le téléphone de votre enfant, car ses notifications sont désactivées. Sur ce téléphone, ouvrez OSRA Kids et réactivez-les.';
 
   @override
-  String get alertTitlePreciseLocationOff =>
-      'Precise location was switched off';
+  String get alertTitlePreciseLocationOff => 'Position exacte désactivée';
 
   @override
   String alertBodyPreciseLocationOff(String childName) {
-    return '$childName\'s phone now shares only a rough location. You may not get alerts when $childName arrives or leaves. On that phone, turn on precise location for OSRA Kids.';
+    return 'Le téléphone de $childName ne partage désormais qu’une position approximative. Vous risquez de ne pas recevoir d’alertes lorsque $childName arrive ou part. Sur ce téléphone, activez la position exacte pour OSRA Kids.';
   }
 
   @override
