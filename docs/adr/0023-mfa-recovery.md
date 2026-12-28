@@ -467,6 +467,7 @@ Decided by Ahmed (security) on 26 December 2026. It replaces property 2 in the c
 4. **Wrong proofs** count per parent, for both routes together, with the numbers of sign-in (20 in a minute). A right
    password with a wrong code at sign-in counts too. A wrong password there doesn't, because anybody could then use up
    the parent's tries. Sign-in itself is unchanged.
-5. **An email** in the parent's language says what changed and when, and what to do if it wasn't them
+5. **An email** in the parent's language says what changed and when, and what to do if it wasn't them, also
+   for the first recovery codes when text-message codes are turned on
    (`src/lib/securityNotices.ts`). The change doesn't wait for it. If it can't be sent, the five-minute job tries again
    for a day.

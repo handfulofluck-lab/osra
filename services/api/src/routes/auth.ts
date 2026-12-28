@@ -2270,6 +2270,7 @@ export async function authRoutes(app: FastifyInstance) {
     await reconcileSessionVersionCacheAfterCommit(parent.id, committedCutoff);
     await retireParentRefreshIndexBeforeCutoff(parent.id, committedCutoff).catch(() => undefined);
     await publishParentSessionRevoked(parent.id);
+    if (freshBatch) startSecurityChangeNotice(parent.id, "recovery_codes", issuedAt, parentEmailLocale(parent.id, req), req.log);
 
     return {
       ok: true,

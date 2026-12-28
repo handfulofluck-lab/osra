@@ -13,7 +13,8 @@ import { normalizeDigits } from "./digits.js";
  * within its validity window.
  *
  * `newSecret` is for the first code from a new authenticator (#894). The stored counter belongs to the old one, which
- * the parent may have used seconds ago, so it isn't compared, only replaced: the new code can't sign in afterwards.
+ * the parent may have used seconds ago, so it isn't compared. The higher of the two is kept: the new code
+ * can't sign in afterwards, and no code of the old one comes back if the change fails.
  */
 export async function verifyTotpFresh(parentId: string, storedSecret: string | null, code: string, newSecret = false): Promise<boolean> {
   const normalized = normalizeDigits(code);
@@ -34,7 +35,7 @@ export async function verifyTotpFresh(parentId: string, storedSecret: string | n
   try {
     const last = await redis.get(key);
     if (!newSecret && last !== null && Number(last) >= matched) return false;
-    await redis.set(key, String(matched));
+    await redis.set(key, String(Math.max(matched, Number(last ?? 0))));
     return true;
   } catch (err) {
     if (production) {

@@ -166,6 +166,17 @@ describe("what a new authenticator and new recovery codes ask for", () => {
     }
   });
 
+  it("a Parent app from before #894: one of the two alone is refused, both together work", async () => {
+    // It asks without a proof first, and then sends what the parent filled in, an empty field left out.
+    const bodies = [{}, { password: PASSWORD }, { code: oldCode() }, { password: PASSWORD, code: oldCode() }];
+    for (const path of ["/mfa/enroll", "/mfa/recovery-codes"]) {
+      const answers = [];
+      for (const body of bodies) answers.push(await post(path, "code" in body ? { ...body, code: oldCode(path === "/mfa/enroll" ? 0 : 1) } : body));
+      expect(answers.map((r) => r.statusCode)).toEqual([401, 401, 401, 200]);
+      for (const refused of answers.slice(0, 3)) expect(refused.json()).toEqual({ error: "reauth_required" });
+    }
+  });
+
   it("a code that already signed in is not a proof", async () => {
     const code = oldCode();
     expect((await login(code)).statusCode).toBe(200);
@@ -268,6 +279,16 @@ describe("accepting it", () => {
     expect((await login(totpAtCounter(secret, counter() + 1))).statusCode).toBe(200);
   });
 
+  it("never makes a used code of the old one work again, also when the database fails", async () => {
+    // The old one's next code is used first, the new one's code is from the step before.
+    const used = oldCode(1);
+    const secret = (await enroll({ password: PASSWORD, code: used })).json().secret as string;
+    prismaMock.parentMfaRecoveryCode.createMany.mockRejectedValueOnce(new Error("database"));
+    expect((await verify(secret, undefined, -1)).statusCode).toBe(500);
+    expect((await login(used)).statusCode).toBe(401);
+    expect((await login(oldCode())).statusCode).toBe(401);
+  });
+
   it("leaves everything as it was when the database fails, and the parent can type a code again", async () => {
     const secret = (await enroll()).json().secret as string;
     prismaMock.parentMfaRecoveryCode.createMany.mockRejectedValueOnce(new Error("database"));
@@ -344,6 +365,16 @@ describe("the email", () => {
       for (const secretText of [...issued, secret, added, "500000000"]) expect(message.text + message.html).not.toContain(secretText);
       expect(message.text).not.toMatch(/https?:/);
     }
+  });
+
+  it("also comes when text-message codes make the first recovery codes, and not when there are some", async () => {
+    Object.assign(account, { mfaEnabled: false, mfaSecret: null, phoneVerifiedAt: NOW });
+    codes = [];
+    const first = await post("/mfa/sms/enable", { password: PASSWORD });
+    expect(first.json().recoveryCodes).toHaveLength(10);
+    expect((await mail()).map((m) => m.subject)).toEqual(["New recovery codes were created for your account"]);
+    expect((await post("/mfa/sms/enable", { password: PASSWORD })).statusCode).toBe(200);
+    expect(await mail()).toHaveLength(1);
   });
 
   it("is sent later when it fails, once, and the change stands", async () => {
