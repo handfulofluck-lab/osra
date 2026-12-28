@@ -14,6 +14,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../../widgets/play_protect_update_card.dart';
 import 'child_not_available_notice.dart';
 import 'pair_p05_screen.dart';
@@ -375,8 +376,9 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
     final overview = ref.watch(familyProvider).valueOrNull;
     final paired = widget.onboarding && (_claimPaired || _paired(overview));
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.pairADevice),
+      appBar: fittingAppBar(
+        context,
+        title: l10n.pairADevice,
         leading: widget.onboarding && widget.onBack != null
             ? BackButton(onPressed: widget.onBack)
             : null,
