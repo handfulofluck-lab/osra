@@ -232,6 +232,23 @@ public sealed class WebFilterSettingsTests
         Assert.Equal("off", filter.Computer.Registry.Get(BrowserPolicies.Chrome, "DnsOverHttpsMode"));
     }
 
+    // The port stays the service's own while the family has the filter, and nobody's afterwards. Mutants: take it only
+    // after the resolver has started; give it back at a stop or after a failure; keep it after the end.
+    [Fact]
+    public void ThePortIsKeptForTheServiceUntilTheEnd()
+    {
+        var filter = new FakeFilter();
+        filter.Server.Fails = new InvalidOperationException("in use");
+        Assert.ThrowsAny<Exception>(() => filter.Controller.Enforce(Rules));
+        Assert.True(filter.Firewall.PortReserved);
+        filter.Server.Fails = null;
+        filter.Controller.Enforce(Rules);
+        filter.Controller.Suspend();
+        Assert.True(filter.Firewall.PortReserved);
+        filter.NewController(out _).Release(); // the uninstaller, without a filter of its own
+        Assert.False(filter.Firewall.PortReserved);
+    }
+
     // Mutants: flush never, so an unblocked site stays closed; flush at every check, so the network slows down.
     [Fact]
     public void WindowsForgetsItsAnswersOnlyWhenTheRulesChange()
@@ -339,7 +356,7 @@ public sealed class WebFilterSettingsTests
         Assert.StartsWith("2 accounts were skipped", log.All[^1]);
     }
 
-    private sealed class Lines : ILogger
+    internal sealed class Lines : ILogger
     {
         public List<string> All { get; } = [];
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
