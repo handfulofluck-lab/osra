@@ -437,13 +437,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Educational apps keep working.';
+  String get pauseInternetBody =>
+      'Websites and apps that need the internet stop working until you resume. On phones and tablets, apps on your “Always allowed” list keep working. On iPhone and iPad, all other apps except Phone close too.';
 
   @override
   String get internetRetryPause => 'Send pause to all devices again';
 
   @override
   String get internetRetryResume => 'Send resume to all devices again';
+
+  @override
+  String get internetRetryPauseSentence => 'Send pause to all devices again.';
+
+  @override
+  String get internetRetryResumeSentence => 'Send resume to all devices again.';
 
   @override
   String get resumeInternetBody => 'Saved app and website rules still apply.';
@@ -709,17 +716,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command was not sent to $device: the phone has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.';
+    return '$command was not sent to $device: the device has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command was not sent to $device: the phone has no location permission. Ask your child to open OSRA Kids and grant location.';
+    return '$command was not sent to $device: the device has no location permission. Ask your child to open OSRA Kids and grant location.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'The lock can\'t hold on your child\'s phone: turn on OSRA Kids\' accessibility service there.';
+      'The lock can\'t hold on your child\'s device: turn on OSRA Kids\' accessibility service there.';
 
   @override
   String get commandRefusedLockScreenIos =>
@@ -731,24 +738,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'The web filter is not set up on your child\'s phone, so the internet was not paused.';
+      'The web filter is not set up on your child\'s device, so the internet was not paused.';
 
   @override
   String get commandRefusedWebFilterStart =>
-      'The internet pause couldn\'t start on your child\'s phone. Open OSRA Kids there and try again.';
+      'The internet pause couldn\'t start on your child\'s device. Open OSRA Kids there and try again.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'This command needs a newer OSRA Kids on your child\'s phone.';
+      'This command needs a newer OSRA Kids on your child\'s device.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '$command isn\'t available on $device: this phone or app version cannot do it, so nothing was sent.';
+    return '$command isn\'t available on $device: this device or app version cannot do it, so nothing was sent.';
   }
 
   @override
   String get commandRefusedInvalidPayload =>
-      'The phone rejected this command\'s settings.';
+      'The device rejected this command\'s settings.';
 
   @override
   String get rulesBehindHint => 'The phone hasn\'t picked this change up yet.';
@@ -1972,6 +1979,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t save your changes. Your changes are still here — try again.';
 
   @override
+  String unsavedChildChange(String child) {
+    return 'Couldn\'t save your change for $child.';
+  }
+
+  @override
+  String get unsavedChildChangeOpen => 'Open';
+
+  @override
   String get saveMonitoring => 'Save monitoring';
 
   @override
@@ -3073,7 +3088,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'If you lose the authenticator and every one of these codes, you can only get back in with a family witness: a paired child device or another owner or co-parent.';
+      'If you lose your sign-in method and all of these codes, you can only get back in with the help of your family: a code on a paired child\'s phone, or another owner or co-parent who approves it.';
 
   @override
   String get mfaResetWaitingTitle => 'Reset in progress';
@@ -3694,6 +3709,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'This phone could not check for the latest OSRA Kids update.';
 
   @override
+  String get updateWindowsFirstTitle => 'Update Windows first';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids can\'t update on this computer until Windows has all its updates.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.';
 
@@ -3877,7 +3899,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'Two-step verification was reset but not finished. Open \"Lost your authenticator?\" if you still have the setup screen open; otherwise contact support.';
+      'Your two-step verification was reset, but the new authenticator isn\'t set up yet. Tap \"Lost your authenticator?\" and request a reset again.';
 
   @override
   String get familyInviteFailed =>
@@ -4584,6 +4606,32 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String webCategoryNotBlockedOn(String device) {
+    return 'Not blocked on $device';
+  }
+
+  @override
+  String webFilterIphoneCan(String device) {
+    return 'On $device, OSRA can only block adult websites and the sites you add.';
+  }
+
+  @override
+  String get webCategoryNotOnIphone => 'Not on iPhone';
+
+  @override
+  String webSitesFirstOnly(int count, String device) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'On $device, only the first $countString sites in this list count.';
+  }
+
+  @override
+  String get webFilterIphoneBrowsers =>
+      'On iPhone, this works in Safari and other browsers. SafeSearch and YouTube Restricted Mode aren\'t available on iPhone yet.';
+
+  @override
   String get p12NotBlockingYet => 'Not blocking yet';
 
   @override
@@ -5208,6 +5256,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t send that. Check your connection and try again.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'We couldn\'t send the email to $email. Try again in a few minutes.';
+  }
+
+  @override
   String get phoneSectionTitle => 'Text-message codes';
 
   @override
@@ -5472,7 +5525,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return '$command couldn\'t run because Location is turned off on $device. Turn Location on in the phone\'s settings and try again.';
+    return '$command couldn\'t run because Location is turned off on $device. Turn Location on in the device\'s settings and try again.';
   }
 
   @override
@@ -5704,7 +5757,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleAgentUpdated => 'OSRA Kids was updated on a phone';
 
   @override
-  String get alertTitleDeviceSilent => 'A phone stopped reporting';
+  String get alertTitleDeviceSilent => 'A device stopped reporting';
 
   @override
   String get alertTitleProtectionOff => 'OSRA\'s protection was turned off';

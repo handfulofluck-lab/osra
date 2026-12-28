@@ -576,6 +576,17 @@ export async function expireEndedCommands(childId: string): Promise<void> {
   await prisma.pinOpening.deleteMany({ where: { device: { childId } } });
   // #1133: a computer that starts again takes its zone anew.
   await prisma.computerZone.deleteMany({ where: { device: { childId } } });
+  await endWaitsOf(childId);
+}
+
+/** #2354: a computer that waits for a command learns at once that its protection changed, not when the wait is over. */
+async function endWaitsOf(childId: string): Promise<void> {
+  try {
+    const devices = await prisma.device.findMany({ where: { childId, platform: { in: ["windows", "macos"] } }, select: { id: true } });
+    for (const { id } of devices) await publishJson(`device:${id}:commands`, { type: "protection_changed", deviceId: id });
+  } catch {
+    // The wait ends by itself within a minute, and the next question is answered with what holds then.
+  }
 }
 
 /**
