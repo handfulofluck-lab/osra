@@ -84,7 +84,7 @@
   "accountDeletedTitle": "Hesabınız silindi",
   "accountDeletedFamilyTitle": "Aileniz ve verileri silindi",
   "accountDeletedFamilyBody": "Aile ve tüm verileri {when} tarihinde web sayfasından silindi. Eşleştirilmiş her telefonun bağlantısı kaldırıldı, tüm ebeveynlerin ve velilerin oturumu kapatıldı.",
-  "accountDeletedFamilyAppBody": "Aile ve tüm verileri {when} tarihinde OSRA uygulamasında silindi. Eşleştirilmiş her telefonun bağlantısı kaldırıldı, tüm ebeveynlerin ve velilerin oturumu kapatıldı.",
+  "accountDeletedFamilyAppBody": "Aile ve tüm verileri {when} tarihinde OSRA uygulamasından silindi. Eşleştirilmiş her telefonun bağlantısı kaldırıldı, tüm ebeveynlerin ve velilerin oturumu kapatıldı.",
   "familyDeletedTitle": "OSRA aileniz silindi",
   "familyDeletedBody": "Aile sahibi, aileyi ve tüm verilerini {when} tarihinde sildi. Hesabınız da silindi. OSRA artık çocukların cihazlarını korumuyor.",
   "familyDeletedNext": "Bunu beklemiyorsanız aile sahibiyle konuşun. Veriler geri getirilemez. OSRA uygulamasında istediğiniz zaman yeni bir aile oluşturabilirsiniz.",
