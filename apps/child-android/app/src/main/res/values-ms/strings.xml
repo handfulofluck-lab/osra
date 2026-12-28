@@ -234,6 +234,7 @@
     <string name="pin_gate_reason_ring">Menghentikan deringan memerlukan PIN ibu bapa anda.</string>
     <string name="pin_gate_reason_settings">Menukar tetapan ini memerlukan PIN ibu bapa anda.\nIbu bapa anda telah dimaklumkan.</string>
     <string name="pin_gate_reason_parent_settings">Membuka tetapan ibu bapa memerlukan PIN ibu bapa anda.</string>
+    <string name="pin_gate_reason_already_set">PIN ibu bapa telah ditetapkan dalam apl OSRA. Masukkan PIN itu.</string>
     <string name="ring_title">🔔 Ibu bapa anda sedang menderingkan telefon ini</string>
     <string name="ring_body">Ia terus berdering sehingga ibu bapa menghentikannya.</string>
     <string name="ring_stop">Hentikan deringan (PIN ibu bapa)</string>

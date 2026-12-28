@@ -283,6 +283,7 @@
     <string name="pin_gate_reason_ring">Zili durdurmak için ebeveyninin PIN\'i gerekir.</string>
     <string name="pin_gate_reason_settings">Bu ayarı değiştirmek için ebeveyninin PIN\'i gerekir.\nEbeveynine bildirim gönderildi.</string>
     <string name="pin_gate_reason_parent_settings">Ebeveyn ayarlarını açmak için ebeveyninin PIN\'i gerekir.</string>
+    <string name="pin_gate_reason_already_set">OSRA uygulamasında zaten bir ebeveyn PIN\'i belirlenmiş. O PIN\'i girin.</string>
 
     <!-- RingActivity -->
     <string name="ring_title">🔔 Ebeveynin bu telefonu çaldırıyor</string>
