@@ -70,7 +70,7 @@ function Assert-Page([string]$When, [int]$Seconds = 30) {
 function Get-Front {
     $front = (Ask 'look').windows | Where-Object front | Select-Object -First 1
     if ($front) { return $front }
-    return [pscustomobject]@{ program = '(none)'; words = ''; fields = @('-'); buttons = @() }
+    return [pscustomobject]@{ program = '(none)'; words = ''; fields = @('-'); buttons = @(); off = @() }
 }
 # One switch to the ordinary desktop. True when Windows let it through.
 function Switch-Once {
@@ -697,10 +697,13 @@ try {
     Assert-Ok 'an SOS goes out while the page speaks' (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
     Assert-Ok 'its answer is shown and said, as with Narrator' (Wait-Until 20 { (Get-Front).words -like "*$(Get-Word 'en' 'SosFeedbackSent')*" -and (Get-Word 'en' 'SosFeedbackSending') -in (Get-Said) -and (Get-Word 'en' 'SosFeedbackSent') -in (Get-Said) })
     $null = Ask "press $(Get-Word 'en' 'SosToastOk')"; $null = Wait-Until 10 { Test-Page }
-    # With the mouse, as with a finger. Mutants: a key that does nothing; one that says its number.
+    # With the mouse, as with a finger, and only when the keys look switched on, as a person would. The row says how long that
+    # took and which taps met a key that was off. Mutants: a key that does nothing; one that says its number.
+    $shut = [Diagnostics.Stopwatch]::StartNew(); $on = Wait-Until 10 { $front = Get-Front; '1' -in $front.buttons -and '1' -notin $front.off }
+    Assert-Ok "the number keys are switched on ($([Math]::Round($shut.Elapsed.TotalSeconds, 1)) seconds)" $on
     $null = Ask "type 40 $(('08 ' * 8).Trim())"; $count = (Get-Said).Count
-    foreach ($digit in $wrong.ToCharArray()) { $null = Ask "click $digit" }
-    Assert-Ok 'the number keys write into the PIN field' (Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq $wrong.Length })
+    $tap = 0; $met = @(foreach ($digit in $wrong.ToCharArray()) { $tap++; if (-not (Ask "click $digit").on) { $tap } })
+    Assert-Ok "the number keys write into the PIN field (off at tap: $($met -join ', '))" (Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq $wrong.Length })
     Assert-Ok 'for each of them the page says only that there was one' (@((Get-Said) | Select-Object -Skip $count | Where-Object { $_ -eq (Get-Word 'en' 'DigitEntered') }).Count -eq $wrong.Length)
     $null = Ask "click $([char]0x232B)"
     Assert-Ok 'the last key takes one away, and the page says so' ((Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq $wrong.Length - 1 }) -and (Get-Said)[-1] -eq (Get-Word 'en' 'DigitDeleted'))
@@ -715,6 +718,12 @@ try {
     Assert-Ok "the Tab key goes through the parts, and each one is said ($($parts -join ', '))" (@($parts | Where-Object { $_ -notin $label, $aloud, (Get-Word 'en' 'OverlayUnlockButton') }).Count -eq 0 -and @($parts | Select-Object -Unique).Count -eq 3)
     Assert-Ok "and there was sound ($(Get-Sound) bytes)" ((Get-Sound) -gt 10000)
     Assert-Ok 'nothing it has said has a number in it' ((Get-Said).Count -gt 10 -and @((Get-Said) | Where-Object { $_ -match '\d' }).Count -eq 0)
+    # After another desktop was in front the field is empty and shut for two seconds. Mutant: keys that look as if they worked.
+    $null = Switch-Once
+    Assert-Ok 'after a switch the number keys are switched off, like the field' (Wait-Until 2 { $front = Get-Front; @($keys | Where-Object { $_ -notin $front.off }).Count -eq 0 })
+    Assert-Ok 'and come back by themselves' (Wait-Until 10 { $front = Get-Front; '5' -in $front.buttons -and '5' -notin $front.off })
+    $null = Ask 'click 5'
+    Assert-Ok 'and then they write again' (Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq 1 })
     # Mutant: the page after a crash is silent, for somebody who can't see it.
     $page = @(Get-Pages)[0].ProcessId; $null = Ask "end $page"
     Assert-Ok 'the page was ended: another one comes' (Wait-Until 30 { (Test-Page) -and @(Get-Pages)[0].ProcessId -ne $page })
