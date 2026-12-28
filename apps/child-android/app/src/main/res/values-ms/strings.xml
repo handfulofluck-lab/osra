@@ -223,6 +223,7 @@
     <string name="pin_gate_reason_ring">Menghentikan deringan memerlukan PIN ibu bapa anda.</string>
     <string name="pin_gate_reason_settings">Menukar tetapan ini memerlukan PIN ibu bapa anda.\nIbu bapa anda telah dimaklumkan.</string>
     <string name="pin_gate_reason_parent_settings">Membuka tetapan ibu bapa memerlukan PIN ibu bapa anda.</string>
+    <string name="pin_gate_reason_already_set">PIN ibu bapa telah ditetapkan dalam apl OSRA. Masukkan PIN itu.</string>
     <string name="ring_title">🔔 Ibu bapa anda sedang menderingkan telefon ini</string>
     <string name="ring_body">Ia terus berdering sehingga ibu bapa menghentikannya.</string>
     <string name="ring_stop">Hentikan deringan (PIN ibu bapa)</string>
@@ -272,7 +273,7 @@
     <string name="notification_content_filter_active">Penapis kandungan aktif</string>
     <string name="lock_locked_title">Peranti ini dikunci oleh ibu bapa anda</string>
     <string name="lock_locked_body">Ia akan dibuka kunci apabila ibu bapa anda membenarkannya.</string>
-    <string name="lock_paused_internet_title">Internet dihentikan sementara oleh ibu bapa anda</string>
+    <string name="lock_paused_internet_title">Internet dijeda ibu bapa anda</string>
     <string name="lock_paused_internet_body">Apl pembelajaran masih berfungsi.</string>
     <string name="miui_popup_confirm_hint">Telefon ini tidak melaporkan sama ada tetingkap timbul latar belakang dan skrin kunci dibenarkan. Buka Kebenaran lain, hidupkan \"Papar tetingkap timbul semasa berjalan di latar belakang\" dan \"Papar pada Skrin kunci\", kemudian sahkan di bawah.</string>
     <string name="miui_popup_confirm_button">Saya telah menghidupkan kedua-duanya</string>
@@ -292,7 +293,7 @@
     <string name="overlay_part2_title">Tetingkap timbul latar belakang dan skrin kunci</string>
     <string name="overlay_part2_why">Papar di atas apl lain sudah dihidupkan. Kini benarkan tetingkap timbul latar belakang dan Papar pada Skrin kunci supaya skrin OSRA dapat dipaparkan walaupun telefon dikunci.</string>
     <string name="overlay_part2_button">Benarkan tetingkap timbul dan skrin kunci</string>
-    <string name="notification_paused_internet_body">Apl luar talian masih berfungsi semasa internet dihentikan sementara.</string>
+    <string name="notification_paused_internet_body">Apl luar talian dan apl yang sentiasa dibenarkan oleh ibu bapa anda masih berfungsi.</string>
     <string name="lock_always_allowed_heading">Sentiasa dibenarkan</string>
     <string name="lock_emergency_call">Panggilan kecemasan</string>
     <string name="c02_paused_title">%1$s dihentikan sementara</string>
@@ -386,6 +387,8 @@
     <string name="c01_transparency_safety">Amaran keselamatan apabila ditetapkan oleh %1$s</string>
     <string name="c01_open_device_setup">Persediaan &amp; status peranti</string>
     <string name="c01_activity_empty">Belum ada aktiviti apl direkodkan hari ini.</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">Apl lain</string>
     <string name="c01_close">Tutup</string>
     <string name="c01_request_failed">Permintaan anda tidak dapat dihantar buat masa ini. Semak sambungan anda dan cuba lagi.</string>
     <string name="c01_hours_and_minutes">%1$s %2$s</string>

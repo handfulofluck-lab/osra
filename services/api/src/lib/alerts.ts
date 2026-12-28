@@ -83,6 +83,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyTimeZoneEnded: ["child"],
   alertBodyTimeZoneCheck: ["child", "zone"],
   alertBodyProtectionOnAgain: ["child"],
+  alertBodyAfterRestoreCheckSettings: ["from", "to", "timeZone", "notifications", "datesOfBirth"],
   alertBodyUnpairedByParentPin: ["childName"],
   alertBodyParentPinSet: ["childName"],
   alertBodyUnlockedByParentPin: ["model"],
