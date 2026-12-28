@@ -47,16 +47,20 @@ internal class ProtectionChecks(
         eventually("$state: the lock shows") { device.findObject(text(R.string.lock_locked_title)) }
         eventually("$state: the emergency call is there") { device.findObject(text(R.string.lock_emergency_call)) }
 
+        eventually("$state: SOS is on the lock") { device.findObject(text(R.string.c02_send_sos_row)) }
+        EscapeTestSupport.clearLockAndDismiss(app)
+        device.pressHome()
+
+        // Opened without a lock here. Opening it from the lock in each of these states is a row of its own (#2467).
         val before = sosCount()
         EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
-            eventually("$state: SOS is on the lock") { device.findObject(text(R.string.c02_send_sos_row)) }.click()
+            app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         eventually("$state: the SOS button is there") { device.findObject(text(R.string.sos_button)) }.click()
         eventually("$state: the SOS is posted") { if (sosCount() > before) true else null }
         app.startActivity(
             Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(SosActivity.EXTRA_DISMISS, true),
         )
-        EscapeTestSupport.clearLockAndDismiss(app)
         device.pressHome()
         device.waitForIdle()
     }
