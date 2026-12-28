@@ -29,6 +29,7 @@ import '../content/snippet_vault_modal.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/fitting_text.dart';
+import 'call_text_list.dart';
 import 'social_app_catalog.dart';
 import 'chat_identity_uncertainty.dart';
 import 'quoted_message_text.dart';
@@ -120,6 +121,7 @@ IconData socialAppIcon(String appKey) => switch (appKey) {
       'reddit' => Icons.forum_outlined,
       'messenger' => Icons.chat_bubble_outline,
       'facebook' => Icons.facebook, // #1358
+      kTextMessagesKey => Icons.sms_outlined,
       'facebook_lite' => Icons.facebook, // #1470: the same glyph; the row label distinguishes it
       _ => Icons.apps,
     };
@@ -322,6 +324,9 @@ class _MonitoringTogglesSectionState
               ? edits[app.appKey]!
               : socialMonitoringEnabled(latestRuleSet.socialMonitoring, app.appKey);
         }
+        if (edits.containsKey(kTextMessagesKey)) {
+          mergedSocial[kTextMessagesKey] = edits[kTextMessagesKey]!;
+        }
         // Only write `in_app_search` when this guardian explicitly toggled it; otherwise keep
         // the server's latest stored value untouched (absent stays absent; false stays false).
         if (edits.containsKey(kInAppSearchKey)) {
@@ -385,6 +390,40 @@ class _MonitoringTogglesSectionState
           : AppIconBadge(app: installed, size: 32),
       value: value,
       onChanged: _saving ? null : (v) => setState(() => _edits[app.appKey] = v),
+    );
+  }
+
+  /// #1372: the first row, only for a phone with OSRA Kids Full and only where Chat Check is open. It says what the
+  /// phone reports, needs the right to change the rules, and an unreadable value is never shown as off.
+  Widget _textMessagesTile(RuleSet ruleSet, List<Device> devices, {required bool mayChange}) {
+    final l10n = context.l10n;
+    final unreadable =
+        ruleSet.unreadableSwitches.contains(kTextMessagesKey) && !_edits.containsKey(kTextMessagesKey);
+    final value = _appValue(ruleSet, kTextMessagesKey);
+    final states = {
+      for (final d in devices)
+        if (d.hasFullEdition) d.setup?.feature('call_sms_log'),
+    };
+    final state = unreadable
+        ? l10n.unknown
+        : !value
+            ? l10n.socialOff
+            : states.contains('unavailable') || states.contains('not_supported')
+                ? l10n.phoneSetupStateUnavailable
+                : states.contains('degraded')
+                    ? l10n.phoneSetupStateDegraded
+                    : l10n.socialChecking;
+    final large = isLargeText(context);
+    return SwitchListTile(
+      key: const ValueKey('socialAppRow-sms'),
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      horizontalTitleGap: AppSpace.sm,
+      title: Text(l10n.socialTextMessages),
+      subtitle: Text(state, key: const ValueKey('socialAppState-sms')),
+      secondary: large ? null : Icon(socialAppIcon(kTextMessagesKey)),
+      value: value,
+      onChanged: _saving || !mayChange ? null : (v) => setState(() => _edits[kTextMessagesKey] = v),
     );
   }
 
@@ -527,6 +566,8 @@ class _MonitoringTogglesSectionState
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
+          if (showsTextMessages(ruleSet, devices))
+            _textMessagesTile(ruleSet, devices, mayChange: family?.parent.mayChangeRules ?? false),
           for (final app in present)
             uxP17
                 ? _appTile(ruleSet, app, installed[app.appKey], scanState: scanState)

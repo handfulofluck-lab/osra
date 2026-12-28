@@ -7270,4 +7270,34 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.';
+
+  @override
+  String get callTextListQuestion => 'Aramalar ve mesajlar gösterilsin mi?';
+
+  @override
+  String get callTextListBody =>
+      'OSRA, WhatsApp aramaları da dâhil olmak üzere çocuğunuzun kiminle ne zaman arama yaptığını ve mesajlaştığını gösterebilir. Her kısa mesajın başlangıcını da görürsünüz. OSRA, bir kısa mesajda tanıdığı kodları, uzun numaraları ve e-posta adreslerini gizler. OSRA bunları 90 gün saklar.';
+
+  @override
+  String get callTextListCheckNote =>
+      '\"Gösterme\" seçeneğini seçerseniz Sosyal izleme bölümünde \"Kısa mesajlar\" açık olduğu sürece OSRA tehlike işaretleri için kısa mesajları kontrol etmeye devam eder.';
+
+  @override
+  String get callTextListShow => 'Göster';
+
+  @override
+  String get callTextListDontShow => 'Gösterme';
+
+  @override
+  String get callTextListOn => 'Açık';
+
+  @override
+  String get callTextListOff => 'Kapalı';
+
+  @override
+  String get callTextListOffNote =>
+      'OSRA arama ve mesaj eklemeyi durdurur ve bilinmeyen kişilerden gelen aramalar veya kısa mesajlarla ilgili artık uyarı almazsınız. Zaten kayıtlı olanlar, aramadan veya kısa mesajdan 90 gün sonra silinir.';
+
+  @override
+  String get socialTextMessages => 'Kısa mesajlar';
 }

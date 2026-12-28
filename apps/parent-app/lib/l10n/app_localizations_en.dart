@@ -7230,4 +7230,34 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'You can reset a PIN 24 hours after you set up the authenticator app.';
+
+  @override
+  String get callTextListQuestion => 'Show phone calls and texts?';
+
+  @override
+  String get callTextListBody =>
+      'OSRA can show you who your child calls and texts with, and when, including WhatsApp calls. You also see the beginning of each text. OSRA hides the codes, long numbers and email addresses it recognises in a text. OSRA keeps this for 90 days.';
+
+  @override
+  String get callTextListCheckNote =>
+      'If you choose \"Don\'t show\", OSRA still checks texts for signs of danger while \"Text messages\" is on in Social monitoring.';
+
+  @override
+  String get callTextListShow => 'Show them';
+
+  @override
+  String get callTextListDontShow => 'Don\'t show';
+
+  @override
+  String get callTextListOn => 'On';
+
+  @override
+  String get callTextListOff => 'Off';
+
+  @override
+  String get callTextListOffNote =>
+      'OSRA stops adding calls and texts, and you get no more alerts about calls or texts from unknown contacts. What is already there is deleted 90 days after the call or text.';
+
+  @override
+  String get socialTextMessages => 'Text messages';
 }

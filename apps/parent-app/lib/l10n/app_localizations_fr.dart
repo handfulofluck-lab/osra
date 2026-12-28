@@ -7366,4 +7366,34 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.';
+
+  @override
+  String get callTextListQuestion => 'Afficher les appels et les SMS ?';
+
+  @override
+  String get callTextListBody =>
+      'OSRA peut vous montrer avec qui votre enfant échange des appels et des SMS, et à quel moment, y compris les appels WhatsApp. Vous voyez aussi le début de chaque SMS. OSRA masque les codes, les longs numéros et les adresses e-mail qu’il reconnaît dans un SMS. OSRA conserve ces éléments pendant 90 jours.';
+
+  @override
+  String get callTextListCheckNote =>
+      'Si vous choisissez « Ne pas afficher », OSRA continue de vérifier les SMS pour détecter des signes de danger tant que « SMS » est activé dans « Suivi social ».';
+
+  @override
+  String get callTextListShow => 'Afficher';
+
+  @override
+  String get callTextListDontShow => 'Ne pas afficher';
+
+  @override
+  String get callTextListOn => 'Activé';
+
+  @override
+  String get callTextListOff => 'Désactivé';
+
+  @override
+  String get callTextListOffNote =>
+      'OSRA cesse d’ajouter des appels et des SMS, et vous ne recevez plus d’alertes concernant les appels ou les SMS provenant de contacts inconnus. Ce qui s’y trouve déjà est supprimé 90 jours après l’appel ou le SMS.';
+
+  @override
+  String get socialTextMessages => 'SMS';
 }

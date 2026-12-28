@@ -4061,5 +4061,14 @@
   "alertTitlePinPaused": "Le code parental est en pause sur cet ordinateur",
   "alertBodyPinPaused": "OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment.",
   "authenticatorNeeded": "Pour cette étape, il vous faut une application d’authentification. Configurez-la une seule fois, puis revenez ici.",
-  "resetPinAfterAuthenticator": "Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification."
+  "resetPinAfterAuthenticator": "Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.",
+  "callTextListQuestion": "Afficher les appels et les SMS ?",
+  "callTextListBody": "OSRA peut vous montrer avec qui votre enfant échange des appels et des SMS, et à quel moment, y compris les appels WhatsApp. Vous voyez aussi le début de chaque SMS. OSRA masque les codes, les longs numéros et les adresses e-mail qu’il reconnaît dans un SMS. OSRA conserve ces éléments pendant 90 jours.",
+  "callTextListCheckNote": "Si vous choisissez « Ne pas afficher », OSRA continue de vérifier les SMS pour détecter des signes de danger tant que « SMS » est activé dans « Suivi social ».",
+  "callTextListShow": "Afficher",
+  "callTextListDontShow": "Ne pas afficher",
+  "callTextListOn": "Activé",
+  "callTextListOff": "Désactivé",
+  "callTextListOffNote": "OSRA cesse d’ajouter des appels et des SMS, et vous ne recevez plus d’alertes concernant les appels ou les SMS provenant de contacts inconnus. Ce qui s’y trouve déjà est supprimé 90 jours après l’appel ou le SMS.",
+  "socialTextMessages": "SMS"
 }

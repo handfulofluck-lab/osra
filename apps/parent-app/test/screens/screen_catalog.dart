@@ -109,6 +109,19 @@ final _signIn = [
       open: (d) => d.tap('forgotPasswordSubmit')),
 ];
 
+/// #1372, OSRA Kids Full: a family that can have the list of calls and texts, and where texts can be checked.
+Map<String, FakeRoute> Function(GalleryFamily) _callTexts({bool? list}) => (f) => {
+      ...f.routes(),
+      'GET /v1/rules/child-1': (_) {
+        final rules = f.rules('child-1');
+        return {
+          ...rules,
+          'socialMonitoring': {...rules['socialMonitoring'] as Map, 'sms': true, if (list != null) 'call_text_list': list},
+          'textFeatures': {'callTextList': true, 'textCheck': true},
+        };
+      },
+    };
+
 Map<String, dynamic> _noDevices(GalleryFamily f) => f.me(devices: []);
 
 final _setup = [
@@ -134,6 +147,10 @@ final _setup = [
         routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)}),
   const ScreenCase('setup-monitoring',
       route: '/setup/monitoring?childId=child-1', prefs: {'onboarding_child_id': 'child-1'}),
+  ScreenCase('setup-monitoring.calls-and-texts',
+      route: '/setup/monitoring?childId=child-1',
+      prefs: const {'onboarding_child_id': 'child-1'},
+      routes: _callTexts()),
   const ScreenCase('setup-done', route: '/setup/done', prefs: {'onboarding_child_id': 'child-1'}),
   ScreenCase('setup-done.steps-left',
       route: '/setup/done',
@@ -365,6 +382,14 @@ final _child = [
     await d.tap('appAction-time_limit-com.whatsapp');
     await d.tap('appSheetInsight');
   }),
+  ScreenCase('child.calls-and-texts-row',
+      route: '/child/child-1', routes: _callTexts(list: true)),
+  ScreenCase('child.calls-and-texts-sheet',
+      route: '/child/child-1', routes: _callTexts(), open: (d) => d.tap('callTextListTile')),
+  ScreenCase('child.calls-and-texts-off-sheet', route: '/child/child-1', routes: _callTexts(list: true), open: (d) async {
+    await d.tap('callTextListTile');
+    await d.tap('callTextListDontShow');
+  }),
   ScreenCase('child.social-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabSocial)),
   const ScreenCase('child.location-tab', route: '/child/child-1?tab=location'),
   ScreenCase('child.alerts-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabAlerts)),
@@ -433,6 +458,7 @@ final _child = [
   const ScreenCase('child-reports.iphone', route: '/child/child-2/reports', routes: _iphoneOnly),
   const ScreenCase('child-history', route: '/child/child-1/history'),
   const ScreenCase('child-social', route: '/child/child-1/social'),
+  ScreenCase('child-social.text-messages', route: '/child/child-1/social', routes: _callTexts()),
   ScreenCase('child-social.app-sheet', route: '/child/child-1/social', open: (d) => d.tapText('WhatsApp')),
   const ScreenCase('child-searches', route: '/child/child-1/searches'),
   ScreenCase('child-searches.details-sheet',

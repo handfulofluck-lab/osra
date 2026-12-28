@@ -57,6 +57,7 @@ import 'awaiting_restart_notice.dart';
 import 'computer_zone_question.dart';
 import 'pin_opening_notice.dart';
 import 'rename_device_sheet.dart';
+import '../social/call_text_list.dart';
 import '../social/social_direction.dart';
 import 'birth_date_field.dart';
 
@@ -588,6 +589,7 @@ class _OverviewTab extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: AppSpace.sm),
+            CallTextListCard(childId: childId),
             _BonusTimeCard(childId: childId),
             const SizedBox(height: AppSpace.sm),
             _WindDownCard(childId: childId),

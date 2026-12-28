@@ -4985,5 +4985,41 @@
   "resetPinAfterAuthenticator": "You can reset a PIN 24 hours after you set up the authenticator app.",
   "@resetPinAfterAuthenticator": {
     "description": "Only on Reset PIN, below authenticatorNeeded: a new authenticator starts a 24-hour wait."
+  },
+  "callTextListQuestion": "Show phone calls and texts?",
+  "@callTextListQuestion": {
+    "description": "Setup and the child's Overview, OSRA Kids Full only: the question above callTextListBody. Nothing is chosen beforehand."
+  },
+  "callTextListBody": "OSRA can show you who your child calls and texts with, and when, including WhatsApp calls. You also see the beginning of each text. OSRA hides the codes, long numbers and email addresses it recognises in a text. OSRA keeps this for 90 days.",
+  "@callTextListBody": {
+    "description": "Below callTextListQuestion."
+  },
+  "callTextListCheckNote": "If you choose \"Don't show\", OSRA still checks texts for signs of danger while \"Text messages\" is on in Social monitoring.",
+  "@callTextListCheckNote": {
+    "description": "Below callTextListBody, only where Chat Check is open. The quoted names are callTextListDontShow, socialTextMessages and socialMonitoringTitle."
+  },
+  "callTextListShow": "Show them",
+  "@callTextListShow": {
+    "description": "Choice below callTextListQuestion."
+  },
+  "callTextListDontShow": "Don't show",
+  "@callTextListDontShow": {
+    "description": "Choice below callTextListQuestion."
+  },
+  "callTextListOn": "On",
+  "@callTextListOn": {
+    "description": "The value beside callsAndTexts."
+  },
+  "callTextListOff": "Off",
+  "@callTextListOff": {
+    "description": "The value beside callsAndTexts."
+  },
+  "callTextListOffNote": "OSRA stops adding calls and texts, and you get no more alerts about calls or texts from unknown contacts. What is already there is deleted 90 days after the call or text.",
+  "@callTextListOffNote": {
+    "description": "Shown when a parent switches the list off."
+  },
+  "socialTextMessages": "Text messages",
+  "@socialTextMessages": {
+    "description": "First row of the apps in Social monitoring and in the setup step, OSRA Kids Full only: the check of texts for signs of danger."
   }
 }
