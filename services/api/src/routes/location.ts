@@ -5,6 +5,7 @@ import { prisma } from "../db.js";
 import { storeAlertOnce, type StoredAlert } from "../lib/alerts.js";
 import { geofenceTransition, pickTransitionPair, type GeofencePoint } from "../lib/geo.js";
 import { publishChildRules } from "../lib/ruleSync.js";
+import { refreshOpenSosLocation } from "../lib/sosLocation.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
@@ -130,6 +131,20 @@ async function loadGeofenceContext(tx: Prisma.TransactionClient, childId: string
 }
 
 /**
+ * The name a parent knows this device by, when the child has more than one; null with a single device. A tablet that
+ * leaves school in somebody's bag must not read as the child leaving (#2230). A pending pairing doesn't count.
+ */
+async function nameAmongSeveral(tx: Prisma.TransactionClient, childId: string, deviceId: string): Promise<string | null> {
+  const devices = await tx.device.findMany({
+    where: { childId, pairedAt: { not: null } },
+    select: { id: true, displayName: true, model: true },
+  });
+  if (devices.length < 2) return null;
+  const own = devices.find((device) => device.id === deviceId);
+  return own?.displayName?.trim() || own?.model.trim() || null;
+}
+
+/**
  * Would the same row be refused again? PostgreSQL's classes 22 (value), 23 (constraint) and 42 (table or right) say so;
  * a deadlock, a full disk or a shutdown is over at some time. Prisma has no code of its own for most of them and only
  * quotes PostgreSQL's in the message.
@@ -190,6 +205,7 @@ async function storeGeofenceTransitions(
   // an alert, and neither fires the school-routine nudge.
   const pair = pickTransitionPair(previous, upload, receivedAt);
   if (!pair || "baseline" in pair) return dispatch;
+  let device: string | null | undefined;
   for (const fence of fences) {
     const transition = geofenceTransition(pair.before, pair.now, fence);
     if (transition.kind !== "entered" && transition.kind !== "exited") continue;
@@ -197,7 +213,8 @@ async function storeGeofenceTransitions(
     const notifyEnter = entered && fence.notifyOnEnter;
     const notifyExit = !entered && fence.notifyOnExit;
     if (!notifyEnter && !notifyExit) continue;
-    const title = entered ? `Entered ${fence.label}` : `Left ${fence.label}`;
+    if (device === undefined) device = await nameAmongSeveral(tx, childId, deviceId);
+    const title = `${entered ? "Entered" : "Left"} ${fence.label}${device ? ` · ${device}` : ""}`;
     const gapNote = transition.gapMinutes === null
       ? ""
       : ` No location for ${formatStaleGap(transition.gapMinutes)} before this.`;
@@ -213,6 +230,8 @@ async function storeGeofenceTransitions(
       params: {
         label: fence.label,
         radiusM: fence.radiusM,
+        // An app that doesn't know this param goes on showing its sentence without the device.
+        ...(device ? { device } : {}),
         ...(transition.gapMinutes === null ? {} : { gapMinutes: transition.gapMinutes }),
       },
       // Privacy (Claude's #242 review): the alert names the fence, never the child's position. A
@@ -427,6 +446,12 @@ export async function locationRoutes(app: FastifyInstance) {
       ts: new Date().toISOString(),
     }).catch(() => undefined);
 
+    // #2027: the phone sends a fresh position right after an SOS; put it on the open alert.
+    await refreshOpenSosLocation(
+      { familyId: child.familyId, childId: effectiveChildId, deviceId: effectiveDeviceId },
+      freshest,
+    );
+
     return reply.code(201).send({ ping: last, pings: createdPings, count: createdPings.length, ...refusal });
   });
 
@@ -439,7 +464,13 @@ export async function locationRoutes(app: FastifyInstance) {
       orderBy: { timestamp: "desc" },
     });
     if (!latest) return reply.code(404).send({ error: "no_pings" });
-    return { latest };
+    // #2230: the newest position of each device, for a parent only. A child's phone keeps the answer it had.
+    if ((req.user as AuthedUser | undefined)?.role === "device") return { latest };
+    const devices = await prisma.device.findMany({ where: { childId, pairedAt: { not: null } }, select: { id: true } });
+    const newest = await Promise.all(
+      devices.map(({ id }) => prisma.locationPing.findFirst({ where: { childId, deviceId: id }, orderBy: { timestamp: "desc" } })),
+    );
+    return { latest, latestByDevice: newest.filter((ping) => ping !== null) };
   });
 
   /** Return the child's ping history within an optional from/to window. */
