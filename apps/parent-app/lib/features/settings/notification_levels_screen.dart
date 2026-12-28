@@ -58,6 +58,7 @@ class NotificationLevelsScreen extends ConsumerWidget {
         'geofence' => Icons.place_outlined,
         'device_restarted' => Icons.restart_alt_outlined,
         'child_deleted' => Icons.person_remove_outlined,
+        'after_restore' => Icons.settings_backup_restore_outlined,
         _ => Icons.notifications_outlined,
       };
 
