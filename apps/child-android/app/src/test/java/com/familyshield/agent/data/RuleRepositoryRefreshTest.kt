@@ -92,6 +92,27 @@ class RuleRepositoryRefreshTest {
     }
 
     @Test
+    fun `no rules yet means nothing stored, not rules that cannot be read`() = runBlocking {
+        // #2133. Mutants: `cached == null` alone answers yes for damaged and unreadable rules, and then a real
+        // block goes unreported; forgetting to reset it after the unlink answers no for the next pairing.
+        fun repository(stored: () -> String?): RuleRepository {
+            val settings = Mockito.mock(AgentSettings::class.java)
+            runBlocking { Mockito.`when`(settings.rulesJson()).thenAnswer { stored() } }
+            return RuleRepository(
+                Mockito.mock(ApiService::class.java), settings, Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build(),
+                Mockito.mock(BlocklistStore::class.java), null, Mockito.mock(ConsentState::class.java), Mockito.mock(PackageFacts::class.java),
+            )
+        }
+        assertTrue(repository { null }.noRulesYet())
+        assertEquals(false, repository { "{damaged" }.noRulesYet())
+        assertEquals(false, repository { throw IOException("synthetic") }.noRulesYet())
+        val paired = repository { "{\"rulesVersion\":3}" }
+        assertEquals(false, paired.noRulesYet())
+        paired.forgetRules()
+        assertTrue(paired.noRulesYet())
+    }
+
+    @Test
     fun `refresh replaces cached and persisted parent contacts as part of the whole DTO`() = runBlocking {
         // Mutant: merging parentCall contacts, or persisting only the old DTO, leaves Mom after the replacement.
         val api = Mockito.mock(ApiService::class.java)
