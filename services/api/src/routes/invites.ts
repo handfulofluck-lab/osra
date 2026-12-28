@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
+import { refusedAfterReset } from "../lib/resetWait.js";
 import { appPublicUrl, emailConfigured, getEmailSender } from "../lib/email/index.js";
 import { inviteEmail } from "../lib/email/templates.js";
 import { getJson, getRedis, setJson } from "../redis.js";
@@ -125,6 +126,7 @@ export async function inviteRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const user = req.user as AuthedUser;
     const { email, role, permissions } = parsed.data;
+    if (await refusedAfterReset(user.sub, reply)) return reply;
     const normalizedEmail = email.toLowerCase();
     // ADR-0051 §4: a co-parent invitation needs the inviting owner's verified mail (every account, legacy
     // included). Guardian invitations keep their existing rules.

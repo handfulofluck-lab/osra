@@ -253,6 +253,20 @@ final _alerts = [
         }),
 ];
 
+/// The server's answer in the 24 hours after a completed reset of two-step verification.
+Map<String, FakeRoute> _waitAfterReset(GalleryFamily f) {
+  Object wait(RecordedRequest _) => FakeHttpError(409, {
+        'error': 'recent_two_step_reset',
+        'retryAt': f.now.add(const Duration(hours: 23)).toUtc().toIso8601String(),
+      });
+  return {
+    ...f.routes(),
+    'DELETE /v1/devices/dev-1': wait,
+    'DELETE /v1/family/children/child-1': wait,
+    'DELETE /v1/family': wait,
+  };
+}
+
 Map<String, FakeRoute> _iphoneOnly(GalleryFamily f) => f.routes(me: f.me(devices: [f.mayaPhone, f.omarIphone]));
 
 Future<void> _deviceMenu(ScreenDriver d, String item) async {
@@ -297,6 +311,11 @@ final _child = [
     await d.tap('resetPinMenuItem-dev-1');
   }),
   ScreenCase('child.remove-device-dialog', route: '/child/child-1', open: (d) => _deviceMenu(d, 'remove')),
+  ScreenCase('child.remove-device-dialog-wait', route: '/child/child-1', routes: _waitAfterReset, open: (d) async {
+    await _deviceMenu(d, 'remove');
+    await d.type('removeDevicePasswordField', 'a-made-up-password');
+    await d.tap('removeDeviceConfirmButton');
+  }),
   ScreenCase('child.wind-down-dialog',
       route: '/child/child-1', open: (d) => d.tapOn(find.widgetWithText(OutlinedButton, d.l10n.windDown))),
   ScreenCase('child.apps-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabApps)),
@@ -340,6 +359,10 @@ final _child = [
       open: (d) => d.tap('consentGrantButton')),
   const ScreenCase('child-consent-revoke', route: '/child/child-1/consent/revoke', extra: 'Maya'),
   const ScreenCase('child-remove', route: '/child/child-1/remove', extra: 'Maya'),
+  ScreenCase('child-remove.wait', route: '/child/child-1/remove', extra: 'Maya', routes: _waitAfterReset, open: (d) async {
+    await d.type('removeChildPasswordField', 'a-made-up-password');
+    await d.tap('removeChildConfirmButton');
+  }),
   const ScreenCase('child-reports', route: '/child/child-1/reports'),
   ScreenCase('child-reports.app-list-off', route: '/child/child-1/reports', routes: (f) {
     final all = f.insights('child-1');
@@ -544,6 +567,12 @@ final _settings = [
   ScreenCase('settings-privacy.choose-child-sheet',
       route: '/settings/privacy', open: (d) => d.tap('privacyConsent')),
   const ScreenCase('settings-delete-account', route: '/settings/delete-account'),
+  ScreenCase('settings-delete-account.wait', route: '/settings/delete-account', routes: _waitAfterReset, open: (d) async {
+    await d.type('deleteAccountConfirm', 'parent@example.com');
+    await d.tap('deleteAccountSubmit');
+    await d.type('reauthPassword', 'a-made-up-password');
+    await d.tap('reauthConfirm');
+  }),
 ];
 
 Map<String, FakeRoute> _twoStepOn(GalleryFamily f) => {

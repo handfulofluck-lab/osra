@@ -7237,6 +7237,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get resetPinNotPaired => 'لم يعد هاتف طفلك متصلًا. أعد إقرانه أولًا.';
 
   @override
+  String waitAfterReset(String time) {
+    return 'أُعيد تعيين التحقق بخطوتين لحسابك. لحماية عائلتك، يمكنك فعل ذلك بعد $time.';
+  }
+
+  @override
   String resetPinRecentChange(String time) {
     return 'تغيّرت كلمة مرورك أو رموز تسجيل الدخول مؤخرًا. لحماية عائلتك، يمكنك إعادة تعيين رمز PIN بعد $time.';
   }

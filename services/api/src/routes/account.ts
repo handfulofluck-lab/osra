@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
+import { waitAfterReset } from "../lib/resetWait.js";
 import {
   ReauthSchema,
   checkReauth,
@@ -389,6 +390,26 @@ function deletedPage(family: boolean): string {
   );
 }
 
+/** In the place of the form while the 24 hours after a completed reset last (lib/resetWait.ts). `time` is escaped. */
+function waitPage(time: Copy): string {
+  return page(
+    h(`You can delete this after ${time.en}`) +
+      p("Two-step verification was reset on this account less than 24 hours ago. To protect the family, nothing can be deleted yet.") +
+      p('<a href="/v1/account/delete">Ask for a new link</a> after that time.'),
+    h(`يمكنك الحذف بعد ${time.ar}`) +
+      p("أُعيد تعيين التحقق بخطوتين لهذا الحساب قبل أقل من 24 ساعة. لحماية العائلة، لا يمكن حذف أي شيء بعد.") +
+      p('<a href="/v1/account/delete">اطلب رابطًا جديدًا</a> بعد ذلك الوقت.'),
+  );
+}
+
+/** A time for a page, in the family's time zone. The next full minute, so the wait is over at the time shown. */
+async function pageTime(from: Date, familyId: string): Promise<Copy> {
+  const family = await prisma.family.findUnique({ where: { id: familyId }, select: { timezone: true } }).catch(() => null);
+  const minute = new Date(Math.ceil(from.getTime() / 60_000) * 60_000);
+  const at = (lang: Lang) => `<bdi>${esc(timeWithZone(lang, minute, family?.timezone))}</bdi>`;
+  return { en: at("en"), ar: at("ar") };
+}
+
 /** The erase threw after the link was spent. Every erase step is idempotent, so a new link finishes it. */
 function failedPage(): string {
   return page(
@@ -488,11 +509,7 @@ async function deleteWithCode(
   }
   if (sent.reason === "too_many_attempts") return show(429, sent.reason);
   if (sent.reason === "new_phone") {
-    const family = await prisma.family.findUnique({ where: { id: parent.familyId }, select: { timezone: true } }).catch(() => null);
-    // The next full minute, so the wait is over at the time shown.
-    const from = new Date(Math.ceil(sent.from.getTime() / 60_000) * 60_000);
-    const at = (lang: Lang) => `<bdi>${esc(timeWithZone(lang, from, family?.timezone))}</bdi>`;
-    return sendPage(reply, 409, recoveryPage(token, who, sent.reason, { en: at("en"), ar: at("ar") }));
+    return sendPage(reply, 409, recoveryPage(token, who, sent.reason, await pageTime(sent.from, parent.familyId)));
   }
   return sendPage(reply, sent.reason === "not_sent" ? 503 : 409, recoveryPage(token, who, sent.reason));
 }
@@ -542,6 +559,8 @@ export async function accountRoutes(app: FastifyInstance) {
     const link = await findLiveDeletionLink(token);
     const parent = link ? await prisma.parent.findUnique({ where: { id: link.parentId } }) : null;
     if (!link || !parent) return sendPage(reply, 404, expiredPage());
+    const wait = await waitAfterReset(parent.id);
+    if (wait) return sendPage(reply, 409, waitPage(await pageTime(wait, parent.familyId)));
     const who = whoFor(parent);
     const recovery = who.proof === "code" && str((req.query as { way?: unknown }).way) === "recovery";
     return sendPage(reply, 200, recovery ? recoveryPage(token, who) : confirmPage(token, who));
@@ -550,6 +569,7 @@ export async function accountRoutes(app: FastifyInstance) {
   /**
    * Delete. The order is the point:
    * 1. the link must be live (else the expired page);
+   *    and no completed reset in the last 24 hours (`waitAfterReset`), as in the app;
    * 2. the password, and the code when MFA is on, must pass `checkReauth` — a wrong one shows the form
    *    again and **leaves the link usable**, while the route's rate limit counts the attempt;
    * 3. the same `409 consent_records_held` refusal as the app, before anything is spent;
@@ -564,6 +584,8 @@ export async function accountRoutes(app: FastifyInstance) {
     const link = await findLiveDeletionLink(token);
     const parent = link ? await prisma.parent.findUnique({ where: { id: link.parentId } }) : null;
     if (!link || !parent) return sendPage(reply, 404, expiredPage());
+    const wait = await waitAfterReset(parent.id);
+    if (wait) return sendPage(reply, 409, waitPage(await pageTime(wait, parent.familyId)));
 
     const who = whoFor(parent);
     if (who.proof === "code") return deleteWithCode(req, reply, { token, link, parent, who, body });

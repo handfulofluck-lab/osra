@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { requireParent } from "../middleware/requireFamily.js";
+import { refusedAfterReset } from "../lib/resetWait.js";
 import { SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { registerParentPushToken, type ParentSessionClaims } from "../lib/sessions.js";
 import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseParentAccount } from "../lib/accountDeletion.js";
@@ -337,6 +338,7 @@ export async function meRoutes(app: FastifyInstance) {
     if (parent.role === "owner") return reply.code(409).send({ error: "owner_must_delete_family" });
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
+    if (await refusedAfterReset(parent.id, reply)) return reply;
     if ((await consentHeldElsewhere([parent.id], parent.familyId)) > 0) {
       return reply.code(409).send({ error: "consent_records_held" });
     }

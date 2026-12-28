@@ -6892,6 +6892,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your child\'s phone is no longer connected. Pair it again first.';
 
   @override
+  String waitAfterReset(String time) {
+    return 'Two-step verification was reset on your account. To protect your family, you can do this after $time.';
+  }
+
+  @override
   String resetPinRecentChange(String time) {
     return 'Your password or sign-in codes changed recently. To protect your family, you can reset a PIN after $time.';
   }
