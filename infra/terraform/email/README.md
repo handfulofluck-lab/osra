@@ -16,7 +16,7 @@ It is **always on** like `site/`: `up.sh` and `down.sh` never touch it, and it h
 
 ```bash
 cd infra/terraform/email
-terraform init
+terraform init -backend-config=../backend/staging-email.hcl   # copy it from the .example first
 terraform plan -out email.tfplan
 terraform apply email.tfplan
 aws sesv2 get-email-identity --region eu-north-1 --email-identity osratech.com \

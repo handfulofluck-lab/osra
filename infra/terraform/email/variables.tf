@@ -5,9 +5,14 @@ variable "region" {
 }
 
 variable "environment" {
-  description = "Names the API task role (osra-<environment>-api-task)."
+  description = "Names the API task role (osra-<environment>-api-task). Staging only: production's role and identity are in base/email.tf."
   type        = string
   default     = "staging"
+
+  validation {
+    condition     = var.environment == "staging"
+    error_message = "This stack is staging's only. Production's e-mail is in base/email.tf."
+  }
 }
 
 variable "domain" {

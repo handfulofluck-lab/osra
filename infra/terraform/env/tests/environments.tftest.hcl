@@ -2695,6 +2695,7 @@ run "staging_sms_wires_sender_mirror_secret_and_task_role" {
       length(data.aws_iam_role.staging_api_task) == 1,
       aws_ecs_task_definition.api.task_role_arn == data.aws_iam_role.staging_api_task[0].arn,
       strcontains(aws_iam_role_policy.staging_api_sms_and_ses[0].policy, "sms-voice:SendTextMessage"),
+      !strcontains(aws_iam_role_policy.staging_api_sms_and_ses[0].policy, "ses:"),
       strcontains(aws_iam_role_policy.staging_sms_api_execution[0].policy, "osra-staging/sms-email-mirror-Z95MQV"),
       length(aws_iam_role_policy.staging_api_whatsapp) == 0,
       alltrue([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name != "OTP_CHANNEL"]),
@@ -2757,6 +2758,15 @@ run "staging_whatsapp_grants_only_the_linked_sender_and_preserves_sms" {
       one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x.valueFrom if x.name == "OSRA_STAGING_SMS_EMAIL_MIRROR"]) == var.staging_sms.email_mirror_secret_arn,
     ])
     error_message = "Live WhatsApp must use its configured phone and template while the existing SMS provider, region and mirror stay in place."
+  }
+
+  # Every policy that this stack adds to the role, together: no right to send e-mail beside email/'s own (#584).
+  assert {
+    condition = toset(flatten([
+      for p in [aws_iam_role_policy.staging_api_sms_and_ses[0].policy, aws_iam_role_policy.staging_api_whatsapp[0].policy] :
+      [for s in jsondecode(p).Statement : s.Action]
+    ])) == toset(["sms-voice:SendTextMessage", "social-messaging:SendWhatsAppMessage"])
+    error_message = "with text messages and WhatsApp on, env/ may add these two actions to the role and nothing else"
   }
 }
 

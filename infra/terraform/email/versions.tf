@@ -8,12 +8,9 @@ terraform {
     }
   }
 
-  # Same hardened state bucket as base, env and site, its own key. This stack is always on: up.sh and
-  # down.sh never touch it, so the sending domain keeps its DKIM reputation between staging sessions.
+  # Same hardened state bucket as base and env, its own key (backend/staging-email.hcl.example). This stack is always on:
+  # up.sh and down.sh never touch it, so the sending domain keeps its DKIM reputation between staging sessions.
   backend "s3" {
-    bucket       = "osra-terraform-state-222207908538-eu-north-1"
-    key          = "email/terraform.tfstate"
-    region       = "eu-north-1"
     encrypt      = true
     use_lockfile = true
   }
