@@ -195,7 +195,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
             previous.family?.id != next.family?.id);
     if (identityChanged) {
       notificationTapController.clear();
-      closeUndoSnackBars();
+      clearSessionSnackBars();
       unawaited(_cancelNotifications());
       _sessionScope.advance();
     }
@@ -525,7 +525,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         });
         if (superseded()) return false;
         notificationTapController.clear();
-        closeUndoSnackBars();
+        clearSessionSnackBars();
         await _cancelNotifications();
         if (superseded()) return false;
         var recordedSuccessor = false;
@@ -778,8 +778,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final err = data['error'];
       if (err is String) {
         if (err == 'mfa_reenroll_required') {
-          return 'Two-step verification was reset but not finished. Open "Lost your authenticator?" if '
-              'you still have the setup screen open; otherwise contact support.';
+          return 'Your two-step verification was reset, but the new authenticator isn\'t set up yet. '
+              'Tap "Lost your authenticator?" and request a reset again.';
         }
         // #1305 item 13 / ADR-0052: the SMS sign-in failures keep their own code so the screen can name
         // the way out (recovery code, wait, reset) instead of "invalid authentication code".
@@ -821,7 +821,7 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   final cleanupNotifications = ref.watch(sessionNotificationCleanupProvider);
   sessionScope.tokenStore.onTerminalSessionRefusal = () {
     notificationTapController.clear();
-    closeUndoSnackBars();
+    clearSessionSnackBars();
     unawaited(cleanupNotifications());
     sessionScope.advance();
   };

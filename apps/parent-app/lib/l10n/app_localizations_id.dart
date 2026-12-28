@@ -438,7 +438,8 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Aplikasi edukasi tetap dapat digunakan.';
+  String get pauseInternetBody =>
+      'Situs web dan aplikasi yang memerlukan internet berhenti berfungsi sampai Anda melanjutkannya. Di ponsel dan tablet, aplikasi dalam daftar “Selalu diizinkan” tetap berfungsi. Di iPhone dan iPad, semua aplikasi lain kecuali Telepon juga ditutup.';
 
   @override
   String get internetRetryPause =>
@@ -715,17 +716,17 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command tidak terkirim ke $device: ponsel belum memberikan izin lokasi “Izinkan sepanjang waktu”, sehingga fitur Temukan dan peringatan geofence tidak dapat menjangkaunya. Minta anak Anda membuka OSRA Kids dan memberikan izin tersebut.';
+    return '$command tidak terkirim ke $device: perangkat belum memberikan izin lokasi “Izinkan sepanjang waktu”, sehingga fitur Temukan dan peringatan geofence tidak dapat menjangkaunya. Minta anak Anda membuka OSRA Kids dan memberikan izin tersebut.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command tidak terkirim ke $device: ponsel tidak memiliki izin lokasi. Minta anak Anda membuka OSRA Kids dan memberikan izin lokasi.';
+    return '$command tidak terkirim ke $device: perangkat tidak memiliki izin lokasi. Minta anak Anda membuka OSRA Kids dan memberikan izin lokasi.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'Kunci tidak dapat bertahan di ponsel anak Anda: aktifkan layanan aksesibilitas OSRA Kids di perangkat tersebut.';
+      'Kunci tidak dapat bertahan di perangkat anak Anda: aktifkan layanan aksesibilitas OSRA Kids di perangkat tersebut.';
 
   @override
   String get commandRefusedLockScreenIos =>
@@ -737,24 +738,24 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'Filter web belum diatur di ponsel anak Anda, sehingga internet tidak dijeda.';
+      'Filter web belum diatur di perangkat anak Anda, sehingga internet tidak dijeda.';
 
   @override
   String get commandRefusedWebFilterStart =>
-      'Jeda internet tidak dapat dimulai di ponsel anak Anda. Buka OSRA Kids di sana dan coba lagi.';
+      'Jeda internet tidak dapat dimulai di perangkat anak Anda. Buka OSRA Kids di sana dan coba lagi.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'Perintah ini memerlukan versi OSRA Kids yang lebih baru di ponsel anak Anda.';
+      'Perintah ini memerlukan versi OSRA Kids yang lebih baru di perangkat anak Anda.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '$command tidak tersedia di $device: versi ponsel atau aplikasi ini tidak mendukungnya, sehingga tidak ada yang dikirim.';
+    return '$command tidak tersedia di $device: perangkat atau versi aplikasi ini tidak mendukungnya, sehingga tidak ada yang dikirim.';
   }
 
   @override
   String get commandRefusedInvalidPayload =>
-      'Ponsel menolak pengaturan perintah ini.';
+      'Perangkat menolak pengaturan perintah ini.';
 
   @override
   String get rulesBehindHint => 'Ponsel belum menerima perubahan ini.';
@@ -3099,7 +3100,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'Jika Anda kehilangan autentikator dan semua kode ini, Anda hanya bisa masuk kembali dengan saksi keluarga: perangkat anak yang terpasang atau pemilik maupun sesama orang tua lain.';
+      'Jika Anda kehilangan cara masuk dan semua kode ini, Anda hanya bisa masuk kembali dengan bantuan keluarga: kode di ponsel anak yang dipasangkan, atau persetujuan pemilik lain atau sesama orang tua.';
 
   @override
   String get mfaResetWaitingTitle => 'Pengaturan ulang berlangsung';
@@ -3529,6 +3530,75 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertSosBannerToday(String time) {
+    return 'Pukul $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'Pukul $time. Tiba terlambat.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Kemarin pukul $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Kemarin pukul $time. Tiba terlambat.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return '$date pukul $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return '$date pukul $time. Tiba terlambat.';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return 'Diterima pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'Diterima kemarin pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'Diterima $date pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS diterima $when.';
+  }
+
+  @override
+  String get alertSosLocationNoTime =>
+      'Waktu posisi ini tidak diketahui. Ketuk untuk melihat di peta.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Lokasi terakhir: $coords. Waktu posisi ini tidak diketahui.';
+  }
+
+  @override
+  String alertSosPressedWhen(String when) {
+    return 'SOS ditekan $when.';
+  }
+
+  @override
+  String alertSosPressedLate(String when) {
+    return 'SOS ditekan $when. Peringatan tiba terlambat.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,
@@ -3908,7 +3978,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'Verifikasi dua langkah telah diatur ulang tetapi belum selesai. Buka \"Kehilangan autentikator Anda?\" jika layar penyiapan masih terbuka; jika tidak, hubungi dukungan.';
+      'Verifikasi dua langkah Anda telah diatur ulang, tetapi autentikator baru belum disiapkan. Ketuk \"Kehilangan autentikator Anda?\" dan minta pengaturan ulang lagi.';
 
   @override
   String get familyInviteFailed =>
@@ -4613,6 +4683,11 @@ class AppLocalizationsId extends AppLocalizations {
       one: '1 kali · terakhir $time',
     );
     return '$_temp0';
+  }
+
+  @override
+  String webCategoryNotBlockedOn(String device) {
+    return 'Tidak diblokir di $device';
   }
 
   @override
@@ -5511,7 +5586,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return '$command tidak dapat dijalankan karena Lokasi nonaktif di $device. Aktifkan Lokasi di pengaturan ponsel lalu coba lagi.';
+    return '$command tidak dapat dijalankan karena Lokasi nonaktif di $device. Aktifkan Lokasi di pengaturan perangkat lalu coba lagi.';
   }
 
   @override
@@ -5745,7 +5820,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleAgentUpdated => 'OSRA Kids diperbarui di sebuah ponsel';
 
   @override
-  String get alertTitleDeviceSilent => 'Sebuah ponsel berhenti melapor';
+  String get alertTitleDeviceSilent => 'Sebuah perangkat berhenti melapor';
 
   @override
   String get alertTitleProtectionOff => 'Perlindungan OSRA dimatikan';
@@ -6952,6 +7027,14 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get resetPinChanged => 'PIN telah diubah';
+
+  @override
+  String resetPinStillOpen(String name) {
+    return 'Ponsel $name dibuka dengan PIN lama dan mungkin masih terbuka. Anda dapat menguncinya sekarang.';
+  }
+
+  @override
+  String get resetPinLockNow => 'Kunci sekarang';
 
   @override
   String get resetPinNotDelivered => 'Tidak terkirim';

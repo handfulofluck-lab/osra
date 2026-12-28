@@ -54,6 +54,11 @@ export async function issueDeletionLink(email: string, now = new Date()): Promis
   const token = randomBytes(32).toString("hex");
   await prisma.$transaction([
     prisma.accountDeletionToken.deleteMany({ where: { parentId: parent.id } }),
+    // #2379: a code sent by message belongs to the link it was asked with, so a new link ends it too.
+    prisma.phoneVerificationChallenge.updateMany({
+      where: { parentId: parent.id, purpose: "delete_account", usedAt: null, invalidatedAt: null },
+      data: { invalidatedAt: now },
+    }),
     prisma.accountDeletionToken.create({
       data: {
         parentId: parent.id,
@@ -74,6 +79,7 @@ export async function dropDeletionLink(token: string): Promise<void> {
 export interface LiveDeletionLink {
   id: string;
   parentId: string;
+  expiresAt: Date;
 }
 
 /**
@@ -84,7 +90,7 @@ export async function findLiveDeletionLink(token: string, now = new Date()): Pro
   if (!DELETION_TOKEN_PATTERN.test(token)) return null;
   const row = await prisma.accountDeletionToken.findUnique({ where: { tokenHash: hashDeletionToken(token) } });
   if (!row || row.usedAt || new Date(row.expiresAt).getTime() <= now.getTime()) return null;
-  return { id: row.id, parentId: row.parentId };
+  return { id: row.id, parentId: row.parentId, expiresAt: new Date(row.expiresAt) };
 }
 
 /**

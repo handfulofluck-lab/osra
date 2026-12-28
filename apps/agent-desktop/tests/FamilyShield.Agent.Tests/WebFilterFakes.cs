@@ -102,6 +102,11 @@ internal sealed class FakeFirewall(List<string> log) : IFirewallBackend
 {
     public bool Active { get; set; }
     public Exception? Fails { get; set; }
+    public bool PortReserved { get; private set; }
+
+    public void ReservePort() => PortReserved = true;
+
+    public void FreePort() => PortReserved = false;
 
     public void Apply()
     {
@@ -110,7 +115,14 @@ internal sealed class FakeFirewall(List<string> log) : IFirewallBackend
         Active = true;
     }
 
-    public bool IsActive() => Active;
+    /// <summary>Runs in the middle of a check, after the DNS settings.</summary>
+    public Action? Checked { get; set; }
+
+    public bool IsActive()
+    {
+        Checked?.Invoke();
+        return Active;
+    }
 
     public void Release()
     {

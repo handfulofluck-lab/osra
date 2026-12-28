@@ -111,6 +111,16 @@ interface EmailCatalog {
   accountDeletionBody1: string;
   accountDeletionBody2: string;
   accountDeletionCta: string;
+  accountDeletedSubject: string;
+  accountDeletedTitle: string;
+  accountDeletedFamilyTitle: string;
+  accountDeletedFamilyBody: string;
+  accountDeletedFamilyAppBody: string;
+  familyDeletedTitle: string;
+  familyDeletedBody: string;
+  familyDeletedNext: string;
+  accountDeletedSelfBody: string;
+  accountDeletedNotYou: string;
   sosSubjectNamed: string;
   sosSubjectGeneric: string;
   sosTitleNamed: string;
@@ -118,9 +128,20 @@ interface EmailCatalog {
   sosZoneSuffix: string;
   sosBodyPressedNamed: string;
   sosBodyPressedGeneric: string;
+  sosBodyReceivedNamed: string;
+  sosBodyReceivedGeneric: string;
   sosMapLinkLabel: string;
+  sosArrivedLate: string;
+  sosPositionTime: string;
+  sosPositionTimeUnknown: string;
   sosBodyAction: string;
   sosCta: string;
+  sosSmsNamed: string;
+  sosSmsGeneric: string;
+  sosSmsNamedLocation: string;
+  sosSmsGenericLocation: string;
+  sosSmsNamedInApp: string;
+  sosSmsGenericInApp: string;
   phoneChangedSubject: string;
   phoneChangedTitle: string;
   phoneChangedBody1: string;
@@ -141,6 +162,32 @@ interface EmailCatalog {
   timeZoneCheckTitle: string;
   timeZoneCheckOwnerBody: string;
   timeZoneCheckBody: string;
+  mfaResetConfirmTitle: string;
+  mfaResetConfirmBody: string;
+  mfaResetConfirmCta: string;
+  mfaResetNotYou: string;
+  mfaResetCancelCta: string;
+  mfaResetStartedTitle: string;
+  mfaResetStartedBody: string;
+  mfaResetStartedNext: string;
+  mfaResetReminderTitle: string;
+  mfaResetReminderBody: string;
+  mfaResetDoneTitle: string;
+  mfaResetDoneBody: string;
+  mfaResetDoneNext: string;
+  mfaResetDoneNotYou: string;
+  mfaResetOtherStartedTitle: string;
+  mfaResetOtherReminderTitle: string;
+  mfaResetOtherBody: string;
+  mfaResetOtherNotThem: string;
+  mfaResetOtherDoneTitle: string;
+  mfaResetOtherDoneBody: string;
+  mfaResetOtherDoneNotThem: string;
+  mfaResetPushTitle: string;
+  mfaResetPushOwn: string;
+  mfaResetPushOtherStarted: string;
+  mfaResetPushOtherReminder: string;
+  mfaResetPushOtherDone: string;
 }
 
 function loadCatalog(lang: EmailLanguage): EmailCatalog {
@@ -180,7 +227,7 @@ function clip(value: string, max = MAX_OUTBOUND_TEXT): string {
 }
 
 type TextPart = string | { text: string; html: string };
-type EmailSection = { title: TextPart; body: TextPart[]; cta?: { label: string; href: string } };
+type EmailSection = { title: TextPart; body: TextPart[]; cta?: { label: string; href: string }; stop?: { body: TextPart; label: string; href: string } };
 
 function htmlPart(part: TextPart): string {
   return typeof part === "string" ? esc(part) : part.html;
@@ -247,9 +294,10 @@ function shell(buildSection: (lang: EmailLanguage) => EmailSection, locale: Loca
       <h2 style="margin:0 0 12px;font-size:20px">${htmlPart(t.title)}</h2>
       ${t.body.map((p) => `<p style="margin:0 0 12px;line-height:1.5">${htmlPart(p)}</p>`).join("")}
       ${t.cta ? `<p style="margin:20px 0"><a href="${esc(t.cta.href)}" style="background:#3949ab;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;display:inline-block">${esc(t.cta.label)}</a></p><p style="font-size:12px;color:#667">${esc(t.cta.href)}</p>` : ""}
+      ${t.stop ? `<p style="margin:0 0 12px;line-height:1.5">${htmlPart(t.stop.body)}</p><p style="margin:0"><a href="${esc(t.stop.href)}" style="display:inline-block;padding:10px 0;line-height:1.5">${esc(t.stop.label)}</a></p>` : ""}
     </div>`;
   const text = (t: EmailSection) =>
-    [textPart(t.title), "", ...t.body.map(textPart), ...(t.cta ? ["", `${t.cta.label}: ${t.cta.href}`] : [])].join("\n");
+    [textPart(t.title), "", ...t.body.map(textPart), ...(t.cta ? ["", `${t.cta.label}: ${t.cta.href}`] : []), ...(t.stop ? ["", textPart(t.stop.body), `${t.stop.label}: ${t.stop.href}`] : [])].join("\n");
 
   const langs = resolveLanguages(locale);
   const rendered = langs.map((lang) => ({
@@ -601,6 +649,121 @@ export function accountDeletionEmail(to: string, opts: { link: string }, locale:
   };
 }
 
+/**
+ * #2379: the account was deleted from the web page, or the family also in the app (#2401). It goes to the address the account had, says what was
+ * deleted and when, and where to write if it was somebody else. No name and no phone number in it.
+ */
+export function accountDeletedEmail(
+  to: string,
+  opts: { family: boolean; from?: "app" | "web"; deletedAt: Date; timeZone?: string | null; supportEmail: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const when = timeWithZone(lang, opts.deletedAt, opts.timeZone);
+    const familyBody = opts.from === "app" ? c.accountDeletedFamilyAppBody : c.accountDeletedFamilyBody;
+    return {
+      title: opts.family ? c.accountDeletedFamilyTitle : c.accountDeletedTitle,
+      body: [
+        interpolatePart(opts.family ? familyBody : c.accountDeletedSelfBody, { when }),
+        interpolatePart(c.accountDeletedNotYou, { support: ltrIsolatedPart(opts.supportEmail) }),
+      ],
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) =>
+    opts.family ? catalogFor(lang).accountDeletedFamilyTitle : catalogFor(lang).accountDeletedSubject), html, text };
+}
+
+/** #2401: to every other parent of a family its owner deleted. No name and no address in it, and no link: nothing is left to open. */
+export function familyDeletedEmail(
+  to: string,
+  opts: { deletedAt: Date; timeZone?: string | null },
+  locale: Locale = "both",
+): EmailMessage {
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const when = timeWithZone(lang, opts.deletedAt, opts.timeZone);
+    return { title: c.familyDeletedTitle, body: [interpolatePart(c.familyDeletedBody, { when }), c.familyDeletedNext] };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).familyDeletedTitle), html, text };
+}
+
+/** ADR-0031 / #2397: the link that continues a reset of two-step verification, and the one that cancels it. */
+export function mfaResetConfirmEmail(
+  to: string,
+  opts: { link: string; cancelLink: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.mfaResetConfirmTitle,
+      body: [c.mfaResetConfirmBody],
+      cta: { label: c.mfaResetConfirmCta, href: opts.link },
+      stop: { body: c.mfaResetNotYou, label: c.mfaResetCancelCta, href: opts.cancelLink },
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).mfaResetConfirmTitle), html, text };
+}
+
+export type MfaResetStage = "started" | "reminder" | "done";
+
+/** "own": the one push to the phones of the parent it is about. Else the stage, for the other parents. */
+export type MfaResetPushAbout = "own" | MfaResetStage;
+
+/** The push that belongs to these emails: fixed text, nothing filled in. It is here because the words are in the same catalogs. */
+export function mfaResetPushText(about: MfaResetPushAbout, locale: Locale = "both"): { title: string; body: string } {
+  const bodyFor = (lang: EmailLanguage) => {
+    const c = catalogFor(lang);
+    return { own: c.mfaResetPushOwn, started: c.mfaResetPushOtherStarted, reminder: c.mfaResetPushOtherReminder, done: c.mfaResetPushOtherDone }[about];
+  };
+  return {
+    title: combineSubjects(locale, (lang) => catalogFor(lang).mfaResetPushTitle),
+    body: locale === "both" ? `${bodyFor("en")}\n${bodyFor("ar")}` : bodyFor(locale),
+  };
+}
+
+/**
+ * ADR-0031 decision 4: the wait has started, it ends within a day, the reset is done. `about` is null for the
+ * parent it is about, and that parent's name for the other parents. No name in a subject, no email address anywhere.
+ */
+export function mfaResetNoticeEmail(
+  to: string,
+  opts: { stage: MfaResetStage; about: string | null; at: Date; timeZone?: string | null; daysToFinish: number; cancelLink: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const titleFor = (lang: EmailLanguage) => {
+    const c = catalogFor(lang);
+    if (opts.about === null) return { started: c.mfaResetStartedTitle, reminder: c.mfaResetReminderTitle, done: c.mfaResetDoneTitle }[opts.stage];
+    return { started: c.mfaResetOtherStartedTitle, reminder: c.mfaResetOtherReminderTitle, done: c.mfaResetOtherDoneTitle }[opts.stage];
+  };
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const when = timeWithZone(lang, opts.at, opts.timeZone);
+    const done = opts.stage === "done";
+    const lines = opts.about === null
+      ? {
+          started: [c.mfaResetStartedBody, c.mfaResetStartedNext, c.mfaResetNotYou],
+          reminder: [c.mfaResetReminderBody, c.mfaResetNotYou],
+          done: [c.mfaResetDoneBody, c.mfaResetDoneNext, c.mfaResetDoneNotYou],
+        }[opts.stage]
+      : done ? [c.mfaResetOtherDoneBody, c.mfaResetOtherDoneNotThem] : [c.mfaResetOtherBody, c.mfaResetOtherNotThem];
+    const who = isolatedNamePart(opts.about ?? "");
+    return {
+      title: titleFor(lang),
+      body: lines.map((line) => interpolatePart(line, { when, who, days: String(opts.daysToFinish) })),
+      ...(done ? {} : { cta: { label: c.mfaResetCancelCta, href: opts.cancelLink } }),
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, titleFor), html, text };
+}
+
+/** A moment in the family's time zone, with the zone's name: the page and the mail of a web deletion say it alike. */
+export function timeWithZone(lang: EmailLanguage, at: Date, timeZone: string | null | undefined): string {
+  const zone = resolveValidTimeZone(timeZone);
+  return `${formatSosTimestamp(lang, at, zone)}${interpolateText(catalogFor(lang).sosZoneSuffix, { timeZone: zone })}`;
+}
+
 function resolveValidTimeZone(tz: string | null | undefined): string {
   const trimmed = tz?.trim();
   if (!trimmed) return "UTC";
@@ -625,8 +788,9 @@ function formatSosTimestamp(lang: EmailLanguage, triggeredAt: Date, timeZone: st
       day: "numeric",
       month: "long",
       year: "numeric",
-      hour: "numeric",
+      hour: "2-digit",
       minute: "2-digit",
+      hourCycle: "h23",
       timeZone,
     }).format(triggeredAt);
   }
@@ -646,9 +810,15 @@ export function sosAlertEmail(
   to: string,
   opts: {
     childName: string;
+    /** When the child pressed, or the arrival when that is not known. */
     triggeredAtIso: string;
+    /** `triggeredAtIso` is only the arrival: the text says "received" and never "pressed" (#2027). */
+    pressTimeUnknown?: boolean;
+    /** It reached OSRA well after the press, for example because the phone was offline. */
+    arrivedLate?: boolean;
     timeZone?: string | null;
-    location?: { lat: number; lng: number } | null;
+    /** `takenAt` is when the phone was there: a map link looks current even when the position is old (#2027). */
+    location?: { lat: number; lng: number; takenAt?: Date | null } | null;
     link: string;
   },
   locale: Locale = "both",
@@ -674,18 +844,27 @@ export function sosAlertEmail(
     const zoneSuffix = showZone ? interpolateText(c.sosZoneSuffix, { timeZone }) : "";
     const when = `${formattedWhen}${zoneSuffix}`;
 
+    const [named, generic] = opts.pressTimeUnknown
+      ? [c.sosBodyReceivedNamed, c.sosBodyReceivedGeneric]
+      : [c.sosBodyPressedNamed, c.sosBodyPressedGeneric];
     const pressedLine: TextPart = name
-      ? interpolatePart(c.sosBodyPressedNamed, { childName: isolatedNamePart(name), when })
-      : interpolateText(c.sosBodyPressedGeneric, { when });
+      ? interpolatePart(named, { childName: isolatedNamePart(name), when })
+      : interpolateText(generic, { when });
 
     const body: TextPart[] = [
       pressedLine,
+      ...(opts.arrivedLate ? [c.sosArrivedLate] : []),
       ...(mapUrl && coords
         ? [
             {
               text: `${c.sosMapLinkLabel}: ${mapUrl} (${rtl ? `\u2066${coords}\u2069` : coords})`,
               html: `<a href="${esc(mapUrl)}" style="color:#096a62;text-decoration:underline">${esc(c.sosMapLinkLabel)}</a> (${rtl ? `<bdi>${esc(coords)}</bdi>` : esc(coords)})`,
             },
+            opts.location?.takenAt
+              ? interpolateText(c.sosPositionTime, {
+                  when: `${formatSosTimestamp(lang, opts.location.takenAt, timeZone)}${interpolateText(c.sosZoneSuffix, { timeZone })}`,
+                })
+              : c.sosPositionTimeUnknown,
           ]
         : []),
       c.sosBodyAction,
@@ -704,6 +883,49 @@ export function sosAlertEmail(
   });
 
   return { to, subject, html, text };
+}
+
+/** 14:05 in the family's time zone, with the date when it was not today and "UTC" when the zone is unknown. */
+function formatSosPositionTime(lang: EmailLanguage, takenAt: Date, timeZone: string, now: Date): string {
+  const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone });
+  const text = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : `${lang}-u-nu-latn`, {
+    ...(day.format(takenAt) === day.format(now) ? {} : { day: "numeric", month: "short" }),
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone,
+  }).format(takenAt);
+  const arabicZone = () => interpolateText(catalogFor(lang).sosZoneSuffix, { timeZone });
+  const zone = timeZone !== "UTC" ? "" : lang === "ar" ? arabicZone() : " UTC";
+  // A narrow no-break space would push a French text out of the basic SMS alphabet and double its price.
+  return `${text.replace(/[\u00a0\u202f]/g, " ")}${zone}`;
+}
+
+/** Where the text says the child is: a dated map link, a hint that the app shows the place, or nothing. */
+export type SosSmsPlace = { mapUrl: string; takenAt: Date; timeZone?: string | null; now: Date } | "in_app" | null;
+
+/**
+ * #2027: the SOS text message. The words live with the SOS email's in `data/email-l10n/<lang>.json`, so a
+ * text is translated and reviewed with them. `"both"` is the English line, then the Arabic one, for a parent
+ * whose language the server does not know. A single language costs less: the provider bills per 160 Latin or
+ * 70 non-Latin characters.
+ */
+export function sosSmsText(opts: { childName: string | null; place: SosSmsPlace }, locale: Locale = "both"): string {
+  const { childName, place } = opts;
+  const line = (lang: EmailLanguage): string => {
+    const c = catalogFor(lang);
+    const name = childName ? (isRtlEmailLanguage(lang) ? `\u2068${childName}\u2069` : childName) : "";
+    if (place === null) return interpolateText(childName ? c.sosSmsNamed : c.sosSmsGeneric, { childName: name });
+    if (place === "in_app") {
+      return interpolateText(childName ? c.sosSmsNamedInApp : c.sosSmsGenericInApp, { childName: name });
+    }
+    return interpolateText(childName ? c.sosSmsNamedLocation : c.sosSmsGenericLocation, {
+      childName: name,
+      mapUrl: place.mapUrl,
+      time: formatSosPositionTime(lang, place.takenAt, resolveValidTimeZone(place.timeZone), place.now),
+    });
+  };
+  return locale === "both" ? `${line("en")}\n${line("ar")}` : line(locale);
 }
 
 /**

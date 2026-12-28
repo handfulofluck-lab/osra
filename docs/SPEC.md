@@ -122,6 +122,17 @@ anyone else only their own account (`DELETE /v1/me`'s `eraseParentAccount`). An 
 malformed link gets one "expired" page. Both POSTs carry `AUTH_RATE_LIMIT` (20 a minute, fails closed).
 Every page is `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and never framed, and the request
 log redacts `?token=` and `?ticket=` values (`lib/logRedaction.ts`).
+**The same page without an authenticator (#2379, ADR-0052 amendment).** When two steps are on and no
+authenticator is set up, the page asks for the password first and says the same for every such account. The right
+password sends a six-digit code to the phone the parent signs in with (`step=code` then deletes); with
+`way=recovery` the page takes the password and one unused recovery code instead (`step=recovery`). The code lives
+10 minutes, belongs to that one link, and a number verified less than 24 hours ago gets none. After any deletion
+on this page the account's address gets one mail with what was deleted and when.
+**When the owner deletes the family, every parent is told (#2401).** In the app and on the page alike: the owner gets
+the mail above, every other parent and guardian one that says the family and their account are gone and the
+children's devices are no longer protected. The addresses are read before the deletion, kept in memory only and used
+once the rows are gone. The answer waits for no mail, and a mail that fails is logged without its address and not
+repeated.
 **Mailed links (#789).** Every mail carries `APP_PUBLIC_URL` + a path, and the API serves the page behind each one
 (`routes/linkPages.ts`, outside `/v1`): `GET /reset`, `GET /mfa/reset/confirm`, `GET /mfa/reset/cancel`,
 `GET /invite/accept` and `GET /dashboard`. A `GET` changes nothing; each change is a `POST` to the same path from a
@@ -419,10 +430,10 @@ and the outcome is written once. `src/jobs/mfaResetExpiry.ts` expires the two 24
 seven-day post-window deadline, clears the plaintext from expired `show_reset_code` payloads, and
 deletes rows 12 months after `outcomeAt`.
 
-Not built in the API change that introduced this: the email and push templates (the send points are
-`[mfa-reset] ... hook` log lines), the 24-hour reminder, the parent-app screens and the Android
-`show_reset_code` screen. The parent-app screens and the Android screen are built since (the two
-paragraphs below); the templates, the reminder and the 12-month history read are not. Decision 8's read
+Not built in the API change that introduced this: the emails and push messages, the 24-hour reminder, the
+parent-app screens and the Android `show_reset_code` screen. The two screens are built since (the two
+paragraphs below), and so are the emails with the reminder (#2397, `src/lib/mfaResetNotices.ts`); the push
+messages and the 12-month history read are not. Decision 8's read
 is built in the two forms above: the requester's own request (`POST /mfa/reset/status`) and the family's
 open ones for an `owner`/`co-parent` (`GET /mfa/reset/pending`); the 12-month history read is still not
 built (amendment 2026-10-23, item 4).
