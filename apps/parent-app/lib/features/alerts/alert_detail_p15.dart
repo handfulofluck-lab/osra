@@ -16,6 +16,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../social/chat_identity_uncertainty.dart';
@@ -23,6 +24,7 @@ import '../social/social_context_thread.dart';
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import 'alert_acknowledge_button.dart';
+import 'alert_safety_notes.dart';
 import 'alert_review.dart';
 import 'seen_lines.dart';
 import 'alert_detail_screen.dart'
@@ -272,9 +274,9 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
             ),
             const SizedBox(width: AppSpace.sm),
             Expanded(
-              child: Text(
+              child: WholeWordText(
                 title,
-                key: const ValueKey('p15Title'),
+                textKey: const ValueKey('p15Title'),
                 style: theme.textTheme.titleLarge?.copyWith(
                   color: tokens.onSurface,
                   fontWeight: FontWeight.w700,
@@ -347,6 +349,11 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
           ),
         ],
         const SizedBox(height: AppSpace.md),
+        if (isUrgentAlert(alert.severity, alert.category,
+            [...concernTypes, ...latestMessageConcerns(alert, eventsAsync.valueOrNull)])) ...[
+          const UrgentHelpNote(),
+          const SizedBox(height: AppSpace.md),
+        ],
 
         // 2. Flagged part + "Possible concern — automatic checks can be wrong."
         Card(
@@ -368,11 +375,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                   ),
                   const SizedBox(height: AppSpace.xs),
                 ],
-                Text(
-                  l10n.p15CanBeWrong,
-                  key: const ValueKey('p15CanBeWrong'),
-                  style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
-                ),
+                AlertLimitsNote(hasExcerpt: !isIphoneOnly && exactEvent != null),
                 if (!isIphoneOnly) ...[
                   const SizedBox(height: AppSpace.md),
                   Semantics(
