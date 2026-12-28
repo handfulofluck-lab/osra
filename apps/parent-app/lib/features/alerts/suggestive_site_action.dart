@@ -9,6 +9,9 @@ import '../../providers/family_provider.dart';
 
 const suggestiveSiteCategory = 'suggestive_site';
 
+/// Set by the server when the alert has a site name and this parent's access doesn't include it.
+const siteNameWithheldKey = 'siteNameWithheld';
+
 final _siteHost = RegExp(
   r'^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$',
 );
@@ -37,11 +40,11 @@ String formatSuggestiveSiteBody(
   String? childName,
 }) {
   final domain = suggestiveSiteDomain(alert);
-  if (domain == null) return '';
-  return l10n.alertBodySuggestiveSite(
-    firstStrongIsolate(_childName(alert, childName, l10n)),
-    ltrIsolate(domain),
-  );
+  final child = firstStrongIsolate(_childName(alert, childName, l10n));
+  if (domain != null) return l10n.alertBodySuggestiveSite(child, ltrIsolate(domain));
+  return alert.metadata[siteNameWithheldKey] == true
+      ? l10n.alertBodySuggestiveSiteNoName(child)
+      : '';
 }
 
 bool _ruleCoversSite(String rule, String domain) {

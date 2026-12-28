@@ -26,6 +26,10 @@ export function lookupHelplineById(rawId: unknown): HelplineEntry | null {
   return loadHelplinesById().get(id) ?? null;
 }
 
+/** The alert without the service's name, also what an alert says after 90 days (ADR-0097). */
+export const HELPLINE_NO_NAME_BODY =
+  "This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.";
+
 export interface ResolvedHelplineAlert {
   metadata: Record<string, unknown>;
   title: string;
@@ -43,6 +47,9 @@ export interface ResolvedHelplineAlert {
  * `serviceName` and `topic` from the trusted pack entry, strips all other
  * client fields, and falls back fail-closed to `alertBodyHelplineVisitNoName`
  * when the ID is unknown or missing.
+ *
+ * The words say "tried to connect", never "visited": a phone reports the name lookup, before any page opens,
+ * and an app can look a service up in the background.
  */
 export function resolveHelplineAlert(
   metadata: Record<string, unknown> | undefined,
@@ -57,8 +64,8 @@ export function resolveHelplineAlert(
         serviceName: entry.name,
         topic: entry.topic,
       },
-      title: "Help or crisis service visited",
-      body: `${entry.name} was visited. This service always stays open.`,
+      title: "Connection to a help or crisis service",
+      body: `This device tried to connect to ${entry.name}. This can happen in the background, even if nobody opened the page. This service always stays open.`,
       bodyKey: "alertBodyHelplineVisit",
       params: { service: entry.name },
       dedupeKey: `helpline:${entry.id}:${day}`,
@@ -66,8 +73,8 @@ export function resolveHelplineAlert(
   }
   return {
     metadata: {},
-    title: "Help or crisis service visited",
-    body: "A help or crisis service was visited. This service always stays open.",
+    title: "Connection to a help or crisis service",
+    body: HELPLINE_NO_NAME_BODY,
     bodyKey: "alertBodyHelplineVisitNoName",
     params: {},
     dedupeKey: `helpline:unknown:${day}`,
