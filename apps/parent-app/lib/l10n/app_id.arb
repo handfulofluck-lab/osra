@@ -1964,5 +1964,13 @@
   "alertTitlePinPaused": "PIN orang tua dijeda di komputer ini",
   "alertBodyPinPaused": "OSRA Kids tidak dapat membaca jumlah percobaan PIN-nya. Demi keamanan, PIN orang tua akan berfungsi kembali dalam 1 jam. Anda dapat membuka kunci komputer dari ponsel Anda kapan saja.",
   "authenticatorNeeded": "Untuk langkah ini, Anda memerlukan aplikasi autentikator. Atur sekali saja, lalu kembali ke sini.",
-  "resetPinAfterAuthenticator": "Anda dapat mengatur ulang PIN 24 jam setelah autentikator diatur."
+  "resetPinAfterAuthenticator": "Anda dapat mengatur ulang PIN 24 jam setelah autentikator diatur.",
+  "alertTitleAfterRestore": "Harap periksa pengaturan keluarga Anda",
+  "alertBodyAfterRestoreCheckSettings": "Kami harus memulihkan OSRA dari cadangan. Perubahan yang dibuat antara {from} dan {to} mungkin belum tersimpan. Mohon periksa hal-hal berikut:",
+  "alertAfterRestoreRules": "Aturan, batas waktu, dan situs diblokir: apakah semuanya sudah sesuai dengan yang Anda atur?",
+  "alertAfterRestoreNotifications": "Notifikasi dan pemeriksaan pesan: apakah orang dan peringatan yang tepat sudah aktif?",
+  "alertAfterRestoreBirthDates": "Tanggal lahir: apakah sudah benar untuk setiap anak?",
+  "alertAfterRestoreDevices": "Perangkat: jika Anda menghubungkan perangkat dalam rentang waktu tersebut, hubungkan kembali. Buka halaman anak Anda lalu ketuk Pasangkan perangkat.",
+  "alertAfterRestoreTime": "{time} ({zone})",
+  "alertAfterRestoreButton": "Periksa pengaturan"
 }

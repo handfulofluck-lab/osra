@@ -7327,4 +7327,37 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.';
+
+  @override
+  String get alertTitleAfterRestore =>
+      'Lütfen ailenizin ayarlarını kontrol edin';
+
+  @override
+  String alertBodyAfterRestoreCheckSettings(String from, String to) {
+    return 'OSRA’yı bir yedekten geri yüklememiz gerekti. $from ile $to arasında yapılan değişiklikler eksik olabilir. Lütfen bunları bir kez kontrol edin:';
+  }
+
+  @override
+  String get alertAfterRestoreRules =>
+      'Kurallar, süre sınırları ve engellenen siteler: her şey ayarladığınız gibi mi?';
+
+  @override
+  String get alertAfterRestoreNotifications =>
+      'Bildirimler ve mesaj kontrolleri: doğru kişiler ve uyarılar açık mı?';
+
+  @override
+  String get alertAfterRestoreBirthDates =>
+      'Doğum tarihleri: her çocuk için hâlâ doğru mu?';
+
+  @override
+  String get alertAfterRestoreDevices =>
+      'Cihazlar: bu süre içinde bir cihaz bağladıysanız yeniden bağlayın. Çocuğunuzun sayfasını açın ve \"Cihaz eşleştir\" seçeneğine dokunun.';
+
+  @override
+  String alertAfterRestoreTime(String time, String zone) {
+    return '$time ($zone)';
+  }
+
+  @override
+  String get alertAfterRestoreButton => 'Ayarları kontrol et';
 }

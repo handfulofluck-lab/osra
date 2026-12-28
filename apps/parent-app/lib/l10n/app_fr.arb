@@ -4082,5 +4082,13 @@
   "alertTitlePinPaused": "Le code parental est en pause sur cet ordinateur",
   "alertBodyPinPaused": "OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment.",
   "authenticatorNeeded": "Pour cette étape, il vous faut une application d’authentification. Configurez-la une seule fois, puis revenez ici.",
-  "resetPinAfterAuthenticator": "Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification."
+  "resetPinAfterAuthenticator": "Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.",
+  "alertTitleAfterRestore": "Veuillez vérifier les paramètres de votre famille",
+  "alertBodyAfterRestoreCheckSettings": "Nous avons dû restaurer OSRA à partir d’une sauvegarde. Les modifications effectuées entre {from} et {to} peuvent manquer. Veuillez vérifier ces éléments une fois :",
+  "alertAfterRestoreRules": "Règles, limites de temps et sites bloqués : tout est-il réglé comme vous l’aviez défini ?",
+  "alertAfterRestoreNotifications": "Notifications et vérifications des messages : les bonnes personnes et les bonnes alertes sont-elles activées ?",
+  "alertAfterRestoreBirthDates": "Dates de naissance : sont-elles toujours exactes pour chaque enfant ?",
+  "alertAfterRestoreDevices": "Appareils : si vous avez connecté un appareil pendant cette période, connectez-le à nouveau. Ouvrez la page de votre enfant et appuyez sur « Associer un appareil ».",
+  "alertAfterRestoreTime": "{time} ({zone})",
+  "alertAfterRestoreButton": "Vérifier les paramètres"
 }

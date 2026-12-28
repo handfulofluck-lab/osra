@@ -7286,4 +7286,36 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'You can reset a PIN 24 hours after you set up the authenticator app.';
+
+  @override
+  String get alertTitleAfterRestore => 'Please check your family\'s settings';
+
+  @override
+  String alertBodyAfterRestoreCheckSettings(String from, String to) {
+    return 'We had to restore OSRA from a backup. Changes made between $from and $to may be missing. Please look at these once:';
+  }
+
+  @override
+  String get alertAfterRestoreRules =>
+      'Rules, time limits and blocked sites: is everything as you set it?';
+
+  @override
+  String get alertAfterRestoreNotifications =>
+      'Notifications and message checks: are the right people and alerts switched on?';
+
+  @override
+  String get alertAfterRestoreBirthDates =>
+      'Dates of birth: are they still right for each child?';
+
+  @override
+  String get alertAfterRestoreDevices =>
+      'Devices: if you connected a device in that time, connect it again. Open your child\'s page and tap Pair a device.';
+
+  @override
+  String alertAfterRestoreTime(String time, String zone) {
+    return '$time ($zone)';
+  }
+
+  @override
+  String get alertAfterRestoreButton => 'Check settings';
 }
