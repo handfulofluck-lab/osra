@@ -23,6 +23,7 @@ import { isValidTimeZone, utcOffsetMinutes } from "../lib/digestSchedule.js";
 import { ReauthSchema, checkReauth, consentHeldElsewhere } from "../lib/accountDeletion.js";
 import { eraseFamilyAndTell } from "../lib/familyDeletedMail.js";
 import { parentEmailLocale } from "../lib/mfaResetNotices.js";
+import { confirmedOutside } from "../lib/restoreRecord.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { getEmailSender } from "../lib/email/index.js";
 import { childDeletedEmail } from "../lib/email/templates.js";
@@ -419,7 +420,7 @@ export async function familyRoutes(app: FastifyInstance) {
       }
     }
 
-    return reply.code(200).send(erased);
+    return reply.code(200).send({ ...erased, ...(await confirmedOutside(id)) });
   });
 
   /** Record a parental-consent event (VPC) for an existing child. */
@@ -536,6 +537,7 @@ export async function familyRoutes(app: FastifyInstance) {
       count: updated.count,
       devicesNotified: devices.length,
       revokedAt: now.toISOString(),
+      ...(await confirmedOutside(id)),
     });
   });
 
@@ -610,6 +612,7 @@ export async function familyRoutes(app: FastifyInstance) {
       return reply.code(409).send({ error: "consent_records_held" });
     }
     const locale = await parentEmailLocale(parent.id, req);
-    return reply.code(200).send(await eraseFamilyAndTell({ id: parent.id, familyId: parent.familyId, from: "app", locale }, req.log));
+    const erased = await eraseFamilyAndTell({ id: parent.id, familyId: parent.familyId, from: "app", locale }, req.log);
+    return reply.code(200).send({ ...erased, ...(await confirmedOutside(parent.familyId)) });
   });
 }
