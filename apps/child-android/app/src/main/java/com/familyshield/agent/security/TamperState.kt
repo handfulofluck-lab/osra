@@ -106,6 +106,10 @@ object TamperState {
     fun isTamperAlertPosted(context: Context, key: String): Boolean =
         prefs(context).getStringSet(KEY_ADMIN_ALERTS_POSTED, emptySet()).orEmpty().contains(key)
 
+    /** The most recent posted keys (bounded, unordered); absence does not prove an alert was never posted. */
+    fun postedTamperAlertKeys(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_ADMIN_ALERTS_POSTED, emptySet()).orEmpty().toSet()
+
     fun markTamperAlertPosted(context: Context, key: String) {
         val current = prefs(context).getStringSet(KEY_ADMIN_ALERTS_POSTED, emptySet()).orEmpty()
         val updated = (current + key).toList().takeLast(MAX_POSTED_KEYS).toSet()
