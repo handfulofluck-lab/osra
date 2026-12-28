@@ -141,7 +141,9 @@ test("only the upload job on main has the environment and the identity, and no w
   assert.match(job, /^    if: github\.ref == 'refs\/heads\/main'$/m);
   assert.match(job, /^    environment: play-publish$/m);
   assert.match(job, /^    permissions:\n      contents: read\n      actions: read\n      id-token: write/m);
-  assert.doesNotMatch(job, /\$\{\{\s*secrets\./);
+  // The two names are secrets only so that the public log hides them. No other secret, and neither name in the open.
+  assert.deepEqual([...workflow.matchAll(/secrets\s*(?:\.\s*(\w+)|\[)/g)].map((m) => m[1]).sort(), ["PLAY_IDENTITY_PROVIDER", "PLAY_SERVICE_ACCOUNT"]);
+  assert.doesNotMatch(workflow, /\bvars\b/);
   // Every action in this job could ask for the identity: only GitHub's own, each fixed to a commit, no login left behind.
   const actions = [...job.matchAll(/uses: (\S+)/g)].map((m) => m[1]);
   assert.ok(actions.length > 0 && actions.every((a) => /^actions\/[a-z-]+@[0-9a-f]{40}$/.test(a)), actions.join(", "));

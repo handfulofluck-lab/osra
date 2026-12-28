@@ -4,7 +4,8 @@
 // No dependencies: everything goes through fetch, so no third-party action ever holds the access.
 // There is no stored key. GitHub signs a short proof of who runs this job, Google checks it against the rules of
 // our identity pool (this repository, `main`, the `play-publish` environment, this workflow) and lends the
-// service account for 15 minutes. PLAY_IDENTITY_PROVIDER and PLAY_SERVICE_ACCOUNT are names, not secrets.
+// service account for 15 minutes. PLAY_IDENTITY_PROVIDER and PLAY_SERVICE_ACCOUNT are names,
+// no keys; GitHub keeps them as secrets so that the public log hides them.
 //
 // Usage:
 //   node scripts/play-upload.mjs --package com.osratech.child --check

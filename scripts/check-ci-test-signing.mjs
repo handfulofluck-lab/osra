@@ -262,9 +262,9 @@ for (const [app, file] of [
   });
 }
 
-for (const [app, file] of [
-  ["child", ".github/workflows/child-android.yml"],
-  ["parent", ".github/workflows/parent-app.yml"],
+for (const [app, file, job] of [
+  ["child", ".github/workflows/child-android.yml", "child-android"],
+  ["parent", ".github/workflows/parent-app.yml", "parent-app"],
 ]) {
   test(`${app} workflow scopes the environment to main and verifies before upload`, () => {
     const workflow = fs.readFileSync(file, "utf8");
@@ -272,8 +272,10 @@ for (const [app, file] of [
     for (const name of [...ENV_NAMES, "OSRA_CI_TEST_CERT_SHA256"]) {
       assert.match(workflow, new RegExp(`${name}: \\$\\{\\{ (?:secrets|vars)\\.${name} \\}\\}`));
     }
-    before(workflow, `source ../../${HELPER}`, "- uses: actions/upload-artifact@v4", "materialisation is not in the build step");
-    before(workflow, `${HELPER} --verify`, "- uses: actions/upload-artifact@v4", "fingerprint is not checked before artifacts");
+    // Order counts inside the build job only: another job may upload something else earlier in the file.
+    const build = workflowJob(workflow, job);
+    before(build, `source ../../${HELPER}`, "- uses: actions/upload-artifact@v4", "materialisation is not in the build step");
+    before(build, `${HELPER} --verify`, "- uses: actions/upload-artifact@v4", "fingerprint is not checked before artifacts");
     assert.ok(workflow.includes(`      - "${HELPER}"`), `${app} push path filter does not cover the helper`);
     assert.ok(workflow.includes(`      - "scripts/check-ci-test-signing.mjs"`), `${app} push path filter does not cover its test`);
   });
