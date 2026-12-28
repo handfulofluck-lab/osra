@@ -1,8 +1,10 @@
 import { randomBytes } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import argon2 from "argon2";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { eraseFamilyData, eraseParentAccount } from "./accountDeletion.js";
+import { defaultRuleSetRow } from "./defaultRules.js";
 import { expireEndedCommands } from "./deviceCommands.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "./deviceToken.js";
 import { digestHour, digestPeriod, digestsDueAt, localParts } from "./digestSchedule.js";
@@ -28,6 +30,17 @@ const text = (act: RecordedAct, key: string): string => {
   const value = act.detail[key];
   if (typeof value !== "string") throw new RecordIsBroken(`restore record: act ${act.id} (${act.kind}) has no ${key}`);
   return value;
+};
+
+const flag = (act: RecordedAct, key: string): boolean => {
+  const value = act.detail[key];
+  if (typeof value !== "boolean") throw new RecordIsBroken(`restore record: act ${act.id} (${act.kind}) has no ${key}`);
+  return value;
+};
+const json = (act: RecordedAct, key: string): Prisma.InputJsonObject => {
+  const value = act.detail[key];
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new RecordIsBroken(`restore record: act ${act.id} (${act.kind}) has no ${key}`);
+  return value as Prisma.InputJsonObject;
 };
 
 /** A valid hash of a password nobody knows: every check refuses, and "Forgot password" sets a new one. */
@@ -146,15 +159,34 @@ const STEPS: Record<string, Step> = {
   help_message_deleted: ({ subjectId }) => prisma.helpRequest.deleteMany({ where: { id: subjectId } }),
   sos_closed: ({ subjectId }) => prisma.alert.updateMany({ where: { id: subjectId }, data: { acknowledged: true } }),
   place_deleted: ({ subjectId }) => prisma.geofence.deleteMany({ where: { id: subjectId } }),
-  digest_less: async ({ subjectId, detail }) => {
-    if (!(await prisma.family.count({ where: { id: subjectId } }))) return;
-    const less = { ...(detail.dailyEmail === false ? { dailyEmail: false } : {}), ...(detail.weeklyEmail === false ? { weeklyEmail: false } : {}) };
-    await prisma.digestPrefs.upsert({ where: { familyId: subjectId }, create: { familyId: subjectId, ...less }, update: less });
+  digest_switched: async (act) => {
+    const { subjectId: familyId } = act;
+    if (!(await prisma.family.count({ where: { id: familyId } }))) return;
+    const switches = { dailyEmail: flag(act, "dailyEmail"), weeklyEmail: flag(act, "weeklyEmail"), pushEnabled: flag(act, "pushEnabled") };
+    await prisma.digestPrefs.upsert({ where: { familyId }, create: { familyId, ...switches }, update: switches });
   },
-  // Which address it was isn't in the record, so all go. The parent adds the others again.
-  digest_address_removed: async ({ subjectId }) => {
-    await prisma.digestPrefs.updateMany({ where: { familyId: subjectId }, data: { emails: [] } });
-    await prisma.digestRecipient.deleteMany({ where: { familyId: subjectId } });
+  // Which address it was isn't in the record, so all go, and nobody gets a digest until the owner saves a list.
+  digest_recipients_fewer: async ({ subjectId: familyId }) => {
+    if (!(await prisma.family.count({ where: { id: familyId } }))) return;
+    const none = { emails: [], recipientsUnknown: true };
+    await prisma.digestPrefs.upsert({ where: { familyId }, create: { familyId, ...none }, update: none });
+    await prisma.digestRecipient.deleteMany({ where: { familyId } });
+  },
+  alert_levels_changed: (act) => prisma.parent.updateMany({
+    where: { id: act.subjectId },
+    data: { notificationLevels: json(act, "notificationLevels"), notificationLevelsOnSince: json(act, "notificationLevelsOnSince") },
+  }),
+  monitoring_changed: async (act) => {
+    const { subjectId: childId, detail } = act;
+    if (!(await prisma.child.count({ where: { id: childId } }))) return;
+    const monitoring = {
+      socialMonitoring: json(act, "socialMonitoring"),
+      socialMonitoringOrigin: typeof detail.socialMonitoringOrigin === "string" ? detail.socialMonitoringOrigin : null,
+      incomingPreviewRevisions: json(act, "incomingPreviewRevisions"),
+    };
+    await prisma.ruleSet.upsert({
+      where: { childId }, create: { ...defaultRuleSetRow(childId), ...monitoring }, update: { ...monitoring, rulesVersion: { increment: 1 } },
+    });
   },
 };
 export const REPLAYED_KINDS = Object.keys(STEPS);

@@ -64,7 +64,7 @@ const { runSosReminderSweep } = await import("../src/jobs/sosReminder.js");
 const { runSocialAlertSummarySweep } = await import("../src/jobs/socialAlertSummary.js");
 const { runDeviceSilenceCheck } = await import("../src/jobs/deviceSilence.js");
 const { runDigestsDue } = await import("../src/jobs/digestScheduler.js");
-const { notifyParentsOfAlert } = await import("../src/lib/push/notify.js");
+const { notifyParentsOfAlert, setPushProviders } = await import("../src/lib/push/notify.js");
 const { enqueueDeviceCommand, peekPendingCommands } = await import("../src/lib/deviceCommands.js");
 const { eraseFamilyData, eraseParentAccount } = await import("../src/lib/accountDeletion.js");
 const { invalidateSessionsBefore, isParentSessionLive, newJti, revokeTokenOnce } = await import("../src/lib/sessions.js");
@@ -73,6 +73,12 @@ const { sessionGuardHook } = await import("../src/middleware/sessionGuard.js");
 const { authRoutes } = await import("../src/routes/auth.js");
 const { deviceRoutes } = await import("../src/routes/devices.js");
 const { familyRoutes } = await import("../src/routes/family.js");
+const { digestRoutes } = await import("../src/routes/digests.js");
+const { rulesRoutes } = await import("../src/routes/rules.js");
+const { defaultRuleSetRow } = await import("../src/lib/defaultRules.js");
+const { setEmailSender } = await import("../src/lib/email/index.js");
+const { isSocialMonitoringAppEnabled } = await import("../src/lib/socialMessageContext.js");
+type EmailMessage = import("../src/lib/email/index.js").EmailMessage;
 type Store = import("../src/lib/restoreRecordStore.js").RestoreRecordStore;
 type ReplayOptions = import("../src/lib/restoreReplay.js").ReplayOptions;
 type ActRow = { kind: string; subjectId: string; detail: Record<string, unknown> };
@@ -166,6 +172,8 @@ describeDatabase("after a restore from a backup", () => {
     await app.register(authRoutes, { prefix: "/v1/auth" });
     await app.register(familyRoutes, { prefix: "/v1/family" });
     await app.register(deviceRoutes, { prefix: "/v1/devices" });
+    await app.register(digestRoutes, { prefix: "/v1/digests" });
+    await app.register(rulesRoutes, { prefix: "/v1/rules" });
     await app.ready();
   }, 120_000);
 
@@ -676,6 +684,110 @@ describeDatabase("after a restore from a backup", () => {
     });
   });
 
+  describe("what a parent switched off stays off", () => {
+    let mails: EmailMessage[];
+    beforeEach(() => { mails = []; setEmailSender({ name: "stub", send: async (message) => { mails.push(message); return { ok: true }; } }); });
+    afterEach(() => setEmailSender(null));
+    const twice = async () => { await replay(); await prisma.restoreRecordState.updateMany({ data: beforeReplay }); await replay(); };
+    let beforeReplay: { lastFile: number; lastHash: string };
+    const lose = async () => {
+      await seal();
+      await restore();
+      const { lastFile, lastHash } = await state();
+      beforeReplay = { lastFile, lastHash };
+      await getRedis().flushdb();
+    };
+    const prefs = (emails: string[], more: object = {}) => ({ dailyEmail: true, weeklyEmail: true, pushEnabled: true, emails, ...more });
+    const as = async (f: Made, method: "GET" | "PUT" | "POST" | "PATCH", url: string, payload?: object) => {
+      const answer = await app.inject({ method, url, headers: bearer(await signIn(f.parent.email)), payload });
+      expect(answer.statusCode, answer.body).toBe(200);
+      return answer.json();
+    };
+    const evening = () => { const day = new Date(Date.now() + 86_400_000); day.setUTCHours(20, 0, 0, 0); return day; };
+
+    it("a digest list the owner shortened never grows again, not by the schedule and not by the button", async () => {
+      const outsider = "restore-outsider@example.com";
+      for (const before of ["an outsider and both parents", "every parent, by an empty list", "no list at all"]) {
+        const f = await family();
+        const second = await prisma.parent.create({ data: { familyId: f.familyId, email: `restore-second-${f.familyId}@example.com`, passwordHash, displayName: "Made up", role: "co-parent" } });
+        if (before.startsWith("an outsider")) {
+          await prisma.digestRecipient.create({ data: { familyId: f.familyId, email: outsider, confirmedAt: new Date() } });
+          await prisma.digestPrefs.create({ data: { familyId: f.familyId, emails: [f.parent.email, second.email, outsider] } });
+        } else if (before.startsWith("every")) await prisma.digestPrefs.create({ data: { familyId: f.familyId } });
+        await seal();
+        await backup();
+        await as(f, "PUT", "/v1/digests/prefs", prefs([f.parent.email]));
+        await lose();
+        await twice();
+
+        expect((await runDigestsDue(evening())).sent, before).toBe(0);
+        expect(await as(f, "POST", "/v1/digests/send-now", { kind: "weekly" }), before).toMatchObject({ emailed: false, recipients: [], reason: "no_recipients" });
+        expect(mails).toEqual([]);
+        const shown = await as(f, "GET", "/v1/digests/prefs");
+        expect(shown).toMatchObject({ emails: [], recipients: [] });
+        expect(shown).not.toHaveProperty("recipientsUnknown");
+
+        // The owner chooses again.
+        expect(await as(f, "PUT", "/v1/digests/prefs", prefs([f.parent.email]))).not.toHaveProperty("recipientsUnknown");
+        expect((await runDigestsDue(evening())).sent, before).toBeGreaterThan(0);
+        expect(new Set(mails.flatMap((m) => m.to)), before).toEqual(new Set([f.parent.email]));
+        mails.length = 0;
+        await prisma.digestPrefs.deleteMany();
+      }
+      // Without any choice every parent still gets it.
+      const f = await family();
+      await as(f, "POST", "/v1/digests/send-now", { kind: "weekly" });
+      expect(mails.flatMap((m) => m.to)).toEqual([f.parent.email]);
+    });
+
+    it("muted routine alerts stay muted, an SOS and a removed app don't, and the last choice counts", async () => {
+      const [changed, first, back] = [await family(), await family(), await family()];
+      for (const f of [changed, back]) await prisma.digestPrefs.create({ data: { familyId: f.familyId, emails: [f.parent.email] } });
+      for (const f of [changed, first, back]) await prisma.parentPushToken.create({ data: { parentId: f.parent.id, token: `made-up-${f.familyId}`, platform: "android" } });
+      await seal();
+      await backup();
+      for (const f of [changed, first, back]) await as(f, "PUT", "/v1/digests/prefs", prefs([f.parent.email], { pushEnabled: false }));
+      await as(back, "PUT", "/v1/digests/prefs", prefs([back.parent.email]));
+      await lose();
+      await twice();
+
+      const push = await vi.importActual<typeof import("../src/lib/push/notify.js")>("../src/lib/push/notify.js");
+      const sent: string[] = [];
+      setPushProviders([{ platform: "android", send: async (token: string) => { sent.push(token); return { ok: true }; } } as never]);
+      try {
+        const alert = (f: Made, category: string) => prisma.alert.create({ data: { familyId: f.familyId, childId: f.child.id, severity: "warning", category, title: "Made up", body: "Made up" } });
+        for (const f of [changed, first]) expect(await push.notifyParentsOfAlert(f.familyId, await alert(f, "battery"))).toMatchObject({ skipped: "prefs" });
+        expect(await push.notifyParentsOfAlert(back.familyId, await alert(back, "battery"))).not.toMatchObject({ skipped: "prefs" });
+        expect(await push.notifyParentsOfAlert(changed.familyId, await alert(changed, "sos"), undefined, { bypassPrefs: true })).not.toMatchObject({ skipped: "prefs" });
+        const removed = { ...(await alert(changed, "tamper")), metadata: { type: "app_uninstalled" } };
+        expect(await push.notifyParentsOfAlert(changed.familyId, removed)).not.toMatchObject({ skipped: "prefs" });
+        expect(sent).toEqual([`made-up-${back.familyId}`, `made-up-${changed.familyId}`, `made-up-${changed.familyId}`]);
+      } finally { setPushProviders(null); }
+    });
+
+    it("a parent's own alert levels and the apps whose messages aren't checked", async () => {
+      const [f, bare] = [await family(), await family()];
+      await prisma.ruleSet.create({ data: { ...defaultRuleSetRow(f.child.id), socialMonitoring: { whatsapp: true, tiktok: true }, dailyLimitMinutes: 77 } });
+      await seal();
+      await backup();
+      await prisma.parent.update({ where: { id: f.parent.id }, data: { notificationLevels: { battery: "app_only" } } });
+      await as(f, "PATCH", `/v1/rules/${f.child.id}`, { socialMonitoring: { whatsapp: false } });
+      await as(bare, "PATCH", `/v1/rules/${bare.child.id}`, { socialMonitoring: { whatsapp: false } });
+      const { incomingPreviewRevisions } = await prisma.ruleSet.findUniqueOrThrow({ where: { childId: f.child.id } });
+      await lose();
+      await twice();
+      expect(await prisma.parent.findUnique({ where: { id: f.parent.id } })).toMatchObject({ notificationLevels: { battery: "app_only" } });
+      const rules = await prisma.ruleSet.findUniqueOrThrow({ where: { childId: f.child.id } });
+      expect(rules).toMatchObject({ dailyLimitMinutes: 77, incomingPreviewRevisions });
+      expect(rules.rulesVersion).toBeGreaterThan(1);
+      for (const childId of [f.child.id, bare.child.id]) {
+        const { socialMonitoring } = await prisma.ruleSet.findUniqueOrThrow({ where: { childId } });
+        expect(isSocialMonitoringAppEnabled(socialMonitoring, "whatsapp")).toBe(false);
+      }
+      expect(isSocialMonitoringAppEnabled(rules.socialMonitoring, "tiktok")).toBe(true);
+    });
+  });
+
   it("a gap of more than two minutes needs a decision, and then every parent needs a new password", async () => {
     const [a, b] = [await family(), await family()];
     const session = bearer(await signIn(a.parent.email));
@@ -957,7 +1069,7 @@ describeDatabase("after a restore from a backup", () => {
   it("every table is either in the record or left out for a reason", () => {
     const inRecord = [
       "Family", "Parent", "Child", "Device", "ConsentRecord", "ParentConsentEvent", "RevokedToken", "ParentPushToken", "ParentMfaRecoveryCode",
-      "MfaResetRequest", "FamilyInvite", "SocialEventFeedback", "HelpRequest", "Geofence", "DigestPrefs", "DigestRecipient", "Alert",
+      "MfaResetRequest", "FamilyInvite", "SocialEventFeedback", "HelpRequest", "Geofence", "DigestPrefs", "DigestRecipient", "Alert", "RuleSet",
     ];
     const leftOut: Record<string, string[]> = {
       "goes with the family, parent, child, device or vote that is in the record": [
@@ -968,7 +1080,7 @@ describeDatabase("after a restore from a backup", () => {
         "ActivityEvent", "AppUsageDaily", "AppUsageLocalDaily", "WebVisit", "SocialEvent", "StagingScanOutcome", "LocationPing", "InstallRequest",
       ],
       "ended by every replay without looking at the record": ["PhoneVerificationChallenge", "AccountDeletionToken", "EmailVerificationToken", "DeviceCommand", "DigestSend"],
-      "a setting or an answer of a parent, which they see and set again": ["RuleSet", "SocialSenderMute", "TimeRequestResolution", "AccessRequestResolution"],
+      "a setting or an answer of a parent, which they see and set again": ["SocialSenderMute", "TimeRequestResolution", "AccessRequestResolution"],
       "asked again at the store": ["FamilyPurchase", "RefundedPurchase", "ReplacedPurchase"],
       "no family in it": ["TrainingBatchRun", "RestoreAct", "RestoreRecordState"],
     };
@@ -1038,8 +1150,11 @@ describeDatabase("after a restore from a backup", () => {
     await prisma.geofence.delete({ where: { id: place.id } });
     await prisma.digestPrefs.update({ where: { familyId }, data: { dailyEmail: false, emails: [] } });
     await prisma.digestPrefs.create({ data: { familyId: other.familyId, weeklyEmail: false } });
+    await prisma.digestPrefs.update({ where: { familyId: other.familyId }, data: { pushEnabled: false } });
     await prisma.parent.update({ where: { id: other.parent.id }, data: { phoneNumber: "+971500000002" } });
     await prisma.alert.update({ where: { id: sos.id }, data: { acknowledged: true } });
+    await prisma.parent.update({ where: { id: parent.id }, data: { notificationLevels: { battery: "quiet" } } });
+    await prisma.ruleSet.create({ data: { ...defaultRuleSetRow(child.id), socialMonitoring: { whatsapp: false } } });
     await prisma.parent.update({ where: { id: parent.id }, data: { mfaSecret: "made-up-other-secret" } });
     await prisma.parent.update({ where: { id: parent.id }, data: { passwordHash: "made-up-other-hash" } });
     await invalidateSessionsBefore(parent.id);
@@ -1086,8 +1201,8 @@ describeDatabase("after a restore from a backup", () => {
     expect(await prisma.child.findUnique({ where: { id: child.id } })).toMatchObject({ protectionEndConfirmedAt: expect.any(Date), protectionEndConfirmedBy: parent.id });
     const newest = await prisma.parentConsentEvent.findFirstOrThrow({ where: p, orderBy: { createdAt: "desc" } });
     expect(newest.action).toBe("withdrawn");
-    expect(await prisma.digestPrefs.findUnique({ where: { familyId } })).toMatchObject({ dailyEmail: false, weeklyEmail: true, emails: [] });
-    expect(await prisma.digestPrefs.findUnique({ where: { familyId: other.familyId } })).toMatchObject({ dailyEmail: true, weeklyEmail: false });
+    expect(await prisma.digestPrefs.findUnique({ where: { familyId } })).toMatchObject({ dailyEmail: false, weeklyEmail: true, emails: [], recipientsUnknown: true });
+    expect(await prisma.digestPrefs.findUnique({ where: { familyId: other.familyId } })).toMatchObject({ dailyEmail: true, weeklyEmail: false, pushEnabled: false, recipientsUnknown: false });
     expect(await prisma.parent.findUnique({ where: { id: other.parent.id } })).toMatchObject({ phoneNumber: null, phoneVerifiedAt: null });
     expect((await prisma.alert.findUniqueOrThrow({ where: { id: sos.id } })).acknowledged).toBe(true);
     // The wait of #2397 asks for a completed reset.

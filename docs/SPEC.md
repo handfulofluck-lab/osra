@@ -122,7 +122,10 @@ minute shows that the record goes on.
   after an interruption.
 - *What a parent notices.* A changed password or second step can't be brought back: the old one stops working, the parent
   uses "Forgot password", and after a changed second step the 24 hours of #2397 begin. An open SOS goes on being repeated.
-  What was new since the backup is lost.
+  Muted alerts, switched-off mails, a parent's own alert levels and the apps whose messages are checked are as the family
+  left them. After an address was taken off the digest list, or a first list was chosen, nobody gets a digest until the
+  owner saves a list again, because the record holds no addresses. What was new since the backup is lost, also a muted
+  sender and a contact taken out of the message check: the parent sets them again.
 - *Gap.* The last line names how long before the loss the record was last complete (`completeTo`): a file that couldn't take
   every waiting act doesn't count. Above two minutes `--everybody` is needed: every
   session ends and every parent sets a new password.

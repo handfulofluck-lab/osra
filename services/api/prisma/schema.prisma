@@ -1041,7 +1041,10 @@ model DigestPrefs {
   dailyEmail  Boolean  @default(true)
   weeklyEmail Boolean  @default(true)
   pushEnabled Boolean  @default(true)
+  /// Empty: every parent of the family.
   emails      String[] @default([])
+  /// After a restore the list may be longer than the family's last choice. Nobody gets a digest until the owner saves one.
+  recipientsUnknown Boolean @default(false)
 }
 
 /// Roadmap 2.7 (osra-security#2): an address that is not a parent of the family has to confirm before a

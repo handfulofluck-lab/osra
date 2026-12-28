@@ -32,6 +32,10 @@ CREATE TABLE "RestoreRecordState" (
 );
 INSERT INTO "RestoreRecordState" DEFAULT VALUES;
 
+-- Set by a replay when an address was taken off the list. An empty list means every parent, and that would be more people
+-- than the family chose, so nobody gets a digest until the owner saves a list.
+ALTER TABLE "DigestPrefs" ADD COLUMN "recipientsUnknown" BOOLEAN NOT NULL DEFAULT false;
+
 -- osra_note_act(kind, column of the subject id, columns to keep as detail...). Only the named columns are stored.
 CREATE FUNCTION "osra_note_act"() RETURNS trigger
 LANGUAGE plpgsql
@@ -115,13 +119,26 @@ CREATE TRIGGER "restore_sos_closed" AFTER UPDATE OF "acknowledged" ON "Alert"
   EXECUTE FUNCTION "osra_note_act"('sos_closed', 'id');
 CREATE TRIGGER "restore_place_deleted" AFTER DELETE ON "Geofence"
   FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('place_deleted', 'id');
-CREATE TRIGGER "restore_digest_less" AFTER UPDATE OF "dailyEmail", "weeklyEmail" ON "DigestPrefs"
-  FOR EACH ROW WHEN ((OLD."dailyEmail" AND NOT NEW."dailyEmail") OR (OLD."weeklyEmail" AND NOT NEW."weeklyEmail"))
-  EXECUTE FUNCTION "osra_note_act"('digest_less', 'familyId', 'dailyEmail', 'weeklyEmail');
--- Without a row the digest is on, so a first row that says "off" is a withdrawal too.
-CREATE TRIGGER "restore_digest_less_first" AFTER INSERT ON "DigestPrefs"
-  FOR EACH ROW WHEN (NOT NEW."dailyEmail" OR NOT NEW."weeklyEmail")
-  EXECUTE FUNCTION "osra_note_act"('digest_less', 'familyId', 'dailyEmail', 'weeklyEmail');
-CREATE TRIGGER "restore_digest_address_removed" AFTER UPDATE OF "emails" ON "DigestPrefs"
-  FOR EACH ROW WHEN (NOT NEW."emails" @> OLD."emails")
-  EXECUTE FUNCTION "osra_note_act"('digest_address_removed', 'familyId');
+-- The switches of `DigestPrefs`: mails and the family's routine alerts. The last value counts, so switching on is noted
+-- too. Without a row everything is on, so a first row can be a withdrawal.
+CREATE TRIGGER "restore_digest_switched" AFTER UPDATE OF "dailyEmail", "weeklyEmail", "pushEnabled" ON "DigestPrefs"
+  FOR EACH ROW WHEN ((OLD."dailyEmail", OLD."weeklyEmail", OLD."pushEnabled") IS DISTINCT FROM (NEW."dailyEmail", NEW."weeklyEmail", NEW."pushEnabled"))
+  EXECUTE FUNCTION "osra_note_act"('digest_switched', 'familyId', 'dailyEmail', 'weeklyEmail', 'pushEnabled');
+CREATE TRIGGER "restore_digest_switched_first" AFTER INSERT ON "DigestPrefs"
+  FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('digest_switched', 'familyId', 'dailyEmail', 'weeklyEmail', 'pushEnabled');
+-- An empty list or no row means every parent, so a first list can leave somebody out as well.
+CREATE TRIGGER "restore_digest_recipients_fewer" AFTER UPDATE OF "emails" ON "DigestPrefs"
+  FOR EACH ROW WHEN (NOT NEW."emails" @> OLD."emails" OR (OLD."emails" = '{}' AND NEW."emails" <> '{}'))
+  EXECUTE FUNCTION "osra_note_act"('digest_recipients_fewer', 'familyId');
+CREATE TRIGGER "restore_digest_recipients_first" AFTER INSERT ON "DigestPrefs"
+  FOR EACH ROW WHEN (NEW."emails" <> '{}')
+  EXECUTE FUNCTION "osra_note_act"('digest_recipients_fewer', 'familyId');
+CREATE TRIGGER "restore_alert_levels_changed" AFTER UPDATE OF "notificationLevels" ON "Parent"
+  FOR EACH ROW WHEN (OLD."notificationLevels" IS DISTINCT FROM NEW."notificationLevels")
+  EXECUTE FUNCTION "osra_note_act"('alert_levels_changed', 'id', 'notificationLevels', 'notificationLevelsOnSince');
+-- Which apps' messages are checked. The revisions refuse a preview that was read before its app was switched off.
+CREATE TRIGGER "restore_monitoring_changed" AFTER UPDATE OF "socialMonitoring" ON "RuleSet"
+  FOR EACH ROW WHEN (OLD."socialMonitoring" IS DISTINCT FROM NEW."socialMonitoring")
+  EXECUTE FUNCTION "osra_note_act"('monitoring_changed', 'childId', 'socialMonitoring', 'socialMonitoringOrigin', 'incomingPreviewRevisions');
+CREATE TRIGGER "restore_monitoring_first" AFTER INSERT ON "RuleSet"
+  FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('monitoring_changed', 'childId', 'socialMonitoring', 'socialMonitoringOrigin', 'incomingPreviewRevisions');
