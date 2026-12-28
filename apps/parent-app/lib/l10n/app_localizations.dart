@@ -11132,6 +11132,12 @@ abstract class AppLocalizations {
   /// **'Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.'**
   String get familyDeletionEndedChanged;
 
+  /// No description provided for @familyDeletionEndedUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Somebody used your account in the OSRA app, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.'**
+  String get familyDeletionEndedUsed;
+
   /// No description provided for @familyDeletionEndedFamily.
   ///
   /// In en, this message translates to:

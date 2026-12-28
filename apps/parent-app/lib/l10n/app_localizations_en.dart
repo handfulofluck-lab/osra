@@ -6980,6 +6980,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
 
   @override
+  String get familyDeletionEndedUsed =>
+      'Somebody used your account in the OSRA app, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
+
+  @override
   String get familyDeletionEndedFamily =>
       'Something in the family changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
 
