@@ -1024,6 +1024,7 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 - the family's plan is paused (#2024): nothing is filtered and every setting is as before OSRA, also after a stop and
   after the process is killed; the filter is back when the plan runs again. That nothing about visited sites is recorded
   or reported during the pause is a unit test (`NothingAboutVisitedSitesIsKeptOrSentWhileThePlanIsPaused`), not a row here;
+- ten stops of the service: in the moment in which Windows calls it stopped, every DNS list is back;
 - removal right after a crash: every DNS list and browser policy is as it was before OSRA.
 
 ##### Hand check on a real computer with Windows 11 (about an hour)

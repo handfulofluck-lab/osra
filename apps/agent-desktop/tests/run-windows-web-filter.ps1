@@ -416,6 +416,18 @@ try {
     Assert-Ok 'both sites are as before the flood' ((Wait-Until 40 { (Test-Blocked $blocked) -and (Test-Open $open) }) -gt 0)
 
     # --- 4. The parent allows the site; the service stops and starts ----------------------------
+    # Looked at in the moment in which Windows calls the service stopped. Mutant: let its process end while the web filter is
+    # still putting the DNS lists back. Whether a stop is caught in the middle is luck, so ten, and unit tests for the order.
+    $early = @()
+    foreach ($round in 1..10) {
+        Stop-Service $serviceName
+        $left = @((Get-Item 'HKLM:\SOFTWARE\OSRA\WebFilter\Dns' -ErrorAction SilentlyContinue).Property | Where-Object { $_ })
+        $ours = @((Get-Settings) -split "`n" | Where-Object { $_ -match '=(127\.0\.0\.1|::1)[, ]' })
+        if ($left.Count -gt 0 -or $ours.Count -gt 0) { $early += "round ${round}: $($left.Count) still to put back; $($ours -join '; ')" }
+        Start-Service $serviceName
+        if ((Wait-Until 60 { Test-Blocked $blocked }) -le 0) { $early += "round ${round}: the filter did not come back" }
+    }
+    Assert-Ok "ten stops: the service has stopped only when every DNS list is back ($($early -join ' | '))" ($early.Count -eq 0)
     Stop-Service $serviceName
     Assert-Ok 'plan running, service stopped: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
     # What somebody chose after the filter started is theirs, so that is what comes back. Then the first list again.
