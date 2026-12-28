@@ -64,6 +64,7 @@ class GenericInAppSearch1856Test {
         Mockito.`when`(rules.socialMonitoringEnabled(RuleRepository.IN_APP_SEARCH_KEY)).thenAnswer { inAppSearchEnabled() }
         Mockito.`when`(rules.socialMonitoringEnabled("youtube")).thenAnswer { youtubeEnabled() }
         kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.isSignAndUploadAllowed()).thenReturn(true)
             Mockito.`when`(settings.childId()).thenReturn("child-1")
             Mockito.`when`(settings.deviceId()).thenReturn("device-1")
         }
@@ -778,6 +779,7 @@ class GenericInAppSearch1856Test {
         Mockito.`when`(rules.socialMonitoringEnabled(RuleRepository.IN_APP_SEARCH_KEY)).thenAnswer { inAppOn }
         Mockito.`when`(rules.socialMonitoringEnabled("youtube")).thenReturn(true)
         kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.isSignAndUploadAllowed()).thenReturn(true)
             Mockito.`when`(settings.childId()).thenReturn("child-1")
             Mockito.`when`(settings.deviceId()).thenReturn("device-1")
         }

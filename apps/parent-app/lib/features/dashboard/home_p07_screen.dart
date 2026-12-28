@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../auth/sign_out.dart';
 import '../children/awaiting_restart_notice.dart';
+import '../children/pin_opening_notice.dart';
+import '../children/command_messages.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../api/phone_mfa_api.dart';
@@ -38,6 +41,7 @@ import '../alerts/time_request_actions.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
 import '../children/child_platform.dart' show noDeviceSendsMinutes;
+import '../children/command_history_screen.dart' show formatCommandTime;
 import '../children/internet_state.dart';
 import '../family/family_screen.dart';
 import '../pairing/pair_qr_screen.dart' show pairClaimDeviceLabel;
@@ -464,8 +468,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
         2 => const FamilyScreen(),
         _ => _HomeSettingsTab(
             onSignOut: () async {
-              await ref.read(authProvider.notifier).logout();
-              if (context.mounted) context.go('/login');
+              if (await signOutOrExplain(context, ref) && context.mounted) context.go('/login');
             },
           ),
       },
@@ -1531,6 +1534,7 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
         'cyberbullying' => l10n.alertCategoryCyberbullying,
         'self_harm' => l10n.alertCategorySelfHarm,
         'helpline_visit' => l10n.alertCategoryHelplineVisit,
+        'device_pin_reset' => l10n.commandResetPin,
         'grooming' => l10n.alertCategoryGrooming,
         'web_threat' => l10n.alertCategoryWebThreat,
         'suggestive_site' => l10n.alertTitleSuggestiveSite,
@@ -1722,6 +1726,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
   bool _busyInternet = false;
   bool _busyLock = false;
   bool? _optimisticLocked;
+  int _lockSend = 0;
 
   @override
   void dispose() {
@@ -1864,26 +1869,40 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
   }
 
   Future<void> _toggleChildLock(
-    List<Device> lockableDevices,
+    List<Device> devices,
     bool currentlyLocked,
   ) async {
-    if (_busyLock || lockableDevices.isEmpty) return;
+    // [devices] can hold a computer that is there only to be unlocked; a new lock never goes to it.
+    final targets = currentlyLocked
+        ? devices
+        : [for (final d in devices) if (deviceRunsControl(d, 'lock_screen')) d];
+    if (_busyLock || targets.isEmpty) return;
     final l10n = context.l10n;
     final command = currentlyLocked ? 'unlock' : 'lock';
+    final send = ++_lockSend;
     setState(() {
       _busyLock = true;
       _optimisticLocked = !currentlyLocked;
     });
     try {
       final api = ref.read(apiClientProvider).raw;
-      for (final d in lockableDevices) {
-        await api.post(
+      // The server answers 200 also when it refuses the command at once (`status: failed` and a reason).
+      String? refusal;
+      for (final d in targets) {
+        final body = (await api.post(
           '/v1/devices/${d.id}/command',
           data: {'command': command},
-        );
+        ))
+            .data;
+        if (body is Map && body['status'] == 'failed') {
+          final name = resolveDeviceDisplayName(d, ref.read(deviceDisplayNameOverridesProvider)).effectiveName;
+          refusal ??= commandRefusalText(l10n, command, name, body['reason'], devicePlatform: d.platform);
+        }
         ref.invalidate(deviceCommandHistoryProvider(d.id));
       }
-      if (mounted) {
+      if (mounted && refusal != null) {
+        showErrorSnackBar(context, refusal);
+      } else if (mounted) {
         final actionText = currentlyLocked
             ? l10n.homeUnlockAllDevices
             : l10n.homeLockAllDevices;
@@ -1891,12 +1910,11 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
           ScaffoldMessenger.of(context),
           message: '$actionText · ${l10n.homeSentToPhone}',
           undoLabel: l10n.undo,
-          onUndo: () => unawaited(_toggleChildLock(lockableDevices, !currentlyLocked)),
+          onUndo: () => unawaited(_toggleChildLock(targets, !currentlyLocked)),
         );
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _optimisticLocked = null);
         showErrorSnackBar(
           context,
           friendlyErrorText(l10n, e, () => l10n.commandFailed),
@@ -1904,7 +1922,31 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       }
     } finally {
       if (mounted) setState(() => _busyLock = false);
+      // From here the command history decides what the button offers, once it holds this command. An Undo in
+      // the meantime is a send of its own and settles this itself.
+      for (final d in targets) {
+        if (!mounted) break;
+        try {
+          await ref.read(deviceCommandHistoryProvider(d.id).future);
+        } catch (_) {}
+      }
+      if (mounted && send == _lockSend) setState(() => _optimisticLocked = null);
     }
+  }
+
+  /// The newest Lock or Unlock of a device, when it failed or ran out within the last day. An older one is
+  /// history, which the child's page keeps. One that the server ended because the phone was opened with the parent
+  /// PIN meanwhile (`superseded`) didn't fail, so it is not told.
+  DeviceCommand? _lateRefusal(List<DeviceCommand> history, DateTime now) {
+    DeviceCommand? newest;
+    for (final c in history) {
+      final created = c.createdAt;
+      if (created == null || (c.type != 'lock' && c.type != 'unlock')) continue;
+      if (newest == null || created.isAfter(newest.createdAt!)) newest = c;
+    }
+    if (newest == null || (newest.status != 'failed' && newest.status != 'expired')) return null;
+    if (newest.result?['reason'] == 'superseded') return null;
+    return now.difference(newest.createdAt!) < const Duration(days: 1) ? newest : null;
   }
 
   bool _isDeviceAckedLocked(List<DeviceCommand> history) {
@@ -1938,7 +1980,12 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     // #1089: an iPhone joins Lock / Pause internet only once its own report says `ready`.
     final lockableDevices = [
       for (final d in devices)
-        if (deviceRunsControl(d, 'lock_screen')) d,
+        if (deviceRunsControl(d, 'lock_screen') ||
+            // A computer that can no longer lock can still be unlocked.
+            (_isComputer(d) &&
+                standingLock(ref.watch(deviceCommandHistoryProvider(d.id)).valueOrNull ?? const []) ==
+                    StandingLock.locked))
+          d,
     ];
     final iosLockReady = iosOnly && lockableDevices.isNotEmpty;
     // U104: +15/+30 on an iPhone needs #1278 proven on a device first; flip once its row passes.
@@ -1973,13 +2020,22 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
             const <Geofence>[]
         : const <Geofence>[];
 
-    final derivedLocked = lockableDevices.isNotEmpty &&
-        lockableDevices.every((d) {
-          final h = ref.watch(deviceCommandHistoryProvider(d.id)).valueOrNull ??
-              const <DeviceCommand>[];
-          return _isDeviceAckedLocked(h);
-        });
-    final isLocked = _optimisticLocked ?? derivedLocked;
+    final lockHistories = [
+      for (final d in lockableDevices)
+        ref.watch(deviceCommandHistoryProvider(d.id)).valueOrNull ?? const <DeviceCommand>[],
+    ];
+    // "Paused" under the child's name is a fact: every device has confirmed the lock.
+    final isLocked = lockHistories.isNotEmpty && lockHistories.every(_isDeviceAckedLocked);
+    // The button offers the way back as soon as a lock is on its way. A device that refused it doesn't count.
+    final standing = lockHistories.map(standingLock).toList();
+    final offersUnlock = _optimisticLocked ??
+        (isLocked || (standing.contains(StandingLock.locked) && !standing.contains(StandingLock.none)));
+    // A button that does nothing is worse than none: a computer shows only what it can do (#627).
+    final onlyComputers = devices.isNotEmpty && devices.every(_isComputer);
+    final showLock = !onlyComputers || lockableDevices.isNotEmpty;
+    final showInternet = !onlyComputers ||
+        internetPaused ||
+        devices.any((d) => deviceRunsControl(d, 'pause_internet'));
 
     final stateLabel = resolveHomeChildStateLabel(
       l10n: l10n,
@@ -2075,6 +2131,14 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                   deviceName: resolveDeviceDisplayName(d, ref.watch(deviceDisplayNameOverridesProvider)).effectiveName,
                 ),
               ),
+            for (final d in devices)
+              PinOpeningNotice(
+                device: d,
+                deviceName: devices.length > 1
+                    ? resolveDeviceDisplayName(d, ref.watch(deviceDisplayNameOverridesProvider)).effectiveName
+                    : null,
+                padding: const EdgeInsets.only(top: AppSpace.sm),
+              ),
             if (offlineDevices.isNotEmpty) ...[
               const SizedBox(height: AppSpace.sm),
               for (final d in offlineDevices)
@@ -2159,7 +2223,9 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               internetBusy: _busyInternet || ref.watch(internetPostingProvider(child.id)),
               internetPaused: internetPaused,
               lockBusy: _busyLock,
-              isLocked: isLocked,
+              isLocked: offersUnlock,
+              showLock: showLock,
+              showInternet: showInternet,
               onPlus15: () => _scheduleBonusGrant(15),
               onPlus30: () => _scheduleBonusGrant(30),
               onPlus60: () => _scheduleBonusGrant(60),
@@ -2173,7 +2239,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                 restOfToday: true,
               ),
               onToggleInternet: () => _toggleChildInternet(internetPaused),
-              onToggleLock: () => _toggleChildLock(lockableDevices, isLocked),
+              onToggleLock: () => _toggleChildLock(lockableDevices, offersUnlock),
               onIosNotYetTap: () {
                 ScaffoldMessenger.of(context)
                   ..hideCurrentSnackBar()
@@ -2182,6 +2248,9 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                   );
               },
             ),
+            for (final (i, d) in lockableDevices.indexed)
+              if (_lateRefusal(lockHistories[i], now) case final refused?)
+                _LockRefusedLine(command: refused, device: d, named: devices.length > 1),
             if (internetReceipt != null) ...[
               const SizedBox(height: AppSpace.xs),
               Semantics(
@@ -2252,6 +2321,51 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     return parts.isEmpty ? null : parts.join(' · ');
   }
 }
+
+/// A Lock or Unlock that a device refused or never answered, in the words of the child's page.
+class _LockRefusedLine extends ConsumerWidget {
+  final DeviceCommand command;
+  final Device device;
+  final bool named;
+
+  const _LockRefusedLine({required this.command, required this.device, required this.named});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final style = Theme.of(context).textTheme.bodySmall;
+    final name = resolveDeviceDisplayName(device, ref.watch(deviceDisplayNameOverridesProvider)).effectiveName;
+    final latest = l10n.latestCommand(
+      l10n.commandType(command.type),
+      l10n.commandStatus(command.status),
+      formatCommandTime(context, command.createdAt),
+    );
+    final reason = command.refusalReason;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.xs),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Column(
+          key: ValueKey('homeLockRefused-${device.id}'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              named ? '${firstStrongIsolate(name)} · $latest' : latest,
+              style: style?.copyWith(color: context.tokens.onSurfaceVariant),
+            ),
+            if (reason != null)
+              Text(
+                commandRefusalText(l10n, command.type, name, reason, devicePlatform: device.platform),
+                style: style?.copyWith(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _OfflineDevicePill extends ConsumerWidget {
   final Device device;
   final DateTime now;
@@ -2479,12 +2593,37 @@ class _HomeTimeLeftBlock extends StatelessWidget {
 
 /// #1089: whether [device] can run the control behind [feature] (`lock_screen`, `pause_internet`).
 ///
-/// Android always can. An iPhone can only once its own capability report says `ready`: the server keeps
+/// Android always can. A Windows PC or a Mac can when its own report says `ready` or `degraded` (#627). An iPhone can only once its own capability report says `ready`: the server keeps
 /// answering `not_supported` from its table until the iOS build really shields (Screen Time), so the
 /// buttons stay "Not yet available on iPhone" until then and never send a command the phone would refuse.
 /// The legacy dashboard uses the same capability rule for retries.
-bool deviceRunsControl(Device device, String feature) =>
-    device.platform.toLowerCase() != 'ios' || device.setup?.feature(feature) == 'ready';
+bool deviceRunsControl(Device device, String feature) {
+  final state = device.setup?.feature(feature);
+  if (_isComputer(device)) return state == 'ready' || state == 'degraded';
+  return device.platform.toLowerCase() != 'ios' || state == 'ready';
+}
+
+bool _isComputer(Device device) => const {'windows', 'macos'}.contains(device.platform.toLowerCase());
+
+/// What the newest lock or unlock of one device amounts to for Home's button: a lock that is confirmed or on
+/// its way, one that failed or expired, or nothing to undo.
+enum StandingLock { none, locked, refused }
+
+StandingLock standingLock(List<DeviceCommand> history) {
+  DeviceCommand? newest;
+  for (final c in history) {
+    if (c.type != 'lock' && c.type != 'unlock') continue;
+    // An unlock that never worked leaves the lock before it in place.
+    if (c.type == 'unlock' && (c.status == 'failed' || c.status == 'expired')) continue;
+    final created = c.createdAt, latest = newest?.createdAt;
+    if (newest == null || (created != null && (latest == null || created.isAfter(latest)))) newest = c;
+  }
+  return switch ((newest?.type, newest?.status)) {
+    ('lock', 'pending' || 'delivered' || 'acked') => StandingLock.locked,
+    ('lock', _) => StandingLock.refused,
+    _ => StandingLock.none,
+  };
+}
 
 class _ChildActionGroup extends StatelessWidget {
   final String childId;
@@ -2498,6 +2637,8 @@ class _ChildActionGroup extends StatelessWidget {
   final bool internetPaused;
   final bool lockBusy;
   final bool isLocked;
+  final bool showLock;
+  final bool showInternet;
   final VoidCallback onPlus15;
   final VoidCallback onPlus30;
   final VoidCallback onPlus60;
@@ -2523,6 +2664,8 @@ class _ChildActionGroup extends StatelessWidget {
     required this.internetPaused,
     required this.lockBusy,
     required this.isLocked,
+    this.showLock = true,
+    this.showInternet = true,
     required this.onPlus15,
     required this.onPlus30,
     required this.onPlus60,
@@ -2698,7 +2841,7 @@ class _ChildActionGroup extends StatelessWidget {
         label: l10n.homeBonusPlus2h,
         onPressed: bonusBusy ? null : onPlus120,
       ),
-      _actionButton(
+      if (showInternet) _actionButton(
         context,
         key: ValueKey('homeActionPauseInternet-$childId'),
         icon: internetPaused ? Icons.wifi : Icons.wifi_off,
@@ -2709,7 +2852,7 @@ class _ChildActionGroup extends StatelessWidget {
         highlighted: internetPaused,
         iosReady: iosInternetReady,
       ),
-      _actionButton(
+      if (showLock) _actionButton(
         context,
         key: ValueKey('homeActionLock-$childId'),
         icon: isLocked ? Icons.lock_open : Icons.lock_outline,
@@ -2767,7 +2910,7 @@ class _ChildActionGroup extends StatelessWidget {
             else if (rest.length >= 2)
               pairRow(rest)
             else if (rest.isNotEmpty)
-              rest.first,
+              SizedBox(width: double.infinity, child: rest.first),
           ],
         );
       },
@@ -2776,7 +2919,7 @@ class _ChildActionGroup extends StatelessWidget {
 }
 
 class _HomeSettingsTab extends ConsumerWidget {
-  final VoidCallback onSignOut;
+  final Future<void> Function() onSignOut;
 
   const _HomeSettingsTab({required this.onSignOut});
 
