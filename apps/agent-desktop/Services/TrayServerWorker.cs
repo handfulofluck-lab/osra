@@ -50,10 +50,16 @@ public sealed class TrayPipeServerFactory : ITrayServerFactory
 
 public sealed class TrayServerEvents
 {
-    public Func<JsonElement, CancellationToken, Task> Capabilities { get; init; } = (_, _) => Task.CompletedTask;
+    public Func<string, JsonElement, CancellationToken, Task> Capabilities { get; init; } = (_, _, _) => Task.CompletedTask;
 
     /// <summary>#1133: answers for the pairing file. Without it no PIN is right and nothing can be paired.</summary>
     public ServicePairing? Pairing { get; init; }
+
+    /// <summary>osra-security#241: this session has just paired the computer. The account that an earlier pairing named goes.</summary>
+    public Action<int> NewPairing { get; init; } = _ => { };
+
+    /// <summary>osra-security#241: the parent has named the child's Windows account, in the session that has just paired.</summary>
+    public Func<int, string, CancellationToken, Task> ChildAccount { get; init; } = (_, _, _) => Task.CompletedTask;
 }
 
 public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
@@ -87,6 +93,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     private DateTime? _lastSosUtc;
     private readonly SemaphoreSlim _oneSos = new(1, 1); // the page and the tray may both hear the keys, at the same moment
     private bool _openedWithPin;
+    // osra-security#241: a parent may be called away from the page, and the window may stay open for days.
+    internal static readonly TimeSpan TimeToName = TimeSpan.FromMinutes(30);
+    private (int SessionId, CancellationToken Connection, TimeSpan Since)? _mayName;
     private static readonly TimeSpan FirstRestartPause = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan LastRestartPause = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan RestartsForgotten = TimeSpan.FromMinutes(30);
@@ -175,7 +184,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     /// <summary>A PIN or an SOS from a page on a desktop of its own. It goes the same way as one from the tray.</summary>
     internal async Task<TrayMessage?> FromScreen(int sessionId, TrayMessage message, CancellationToken cancellationToken)
     {
-        var answer = await HandleMessage(sessionId, message, cancellationToken);
+        var answer = await HandleMessage(sessionId, "", message, cancellationToken); // only a report needs to know whose it is
         // The tray's own page lies on the ordinary desktop meanwhile, and the PIN opens both.
         if (answer?.Kind == TrayMessageKind.pin_result &&
             TrayMessages.Read<TrayMessages.PinResultPayload>(answer).Answer == PinAnswer.Right)
@@ -207,7 +216,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             if (_disturbanceSaid is { } last && now - last < BetweenDisturbances) return;
             _disturbanceSaid = now;
         }
-        _ = PostTamperAlert("lock_page_disturbed",
+        _ = PostTamperAlert("lock_page_disturbed", "Protection on the computer was interrupted",
             "Another program on the computer keeps getting in the way of the lock screen. OSRA keeps bringing the lock screen back.");
     }
 
@@ -331,7 +340,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                                 ["failureCount"] = failureCount,
                             };
                             if (squatterImage is not null) metadata["squatterImage"] = squatterImage;
-                            _ = PostTamperAlert("tray_pipe_create_failed",
+                            _ = PostTamperAlert("tray_pipe_create_failed", "Part of OSRA couldn't start on the computer",
                                 "Part of OSRA could not start on the computer. If a lock or limit is active and this continues, OSRA will lock the computer to keep it protected.",
                                 extraMetadata: metadata);
                         }
@@ -443,8 +452,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 {
                     // Not awaited: with a slow network this loop would stand still for a minute. No tray would get its
                     // connection meanwhile, and the service could not stop.
-                    _ = PostTamperAlert("tray_offline_fallback",
-                        "Part of OSRA stopped running on the computer while a lock or limit was active, so OSRA locked the computer. This can happen if someone closed it.");
+                    _ = PostTamperAlert("tray_offline_fallback", "OSRA locked the computer",
+                        "Part of OSRA stopped running on the computer while a lock or limit was active, so OSRA locked the computer. This can happen by itself or if someone closed it.");
                 }
             }
             catch (Exception ex)
@@ -468,11 +477,11 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     }
 
     private void ReportPersistenceFailure() => _ = PostTamperAlert("restriction_store_write_failed",
+        "A lock or limit couldn't be saved on the computer",
         "OSRA could not save the current lock or limit on the computer. It is still applied, and OSRA keeps trying to save it.",
-        _restrictions.RestoredUnreadable ? "critical" : "high", "OSRA could not save a setting on the computer");
+        _restrictions.RestoredUnreadable ? "critical" : "warning");
 
-    private Task PostTamperAlert(string type, string body, string severity = "critical",
-        string title = "Protection on the computer was interrupted",
+    private Task PostTamperAlert(string type, string title, string body, string severity = "critical",
         Dictionary<string, object>? extraMetadata = null)
     {
         var metadata = extraMetadata ?? new Dictionary<string, object> { ["type"] = type };
@@ -538,7 +547,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             JsonSerializer.SerializeToElement(new { accepted }));
     }
 
-    private async Task<TrayMessage?> HandleMessage(int sessionId, TrayMessage message, CancellationToken cancellationToken)
+    private async Task<TrayMessage?> HandleMessage(int sessionId, string userSid, TrayMessage message, CancellationToken cancellationToken)
     {
         switch (message.Kind)
         {
@@ -573,7 +582,27 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 _ = Pair(sessionId, TrayMessages.Read<TrayMessages.PairPayload>(message), cancellationToken);
                 break;
             case TrayMessageKind.capabilities:
-                await _events.Capabilities(message.Payload!.Value, cancellationToken);
+                await _events.Capabilities(userSid, message.Payload!.Value, cancellationToken);
+                break;
+            case TrayMessageKind.child_account:
+                // osra-security#241: a paired computer ignores it, with one exception: the window that has just paired it, on
+                // the same connection, may name the account once within 30 minutes.
+                lock (_gate)
+                {
+                    if (_mayName is not { } may || may.SessionId != sessionId || may.Connection != cancellationToken ||
+                        Uptime() - may.Since >= TimeToName)
+                    {
+                        _log.LogWarning("child_account ignored: this window has not just paired the computer");
+                        break;
+                    }
+                    _mayName = null;
+                }
+                await _events.ChildAccount(sessionId, message.Payload!.Value.GetProperty("sid").GetString()!, cancellationToken);
+                break;
+            case TrayMessageKind.child_account_skipped:
+                // Another window's word ends nothing here.
+                lock (_gate)
+                    if (_mayName is { } open && open.SessionId == sessionId && open.Connection == cancellationToken) _mayName = null;
                 break;
         }
         return null;
@@ -581,26 +610,51 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
     private async Task Pair(int sessionId, TrayMessages.PairPayload request, CancellationToken cancellationToken)
     {
+        PairingAnswer answer;
+        Exception? trouble = null;
+        var told = false;
         try
         {
-            var answer = _events.Pairing is { } pairing
+            answer = _events.Pairing is { } pairing
                 ? await pairing.PairAsync(sessionId, request.Code!, request.Entered!, request.Administrator,
-                    () => Reply(new PairingAnswer(PairingStatus.waiting)), cancellationToken)
+                    () => Reply(new PairingAnswer(PairingStatus.waiting)), cancellationToken, Stored)
                 : new PairingAnswer(PairingStatus.failed);
-            // Everybody's tray learns it, so a second pairing window closes too. First the state: the PIN is set by then.
-            if (answer.Status == PairingStatus.paired && _events.Pairing is { } paired)
-            {
-                if (Greeting(paired) is { } greeting)
-                    lock (_gate)
-                        foreach (var slot in _slots.Values)
-                            foreach (var message in greeting) slot.Enqueue(message);
-            }
-            Reply(answer);
         }
-        catch (OperationCanceledException) { } // the tray has gone, and with it the window that waited
         catch (Exception ex)
         {
-            _log.LogError(ex, "Could not answer a pairing request");
+            // Whatever went wrong, the window that waits gets its one answer.
+            trouble = ex;
+            answer = new PairingAnswer(PairingStatus.failed);
+        }
+        if (cancellationToken.IsCancellationRequested) return; // the tray has gone, and with it the window that waited
+        try
+        {
+            // First the state: the PIN is set by then. A computer that was paired before has not said it yet.
+            if (answer.Status == PairingStatus.paired && !told) TellEverybody();
+        }
+        catch (Exception ex)
+        {
+            trouble = ex;
+        }
+        Reply(answer);
+        // Last, so that nothing about the log stands between the window and its answer.
+        if (trouble is not null) _log.LogError(trouble, "A pairing request ended with an error");
+
+        void Stored()
+        {
+            _events.NewPairing(sessionId);
+            lock (_gate) _mayName = (sessionId, cancellationToken, Uptime());
+            TellEverybody();
+        }
+
+        // Everybody's tray learns it, so a second pairing window closes too.
+        void TellEverybody()
+        {
+            if (_events.Pairing is not { } pairing || Greeting(pairing) is not { } greeting) return;
+            lock (_gate)
+                foreach (var slot in _slots.Values)
+                    foreach (var message in greeting) slot.Enqueue(message);
+            told = true;
         }
 
         void Reply(PairingAnswer answer)
@@ -643,7 +697,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     {
         private readonly InteractiveSession _session;
         private readonly ITrayServer _server;
-        private readonly Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> _handle;
+        private readonly Func<int, string, TrayMessage, CancellationToken, Task<TrayMessage?>> _handle;
         private readonly ILogger<TrayServerWorker> _log;
         private readonly DesktopRestrictionState _restrictions;
         private readonly Func<DateTime> _clock;
@@ -672,7 +726,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         public bool IsCompleted => _completed;
 
         public SessionSlot(InteractiveSession session, ITrayServer server,
-            Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
+            Func<int, string, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
             DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null, Func<IReadOnlyList<TrayMessage>?>? greeting = null,
             Func<bool>? windowsShowsItsOwnPage = null)
         {
@@ -856,7 +910,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 lock (_gate) _busy = true;
                 try
                 {
-                    if (await _handle(_session.SessionId, message, cancellationToken) is { } response)
+                    if (await _handle(_session.SessionId, _session.UserSid, message, cancellationToken) is { } response)
                         Enqueue(response);
                 }
                 finally

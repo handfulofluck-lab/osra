@@ -85,7 +85,22 @@
     <value>OSRA Kids tidak merespons. Tunggu satu menit, lalu coba lagi. Jika masih belum berhasil, mulai ulang komputer.</value>
   </data>
   <data name="PinTypeAgain" xml:space="preserve">
-    <value>Program lain mengganggu. Tunggu sebentar, lalu ketik PIN lagi.</value>
+    <value>Program lain menghalangi. Tunggu sebentar, lalu masukkan PIN lagi.</value>
+  </data>
+  <data name="PinWrong" xml:space="preserve">
+    <value>PIN salah.</value>
+  </data>
+  <data name="ReadAloud" xml:space="preserve">
+    <value>Bacakan</value>
+  </data>
+  <data name="NoVoice" xml:space="preserve">
+    <value>Komputer ini tidak memiliki suara untuk bahasa ini, jadi halaman ini tidak dapat dibacakan.</value>
+  </data>
+  <data name="DigitEntered" xml:space="preserve">
+    <value>Digit dimasukkan</value>
+  </data>
+  <data name="DigitDeleted" xml:space="preserve">
+    <value>Digit dihapus</value>
   </data>
   <data name="Accessibility" xml:space="preserve">
     <value>Aksesibilitas</value>
@@ -140,5 +155,20 @@
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>Diblokir oleh OSRA Kids</value>
+  </data>
+  <data name="ChildAccountTitle" xml:space="preserve">
+    <value>Akun anak Anda</value>
+  </data>
+  <data name="ChildAccountIntro" xml:space="preserve">
+    <value>Pilih akun Windows yang digunakan anak Anda di komputer ini.</value>
+  </data>
+  <data name="ChildAccountAdminNote" xml:space="preserve">
+    <value>Administrator. Anak Anda memerlukan akun standar.</value>
+  </data>
+  <data name="ChildAccountNoAccountHint" xml:space="preserve">
+    <value>Belum ada akun untuk anak Anda? Tambahkan akun standar di Pengaturan Windows, lalu kembali ke sini.</value>
+  </data>
+  <data name="ChildAccountContinue" xml:space="preserve">
+    <value>Lanjutkan</value>
   </data>
 </root>

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../social/quoted_message_text.dart';
@@ -213,22 +214,25 @@ class SnippetVaultModal extends StatelessWidget {
                     Text(l10n.decryptedContent,
                         style: theme.textTheme.labelMedium?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant)),
-                    InkWell(
-                      onTap: () {
-                        Clipboard.setData(ClipboardData(text: quotedMessageForCopy(l10n, snippet)));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(l10n.contentCopied)));
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 4, vertical: 2),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.copy, size: 14),
-                            const SizedBox(width: 4),
-                            Text(l10n.copy, style: theme.textTheme.labelSmall),
-                          ],
+                    Semantics(
+                      button: true,
+                      child: InkWell(
+                        onTap: () {
+                          Clipboard.setData(ClipboardData(text: quotedMessageForCopy(l10n, snippet)));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(l10n.contentCopied)));
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 4, vertical: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.copy, size: 14),
+                              const SizedBox(width: 4),
+                              Text(l10n.copy, style: theme.textTheme.labelSmall),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -268,11 +272,7 @@ class SnippetVaultModal extends StatelessWidget {
               runSpacing: 4,
               children: [
                 for (final c in concernTypes)
-                  Chip(
-                    visualDensity: VisualDensity.compact,
-                    label: Text(l10n.searchRiskCategory(c),
-                        style: theme.textTheme.bodySmall),
-                  ),
+                  FittingChip(l10n.searchRiskCategory(c)),
               ],
             ),
           ],

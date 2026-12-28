@@ -108,12 +108,12 @@ class AdminReceiverContractTest {
         assertEquals("device_admin.xml must declare one <uses-policies> block", 1, blocks.size)
         val declared = blocks.single().children().map { it.tagName }.toSet()
 
-        // ADR-0010: force-lock is what DeviceAdminManager.lockNow() needs; watch-login is the reviewed
-        // pairing of the receiver's callbacks. Equality, not containment, so a dropped or added policy
-        // changes what the activation sheet grants and fails here.
+        // ADR-0010: force-lock is what DeviceAdminManager.lockNow() needs, and the receiver reads no
+        // unlock attempts, so watch-login may not come back. Equality, not containment, so a dropped or
+        // added policy changes what the activation sheet grants and fails here.
         assertEquals(
             "device_admin.xml no longer matches ADR-0010's reviewed policy set",
-            setOf("force-lock", "watch-login"),
+            setOf("force-lock"),
             declared,
         )
     }
