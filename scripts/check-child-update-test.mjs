@@ -88,8 +88,11 @@ test("an incomplete pass file publishes nothing", () => {
 test("no answer from GitHub is a refusal, never a yes", () => {
   const facts = (answer) => githubFacts("o/r", () => answer);
   assert.throws(() => facts({}).isKept(A), /no clear answer/);
-  assert.equal(facts({ total_count: 0 }).isKept(A), false);
-  assert.equal(facts({ total_count: 1 }).isKept(A), true);
+  assert.throws(() => facts({ assets: [] }).isKept(A), /no clear answer/);
+  const held = (name) => facts({ assets: [{ name: "latest.json" }, { name }] });
+  assert.equal(held(`${keptName(B)}.apk`).isKept(A), false);
+  assert.equal(held(`${keptName(A)}.apk`).isKept(A), true);
+  assert.equal(held(`${keptName(A)}.sha256`).isKept(A), true);
   assert.equal(facts({}).contains(MAIN, A), false);
   assert.equal(facts({ status: "diverged" }).contains(MAIN, A), false);
   assert.equal(facts({ status: "behind" }).contains(MAIN, A), false);
@@ -189,8 +192,11 @@ test("the file is checked again and kept with its hash before it is published, a
   ].map((name) => publish.indexOf(name));
   assert.ok(order.every((at, index) => at > (order[index - 1] ?? 0)), `wrong order: ${order}`);
   const keep = step(publish, "Keep this exact file and its hash");
-  assert.ok(keep.includes(`name: ${keptName("${{ needs.update-test-gate.outputs.commit }}")}`));
-  assert.match(keep, /if-no-files-found: error/);
+  assert.ok(keep.includes(`KEPT: ${keptName("${{ needs.update-test-gate.outputs.commit }}")}\n`));
+  assert.match(keep, /cp "\$STAGING_APK_OUT" "\$RUNNER_TEMP\/kept\/\$KEPT\.apk"/);
+  // Mutant: add `--clobber`, and one commit can be published twice.
+  assert.equal([...keep.matchAll(/gh release upload staging-child-test /g)].length, 2);
+  assert.doesNotMatch(keep, /clobber|staging-child-latest/);
   assert.match(step(publish, "The update test may still go on"), /child-update-test\.mjs recheck/);
   const after = step(publish, "The stable channel did not move");
   assert.match(after, /if: always\(\)/);

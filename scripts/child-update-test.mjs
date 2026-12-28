@@ -11,7 +11,9 @@ import { pathToFileURL } from "node:url";
 export const PASS_FILE = ".github/child-android-update-test.json";
 const SHA = /^[0-9a-f]{40}$/;
 
-/** The kept file of a commit. Its existence is also the record that the commit was used. */
+const TEST_RELEASE = "staging-child-test";
+
+/** The name of a commit's kept file in the test release. Its existence is the record that the commit was used. */
 export function keptName(commit) {
   return `child-update-test-${commit}`;
 }
@@ -65,9 +67,10 @@ function api(path) {
 export function githubFacts(repo, ask = api) {
   return {
     isKept(commit) {
-      const { total_count: count } = ask(`repos/${repo}/actions/artifacts?per_page=1&name=${keptName(commit)}`);
-      if (!Number.isInteger(count)) throw new Error("GitHub gave no clear answer about kept files");
-      return count > 0;
+      const { assets } = ask(`repos/${repo}/releases/tags/${TEST_RELEASE}`);
+      // The release always holds the published file and its manifest, so an empty list is not an answer.
+      if (!Array.isArray(assets) || assets.length === 0) throw new Error("GitHub gave no clear answer about kept files");
+      return assets.some(({ name }) => name.startsWith(keptName(commit)));
     },
     contains(newer, older) {
       const { status } = ask(`repos/${repo}/compare/${older}...${newer}`);

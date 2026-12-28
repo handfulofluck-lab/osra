@@ -2777,8 +2777,9 @@ Sat 2 Jan 2027, 18:00 UAE. The stable channel, the promotion and Google Play sta
    If the list can't be read, stop.
 3. In **Child Android**, run the workflow on `main` with `update_test_commit` (the full commit) and
    `test_channel_phones` = `1`. Leave `version_code` blank. The build number is that run's number.
-4. After the first run, download the artifact `child-update-test-<commit>`: the APK and `SHA256SUMS`. Install this
-   file by hand. The Full app is a separate app from the Play one (`com.osratech.child.full`), so it is paired anew.
+4. After the first run, download `child-update-test-<commit>.apk` from the `staging-child-test` release and compare
+   it with the `.sha256` file beside it. Install this file by hand. The Full app is a separate app from the Play
+   one (`com.osratech.child.full`), so it is paired anew.
 5. The second run's file reaches the phone only over the air.
 
 A run that fails before "Keep this exact file and its hash" can be started again as a new run. After that step the

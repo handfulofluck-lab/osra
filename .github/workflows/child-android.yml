@@ -531,7 +531,6 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read
       checks: read
     outputs:
       commit: ${{ steps.gate.outputs.commit }}
@@ -562,7 +561,6 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
-      actions: read
       checks: read
     defaults:
       run:
@@ -637,19 +635,22 @@ jobs:
           gh release view staging-child-latest --repo handfulofluck-lab/osra --json assets \
             --jq '[.assets[] | {name, size, digest, updatedAt}] | sort_by(.name)' > "$RUNNER_TEMP/stable-before.json"
           test -s "$RUNNER_TEMP/stable-before.json"
-          (cd "$(dirname "$STAGING_APK_OUT")" && sha256sum "$(basename "$STAGING_APK_OUT")" | tee SHA256SUMS)
-      # Kept before it is published: the next publication replaces the file. This is also the record that the
-      # commit was used, so a run that fails after this point needs a newly reviewed commit.
+      # Kept before it is published: the next publication replaces the file the phones ask for. The copy lies
+      # beside it in the same test release, under a name no phone asks for. It is also the record that the commit
+      # was used: without `--clobber` GitHub refuses a second one, so a run that fails after this point needs a
+      # newly reviewed commit.
       - name: Keep this exact file and its hash
         if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: child-update-test-${{ needs.update-test-gate.outputs.commit }}
-          path: |
-            ${{ runner.temp }}/staging-child-test/osra-child-full-staging-test.apk
-            ${{ runner.temp }}/staging-child-test/SHA256SUMS
-          retention-days: 30
-          if-no-files-found: error
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEPT: child-update-test-${{ needs.update-test-gate.outputs.commit }}
+        run: |
+          mkdir "$RUNNER_TEMP/kept"
+          cp "$STAGING_APK_OUT" "$RUNNER_TEMP/kept/$KEPT.apk"
+          (cd "$RUNNER_TEMP/kept" && sha256sum "$KEPT.apk" | tee "$KEPT.sha256")
+          gh release upload staging-child-test --repo handfulofluck-lab/osra "$RUNNER_TEMP/kept/$KEPT.apk"
+          gh release upload staging-child-test --repo handfulofluck-lab/osra "$RUNNER_TEMP/kept/$KEPT.sha256"
       - name: Publish rolling staging test update
         working-directory: .
         env:
