@@ -121,7 +121,8 @@ minute shows that the record goes on.
   invitation, pairing and running reset, and marks summaries and digests from before the loss as sent. It can be repeated
   after an interruption.
 - *Age rules.* `check` and `replay` print whether they apply where the command runs. Protection a parent ended stays ended only
-  where they do, so it runs with the live server's own task settings. Every ended child is looked at after the last act.
+  where they do, so it runs with the live server's own task settings. Each child whose protection this record
+  ended is looked at after the last act; an older mark says nothing, because a birthday may have opened that child since.
 - *What a parent notices.* A changed password or second step can't be brought back: the old one stops working, the parent
   uses "Forgot password", and after a changed second step the 24 hours of #2397 begin. An open SOS goes on being repeated.
   Muted alerts, switched-off mails, a parent's own alert levels and the apps whose messages are checked are as the family

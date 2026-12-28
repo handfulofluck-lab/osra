@@ -920,6 +920,26 @@ describeDatabase("after a restore from a backup", () => {
         expect((await prisma.ruleSet.findUniqueOrThrow({ where: { childId: before.child.id } })).rulesVersion).toBeGreaterThan(2);
       });
 
+      it("a child whose protection ended long ago and who has turned 13 since keeps the date and stays protected", async () => {
+        const [grown, ended] = [await family(), await family()];
+        for (const f of [grown, ended]) {
+          await prisma.child.update({ where: { id: f.child.id }, data: { birthDate: born(14), birthYear: born(14).getUTCFullYear() } });
+          await prisma.ruleSet.create({ data: defaultRuleSetRow(f.child.id) });
+        }
+        // A date below 13 closed this child in the US and left the mark. The birthday opened the gate, and the mark stays.
+        await prisma.family.update({ where: { id: grown.familyId }, data: { region: "US", timezone: "America/New_York", timezoneSource: "parent" } });
+        await prisma.child.update({ where: { id: grown.child.id }, data: { protectionEndConfirmedAt: new Date(Date.now() - 400 * 86_400_000), protectionEndConfirmedBy: grown.parent.id } });
+        expect(await active(grown)).toBe(true);
+        await seal();
+        await backup();
+        expect(await updateChildProfile({ childId: ended.child.id, parentId: ended.parent.id, data: { birthDate: born(20) }, confirmEndsProtection: true })).toMatchObject({ ok: true });
+        await lose();
+        await twice();
+        expect(await active(ended)).toBe(false);
+        expect(await active(grown)).toBe(true);
+        expect((await prisma.child.findUniqueOrThrow({ where: { id: grown.child.id } })).birthDate).toEqual(born(14));
+      });
+
       it("a child closed by a time zone and then by a date of birth stays closed when the time zone goes back", async () => {
         const f = await family();
         await prisma.child.update({ where: { id: f.child.id }, data: { birthDate: born(11), birthYear: born(11).getUTCFullYear() } });
