@@ -39,13 +39,17 @@ export interface ScreenTimeRule { dailyLimitMinutes: number; weekendLimitMinutes
   bedtimeEnabled?: boolean;
   /** #1172: School-hours blocking applies only when true; the days still split the daily limits. Missing means on. */
   schoolHoursEnabled?: boolean;
+  /** #1627: school hours also block an iPhone, only when true. Missing means the parent has not said yes. */
+  schoolHoursOnIphone?: boolean;
   schoolHours: { start: string; end: string; days: number[] }; }
 export interface WebFilterRule { blockedCategories: string[]; allowedDomains: string[];
   blockedDomains: string[]; safeSearchEnforced: boolean; }
 export interface AppRule { packageId: string; appName: string;
   action: "allow"|"block"|"time_limit"; dailyLimitMinutes?: number; }
 export interface Routine { id: UUID; name: string; startTime: string; endTime: string;
-  days: number[]; blockedApps: string[]; allowedApps: string[]; }
+  days: number[]; blockedApps: string[]; allowedApps: string[];
+  /** #1627: on an iPhone, true blocks all apps and websites, false nothing. Missing: the parent was not asked yet. */
+  blocksIphone?: boolean; }
 export interface LocationPing { deviceId: UUID; lat: number; lng: number;
   accuracyM: number; timestamp: ISODate; }
 export interface Geofence { id: UUID; childId: UUID; label: string; lat: number; lng: number;
@@ -66,6 +70,8 @@ export const ALERT_BODY_KEYS = [
   "alertBodySetupIncomplete",
   "alertBodyDataCleared",
   "alertBodyAppUninstalled",
+  // #628: a computer could not put up the lock screen for a Lock or a bedtime.
+  "alertBodyLockScreenMissing",
   "alertBodyProtectionRemovedForUninstall",
   // #1372: the owner confirmed a date of birth that ends OSRA for a child.
   "alertBodyProtectionEnded",
@@ -75,7 +81,10 @@ export const ALERT_BODY_KEYS = [
   "alertBodyTimeZoneCheck",
   // The owner put the zone right, and protection started again without a new pairing.
   "alertBodyProtectionOnAgain",
+  // Once per family after a restore from a backup: what to look at. The app adds a button to the settings.
+  "alertBodyAfterRestoreCheckSettings",
   "alertBodyUnpairedByParentPin",
+  "alertBodyParentPinSet",
   "alertBodyUnlockedByParentPin",
   "alertBodyChildDeleted",
   "alertBodyRingChildDismissed",
@@ -100,11 +109,15 @@ export const ALERT_BODY_KEYS = [
   "alertBodyVpnDetected",
   "alertBodyAccessibilityRestored",
   "alertBodyBatteryExemptionLost",
+  "alertBodyNotificationsOff",
+  "alertBodyPreciseLocationOff",
   "alertBodyPermissionMissing",
   "alertBodyPhoneBlockedScreen",
   "alertBodyComputerPartNotStarted",
   "alertBodyComputerLocked",
   "alertBodyRestrictionNotSaved",
+  "alertBodyComputerZone",
+  "alertBodyPinPaused",
   "alertBodyUnknownContact",
   "alertBodyRingGeneric",
   "alertBodyGeneric",
@@ -120,6 +133,9 @@ export const ALERT_BODY_KEYS = [
   // #1811: alert-only helpline visit (stays open, never blocked).
   "alertBodyHelplineVisit",
   "alertBodyHelplineVisitNoName",
+  // #1108: a parent sent a new PIN to a child's phone, or was refused because their own account just changed.
+  "alertBodyDevicePinReset",
+  "alertBodyDevicePinResetRefused",
 ] as const;
 export type AlertBodyKey = typeof ALERT_BODY_KEYS[number];
 export type AlertBodyParams = Record<string, string | number | boolean>;

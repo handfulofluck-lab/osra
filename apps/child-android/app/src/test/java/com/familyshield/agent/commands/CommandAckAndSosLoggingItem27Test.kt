@@ -115,7 +115,8 @@ class CommandAckAndSosLoggingItem27Test {
         val dispatcher = sourceFile("app/src/main/java/com/familyshield/agent/commands/CommandDispatcher.kt").readText()
         val poller = sourceFile("app/src/main/java/com/familyshield/agent/commands/CommandPoller.kt").readText()
         val location = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationService.kt").readText()
-        val sos = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosActivity.kt").readText()
+        val sos = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosActivity.kt").readText() +
+            sourceFile("app/src/main/java/com/familyshield/agent/sos/SosDelivery.kt").readText()
 
         // bonus_time must refresh rules so appliedRulesVersion catches up after POST /controls/children/:id/bonus
         val bonusBlock = dispatcher.substringAfter("\"bonus_time\"").substringBefore("\"wind_down\"")

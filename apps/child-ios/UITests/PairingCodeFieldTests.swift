@@ -56,6 +56,33 @@ final class PairingCodeFieldTests: XCTestCase {
         if !app.keyboards.element.waitForExistence(timeout: 3) { field.tap() }
     }
 
+    /// Moves the caret one place left and writes down what the field looks like afterwards.
+    ///
+    /// Only the key of a connected keyboard moves it: `typeText` ignores an arrow (CI run 51860927061). The
+    /// number pad normally stays on screen. In the red run 51854055332 it left after the first arrow, and after the
+    /// third one XCTest found no element with keyboard focus. Why is not known; the log line is for the next time.
+    private func moveCaretLeft(_ step: Int, field: XCUIElement, in app: XCUIApplication) {
+        field.typeKey(XCUIKeyboardKey.leftArrow.rawValue, modifierFlags: [])
+        let focused = hasFocus("pair.code", in: app)
+        print("pairing caret: left arrow \(step), field has focus: \(focused), "
+              + "number pad on screen: \(app.keyboards.firstMatch.exists), value: \(field.value as? String ?? "none")")
+        // The caret can't be read, only seen, and it blinks: three pictures, kept only when the test fails.
+        for shot in 1...3 {
+            let picture = XCTAttachment(screenshot: field.screenshot())
+            picture.name = "pairing-caret-arrow\(step)-\(shot)"
+            picture.lifetime = .deleteOnSuccess
+            add(picture)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        XCTAssertTrue(focused, "the code field lost keyboard focus after left arrow \(step)")
+    }
+
+    private func hasFocus(_ identifier: String, in app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
+        app.textFields.matching(identifier: identifier)
+            .matching(NSPredicate(format: "hasKeyboardFocus == true"))
+            .firstMatch.waitForExistence(timeout: timeout)
+    }
+
     private func paste(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
         UIPasteboard.general.string = text
         focus(field, in: app)
@@ -69,7 +96,32 @@ final class PairingCodeFieldTests: XCTestCase {
         }
         XCTAssertTrue(localizedPaste.waitForExistence(timeout: 5), "localized Paste menu item not found")
         localizedPaste.tap()
+        allowPasteIfAsked()
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+    }
+
+    /// iOS' own question "“OSRA Kids” would like to paste from “OSRAAgentUITests-Runner”". It belongs to
+    /// SpringBoard, not to the app, and the app gets the text only after the answer (red run 51921499601).
+    private var pasteQuestion: XCUIElement {
+        XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts
+            .matching(NSPredicate(format: "label CONTAINS %@", "OSRAAgentUITests-Runner")).firstMatch
+    }
+
+    /// iOS asks once per installed app, so a run may see the question or not. Both are written to the log.
+    private func allowPasteIfAsked() {
+        let question = pasteQuestion
+        guard question.waitForExistence(timeout: 3) else {
+            print("pairing paste: iOS did not ask")
+            return
+        }
+        print("pairing paste: iOS asked, allowing")
+        // The question is in the simulator's language, English, also when the app runs in Arabic.
+        let allow = question.buttons["Allow Paste"]
+        XCTAssertTrue(allow.exists, "blocked by iOS' question: it has no \"Allow Paste\" button")
+        allow.tap()
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: question)
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed,
+                       "blocked by iOS' question: it is still there after \"Allow Paste\"")
     }
 
     private func assertVisible(_ field: XCUIElement, expects expected: String, language: String,
@@ -136,8 +188,11 @@ final class PairingCodeFieldTests: XCTestCase {
         XCTAssertTrue(app2.buttons["pair.button"].isEnabled, "leading zero still completes six digits")
 
         paste("1234567", into: field2, in: app2)
-        XCTAssertTrue(app2.staticTexts["pair.error"].waitForExistence(timeout: 8),
-                      "an overlong paste must be refused with the error line")
+        let refused = app2.staticTexts["pair.error"].waitForExistence(timeout: 8)
+        print("pairing paste: error line there: \(refused), value: \(field2.value as? String ?? "none")")
+        XCTAssertTrue(refused, pasteQuestion.exists
+                      ? "blocked by iOS' question: it came late and covers the app"
+                      : "an overlong paste must be refused with the error line")
         waitFor(field2, value: "024680")
         assertVisible(field2, expects: "024680", language: language)
         app2.terminate()
@@ -149,10 +204,7 @@ final class PairingCodeFieldTests: XCTestCase {
         focus(field3, in: app3)
         app3.typeText("024681")
         waitFor(field3, value: "024681")
-        for _ in 0..<3 {
-            field3.typeKey(XCUIKeyboardKey.leftArrow.rawValue, modifierFlags: [])
-        }
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        for step in 1...3 { moveCaretLeft(step, field: field3, in: app3) }
         app3.typeText(XCUIKeyboardKey.delete.rawValue)
         waitFor(field3, value: "02681")
         assertVisible(field3, expects: "02681", language: language)

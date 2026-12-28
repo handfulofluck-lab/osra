@@ -1,0 +1,6 @@
+### Windows — the account report says whether a child's account is named (osra#2333, osra-security#241)
+- The report the OSRA Service stores and sends for a Windows computer carries `childAccountNamed` (`true` or `false`) beside `source`: `true` when a parent has named the child's Windows account on this computer, `false` otherwise. It is yes or no only — never the account's name or its Windows ID — and the tray cannot set it; the service writes it from its own protected child-account state (`DesktopCapabilitiesStore.Update`).
+- `child_account_admin` stays `ready` / `degraded` / `unavailable` as before: `true` with `ready` or `degraded` when the account is answered, `true` with `unavailable` when named but the answer is missing, `false` with `unavailable` when no account is named.
+- A report without the field (an older caller) is stored as given, with no bit. The Windows build carrying this ships only after the server that accepts the field (`osra#2333`) is on `main` and deployed.
+- Tests: `AccountReport241Tests.TheStoredReportSaysWhetherAnAccountIsNamedAndNeverCarriesIt` (named standard → true + ready; named administrator → true + degraded; named, answer missing → true + unavailable; no account named → false + unavailable; the SID never appears in the report; an old caller stores the report as given without the bit).
+- Details: private osra-security#241.
