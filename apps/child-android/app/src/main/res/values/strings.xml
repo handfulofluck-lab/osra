@@ -33,6 +33,7 @@
     <!-- Notification: a lock-screen hint for a locked phone or a device with no background launch.
          It must never carry the code. -->
     <string name="reset_code_notification_text">Tap to see it. Show it only to your parent, in person.</string>
+    <string name="pin_reset_notice">Your parent reset the PIN</string>
     <string name="reset_code_close">Close</string>
 
     <!-- Plan 2.7 (#433, #439): the pairing screen and the parent-PIN step after it. -->
@@ -318,6 +319,7 @@
     <string name="pin_gate_reason_ring">Stopping the ring needs your parent\'s PIN.</string>
     <string name="pin_gate_reason_settings">Changing this setting needs your parent\'s PIN.\nYour parent has been notified.</string>
     <string name="pin_gate_reason_parent_settings">Opening parent settings needs your parent\'s PIN.</string>
+    <string name="pin_gate_reason_already_set">A parent PIN was already set in the OSRA app. Enter that PIN.</string>
 
     <!-- RingActivity: the ring screen, read by the child. -->
     <string name="ring_title">🔔 Your parent is ringing this phone</string>
@@ -406,7 +408,7 @@
     <string name="overlay_part2_title">Background pop-ups and lock screen</string>
     <string name="overlay_part2_why">Display over other apps is on. Now allow background pop-ups and Show on Lock screen, so OSRA\'s screens can appear even when the phone is locked.</string>
     <string name="overlay_part2_button">Allow pop-ups and lock screen</string>
-    <string name="notification_paused_internet_body">Offline apps still work while internet is paused.</string>
+    <string name="notification_paused_internet_body">Offline apps and apps your parent always allows still work.</string>
     <string name="lock_always_allowed_heading">Always allowed</string>
     <string name="lock_emergency_call">Emergency call</string>
 
@@ -592,6 +594,10 @@
     <string name="pin_error_digits_only">PIN must be digits only.</string>
     <string name="pin_error_same_digit">Choose a PIN that is not all the same digit.</string>
     <string name="pin_error_weak">Choose a less predictable PIN.</string>
+    <!-- ADR-0098: shown when the button opens the phone's list. The quoted words are Android's own (Settings: filter_all_apps,
+         ignore_optimizations_on, done), the same in every language. Samsung's are not seen on a phone yet. -->
+    <string name="battery_list_hint">A list of apps opens. Choose \"All apps\" at the top, tap OSRA Kids, choose \"Don\'t optimize\", then tap \"Done\".</string>
+    <string name="battery_list_hint_samsung">A list of apps opens. Choose \"All\" at the top, find OSRA Kids and switch it off there.</string>
     <string name="oem_hint_samsung_battery">Samsung: Settings › Battery › Background usage limits → add \"OSRA Kids\" to the list of apps that are never put to sleep, and turn off \"Put unused apps to sleep\".</string>
     <string name="oem_hint_samsung_accessibility">Samsung: Settings › Accessibility › Installed apps › \"OSRA Kids\" → On. If it switches itself off, add \"OSRA Kids\" to the list of apps that are never put to sleep (Settings › Battery › Background usage limits).</string>
     <string name="oem_hint_huawei_battery">Huawei: open battery app-launch settings for \"OSRA Kids\", switch off automatic management, and allow auto-launch, secondary launch, and running in the background.</string>

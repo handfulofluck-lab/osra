@@ -26,6 +26,10 @@ export function lookupHelplineById(rawId: unknown): HelplineEntry | null {
   return loadHelplinesById().get(id) ?? null;
 }
 
+/** The alert without the service's name, also what an alert says after 90 days (ADR-0097). */
+export const HELPLINE_NO_NAME_BODY =
+  "This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.";
+
 export interface ResolvedHelplineAlert {
   metadata: Record<string, unknown>;
   title: string;
@@ -70,7 +74,7 @@ export function resolveHelplineAlert(
   return {
     metadata: {},
     title: "Connection to a help or crisis service",
-    body: "This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.",
+    body: HELPLINE_NO_NAME_BODY,
     bodyKey: "alertBodyHelplineVisitNoName",
     params: {},
     dedupeKey: `helpline:unknown:${day}`,

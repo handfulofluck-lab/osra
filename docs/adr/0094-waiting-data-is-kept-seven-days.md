@@ -55,6 +55,11 @@ others had no limit in time, and most were deleted at every pause.
 5. **What ends the waiting early.** Everything that waits is deleted, and nothing of it is sent, as soon as the phone hears
    that protection has ended for good (`endKind: "final"`), when it is unpaired, and when it is paired again. If a parent
    switches one kind off, what waits of that kind is deleted as soon as the phone hears of it.
+   A switch that is off stays off for what was read before, also when it goes on again and the app restarts. If neither
+   the phone's note of it nor the deletion nor the new settings can be stored, and the app ends at that moment, the phone
+   can't know it any more.
+   While the stored settings can't be read, nothing goes out and they are not replaced. Open point: if they can be read but
+   not understood, they count as none, and a note in them is lost.
    Only settings that arrive while protection is on count for that. During a pause the server may show every kind as off,
    and that is no parent's choice.
 6. **A pause by itself deletes nothing.** Every other stop is a pause: `endKind: "pause"`, a 428 without the mark, and any
