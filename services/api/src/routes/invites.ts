@@ -55,7 +55,7 @@ export async function inviteIdForSecret(secret: string): Promise<string | null> 
 }
 
 /** Strip credential material from a parent row before it leaves the API. */
-const sanitizeParent = ({ passwordHash: _ph, mfaSecret: _ms, ...rest }: Record<string, unknown>) => rest;
+const sanitizeParent = ({ passwordHash: _ph, mfaSecret: _ms, lastSecurityChangeAt: _lsc, ...rest }: Record<string, unknown>) => rest;
 
 type AcceptRefusal = { ok: false; status: 401 | 403 | 404 | 409; error: string };
 type AcceptDone = { ok: true; familyId: string; role: string; parent: { id: string } & Record<string, unknown> };
