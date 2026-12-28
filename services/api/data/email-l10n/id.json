@@ -118,5 +118,11 @@
   "timeZoneEndedBody": "Dengan zona waktu keluarga, OSRA berakhir untuk {child}. Aturan, Kunci, lokasi, peringatan, dan SOS tidak lagi berfungsi di perangkat {child}.",
   "timeZoneCheckTitle": "Periksa zona waktu keluarga",
   "timeZoneCheckOwnerBody": "Dengan zona waktu {zone}, OSRA telah berhenti untuk {child}. Apakah zona waktu ini benar? Buka aplikasi OSRA untuk menjawab.",
-  "timeZoneCheckBody": "Dengan zona waktu keluarga, OSRA telah berhenti untuk {child}. Pemilik keluarga diminta untuk memeriksanya."
+  "timeZoneCheckBody": "Dengan zona waktu keluarga, OSRA telah berhenti untuk {child}. Pemilik keluarga diminta untuk memeriksanya.",
+  "afterRestoreTitle": "Harap periksa pengaturan keluarga Anda",
+  "afterRestoreBody": "Kami harus memulihkan OSRA dari cadangan. Perubahan yang dibuat antara {from} dan {to} mungkin belum tersimpan. Mohon periksa hal-hal berikut:",
+  "afterRestoreRules": "Aturan, batas waktu, dan situs diblokir: apakah semuanya sudah sesuai dengan yang Anda atur?",
+  "afterRestoreNotifications": "Notifikasi dan pemeriksaan pesan: apakah orang dan peringatan yang tepat sudah aktif?",
+  "afterRestoreBirthDates": "Tanggal lahir: apakah sudah benar untuk setiap anak?",
+  "afterRestoreDevices": "Perangkat: jika Anda menghubungkan perangkat dalam rentang waktu tersebut, hubungkan kembali. Buka halaman anak Anda lalu ketuk Pasangkan perangkat."
 }

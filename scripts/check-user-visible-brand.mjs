@@ -50,6 +50,7 @@ const ALLOWED_PATHS = [
  * internal package/namespace/path identifiers pass, while a path segment or a data-folder path
  * fails in any casing and with single or double quotes.
  */
+const LEGACY_ROOT_DECLARATION = /^\s*internal const string LegacyRootSubject = "CN=FamilyShield Test Root";\s*$/;
 const LEGACY_DEMO_DECLARATION = /^\s*const LEGACY_DEMO_EMAIL = "demo@familyshield\.dev";\s*$/;
 const RULES = [
   { re: /familyshield-export/i, what: "the old export filename (use osra-export-<familyId>.json)" },
@@ -63,7 +64,12 @@ const RULES = [
   { re: /["']FamilyShield["']\s*(?:,\s*["']|\)|\+\s*["']?[\\/.])/i, what: 'the old desktop data folder as a path segment (use "OSRA")' },
   { re: /FamilyShield[\\/]/, what: "the old desktop data folder in a path (use OSRA)" },
   { re: /(?:%LOCALAPPDATA%|%APPDATA%|Application Support|Application\\ Support)[\\/]familyshield[\\/]/i, what: "the old desktop data folder in a data path (use OSRA)" },
-  { re: /FamilyShield Test Root/i, what: 'the old Windows test-certificate subject (use "OSRA Test Root")' },
+  {
+    re: /FamilyShield Test Root/i,
+    what: 'the old Windows test-certificate subject (use "OSRA Test Root")',
+    // #624: the clean-up that removes the old certificate has to name it, in this one constant.
+    allow: (p, line) => p === "apps/agent-desktop/Services/WebFilter/OldProxyCleanup.cs" && LEGACY_ROOT_DECLARATION.test(line),
+  },
   // #1621: display names, not identifiers. These are what a window title bar, a tray tooltip, an
   // installer and the AI-engine docs page actually render, so they cannot ride on internal names.
   {
@@ -220,6 +226,9 @@ function runSelfTest() {
     ["services/api/scripts/seed.ts", 'const displayedEmail = "demo@familyshield.dev";', 1],
     ["services/api/test/demo-seed-cleanup.test.ts", 'const displayedEmail = "demo@familyshield.dev";', 1],
     ["services/api/scripts/other.ts", 'const LEGACY_DEMO_EMAIL = "demo@familyshield.dev";', 1],
+    ["apps/agent-desktop/Services/WebFilter/OldProxyCleanup.cs", '    internal const string LegacyRootSubject = "CN=FamilyShield Test Root";', 0],
+    ["apps/agent-desktop/Services/WebFilter/OldProxyCleanup.cs", 'log.LogInformation("FamilyShield Test Root");', 1],
+    ["apps/agent-desktop/Services/Other.cs", 'internal const string LegacyRootSubject = "CN=FamilyShield Test Root";', 1],
   ];
   for (const [p, body, want] of legacyCases) {
     const full = pathMod.join(legacyDir, p);

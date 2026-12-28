@@ -118,5 +118,11 @@
   "timeZoneEndedBody": "Dengan zon masa keluarga, OSRA tamat untuk {child}. Peraturan, Kunci, lokasi, amaran dan SOS tidak lagi berfungsi pada peranti {child}.",
   "timeZoneCheckTitle": "Semak zon masa keluarga",
   "timeZoneCheckOwnerBody": "Dengan zon masa {zone}, OSRA telah berhenti untuk {child}. Adakah zon masa ini betul? Buka apl OSRA untuk menjawab.",
-  "timeZoneCheckBody": "Dengan zon masa keluarga, OSRA telah berhenti untuk {child}. Pemilik keluarga diminta menyemaknya."
+  "timeZoneCheckBody": "Dengan zon masa keluarga, OSRA telah berhenti untuk {child}. Pemilik keluarga diminta menyemaknya.",
+  "afterRestoreTitle": "Sila semak tetapan keluarga anda",
+  "afterRestoreBody": "Kami terpaksa memulihkan OSRA daripada sandaran. Perubahan yang dibuat antara {from} hingga {to} mungkin hilang. Sila semak perkara berikut sekali:",
+  "afterRestoreRules": "Peraturan, had masa dan laman disekat: adakah semuanya seperti yang anda tetapkan?",
+  "afterRestoreNotifications": "Pemberitahuan dan semakan mesej: adakah orang dan amaran yang betul dihidupkan?",
+  "afterRestoreBirthDates": "Tarikh lahir: adakah masih betul untuk setiap anak?",
+  "afterRestoreDevices": "Peranti: jika anda menyambungkan peranti dalam tempoh tersebut, sambungkannya semula. Buka halaman anak anda dan ketik Gandingkan peranti."
 }
