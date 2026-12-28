@@ -10,6 +10,7 @@ import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
+import 'creator_code_field.dart';
 import 'family_plan.dart';
 import 'plan_controller.dart';
 import 'store_billing.dart';
@@ -150,6 +151,7 @@ class _PlanBody extends ConsumerWidget {
             ),
         ],
         if (plan.canBuy && !waiting) ...[gap, _Offers(ended: plan.status == PlanStatus.ended, freeDaysLost: days)],
+        if (plan.canBuy && !waiting && plan.creatorCodeOpen) ...[gap, const CreatorCodeCard()],
         // "Check again" does the same while a payment is being confirmed.
         if (plan.isOwner &&
             (manageOn == null || manageOn == here) &&

@@ -204,6 +204,7 @@ class ConsentCopy {
     this.approval1,
     this.approval1Invalid = false,
     this.freeTrialDays = 0,
+    this.creatorCodeOpen = false,
   });
 
   final String textVersion;
@@ -219,6 +220,9 @@ class ConsentCopy {
   /// #2484: how many free days a new family gets from us. Zero while there are none.
   final int freeTrialDays;
 
+  /// #2484: we have given out codes to YouTubers, so the form asks for one.
+  final bool creatorCodeOpen;
+
   ConsentPurpose? get termsPrivacy => purposes.where((p) => p.key == 'terms_privacy').firstOrNull;
 
   factory ConsentCopy.fromJson(Map<String, dynamic> json) {
@@ -233,6 +237,7 @@ class ConsentCopy {
       textVersion: '${json['textVersion'] ?? ''}',
       approval1: approval1,
       freeTrialDays: switch (json['freeTrialDays']) { final int days when days > 0 => days, _ => 0 },
+      creatorCodeOpen: json['creatorCodeOpen'] == true,
       approval1Invalid: present && (approval1 == null || !approval1.isComplete),
       purposes: [
         for (final purpose in (json['purposes'] as List? ?? const []))

@@ -2024,5 +2024,10 @@
   "trialEnding": "Percubaan percuma anda tamat pada {date}. Tanpa langganan, OSRA kemudian berhenti melindungi peranti anak anda.",
   "trialEnded": "Percubaan percuma anda telah tamat. OSRA memerlukan langganan untuk melindungi peranti anak anda.",
   "pairNeedsPlan": "Untuk menyambungkan peranti pertama, keluarga anda memerlukan langganan.",
-  "planFinalPrice": "Sebelum anda membayar, {store} memaparkan harga akhir termasuk cukai, jika ada."
+  "planFinalPrice": "Sebelum anda membayar, {store} memaparkan harga akhir termasuk cukai, jika ada.",
+  "creatorCodeLabel": "Kod daripada video (pilihan)",
+  "creatorCodeHint": "Kod ini tidak mengubah harga.",
+  "creatorCodeUnknown": "Kami tidak mengenali kod ini. Semak semula atau biarkan ruangan ini kosong.",
+  "creatorCodeSaved": "Kod disimpan.",
+  "creatorCodeUsed": "Keluarga anda sudah memasukkan kod."
 }

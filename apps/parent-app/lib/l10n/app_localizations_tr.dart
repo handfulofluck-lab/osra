@@ -7592,4 +7592,20 @@ class AppLocalizationsTr extends AppLocalizations {
   String planFinalPrice(String store) {
     return 'Ödeme yapmadan önce $store varsa vergi dahil son fiyatı gösterir.';
   }
+
+  @override
+  String get creatorCodeLabel => 'Videodaki kod (isteğe bağlı)';
+
+  @override
+  String get creatorCodeHint => 'Kod fiyatı değiştirmez.';
+
+  @override
+  String get creatorCodeUnknown =>
+      'Bu kodu tanımıyoruz. Kontrol edin veya alanı boş bırakın.';
+
+  @override
+  String get creatorCodeSaved => 'Kod kaydedildi.';
+
+  @override
+  String get creatorCodeUsed => 'Aileniz daha önce bir kod girdi.';
 }
