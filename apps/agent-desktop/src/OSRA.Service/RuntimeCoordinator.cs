@@ -218,6 +218,34 @@ internal sealed class RuntimeCoordinator : BackgroundService
         OnShutdownRequested();
     }
 
+    /// <summary>
+    /// The service ends. The paired host has to finish first: disposing it only tells its workers to end and waits for nobody, so
+    /// the process was gone while the web filter was still putting the DNS lists back (#624).
+    /// </summary>
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        OnShutdownRequested(); // also when the loop never ran
+        // A start that somebody asked for just now has been cancelled above. It may still hand over its host.
+        var alone = await _transition.WaitAsync(_cleanupStopTimeout, CancellationToken.None);
+        try
+        {
+            IHost? runtime;
+            lock (_gate)
+            {
+                runtime = _runtime;
+                _runtime = null;
+            }
+            if (runtime is null) return;
+            var stopResult = await StopHostBoundedAsync(runtime, disposeOnFault: true, logErrors: true);
+            stopResult.Pending?.ObserveCompletion();
+        }
+        finally
+        {
+            if (alone) _transition.Release();
+        }
+    }
+
     public async Task StartPairedRuntime(int sessionId, CancellationToken cancellationToken)
     {
         await _transition.WaitAsync(cancellationToken);
@@ -769,6 +797,7 @@ internal sealed class RuntimeCoordinator : BackgroundService
             ContentRootPath = AppContext.BaseDirectory,
         });
         DesktopRuntime.AddService(builder.Services, config, _sink, _store, _capabilities);
+        SteadyLog.Use(builder.Services);
         return builder.Build();
     }
 

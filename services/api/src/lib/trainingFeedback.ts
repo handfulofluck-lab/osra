@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "../db.js";
+import { ageBounds } from "./childAge.js";
 import { checkActiveConsent } from "./consent.js";
 import { aiModelLearningReleased } from "./marketGate.js";
 import { PLAY_PREVIEW_ORIGIN } from "./incomingPreviews.js";
@@ -14,7 +15,7 @@ import { decryptSnippet, encryptSnippet } from "./snippetVault.js";
  * Hard invariants:
  * 1. A sample is stored and exported ONLY when the voting parent currently holds `ai_improvement`
  *    consent (`ParentConsentEvent`), the child has an active `ConsentRecord`, and the child is NOT
- *    US under-13 (conservative year-only COPPA bound: `year - birthYear <= 13`).
+ *    US under-13 (conservative by date of birth).
  * 2. Message text is encrypted at rest via `encryptSnippet(...)` (never plaintext in Postgres, Redis
  *    or logs).
  * 3. Vote withdrawal (`DELETE /v1/social/events/:id/feedback`), `ai_improvement` consent withdrawal
@@ -42,19 +43,18 @@ export type TrainingEligibilityResult =
   | { eligible: false; reason: TrainingIneligibilityReason };
 
 /**
- * Conservative COPPA guard: because OSRA stores only `Child.birthYear` (no birth month/day), any US
- * child with `year - birthYear <= 13` could still be under 13 and is therefore excluded from training.
- * Missing or invalid `birthYear` fails closed for US families.
+ * COPPA guard: a US child under 13 is excluded from training. The day is counted in the last place on Earth to reach
+ * it, so the exclusion never ends before the 13th birthday. A missing date of birth fails closed for US families.
  */
 export function isUsUnderThirteen(
   jurisdictionOrRegion: string | null | undefined,
-  birthYear: number | null | undefined,
+  birthDate: Date | null | undefined,
   now: Date = new Date(),
 ): boolean {
   const normalized = jurisdictionOrRegion?.trim().toUpperCase();
   if (normalized !== "US") return false;
-  if (typeof birthYear !== "number" || !Number.isInteger(birthYear) || birthYear <= 0) return true;
-  return now.getUTCFullYear() - birthYear <= US_COPPA_MIN_AGE;
+  const age = ageBounds(birthDate, null, now);
+  return age === null || age.youngest < US_COPPA_MIN_AGE;
 }
 
 export interface TrainingEligibilityInput {
@@ -63,7 +63,7 @@ export interface TrainingEligibilityInput {
   childConsentActive: boolean;
   childJurisdiction: string | null | undefined;
   familyRegion: string | null | undefined;
-  childBirthYear: number | null | undefined;
+  childBirthDate: Date | null | undefined;
   messageText: string;
   /** `SocialEvent.origin` of the message. */
   origin?: string | null;
@@ -85,8 +85,8 @@ export function evaluateTrainingEligibility(input: TrainingEligibilityInput): Tr
   }
   const now = input.now ?? new Date();
   if (
-    isUsUnderThirteen(input.childJurisdiction, input.childBirthYear, now) ||
-    isUsUnderThirteen(input.familyRegion, input.childBirthYear, now)
+    isUsUnderThirteen(input.childJurisdiction, input.childBirthDate, now) ||
+    isUsUnderThirteen(input.familyRegion, input.childBirthDate, now)
   ) {
     return { eligible: false, reason: "us_under_13_excluded" };
   }
@@ -113,8 +113,8 @@ export interface SyncTrainingFeedbackInput {
   cutoff: number | null;
   path: string | null;
   severity: string | null;
+  childBirthDate?: Date | null;
   origin?: string | null;
-  childBirthYear?: number | null;
   familyRegion?: string | null;
   /** Reset `exportedBatchId` to `null` when updating an existing row (true on verdict changes, false on unchanged re-submits). */
   resetExportedBatch?: boolean;
@@ -157,14 +157,14 @@ export async function syncTrainingFeedbackSample(
     return { stored: false, reason: "ai_consent_not_granted" };
   }
 
-  let childBirthYear = input.childBirthYear;
+  let childBirthDate = input.childBirthDate;
   let familyRegion = input.familyRegion;
-  if (childBirthYear === undefined) {
+  if (childBirthDate === undefined) {
     const child = await client.child.findUnique?.({
       where: { id: input.childId },
-      select: { birthYear: true, familyId: true },
+      select: { birthDate: true, familyId: true },
     });
-    childBirthYear = child?.birthYear ?? null;
+    childBirthDate = child?.birthDate ?? null;
   }
   if (familyRegion === undefined) {
     const family = await client.family.findUnique?.({
@@ -186,7 +186,7 @@ export async function syncTrainingFeedbackSample(
     childConsentActive: activeConsent.active,
     childJurisdiction: activeConsent.jurisdiction ?? activeConsent.consent?.jurisdiction ?? null,
     familyRegion: familyRegion ?? null,
-    childBirthYear: childBirthYear ?? null,
+    childBirthDate: childBirthDate ?? null,
     messageText: plainText,
     origin: input.origin,
     now,
@@ -275,7 +275,7 @@ export async function syncTrainingFeedbackSample(
         childConsentActive: activeConsent.active,
         childJurisdiction: activeConsent.jurisdiction ?? activeConsent.consent?.jurisdiction ?? null,
         familyRegion: familyRegion ?? null,
-        childBirthYear: childBirthYear ?? null,
+        childBirthDate: childBirthDate ?? null,
         messageText: plainText,
         now,
       });
