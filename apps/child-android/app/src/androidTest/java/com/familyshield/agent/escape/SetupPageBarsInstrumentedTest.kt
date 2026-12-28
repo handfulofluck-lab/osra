@@ -84,9 +84,11 @@ class SetupPageBarsInstrumentedTest {
             runBlocking { entry.ruleRepository().refresh() },
         )
         EscapeTestSupport.clearBlockAndDismiss(instrumentation, targetContext, entry)
-        blockRecorder = UnexpectedBlockRecorder(app, instrumentation) {
-            entry.ruleRepository().cachedRules()?.rulesVersion
-        }.also { it.start() }
+        blockRecorder = UnexpectedBlockRecorder(
+            app = app,
+            instrumentation = instrumentation,
+            rulesVersionProvider = { entry.ruleRepository().cachedRules()?.rulesVersion },
+        ).also { it.start() }
     }
 
     @After
