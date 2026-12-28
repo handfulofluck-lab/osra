@@ -6968,6 +6968,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resetPinChanged => 'PIN changed';
 
   @override
+  String resetPinStillOpen(String name) {
+    return '$name\'s phone was opened with the old PIN and may still be open. You can lock it now.';
+  }
+
+  @override
+  String get resetPinLockNow => 'Lock now';
+
+  @override
   String get resetPinNotDelivered => 'Not delivered';
 
   @override
