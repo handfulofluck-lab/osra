@@ -84,9 +84,11 @@ class ResetPinCommandTest {
     fun `both pollers hand over the expiry, and the notice offers no PIN choice`() {
         val base = "app/src/main/java/com/familyshield/agent/"
         for (poller in listOf("commands/CommandPoller.kt", "services/LocationService.kt")) {
-            assertTrue(poller, source(base + poller).contains("expiresAtIso = command.expiresAt"))
+            assertTrue(poller, source(base + poller).contains("expiresAtIso = command.expiresAt, serverClock = serverClock"))
+            assertTrue(poller, source(base + poller).contains("ServerClock.from(response.headers())"))
         }
         val dispatcher = source(base + "commands/CommandDispatcher.kt")
+        assertTrue(dispatcher.contains("now = serverClock?.now() ?: Instant.now(),\n                store = { hash, id, issuedAtMs ->\n                    parentPin.setPrehashed("))
         val notice = dispatcher.substringAfter("private fun postPinResetNotification()").substringBefore("private fun ")
         assertTrue(notice.contains("R.string.pin_reset_notice"))
         assertFalse("nothing to tap through to: the child phone never resets the PIN itself", notice.contains("PendingIntent"))
