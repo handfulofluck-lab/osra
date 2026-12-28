@@ -500,6 +500,9 @@ class DeviceSetup {
   /// When OSRA Kids' own notifications went off; null while they are on or when the phone did not say.
   final DateTime? notificationsOffSince;
 
+  /// #2100: whether "Precise Location" is on for OSRA Kids, from the last report of an iPhone. Null: it did not say.
+  final bool? preciseLocation;
+
   const DeviceSetup({
     this.reportedAt,
     this.stale = false,
@@ -511,11 +514,13 @@ class DeviceSetup {
     this.updateStale = false,
     this.pendingUpdate,
     this.notificationsOffSince,
+    this.preciseLocation,
   });
 
   factory DeviceSetup.fromJson(Map<String, dynamic> json) => DeviceSetup(
         notificationsOffSince:
             DateTime.tryParse(_str(json['notificationsOffSince'])),
+        preciseLocation: json['preciseLocation'] is bool ? json['preciseLocation'] as bool : null,
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',
