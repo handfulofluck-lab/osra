@@ -20,6 +20,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/layout_helpers.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/fitting_text.dart';
+import '../../widgets/unsaved_child_notice.dart';
 import 'app_display.dart';
 import 'app_info_off_notice.dart';
 import 'screen_time_today.dart' show dayRangeLabel, arabicDayRangeLabel, otherLimitDays;
@@ -157,18 +158,21 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     if (!mounted) return false;
     final l10n = context.l10n;
     final target = childId ?? _childId;
+    final unsaved = UnsavedChildNotice.of(context, childId: target, page: 'screen-time');
+    // The parent may leave while this is on its way, and `ref` ends with the page.
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _granting = true);
     try {
-      await ref.read(apiClientProvider).raw.post(
+      await container.read(apiClientProvider).raw.post(
         '/v1/controls/children/$target/bonus',
         data: {'minutes': minutes},
       );
-      ref.invalidate(rulesProvider(target));
-      ref.invalidate(familyProvider);
+      container.invalidate(rulesProvider(target));
+      container.invalidate(familyProvider);
       // The ring reads today's grants from the command history (computeHomeTimeSummary), so that
       // provider has to be refreshed too or the number cannot move until the screen is left.
-      for (final device in ref.read(familyProvider).valueOrNull?.devicesFor(target) ?? const <Device>[]) {
-        ref.invalidate(deviceCommandHistoryProvider(device.id));
+      for (final device in container.read(familyProvider).valueOrNull?.devicesFor(target) ?? const <Device>[]) {
+        container.invalidate(deviceCommandHistoryProvider(device.id));
       }
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -177,7 +181,9 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
       }
       return true;
     } catch (e) {
-      if (mounted) {
+      if (!mounted || target != _childId) {
+        unsaved.show();
+      } else {
         showErrorSnackBar(context, friendlyErrorText(l10n, e, () => l10n.bonusFailed),
             onRetry: () => _grant(minutes, childId: target, successLine: successLine));
       }
@@ -210,6 +216,9 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     if (!mounted) return;
     final l10n = context.l10n;
     final target = childId ?? _childId;
+    final unsaved = UnsavedChildNotice.of(context, childId: target, page: 'screen-time');
+    // The parent may leave while this is on its way, and `ref` ends with the page.
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _saving = true;
       if (target == _childId) {
@@ -220,17 +229,17 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     try {
       // A partial screenTime patch: the server merges it into the stored rules (`rules.ts`), so bedtime,
       // school hours and the other limit stay as they are.
-      await ref.read(apiClientProvider).raw.patch('/v1/rules/$target', data: {
+      await container.read(apiClientProvider).raw.patch('/v1/rules/$target', data: {
         'screenTime': {
           if (daily != null) 'dailyLimitMinutes': daily,
           if (weekend != null) 'weekendLimitMinutes': weekend,
         },
       });
-      ref.invalidate(rulesProvider(target));
-      ref.invalidate(familyProvider);
+      container.invalidate(rulesProvider(target));
+      container.invalidate(familyProvider);
       // Keep showing the new value until the refetched rules arrive, so the stepper does not flick back.
       try {
-        await ref.read(rulesProvider(target).future);
+        await container.read(rulesProvider(target).future);
       } catch (_) {}
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -238,7 +247,9 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
           ..showSnackBar(SnackBar(content: Text(l10n.stSaved)));
       }
     } catch (e) {
-      if (mounted) {
+      if (!mounted || target != _childId) {
+        unsaved.show();
+      } else {
         showErrorSnackBar(context, friendlyErrorText(l10n, e, () => l10n.stSaveFailed),
             onRetry: () => _saveLimit(daily: daily, weekend: weekend, childId: target));
       }
