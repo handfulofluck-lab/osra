@@ -24,6 +24,7 @@ import com.familyshield.agent.enforcement.LockEnforcementPolicy
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.AccessibilityMonitorService
+import com.familyshield.agent.setup.AppInfoSharing
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -154,6 +155,8 @@ internal object EscapeTestSupport {
         val app = targetContext.applicationContext
         val store = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java).parentPinStore()
         store.set(code)
+        // #442: a finished setup has this answer; without it the disclosure would open over the screen under test.
+        AppInfoSharing.agree(app, minutesToday = 0)
         TamperState.grantGrace(app, 0L)
     }
 
@@ -388,6 +391,9 @@ internal class LocalRulesServer : Closeable {
 
     val alertPostCount: AtomicInteger = AtomicInteger(0)
 
+    /** The first line of every POST, in order. */
+    val posts = java.util.concurrent.CopyOnWriteArrayList<String>()
+
     /** The body of every pairing request. The parent's Allow follows at once. */
     val pairingBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
 
@@ -424,6 +430,7 @@ internal class LocalRulesServer : Closeable {
                         }
                         posted = String(buf, 0, read)
                     }
+                    if (requestLine.startsWith("POST")) posts.add(requestLine)
                     if (requestLine.contains("/telemetry")) telemetryBodies.add(posted)
                     val claim = requestLine.contains("/v1/devices/pair/claim ")
                     val poll = requestLine.contains("/v1/devices/pair/claims/$PAIRING_CLAIM_ID/poll")
@@ -438,7 +445,7 @@ internal class LocalRulesServer : Closeable {
                     val body = when {
                         refused != null -> refused.second
                         claim -> """{"claimId":"$PAIRING_CLAIM_ID","pollSecret":"test-poll-secret"}"""
-                        poll -> """{"token":"test-jwt-paired","device":{"id":"$PAIRED_DEVICE_ID"},"childId":"test-child-paired"}"""
+                        poll -> """{"token":"test-jwt-paired","device":{"id":"$PAIRED_DEVICE_ID"},"childId":"test-child-paired","hmacSecret":"test-hmac"}"""
                         requestLine.contains("/v1/rules/") -> rulesJsonBody
                         isRead -> "[]"
                         else -> """{"ok":true}"""

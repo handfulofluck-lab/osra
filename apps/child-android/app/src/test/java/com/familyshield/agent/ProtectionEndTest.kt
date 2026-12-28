@@ -5,6 +5,9 @@ import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.ProtectionEnd.Kind
+import com.familyshield.agent.security.AdminDisableRequestPolicy
+import com.familyshield.agent.security.ManageSpaceGatePolicy
+import com.familyshield.agent.security.UnboundTamperPolicy
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -196,6 +199,58 @@ class ProtectionEndTest {
             assertFalse(file, source(file).contains("consentState().isPaused()"))
         }
         assertTrue(source("services/AccessibilityMonitorService.kt").contains("|| consentState.removalReleased()"))
+    }
+
+    /** Which of the four guards hold, asked the way each file asks [consent]. The phone is paired and has a PIN. */
+    private fun guardsThatHold(consent: ConsentState): Set<String> {
+        fun open(file: String, before: String): Boolean {
+            val part = source(file).substringBefore(before).takeLast(1_500)
+            return Regex("""consentState(?:\(\))?\.(\w+)\(\)""").findAll(part).lastOrNull()?.groupValues?.get(1)
+                ?.let { ConsentState::class.java.getMethod(it).invoke(consent) as Boolean } ?: false
+        }
+        val admin = AdminDisableRequestPolicy.decide(
+            paired = true, setupCompletedOnce = true, pinConfigured = true,
+            consentPaused = open("security/GuardianAdminReceiver.kt", "AdminDisableRequestPolicy.decide("),
+            nowMs = 1_000L, graceUntilMs = 0L, sanctionedUntilMs = 0L, gateSuppressed = false, canLaunchFromBackground = true,
+        ) == AdminDisableRequestPolicy.Action.LAUNCH_PIN_GATE
+        val storage = ManageSpaceGatePolicy.decide(
+            paired = true, unlinkPending = false, setupCompletedOnce = true, pinConfigured = true,
+            consentPaused = open("security/TamperGuardActivity.kt", "ManageSpaceGatePolicy.Action.FINISH_UNLINKING ->"),
+            nowMs = 1_000L, graceUntilMs = 0L, sanctionedUntilMs = 0L,
+        ) == ManageSpaceGatePolicy.Action.REQUIRE_PIN_THEN_OPEN_MANAGEMENT
+        val unbound = UnboundTamperPolicy.shouldMonitor(
+            paired = true, setupCompletedOnce = true, pinConfigured = true,
+            consentPaused = open("security/UnboundTamperWatch.kt", "UnboundTamperPolicy.shouldMonitor("),
+            accessibilityBound = false, canDrawOverlays = true, usageAccessGranted = true, interactive = true,
+        )
+        // The only guard without a policy of its own: it returns when the phone is not managed or this says yes.
+        val early = Regex("""if \(!settings\.isManagedWhenAlreadyActiveSync\(\)( \|\| consentState\.\w+\(\))?\) \{\s+clearGuardBackstop\(\)""")
+            .find(source("services/AccessibilityMonitorService.kt"))
+        assertTrue("the screens' guard asks the managed question first", early != null)
+        val question = early!!.groupValues[1].substringAfter("consentState.", "").removeSuffix("()")
+        val screens = question.isEmpty() || !(ConsentState::class.java.getMethod(question).invoke(consent) as Boolean)
+        return setOfNotNull("admin".takeIf { admin }, "storage".takeIf { storage }, "unbound".takeIf { unbound }, "screens".takeIf { screens })
+    }
+
+    private val everyGuard = setOf("admin", "storage", "unbound", "screens")
+
+    @Test
+    fun `a pause without a final end keeps all four guards`() = quietly {
+        val marks = listOf("", ""","protectionEnded":true,"endKind":"pause"""", ""","protectionEnded":true""")
+        for (mark in marks) {
+            val consent = state()
+            consent.onReadRefused(428, body(mark))
+            assertTrue(consent.isPaused())
+            assertEquals(mark, everyGuard, guardsThatHold(consent))
+        }
+    }
+
+    @Test
+    fun `a final end opens all four guards`() = quietly {
+        val consent = state()
+        assertEquals(everyGuard, guardsThatHold(consent))
+        consent.onReadRefused(428, finalEnd)
+        assertEquals(emptySet<String>(), guardsThatHold(consent))
     }
 
     @Test

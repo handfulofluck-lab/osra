@@ -99,6 +99,11 @@ internal static class AgentStrings
     };
     internal static string ServiceNotAnswering(CultureInfo? c = null) => Get("ServiceNotAnswering", c);
     internal static string PinTypeAgain(CultureInfo? c = null) => Get("PinTypeAgain", c);
+    internal static string PinWrong(CultureInfo? c = null) => Get("PinWrong", c);
+    internal static string ReadAloud(CultureInfo? c = null) => Get("ReadAloud", c);
+    internal static string NoVoice(CultureInfo? c = null) => Get("NoVoice", c);
+    internal static string DigitEntered(CultureInfo? c = null) => Get("DigitEntered", c);
+    internal static string DigitDeleted(CultureInfo? c = null) => Get("DigitDeleted", c);
     internal static string Accessibility(CultureInfo? c = null) => Get("Accessibility", c);
     internal static string AidNarrator(CultureInfo? c = null) => Get("AidNarrator", c);
     internal static string AidMagnifier(CultureInfo? c = null) => Get("AidMagnifier", c);
@@ -117,4 +122,9 @@ internal static class AgentStrings
     internal static string SosFeedbackFailed(CultureInfo? c = null) => Get("SosFeedbackFailed", c);
     internal static string SosFeedbackSending(CultureInfo? c = null) => Get("SosFeedbackSending", c);
     internal static string WebFilterBlockedHeading(CultureInfo? c = null) => Get("WebFilterBlockedHeading", c);
+    internal static string ChildAccountTitle(CultureInfo? c = null) => Get("ChildAccountTitle", c);
+    internal static string ChildAccountIntro(CultureInfo? c = null) => Get("ChildAccountIntro", c);
+    internal static string ChildAccountAdminNote(CultureInfo? c = null) => Get("ChildAccountAdminNote", c);
+    internal static string ChildAccountNoAccountHint(CultureInfo? c = null) => Get("ChildAccountNoAccountHint", c);
+    internal static string ChildAccountContinue(CultureInfo? c = null) => Get("ChildAccountContinue", c);
 }

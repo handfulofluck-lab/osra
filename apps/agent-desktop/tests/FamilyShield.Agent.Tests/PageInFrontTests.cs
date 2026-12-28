@@ -349,6 +349,51 @@ public sealed class PageInFrontTests : IDisposable
         Assert.False(ScreenFront.IsHelper(Path.Combine(system, "notepad.exe")));
     }
 
+    // Mutants: try at every look; never slow down; begin with the key; forget the count as soon as the page is in front.
+    [Fact]
+    public void AMenuThatComesBackIsNotClosedAtFullSpeed()
+    {
+        var menus = new LockOverlay.MenuTries();
+        Assert.True(menus.MayTry(0));
+        Assert.False(menus.ByKey);
+        menus.Tried(0);
+        Assert.True(menus.ByKey);
+        Assert.False(menus.MayTry(999));
+        var at = 0L;
+        for (var i = 1; i < 10; i++)
+        {
+            menus.InFront(at + 200);
+            Assert.False(menus.MayTry(at + 999));
+            at += 1000;
+            Assert.True(menus.MayTry(at));
+            menus.Tried(at);
+        }
+        Assert.False(menus.MayTry(at + 2999));
+        Assert.True(menus.MayTry(at + 3000));
+
+        // In front for five seconds without a break: the next menu is a new one.
+        menus.InFront(at + 3000);
+        menus.InFront(at + 7999);
+        Assert.True(menus.ByKey);
+        menus.InFront(at + 8000);
+        Assert.False(menus.ByKey);
+        Assert.True(menus.MayTry(at + 8000));
+    }
+
+    // Mutants: close every program, every app of Windows, the touch keyboard, or a program elsewhere that has the name of a menu.
+    [Fact]
+    public void OnlyAMenuOfWindowsIsClosed()
+    {
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        Assert.True(ScreenFront.IsMenu(Path.Combine(windows, "SystemApps", "MicrosoftWindows.Client.CBS_cw5n1h2txyewy", "SearchHost.exe")));
+        Assert.True(ScreenFront.IsMenu(Path.Combine(windows, "SystemApps", "Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy", "StartMenuExperienceHost.exe")));
+        Assert.False(ScreenFront.IsMenu(Path.Combine(windows, "SystemApps", "MicrosoftWindows.Client.CBS_cw5n1h2txyewy", "TextInputHost.exe")));
+        Assert.False(ScreenFront.IsMenu(Path.Combine(windows, "SystemApps", "ShellExperienceHost_cw5n1h2txyewy", "ShellExperienceHost.exe")));
+        Assert.False(ScreenFront.IsMenu(Path.Combine(windows, "SystemApps", "..", "Temp", "SearchHost.exe")));
+        Assert.False(ScreenFront.IsMenu(Path.Combine(windows, "Temp", "SearchHost.exe")));
+        Assert.False(ScreenFront.IsMenu(Path.Combine(windows, "System32", "WWAHost.exe")));
+    }
+
     // Mutant: take the time that an SOS needs on a slow network for a tray that hangs.
     [Fact]
     public async Task ASlowSosDoesNotCountAsSilence()

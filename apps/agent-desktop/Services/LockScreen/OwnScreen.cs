@@ -60,13 +60,20 @@ internal static class LockPageProgram
                         link.Answer(message);
                         break;
                     case ScreenMessageKind.sos_result:
-                        LockOverlay.Post(() => SosHotkey.ShowAnswer(message.Accepted));
+                        LockOverlay.Post(() =>
+                        {
+                            SosHotkey.ShowAnswer(message.Accepted);
+                            LockOverlay.Announce(SosHotkey.FeedbackText(message.Accepted));
+                        });
                         break;
                     case ScreenMessageKind.away:
                         LockOverlay.Post(() => LockOverlay.TypeAgain(byWindows: message.WindowsOwn));
                         break;
                     case ScreenMessageKind.aids:
                         LockOverlay.Post(() => LockOverlay.ShowAids(message.Running ?? []));
+                        break;
+                    case ScreenMessageKind.help:
+                        LockOverlay.Post(() => LockOverlay.Help(message.Speaks));
                         break;
                 }
             }

@@ -11,6 +11,7 @@ const bool allowEnvironmentOverrides = false;
 // #624: the uninstaller runs this as SYSTEM after the service has stopped and before the files go.
 if (args is ["--uninstall-cleanup"])
 {
+    ServiceEnd.WaitUntilGone();
     WebFilterCleanup.Run();
     return 0;
 }
@@ -64,9 +65,13 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
     ContentRootPath = AppContext.BaseDirectory,
 });
 builder.Services.AddWindowsService(options => options.ServiceName = "OSRA Service");
-ServiceHostComposition.ConfigureServices(builder.Services, config);
+ServiceHostComposition.ConfigureServices(builder.Services);
+SteadyLog.Use(builder.Services);
 // Not paired: whatever an earlier pairing or a crash left behind goes away. Paired: the filter takes it over.
 // Not known: it goes away too, because the computer must not wait without internet; the filter comes back with the pairing.
 if (config is null) WebFilterCleanup.Run();
-await builder.Build().RunAsync();
+builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = ServiceEnd.Limit);
+var host = builder.Build();
+ServiceEnd.AskForTime(host);
+await host.RunAsync();
 return 0;

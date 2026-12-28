@@ -14,6 +14,7 @@ internal static class ScreenFront
     // A parent may need them to type the PIN or to read the page. They lie over every page and never take the front.
     private static readonly string[] Helpers = ["osk.exe", "Narrator.exe", "Magnify.exe"];
     private const string TouchKeyboard = "TextInputHost.exe";
+    private static readonly string[] Menus = ["StartMenuExperienceHost.exe", "SearchHost.exe"];
 
     /// <summary>Every screen, the main one first. Asked anew each time: a screen may be connected, turned or changed at any moment.</summary>
     public static IReadOnlyList<Rectangle> Areas()
@@ -112,9 +113,42 @@ internal static class ScreenFront
     {
         var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
         if (Helpers.Any(name => path.Equals(Path.Combine(system, name), StringComparison.OrdinalIgnoreCase))) return true;
+        return IsWindowsApp(path) && Path.GetFileName(path).Equals(TouchKeyboard, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Windows' Start menu or its search, by name and by its place in Windows' own folder. Nothing else is closed.</summary>
+    internal static bool IsMenu(string path) =>
+        IsWindowsApp(path) && Menus.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsWindowsApp(string path)
+    {
         var apps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "SystemApps") + Path.DirectorySeparatorChar;
-        return path.StartsWith(apps, StringComparison.OrdinalIgnoreCase) && !path.Contains("..") &&
-               Path.GetFileName(path).Equals(TouchKeyboard, StringComparison.OrdinalIgnoreCase);
+        return path.StartsWith(apps, StringComparison.OrdinalIgnoreCase) && !path.Contains("..");
+    }
+
+    /// <summary>
+    /// Closes one of <see cref="Menus"/> when it is in front, and does nothing for any other window. First with a message that
+    /// only this window can get. <paramref name="byKey"/> presses Escape instead, for a menu that doesn't listen to it. What
+    /// remains then: Windows gives a key to the window in front at that moment, and that can change between the last look, one
+    /// line before, and the key. Another program would get one Escape. True when something was sent.
+    /// </summary>
+    public static bool CloseMenu(bool byKey)
+    {
+        const ushort shift = 0x10, control = 0x11, alt = 0x12, escape = 0x1B, leftWindows = 0x5B, rightWindows = 0x5C;
+        const uint up = 0x0002;
+        var menu = GetForegroundWindow();
+        var process = ProcessOf(menu);
+        if (process == 0 || ProcessIdentityQuery.TryReadImagePath(process) is not { } path || !IsMenu(path)) return false;
+        if (!byKey) return PostMessage(menu, 0x0100, escape, 0x00010001) && PostMessage(menu, 0x0101, escape, unchecked((int)0xC0010001));
+        // Escape has another meaning together with these. The Windows key can't be released here without a meaning of its own.
+        if (GetAsyncKeyState(leftWindows) < 0 || GetAsyncKeyState(rightWindows) < 0) return false;
+        KeyInput[] keys =
+        [
+            .. new[] { shift, control, alt }.Where(key => GetAsyncKeyState(key) < 0).Select(key => new KeyInput { Type = 1, Key = key, Flags = up }),
+            new KeyInput { Type = 1, Key = escape },
+            new KeyInput { Type = 1, Key = escape, Flags = up },
+        ];
+        return GetForegroundWindow() == menu && SendInput((uint)keys.Length, keys, Marshal.SizeOf<KeyInput>()) != 0;
     }
 
     private static int ProcessOf(IntPtr window)
@@ -155,6 +189,24 @@ internal static class ScreenFront
         public uint Type;
         public MouseInput Mouse;
     }
+
+    /// <summary>The same for a key. OSRA runs only on 64-bit Windows.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    private struct KeyInput
+    {
+        [FieldOffset(0)] public uint Type;
+        [FieldOffset(8)] public ushort Key;
+        [FieldOffset(12)] public uint Flags;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint count, KeyInput[] inputs, int size);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
+
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    private static extern bool PostMessage(IntPtr window, uint message, nint first, nint second);
 
     [DllImport("user32.dll")]
     private static extern bool EnumDisplayMonitors(IntPtr context, IntPtr clip, MonitorFound found, IntPtr data);

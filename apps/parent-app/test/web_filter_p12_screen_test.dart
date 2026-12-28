@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:familyshield_parent/features/rules/web_filter_p12_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -175,7 +176,7 @@ Future<void> _pumpScreen(
     textScale: textScale,
     // Every row runs through the real host: the rules editor owns the draft and
     // the only Save, so a P-12 row that passed alone could hide a broken wire.
-    home: const RulesEditorScreen(childId: 'child-1', initialTab: RulesEditorScreen.webFilterTab),
+    home: const RulesEditorScreen(childId: 'child-1', initialSection: RulesSection.webFilter),
   ));
   await tester.pumpAndSettle();
 }
@@ -220,7 +221,7 @@ void main() {
       api: api,
       p12Enabled: false,
       home: const RulesEditorScreen(
-          childId: 'child-1', initialTab: RulesEditorScreen.webFilterTab),
+          childId: 'child-1', initialSection: RulesSection.webFilter),
     ));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('webFilterList')), findsOneWidget);
@@ -230,7 +231,7 @@ void main() {
       api: api,
       p12Enabled: true,
       home: const RulesEditorScreen(
-          childId: 'child-1', initialTab: RulesEditorScreen.webFilterTab),
+          childId: 'child-1', initialSection: RulesSection.webFilter),
     ));
     await tester.pumpAndSettle();
     expect(find.byType(WebFilterP12Screen), findsOneWidget);
@@ -574,7 +575,7 @@ void main() {
       GoRoute(
         path: '/',
         builder: (_, __) => const RulesEditorScreen(
-            childId: 'child-1', initialTab: RulesEditorScreen.webFilterTab),
+            childId: 'child-1', initialSection: RulesSection.webFilter),
       ),
       GoRoute(
         path: '/child/:id/searches',
@@ -821,5 +822,20 @@ void main() {
         reason: 'two silent phones read "not yet available", as one silent phone does');
     expect(find.byKey(const ValueKey('p12-browsers-ios-reported')), findsNothing);
     expect(find.byKey(const ValueKey('p12-iphone-not-blocking')), findsNothing);
+  });
+
+  testWidgets(
+      'at 200 % text a site can still be removed from the list '
+      '(mutant: the row for large text without its button, or with a button that removes nothing)',
+      (tester) async {
+    final api = _makeApi(rules: _rules(blockedDomains: ['casino.example.com', 'bad.example.com']));
+    await _pumpScreen(tester, api: api, textScale: 2);
+    final site = find.byKey(const ValueKey('p12-site-block-casino.example.com'));
+    await _scrollTo(tester, site);
+    await tester.tap(find.descendant(of: site, matching: find.byTooltip('Delete')));
+    await tester.pumpAndSettle();
+    expect(site, findsNothing);
+    await _save(tester);
+    expect(_lastWebFilterPatch(api)['blockedDomains'], ['bad.example.com']);
   });
 }

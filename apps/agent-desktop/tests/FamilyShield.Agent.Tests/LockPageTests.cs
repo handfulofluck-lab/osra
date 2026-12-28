@@ -43,6 +43,132 @@ public sealed class LockPageTests
         }
     });
 
+    // Somebody who hears Narrator presses "Accessibility" to end it. Mutants: hide the buttons then; never hide them.
+    [Fact]
+    public void TheButtonsForAccessibilityStayWhileOneOfTheProgramsRuns() => OnItsOwnThread(() =>
+    {
+        LockOverlay.OverlayForm page;
+        try
+        {
+            LockOverlay.Own = new OwnScreen { StartLoop = _ => { }, Toggle = _ => { }, Sos = () => { } };
+            page = new LockOverlay.OverlayForm(() => { }, _ => Task.FromResult<PinReply>(PinAnswer.Wrong),
+                "t", "m", Screen.PrimaryScreen!.Bounds, showPinInput: true);
+        }
+        finally
+        {
+            LockOverlay.Own = null;
+        }
+        using (page)
+        {
+            page.Show();
+            try
+            {
+                page.ShowAids([]);
+                var open = Assert.Single(All(page).OfType<Button>(), button => button.Text == AgentStrings.Accessibility());
+                Assert.Equal(0, Shown());
+                open.PerformClick();
+                Assert.Equal(3, Shown());
+                open.PerformClick();
+                Assert.Equal(0, Shown());
+
+                page.ShowAids([Aid.narrator]);
+                open.PerformClick();
+                Assert.Equal(3, Shown());
+                page.ShowAids([Aid.narrator, Aid.magnifier, Aid.keyboard]);
+                open.PerformClick();
+                Assert.Equal(3, Shown());
+                page.ShowAids([]);
+                open.PerformClick();
+                Assert.Equal(0, Shown());
+            }
+            finally
+            {
+                page.AllowCloseAndClose();
+            }
+        }
+
+        int Shown() => All(page).OfType<CheckBox>().Count(choice => choice.Visible);
+    });
+
+    // Mutants: take the first voice there is; go by the whole number, so an Egyptian voice doesn't read Arabic; stop at one that
+    // this Windows doesn't know.
+    [Theory]
+    [InlineData("409;9", "en", true)]
+    [InlineData("409;9", "ar", false)]
+    [InlineData("c01", "ar", true)]
+    [InlineData("40C", "fr", true)]
+    [InlineData("0;zz;420", "ur", true)]
+    [InlineData("", "en", false)]
+    public void OnlyAVoiceOfThePagesLanguageSpeaks(string languages, string language, bool good) =>
+        Assert.Equal(good, PageVoice.Speaks(languages, language));
+
+    // OSRA shows English words on a German Windows. Mutant: look for a German voice.
+    [Theory]
+    [InlineData("de-DE", "en")]
+    [InlineData("ar-EG", "ar")]
+    [InlineData("ms-MY", "ms")]
+    public void TheVoiceBelongsToTheWordsOnThePage(string windows, string language) =>
+        Assert.Equal(language, PageVoice.LanguageOf(CultureInfo.GetCultureInfo(windows)));
+
+    // Without Windows' own programs. Mutants: a number that is said; keys that do nothing, also while the field is shut; a key
+    // that takes the keys away from the PIN field; a button for the voice where there is none; no sentence about it.
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ar")]
+    [InlineData("fr")]
+    public void ThePageHelpsByItself(string language) => OnItsOwnThread(() =>
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var said = new List<string>();
+        void Hear(string words) => said.Add(words);
+        PageVoice.Said += Hear;
+        LockOverlay.Own = new OwnScreen { StartLoop = _ => { }, Toggle = _ => { }, Sos = () => { } };
+        try
+        {
+            using var page = new LockOverlay.OverlayForm(() => { }, _ => Task.FromResult<PinReply>(PinAnswer.Wrong),
+                AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!.Bounds, showPinInput: true);
+            page.Show();
+            try
+            {
+                page.ShowAids([Aid.keyboard]);
+                page.Help(speaks: true);
+                Picture(page, $"lock-page-help-{language}");
+                Assert.DoesNotContain(All(page).OfType<CheckBox>(), choice => choice.Visible && choice.Text != AgentStrings.ReadAloud());
+                Assert.DoesNotContain(All(page).OfType<Button>(), button => button.Visible && button.Text == AgentStrings.Accessibility());
+                var aloud = All(page).OfType<CheckBox>().Any(choice => choice.Visible);
+                Assert.NotEqual(aloud, All(page).OfType<Label>().Any(label => label.Visible && label.Text == AgentStrings.NoVoice()));
+
+                var box = Assert.Single(All(page).OfType<TextBox>());
+                var keys = All(page).OfType<LockOverlay.OverlayForm.NumberKey>().ToArray();
+                Assert.Equal(11, keys.Length);
+                Assert.All(keys, key => Assert.False(key.CanSelect || key.TabStop));
+                foreach (var digit in "48210") keys.Single(key => key.Text == $"{digit}").Press();
+                Assert.Equal("48210", box.Text);
+                keys.Single(key => !char.IsAsciiDigit(key.Text[0])).Press();
+                Assert.Equal("4821", box.Text);
+                box.ReadOnly = true;
+                keys[0].Press();
+                Assert.Equal("4821", box.Text);
+                box.ReadOnly = false;
+
+                All(page).OfType<Button>().Single(button => button.Text == AgentStrings.OverlayUnlockButton()).PerformClick();
+                Assert.Contains(All(page).OfType<Label>(), label => label.Visible && label.Text == AgentStrings.PinWrong());
+                // Where the machine has no loudspeaker nothing is said, and then there is nothing to look at here.
+                Assert.DoesNotContain(said, words => words.Any(char.IsDigit));
+                if (!aloud) Assert.Empty(said);
+            }
+            finally
+            {
+                page.AllowCloseAndClose();
+            }
+        }
+        finally
+        {
+            LockOverlay.Own = null;
+            PageVoice.Said -= Hear;
+        }
+    });
+
     private static void OnItsOwnThread(Action test)
     {
         Exception? failed = null;
@@ -94,6 +220,71 @@ public sealed class LockPageTests
             var titles = LockOverlay.OpenTitles();
             Assert.Equal(Screen.AllScreens.Length, titles.Length);
             return titles;
+        }
+    }
+
+    // Pause and then Lock; the daily limit and then bedtime. Mutants: look only at the reason; only at the title, which is the
+    // same for both of the screen time; empty the field.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OtherWordsForTheSameReasonAreShown(bool screenTime)
+    {
+        static Task<PinReply> Check(string _) => Task.FromResult<PinReply>(PinAnswer.Wrong);
+        var reason = screenTime ? LockReason.ScreenTime : LockReason.Parent;
+        var (first, second) = screenTime
+            ? ((AgentStrings.AppName(), AgentStrings.OverlayScreenTimeMessage()), (AgentStrings.AppName(), AgentStrings.OverlayBedtimeMessage()))
+            : ((AgentStrings.OverlayPausedTitle(), AgentStrings.OverlayPausedMessage()), (AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage()));
+        try
+        {
+            foreach (var (title, message) in new[] { first, second, first })
+            {
+                LockOverlay.Show(reason, title, message, Check);
+                Assert.Equal(Screen.AllScreens.Length, LockOverlay.OpenTitles().Length);
+                Assert.All(LockOverlay.OpenTitles(), open => Assert.Equal(title, open));
+                var other = message == first.Item2 ? second.Item2 : first.Item2;
+                Assert.True(LockOverlay.OnPages(pages => pages.All(page =>
+                    All(page).Any(part => part.Text == message) && All(page).All(part => part.Text != other))));
+                if (LockOverlay.OnPages(pages => pages[0].Typed) == "") LockOverlay.OnPages(pages => pages[0].Typed = "48");
+                Assert.Equal("48", LockOverlay.OnPages(pages => pages[0].Typed));
+            }
+        }
+        finally
+        {
+            LockOverlay.HideAll();
+        }
+    }
+
+    // Mutant: leave the error to Windows Forms, and its own dialog stands over the page.
+    [Fact]
+    public void AnErrorOnThePageOpensNoOtherWindow()
+    {
+        static Task<PinReply> Check(string _) => Task.FromResult<PinReply>(PinAnswer.Wrong);
+        try
+        {
+            LockOverlay.Show(LockReason.Parent, "parent", "m", Check);
+            LockOverlay.Post(() => throw new InvalidOperationException("the page broke"));
+            using var later = new ManualResetEventSlim();
+            LockOverlay.Post(later.Set);
+            Assert.True(later.Wait(TimeSpan.FromSeconds(20)));
+            for (var i = 0; i < 20; i++)
+            {
+                Thread.Sleep(100);
+                try
+                {
+                    Assert.Empty(Application.OpenForms.OfType<ThreadExceptionDialog>());
+                }
+                catch (InvalidOperationException)
+                {
+                    // The list has changed at this moment.
+                }
+            }
+            Assert.All(LockOverlay.OpenTitles(), title => Assert.Equal("parent", title));
+            Assert.NotEmpty(LockOverlay.OpenTitles());
+        }
+        finally
+        {
+            LockOverlay.HideAll();
         }
     }
 
@@ -156,6 +347,8 @@ public sealed class LockPageTests
         {
             var box = Assert.Single(All(page).OfType<TextBox>());
             var button = Assert.Single(All(page).OfType<Button>());
+            // Mutant: leave the button in the page's dark blue, with black words on it.
+            Assert.True(button.BackColor.GetBrightness() - button.ForeColor.GetBrightness() > 0.5);
             box.Text = "4821";
             button.PerformClick();
 
