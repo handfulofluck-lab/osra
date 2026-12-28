@@ -7172,6 +7172,14 @@ class AppLocalizationsId extends AppLocalizations {
   String get resetPinChanged => 'PIN telah diubah';
 
   @override
+  String resetPinStillOpen(String name) {
+    return 'Ponsel $name dibuka dengan PIN lama dan mungkin masih terbuka. Anda dapat menguncinya sekarang.';
+  }
+
+  @override
+  String get resetPinLockNow => 'Kunci sekarang';
+
+  @override
   String get resetPinNotDelivered => 'Tidak terkirim';
 
   @override

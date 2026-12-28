@@ -7240,6 +7240,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get resetPinChanged => 'Code parental modifié';
 
   @override
+  String resetPinStillOpen(String name) {
+    return 'Le téléphone de $name a été ouvert avec l’ancien code et l’est peut-être encore. Vous pouvez le verrouiller maintenant.';
+  }
+
+  @override
+  String get resetPinLockNow => 'Verrouiller maintenant';
+
+  @override
   String get resetPinNotDelivered => 'Non transmis';
 
   @override
