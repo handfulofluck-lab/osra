@@ -121,6 +121,10 @@ interface EmailCatalog {
   accountDeletedTitle: string;
   accountDeletedFamilyTitle: string;
   accountDeletedFamilyBody: string;
+  accountDeletedFamilyAppBody: string;
+  familyDeletedTitle: string;
+  familyDeletedBody: string;
+  familyDeletedNext: string;
   accountDeletedSelfBody: string;
   accountDeletedNotYou: string;
   sosSubjectNamed: string;
@@ -641,27 +645,42 @@ export function accountDeletionEmail(to: string, opts: { link: string }, locale:
 }
 
 /**
- * #2379: the account was deleted from the web page. It goes to the address the account had, says what was
+ * #2379: the account was deleted from the web page, or the family also in the app (#2401). It goes to the address the account had, says what was
  * deleted and when, and where to write if it was somebody else. No name and no phone number in it.
  */
 export function accountDeletedEmail(
   to: string,
-  opts: { family: boolean; deletedAt: Date; timeZone?: string | null; supportEmail: string },
+  opts: { family: boolean; from?: "app" | "web"; deletedAt: Date; timeZone?: string | null; supportEmail: string },
   locale: Locale = "both",
 ): EmailMessage {
   const { html, text } = shell((lang) => {
     const c = catalogFor(lang);
     const when = timeWithZone(lang, opts.deletedAt, opts.timeZone);
+    const familyBody = opts.from === "app" ? c.accountDeletedFamilyAppBody : c.accountDeletedFamilyBody;
     return {
       title: opts.family ? c.accountDeletedFamilyTitle : c.accountDeletedTitle,
       body: [
-        interpolatePart(opts.family ? c.accountDeletedFamilyBody : c.accountDeletedSelfBody, { when }),
+        interpolatePart(opts.family ? familyBody : c.accountDeletedSelfBody, { when }),
         interpolatePart(c.accountDeletedNotYou, { support: ltrIsolatedPart(opts.supportEmail) }),
       ],
     };
   }, locale);
   return { to, subject: combineSubjects(locale, (lang) =>
     opts.family ? catalogFor(lang).accountDeletedFamilyTitle : catalogFor(lang).accountDeletedSubject), html, text };
+}
+
+/** #2401: to every other parent of a family its owner deleted. No name and no address in it, and no link: nothing is left to open. */
+export function familyDeletedEmail(
+  to: string,
+  opts: { deletedAt: Date; timeZone?: string | null },
+  locale: Locale = "both",
+): EmailMessage {
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const when = timeWithZone(lang, opts.deletedAt, opts.timeZone);
+    return { title: c.familyDeletedTitle, body: [interpolatePart(c.familyDeletedBody, { when }), c.familyDeletedNext] };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).familyDeletedTitle), html, text };
 }
 
 /** ADR-0031 / #2397: the link that continues a reset of two-step verification, and the one that cancels it. */
