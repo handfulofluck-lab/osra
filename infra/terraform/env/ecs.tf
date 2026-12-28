@@ -16,6 +16,11 @@ resource "aws_ecs_cluster" "main" {
 
 # --- Task definition --------------------------------------------------------------------------
 
+locals {
+  # try(): a staging base from before #714 has no such output.
+  has_service_credential = try(data.terraform_remote_state.base.outputs.internal_hmac_secret_arn, "") != ""
+}
+
 resource "aws_ecs_task_definition" "api" {
   family                   = "${local.name_prefix}-api"
   requires_compatibilities = ["FARGATE"]
@@ -87,6 +92,9 @@ resource "aws_ecs_task_definition" "api" {
         # #1472 / #617 (Karim 3 Dec): the AI-improvement opt-in is shown in every pre-launch test and is ON
         # only when the parent consents. Production stays parked until counsel clears it (ADR-0059).
         var.environment == "staging" ? [{ name = "CONSENT_AI_IMPROVEMENT_VISIBLE", value = "true" }] : [],
+        # Staging's base makes no service credential by default, and the API refuses to start without one (#637).
+        # Said here once, whatever optional parts are on. The production check refuses this setting.
+        var.environment == "staging" && !local.has_service_credential ? [{ name = "OSRA_NO_SERVICE_CREDENTIAL", value = "1" }] : [],
         local.ai_engine_api_env,
         var.closed_exit ? [{ name = "OSRA_PUSH_SENDER_URL", value = "http://${local.exit_host}:${local.exit_port}" }] : [],
         local.staging_qa_armed || local.staging_api_task_enabled ? [
@@ -139,6 +147,7 @@ resource "aws_ecs_task_definition" "api" {
         local.device_host_enabled ? [{ name = "DEVICE_API_HOST", value = local.device_domain_name }] : [],
         # #2354: how many computers may wait for a command at one task. Unset = nobody waits.
         local.command_wait_enabled ? [{ name = "COMMAND_WAIT_MAX_OPEN", value = tostring(var.api_command_wait_max_open) }] : [],
+        local.restore_record_env,
         # Behind the closed exit the API needs only to know whether a child iPhone can be woken.
         var.closed_exit ? [for e in local.apns_env : e if e.name == "APNS_DEVICE_BUNDLE_ID"] : local.apns_env,
       )
@@ -160,11 +169,11 @@ resource "aws_ecs_task_definition" "api" {
         ] : [],
         var.closed_exit ? [] : local.push_secrets,
         # Production's service credential (#714): a `secrets` entry, never `environment`, so the value is in
-        # no task definition. try(): a staging base from before this change has no such output.
+        # no task definition.
         var.secrets_out_of_band ? [
           { name = "REDIS_URL", valueFrom = data.terraform_remote_state.base.outputs.redis_url_secret_arn },
         ] : [],
-        try(data.terraform_remote_state.base.outputs.internal_hmac_secret_arn, "") != "" ? [
+        local.has_service_credential ? [
           { name = "INTERNAL_HMAC_SECRET", valueFrom = data.terraform_remote_state.base.outputs.internal_hmac_secret_arn },
         ] : [],
         local.staging_qa_armed ? concat(local.staging_qa_approval, [

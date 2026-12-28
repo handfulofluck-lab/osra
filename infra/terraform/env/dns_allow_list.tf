@@ -33,6 +33,7 @@ locals {
       "${data.terraform_remote_state.base.outputs.ai_release_bucket}.s3.${local.dns_aws}",
     ] : [],
     var.closed_exit ? [local.exit_host] : [],
+    var.restore_record_enabled ? ["${local.restore_record_bucket}.s3.${local.dns_aws}"] : [],
   )
 }
 
