@@ -517,6 +517,7 @@ class CommsLogger @Inject constructor(
         noteConsentState(dao)
         if (consent.isPaused()) return@withLock // ADR-0008 §3
         val now = System.currentTimeMillis()
+        val readAt = scanQueue.readMoment(CommsSmsScanPolicy.APP_KEY)
         val stored = CommsWatermarkPolicy.normalize(dao.get(KEY_SMS_WATERMARK))
         var grantTime = CommsWatermarkPolicy.normalize(dao.get(KEY_SMS_SINCE))
         // Issue #260 review: a grant time in the future hides every message for as long as it is stored,
@@ -609,7 +610,7 @@ class CommsLogger @Inject constructor(
                         type = "sms",
                         number = address,
                         direction = smsDirection(smsType),
-                        bodyPreview = rawBody.take(SMS_PREVIEW_CHARS),
+                        bodyPreview = SmsPreviewPolicy.preview(rawBody),
                         timestamp = ts,
                     ),
                     scanCandidate = candidate,
@@ -765,6 +766,7 @@ class CommsLogger @Inject constructor(
                     markerTimestampMs = candidate.timestampMs,
                     contactUncertain = false,
                     direction = candidate.direction,
+                    readAtMs = readAt,
                 )
                 if (admitted) {
                     scanQueue.recordContextLine(
@@ -837,6 +839,7 @@ class CommsLogger @Inject constructor(
 
     /** Uploads all buffered comms events; the Room table is cleared only on success. */
     override suspend fun flush() {
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId() ?: return
         // Issue #229: the same mutex as a harvest — otherwise `all()` + `clear()` can drop a row a
         // concurrent harvest inserted between them, and its watermark has already moved past it.
@@ -945,9 +948,6 @@ class CommsLogger @Inject constructor(
 
         /** In-process flush cadence (the 15-min TelemetryWorker is the reboot-proof backstop). */
         const val FLUSH_PERIOD_MS: Long = 5 * 60_000L
-
-        /** SMS body preview length. */
-        const val SMS_PREVIEW_CHARS: Int = 120
 
         /** Min delay between unknown_contact alerts for the same number. */
         const val ALERT_THROTTLE_MS: Long = 60 * 60_000L

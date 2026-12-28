@@ -1,15 +1,20 @@
 <#
 .SYNOPSIS
-Publishes OSRA.Service + OSRA for a target Windows architecture and builds an unsigned per-machine WiX v5 MSI
-named "OSRA Kids" (#625, #2078).
+Publishes OSRA.Service + OSRA for a target Windows architecture and builds a per-machine WiX v5 MSI named
+"OSRA Kids" (#625, #2078). Unsigned by default; with -SignHelperPath and -Publisher it signs our own
+publish files before packaging, then signs the MSI and renames it to drop "-unsigned"
+(scripts/windows-release/sign-msi.ps1).
 
 .DESCRIPTION
-The MSI is unsigned by design in CI. Signing is a release step on the maintainer's PC (ADR-0041 D6).
+The MSI is unsigned by design in CI. Signing is a release step on the maintainer's PC (ADR-0041 D6): both
+-SignHelperPath (the helper outside this repository) and -Publisher (the name our certificate must carry,
+set on the release PC and never stored here) are required together; the publisher value is never a default.
 Version defaults to the first three parts of AssemblyVersion in FamilyShield.Agent.csproj (MSI ProductVersion
 accepts at most three numeric fields).
 
 .EXAMPLE
 ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64
+./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -SignHelperPath C:\path\to\Sign-OsraFile.ps1 -Publisher "<publisher>"
 #>
 [CmdletBinding()]
 param(
@@ -28,6 +33,10 @@ param(
 
     [string]$DotnetPath = 'dotnet',
 
+    [string]$SignHelperPath = '',
+
+    [string]$Publisher = '',
+
     [switch]$SkipPublish
 )
 
@@ -40,6 +49,11 @@ $sharedProject = Join-Path $agentDesktopRoot 'FamilyShield.Agent.csproj'
 $serviceProject = Join-Path $agentDesktopRoot 'src/OSRA.Service/OSRA.Service.csproj'
 $trayProject = Join-Path $agentDesktopRoot 'src/OSRA/OSRA.csproj'
 $wxsPath = Join-Path $installerDir 'OSRA.wxs'
+$signScript = (Resolve-Path -Path (Join-Path $agentDesktopRoot '..\..\scripts\windows-release\sign-msi.ps1')).Path
+$signing = -not [string]::IsNullOrWhiteSpace($SignHelperPath) -or -not [string]::IsNullOrWhiteSpace($Publisher)
+if ($signing -and ([string]::IsNullOrWhiteSpace($SignHelperPath) -or [string]::IsNullOrWhiteSpace($Publisher))) {
+    throw 'Release signing needs both -SignHelperPath and -Publisher.'
+}
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
     [xml]$csproj = Get-Content -Path $sharedProject -Raw
@@ -87,10 +101,35 @@ foreach ($required in @('OSRA.Service.exe', 'OSRA.exe', 'OSRA.Agent.dll')) {
     }
 }
 
+# #2210: the package brings its own .NET, so Windows Update does not repair it on the family's computer. The SDK that
+# builds decides which one goes in. An older one than the packages in the project files stops the build here.
+$minimumRuntime = [version]'10.0.16'
+foreach ($name in @('OSRA.Service', 'OSRA')) {
+    $settings = Get-Content -Path (Join-Path $PublishDir "$name.runtimeconfig.json") -Raw | ConvertFrom-Json
+    $included = @()
+    if ($settings.runtimeOptions.PSObject.Properties['includedFrameworks']) {
+        $included = @($settings.runtimeOptions.includedFrameworks)
+    }
+    if ($included.Count -eq 0) {
+        throw "$name does not bring its own .NET. The family's computer may not have one."
+    }
+    foreach ($framework in $included) {
+        $runtime = [version]$framework.version
+        if ($runtime.Major -ne $minimumRuntime.Major -or $runtime -lt $minimumRuntime) {
+            throw "$name brings $($framework.name) $runtime. This build needs $minimumRuntime or a later $($minimumRuntime.Major).x."
+        }
+        Write-Host "$name brings $($framework.name) $runtime"
+    }
+}
+
 # WiX v5 resolves the harvested Files glob against the publish directory; an absolute path with
 # backslashes avoids a mixed-separator or relative-path glob silently matching nothing (#625).
 $PublishDir = (Resolve-Path -Path $PublishDir).Path
 $OutputDir = (Resolve-Path -Path $OutputDir).Path
+
+if ($signing) {
+    & $signScript -HelperPath $SignHelperPath -Publisher $Publisher -PublishDir $PublishDir
+}
 
 $msiName = "OSRA-Kids-$Version-$RuntimeIdentifier-unsigned.msi"
 $msiPath = Join-Path $OutputDir $msiName
@@ -112,6 +151,14 @@ if (-not ($extensions -match 'WixToolset\.Util\.wixext')) {
 
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -Path $msiPath -PathType Leaf)) {
     throw "wix build failed for $msiPath ($LASTEXITCODE)"
+}
+
+if ($signing) {
+    & $signScript -HelperPath $SignHelperPath -Publisher $Publisher -MsiPath $msiPath
+    $msiPath = Join-Path $OutputDir "OSRA-Kids-$Version-$RuntimeIdentifier.msi"
+    if (-not (Test-Path -Path $msiPath -PathType Leaf)) {
+        throw "Signed MSI not found: $msiPath"
+    }
 }
 
 Write-Output $msiPath

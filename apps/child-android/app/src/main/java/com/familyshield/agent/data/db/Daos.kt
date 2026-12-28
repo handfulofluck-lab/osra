@@ -21,6 +21,10 @@ interface PendingPingDao {
     /** Deletes every pending ping (called after a successful upload). */
     @Query("DELETE FROM pending_pings")
     suspend fun clear()
+
+    /** Deletes the pings of one uploaded part (#1867); at most 500 ids, below SQLite's 999 variables. */
+    @Query("DELETE FROM pending_pings WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 }
 
 /** Data access for raw foreground usage events. */
@@ -184,8 +188,16 @@ interface PendingScanDao {
     }
 
     /** Oldest rows first, so a backlog drains in order. */
-    @Query("SELECT * FROM pending_scans ORDER BY createdAt ASC LIMIT :limit")
+    @Query("SELECT * FROM pending_scans ORDER BY createdAt ASC, id ASC LIMIT :limit")
     suspend fun oldest(limit: Int): List<PendingScanEntity>
+
+    /** Oldest rows strictly belonging to [scope]. */
+    @Query("SELECT * FROM pending_scans WHERE scanScope = :scope ORDER BY createdAt ASC, id ASC LIMIT :limit")
+    suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity>
+
+    /** Newest rows of [scope] from [notAfter] or before, the newest one first. */
+    @Query("SELECT * FROM pending_scans WHERE scanScope = :scope AND createdAt <= :notAfter ORDER BY createdAt DESC, id DESC LIMIT :limit")
+    suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity>
 
     @Query("DELETE FROM pending_scans WHERE id = :id")
     suspend fun delete(id: Long)
@@ -196,6 +208,51 @@ interface PendingScanDao {
     @Query("SELECT COUNT(*) FROM pending_scans")
     suspend fun count(): Int
 
-    @Query("DELETE FROM pending_scans WHERE createdAt < :olderThanMs OR attempts >= :maxAttempts")
+    @Query("SELECT COUNT(*) FROM pending_scans WHERE scanScope = :scope")
+    suspend fun countForScope(scope: String): Int
+
+    @Query("DELETE FROM pending_scans WHERE scanScope IS NULL OR scanScope != :scope")
+    suspend fun deleteOtherScopes(scope: String): Int
+
+    @Query("DELETE FROM pending_scans WHERE app = :app")
+    suspend fun deleteForApp(app: String): Int
+
+    @Query("DELETE FROM pending_scans")
+    suspend fun deleteAll(): Int
+
+    /** Deletes the oldest row of the chat with the most rows; between equals the one read first, then the lower id. */
+    @Query(
+        "DELETE FROM pending_scans WHERE id = (SELECT p.id FROM pending_scans p JOIN " +
+            "(SELECT app, contact, secondCopy, COUNT(*) AS n FROM pending_scans GROUP BY app, contact, secondCopy) f " +
+            "ON p.app = f.app AND p.contact IS f.contact AND p.secondCopy = f.secondCopy " +
+            "ORDER BY f.n DESC, p.createdAt ASC, p.id ASC LIMIT 1)",
+    )
+    suspend fun deleteOldestOfFullestChat(): Int
+
+    /**
+     * Stores [scan] and, in the same transaction, makes room when more than [max] rows wait. With an [occurrenceId] it is
+     * stored once, see [insertOnce]. The answer is the new row's ID, or null when it was stored before, and how many
+     * rows had to go.
+     */
+    @Transaction
+    suspend fun insertAndMakeRoom(scan: PendingScanEntity, occurrenceId: String?, committedAtMs: Long, max: Int): Pair<Long?, Int> {
+        val id = (if (occurrenceId == null) insert(scan) else insertOnce(occurrenceId, scan, committedAtMs)) ?: return null to 0
+        var dropped = 0
+        while (count() > max && deleteOldestOfFullestChat() > 0) dropped++
+        return id to dropped
+    }
+
+    /** Deletes the rows of [app] that were read up to and including [upTo]. */
+    @Query("DELETE FROM pending_scans WHERE app = :app AND createdAt <= :upTo")
+    suspend fun deleteForAppUpTo(app: String, upTo: Long): Int
+
+    /** The latest [PendingScanEntity.createdAt] of [app], or null when nothing of it waits. */
+    @Query("SELECT MAX(createdAt) FROM pending_scans WHERE app = :app")
+    suspend fun newestOf(app: String): Long?
+
+    @Query("SELECT DISTINCT app FROM pending_scans")
+    suspend fun apps(): List<String>
+
+    @Query("DELETE FROM pending_scans WHERE createdAt <= :olderThanMs OR attempts >= :maxAttempts")
     suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int
 }

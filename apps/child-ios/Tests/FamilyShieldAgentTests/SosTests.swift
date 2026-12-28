@@ -485,6 +485,89 @@ final class SosTests: XCTestCase {
         XCTAssertTrue(SosPendingStore.load().isEmpty)
     }
 
+    // MARK: - An answer after a relaunch
+
+    /// Leaves one saved SOS behind, as an app does that iOS closed while the SOS waited.
+    private func leaveAWaitingSos() async -> String {
+        answers = [.retry]
+        let sos = makeController()
+        sos.start()
+        await wait("queued") { sos.phase == .queued }
+        return sent[sent.count - 1].dedupeKey
+    }
+
+    /// iOS starts the app for the answer, before anything calls `resume`.
+    /// Mutant: settle without choosing the press the screen talks about -> the SOS is gone and the screen says nothing.
+    func testARefusalOnAFreshControllerIsShownAlsoAfterAnotherRelaunch() async {
+        let key = await leaveAWaitingSos()
+        let relaunched = makeController()
+        await relaunched.backgroundFinished(key, .refused)
+        XCTAssertEqual(relaunched.phase, .failed)
+        XCTAssertTrue(relaunched.records.isEmpty)
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+        XCTAssertTrue(cancelled.contains(key))
+        relaunched.resume()
+        XCTAssertEqual(relaunched.phase, .failed)
+
+        // Closed again before the child looked.
+        let again = makeController()
+        again.resume()
+        XCTAssertEqual(again.phase, .failed)
+        XCTAssertEqual(again.homePhase, .failed)
+        answers = [.delivered]
+        again.retry()
+        await wait("sent") { again.phase == .delivered }
+        let last = makeController()
+        last.resume()
+        XCTAssertEqual(last.phase, .idle, "a new press ends the old message")
+    }
+
+    func testADeliveryOnAFreshControllerIsShown() async {
+        let key = await leaveAWaitingSos()
+        let relaunched = makeController()
+        await relaunched.backgroundFinished(key, .delivered)
+        XCTAssertEqual(relaunched.phase, .delivered)
+        XCTAssertNil(SosPendingStore.failedAt)
+    }
+
+    /// Mutant: let any answer speak -> the refusal of an old SOS hides a new emergency.
+    func testAnOlderAnswerDoesNotReplaceANewerSos() async {
+        let older = await leaveAWaitingSos()
+        let sos = makeController()
+        sos.resume()
+        await wait("tried") { self.sent.count == 2 }
+        sos.start()
+        await sos.backgroundFinished(older, .refused)
+        guard case .counting = sos.phase else { return XCTFail("the countdown goes on") }
+        XCTAssertNil(SosPendingStore.failedAt)
+        await wait("queued") { sos.phase == .queued }
+        XCTAssertEqual(sos.records.count, 1)
+        XCTAssertNotEqual(sos.records.first?.dedupeKey, older)
+    }
+
+    /// Mutant: look at the age only after a relaunch -> an app that stays open shows the old failure for ever.
+    func testAFailureEndsAfterADayAlsoInTheSameController() {
+        SosPendingStore.failedAt = now
+        let sos = makeController()
+        sos.resume()
+        XCTAssertEqual(sos.phase, .failed)
+        now += 25 * 60 * 60
+        sos.resume()
+        XCTAssertEqual(sos.phase, .idle)
+        XCTAssertNil(SosPendingStore.failedAt)
+    }
+
+    func testAnOldFailureAndAnUnpairedPhoneSayNothing() {
+        SosPendingStore.failedAt = now.addingTimeInterval(-25 * 60 * 60)
+        let old = makeController()
+        old.resume()
+        XCTAssertEqual(old.phase, .idle)
+        XCTAssertNil(SosPendingStore.failedAt, "the time is not kept either")
+        SosPendingStore.failedAt = now
+        AgentIdentityStore.clear()
+        XCTAssertNil(SosPendingStore.failedAt)
+    }
+
     // MARK: - The request and the screen
 
     func testTheRequestIsASignedCriticalSosAlert() throws {

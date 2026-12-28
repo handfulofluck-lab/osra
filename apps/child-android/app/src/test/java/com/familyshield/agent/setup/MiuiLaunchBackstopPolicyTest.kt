@@ -192,7 +192,13 @@ class MiuiLaunchBackstopPolicyTest {
             "tamper_alert_miui_launch_blocked_block",
             TamperAlertWorker.uniqueWorkName(TamperAlertWorker.TYPE_MIUI_LAUNCH_BLOCKED, 0L, "block"),
         )
-        assertTrue(MiuiLaunchBackstopPolicy.alertBody(MiuiBackstopSurface.LOCK).contains("Display pop-up windows"))
+        // #2167: the parent reads this on their own phone. Mutant: a text that doesn't say which phone.
+        assertTrue(MiuiLaunchBackstopPolicy.ALERT_BODY.startsWith("Your child's phone"))
+        assertTrue(MiuiLaunchBackstopPolicy.ALERT_BODY.contains("Display pop-up windows"))
+        assertEquals(
+            MiuiLaunchBackstopPolicy.ALERT_BODY,
+            TamperAlertWorker.bodyFor(TamperAlertWorker.TYPE_MIUI_LAUNCH_BLOCKED, "", null),
+        )
     }
 
     @Test
