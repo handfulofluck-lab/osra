@@ -195,6 +195,17 @@ void main() {
       });
       expect(state(tester), 'Paused');
     });
+
+    testWidgets('with a second phone still locked, only the open one is said to be open', (tester) async {
+      await pumpCard(tester, [opened(until: 65), device('tablet', 'android')], {
+        'phone': before,
+        'tablet': [command('lock', 'acked', 1)],
+      });
+      expect(state(tester), isNot('Paused'));
+      expect(find.byKey(const ValueKey('pinOpening-phone')), findsOneWidget);
+      expect(find.byKey(const ValueKey('pinOpening-tablet')), findsNothing);
+      expect(find.descendant(of: find.byKey(const ValueKey('pinOpening-phone')), matching: find.text('\u2068phone\u2069')), findsOneWidget);
+    });
   });
 
   testWidgets('one device locks and one refuses: not "Paused", but Unlock is offered', (tester) async {
