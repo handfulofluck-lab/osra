@@ -28,6 +28,8 @@ import org.w3c.dom.Element
  *    -> [build gradle enables HardcodedText Android lint as an error] fails.
  * 5. Put a hardcoded `Text("Hello")` or `language == "ar"` back into an Activity/UI file
  *    -> [no UI or Activity source hardcodes user-visible Compose literals or language-equals-ar branches] fails.
+ * 6. Copy an Indonesian text of 18 characters or more into `values-ms`
+ *    -> [no longer text is the same in Indonesian and Malay, except the named ones] fails.
  */
 class MultiLocaleStringsTest {
 
@@ -124,6 +126,28 @@ class MultiLocaleStringsTest {
                 )
             }
         }
+    }
+
+    /**
+     * #442: the Indonesian app information texts once stood in the Malay file too, and every other check stayed green.
+     * A new name on the list needs a yes from the Indonesian and Malay Bureau.
+     */
+    @Test
+    fun `no longer text is the same in Indonesian and Malay, except the named ones`() {
+        val sameInBoth = setOf(
+            "disclosure_location_title",
+            "setup_call_sms_done",
+            "c05_checks_badge",
+            "pin_gate_title",
+            "c05_cat_social_media_nsfw",
+            "status_missing",
+        )
+        val found = listOf("src/main/res/values-%s/strings.xml", "src/full/res/values-%s/full_update_strings.xml").flatMap { path ->
+            val indonesian = parseRes(path.format("in")).strings
+            val malay = parseRes(path.format("ms")).strings
+            indonesian.filter { (key, text) -> text.length >= 18 && malay[key] == text }.keys
+        }.toSet()
+        assertEquals("texts of 18 characters or more that are the same in both languages", sameInBoth, found)
     }
 
     @Test

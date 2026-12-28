@@ -79,7 +79,7 @@ async function main() {
       let d = 0;
       shape.devicesPerChild.forEach((count, c) => {
         const child = ltId("child", i, c);
-        children.push({ id: child, familyId: fam, displayName: `LT Child ${c + 1}`, birthYear: 2012 + c });
+        children.push({ id: child, familyId: fam, displayName: `LT Child ${c + 1}`, birthYear: 2012 + c, birthDate: new Date(Date.UTC(2012 + c, 5, 15)) });
         consents.push({ childId: child, parentId: ltId("parent", i, 0), method: "sms_plus", jurisdiction: "US", expiresAt: new Date("2099-01-01T00:00:00Z") });
         rules.push({
           childId: child, dailyLimitMinutes: 180, weekendLimitMinutes: 300, bedtimeStart: "21:00", bedtimeEnd: "07:00",
@@ -91,7 +91,8 @@ async function main() {
         for (let k = 0; k < count; k++, d++) {
           const id = ltId("device", i, d);
           devices.push({
-            id, childId: child, platform: "android", model: "LT Synthetic", osVersion: "14", status: "online",
+            // The third device of an even family is a computer: k6 `waiting` lets them wait for a command (#2354).
+            id, childId: child, platform: d === 2 ? "windows" : "android", model: "LT Synthetic", osVersion: "14", status: "online",
             pairedAt: new Date(), setupCompletedAt: new Date(), internalSecret: encryptSecret(ltDeviceSecret(id)),
           });
           for (let h = 0; h < HISTORY_DAYS * 24; h++) {
