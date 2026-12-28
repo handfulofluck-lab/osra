@@ -133,10 +133,7 @@ class PinOpenInstrumentedTest {
         val gate = openGate()
         enter(gate, EscapeTestSupport.wrongTestCode())
         assertTrue(shows(R.string.pin_gate_wrong))
-        val tries = app.packageName.let {
-            EntryPointAccessors.fromApplication(app, TriesEntryPoint::class.java).pinAttemptStore().read().failures
-        }
-        assertEquals("the one count of all PIN pages", 1, tries)
+        assertEquals("the one count of all PIN pages", 1, gate.attemptStore.read().failures)
         EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) { device.pressBack(); device.pressBack() }
         assertTrue(LockState.isActive(app))
     }
@@ -158,11 +155,5 @@ class PinOpenInstrumentedTest {
         assertTrue(LockState.isActive(app))
         assertFalse("SOS stays in front", device.wait(Until.hasObject(text(R.string.lock_locked_title)), 3_000L) == true)
         assertTrue(SosActivity.isShowing)
-    }
-
-    @dagger.hilt.EntryPoint
-    @dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
-    interface TriesEntryPoint {
-        fun pinAttemptStore(): com.familyshield.agent.security.PinAttemptStore
     }
 }

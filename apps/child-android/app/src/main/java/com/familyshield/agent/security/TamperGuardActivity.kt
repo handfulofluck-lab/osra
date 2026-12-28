@@ -163,7 +163,7 @@ open class TamperGuardActivity : ComponentActivity() {
             titleView.text = getString(
                 if (unverifiable) R.string.pin_gate_unverifiable_title else titleRes,
             )
-            reasonView.visibility = if (unverifiable || lockGate) View.GONE else View.VISIBLE
+            reasonView.visibility = if (unverifiable) View.GONE else View.VISIBLE
             pin.isEnabled = !unverifiable
             pin.visibility = if (unverifiable) View.GONE else View.VISIBLE
             unlock.visibility = if (unverifiable) View.GONE else View.VISIBLE
@@ -289,7 +289,7 @@ open class TamperGuardActivity : ComponentActivity() {
             setBackgroundColor(GuardPalette.BACKGROUND)
             setPadding(basePad, basePad, basePad, basePad)
             addView(titleView)
-            addView(reasonView)
+            if (lockGate) titleView.setPadding(0, 0, 0, 40) else addView(reasonView)
             addView(pin)
             addView(errorView)
             addView(unlock)
