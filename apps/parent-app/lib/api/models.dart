@@ -634,7 +634,7 @@ class DeviceProfiles {
 /// #2248: how long a phone that was opened with the parent PIN stays open. All times are the server's.
 @immutable
 class PinOpening {
-  /// When the PIN was entered.
+  /// When the phone was opened, by the server's clock.
   final DateTime? openedAt;
 
   /// Null: until a parent locks it again.
