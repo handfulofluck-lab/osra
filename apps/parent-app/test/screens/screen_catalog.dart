@@ -55,6 +55,12 @@ AuthState _unverified(GalleryFamily f) => AuthState(
       family: models.Family.fromJson(f.family),
     );
 
+AuthState _confirmationNotSent(GalleryFamily f) => AuthState(
+      isAuthenticated: true,
+      parent: models.Parent.fromJson({...f.parent(verified: false), 'emailVerificationSent': false}),
+      family: models.Family.fromJson(f.family),
+    );
+
 Widget _login(BuildContext _) => const LoginScreen(debug: false);
 
 Future<void> _submitLogin(ScreenDriver d) async {
@@ -72,6 +78,7 @@ final _signIn = [
   ScreenCase('no-connection.server-unavailable',
       route: '/no-connection', auth: (_) => const AuthState(waiting: SessionWait.serverUnavailable)),
   const ScreenCase('verify-email', route: '/verify-email', auth: _unverified),
+  const ScreenCase('verify-email.not-sent', route: '/verify-email', auth: _confirmationNotSent),
   const ScreenCase('welcome', route: '/welcome', auth: _signedOut),
   // A debug build also shows the server address; parents get the store build, which does not.
   ScreenCase('sign-in', screen: (_) => const LoginScreen(onboarding: true, debug: false), auth: _signedOut),
