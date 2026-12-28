@@ -832,7 +832,8 @@ logged. A request that is not valid HTTP counts as refused too. The resolver's o
 
 **The one exception to "our own account only".** ECR hands out image layers from a bucket that AWS owns. The S3
 endpoint therefore allows `s3:GetObject` on `prod-eu-central-1-starport-layer-bucket`, next to our own release bucket,
-and nothing else: no write and no list. Without it no task starts.
+and nothing else: no write and no list. Without it no task starts. With `restore_record_enabled` it also allows list, read
+and write on the restore record's bucket, which is our own.
 
 **Adding a call to another provider** means adding a named operation to the sender, with its own
 fixed address and fields. There is no general tunnel.
@@ -863,6 +864,28 @@ and security group, and a `node` command. Post the results on #637:
     when it asks for a sign-in, and `/play/verify` with words in place of a token gets 400.
 11. `aws ec2 describe-route-tables` shows no `0.0.0.0/0` route for the private subnets, and
     `aws ec2 describe-security-group-rules` shows no address range in the API group's outbound rules.
+
+### The restore record (production, `base/restore_record.tf` and `env/restore_record.tf`)
+
+A restored database holds again what families had deleted or withdrawn since the backup. With `restore_record_enabled`
+in base and then in env, the API copies each such act into numbered files in its own bucket, and does not start on a
+database that is older than these files (`services/api/src/lib/restoreRecord.ts`). The API's role may list, read and
+write. The bucket refuses every overwrite and every delete, for administrators too, and files go after 21 days. It works
+with and without the closed exit. While S3 does not answer, running tasks go on, but no new one starts.
+
+**After a restore:**
+
+1. Bring the API to 0 running tasks and check it. A server that still runs on the old database would write to the record.
+2. Restore the database, point `DATABASE_URL` at it and run the migrations.
+3. Run `node dist/scripts/restore-replay.js check --lost-at <time>` as a one-off task from the **API's** task definition,
+   in its subnets and security group. The db-admin task has neither Redis nor the role. Pass `RESTORE_ID`, a new word, as
+   an environment override of the run.
+4. The same with `replay`. Its last line says how many milliseconds before the loss the record does not cover.
+5. Set `restore_id` in env to the same word, plan, apply, and start the API.
+
+**For a practice restore, never start the API or the replay with the live bucket or the live Redis.** The copy would
+write files of its own, and the live API closes when it finds one. Give a practice its own bucket, with the files copied
+into it, and its own Redis.
 
 ### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
 

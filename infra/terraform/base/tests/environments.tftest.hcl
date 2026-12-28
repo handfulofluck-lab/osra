@@ -824,3 +824,98 @@ run "role_upper_limit_needs_a_policy_name" {
   }
   expect_failures = [var.permissions_boundary_arn]
 }
+
+run "restore_record_is_written_once" {
+  command = plan
+
+  variables {
+    restore_record_enabled       = true
+    email_domain                 = "example.test"
+    environment                  = "production"
+    region                       = "eu-central-1"
+    domain_name                  = "api.example.test"
+    hosted_zone_name             = "api.example.test"
+    create_hosted_zone           = true
+    github_repo                  = "owner/repo"
+    github_owner_id              = "1"
+    github_repo_id               = "2"
+    bedrock_eval_role_enabled    = false
+    log_retention_days           = 90
+    secret_recovery_window_days  = 7
+    budget_limit_usd             = 400
+    internal_hmac_secret_enabled = true
+    alarm_email                  = "alerts@example.test"
+    alarm_email_secondary        = "oncall@example.test"
+    secrets_out_of_band          = true
+    guardduty_enabled            = true
+    allowed_account_ids          = ["000000000000"]
+    assume_role_arn              = "arn:aws:iam::000000000000:role/test-deploy"
+  }
+
+  assert {
+    condition     = output.restore_record_bucket == "osra-production-restore-record-000000000000" && aws_s3_bucket.restore_record[0].bucket == "osra-production-restore-record-000000000000" && aws_s3_bucket_public_access_block.restore_record[0].restrict_public_buckets
+    error_message = "the record needs a private bucket of its own"
+  }
+  assert {
+    condition     = one(one(aws_s3_bucket_lifecycle_configuration.restore_record[0].rule).expiration).days == 21
+    error_message = "the record must outlive the 14 days of backups and then go (Ahmed: 21 days)"
+  }
+  assert {
+    condition = [for s in jsondecode(aws_s3_bucket_policy.restore_record[0].policy).Statement : [s.Sid, s.Effect, s.Principal, s.Action, try(s.Condition, null)]] == [
+      ["DenyInsecureTransport", "Deny", "*", "s3:*", { Bool = { "aws:SecureTransport" = "false" } }],
+      ["WriteOnlyUnderAFreeName", "Deny", "*", "s3:PutObject", { Null = { "s3:if-none-match" = "true" } }],
+      ["NobodyDeletes", "Deny", "*", ["s3:DeleteObject", "s3:DeleteObjectVersion"], null],
+    ]
+    error_message = "nobody may overwrite or delete a file of the record"
+  }
+  assert {
+    condition = jsondecode(aws_iam_role_policy.api_task_restore_record[0].policy).Statement == [
+      { Sid = "ReadAndWriteFiles", Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "arn:aws:s3:::osra-production-restore-record-000000000000/restore-record/*" },
+      { Sid = "ListFiles", Effect = "Allow", Action = ["s3:ListBucket"], Resource = "arn:aws:s3:::osra-production-restore-record-000000000000" },
+    ]
+    error_message = "the API may list, read and write the record, and nothing else"
+  }
+}
+
+run "restore_record_needs_the_task_role" {
+  command = plan
+
+  variables {
+    restore_record_enabled       = true
+    environment                  = "production"
+    region                       = "eu-central-1"
+    domain_name                  = "api.example.test"
+    hosted_zone_name             = "api.example.test"
+    create_hosted_zone           = true
+    github_repo                  = "owner/repo"
+    github_owner_id              = "1"
+    github_repo_id               = "2"
+    bedrock_eval_role_enabled    = false
+    log_retention_days           = 90
+    secret_recovery_window_days  = 7
+    budget_limit_usd             = 400
+    internal_hmac_secret_enabled = true
+    alarm_email                  = "alerts@example.test"
+    alarm_email_secondary        = "oncall@example.test"
+    secrets_out_of_band          = true
+    guardduty_enabled            = true
+    allowed_account_ids          = ["000000000000"]
+    assume_role_arn              = "arn:aws:iam::000000000000:role/test-deploy"
+  }
+
+  expect_failures = [aws_s3_bucket.restore_record]
+}
+
+run "restore_record_is_production_only" {
+  command = plan
+
+  variables {
+    restore_record_enabled = true
+    email_domain           = "example.test"
+  }
+
+  assert {
+    condition     = length(aws_s3_bucket.restore_record) == 0 && length(aws_iam_role_policy.api_task_restore_record) == 0 && output.restore_record_bucket == ""
+    error_message = "restore_record_enabled must create nothing outside production"
+  }
+}
