@@ -31,7 +31,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyStopsDevices =>
-      'Every paired device is unlinked, and the agent stops monitoring.';
+      'Every paired device is unlinked, and OSRA Kids stops monitoring.';
 
   @override
   String get deleteAccountFamilyStopsParents =>
@@ -69,10 +69,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get deleteAccountReauthFailed =>
       'That password or code was not accepted. Nothing was deleted.';
-
-  @override
-  String get deleteAccountMfaReenroll =>
-      'Your account needs two-step verification, but no authenticator is set up. Set one up first.';
 
   @override
   String get deleteAccountConsentHeld =>
@@ -441,7 +437,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Educational apps keep working.';
+  String get pauseInternetBody =>
+      'Websites and apps that need the internet stop working until you resume. On phones and tablets, apps on your “Always allowed” list keep working. On iPhone and iPad, all other apps except Phone close too.';
 
   @override
   String get internetRetryPause => 'Send pause to all devices again';
@@ -713,17 +710,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command was not sent to $device: the phone has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.';
+    return '$command was not sent to $device: the device has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command was not sent to $device: the phone has no location permission. Ask your child to open OSRA Kids and grant location.';
+    return '$command was not sent to $device: the device has no location permission. Ask your child to open OSRA Kids and grant location.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'The lock can\'t hold on your child\'s phone: turn on OSRA Kids\' accessibility service there.';
+      'The lock can\'t hold on your child\'s device: turn on OSRA Kids\' accessibility service there.';
 
   @override
   String get commandRefusedLockScreenIos =>
@@ -735,24 +732,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'The web filter is not set up on your child\'s phone, so the internet was not paused.';
+      'The web filter is not set up on your child\'s device, so the internet was not paused.';
 
   @override
   String get commandRefusedWebFilterStart =>
-      'The internet pause couldn\'t start on your child\'s phone. Open OSRA Kids there and try again.';
+      'The internet pause couldn\'t start on your child\'s device. Open OSRA Kids there and try again.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'This command needs a newer OSRA Kids on your child\'s phone.';
+      'This command needs a newer OSRA Kids on your child\'s device.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '$command isn\'t available on $device: this phone or app version cannot do it, so nothing was sent.';
+    return '$command isn\'t available on $device: this device or app version cannot do it, so nothing was sent.';
   }
 
   @override
   String get commandRefusedInvalidPayload =>
-      'The phone rejected this command\'s settings.';
+      'The device rejected this command\'s settings.';
 
   @override
   String get rulesBehindHint => 'The phone hasn\'t picked this change up yet.';
@@ -3403,6 +3400,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'Site names aren\'t collected yet, so only the block is shown.';
 
   @override
+  String get blockedSiteNameDeleted =>
+      'The site\'s name is deleted after 90 days.';
+
+  @override
+  String get blockedSiteNameWithheld =>
+      'Your family owner can give you access to site names.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName opened a site that may not suit their age.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Daily limit reached';
 
   @override
@@ -3441,6 +3451,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertTitleAppUninstalled => 'OSRA Kids was uninstalled';
+
+  @override
+  String get alertTitleLockScreenMissing => 'The lock screen isn\'t showing';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -3488,6 +3501,20 @@ class AppLocalizationsEn extends AppLocalizations {
       one: 'Last location: $coords, more than 1 hour ago',
     );
     return '$_temp0';
+  }
+
+  @override
+  String get alertSosLocationNoTime =>
+      'The time of this position is not known. Tap to see it on the map.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Last location: $coords. The time of this position is not known.';
+  }
+
+  @override
+  String alertSosPressedWhen(String when) {
+    return 'SOS pressed $when.';
   }
 
   @override
@@ -4273,6 +4300,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA can\'t show the lock screen on $model right now and keeps trying. An error can cause this too. Please check the computer yourself.';
+  }
+
+  @override
   String get alertBodyProtectionRemovedForUninstall =>
       'The parent PIN was used to turn off OSRA\'s protection on your child\'s device, so the app can now be uninstalled. If you or another parent didn\'t do this, check the device.';
 
@@ -4564,6 +4596,11 @@ class AppLocalizationsEn extends AppLocalizations {
       one: '1 time · last $time',
     );
     return '$_temp0';
+  }
+
+  @override
+  String webCategoryNotBlockedOn(String device) {
+    return 'Not blocked on $device';
   }
 
   @override
@@ -5191,6 +5228,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t send that. Check your connection and try again.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'We couldn\'t send the email to $email. Try again in a few minutes.';
+  }
+
+  @override
   String get phoneSectionTitle => 'Text-message codes';
 
   @override
@@ -5428,6 +5470,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertBodyChildDeletedNoName(String who) {
+    return '$who removed a child from your family on OSRA. The child\'s data was deleted, and their devices are no longer protected. Your family list shows who is still there. If this was a mistake, $who can add the child again and pair their devices.';
+  }
+
+  @override
   String get alertTitleLocationDisabled => 'Location turned off';
 
   @override
@@ -5450,7 +5497,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return '$command couldn\'t run because Location is turned off on $device. Turn Location on in the phone\'s settings and try again.';
+    return '$command couldn\'t run because Location is turned off on $device. Turn Location on in the device\'s settings and try again.';
   }
 
   @override
@@ -5682,7 +5729,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleAgentUpdated => 'OSRA Kids was updated on a phone';
 
   @override
-  String get alertTitleDeviceSilent => 'A phone stopped reporting';
+  String get alertTitleDeviceSilent => 'A device stopped reporting';
 
   @override
   String get alertTitleProtectionOff => 'OSRA\'s protection was turned off';
@@ -5794,6 +5841,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertBodyGeneric => 'Open OSRA to review this alert.';
+
+  @override
+  String get alertOnlyInEnglish =>
+      'This alert isn\'t in your language yet, so you see it in English. An update of the OSRA app may change that.';
 
   @override
   String alertBodyDeviceSilent(String model, int minutes) {
@@ -5971,6 +6022,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String alertBodyUnlockedByParentPin(String device) {
     return '$device was unlocked with the parent PIN. If no parent did this, change the PIN.';
+  }
+
+  @override
+  String get alertTitleParentPinSet => 'A parent PIN was set';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'A parent PIN was set in OSRA Kids on $childName\'s phone. If no parent did this, change the PIN.';
   }
 
   @override
@@ -6805,6 +6864,161 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not load the current search setting.';
 
   @override
+  String get planTitle => 'Family plan';
+
+  @override
+  String get planIntro =>
+      'One plan covers every child and device in your family.';
+
+  @override
+  String get planActive => 'Your family plan is active.';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'Renews on $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'Ends on $date';
+  }
+
+  @override
+  String get planAppStoreName => 'the App Store';
+
+  @override
+  String planGrace(String store) {
+    return 'Your last payment didn’t go through. Update your payment method in $store soon, or OSRA will pause and stop protecting your children’s devices.';
+  }
+
+  @override
+  String get planGraceCoParent =>
+      'The last payment for your family plan didn’t go through. Ask the family owner to update the payment method soon, or OSRA will pause and stop protecting your children’s devices.';
+
+  @override
+  String planOnHold(String store) {
+    return 'OSRA is paused because your payment didn’t go through. Your children’s devices are not protected. Update your payment method in $store to start again. The devices stay paired.';
+  }
+
+  @override
+  String get planOnHoldCoParent =>
+      'OSRA is paused because a payment didn’t go through. Your children’s devices are not protected. Ask the family owner to update the payment method. The devices stay paired.';
+
+  @override
+  String planPaused(String store) {
+    return 'OSRA is paused because the subscription is paused in $store. Your children’s devices are not protected. Resume the subscription there to start again.';
+  }
+
+  @override
+  String get planPausedCoParent =>
+      'OSRA is paused because the subscription is paused. Your children’s devices are not protected. Ask the family owner to resume it.';
+
+  @override
+  String planPending(String store) {
+    return 'Your payment is still being processed by $store. The plan starts when it goes through.';
+  }
+
+  @override
+  String planEnding(String date) {
+    return 'Your family plan ends on $date. After that, OSRA stops protecting your children’s devices.';
+  }
+
+  @override
+  String get planEnded =>
+      'Your family plan has ended. Your children’s devices are not protected.';
+
+  @override
+  String get planNone => 'Your family does not have a plan yet.';
+
+  @override
+  String get planUnknown =>
+      'This version of the app can’t show your plan. Update the OSRA app.';
+
+  @override
+  String get planMonthly => 'Monthly';
+
+  @override
+  String get planYearly => 'Yearly';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price per month';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price per year';
+  }
+
+  @override
+  String get planSubscribe => 'Subscribe';
+
+  @override
+  String get planResubscribe => 'Subscribe again';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'The subscription renews automatically until you cancel. You can cancel at any time in $store.';
+  }
+
+  @override
+  String get planTermsLink => 'Terms of use';
+
+  @override
+  String get planPrivacyLink => 'Privacy policy';
+
+  @override
+  String get planRestore => 'Restore purchases';
+
+  @override
+  String get planRestoreNone => 'No purchase was found for this store account.';
+
+  @override
+  String planManage(String store) {
+    return 'Manage in $store';
+  }
+
+  @override
+  String get planUpdatePayment => 'Update payment';
+
+  @override
+  String planOtherStore(String store) {
+    return 'This plan was bought in $store and is managed there.';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'Only the family owner can subscribe or change the plan.';
+
+  @override
+  String get planConfirmEmail =>
+      'Confirm your email address first, then subscribe. You have not been charged.';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return 'We can’t reach $store right now. Try again later.';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'That didn’t work. If you see a payment in $store, tap Restore purchases.';
+  }
+
+  @override
+  String get planConfirming =>
+      'Your payment went through and we are still confirming it. Do not pay again.';
+
+  @override
+  String get planCheckAgain => 'Check again';
+
+  @override
+  String get planOtherFamily =>
+      'This purchase belongs to another family account.';
+
+  @override
+  String get planLoadFailed => 'Couldn’t load your plan.';
+
+  @override
   String get commandResetPin => 'Reset PIN';
 
   @override
@@ -6857,6 +7071,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get resetPinChanged => 'PIN changed';
+
+  @override
+  String resetPinStillOpen(String name) {
+    return '$name\'s phone was opened with the old PIN and may still be open. You can lock it now.';
+  }
+
+  @override
+  String get resetPinLockNow => 'Lock now';
 
   @override
   String get resetPinNotDelivered => 'Not delivered';
@@ -7182,4 +7404,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids couldn\'t read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.';
+
+  @override
+  String get authenticatorNeeded =>
+      'For this step you need an authenticator app. Set it up once, then come back here.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'You can reset a PIN 24 hours after you set up the authenticator app.';
 }

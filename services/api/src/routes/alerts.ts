@@ -12,11 +12,12 @@ import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
 import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
 import {
   incompleteDedupeKey,
+  permissionTurnedOff,
   PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN,
   shouldHoldTamperDuringSetup,
   type SetupDevice,
 } from "../lib/deviceSetup.js";
-import { AWAIT_REPORT, raisePhoneSetupNotice, SETUP_WINDOW_OPEN } from "../lib/deviceSetupTransitions.js";
+import { AWAIT_REPORT, raisePermissionAct, raisePhoneSetupNotice, SETUP_WINDOW_OPEN } from "../lib/deviceSetupTransitions.js";
 import { updateBlockedDedupeKey, updateDeclinedDedupeKey } from "../jobs/outdatedFullUpdate.js";
 import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocation.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
@@ -45,11 +46,15 @@ import {
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { computerNameInSentence } from "../lib/deviceDisplayName.js";
 import { resolveHelplineAlert } from "../lib/helplines.js";
 import { alertsFetchedByParent } from "../lib/push/unread-critical.js";
 import { recordSeenLines, SeenLinesSchema, withoutSkippedSummaries } from "../lib/seenLines.js";
 import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
+
+/** Alert `metadata.type`: the first parent PIN was set on a phone that was connected before. Only the phone sends it. */
+const PARENT_PIN_SET = "parent_pin_set";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -244,6 +249,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         previewCipher: string;
         concernTypes: string[];
         createdAt: Date;
+        capturedAt: Date | null;
       }> = [];
 
       if (linkedIds.length > 0) {
@@ -284,6 +290,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         severity: row.severity,
         concernTypes: row.concernTypes,
         createdAt: row.createdAt,
+        capturedAt: row.capturedAt ?? null,
       }));
 
       return { alertId: alert.id, childId: alert.childId, engine, items };
@@ -514,14 +521,18 @@ export async function alertsRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const { childId, deviceId, severity, category, title, body, dedupeKey: rawDedupeKey, attemptCount } = parsed.data;
     const dedupeKey = rawDedupeKey ?? undefined;
-    // Provider attribution and delivery identity are assigned by the server.
+    // Provider attribution and delivery identity are assigned by the server. `windowTitle` is nothing a parent needs.
     const {
+      windowTitle: _windowTitle,
       providerOutcomes: _providerOutcomes,
       pushDeliveryId: _pushDeliveryId,
       pushDeliverySeq: _pushDeliverySeq,
       pushDeliveries: _pushDeliveries,
       eventNotices: _eventNotices,
       summaryGroupedInto: _summaryGroupedInto,
+      openGrant: _openGrant,
+      openGrantRang: _openGrantRang,
+      awaitingAct: _awaitingAct,
       ...rawClientMetadata
     } = parsed.data.metadata ?? {};
     const metadata = stripReservedSosMetadata(rawClientMetadata) ?? {};
@@ -535,6 +546,13 @@ export async function alertsRoutes(app: FastifyInstance) {
       if (category !== "tamper") {
         return reply.code(400).send({ error: "unpaired_by_parent_pin_requires_tamper" });
       }
+    }
+
+    // Only the child's own phone knows that its first parent PIN was set. The alert reaches every parent, also one who
+    // switched pushes off, so nobody else may send it.
+    if (metadata.type === PARENT_PIN_SET) {
+      if (!auth.device) return reply.code(403).send({ error: "parent_pin_set_device_only" });
+      if (category !== "tamper") return reply.code(400).send({ error: "parent_pin_set_requires_tamper" });
     }
 
     // #2024: written by `POST /v1/devices/:id/pin-unlock` alone; it reaches parents who switched pushes off.
@@ -723,6 +741,28 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "critical";
     }
 
+    // #628: a computer could not put up the lock screen. The server names it, so nothing the computer says
+    // about itself reaches the parent.
+    const lockScreenMissingOn =
+      category === "tamper" && acceptedMetadata.type === "lock_screen_missing" && auth.device
+        ? computerNameInSentence(auth.device as unknown as { displayName?: string | null; model?: string | null })
+        : null;
+    if (lockScreenMissingOn !== null) {
+      acceptedMetadata = { type: "lock_screen_missing" };
+      effectiveTitle = "The lock screen isn't showing";
+      effectiveBody = `OSRA can't show the lock screen on ${lockScreenMissingOn || "the computer"} right now and keeps trying. An error can cause this too. Please check the computer yourself.`;
+      effectiveSeverity = "warning";
+    }
+
+    // The words are the server's own: nothing the phone wrote reaches the parent.
+    const isParentPinSet = acceptedMetadata.type === PARENT_PIN_SET;
+    if (isParentPinSet) {
+      acceptedMetadata = { type: PARENT_PIN_SET };
+      effectiveTitle = "A parent PIN was set";
+      effectiveBody = `A parent PIN was set in OSRA Kids on ${child.displayName}'s phone. If no parent did this, change the PIN.`;
+      effectiveSeverity = "warning";
+    }
+
     if (isAccessibilityRestored) {
       acceptedMetadata = {
         type: "accessibility_restored",
@@ -809,7 +849,11 @@ export async function alertsRoutes(app: FastifyInstance) {
             ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
             : isUnpairedByParentPin
               ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
-              : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+              : lockScreenMissingOn
+                ? { bodyKey: "alertBodyLockScreenMissing" as const, params: { model: lockScreenMissingOn } }
+                : isParentPinSet
+                  ? { bodyKey: "alertBodyParentPinSet" as const, params: { childName: child.displayName } }
+                  : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
       // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
       // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it
@@ -840,7 +884,17 @@ export async function alertsRoutes(app: FastifyInstance) {
       if (!outcome) return reply.code(200).send({ dropped: "setup_complete" });
       return reply.code(outcome.deduplicated ? 200 : 201).send({ alert: outcome.alert });
     }
-    const { alert, deduplicated } = await raiseAlertOnce(input);
+    // #2299: a permission turned off on the phone and the notice that it is missing are one thing for the parent.
+    const turnedOff = auth.device && !heldDuringSetup && input.attemptCount === undefined
+      ? permissionTurnedOff(category, acceptedMetadata.type)
+      : null;
+    const { alert, deduplicated } = auth.device && turnedOff
+      ? await raisePermissionAct(
+          { id: auth.device.id, pairedAt: (auth.device as unknown as SetupDevice).pairedAt },
+          turnedOff,
+          input,
+        )
+      : await raiseAlertOnce(input);
     return reply.code(deduplicated ? 200 : 201).send({ alert });
   });
 

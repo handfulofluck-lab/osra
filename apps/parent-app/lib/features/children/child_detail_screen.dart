@@ -26,6 +26,7 @@ import '../../providers/family_provider.dart';
 import '../rules/rules_behind_banner.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../settings/authenticator_needed.dart';
 import '../../widgets/layout_helpers.dart';
 import '../../widgets/fitting_text.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
@@ -487,7 +488,7 @@ class _OverviewTab extends ConsumerWidget {
                             _DeviceActionsSection(
                               childId: childId,
                               device: d,
-                              onSend: (command, {ringId}) => _sendCommand(
+                              onSend: (command, {ringId}) => sendDeviceCommand(
                                   context, ref, d, command, ringId: ringId),
                               onOpenHistory: () =>
                                   context.push('/child/$childId/commands'),
@@ -1104,7 +1105,7 @@ class _WindDownCard extends ConsumerWidget {
 /// reason}` instead of queueing them — a `locate_now` the phone's last
 /// telemetry says it cannot answer. Reporting "queued" there would be the same
 /// silent failure the refusal exists to remove, so the reason is shown instead.
-Future<void> _sendCommand(
+Future<void> sendDeviceCommand(
   BuildContext context,
   WidgetRef ref,
   Device device,
@@ -1429,7 +1430,7 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
                     // #1529: pressing "Locate now" re-enables follow so the map re-centres on the
                     // last fix immediately and follows the fresh fix when it arrives.
                     setState(() => _followRequest++);
-                    _sendCommand(context, ref, d, 'locate_now');
+                    sendDeviceCommand(context, ref, d, 'locate_now');
                   },
                   icon: const Icon(Icons.my_location, size: 18),
                   label: Text(devices.length == 1
@@ -2332,7 +2333,8 @@ String removeDeviceErrorText(AppLocalizations l10n, Object error) {
     final status = error.response?.statusCode;
     final data = error.response?.data;
     final code = data is Map ? data['error'] : null;
-    if (status == 401 || code == 'reauth_failed' || code == 'mfa_reenroll_required') {
+    if (code == 'mfa_reenroll_required') return l10n.authenticatorNeeded;
+    if (status == 401 || code == 'reauth_failed') {
       return l10n.deleteChildWrongProof;
     }
     if (status == 429) {
@@ -2496,6 +2498,9 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
   final _codeFieldKey = GlobalKey();
   bool _saving = false;
   String? _error;
+
+  /// The server said there is no authenticator, although the status had not told us.
+  bool _reenroll = false;
   _RemoveDeviceProofField _lastActiveField = _RemoveDeviceProofField.password;
   _RemoveDeviceProofField _errorField = _RemoveDeviceProofField.password;
 
@@ -2566,6 +2571,15 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
     } catch (e) {
       if (!mounted) return;
       logParentError(e);
+      if (isMfaReenrollRequired(e)) {
+        _passwordController.clear();
+        _codeController.clear();
+        setState(() {
+          _saving = false;
+          _reenroll = true;
+        });
+        return;
+      }
       setState(() {
         _saving = false;
         _error = removeDeviceErrorText(l10n, e);
@@ -2611,7 +2625,19 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
     AppLocalizations l10n,
     ThemeData theme,
     bool mfaEnabled,
+    bool noAuthenticator,
   ) {
+    if (noAuthenticator) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.removeDeviceConfirmBody),
+          const SizedBox(height: AppSpace.md),
+          const AuthenticatorNeededText(),
+        ],
+      );
+    }
     final showPasswordError =
         _error != null && (!mfaEnabled || _errorField == _RemoveDeviceProofField.password);
     final showCodeError =
@@ -2745,7 +2771,9 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final mfaEnabled = ref.watch(familyProvider).valueOrNull?.parent.mfaEnabled == true;
+    final noAuthenticator = _reenroll || hasNoAuthenticator(ref, mfaEnabled: mfaEnabled);
     final canSubmit = !_saving && _passwordController.text.isNotEmpty;
+    final setUpButton = SetUpAuthenticatorButton(onReturn: () => setState(() => _reenroll = false));
     final titleText = l10n.removeDeviceConfirmTitle(widget.isolatedModel);
 
     if (widget.fullScreen) {
@@ -2777,9 +2805,12 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
                 children: [
                   _NonBreakingTitle(text: titleText, fullScreen: true),
                   const SizedBox(height: AppSpace.md),
-                  _buildFields(context, l10n, theme, mfaEnabled),
+                  _buildFields(context, l10n, theme, mfaEnabled, noAuthenticator),
                   const SizedBox(height: AppSpace.lg),
-                  _buildSubmitButton(l10n, theme, mfaEnabled, canSubmit, fullWidth: true),
+                  if (noAuthenticator)
+                    setUpButton
+                  else
+                    _buildSubmitButton(l10n, theme, mfaEnabled, canSubmit, fullWidth: true),
                   const SizedBox(height: AppSpace.sm),
                   _buildCancelButton(l10n, fullWidth: true),
                 ],
@@ -2795,10 +2826,10 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
       child: AlertDialog(
         scrollable: true,
         title: _NonBreakingTitle(text: titleText, fullScreen: false),
-        content: _buildFields(context, l10n, theme, mfaEnabled),
+        content: _buildFields(context, l10n, theme, mfaEnabled, noAuthenticator),
         actions: [
           _buildCancelButton(l10n),
-          _buildSubmitButton(l10n, theme, mfaEnabled, canSubmit),
+          if (noAuthenticator) setUpButton else _buildSubmitButton(l10n, theme, mfaEnabled, canSubmit),
         ],
       ),
     );
