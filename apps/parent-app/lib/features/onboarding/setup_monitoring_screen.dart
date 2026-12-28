@@ -220,7 +220,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
       horizontalTitleGap: AppSpace.sm,
       title: Text(l10n.socialTextMessages),
       subtitle: Text(unreadable ? l10n.unknown : on ? l10n.socialChecking : l10n.socialOff),
-      secondary: Icon(socialAppIcon(kTextMessagesKey)),
+      secondary: SizedBox(width: 32, child: Icon(socialAppIcon(kTextMessagesKey))),
       onChanged: _saving ? null : (_) => setState(() => _checkTexts = unreadable || !on),
     );
   }

@@ -421,7 +421,7 @@ class _MonitoringTogglesSectionState
       horizontalTitleGap: AppSpace.sm,
       title: Text(l10n.socialTextMessages),
       subtitle: Text(state, key: const ValueKey('socialAppState-sms')),
-      secondary: large ? null : Icon(socialAppIcon(kTextMessagesKey)),
+      secondary: large ? null : SizedBox(width: 32, child: Icon(socialAppIcon(kTextMessagesKey))),
       value: value,
       onChanged: _saving || !mayChange ? null : (v) => setState(() => _edits[kTextMessagesKey] = v),
     );
