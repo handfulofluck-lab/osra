@@ -11443,6 +11443,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Only a rough location for {duration} before this.'**
   String alertBodyGeofenceRoughBefore(String duration);
+
+  /// Second sentence of alertBodyGeofenceEnter and alertBodyGeofenceExit, when no position at all came for a long time before. {duration} is durationMinutes, durationHours or durationHoursMinutes (#1867).
+  ///
+  /// In en, this message translates to:
+  /// **'No location for {duration} before this.'**
+  String alertBodyGeofenceGapBefore(String duration);
 }
 
 class _AppLocalizationsDelegate

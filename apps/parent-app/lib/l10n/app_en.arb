@@ -4990,5 +4990,10 @@
   "@alertBodyGeofenceRoughBefore": {
     "description": "Second sentence of alertBodyGeofenceEnter and alertBodyGeofenceExit, when no clear position came for a while before. {duration} is durationMinutes, durationHours or durationHoursMinutes (#1867).",
     "placeholders": {"duration": {"type": "String"}}
+  },
+  "alertBodyGeofenceGapBefore": "No location for {duration} before this.",
+  "@alertBodyGeofenceGapBefore": {
+    "description": "Second sentence of alertBodyGeofenceEnter and alertBodyGeofenceExit, when no position at all came for a long time before. {duration} is durationMinutes, durationHours or durationHoursMinutes (#1867).",
+    "placeholders": {"duration": {"type": "String"}}
   }
 }

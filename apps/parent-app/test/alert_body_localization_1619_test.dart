@@ -257,6 +257,27 @@ void main() {
     expect(catalogs['en']!.alertBodyGeofenceRoughBefore('4 hours'), 'Only a rough location for 4 hours before this.');
   });
 
+  // Mutants: leave the sentence out; show it for 0 minutes; let it win over the rough one; show both.
+  test('#1867: a place alert after a time without any position says for how long, in every language', () {
+    for (final code in kSupportedLanguageCodes) {
+      final l10n = catalogs[code]!;
+      for (final key in ['alertBodyGeofenceEnter', 'alertBodyGeofenceExit']) {
+        String body(Map<String, Object?> ages) => formatGeneralAlertBody(
+              keyedAlert(category: 'geofence', bodyKey: key, bodyParams: {'label': 'School', ...ages}),
+              l10n: l10n,
+              localeName: code,
+            );
+        final plain = body({});
+        final eightHours = l10n.durationHours(8);
+        expect(body({'gapMinutes': 480}), '$plain ${l10n.alertBodyGeofenceGapBefore(eightHours)}', reason: '$code $key');
+        expect(body({'gapMinutes': 0}), plain, reason: '$code $key');
+        expect(body({'gapMinutes': 420, 'roughMinutes': 480}), '$plain ${l10n.alertBodyGeofenceRoughBefore(eightHours)}',
+            reason: '$code $key');
+      }
+    }
+    expect(catalogs['en']!.alertBodyGeofenceGapBefore('8 hours'), 'No location for 8 hours before this.');
+  });
+
   // Mutant: drop the case or the title mapping -> a parent reads the English line or "tampering".
   test('a first parent PIN on a connected phone names the child in every language', () {
     final alert = keyedAlert(

@@ -2001,5 +2001,6 @@
   "authenticatorNeeded": "Bu adım için bir kimlik doğrulayıcı uygulamasına ihtiyacınız var. Bir kez kurun, sonra buraya dönün.",
   "resetPinAfterAuthenticator": "Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.",
   "roughLocationNote": "{child} adlı çocuğunuzun telefonu yalnızca yaklaşık konum paylaşıyor. {child} geldiğinde veya ayrıldığında uyarı almayabilirsiniz. O telefonda OSRA Kids için tam konumu açın.",
-  "alertBodyGeofenceRoughBefore": "Bundan önce {duration} boyunca yalnızca yaklaşık konum alındı."
+  "alertBodyGeofenceRoughBefore": "Bundan önce {duration} boyunca yalnızca yaklaşık konum alındı.",
+  "alertBodyGeofenceGapBefore": "Bundan önce {duration} boyunca konum alınmadı."
 }
