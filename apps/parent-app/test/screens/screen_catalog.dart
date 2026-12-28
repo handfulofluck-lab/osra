@@ -16,6 +16,7 @@ import 'package:familyshield_parent/features/coach/coach_content.dart';
 import 'package:familyshield_parent/features/content/snippet_vault_modal.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
+import 'package:familyshield_parent/features/pairing/pair_p05_screen.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
@@ -197,6 +198,21 @@ final _home = [
                 },
           },
       open: (d) => d.tap('retryInternet-child-2')),
+  ScreenCase('home.lock-refused-later',
+      route: '/',
+      routes: (f) => {
+            ...f.routes(
+          me: f.me(devices: [
+            for (final d in f.me()['devices'] as List) {...(d as Map<String, dynamic>), 'childId': 'child-1', 'status': 'online'},
+          ]),
+          alerts: []),
+            'GET /v1/devices/dev-2/commands/history': (_) => {
+                  'items': [
+                    commandJson('late', 'lock', 'failed', f.now.subtract(const Duration(minutes: 5)),
+                        deviceId: 'dev-2', result: const {'reason': 'lock_screen_unavailable'}),
+                  ],
+                },
+          }),
   ScreenCase('home.offline', route: '/', routes: (_) => {'GET /v1/family/me': (_) => const FakeNetworkError()}),
   ScreenCase('home.reset-request',
       route: '/',
@@ -319,6 +335,12 @@ const _notConfirmed = [
   ('no-screen-lock', OwnerPresence.unavailable),
 ];
 
+/// The pairing page asks the server about the code every two seconds.
+Future<void> _nextClaimRead(ScreenDriver d) async {
+  await d.tester.pump(const Duration(seconds: 2));
+  await d.settle();
+}
+
 Future<void> _deviceMenu(ScreenDriver d, String item) async {
   await d.tap('deviceActionsMenu-dev-1');
   await d.tap('${item}DeviceMenuItem-dev-1');
@@ -411,6 +433,20 @@ final _child = [
     ScreenCase('child-pair.$status',
         route: '/child/child-1/pair',
         routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)}),
+  // The pairing page of a build without the new one (OSRA_UX_P05 off), from a child and in the first setup.
+  for (final status in ['pending', 'paired']) ...[
+    ScreenCase('child-pair.first-page-$status',
+        route: '/child/child-1/pair',
+        overrides: [p05PairEnabledProvider.overrideWithValue(false)],
+        routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)},
+        open: _nextClaimRead),
+    ScreenCase('setup-pair.first-page-$status',
+        route: '/setup/pair',
+        prefs: const {'onboarding_child_id': 'child-1'},
+        overrides: [p05PairEnabledProvider.overrideWithValue(false)],
+        routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)},
+        open: _nextClaimRead),
+  ],
   const ScreenCase('child-commands', route: '/child/child-1/commands'),
   const ScreenCase('child-consent', route: '/child/child-1/consent'),
   for (final reason in ['revoked', 'expired'])
