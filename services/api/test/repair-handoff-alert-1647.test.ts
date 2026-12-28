@@ -32,7 +32,7 @@ const ADMIN_GRANTED_CAPS = {
     device_admin: "granted",
     web_filter: "granted",
     location: "granted",
-    private_dns: "granted",
+    private_dns: "granted", battery: "granted",
   },
   features: {},
 };
