@@ -395,6 +395,8 @@
     <string name="c01_transparency_safety">Peringatan keamanan saat diatur oleh %1$s</string>
     <string name="c01_open_device_setup">Penyiapan &amp; status perangkat</string>
     <string name="c01_activity_empty">Belum ada aktivitas aplikasi tercatat hari ini.</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">Aplikasi lain</string>
     <string name="c01_close">Tutup</string>
     <string name="c01_request_failed">Permintaanmu belum bisa dikirim sekarang. Periksa koneksi lalu coba lagi.</string>
     <string name="c01_hours_and_minutes">%1$s %2$s</string>
