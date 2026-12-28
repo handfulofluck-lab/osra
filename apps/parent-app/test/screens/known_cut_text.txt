@@ -74,7 +74,6 @@ fr | 320-200 | setup-pair.no-longer-available | shortened | Connectez le télép
 fr | 320-200 | setup-pair.not-yet-available | shortened | Connectez le téléphone de Maya
 fr | 320-200 | setup-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | setup-pair.pending | shortened | Connectez le téléphone de Maya
-fr | 320-200 | verify-email | shortened | Confirmez votre e-mail
 fr | 390-100 | settings-delete-account | shortened | Saisissez votre adresse e-mail pour confirmer : parent@example.com
 fr | 390-100 | setup-pair | shortened | Connectez le téléphone de Maya
 fr | 390-100 | setup-pair.no-longer-available | shortened | Connectez le téléphone de Maya
@@ -106,7 +105,6 @@ id | 320-200 | setup-pair.not-yet-available | shortened | Hubungkan ponsel Maya
 id | 320-200 | setup-pair.paired | shortened | Hubungkan ponsel Maya
 id | 320-200 | setup-pair.pending | shortened | Hubungkan ponsel Maya
 id | 320-200 | sign-in | boxTooSmall | Masuk atau buat akun
-id | 320-200 | verify-email | shortened | Konfirmasi email Anda
 id | 390-100 | settings-delete-account | shortened | Ketik email Anda untuk konfirmasi: parent@example.com
 ms | 320-200 | child-commands | shortened | Penghantaran perintah
 ms | 320-200 | child-consent-revoke | shortened | Taip Maya untuk mengesahkan
@@ -151,7 +149,6 @@ ms | 320-200 | setup-pair.paired | shortened | Sambungkan telefon Maya
 ms | 320-200 | setup-pair.paired | wordBroken | Telefon disambungkan.
 ms | 320-200 | setup-pair.pending | shortened | Sambungkan telefon Maya
 ms | 390-100 | settings-delete-account | shortened | Taip e-mel anda untuk mengesahkan: parent@example.com
-tr | 320-200 | alert-search | boxTooSmall | Kendine zarar verme
 tr | 320-200 | child-consent-revoke | shortened | Onaylamak için Maya yazın
 tr | 320-200 | child-history | boxTooSmall | Yalnızca engellenenler
 tr | 320-200 | child-pair | shortened | Maya için telefonu bağlayın
@@ -191,6 +188,5 @@ ur | 320-200 | settings-notifications.turn-off-dialog | boxTooSmall | آپ کو 
 ur | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | آپ کو اس ڈیوائس سمیت ہر اس ڈیوائس پر دوبارہ سائن ان کرنا ہوگا جہاں آپ کا اکاؤنٹ استعمال ہو رہا ہے۔
 ur | 320-200 | setup-done.how-dialog | boxTooSmall | Maya کی ڈیوائس پر OSRA Kids کھولیں اور وہاں ہر آئٹم کی اجازت دیں۔ جیسے جیسے ہر آئٹم کی تصدیق ہوگی یہ اسکرین خودکار طور پر اپ ڈیٹ ہو جائے گی۔
 ur | 320-200 | sign-in | boxTooSmall | سائن ان کریں یا اکاؤنٹ بنائیں
-ur | 320-200 | verify-email | shortened | اپنے ای میل کی تصدیق کریں
 ur | 390-100 | create-account | boxTooSmall | ریاستہائے متحدہ امریکہ
 ur | 390-100 | settings-delete-account | shortened | تصدیق کے لیے اپنا ای میل لکھیں: parent@example.com

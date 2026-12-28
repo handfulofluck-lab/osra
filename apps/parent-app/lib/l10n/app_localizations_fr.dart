@@ -454,6 +454,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Renvoyer la demande de reprise à tous les appareils';
 
   @override
+  String get internetRetryPauseSentence =>
+      'Renvoyer la demande de pause à tous les appareils.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Renvoyer la demande de reprise à tous les appareils.';
+
+  @override
   String get resumeInternetBody =>
       'Les règles définies pour les applications et les sites restent en vigueur.';
 
@@ -3133,7 +3141,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'Si vous perdez l’authentificateur et tous ces codes, vous ne pourrez retrouver l’accès qu’avec un témoin familial : un appareil enfant associé ou un autre propriétaire ou co-parent.';
+      'Si vous perdez votre méthode de connexion et tous ces codes, vous ne pourrez retrouver l’accès qu’avec l’aide de votre famille : un code sur le téléphone associé d’un enfant, ou l’approbation d’un autre propriétaire ou co-parent.';
 
   @override
   String get mfaResetWaitingTitle => 'Réinitialisation en cours';
@@ -3770,6 +3778,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.';
 
   @override
+  String get updateWindowsFirstTitle => 'Mettez d’abord Windows à jour';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids ne peut pas se mettre à jour sur cet ordinateur tant que toutes les mises à jour de Windows ne sont pas installées.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.';
 
@@ -3955,7 +3970,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'La vérification en deux étapes a été réinitialisée mais n’a pas été terminée. Ouvrez « Vous avez perdu votre authentificateur ? » si vous avez toujours l’écran de configuration ouvert ; sinon contactez le support.';
+      'Votre vérification en deux étapes a été réinitialisée, mais le nouvel authentificateur n’est pas encore configuré. Touchez « Vous avez perdu votre authentificateur ? » et demandez à nouveau une réinitialisation.';
 
   @override
   String get familyInviteFailed =>
@@ -5325,6 +5340,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible d’envoyer le lien. Vérifiez votre connexion et réessayez.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'Nous n’avons pas pu envoyer l’e-mail à $email. Réessayez dans quelques minutes.';
+  }
+
+  @override
   String get phoneSectionTitle => 'Codes par SMS';
 
   @override
@@ -6340,6 +6360,14 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertBodyNotificationsOff =>
       'OSRA Kids ne peut pas afficher sa notification sur le téléphone de votre enfant, car ses notifications sont désactivées. Sur ce téléphone, ouvrez OSRA Kids et réactivez-les.';
+
+  @override
+  String get alertTitlePreciseLocationOff => 'Position exacte désactivée';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return 'Le téléphone de $childName ne partage désormais qu’une position approximative. Vous risquez de ne pas recevoir d’alertes lorsque $childName arrive ou part. Sur ce téléphone, activez la position exacte pour OSRA Kids.';
+  }
 
   @override
   String get alertTitleBatteryExemptionLost =>

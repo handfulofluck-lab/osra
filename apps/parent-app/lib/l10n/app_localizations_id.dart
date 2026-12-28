@@ -450,6 +450,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Kirim ulang permintaan lanjutkan ke semua perangkat';
 
   @override
+  String get internetRetryPauseSentence =>
+      'Kirim ulang permintaan jeda ke semua perangkat.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Kirim ulang permintaan lanjutkan ke semua perangkat.';
+
+  @override
   String get resumeInternetBody =>
       'Aturan aplikasi dan situs yang tersimpan tetap berlaku.';
 
@@ -3108,7 +3116,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'Jika Anda kehilangan autentikator dan semua kode ini, Anda hanya bisa masuk kembali dengan saksi keluarga: perangkat anak yang terpasang atau pemilik maupun sesama orang tua lain.';
+      'Jika Anda kehilangan cara masuk dan semua kode ini, Anda hanya bisa masuk kembali dengan bantuan keluarga: kode di ponsel anak yang dipasangkan, atau persetujuan pemilik lain atau sesama orang tua.';
 
   @override
   String get mfaResetWaitingTitle => 'Pengaturan ulang berlangsung';
@@ -3731,6 +3739,13 @@ class AppLocalizationsId extends AppLocalizations {
       'Ponsel ini tidak dapat memeriksa pembaruan OSRA Kids terbaru.';
 
   @override
+  String get updateWindowsFirstTitle => 'Perbarui Windows terlebih dahulu';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids tidak dapat diperbarui di komputer ini sampai semua pembaruan Windows terpasang.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'Aturan terbaru Anda belum aktif di iPhone ini. Buka OSRA Kids di iPhone tersebut saat terhubung ke internet, lalu aplikasi akan mencoba lagi.';
 
@@ -3917,7 +3932,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'Verifikasi dua langkah telah diatur ulang tetapi belum selesai. Buka \"Kehilangan autentikator Anda?\" jika layar penyiapan masih terbuka; jika tidak, hubungi dukungan.';
+      'Verifikasi dua langkah Anda telah diatur ulang, tetapi autentikator baru belum disiapkan. Ketuk \"Kehilangan autentikator Anda?\" dan minta pengaturan ulang lagi.';
 
   @override
   String get familyInviteFailed =>
@@ -5278,6 +5293,11 @@ class AppLocalizationsId extends AppLocalizations {
       'Tidak dapat mengirim tautan tersebut. Periksa koneksi Anda dan coba lagi.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'Kami tidak dapat mengirim email ke $email. Coba lagi dalam beberapa menit.';
+  }
+
+  @override
   String get phoneSectionTitle => 'Kode SMS';
 
   @override
@@ -6280,6 +6300,14 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertBodyNotificationsOff =>
       'OSRA Kids tidak dapat menampilkan pemberitahuannya di ponsel anak Anda karena notifikasinya nonaktif. Di ponsel tersebut, buka OSRA Kids lalu aktifkan.';
+
+  @override
+  String get alertTitlePreciseLocationOff => 'Lokasi tepat dinonaktifkan';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return 'Ponsel $childName sekarang hanya membagikan lokasi perkiraan. Anda mungkin tidak menerima peringatan saat $childName tiba atau pergi. Di ponsel tersebut, aktifkan lokasi tepat untuk OSRA Kids.';
+  }
 
   @override
   String get alertTitleBatteryExemptionLost =>
