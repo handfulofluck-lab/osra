@@ -499,7 +499,14 @@ class DeviceSetup {
 
   /// ADR-0037: the iPhone's app groups, null until the phone has reported any (and always for Android).
   final List<AppGroupReport>? groups;
+
+  /// #2288: there when this iPhone blocks adult websites with Apple's own filter, with the number of blocked and
+  /// allowed sites that fit. Null on an older OSRA Kids, without Screen Time access, and on every other device.
+  final ({int maxBlockedSites, int maxAllowedSites})? iphoneWebFilter;
   final bool updateStale;
+
+  /// #2287: a computer whose Windows is too old for the waiting update of OSRA Kids.
+  final bool windowsTooOld;
   final PendingUpdate? pendingUpdate;
 
   /// When OSRA Kids' own notifications went off; null while they are on or when the phone did not say.
@@ -513,7 +520,9 @@ class DeviceSetup {
     this.confirmedUnverified = const [],
     this.profiles,
     this.groups,
+    this.iphoneWebFilter,
     this.updateStale = false,
+    this.windowsTooOld = false,
     this.pendingUpdate,
     this.notificationsOffSince,
   });
@@ -524,6 +533,7 @@ class DeviceSetup {
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',
+        windowsTooOld: json['updateStatus'] == 'windows_too_old',
         pendingUpdate: json['pendingUpdate'] is Map
             ? PendingUpdate.tryFromJson(
                 Map<String, dynamic>.from(json['pendingUpdate'] as Map))
@@ -556,6 +566,13 @@ class DeviceSetup {
                   if (AppGroupReport.tryFromJson(m) case final g?) g,
               ]
             : null,
+        iphoneWebFilter: switch (json['webFilter']) {
+          {'adultFilter': true, 'maxBlockedSites': final int blocked, 'maxAllowedSites': final int allowed} => (
+              maxBlockedSites: blocked,
+              maxAllowedSites: allowed,
+            ),
+          _ => null,
+        },
       );
 
   /// The state of one feature, or null when this device never mentioned it.
@@ -617,17 +634,21 @@ class DeviceProfiles {
 /// #2248: how long a phone that was opened with the parent PIN stays open. All times are the server's.
 @immutable
 class PinOpening {
+  /// When the PIN was entered.
+  final DateTime? openedAt;
+
   /// Null: until a parent locks it again.
   final DateTime? openUntil;
 
   /// When the phone locked again by itself, as it reported.
   final DateTime? lockedAgainAt;
 
-  const PinOpening({this.openUntil, this.lockedAgainAt});
+  const PinOpening({this.openedAt, this.openUntil, this.lockedAgainAt});
 
   static PinOpening? fromJson(Object? json) => json is! Map
       ? null
       : PinOpening(
+          openedAt: DateTime.tryParse(_str(json['openedAt'])),
           openUntil: DateTime.tryParse(_str(json['openUntil'])),
           lockedAgainAt: DateTime.tryParse(_str(json['lockedAgainAt'])),
         );
@@ -684,6 +705,9 @@ class DeviceCommand {
   final DateTime? expiresAt;
   final DateTime? deliveredAt;
   final DateTime? ackedAt;
+
+  /// #1108: when a newer `reset_pin` replaced this one. Kept apart from [status], which still says what became of it.
+  final DateTime? supersededAt;
   final int attempts;
 
   /// Issue #231: what the agent reported when it settled the row — `{'reason': ...}` for a
@@ -701,6 +725,7 @@ class DeviceCommand {
     this.expiresAt,
     this.deliveredAt,
     this.ackedAt,
+    this.supersededAt,
     this.attempts = 0,
     this.payload,
     this.result,
@@ -715,6 +740,7 @@ class DeviceCommand {
         expiresAt: DateTime.tryParse(_str(json['expiresAt'])),
         deliveredAt: DateTime.tryParse(_str(json['deliveredAt'])),
         ackedAt: DateTime.tryParse(_str(json['ackedAt'])),
+        supersededAt: DateTime.tryParse(_str(json['supersededAt'])),
         attempts: _int(json['attempts']),
         payload: json['payload'] is Map
             ? Map<String, dynamic>.from(json['payload'] as Map)
@@ -1125,6 +1151,7 @@ class RuleSet {
   final List<AppGroupRule> appGroupRules;
   final DateTime? updatedAt;
   final int? rulesVersion;
+  final String? socialMonitoringOrigin;
 
   const RuleSet({
     this.id = '',
@@ -1139,6 +1166,7 @@ class RuleSet {
     this.appGroupRules = const [],
     this.updatedAt,
     this.rulesVersion,
+    this.socialMonitoringOrigin,
   });
 
   factory RuleSet.fromJson(Map<String, dynamic> json) {
@@ -1177,6 +1205,7 @@ class RuleSet {
       ],
       updatedAt: DateTime.tryParse(_str(root['updatedAt'])),
       rulesVersion: root['rulesVersion'] is num ? _int(root['rulesVersion']) : null,
+      socialMonitoringOrigin: _strOrNull(root['socialMonitoringOrigin']),
     );
   }
 

@@ -53,6 +53,8 @@ vi.mock("../src/lib/push/notify.js", () => ({ notifyParentsOfAlert: vi.fn(async 
 
 const { prisma } = await import("../src/db.js");
 const { recordFlaggedSocialAlert } = await import("../src/lib/socialAlertWindow.js");
+const { raiseAlertOnce } = await import("../src/lib/alerts.js");
+const { HELPLINE_NO_NAME_BODY, resolveHelplineAlert } = await import("../src/lib/helplines.js");
 const { applyVoteMute } = await import("../src/lib/senderMute.js");
 const { applyRetention, RetentionError, RETENTION_PAGE_SIZE } = await import("../src/lib/usageModel.js");
 
@@ -326,6 +328,140 @@ describeDatabase("the sender's name leaves an alert after 90 days (ADR-0097)", (
       (tx) => tx.socialSenderMute.deleteMany({ where: { expiresAt: { lte: NOW } } }), 'INTO', () => vote(),
     );
     expect(await ends()).toEqual([daysAgo(-7)]);
+  });
+
+  const search = (id: string, metadata: object, days = 91) => ({
+    id, familyId: "fam", childId: "kid", severity: "warning", category: "ai_concern", title: "Search query concern on google",
+    body: "A concerning search was conducted on google", createdAt: daysAgo(200), lastActivityAt: daysAgo(days), metadata,
+  });
+  const url = "https://search.example/?q=canary";
+
+  // Mutants: every alert with a `url`; only one of the two forms; `createdAt`; `<=`; without the time zone; keep the row.
+  it("the address leaves an older search alert after 90 days, and nothing else changes", async () => {
+    await prisma.alert.createMany({
+      data: [
+        search("byEngine", { url, engine: "google", concernTypes: ["violence"] }),
+        search("byKey", { url, bodyKey: "alertBodySearchFlagged", bodyParams: { engine: "google" } }),
+        search("today", { url, engine: "google" }, 90), search("recent", { url, engine: "google" }, 89),
+        search("noSearch", { url }), search("noText", { url, engine: 1 }), search("clean", { engine: "google" }),
+      ],
+    });
+    const rows = () => prisma.alert.findMany({ orderBy: { id: "asc" } });
+    const before = await rows();
+    expect((await run()).alertSearchUrls).toBe(2);
+    expect(await rows()).toEqual(before.map((row) => {
+      if (!["byEngine", "byKey"].includes(row.id)) return row;
+      const { url: _url, ...metadata } = row.metadata as Record<string, unknown>;
+      return { ...row, metadata };
+    }));
+    expect((await run()).alertSearchUrls).toBe(0);
+    expect((await run({ RETENTION_DAYS: "30" })).alertSearchUrls).toBe(2);
+  });
+
+  // Mutants: leave the date, the kind of alert or the field out of the UPDATE; write back the metadata read before.
+  it("a search alert that changes at the same moment is judged by what it is then", async () => {
+    const metadata = { url, engine: "google" };
+    const changed = async (data: object) => {
+      await prisma.alert.deleteMany();
+      await prisma.alert.create({ data: search("s", metadata) });
+      const result = await runAgainst(
+        (tx) => tx.alert.update({ where: { id: "s" }, data }), "SET metadata = metadata - 'url'",
+      );
+      return { cleaned: result.alertSearchUrls, metadata: (await rowOf("s")).metadata };
+    };
+    expect(await changed({ lastActivityAt: NOW })).toEqual({ cleaned: 0, metadata });
+    expect(await changed({ metadata: { url, engine: 1 } })).toEqual({ cleaned: 0, metadata: { url, engine: 1 } });
+    expect(await changed({ metadata: { engine: "google" } })).toEqual({ cleaned: 0, metadata: { engine: "google" } });
+    expect(await changed({ metadata: { ...metadata, reviewed: true } }))
+      .toEqual({ cleaned: 1, metadata: { engine: "google", reviewed: true } });
+  });
+
+  // Mutants: leave the date, the kind of alert or the field out of a SELECT. The UPDATE would still protect the rows.
+  it("the nightly run reads no search alert and no window title that needs no work", async () => {
+    await prisma.alert.createMany({
+      data: [search("recent", { url, engine: "google" }, 89), search("noSearch", { url }), search("clean", { engine: "google" })],
+    });
+    const read = vi.spyOn(prisma, "$queryRaw");
+    try {
+      await run();
+      const pages = await Promise.all(read.mock.results.map(({ value }) => value));
+      expect(pages.length).toBeGreaterThanOrEqual(4);
+      expect(pages.flat()).toEqual([]);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  // Mutants: wait 90 days; only one kind of alert; stop after the first page; drop another field.
+  it("a stored window title leaves every alert at any age, and nothing else changes", async () => {
+    const row = (id: string, category: string, days: number, metadata: object) => ({ ...search(id, metadata, days), category });
+    await prisma.alert.createMany({
+      data: [
+        row("new", "app_blocked", 0, { process: "game", windowTitle: "canary page" }),
+        row("old", "screen_time_exceeded", 300, { process: "game", windowTitle: "" }),
+        row("without", "app_blocked", 300, { process: "game" }),
+        ...Array.from({ length: RETENTION_PAGE_SIZE }, (_, i) => row(`p${i}`, "app_blocked", 10, { windowTitle: "canary page" })),
+      ],
+    });
+    const before = await prisma.alert.findMany({ orderBy: { id: "asc" } });
+    expect((await run()).alertWindowTitles).toBe(RETENTION_PAGE_SIZE + 2);
+    expect(await prisma.alert.findMany({ orderBy: { id: "asc" } })).toEqual(before.map((alert) => {
+      const { windowTitle: _title, ...metadata } = alert.metadata as Record<string, unknown>;
+      return { ...alert, metadata };
+    }));
+    expect((await run()).alertWindowTitles).toBe(0);
+  });
+
+  /** Written by the server's own code, so a new place for the service's name shows up here. */
+  async function helpline(id: string, serviceId: string, days: number, held = false) {
+    const { params, dedupeKey, ...rest } = resolveHelplineAlert({ serviceId }, daysAgo(days));
+    const { alert } = await raiseAlertOnce({
+      ...rest, params, dedupeKey: `${held ? "held|" : ""}${dedupeKey}`, childId: "kid", familyId: "fam", severity: "warning",
+      category: "helpline_visit", skipPush: true,
+    });
+    await prisma.alert.update({ where: { id: alert.id }, data: { id, createdAt: daysAgo(days), lastActivityAt: daysAgo(days) } });
+  }
+  const clean = {
+    title: "Connection to a help or crisis service", body: HELPLINE_NO_NAME_BODY, dedupeKey: null,
+    metadata: { bodyKey: "alertBodyHelplineVisitNoName", bodyParams: {} },
+  };
+
+  // Mutants: leave out one key, the text or `dedupeKey`; keep the old `bodyKey`; `createdAt`; `<=`; every kind of alert.
+  it("an alert about a help service no longer says which one after 90 days", async () => {
+    await helpline("old", "kidshelpphone", 91);
+    await helpline("held", "kidshelpphone", 92, true);
+    await helpline("today", "kidshelpphone", 90);
+    await helpline("recent", "kidshelpphone", 89);
+    await helpline("unknown", "no-such-service", 95);
+    await prisma.alert.createMany({
+      data: [
+        { id: "firstVersion", familyId: "fam", childId: "kid", severity: "warning", category: "helpline_visit",
+          title: clean.title, body: "Your child visited Kids Help Phone.", createdAt: daysAgo(100), lastActivityAt: daysAgo(100) },
+        { id: "other", familyId: "fam", childId: "kid", severity: "warning", category: "app_blocked", title: "Kept", body: "Kept",
+          dedupeKey: "kept", metadata: { serviceId: "kept", bodyParams: { service: "kept" } }, lastActivityAt: daysAgo(100) },
+      ],
+    });
+    const names = ["old", "held", "firstVersion"];
+    const kept = () => prisma.alert.findMany({ where: { id: { notIn: names } }, orderBy: { id: "asc" } });
+    const [before, keptBefore] = [await rowOf("old"), await kept()];
+    expect(JSON.stringify(before)).toMatch(/Kids Help Phone/);
+    expect((await run()).alertHelplineNames).toBe(3);
+    expect(await rowOf("old")).toEqual({ ...before, ...clean });
+    for (const id of names) expect(await rowOf(id)).toMatchObject(clean);
+    expect(JSON.stringify(await prisma.alert.findMany({ where: { id: { in: names } } }))).not.toMatch(/kids.?help/i);
+    expect(await kept()).toEqual(keptBefore);
+    expect((await run()).alertHelplineNames).toBe(0);
+  });
+
+  // Mutants: leave the date out of the UPDATE.
+  it("a help service alert that is counted again at the same moment keeps the name", async () => {
+    await helpline("h", "kidshelpphone", 91);
+    const before = await rowOf("h");
+    const result = await runAgainst(
+      (tx) => tx.alert.update({ where: { id: "h" }, data: { lastActivityAt: NOW } }), '"dedupeKey" = NULL',
+    );
+    expect(result.alertHelplineNames).toBe(0);
+    expect(await rowOf("h")).toEqual({ ...before, lastActivityAt: NOW });
   });
 
   // Mutants: keep SocialEvent, or a text message in the activity log, on the raw period; take all activity along.
