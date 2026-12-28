@@ -468,6 +468,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get internetRetryResume => 'إعادة إرسال الاستئناف إلى جميع الأجهزة';
 
   @override
+  String get internetRetryPauseSentence =>
+      'إعادة إرسال الإيقاف إلى جميع الأجهزة.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'إعادة إرسال الاستئناف إلى جميع الأجهزة.';
+
+  @override
   String get resumeInternetBody =>
       'تبقى القواعد المحفوظة للتطبيقات والمواقع سارية.';
 
@@ -3909,6 +3917,13 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.';
 
   @override
+  String get updateWindowsFirstTitle => 'حدّث ويندوز أولًا';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'لا يمكن تحديث تطبيق أسرة للأطفال على هذا الكمبيوتر إلا بعد تثبيت كل تحديثات ويندوز.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'لم تُفعَّل أحدث قواعدك على هذا الآيفون بعد. افتح تطبيق أسرة للأطفال عليه وهو متصل بالإنترنت، وسيحاول مرة أخرى.';
 
@@ -5580,6 +5595,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get verifyEmailResendFailed =>
       'تعذّر إرسال الرابط. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
+  String verifyEmailSendFailed(String email) {
+    return 'تعذّر علينا إرسال الرسالة إلى $email. حاول مرة أخرى بعد بضع دقائق.';
+  }
 
   @override
   String get phoneSectionTitle => 'رموز الرسائل النصية';

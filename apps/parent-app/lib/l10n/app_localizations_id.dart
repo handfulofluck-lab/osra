@@ -450,6 +450,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Kirim ulang permintaan lanjutkan ke semua perangkat';
 
   @override
+  String get internetRetryPauseSentence =>
+      'Kirim ulang permintaan jeda ke semua perangkat.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Kirim ulang permintaan lanjutkan ke semua perangkat.';
+
+  @override
   String get resumeInternetBody =>
       'Aturan aplikasi dan situs yang tersimpan tetap berlaku.';
 
@@ -3731,6 +3739,13 @@ class AppLocalizationsId extends AppLocalizations {
       'Ponsel ini tidak dapat memeriksa pembaruan OSRA Kids terbaru.';
 
   @override
+  String get updateWindowsFirstTitle => 'Perbarui Windows terlebih dahulu';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids tidak dapat diperbarui di komputer ini sampai semua pembaruan Windows terpasang.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'Aturan terbaru Anda belum aktif di iPhone ini. Buka OSRA Kids di iPhone tersebut saat terhubung ke internet, lalu aplikasi akan mencoba lagi.';
 
@@ -5276,6 +5291,11 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get verifyEmailResendFailed =>
       'Tidak dapat mengirim tautan tersebut. Periksa koneksi Anda dan coba lagi.';
+
+  @override
+  String verifyEmailSendFailed(String email) {
+    return 'Kami tidak dapat mengirim email ke $email. Coba lagi dalam beberapa menit.';
+  }
 
   @override
   String get phoneSectionTitle => 'Kode SMS';

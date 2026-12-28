@@ -452,6 +452,14 @@ class AppLocalizationsMs extends AppLocalizations {
       'Hantar semula permintaan sambung semula ke semua peranti';
 
   @override
+  String get internetRetryPauseSentence =>
+      'Hantar semula permintaan henti sementara ke semua peranti.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Hantar semula permintaan sambung semula ke semua peranti.';
+
+  @override
   String get resumeInternetBody =>
       'Peraturan apl dan laman web yang disimpan masih berkuat kuasa.';
 
@@ -3732,6 +3740,13 @@ class AppLocalizationsMs extends AppLocalizations {
       'Telefon ini tidak dapat menyemak kemas kini OSRA Kids terkini.';
 
   @override
+  String get updateWindowsFirstTitle => 'Kemas kini Windows dahulu';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids tidak dapat dikemas kini pada komputer ini sehingga semua kemas kini Windows dipasang.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'Peraturan terbaharu anda belum aktif pada iPhone ini. Buka OSRA Kids pada iPhone itu semasa ia dalam talian, dan apl akan mencuba lagi.';
 
@@ -5277,6 +5292,11 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get verifyEmailResendFailed =>
       'Tidak dapat menghantarnya. Semak sambungan anda dan cuba lagi.';
+
+  @override
+  String verifyEmailSendFailed(String email) {
+    return 'Kami tidak dapat menghantar e-mel ke $email. Cuba lagi dalam beberapa minit.';
+  }
 
   @override
   String get phoneSectionTitle => 'Kod mesej teks';
