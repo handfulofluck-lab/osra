@@ -671,37 +671,37 @@ void main() {
     test('commandRefusedBackgroundLocation', () {
       expect(
         ar.commandRefusedBackgroundLocation('رن', 'Pixel 7'),
-        'لم يُرسل «رن» إلى Pixel 7: لم يمنح الهاتف إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.',
+        'لم يُرسل «رن» إلى Pixel 7: لم يمنح الجهاز إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.',
       );
     });
 
     test('commandRefusedLocationPermission', () {
       expect(
         ar.commandRefusedLocationPermission('رن', 'Pixel 7'),
-        'لم يُرسل «رن» إلى Pixel 7: لا يوجد إذن موقع على الهاتف. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح إذن الموقع.',
+        'لم يُرسل «رن» إلى Pixel 7: لا يوجد إذن موقع على الجهاز. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح إذن الموقع.',
       );
     });
 
     test('commandRefusedLockScreen', () {
       expect(
         ar.commandRefusedLockScreen,
-        'لا يمكن تثبيت القفل على هاتف طفلك: فعّل خدمة إمكانية الوصول لتطبيق أسرة للأطفال على ذلك الهاتف.',
+        'لا يمكن تثبيت القفل على جهاز طفلك: فعّل خدمة إمكانية الوصول لتطبيق أسرة للأطفال على ذلك الجهاز.',
       );
     });
 
     test('commandRefusedWebFilterStart', () {
       expect(
         ar.commandRefusedWebFilterStart,
-        'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف وحاول مرة أخرى.',
+        'تعذّر بدء إيقاف الإنترنت على جهاز طفلك. افتح تطبيق أسرة للأطفال على ذلك الجهاز وحاول مرة أخرى.',
       );
     });
 
     test('commandRefusedWebFilter', () {
-      expect(ar.commandRefusedWebFilter, 'تصفية الويب غير مُعدّة على هاتف طفلك، لذا لم يتوقف الإنترنت.');
+      expect(ar.commandRefusedWebFilter, 'تصفية الويب غير مُعدّة على جهاز طفلك، لذا لم يتوقف الإنترنت.');
     });
 
     test('commandRefusedUnsupportedCommand', () {
-      expect(ar.commandRefusedUnsupportedCommand, 'يحتاج هذا الأمر إلى إصدار أحدث من تطبيق أسرة للأطفال على هاتف طفلك.');
+      expect(ar.commandRefusedUnsupportedCommand, 'يحتاج هذا الأمر إلى إصدار أحدث من تطبيق أسرة للأطفال على جهاز طفلك.');
     });
 
     test('scanQr', () {
