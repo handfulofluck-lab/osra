@@ -272,6 +272,10 @@ LocationPing, Geofence, Alert, ConsentRecord (exact shapes as originally specifi
     `delivered`-but-unacked row after 120 s, up to three attempts. Re-delivery is **at-least-once** —
     a `ring` whose ack POST failed rings again — which is the price of never leaving a row stuck at
     `delivered` because one ack was lost (issue #231).
+    A computer may add `wait=1` (issue #2354, off unless `COMMAND_WAIT_MAX_OPEN` is set): with nothing to
+    fetch, the question stays open for up to 50 s, until a command comes or the protection changes. That
+    answer is always an empty list; the command comes with the next ordinary question, after every check.
+    `X-Command-Wait: again` = ask once more now. `off`, no header or any other status = ask after `X-Poll-After`.
 - src/routes/rules.ts — GENERATE THIS: GET /:childId; PUT /:childId (zod-validated upsert);
     PATCH /:childId (partial). On every update publish to Redis `child:${childId}:rules`.
     Validate bedtime/school windows do not overlap unless explicitly allowed.
