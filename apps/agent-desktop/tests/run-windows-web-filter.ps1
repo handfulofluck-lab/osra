@@ -874,10 +874,28 @@ try {
     # Windows would start a service that was ended by force again after 15 s, in the middle of a later row. The removal comes next.
     & sc.exe failure $serviceName reset= 0 actions= '' | Out-Null
     if ($LASTEXITCODE -ne 0 -or (& sc.exe qfailure $serviceName | Out-String) -match 'RESTART') { throw 'The restart of the service was not switched off' }
+    # On Windows 11 the second list follows the first in less time than a look takes, so nothing could end the service in between.
+    # The service puts the lists back in the order in which it saved them. So 5,000 connections that this computer no longer has
+    # are put between the two: the service reads each and removes it, and that takes longer than a look.
+    function Add-OldConnections {
+        $saved = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\OSRA\WebFilter\Dns', $true)
+        try {
+            $first, $second = @($saved.GetValueNames() | Where-Object { $_ -in "$card|4", "$card|6" })
+            if (-not $first -or -not $second) { throw 'The service has not saved both lists' }
+            foreach ($i in 1..5000) { $saved.SetValue("{00000624-0000-0000-0000-$('{0:x12}' -f $i)}|4", '') }
+            $list = $saved.GetValue($second)
+            $saved.DeleteValue($second)
+            $saved.SetValue($second, $list)
+            $names = $saved.GetValueNames()
+            $apart = [Array]::IndexOf($names, $second) - [Array]::IndexOf($names, $first)
+            if ($apart -le 5000) { throw "The two lists are saved $apart places apart" }
+        } finally { $saved.Dispose() }
+    }
     [Diagnostics.Process]::EnterDebugMode() # an administrator may end a service's process only with this right
     $between = 0; $wrong = @()
     foreach ($round in 1..5) {
         if ((Wait-Until 20 { (Test-Ours 0 '127.0.0.1') -and (Test-Ours 1 '::1') }) -le 0) { throw 'Our two lists are not there' }
+        Add-OldConnections
         $process = [Diagnostics.Process]::GetProcessById((Get-Service4).ProcessId)
         $control = [ServiceProcess.ServiceController]::new($serviceName)
         $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -888,7 +906,10 @@ try {
         } while ($four -and $six -and $clock.ElapsedMilliseconds -lt 20000)
         $process.Kill()
         if (-not $process.WaitForExit(10000)) { throw 'The service did not end' }
-        Write-Host "  round ${round}: ended after $($clock.ElapsedMilliseconds) ms; ours at that moment: IPv4 $four, IPv6 $six"
+        # What counts is how the lists are after the end, not at the last look before it.
+        $four = Test-Ours 0 '127.0.0.1'
+        $six = Test-Ours 1 '::1'
+        Write-Host "  round ${round}: ended after $($clock.ElapsedMilliseconds) ms; ours after the end: IPv4 $four, IPv6 $six"
         if ($four -ne $six) { $between++ }
         if ((Wait-Until 20 { (Get-Service4).State -eq 'Stopped' }) -eq 0) { throw 'Windows did not notice the end' }
         Start-Service $serviceName

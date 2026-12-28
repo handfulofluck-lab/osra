@@ -864,6 +864,18 @@ abstract class AppLocalizations {
   /// **'Send resume to all devices again'**
   String get internetRetryResume;
 
+  /// No description provided for @internetRetryPauseSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Send pause to all devices again.'**
+  String get internetRetryPauseSentence;
+
+  /// No description provided for @internetRetryResumeSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Send resume to all devices again.'**
+  String get internetRetryResumeSentence;
+
   /// No description provided for @resumeInternetBody.
   ///
   /// In en, this message translates to:
@@ -3282,6 +3294,18 @@ abstract class AppLocalizations {
   /// **'Couldn\'t save your changes. Your changes are still here — try again.'**
   String get saveFailedServer;
 
+  /// Shown on another page after a save for {child} failed. {child} is the child's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save your change for {child}.'**
+  String unsavedChildChange(String child);
+
+  /// Button beside unsavedChildChange. Opens that child's page.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get unsavedChildChangeOpen;
+
   /// No description provided for @saveMonitoring.
   ///
   /// In en, this message translates to:
@@ -5115,7 +5139,7 @@ abstract class AppLocalizations {
   /// No description provided for @mfaResetSetupNote.
   ///
   /// In en, this message translates to:
-  /// **'If you lose the authenticator and every one of these codes, you can only get back in with a family witness: a paired child device or another owner or co-parent.'**
+  /// **'If you lose your sign-in method and all of these codes, you can only get back in with the help of your family: a code on a paired child\'s phone, or another owner or co-parent who approves it.'**
   String get mfaResetSetupNote;
 
   /// No description provided for @mfaResetWaitingTitle.
@@ -6126,6 +6150,18 @@ abstract class AppLocalizations {
   /// **'This phone could not check for the latest OSRA Kids update.'**
   String get phoneSetupUpdateStale;
 
+  /// No description provided for @updateWindowsFirstTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Update Windows first'**
+  String get updateWindowsFirstTitle;
+
+  /// No description provided for @updateWindowsFirstBody.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids can\'t update on this computer until Windows has all its updates.'**
+  String get updateWindowsFirstBody;
+
   /// No description provided for @phoneSetupRulesNotActive.
   ///
   /// In en, this message translates to:
@@ -6387,7 +6423,7 @@ abstract class AppLocalizations {
   /// No description provided for @authMfaReenrollRequired.
   ///
   /// In en, this message translates to:
-  /// **'Two-step verification was reset but not finished. Open \"Lost your authenticator?\" if you still have the setup screen open; otherwise contact support.'**
+  /// **'Your two-step verification was reset, but the new authenticator isn\'t set up yet. Tap \"Lost your authenticator?\" and request a reset again.'**
   String get authMfaReenrollRequired;
 
   /// No description provided for @familyInviteFailed.
@@ -8360,6 +8396,12 @@ abstract class AppLocalizations {
   /// **'Couldn\'t send that. Check your connection and try again.'**
   String get verifyEmailResendFailed;
 
+  /// #2251: our server could not send the confirmation email. The address stands in the sentence.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send the email to {email}. Try again in a few minutes.'**
+  String verifyEmailSendFailed(String email);
+
   /// No description provided for @phoneSectionTitle.
   ///
   /// In en, this message translates to:
@@ -9883,6 +9925,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.'**
   String get alertBodyNotificationsOff;
+
+  /// No description provided for @alertTitlePreciseLocationOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Precise location was switched off'**
+  String get alertTitlePreciseLocationOff;
+
+  /// Alert body when the exact location was switched off on the child's phone after the setup.
+  ///
+  /// In en, this message translates to:
+  /// **'{childName}\'s phone now shares only a rough location. You may not get alerts when {childName} arrives or leaves. On that phone, turn on precise location for OSRA Kids.'**
+  String alertBodyPreciseLocationOff(String childName);
 
   /// No description provided for @alertTitleBatteryExemptionLost.
   ///
