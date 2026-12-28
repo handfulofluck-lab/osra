@@ -1348,6 +1348,110 @@ run "apns_off_by_default_and_mapped_when_enabled" {
   }
 }
 
+run "store_billing_off_by_default" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition = (
+      length(aws_iam_role.api_billing) == 0 &&
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x if startswith(x.name, "PLAY_") || startswith(x.name, "APPLE_IAP_")]) == 0
+    )
+    error_message = "with no store settings the task has no billing role and no store setting (#685)"
+  }
+}
+
+run "store_billing_mapped_when_set" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+    play_billing = {
+      wif_provider               = "projects/123456789/locations/global/workloadIdentityPools/osra-test/providers/aws"
+      service_account_email      = "play-billing@osra-test.iam.gserviceaccount.com"
+      rtdn_audience              = "https://api.example.com/v1/billing/google/rtdn"
+      rtdn_service_account_email = "play-push@osra-test.iam.gserviceaccount.com"
+    }
+    apple_iap = { app_id = "1234567890" }
+  }
+
+  assert {
+    condition = (
+      length(aws_iam_role.api_billing) == 1 &&
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x if startswith(x.name, "PLAY_")]) == 5 &&
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "APPLE_IAP_ALLOW_SANDBOX"]) == "false"
+    )
+    error_message = "store settings map the five Play names, the Apple names with the sandbox off, and one role (#685)"
+  }
+}
+
+run "production_refuses_play_on_the_api_role" {
+  command = plan
+
+  variables {
+    environment              = "production"
+    email_provider           = "ses"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    play_billing = {
+      wif_provider               = "projects/123456789/locations/global/workloadIdentityPools/osra-production/providers/aws"
+      service_account_email      = "play-billing@osra-test.iam.gserviceaccount.com"
+      rtdn_audience              = "https://api.example.com/v1/billing/google/rtdn"
+      rtdn_service_account_email = "play-push@osra-test.iam.gserviceaccount.com"
+    }
+  }
+
+  expect_failures = [terraform_data.production_guard]
+}
+
+run "store_billing_refuses_a_personal_account" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+    play_billing = {
+      wif_provider               = "projects/123456789/locations/global/workloadIdentityPools/osra-test/providers/aws"
+      service_account_email      = "someone@example.com"
+      rtdn_audience              = "https://api.example.com/v1/billing/google/rtdn"
+      rtdn_service_account_email = "play-push@osra-test.iam.gserviceaccount.com"
+    }
+  }
+
+  expect_failures = [var.play_billing]
+}
+
 run "apns_needs_both_ids" {
   command = plan
 
@@ -2795,6 +2899,122 @@ run "device_hostname_serves_only_device_routes_without_waf" {
     condition     = contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : "${x.name}=${x.value}"], "DEVICE_API_HOST=devices.api.example.test")
     error_message = "the API must advertise the device hostname"
   }
+}
+
+# #2354: a computer's waiting question. Off, nothing of it exists.
+run "command_wait_off_by_default" {
+  command = apply
+
+  variables {
+    api_image      = "example/api:test"
+    allowed_cidrs  = ["203.0.113.7/32"]
+    alarms_enabled = true
+  }
+
+  assert {
+    condition     = length(aws_lb_target_group.command_wait) == 0 && length(aws_lb_listener_rule.command_wait) == 0 && length(aws_appautoscaling_policy.requests_command_wait) == 0 && length(aws_cloudwatch_metric_alarm.command_wait_full) == 0 && length(aws_ecs_service.api[0].load_balancer) == 1
+    error_message = "nothing for waiting questions may exist unless api_command_wait_max_open is set"
+  }
+  assert {
+    condition     = !strcontains(aws_ecs_task_definition.api.container_definitions, "COMMAND_WAIT_MAX_OPEN") && !contains(keys(aws_cloudwatch_metric_alarm.alb_latency_p95[0].dimensions), "TargetGroup")
+    error_message = "without waiting the task and the answer-time alarm stay as they were"
+  }
+}
+
+run "command_wait_is_kept_apart_from_ordinary_work" {
+  command = apply
+
+  # Different ARNs, or the service's load_balancer blocks would collapse into one.
+  override_resource {
+    target = aws_lb_target_group.devices
+    values = {
+      arn        = "arn:aws:elasticloadbalancing:eu-central-1:000000000000:targetgroup/test-dev/2"
+      arn_suffix = "targetgroup/test-dev/2"
+    }
+  }
+  override_resource {
+    target = aws_lb_target_group.command_wait["main"]
+    values = {
+      arn        = "arn:aws:elasticloadbalancing:eu-central-1:000000000000:targetgroup/test-wait/3"
+      arn_suffix = "targetgroup/test-wait/3"
+    }
+  }
+  override_resource {
+    target = aws_lb_target_group.command_wait["devices"]
+    values = {
+      arn        = "arn:aws:elasticloadbalancing:eu-central-1:000000000000:targetgroup/test-dev-wait/4"
+      arn_suffix = "targetgroup/test-dev-wait/4"
+    }
+  }
+  override_resource {
+    target = aws_lb_listener.devices_https
+    values = {
+      arn = "arn:aws:elasticloadbalancing:eu-central-1:000000000000:listener/app/devices/2/2"
+    }
+  }
+
+  variables {
+    api_image                 = "example/api:test"
+    allowed_cidrs             = ["203.0.113.7/32"]
+    alarms_enabled            = true
+    device_hostname_enabled   = true
+    api_command_wait_max_open = 500
+  }
+
+  assert {
+    condition     = length(aws_ecs_service.api[0].load_balancer) == 4
+    error_message = "the API tasks must serve the ordinary and the waiting group of both load balancers"
+  }
+  assert {
+    condition     = alltrue([for g in aws_lb_target_group.command_wait : tonumber(g.deregistration_delay) > 50 && g.health_check[0].path == "/health/ready" && length(g.name) <= 32])
+    error_message = "a leaving task must get longer than the longest wait (50 s)"
+  }
+  assert {
+    condition     = aws_lb.devices[0].idle_timeout > 50
+    error_message = "the device load balancer must not close a waiting question"
+  }
+  assert {
+    condition = alltrue([for r in aws_lb_listener_rule.command_wait : r.priority < 10
+      && one(flatten([for c in r.condition : [for p in c.path_pattern : p.values]])) == "/v1/devices/*/commands"
+      && one(flatten([for c in r.condition : [for m in c.http_request_method : m.values]])) == "GET"
+    && one(flatten([for c in r.condition : [for q in c.query_string : "${q.key}=${q.value}"]])) == "wait=1"])
+    error_message = "only GET /v1/devices/*/commands?wait=1 may leave the ordinary group, before every other rule"
+  }
+  assert {
+    condition = (aws_lb_listener_rule.command_wait["main"].listener_arn == aws_lb_listener.https[0].arn
+      && aws_lb_listener_rule.command_wait["devices"].listener_arn == aws_lb_listener.devices_https[0].arn
+      && aws_lb_listener_rule.command_wait["main"].action[0].target_group_arn == aws_lb_target_group.command_wait["main"].arn
+    && aws_lb_listener_rule.command_wait["devices"].action[0].target_group_arn == aws_lb_target_group.command_wait["devices"].arn)
+    error_message = "each load balancer forwards to its own waiting group"
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.alb_latency_p95[0].dimensions["TargetGroup"] == aws_lb_target_group.api.arn_suffix && aws_cloudwatch_metric_alarm.alb_latency_p95[0].threshold == 2
+    error_message = "the answer-time alarm watches ordinary work only, at the same threshold"
+  }
+  assert {
+    condition     = endswith(aws_appautoscaling_policy.requests.0.target_tracking_scaling_policy_configuration[0].predefined_metric_specification[0].resource_label, aws_lb_target_group.api.arn_suffix) && length(aws_appautoscaling_policy.requests_command_wait) == 2
+    error_message = "the number of waiting questions has scaling policies of its own"
+  }
+  assert {
+    condition     = contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : "${x.name}=${x.value}"], "COMMAND_WAIT_MAX_OPEN=500")
+    error_message = "the API must get the number"
+  }
+  assert {
+    condition     = strcontains(aws_cloudwatch_log_metric_filter.command_wait_full[0].pattern, "command waits") && aws_cloudwatch_log_metric_filter.command_wait_full[0].metric_transformation[0].name == aws_cloudwatch_metric_alarm.command_wait_full[0].metric_name && aws_cloudwatch_metric_alarm.command_wait_full[0].threshold == 10
+    error_message = "somebody must notice when computers find no place for a long time"
+  }
+}
+
+run "command_wait_refuses_more_than_was_measured" {
+  command = plan
+
+  variables {
+    api_image                 = "example/api:test"
+    allowed_cidrs             = ["203.0.113.7/32"]
+    api_command_wait_max_open = 2001
+  }
+
+  expect_failures = [var.api_command_wait_max_open]
 }
 
 # A deployment may start fewer extra tasks, so that the database's connections suffice (production.tfvars.example).

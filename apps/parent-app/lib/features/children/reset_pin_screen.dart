@@ -14,6 +14,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../settings/authenticator_needed.dart';
 import 'command_messages.dart';
 
 /// #1108: only the Android child can take a reset for now; the server refuses the others the same way.
@@ -46,7 +47,7 @@ String resetPinErrorText(
   final retryAfter = data['retryAfterSeconds'];
   return switch (data['error']) {
     'reauth_failed' || 'reauth_required' => l10n.resetPinWrongProof,
-    'mfa_reenroll_required' => l10n.authMfaReenrollRequired,
+    'mfa_reenroll_required' => l10n.authenticatorNeeded,
     'command_not_supported' => l10n.resetPinNotSupported,
     'capability_unknown' => l10n.resetPinCannotCheck,
     'device_not_paired' => l10n.resetPinNotPaired,
@@ -93,6 +94,9 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
   bool _pinObscured = true;
   bool _passwordObscured = true;
   bool _sending = false;
+
+  /// The server said there is no authenticator, although the status had not told us.
+  bool _reenroll = false;
 
   /// What is wrong with a PIN field, shown under that field. [_error] is only what the server answered.
   String? _pinError;
@@ -275,6 +279,16 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
     } catch (e) {
       if (!mounted) return;
       _code.clear(); // a code works once
+      if (isMfaReenrollRequired(e)) {
+        for (final c in [_pin, _repeat, _password]) {
+          c.clear();
+        }
+        setState(() {
+          _sending = false;
+          _reenroll = true;
+        });
+        return;
+      }
       setState(() {
         _sending = false;
         _error = resetPinErrorText(l10n, widget.device.effectiveName, e, formatTime: _formatTime);
@@ -316,6 +330,7 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
       });
     }
     final mfaEnabled = ref.watch(familyProvider).valueOrNull?.parent.mfaEnabled == true;
+    final noAuthenticator = supported && (_reenroll || hasNoAuthenticator(ref, mfaEnabled: mfaEnabled));
     return PopScope(
       canPop: !_sending,
       child: Scaffold(
@@ -342,7 +357,11 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
                   Text(l10n.resetPinNotSupported, key: const ValueKey('resetPinNotSupported'))
                 else if (_command case final command?)
                   ..._status(context, command)
-                else
+                else if (noAuthenticator) ...[
+                  AuthenticatorNeededText(detail: l10n.resetPinAfterAuthenticator),
+                  const SizedBox(height: AppSpace.lg),
+                  SetUpAuthenticatorButton(onReturn: () => setState(() => _reenroll = false)),
+                ] else
                   ..._form(context, mfaEnabled),
               ],
             ),
