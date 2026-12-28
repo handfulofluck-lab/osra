@@ -416,6 +416,18 @@ try {
     Assert-Ok 'both sites are as before the flood' ((Wait-Until 40 { (Test-Blocked $blocked) -and (Test-Open $open) }) -gt 0)
 
     # --- 4. The parent allows the site; the service stops and starts ----------------------------
+    # Looked at in the moment in which Windows calls the service stopped. Mutant: let its process end while the web filter is
+    # still putting the DNS lists back. Whether a stop is caught in the middle is luck, so ten, and unit tests for the order.
+    $early = @()
+    foreach ($round in 1..10) {
+        Stop-Service $serviceName
+        $left = @((Get-Item 'HKLM:\SOFTWARE\OSRA\WebFilter\Dns' -ErrorAction SilentlyContinue).Property | Where-Object { $_ })
+        $ours = @((Get-Settings) -split "`n" | Where-Object { $_ -match '=(127\.0\.0\.1|::1)[, ]' })
+        if ($left.Count -gt 0 -or $ours.Count -gt 0) { $early += "round ${round}: $($left.Count) still to put back; $($ours -join '; ')" }
+        Start-Service $serviceName
+        if ((Wait-Until 60 { Test-Blocked $blocked }) -le 0) { $early += "round ${round}: the filter did not come back" }
+    }
+    Assert-Ok "ten stops: the service has stopped only when every DNS list is back ($($early -join ' | '))" ($early.Count -eq 0)
     Stop-Service $serviceName
     Assert-Ok 'plan running, service stopped: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
     # What somebody chose after the filter started is theirs, so that is what comes back. Then the first list again.
@@ -611,6 +623,39 @@ try {
     Write-Pairing
     Start-Service $serviceName
     Assert-Ok 'paired again: the filter is on' ((Wait-Until 60 { Test-Blocked $blocked }) -gt 0)
+    # A stop that is cut off, as Windows may do when the computer shuts down: the process ends when only one of the two DNS lists
+    # is back. The next start and a normal stop put both right. IPv4 and IPv6 are looked at separately.
+    function Get-DnsPart { return @((Get-Settings) -split "`n" | Where-Object { $_ -match '^Tcpip6? ' }) -join "`n" }
+    $ownLists = @($before -split "`n" | Where-Object { $_ -match '^Tcpip6? ' }) -join "`n"
+    $card = (Get-NetAdapter -InterfaceIndex $connection).InterfaceGuid
+    $places = @(foreach ($family in 'Tcpip', 'Tcpip6') { "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\$family\Parameters\Interfaces\$card" })
+    function Test-Ours([int]$Place, [string]$First) { return ([string][Microsoft.Win32.Registry]::GetValue($places[$Place], 'NameServer', '')).StartsWith($First) }
+    $between = 0; $wrong = @()
+    foreach ($round in 1..5) {
+        if ((Wait-Until 20 { (Test-Ours 0 '127.0.0.1') -and (Test-Ours 1 '::1') }) -le 0) { throw 'Our two lists are not there' }
+        $process = [Diagnostics.Process]::GetProcessById((Get-Service4).ProcessId)
+        $control = [ServiceProcess.ServiceController]::new($serviceName)
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $control.Stop()
+        do {
+            $four = ([string][Microsoft.Win32.Registry]::GetValue($places[0], 'NameServer', '')).StartsWith('127.0.0.1')
+            $six = ([string][Microsoft.Win32.Registry]::GetValue($places[1], 'NameServer', '')).StartsWith('::1')
+        } while ($four -and $six -and $clock.ElapsedMilliseconds -lt 20000)
+        $process.Kill()
+        if (-not $process.WaitForExit(10000)) { throw 'The service did not end' }
+        Write-Host "  round ${round}: ended after $($clock.ElapsedMilliseconds) ms; ours at that moment: IPv4 $four, IPv6 $six"
+        if ($four -ne $six) { $between++ }
+        if ((Wait-Until 20 { (Get-Service4).State -eq 'Stopped' }) -eq 0) { throw 'Windows did not notice the end' }
+        Start-Service $serviceName
+        if ((Wait-Until 60 { Test-Blocked $blocked }) -le 0) { $wrong += "round ${round}: the filter did not come back" }
+        Stop-Service $serviceName
+        $now = Get-DnsPart
+        if ($now -ne $ownLists) { $wrong += "round ${round}: $($now -replace "`n", '; ')" }
+        Start-Service $serviceName
+        [void](Wait-Until 60 { Test-Blocked $blocked })
+    }
+    Assert-Ok "the check itself: the service was ended between the two lists ($between of 5)" ($between -gt 0)
+    Assert-Ok "a stop that is cut off: the next start and stop bring back every DNS list, IPv4 and IPv6 ($($wrong -join ' | '))" ($wrong.Count -eq 0)
     Stop-Service $serviceName
     Assert-Ok 'stopped before the removal: the rule for port 53 is there' ((Get-PortRules) -eq 2)
     Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', "$LogDir\web-uninstall-2.log")
