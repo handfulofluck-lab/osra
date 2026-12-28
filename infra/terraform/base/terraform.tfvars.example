@@ -22,3 +22,6 @@ certificate_arn   = ""
 # publishes an alias record for domain_name in hosted_zone_name).
 # domain_name      = "api.staging.example.com"
 # hosted_zone_name = "example.com"
+
+# Upper limit of every role this stack makes. Set it as soon as the roles carry one; a plan without it would take it off.
+# permissions_boundary_arn = "arn:aws:iam::<account-id>:policy/<limit-name>"
