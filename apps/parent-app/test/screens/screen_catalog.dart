@@ -216,6 +216,29 @@ final _alerts = [
   ScreenCase('alerts.menu', route: '/alerts', open: (d) => d.tap('alerts-overflow-menu')),
   for (final id in ['sos', 'social', 'search', 'time', 'access', 'update', 'setup', 'web'])
     ScreenCase('alert-$id', route: '/alerts/al-$id'),
+  // The server had the site's name and deleted it after 90 days.
+  ScreenCase('alert-web.name-deleted',
+      route: '/alerts/al-web',
+      routes: (f) => f.routes(alerts: [
+            f.alert('al-web', 'warning', 'web_threat', const Duration(days: 95),
+                body: 'A blocked site was opened.', metadata: {'siteNameDeleted': true}),
+          ])),
+  // The server left the site's name out, because this parent's access doesn't include it.
+  ScreenCase('alert-web.name-withheld',
+      route: '/alerts/al-web',
+      routes: (f) => f.routes(alerts: [
+            f.alert('al-web', 'warning', 'web_threat', const Duration(minutes: 50),
+                body: 'A blocked site was opened.', metadata: {'siteNameWithheld': true}),
+          ])),
+  ScreenCase('alert-suggestive.name-withheld',
+      route: '/alerts/al-suggestive',
+      routes: (f) => f.routes(alerts: [
+            f.alert('al-suggestive', 'warning', 'suggestive_site', const Duration(minutes: 50), metadata: {
+              'siteNameWithheld': true,
+              'bodyKey': 'alertBodySuggestiveSite',
+              'bodyParams': {'childName': 'Omar'},
+            }),
+          ])),
   ScreenCase('alert-social.block-dialog', route: '/alerts/al-social', open: (d) => d.tap('p15Action-helpBlock')),
   ScreenCase('alert-search.reviewed', route: '/alerts/al-search', open: (d) => d.tapText(d.l10n.alertMarkReviewed)),
   // The answer is saved, but marking the alert as reviewed failed.
@@ -237,6 +260,10 @@ final _alerts = [
   ScreenCase('alert-computer-zone',
       route: '/alerts/al-computer-zone',
       routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer()]), alerts: [f.computerZoneAlert])),
+  ScreenCase('alert-child-removed',
+      route: '/alerts/al-child-removed', routes: (f) => f.routes(alerts: [f.childRemovedAlert])),
+  ScreenCase('alert-newer', route: '/alerts/al-newer', routes: (f) => f.routes(alerts: [f.newerAlert])),
+  ScreenCase('alerts.newer', route: '/alerts', routes: (f) => f.routes(alerts: [f.newerAlert])),
   const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
   // The advice for parents, one card after another as they look once opened.
   for (final (part, cards) in [CoachCardId.values.take(6), CoachCardId.values.skip(6)].indexed)
@@ -310,12 +337,19 @@ final _child = [
     await d.tap('deviceActionsMenu-dev-1');
     await d.tap('resetPinMenuItem-dev-1');
   }),
+  // #2375: this parent has no authenticator, so the page says what to do instead of asking for a code.
+  ScreenCase('child.reset-pin-text-codes-only', route: '/child/child-1', routes: _textCodesOnly, open: (d) async {
+    await d.tap('deviceActionsMenu-dev-1');
+    await d.tap('resetPinMenuItem-dev-1');
+  }),
   ScreenCase('child.remove-device-dialog', route: '/child/child-1', open: (d) => _deviceMenu(d, 'remove')),
   ScreenCase('child.remove-device-dialog-wait', route: '/child/child-1', routes: _waitAfterReset, open: (d) async {
     await _deviceMenu(d, 'remove');
     await d.type('removeDevicePasswordField', 'a-made-up-password');
     await d.tap('removeDeviceConfirmButton');
   }),
+  ScreenCase('child.remove-device-dialog-text-codes-only',
+      route: '/child/child-1', routes: _textCodesOnly, open: (d) => _deviceMenu(d, 'remove')),
   ScreenCase('child.wind-down-dialog',
       route: '/child/child-1', open: (d) => d.tapOn(find.widgetWithText(OutlinedButton, d.l10n.windDown))),
   ScreenCase('child.apps-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabApps)),
@@ -363,6 +397,8 @@ final _child = [
     await d.type('removeChildPasswordField', 'a-made-up-password');
     await d.tap('removeChildConfirmButton');
   }),
+  const ScreenCase('child-remove.text-codes-only',
+      route: '/child/child-1/remove', extra: 'Maya', routes: _textCodesOnly),
   const ScreenCase('child-reports', route: '/child/child-1/reports'),
   ScreenCase('child-reports.app-list-off', route: '/child/child-1/reports', routes: (f) {
     final all = f.insights('child-1');
@@ -573,13 +609,14 @@ final _settings = [
     await d.type('reauthPassword', 'a-made-up-password');
     await d.tap('reauthConfirm');
   }),
+  const ScreenCase('settings-delete-account.text-codes-only', route: '/settings/delete-account', routes: _textCodesOnly),
 ];
 
-Map<String, FakeRoute> _twoStepOn(GalleryFamily f) => {
+Map<String, FakeRoute> _twoStepOn(GalleryFamily f, {bool authenticator = true}) => {
       ...f.routes(me: f.me(parent: f.parent(mfa: true))),
       'GET /v1/auth/mfa/status': (_) => {
             'mfaEnabled': true,
-            'totpEnabled': true,
+            'totpEnabled': authenticator,
             'mfaSmsEnabled': true,
             'phoneVerified': true,
             'maskedPhone': '+971 •• ••• ••12',
@@ -598,6 +635,7 @@ Map<String, FakeRoute> _textOnly(GalleryFamily f) => {
             'otpChannel': 'whatsapp',
           },
     };
+Map<String, FakeRoute> _textCodesOnly(GalleryFamily f) => _twoStepOn(f, authenticator: false);
 
 final _twoStep = [
   const ScreenCase('settings-mfa', route: '/settings/mfa'),
@@ -617,6 +655,15 @@ final _twoStep = [
       open: (d) async {
         await d.type('reauthPassword', 'a-made-up-password');
         await d.tap('reauthConfirm');
+      }),
+  ScreenCase('mfa-set-up.no-longer-works',
+      screen: (_) => const MfaEnrollScreen(),
+      routes: (f) => {..._textOnly(f), 'POST /v1/auth/mfa/verify': (_) => const FakeHttpError(400, {'error': 'mfa_not_enrolled'})},
+      open: (d) async {
+        await d.type('reauthPassword', 'a-made-up-password');
+        await d.tap('reauthConfirm');
+        await d.type('mfaEnrollCode', '123456');
+        await d.tap('mfaVerifyButton');
       }),
   ScreenCase('mfa-recovery-codes',
       screen: (_) => const RecoveryCodesScreen(
