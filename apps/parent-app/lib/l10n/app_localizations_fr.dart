@@ -2337,10 +2337,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get mfaReauthTitle => 'Confirmez que c’est vous';
 
   @override
-  String get mfaReauthExplanation =>
-      'Entrez votre mot de passe ou un code d’authentification actuel.';
-
-  @override
   String get mfaReauthCode => 'Code d’authentification';
 
   @override
@@ -2349,6 +2345,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaReauthFailed => 'Ce mot de passe ou code n’a pas été accepté.';
+
+  @override
+  String get mfaReauthBoth =>
+      'Entrez votre mot de passe et un code d’authentification actuel.';
 
   @override
   String get mfaReauthPasswordExplanation =>
@@ -2396,7 +2396,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaNotEnrolled =>
-      'Recommencez la configuration — aucun authentificateur n’est encore configuré.';
+      'Cette configuration ne fonctionne plus. Recommencez.';
 
   @override
   String get mfaSessionError =>

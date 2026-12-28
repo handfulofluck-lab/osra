@@ -2309,10 +2309,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get mfaReauthTitle => 'Kimliğinizi doğrulayın';
 
   @override
-  String get mfaReauthExplanation =>
-      'Şifrenizi veya güncel bir kimlik doğrulama kodu girin.';
-
-  @override
   String get mfaReauthCode => 'Kimlik doğrulama kodu';
 
   @override
@@ -2321,6 +2317,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get mfaReauthFailed => 'Bu şifre veya kod kabul edilmedi.';
+
+  @override
+  String get mfaReauthBoth =>
+      'Şifrenizi ve güncel bir kimlik doğrulama kodu girin.';
 
   @override
   String get mfaReauthPasswordExplanation =>
@@ -2367,8 +2367,7 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu kod kabul edilmedi. Telefonunuzun saatini kontrol edin ve sonraki kodu deneyin.';
 
   @override
-  String get mfaNotEnrolled =>
-      'Kurulumu yeniden başlatın — henüz kayıtlı bir kimlik doğrulayıcı yok.';
+  String get mfaNotEnrolled => 'Bu kurulum artık çalışmıyor. Yeniden başlatın.';
 
   @override
   String get mfaSessionError =>

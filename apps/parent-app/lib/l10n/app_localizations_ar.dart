@@ -2486,10 +2486,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get mfaReauthTitle => 'أكّد هويتك';
 
   @override
-  String get mfaReauthExplanation =>
-      'أدخل كلمة المرور أو رمزًا حاليًا من تطبيق المصادقة.';
-
-  @override
   String get mfaReauthCode => 'رمز تطبيق المصادقة';
 
   @override
@@ -2498,6 +2494,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get mfaReauthFailed => 'لم يتم قبول كلمة المرور أو الرمز.';
+
+  @override
+  String get mfaReauthBoth =>
+      'أدخل كلمة المرور ورمزًا حاليًا من تطبيق المصادقة.';
 
   @override
   String get mfaReauthPasswordExplanation =>
@@ -2543,8 +2543,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'لم يتم قبول هذا الرمز. تحقّق من ساعة هاتفك وجرّب الرمز التالي.';
 
   @override
-  String get mfaNotEnrolled =>
-      'ابدأ الإعداد من جديد — لا يوجد تطبيق مصادقة مسجّل بعد.';
+  String get mfaNotEnrolled => 'لم يعد هذا الإعداد صالحًا. ابدأ من جديد.';
 
   @override
   String get mfaSessionError =>
