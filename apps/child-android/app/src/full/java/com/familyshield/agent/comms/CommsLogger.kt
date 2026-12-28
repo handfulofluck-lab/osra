@@ -517,6 +517,7 @@ class CommsLogger @Inject constructor(
         noteConsentState(dao)
         if (consent.isPaused()) return@withLock // ADR-0008 §3
         val now = System.currentTimeMillis()
+        val readAt = scanQueue.readMoment(CommsSmsScanPolicy.APP_KEY)
         val stored = CommsWatermarkPolicy.normalize(dao.get(KEY_SMS_WATERMARK))
         var grantTime = CommsWatermarkPolicy.normalize(dao.get(KEY_SMS_SINCE))
         // Issue #260 review: a grant time in the future hides every message for as long as it is stored,
@@ -765,6 +766,7 @@ class CommsLogger @Inject constructor(
                     markerTimestampMs = candidate.timestampMs,
                     contactUncertain = false,
                     direction = candidate.direction,
+                    readAtMs = readAt,
                 )
                 if (admitted) {
                     scanQueue.recordContextLine(
