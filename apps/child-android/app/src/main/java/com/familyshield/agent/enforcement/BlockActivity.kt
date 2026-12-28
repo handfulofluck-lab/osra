@@ -114,6 +114,9 @@ class BlockActivity : ComponentActivity() {
     // onCreate. These are Compose state, replaced by onNewIntent through [session]; the screen, the
     // label and both actions then follow the block that is actually in front.
     private var request by mutableStateOf(BlockRequest())
+
+    /** #2133: this block came before the first rules; it is reported once they are here and block the app too. */
+    private var reportWhenRulesArrive = false
     private var appLabel by mutableStateOf("")
     private var callParentChoices by mutableStateOf<List<ParentCallContactDto>>(emptyList())
     private var showNoParentNumberDialog by mutableStateOf(false)
@@ -193,6 +196,7 @@ class BlockActivity : ComponentActivity() {
                 // #830: every confirmed block the child meets is reported, not only the "Request access"
                 // tap, so the parent sees "tried to open X" with a growing attempt count.
                 reportBlockedAttempt(request.packageId, request.reason)
+            BlockRecheckPolicy.LaunchAction.KEEP_UNTIL_FIRST_RULES -> reportWhenRulesArrive = true
             BlockRecheckPolicy.LaunchAction.KEEP_WITHOUT_REPORT -> Unit
         }
 
@@ -377,6 +381,9 @@ class BlockActivity : ComponentActivity() {
         val decision = rules.verdict(pkg).decision
         if (BlockRecheckPolicy.decide(pkg, decision) == BlockRecheckPolicy.Action.FINISH) {
             finish()
+        } else if (reportWhenRulesArrive && !rules.noRulesYet()) {
+            reportWhenRulesArrive = false
+            reportBlockedAttempt(pkg, session.request.reason)
         }
     }
 
@@ -411,6 +418,7 @@ class BlockActivity : ComponentActivity() {
             consentPaused = consentPaused,
             filterLost = filterLost,
             decision = decision,
+            noRulesYet = rules.noRulesYet(),
         )
     }
 
@@ -421,6 +429,7 @@ class BlockActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        reportWhenRulesArrive = false
         applyIntent(intent)
         // Hydrogen's #836 blocker: a `singleTask` reuse skipped the attempt report, which runs only in
         // onCreate — so a second block of the same or another app never incremented the parent's row.
@@ -429,6 +438,7 @@ class BlockActivity : ComponentActivity() {
             BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY -> finish()
             BlockRecheckPolicy.LaunchAction.KEEP_AND_REPORT ->
                 reportBlockedAttempt(request.packageId, request.reason)
+            BlockRecheckPolicy.LaunchAction.KEEP_UNTIL_FIRST_RULES -> reportWhenRulesArrive = true
             BlockRecheckPolicy.LaunchAction.KEEP_WITHOUT_REPORT -> Unit
         }
     }
