@@ -214,6 +214,7 @@ String formatGeneralAlertBody(
     'alertBodyUpdateOverdue',
     'alertBodyUnpairedByParentPin',
     'alertBodyParentPinSet',
+    'alertBodyPreciseLocationOff',
     'alertBodyDevicePinReset',
     'alertBodyDevicePinResetRefused',
     'alertBodyUnlockedByParentPin',
@@ -308,6 +309,9 @@ String formatGeneralAlertBody(
     case 'alertBodyParentPinSet':
       final childName = stringParam('childName');
       if (childName.isNotEmpty) return l10n.alertBodyParentPinSet(firstStrongIsolate(childName));
+    case 'alertBodyPreciseLocationOff':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) return l10n.alertBodyPreciseLocationOff(firstStrongIsolate(childName));
     case 'alertBodyUnlockedByParentPin':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyUnlockedByParentPin(isolateDeviceLabel(model));
@@ -1127,26 +1131,20 @@ class _SocialAlertDetailBodyState
             runSpacing: AppSpace.xs,
             children: [
               if (appLabel != null)
-                Chip(
+                WholeNameChip(
+                  ltrIsolate(appLabel),
                   key: const ValueKey('alertDetailAppChip'),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  avatar: Icon(socialAppIcon(appKey), size: 16),
-                  label: Text(ltrIsolate(appLabel)),
+                  icon: socialAppIcon(appKey),
                 ),
               for (final tag in concernTypes)
-                Chip(
+                WholeNameChip(
+                  l10n.searchRiskCategory(tag),
                   key: ValueKey('alertDetailConcern-$tag'),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  backgroundColor: sevDot.withValues(alpha: 0.14),
+                  color: sevDot.withValues(alpha: 0.14),
                   side: BorderSide(color: sevDot.withValues(alpha: 0.4)),
-                  label: Text(
-                    l10n.searchRiskCategory(tag),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: sevText,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: sevText,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
             ],
