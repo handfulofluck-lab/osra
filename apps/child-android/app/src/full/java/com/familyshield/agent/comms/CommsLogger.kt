@@ -610,7 +610,7 @@ class CommsLogger @Inject constructor(
                         type = "sms",
                         number = address,
                         direction = smsDirection(smsType),
-                        bodyPreview = rawBody.take(SMS_PREVIEW_CHARS),
+                        bodyPreview = SmsPreviewPolicy.preview(rawBody),
                         timestamp = ts,
                     ),
                     scanCandidate = candidate,
@@ -948,9 +948,6 @@ class CommsLogger @Inject constructor(
 
         /** In-process flush cadence (the 15-min TelemetryWorker is the reboot-proof backstop). */
         const val FLUSH_PERIOD_MS: Long = 5 * 60_000L
-
-        /** SMS body preview length. */
-        const val SMS_PREVIEW_CHARS: Int = 120
 
         /** Min delay between unknown_contact alerts for the same number. */
         const val ALERT_THROTTLE_MS: Long = 60 * 60_000L
