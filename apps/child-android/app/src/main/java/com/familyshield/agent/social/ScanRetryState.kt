@@ -58,17 +58,22 @@ internal class ScanRetryState(private val store: SharedPreferences? = null) {
      * [retryAfterMs] is the time the server asked for, if it did.
      */
     fun failed(ids: List<Long>, serverFault: Boolean, nowMs: Long, retryAfterMs: Long? = null) {
-        if (ids.isNotEmpty() && ids.all { it in aside }) {
-            // To the back of the line. Its failure says nothing about new lines, so they don't wait for it.
+        val rowsAside = ids.isNotEmpty() && ids.all { it in aside }
+        if (rowsAside) {
+            // To the back of the line.
             aside.removeAll(ids.toSet())
             aside.addAll(ids)
-            return
         }
-        failures += 1
-        notBeforeMs = nowMs + waitMs(failures)
+        // A server fault at rows set aside is about them alone, so new lines don't wait for it. No connection, a server that
+        // is too busy and a time it names are about every line.
+        val aboutRowsOnly = rowsAside && serverFault
+        if (!aboutRowsOnly) {
+            failures += 1
+            notBeforeMs = nowMs + waitMs(failures)
+        }
         if (retryAfterMs != null) serverNotBeforeMs = nowMs + retryAfterMs.coerceIn(0L, MAX_SERVER_WAIT_MS)
-        save()
-        if (!serverFault) return
+        if (!aboutRowsOnly || retryAfterMs != null) save()
+        if (rowsAside || !serverFault) return
         serverFaults += 1
         if (serverFaults >= FAULTS_BEFORE_ASIDE) {
             aside.addAll(ids)

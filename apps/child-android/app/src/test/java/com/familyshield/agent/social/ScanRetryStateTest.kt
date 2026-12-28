@@ -62,6 +62,33 @@ class ScanRetryStateTest {
         assertEquals(500L, state.delayMs(500L, 0L))
     }
 
+    /** Codex's finding in the review of #2413. Mutant: return before the waits, as before, and ten calls make ten requests. */
+    @Test
+    fun `at a row set aside only its own server fault brings no wait`() {
+        // Server fault or not, the time the server names, and the wait after it.
+        for ((serverFault, named, waits) in listOf(
+            Triple(true, null, 0L), Triple(true, 120_000L, 120_000L), Triple(true, 1_000L, 1_000L),
+            Triple(false, 120_000L, 120_000L), Triple(false, null, 2_000L),
+        )) {
+            val state = ScanRetryState()
+            repeat(3) { state.failed(listOf(1L, 2L), serverFault = true, nowMs = 0L) }
+            state.answered(listOf(9L))
+            state.failed(listOf(1L), serverFault, nowMs = 14_000L, retryAfterMs = named)
+            assertEquals("$serverFault $named", waits, state.restMs(14_000L))
+            assertEquals("to the back in every case", listOf(2L, 1L), state.order(listOf(1L, 2L), 50) { it })
+        }
+    }
+
+    /** Mutant: count only the first one, and an offline phone asks every two seconds for its rows set aside. */
+    @Test
+    fun `without a connection the wait grows also at rows set aside`() {
+        val state = ScanRetryState()
+        repeat(3) { state.failed(listOf(1L), serverFault = true, nowMs = 0L) }
+        state.answered(listOf(9L))
+        val waits = (1..3).map { state.failed(listOf(1L), serverFault = false, nowMs = 0L); state.restMs(0L) }
+        assertEquals(listOf(2_000L, 4_000L, 8_000L), waits)
+    }
+
     @Test
     fun `rows that are gone are forgotten`() {
         val state = ScanRetryState()

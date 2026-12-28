@@ -133,6 +133,44 @@ class ScanOneWaitTest {
         assertEquals(2, tries.get())
     }
 
+    /** Codex's finding in the review of #2413. Mutant: keep neither wait at a line set aside. */
+    @Test
+    fun `at a line set aside the server's time and a lost connection hold every line, its own fault doesn't`() = runBlocking {
+        // What fails, how long everything waits then, and whether that also holds once the phone is online again.
+        for ((fails, waits, staysOnline) in listOf<Triple<() -> Throwable, Long, Boolean>>(
+            Triple({ http(429, "120") }, 120_000L, true),
+            Triple({ http(503, "120") }, 120_000L, true),
+            Triple({ IOException("synthetic offline") }, 16_000L, false), // the fourth failure in a row
+            Triple({ http(503) }, 0L, false),
+        )) {
+            db.pendingScanDao().deleteAll()
+            var queue = queue()
+            store(1)
+            fault = { http(503) }
+            for (ms in listOf(0L, 2_000L, 6_000L)) { at(ms); queue.flush() }
+            at(14_000)
+            fault = fails
+            var before = tries.get()
+            queue.flush()
+            assertEquals(before + 1, tries.get())
+            fault = null
+            store(1) // a new, healthy line
+            before = tries.get()
+            if (waits > 0L) {
+                at(14_000 + waits - 1)
+                (1..10).map { launch(Dispatchers.IO) { queue.flush() } }.joinAll()
+                queue = queue() // a restart
+                queue.flush()
+                if (staysOnline) { reconnected(); delay(300) }
+                assertEquals("$waits", before, tries.get())
+                assertEquals(2, db.pendingScanDao().count())
+                at(14_000 + waits)
+            }
+            queue.flush()
+            assertEquals("$waits", 0, db.pendingScanDao().count())
+        }
+    }
+
     @Test
     fun `an own wait that is longer than the server's stays, and what can't be read is no time`() {
         for ((header, waits) in mapOf(
