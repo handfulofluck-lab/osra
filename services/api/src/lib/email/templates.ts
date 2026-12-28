@@ -176,6 +176,11 @@ interface EmailCatalog {
   mfaResetOtherDoneTitle: string;
   mfaResetOtherDoneBody: string;
   mfaResetOtherDoneNotThem: string;
+  mfaResetPushTitle: string;
+  mfaResetPushOwn: string;
+  mfaResetPushOtherStarted: string;
+  mfaResetPushOtherReminder: string;
+  mfaResetPushOtherDone: string;
   afterRestoreTitle: string;
   afterRestoreBody: string;
   afterRestoreRules: string;
@@ -686,6 +691,21 @@ export function mfaResetConfirmEmail(
 }
 
 export type MfaResetStage = "started" | "reminder" | "done";
+
+/** "own": the one push to the phones of the parent it is about. Else the stage, for the other parents. */
+export type MfaResetPushAbout = "own" | MfaResetStage;
+
+/** The push that belongs to these emails: fixed text, nothing filled in. It is here because the words are in the same catalogs. */
+export function mfaResetPushText(about: MfaResetPushAbout, locale: Locale = "both"): { title: string; body: string } {
+  const bodyFor = (lang: EmailLanguage) => {
+    const c = catalogFor(lang);
+    return { own: c.mfaResetPushOwn, started: c.mfaResetPushOtherStarted, reminder: c.mfaResetPushOtherReminder, done: c.mfaResetPushOtherDone }[about];
+  };
+  return {
+    title: combineSubjects(locale, (lang) => catalogFor(lang).mfaResetPushTitle),
+    body: locale === "both" ? `${bodyFor("en")}\n${bodyFor("ar")}` : bodyFor(locale),
+  };
+}
 
 /**
  * ADR-0031 decision 4: the wait has started, it ends within a day, the reset is done. `about` is null for the
