@@ -128,6 +128,11 @@ password sends a six-digit code to the phone the parent signs in with (`step=cod
 `way=recovery` the page takes the password and one unused recovery code instead (`step=recovery`). The code lives
 10 minutes, belongs to that one link, and a number verified less than 24 hours ago gets none. After any deletion
 on this page the account's address gets one mail with what was deleted and when.
+**When the owner deletes the family, every parent is told (#2401).** In the app and on the page alike: the owner gets
+the mail above, every other parent and guardian one that says the family and their account are gone and the
+children's devices are no longer protected. The addresses are read before the deletion, kept in memory only and used
+once the rows are gone. The answer waits for no mail, and a mail that fails is logged without its address and not
+repeated.
 **Mailed links (#789).** Every mail carries `APP_PUBLIC_URL` + a path, and the API serves the page behind each one
 (`routes/linkPages.ts`, outside `/v1`): `GET /reset`, `GET /mfa/reset/confirm`, `GET /mfa/reset/cancel`,
 `GET /invite/accept` and `GET /dashboard`. A `GET` changes nothing; each change is a `POST` to the same path from a
