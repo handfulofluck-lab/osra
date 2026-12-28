@@ -52,10 +52,13 @@ class NoticeOffPhasesInstrumentedTest {
     @Before
     fun setUp() {
         device = EscapeTestSupport.configureUiDevice(instrumentation)
-        server = LocalRulesServer()
+        server = LocalRulesServer(PORT)
         entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
         runBlocking {
-            assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-219", DEVICE_ID, "test-child-219"))
+            val settings = entry.agentSettings()
+            if (!settings.isPairedSync()) {
+                assertTrue(settings.savePairing(server.baseUrl, "test-jwt-219", DEVICE_ID, "test-child-219", "test-hmac"))
+            }
         }
         checks = ProtectionChecks(app, device, server, entry)
         checks.loadRules(1, null)
@@ -159,5 +162,8 @@ class NoticeOffPhasesInstrumentedTest {
 
     private companion object {
         const val DEVICE_ID = "test-device-219"
+
+        /** The same in every phase: a paired phone can't be paired again, so it keeps the address. */
+        const val PORT = 18219
     }
 }

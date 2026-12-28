@@ -381,8 +381,8 @@ internal object EscapeTestSupport {
  * RuleRepository.refresh() through DynamicBaseUrlInterceptor + Moshi + DataStore (zero production
  * test seams and zero external test dependencies).
  */
-internal class LocalRulesServer : Closeable {
-    private val socket = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+internal class LocalRulesServer(port: Int = 0) : Closeable {
+    private val socket = ServerSocket(port, 16, InetAddress.getByName("127.0.0.1"))
     private val running = AtomicBoolean(true)
 
     @Volatile
