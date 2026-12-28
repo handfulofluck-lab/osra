@@ -173,7 +173,7 @@ class ServerUrlNotifier extends StateNotifier<String> {
         if (!current()) return;
         if (!cleared) throw StateError('server_session_clear_failed');
         notificationTapController.clear();
-        closeUndoSnackBars();
+        clearSessionSnackBars();
         await _cancelNotifications();
         if (!current()) return;
       } catch (_) {
