@@ -429,7 +429,9 @@ jobs:
     # and inherits the workflow's path filter + weekly Monday 02:11 cron (#613 guardrails).
     if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The 96 tests alone take about 20 minutes, the build before them 6 to 8. On a slow runner the whole
+    # job needs more than 30, and then it was cut off although every test had passed.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
