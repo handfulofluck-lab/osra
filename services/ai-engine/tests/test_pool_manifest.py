@@ -103,6 +103,7 @@ def test_a_category_outside_brief_v3_is_refused():
         "extremism",
         "dangerous_challenges",
         "none",
+        "gambling",  # the eighth model class (#1637)
     }
 
 
