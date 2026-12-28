@@ -186,6 +186,26 @@ public sealed class ProtectionEndTests : IDisposable
         Assert.Contains(_saved.Load(), r => r.Locked);
     }
 
+    // #2354: rules and commands are read side by side. Mutant: apply rules that were asked for before the end.
+    [Fact]
+    public async Task RulesThatWereOnTheirWayWhenProtectionEndedDoNotBringItBack()
+    {
+        using var store = Store();
+        var sync = await AllOn(store);
+        _server.CommandsAnswer = (428, $$"""{"error":"parental_consent_required",{{Mark}}}""");
+        _server.BeforeRules = async () =>
+        {
+            _server.BeforeRules = null;
+            await sync.AskOnce(CancellationToken.None);
+        };
+        await sync.Tick(CancellationToken.None);
+        _web!.Tick(DateTime.UtcNow);
+        AssertFree(store);
+        // Rules that are asked for afterwards do.
+        await sync.Tick(CancellationToken.None);
+        Assert.False(store.ProtectionEnded);
+    }
+
     // Mutant: leave the field for the tray open to the server's rules.
     [Fact]
     public async Task RulesFromTheServerCannotCarryTheTraysField()
@@ -290,16 +310,20 @@ public sealed class ProtectionEndTests : IDisposable
         public (int Status, string Body)? CommandsAnswer { get; set; }
         public List<string> Paths { get; } = [];
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        /// <summary>What happens while the rules are on their way.</summary>
+        public Func<Task>? BeforeRules { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.PathAndQuery;
             Paths.Add(path);
+            if (path.StartsWith("/v1/rules/") && BeforeRules is { } meanwhile) await meanwhile();
             var answer = path.StartsWith("/v1/rules/") ? RulesAnswer : path.Contains("/commands") ? CommandsAnswer : (404, "");
             if (answer is not { } found) throw new HttpRequestException("no network");
-            return Task.FromResult(new HttpResponseMessage((HttpStatusCode)found.Status)
+            return new HttpResponseMessage((HttpStatusCode)found.Status)
             {
                 Content = new StringContent(found.Body, System.Text.Encoding.UTF8, "application/json"),
-            });
+            };
         }
     }
 

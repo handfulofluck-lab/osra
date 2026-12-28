@@ -282,13 +282,19 @@ public sealed class RuleSyncService : BackgroundService
     /// <summary>Reads the rules and applies the answer; false when there were none.</summary>
     private async Task<bool> SyncRules(string childId, CancellationToken ct)
     {
+        var ended = _store.ProtectionEnded;
         var answer = await _api.GetRules(childId, ct);
         OnPaused(answer.Paused, ct);
         if (answer.Value is not { } rules) return false;
         rules.LocalProtectionEnded = false;
-        if (!_store.Sync(rules)) return true;
-        if (_tray is not null)
-            _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)));
+        lock (_pausedGate)
+        {
+            // The commands brought the end while these rules were on their way: they are from before it.
+            if (!ended && _store.ProtectionEnded) return false;
+            // Inside, so that the tray hears the end last as well.
+            if (_store.Sync(rules) && _tray is not null)
+                _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)));
+        }
         return true;
     }
 
