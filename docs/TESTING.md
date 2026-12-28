@@ -1047,7 +1047,7 @@ whole screen a program, Settings and an ordinary app that runs in the same progr
   the page on its own desktop;
 Windows' own page for Ctrl+Alt+Del; the tray's page with a PIN that has Escape between its numbers, and with another program that has the name of Windows' sign-in; all seven languages,
 also the answer to an SOS, with pictures in the run's artifacts for the look at the layout (the test sets the language with a
-small library that .NET runs before the page, because Windows takes only an installed one); the three times after the right PIN (#2248): nothing opens without a choice, the time ends by Windows' running clock whatever
+small library that .NET runs before the page, because Windows takes only an installed one); the three times (#2248): with the right PIN nothing opens without a choice, the time ends by Windows' running clock whatever
 the date says, a restart of the service ends it unless a parent chose "until a parent locks it again", and both reports arrive
 after a time without internet (`PinOpenSecondsInAMinute` in `HKLM\SOFTWARE\OSRA` makes a minute shorter, never longer); an account that Windows refuses to sign in a second time; an
 account without a password; and a removal during a lock. The service writes down which page it shows and whether that one is
