@@ -31,7 +31,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyStopsDevices =>
-      'Setiap peranti yang digandingkan akan dinyahpaut dan ejen akan berhenti memantau.';
+      'Setiap peranti yang digandingkan akan dinyahpaut dan OSRA Kids akan berhenti memantau.';
 
   @override
   String get deleteAccountFamilyStopsParents =>
@@ -69,10 +69,6 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get deleteAccountReauthFailed =>
       'Kata laluan atau kod tersebut tidak diterima. Tiada apa-apa yang dipadam.';
-
-  @override
-  String get deleteAccountMfaReenroll =>
-      'Akaun anda memerlukan pengesahan dua langkah, tetapi tiada pengesah disediakan. Sediakan satu pengesah dahulu.';
 
   @override
   String get deleteAccountConsentHeld =>
@@ -721,17 +717,17 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command tidak dihantar kepada $device: telefon belum memberikan kebenaran lokasi “Benarkan sepanjang masa”, jadi Cari dan amaran geopagar tidak dapat mencapainya. Minta anak anda membuka OSRA Kids dan memberikannya.';
+    return '$command tidak dihantar kepada $device: peranti belum memberikan kebenaran lokasi “Benarkan sepanjang masa”, jadi Cari dan amaran geopagar tidak dapat mencapainya. Minta anak anda membuka OSRA Kids dan memberikannya.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command tidak dihantar kepada $device: telefon tiada kebenaran lokasi. Minta anak anda membuka OSRA Kids dan memberikan kebenaran lokasi.';
+    return '$command tidak dihantar kepada $device: peranti tiada kebenaran lokasi. Minta anak anda membuka OSRA Kids dan memberikan kebenaran lokasi.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'Kunci tidak dapat dikekalkan pada telefon anak anda: hidupkan perkhidmatan kebolehcapaian OSRA Kids di sana.';
+      'Kunci tidak dapat dikekalkan pada peranti anak anda: hidupkan perkhidmatan kebolehcapaian OSRA Kids di sana.';
 
   @override
   String get commandRefusedLockScreenIos =>
@@ -743,24 +739,24 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'Penapis web belum disediakan pada telefon anak anda, jadi internet tidak dihentikan sementara.';
+      'Penapis web belum disediakan pada peranti anak anda, jadi internet tidak dihentikan sementara.';
 
   @override
   String get commandRefusedWebFilterStart =>
-      'Henti sementara internet tidak dapat dimulakan pada telefon anak anda. Buka OSRA Kids di sana dan cuba lagi.';
+      'Henti sementara internet tidak dapat dimulakan pada peranti anak anda. Buka OSRA Kids di sana dan cuba lagi.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'Perintah ini memerlukan versi OSRA Kids yang lebih baharu pada telefon anak anda.';
+      'Perintah ini memerlukan versi OSRA Kids yang lebih baharu pada peranti anak anda.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '$command tidak tersedia pada $device: telefon atau versi apl ini tidak menyokongnya, jadi tiada apa-apa dihantar.';
+    return '$command tidak tersedia pada $device: peranti atau versi apl ini tidak menyokongnya, jadi tiada apa-apa dihantar.';
   }
 
   @override
   String get commandRefusedInvalidPayload =>
-      'Telefon menolak tetapan perintah ini.';
+      'Peranti menolak tetapan perintah ini.';
 
   @override
   String get rulesBehindHint => 'Telefon belum menerima perubahan ini lagi.';
@@ -3436,6 +3432,15 @@ class AppLocalizationsMs extends AppLocalizations {
   String get blockedSiteNameDeleted => 'Nama laman dipadamkan selepas 90 hari.';
 
   @override
+  String get blockedSiteNameWithheld =>
+      'Pemilik keluarga anda boleh memberi anda akses kepada nama laman.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName membuka laman yang mungkin tidak sesuai dengan usianya.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Had harian dicapai';
 
   @override
@@ -4612,6 +4617,11 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String webCategoryNotBlockedOn(String device) {
+    return 'Tidak disekat pada $device';
+  }
+
+  @override
   String get p12NotBlockingYet => 'Belum menyekat lagi';
 
   @override
@@ -5504,7 +5514,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return '$command tidak dapat dijalankan kerana Lokasi dimatikan pada $device. Hidupkan Lokasi dalam tetapan telefon dan cuba lagi.';
+    return '$command tidak dapat dijalankan kerana Lokasi dimatikan pada $device. Hidupkan Lokasi dalam tetapan peranti dan cuba lagi.';
   }
 
   @override
@@ -7272,4 +7282,12 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids tidak dapat membaca bilangan cubaan PIN. Demi keselamatan, PIN ibu bapa akan berfungsi semula dalam 1 jam. Anda boleh membuka kunci komputer daripada telefon anda pada bila-bila masa.';
+
+  @override
+  String get authenticatorNeeded =>
+      'Untuk langkah ini, anda memerlukan apl pengesah. Sediakan sekali sahaja, kemudian kembali ke sini.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'Anda boleh menetapkan semula PIN 24 jam selepas pengesah disediakan.';
 }
