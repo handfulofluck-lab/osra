@@ -24,6 +24,7 @@ import '../../theme/app_tokens.dart';
 import '../children/child_detail_screen.dart' show AlertTile;
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
+import '../../widgets/english_text.dart';
 import '../../widgets/error_retry_view.dart';
 import 'alert_review.dart';
 import 'alert_detail_screen.dart';
@@ -39,8 +40,8 @@ import '../social/social_direction.dart';
 
 /// U45: formats the alert detail dialog timestamp using the #889 time keys
 /// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), 24-hour
-/// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation. A late notification
-/// uses it too (osra#2088), so both say the same time.
+/// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation. The SOS notification (#2027)
+/// and a late notification (osra#2088) use it too, so all say the same time.
 String formatAlertDetailTime(
   DateTime createdAt, {
   required AppLocalizations l10n,
@@ -258,6 +259,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
           .read(apiClientProvider)
           .raw
           .get('/v1/alerts', queryParameters: {'page': _page + 1, 'limit': 20});
+      if (!mounted) return; // the parent left the page, or signed out, before the answer came
       final pageData = AlertsPage.fromJson(res.data);
       final isFirstPage = _page == 0;
       setState(() {
@@ -489,7 +491,22 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                           'owner',
                     );
                     if (localizedBody.isEmpty) return const SizedBox.shrink();
-                    return Text(localizedBody);
+                    if (!isAlertTextOnlyInEnglish(alert, localizedBody, dialogContext.localeName)) {
+                      return Text(localizedBody);
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        EnglishText(localizedBody),
+                        const SizedBox(height: AppSpace.sm),
+                        Text(
+                          l10n.alertOnlyInEnglish,
+                          style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
+                                color: Theme.of(dialogContext).hintColor,
+                              ),
+                        ),
+                      ],
+                    );
                   }),
                   // #672: where, in words and in the Bureau's sentence, in the alert the parent opened
                   // deliberately — the lock screen carries neither. The coordinates are isolated (LRI/PDI)

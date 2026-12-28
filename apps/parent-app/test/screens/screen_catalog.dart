@@ -15,6 +15,8 @@ import 'package:familyshield_parent/features/coach/coach_content.dart';
 import 'package:familyshield_parent/features/content/snippet_vault_modal.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
+import 'package:familyshield_parent/features/plan/family_plan.dart';
+import 'package:familyshield_parent/features/plan/store_billing.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
@@ -53,6 +55,12 @@ AuthState _unverified(GalleryFamily f) => AuthState(
       family: models.Family.fromJson(f.family),
     );
 
+AuthState _confirmationNotSent(GalleryFamily f) => AuthState(
+      isAuthenticated: true,
+      parent: models.Parent.fromJson({...f.parent(verified: false), 'emailVerificationSent': false}),
+      family: models.Family.fromJson(f.family),
+    );
+
 Widget _login(BuildContext _) => const LoginScreen(debug: false);
 
 Future<void> _submitLogin(ScreenDriver d) async {
@@ -70,6 +78,7 @@ final _signIn = [
   ScreenCase('no-connection.server-unavailable',
       route: '/no-connection', auth: (_) => const AuthState(waiting: SessionWait.serverUnavailable)),
   const ScreenCase('verify-email', route: '/verify-email', auth: _unverified),
+  const ScreenCase('verify-email.not-sent', route: '/verify-email', auth: _confirmationNotSent),
   const ScreenCase('welcome', route: '/welcome', auth: _signedOut),
   // A debug build also shows the server address; parents get the store build, which does not.
   ScreenCase('sign-in', screen: (_) => const LoginScreen(onboarding: true, debug: false), auth: _signedOut),
@@ -179,6 +188,23 @@ final _home = [
             'POST /v1/devices/dev-1/command': (_) => {'status': 'failed', 'reason': 'lock_screen_unavailable'},
           },
       open: (d) => d.tap('homeActionLock-child-1')),
+  // Home pauses at once; the question comes when a pause that did not reach every device is tried again.
+  ScreenCase('home.pause-again-dialog',
+      route: '/',
+      routes: (f) => {
+            ...f.routes(alerts: []),
+            'GET /v1/controls/children/child-2/status': (_) => {
+                  'paused': true,
+                  'internetRequest': {
+                    'id': 'request-1',
+                    'action': 'pause',
+                    'devices': [
+                      {'deviceId': 'dev-2', 'commandId': 'c1', 'status': 'acked'},
+                    ],
+                  },
+                },
+          },
+      open: (d) => d.tap('retryInternet-child-2')),
   ScreenCase('home.offline', route: '/', routes: (_) => {'GET /v1/family/me': (_) => const FakeNetworkError()}),
   ScreenCase('home.reset-request',
       route: '/',
@@ -215,6 +241,29 @@ final _alerts = [
   ScreenCase('alerts.menu', route: '/alerts', open: (d) => d.tap('alerts-overflow-menu')),
   for (final id in ['sos', 'social', 'search', 'time', 'access', 'update', 'setup', 'web'])
     ScreenCase('alert-$id', route: '/alerts/al-$id'),
+  // The server had the site's name and deleted it after 90 days.
+  ScreenCase('alert-web.name-deleted',
+      route: '/alerts/al-web',
+      routes: (f) => f.routes(alerts: [
+            f.alert('al-web', 'warning', 'web_threat', const Duration(days: 95),
+                body: 'A blocked site was opened.', metadata: {'siteNameDeleted': true}),
+          ])),
+  // The server left the site's name out, because this parent's access doesn't include it.
+  ScreenCase('alert-web.name-withheld',
+      route: '/alerts/al-web',
+      routes: (f) => f.routes(alerts: [
+            f.alert('al-web', 'warning', 'web_threat', const Duration(minutes: 50),
+                body: 'A blocked site was opened.', metadata: {'siteNameWithheld': true}),
+          ])),
+  ScreenCase('alert-suggestive.name-withheld',
+      route: '/alerts/al-suggestive',
+      routes: (f) => f.routes(alerts: [
+            f.alert('al-suggestive', 'warning', 'suggestive_site', const Duration(minutes: 50), metadata: {
+              'siteNameWithheld': true,
+              'bodyKey': 'alertBodySuggestiveSite',
+              'bodyParams': {'childName': 'Omar'},
+            }),
+          ])),
   ScreenCase('alert-social.block-dialog', route: '/alerts/al-social', open: (d) => d.tap('p15Action-helpBlock')),
   ScreenCase('alert-search.reviewed', route: '/alerts/al-search', open: (d) => d.tapText(d.l10n.alertMarkReviewed)),
   // The answer is saved, but marking the alert as reviewed failed.
@@ -236,6 +285,10 @@ final _alerts = [
   ScreenCase('alert-computer-zone',
       route: '/alerts/al-computer-zone',
       routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer()]), alerts: [f.computerZoneAlert])),
+  ScreenCase('alert-child-removed',
+      route: '/alerts/al-child-removed', routes: (f) => f.routes(alerts: [f.childRemovedAlert])),
+  ScreenCase('alert-newer', route: '/alerts/al-newer', routes: (f) => f.routes(alerts: [f.newerAlert])),
+  ScreenCase('alerts.newer', route: '/alerts', routes: (f) => f.routes(alerts: [f.newerAlert])),
   const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
   // The advice for parents, one card after another as they look once opened.
   for (final (part, cards) in [CoachCardId.values.take(6), CoachCardId.values.skip(6)].indexed)
@@ -295,7 +348,14 @@ final _child = [
     await d.tap('deviceActionsMenu-dev-1');
     await d.tap('resetPinMenuItem-dev-1');
   }),
+  // #2375: this parent has no authenticator, so the page says what to do instead of asking for a code.
+  ScreenCase('child.reset-pin-text-codes-only', route: '/child/child-1', routes: _textCodesOnly, open: (d) async {
+    await d.tap('deviceActionsMenu-dev-1');
+    await d.tap('resetPinMenuItem-dev-1');
+  }),
   ScreenCase('child.remove-device-dialog', route: '/child/child-1', open: (d) => _deviceMenu(d, 'remove')),
+  ScreenCase('child.remove-device-dialog-text-codes-only',
+      route: '/child/child-1', routes: _textCodesOnly, open: (d) => _deviceMenu(d, 'remove')),
   ScreenCase('child.wind-down-dialog',
       route: '/child/child-1', open: (d) => d.tapOn(find.widgetWithText(OutlinedButton, d.l10n.windDown))),
   ScreenCase('child.apps-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabApps)),
@@ -339,6 +399,8 @@ final _child = [
       open: (d) => d.tap('consentGrantButton')),
   const ScreenCase('child-consent-revoke', route: '/child/child-1/consent/revoke', extra: 'Maya'),
   const ScreenCase('child-remove', route: '/child/child-1/remove', extra: 'Maya'),
+  const ScreenCase('child-remove.text-codes-only',
+      route: '/child/child-1/remove', extra: 'Maya', routes: _textCodesOnly),
   const ScreenCase('child-reports', route: '/child/child-1/reports'),
   ScreenCase('child-reports.app-list-off', route: '/child/child-1/reports', routes: (f) {
     final all = f.insights('child-1');
@@ -499,8 +561,45 @@ const _endsForMaya = {
   'otherParents': true,
 };
 
+/// A store with made-up prices. Nothing can be bought in a picture.
+class _PictureStore implements StoreBilling {
+  const _PictureStore();
+  @override
+  PlanStore get store => PlanStore.googlePlay;
+  @override
+  Stream<List<StorePurchase>> get purchases => const Stream.empty();
+  @override
+  Future<List<PlanOffer>> offers() async => const [
+        PlanOffer(period: PlanPeriod.monthly, price: r'$1.23'),
+        PlanOffer(period: PlanPeriod.yearly, price: r'$12.34'),
+      ];
+  @override
+  Future<bool> buy(PlanOffer offer, {required String accountId}) async => false;
+  @override
+  Future<void> restore() async {}
+  @override
+  Future<void> finish(StorePurchase purchase) async {}
+  @override
+  Future<bool> manage() async => false;
+}
+
+/// A build that can sell the family plan.
+final _planOn = [
+  planEnabledProvider.overrideWithValue(true),
+  storeBillingProvider.overrideWithValue(const _PictureStore()),
+];
+
+Map<String, dynamic> _noPlan({bool owner = true}) => {
+      'plan': null, 'status': 'none', 'until': null, 'auto_renews': false, 'source': null, 'manage_on': null,
+      if (owner) 'store_account_id': '0123456789abcdef0123456789abcdef',
+    };
+
 final _settings = [
   const ScreenCase('settings', route: '/settings'),
+  ScreenCase('settings-plan',
+      route: '/settings/plan',
+      overrides: _planOn,
+      routes: (_) => {'GET /v1/family/entitlement': (_) => _noPlan()}),
   ScreenCase('settings.sign-out-everywhere-dialog',
       route: '/settings', open: (d) => d.tap('settingsRow-signOutAll')),
   ScreenCase('settings.sign-out-failed',
@@ -543,19 +642,22 @@ final _settings = [
   ScreenCase('settings-privacy.choose-child-sheet',
       route: '/settings/privacy', open: (d) => d.tap('privacyConsent')),
   const ScreenCase('settings-delete-account', route: '/settings/delete-account'),
+  const ScreenCase('settings-delete-account.text-codes-only', route: '/settings/delete-account', routes: _textCodesOnly),
 ];
 
-Map<String, FakeRoute> _twoStepOn(GalleryFamily f) => {
+Map<String, FakeRoute> _twoStepOn(GalleryFamily f, {bool authenticator = true}) => {
       ...f.routes(me: f.me(parent: f.parent(mfa: true))),
       'GET /v1/auth/mfa/status': (_) => {
             'mfaEnabled': true,
-            'totpEnabled': true,
+            'totpEnabled': authenticator,
             'mfaSmsEnabled': true,
             'phoneVerified': true,
             'maskedPhone': '+971 •• ••• ••12',
             'otpChannel': 'whatsapp',
           },
     };
+
+Map<String, FakeRoute> _textCodesOnly(GalleryFamily f) => _twoStepOn(f, authenticator: false);
 
 final _twoStep = [
   const ScreenCase('settings-mfa', route: '/settings/mfa'),

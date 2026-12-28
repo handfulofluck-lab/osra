@@ -138,6 +138,9 @@ class Parent {
   final bool emailVerified;
   final bool emailVerificationRequired;
 
+  /// #2251: false only when the server says that no confirmation email went out. An older server doesn't send it.
+  final bool emailVerificationSent;
+
   const Parent({
     required this.id,
     required this.familyId,
@@ -148,6 +151,7 @@ class Parent {
     this.permissions = const [],
     this.emailVerified = true,
     this.emailVerificationRequired = false,
+    this.emailVerificationSent = true,
   });
 
   /// True while the parent must still confirm their address: the banner shows and the server holds back
@@ -167,6 +171,7 @@ class Parent {
             ? json['emailVerified'] as bool
             : true,
         emailVerificationRequired: json['emailVerificationRequired'] == true,
+        emailVerificationSent: json['emailVerificationSent'] != false,
       );
 }
 
@@ -612,17 +617,21 @@ class DeviceProfiles {
 /// #2248: how long a phone that was opened with the parent PIN stays open. All times are the server's.
 @immutable
 class PinOpening {
+  /// When the phone was opened, by the server's clock.
+  final DateTime? openedAt;
+
   /// Null: until a parent locks it again.
   final DateTime? openUntil;
 
   /// When the phone locked again by itself, as it reported.
   final DateTime? lockedAgainAt;
 
-  const PinOpening({this.openUntil, this.lockedAgainAt});
+  const PinOpening({this.openedAt, this.openUntil, this.lockedAgainAt});
 
   static PinOpening? fromJson(Object? json) => json is! Map
       ? null
       : PinOpening(
+          openedAt: DateTime.tryParse(_str(json['openedAt'])),
           openUntil: DateTime.tryParse(_str(json['openUntil'])),
           lockedAgainAt: DateTime.tryParse(_str(json['lockedAgainAt'])),
         );
@@ -1125,6 +1134,7 @@ class RuleSet {
   final List<AppGroupRule> appGroupRules;
   final DateTime? updatedAt;
   final int? rulesVersion;
+  final String? socialMonitoringOrigin;
 
   const RuleSet({
     this.id = '',
@@ -1139,6 +1149,7 @@ class RuleSet {
     this.appGroupRules = const [],
     this.updatedAt,
     this.rulesVersion,
+    this.socialMonitoringOrigin,
   });
 
   factory RuleSet.fromJson(Map<String, dynamic> json) {
@@ -1177,6 +1188,7 @@ class RuleSet {
       ],
       updatedAt: DateTime.tryParse(_str(root['updatedAt'])),
       rulesVersion: root['rulesVersion'] is num ? _int(root['rulesVersion']) : null,
+      socialMonitoringOrigin: _strOrNull(root['socialMonitoringOrigin']),
     );
   }
 
@@ -1639,12 +1651,17 @@ class AlertFix {
     if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
     final accuracy = _doubleOrNull(metadata['accuracyM']);
     final ageSeconds = _doubleOrNull(metadata['ageSeconds']);
+    // Same rule as the server: an age that leads back before 2001 is a broken number, so it is not known (#2036).
+    final maxAgeSeconds =
+        DateTime.now().difference(DateTime.utc(2001, 9, 9)).inSeconds;
     return AlertFix(
       lat: lat,
       lng: lng,
       accuracyM: accuracy != null && accuracy >= 0 ? accuracy : null,
       takenAt: DateTime.tryParse(_strOrNull(metadata['takenAt']) ?? ''),
-      age: ageSeconds != null && ageSeconds >= 0
+      age: ageSeconds != null &&
+              ageSeconds >= 0 &&
+              ageSeconds < maxAgeSeconds
           ? Duration(seconds: ageSeconds.round())
           : null,
     );

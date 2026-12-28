@@ -71,10 +71,6 @@ class AppLocalizationsTr extends AppLocalizations {
       'Şifre veya kod kabul edilmedi. Hiçbir şey silinmedi.';
 
   @override
-  String get deleteAccountMfaReenroll =>
-      'Hesabınız iki adımlı doğrulama gerektiriyor ancak kurulu bir kimlik doğrulayıcı yok. Önce bir tane kurun.';
-
-  @override
   String get deleteAccountConsentHeld =>
       'Başka bir ailedeki bir çocuk için onay kayıtlarınız bulunduğundan bu hesap henüz silinemez.';
 
@@ -442,7 +438,8 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Eğitim uygulamaları çalışmaya devam eder.';
+  String get pauseInternetBody =>
+      'İnternet gerektiren siteler ve uygulamalar, siz devam ettirene kadar çalışmaz. Telefon ve tabletlerde “Her zaman izinli” listenizdeki uygulamalar çalışmaya devam eder. iPhone ve iPad\'de, Telefon dışındaki diğer tüm uygulamalar da kapanır.';
 
   @override
   String get internetRetryPause => 'Duraklatmayı tüm cihazlara tekrar gönder';
@@ -717,17 +714,17 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$device cihazına \"$command\" gönderilemedi: telefonda \"Her zaman izin ver\" konum izni verilmemiş; bu nedenle Konum Bul ve güvenli bölge uyarıları ulaşamıyor. Çocuğunuzdan OSRA Kids uygulamasını açıp izin vermesini isteyin.';
+    return '$device cihazına \"$command\" gönderilemedi: cihazda \"Her zaman izin ver\" konum izni verilmemiş; bu nedenle Konum Bul ve güvenli bölge uyarıları ulaşamıyor. Çocuğunuzdan OSRA Kids uygulamasını açıp izin vermesini isteyin.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$device cihazına \"$command\" gönderilemedi: telefonda konum izni yok. Çocuğunuzdan OSRA Kids uygulamasını açıp konum izni vermesini isteyin.';
+    return '$device cihazına \"$command\" gönderilemedi: cihazda konum izni yok. Çocuğunuzdan OSRA Kids uygulamasını açıp konum izni vermesini isteyin.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'Çocuğunuzun telefonunda kilit etkin tutulamıyor: o telefonda OSRA Kids erişilebilirlik hizmetini açın.';
+      'Çocuğunuzun cihazında kilit etkin tutulamıyor: o cihazda OSRA Kids erişilebilirlik hizmetini açın.';
 
   @override
   String get commandRefusedLockScreenIos =>
@@ -739,24 +736,24 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'Çocuğunuzun telefonunda web filtresi kurulu olmadığından internet duraklatılmadı.';
+      'Çocuğunuzun cihazında web filtresi kurulu olmadığından internet duraklatılmadı.';
 
   @override
   String get commandRefusedWebFilterStart =>
-      'Çocuğunuzun telefonunda internet duraklatma başlatılamadı. O telefonda OSRA Kids uygulamasını açıp tekrar deneyin.';
+      'Çocuğunuzun cihazında internet duraklatma başlatılamadı. O cihazda OSRA Kids uygulamasını açıp tekrar deneyin.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'Bu komut için çocuğunuzun telefonunda daha yeni bir OSRA Kids sürümü gerekiyor.';
+      'Bu komut için çocuğunuzun cihazında daha yeni bir OSRA Kids sürümü gerekiyor.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '$device cihazında \"$command\" kullanılamıyor: bu telefon veya uygulama sürümü bunu desteklemediğinden hiçbir şey gönderilmedi.';
+    return '$device cihazında \"$command\" kullanılamıyor: bu cihaz veya uygulama sürümü bunu desteklemediğinden hiçbir şey gönderilmedi.';
   }
 
   @override
   String get commandRefusedInvalidPayload =>
-      'Telefon bu komutun ayarlarını reddetti.';
+      'Cihaz bu komutun ayarlarını reddetti.';
 
   @override
   String get rulesBehindHint => 'Telefon bu değişikliği henüz almadı.';
@@ -3419,6 +3416,18 @@ class AppLocalizationsTr extends AppLocalizations {
       'Site adları henüz toplanmadığı için yalnızca engelleme bilgisi gösterilir.';
 
   @override
+  String get blockedSiteNameDeleted => 'Sitenin adı 90 gün sonra silinir.';
+
+  @override
+  String get blockedSiteNameWithheld =>
+      'Aile sahibiniz size site adlarına erişim verebilir.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName, yaşına uygun olmayabilecek bir site açtı.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Günlük sınıra ulaşıldı';
 
   @override
@@ -3458,6 +3467,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertTitleAppUninstalled => 'OSRA Kids kaldırıldı';
+
+  @override
+  String get alertTitleLockScreenMissing => 'Kilit ekranı gösterilmiyor';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -3505,6 +3517,20 @@ class AppLocalizationsTr extends AppLocalizations {
       one: 'Son konum: $coords, 1 saatten uzun süre önce',
     );
     return '$_temp0';
+  }
+
+  @override
+  String get alertSosLocationNoTime =>
+      'Bu konumun alındığı zaman bilinmiyor. Haritada görmek için dokunun.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Son konum: $coords. Bu konumun alındığı zaman bilinmiyor.';
+  }
+
+  @override
+  String alertSosPressedWhen(String when) {
+    return 'SOS düğmesine basıldı ($when).';
   }
 
   @override
@@ -4297,6 +4323,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA şu anda $model cihazında kilit ekranını gösteremiyor ve denemeyi sürdürüyor. Buna bir hata da neden olabilir. Lütfen bilgisayarı kendiniz kontrol edin.';
+  }
+
+  @override
   String get alertBodyProtectionRemovedForUninstall =>
       'Çocuğunuzun cihazında OSRA korumasını kapatmak için ebeveyn PIN\'i kullanıldı; uygulama artık kaldırılabilir. Bunu siz veya başka bir ebeveyn yapmadıysa cihazı kontrol edin.';
 
@@ -4588,6 +4619,11 @@ class AppLocalizationsTr extends AppLocalizations {
       one: '1 kez · son $time',
     );
     return '$_temp0';
+  }
+
+  @override
+  String webCategoryNotBlockedOn(String device) {
+    return '$device cihazında engellenmiyor';
   }
 
   @override
@@ -5216,6 +5252,11 @@ class AppLocalizationsTr extends AppLocalizations {
       'Gönderilemedi. Bağlantınızı kontrol edip tekrar deneyin.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return '$email adresine e-posta gönderemedik. Birkaç dakika sonra tekrar deneyin.';
+  }
+
+  @override
   String get phoneSectionTitle => 'SMS kodları';
 
   @override
@@ -5454,6 +5495,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertBodyChildDeletedNoName(String who) {
+    return '$who, OSRA\'daki ailenizden bir çocuğu kaldırdı. Çocuğun verileri silindi ve cihazları artık korunmuyor. Aile listenizde kimlerin hâlâ yer aldığı görünür. Bu bir hataysa $who, çocuğu yeniden ekleyip cihazlarını eşleştirebilir.';
+  }
+
+  @override
   String get alertTitleLocationDisabled => 'Konum kapatıldı';
 
   @override
@@ -5477,7 +5523,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return '$device cihazında Konum kapalı olduğu için $command çalıştırılamadı. Telefonun ayarlarından Konum\'u açıp tekrar deneyin.';
+    return '$device cihazında Konum kapalı olduğu için $command çalıştırılamadı. Cihazın ayarlarından Konum\'u açıp tekrar deneyin.';
   }
 
   @override
@@ -5710,8 +5756,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleAgentUpdated => 'OSRA Kids bir telefonda güncellendi';
 
   @override
-  String get alertTitleDeviceSilent =>
-      'Bir telefon bildirim göndermeyi durdurdu';
+  String get alertTitleDeviceSilent => 'Bir cihaz bildirim göndermeyi durdurdu';
 
   @override
   String get alertTitleProtectionOff => 'OSRA koruması kapatıldı';
@@ -5824,6 +5869,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertBodyGeneric => 'Bu uyarıyı incelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertOnlyInEnglish =>
+      'Bu uyarı henüz dilinizde mevcut olmadığı için İngilizce olarak gösteriliyor. OSRA uygulamasının bir güncellemesi bunu değiştirebilir.';
 
   @override
   String alertBodyDeviceSilent(String model, int minutes) {
@@ -6003,6 +6052,14 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String alertBodyUnlockedByParentPin(String device) {
     return '$device, ebeveyn PIN\'iyle açıldı. Bunu bir ebeveyn yapmadıysa PIN\'i değiştirin.';
+  }
+
+  @override
+  String get alertTitleParentPinSet => 'Bir ebeveyn PIN\'i belirlendi';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return '$childName adlı çocuğun telefonundaki OSRA Kids uygulamasında bir ebeveyn PIN\'i belirlendi. Bunu bir ebeveyn yapmadıysa PIN\'i değiştirin.';
   }
 
   @override
@@ -6851,6 +6908,160 @@ class AppLocalizationsTr extends AppLocalizations {
       'Mevcut arama ayarı yüklenemedi.';
 
   @override
+  String get planTitle => 'Aile planı';
+
+  @override
+  String get planIntro =>
+      'Tek plan, ailenizdeki tüm çocukları ve cihazları kapsar.';
+
+  @override
+  String get planActive => 'Aile planınız etkin.';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'Yenilenme tarihi: $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'Bitiş tarihi: $date';
+  }
+
+  @override
+  String get planAppStoreName => 'App Store';
+
+  @override
+  String planGrace(String store) {
+    return 'Son ödemeniz alınamadı. $store üzerinden ödeme yönteminizi kısa sürede güncelleyin, aksi halde OSRA duraklatılacak ve çocuklarınızın cihazlarını korumayı bırakacak.';
+  }
+
+  @override
+  String get planGraceCoParent =>
+      'Aile planınızın son ödemesi alınamadı. Aile sahibinden ödeme yöntemini kısa sürede güncellemesini isteyin, aksi halde OSRA duraklatılacak ve çocuklarınızın cihazlarını korumayı bırakacak.';
+
+  @override
+  String planOnHold(String store) {
+    return 'Ödemeniz alınamadığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Yeniden başlatmak için $store üzerinden ödeme yönteminizi güncelleyin. Cihazlar eşleştirilmiş kalır.';
+  }
+
+  @override
+  String get planOnHoldCoParent =>
+      'Bir ödeme alınamadığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Aile sahibinden ödeme yöntemini güncellemesini isteyin. Cihazlar eşleştirilmiş kalır.';
+
+  @override
+  String planPaused(String store) {
+    return 'Abonelik $store üzerinde duraklatıldığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Yeniden başlatmak için aboneliği oradan sürdürün.';
+  }
+
+  @override
+  String get planPausedCoParent =>
+      'Abonelik duraklatıldığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Aile sahibinden aboneliği sürdürmesini isteyin.';
+
+  @override
+  String planPending(String store) {
+    return 'Ödemeniz $store tarafından hâlâ işleniyor. Ödeme tamamlandığında plan başlar.';
+  }
+
+  @override
+  String planEnding(String date) {
+    return 'Aile planınızın bitiş tarihi: $date. Bu tarihten sonra OSRA çocuklarınızın cihazlarını korumayı bırakır.';
+  }
+
+  @override
+  String get planEnded =>
+      'Aile planınız sona erdi. Çocuklarınızın cihazları korunmuyor.';
+
+  @override
+  String get planNone => 'Ailenizin henüz bir planı yok.';
+
+  @override
+  String get planUnknown =>
+      'Uygulamanın bu sürümü planınızı gösteremiyor. OSRA uygulamasını güncelleyin.';
+
+  @override
+  String get planMonthly => 'Aylık';
+
+  @override
+  String get planYearly => 'Yıllık';
+
+  @override
+  String planPricePerMonth(String price) {
+    return 'Ayda $price';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return 'Yılda $price';
+  }
+
+  @override
+  String get planSubscribe => 'Abone ol';
+
+  @override
+  String get planResubscribe => 'Yeniden abone ol';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'Abonelik, siz iptal edene kadar otomatik olarak yenilenir. İstediğiniz zaman $store üzerinden iptal edebilirsiniz.';
+  }
+
+  @override
+  String get planTermsLink => 'Kullanım koşulları';
+
+  @override
+  String get planPrivacyLink => 'Gizlilik politikası';
+
+  @override
+  String get planRestore => 'Satın alımları geri yükle';
+
+  @override
+  String get planRestoreNone => 'Bu mağaza hesabında satın alım bulunamadı.';
+
+  @override
+  String planManage(String store) {
+    return '$store üzerinden yönet';
+  }
+
+  @override
+  String get planUpdatePayment => 'Ödemeyi güncelle';
+
+  @override
+  String planOtherStore(String store) {
+    return 'Bu plan $store üzerinden satın alındı ve oradan yönetiliyor.';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'Yalnızca aile sahibi abone olabilir veya planı değiştirebilir.';
+
+  @override
+  String get planConfirmEmail =>
+      'Önce e-posta adresinizi doğrulayın, ardından abone olun. Sizden ücret alınmadı.';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return '$store şu anda yanıt vermiyor. Daha sonra tekrar deneyin.';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'İşlem tamamlanamadı. $store üzerinde bir ödeme görüyorsanız Satın alımları geri yükle’ye dokunun.';
+  }
+
+  @override
+  String get planConfirming =>
+      'Ödemeniz alındı, onaylamamız sürüyor. Tekrar ödeme yapmayın.';
+
+  @override
+  String get planCheckAgain => 'Yeniden kontrol et';
+
+  @override
+  String get planOtherFamily => 'Bu satın alım başka bir aile hesabına ait.';
+
+  @override
+  String get planLoadFailed => 'Planınız yüklenemedi.';
+
+  @override
   String get commandResetPin => 'PIN\'i sıfırla';
 
   @override
@@ -6902,6 +7113,14 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get resetPinChanged => 'PIN değiştirildi';
+
+  @override
+  String resetPinStillOpen(String name) {
+    return '$name adlı çocuğunuzun telefonu eski PIN ile açıldı ve hâlâ açık olabilir. Şimdi kilitleyebilirsiniz.';
+  }
+
+  @override
+  String get resetPinLockNow => 'Şimdi kilitle';
 
   @override
   String get resetPinNotDelivered => 'Teslim edilmedi';
@@ -7224,4 +7443,12 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz.';
+
+  @override
+  String get authenticatorNeeded =>
+      'Bu adım için bir kimlik doğrulayıcı uygulamasına ihtiyacınız var. Bir kez kurun, sonra buraya dönün.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.';
 }

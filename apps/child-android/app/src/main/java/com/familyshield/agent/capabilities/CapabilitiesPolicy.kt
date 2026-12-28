@@ -137,6 +137,16 @@ object CapabilitiesPolicy {
         return out
     }
 
+    /** The grants this build on this phone can have. ADR-0098: a phone may have no battery switch for OSRA. */
+    fun applicableGrants(fullBuild: Boolean, batterySwitchAvailable: Boolean): Set<String> =
+        GRANT_WIRE.filterTo(LinkedHashSet()) {
+            when (it) {
+                "notification_listener" -> fullBuild
+                "battery" -> batterySwitchAvailable
+                else -> true
+            }
+        }
+
     /**
      * #1108: the report as a pairing claim may carry it. An API older than `reset_pin` rejects the whole claim over a
      * feature it does not know, so the key stays out and the first regular report adds it. The caller must send and
