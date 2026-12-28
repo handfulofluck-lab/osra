@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/app_messenger.dart';
 import 'package:familyshield_parent/core/session_scope.dart';
+import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
@@ -50,7 +51,7 @@ void main() {
     });
   });
 
-  Future<void> pump(WidgetTester tester, String page, {bool screenReader = false, String child = first}) async {
+  Future<void> pump(WidgetTester tester, String page, {bool screenReader = false, String child = first, String? address}) async {
     // Made here, not in setUp: an answer has to complete on the test's own clock.
     answer = Completer<Object?>();
     tester.view.physicalSize = const Size(1200, 4000);
@@ -58,10 +59,11 @@ void main() {
     addTearDown(tester.view.reset);
     container = ProviderContainer(overrides: [
       apiClientProvider.overrideWithValue(api),
+      p07HomeEnabledProvider.overrideWithValue(true),
       clockProvider.overrideWithValue(() => DateTime(2026, 11, 26, 10)),
     ]);
     addTearDown(container.dispose);
-    router = GoRouter(initialLocation: '/child/$child/$page', routes: appRoutes);
+    router = GoRouter(initialLocation: address ?? '/child/$child/$page', routes: appRoutes, observers: [UndoSnackBarRouteObserver()]);
     addTearDown(router.dispose);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
@@ -251,5 +253,160 @@ void main() {
     await tester.tap(find.text(en.unsavedChildChangeOpen));
     await tester.pumpAndSettle();
     expect(router.canPop(), isFalse);
+  });
+
+  group('Rest of today, held for Undo', () {
+    int sent() => api.calls('POST', '/v1/controls/children/$first/bonus').length;
+    final holdLine = find.text(en.stRestOfTodayHold);
+
+    Future<void> holdThenLeave(WidgetTester tester) async {
+      await pump(tester, 'screen-time');
+      await tap(tester, key('screenTimeRestOfToday'));
+      await frames(tester, 5);
+      router.go('/child/$first/reports');
+      await frames(tester, 5);
+      expect(sent(), 0);
+    }
+
+    testWidgets('is sent when the parent leaves the page', (tester) async {
+      await holdThenLeave(tester);
+      await frames(tester, 40);
+      expect(sent(), 1);
+      expect(api.calls('POST', '/v1/controls/children/$first/bonus').single.body, {'minutes': 1440});
+      expect(holdLine, findsNothing, reason: 'Undo goes once it can no longer undo');
+      answer.complete({'ok': true});
+      await frames(tester);
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('names the child when that send fails', (tester) async {
+      await holdThenLeave(tester);
+      await frames(tester, 40);
+      answer.complete(failure);
+      await frames(tester);
+      expect(find.text(words), findsOneWidget);
+    });
+
+    testWidgets('Undo still works after leaving', (tester) async {
+      await holdThenLeave(tester);
+      await frames(tester); // the page change has to end before a tap reaches the bar
+      await tester.tap(find.text(en.undo));
+      await frames(tester, 60);
+      expect(sent(), 0);
+    });
+
+    testWidgets('is not sent after a sign-out', (tester) async {
+      await holdThenLeave(tester);
+      container.read(sessionScopeControllerProvider).advance();
+      await frames(tester, 60);
+      expect(sent(), 0);
+    });
+
+    testWidgets('a second tap after coming back leaves one hold, and Undo stops it', (tester) async {
+      await holdThenLeave(tester);
+      router.go('/child/$first/screen-time');
+      await frames(tester, 5);
+      await tap(tester, key('screenTimeRestOfToday'));
+      await frames(tester, 5);
+      await tester.tap(find.text(en.undo));
+      await frames(tester, 60);
+      expect(sent(), 0);
+    });
+  });
+
+  group('extra time from the Home card, held for Undo', () {
+    List<int> sent() => [
+          for (final r in api.calls('POST', '/v1/controls/children/$first/bonus')) r.body['minutes'] as int,
+        ];
+    // The first child's card comes first.
+    Finder extra(String label) => find.text(label).first;
+
+    Future<void> tapOnHome(WidgetTester tester) async {
+      await pump(tester, '', address: '/');
+      await tap(tester, extra('+15 min'));
+      await frames(tester, 5);
+      expect(sent(), isEmpty);
+    }
+
+    testWidgets('is sent when Home has gone, and the Undo bar goes with it', (tester) async {
+      await tapOnHome(tester);
+      router.go('/family');
+      await frames(tester, 10);
+      expect(find.text(en.undo), findsOneWidget, reason: 'the hold goes on, so its Undo stays');
+      expect(sent(), isEmpty);
+      await frames(tester, 45);
+      expect(sent(), [15]);
+      expect(find.text(en.undo), findsNothing);
+      answer.complete(failure);
+      await frames(tester);
+      expect(find.text(words), findsOneWidget);
+    });
+
+    testWidgets('Undo on the next page stops it', (tester) async {
+      await tapOnHome(tester);
+      router.go('/family');
+      await frames(tester, 10);
+      await tester.tap(find.text(en.undo));
+      await frames(tester, 60);
+      expect(sent(), isEmpty);
+    });
+
+    testWidgets('is not sent after a sign-out', (tester) async {
+      await tapOnHome(tester);
+      router.go('/family');
+      await frames(tester, 10);
+      container.read(sessionScopeControllerProvider).advance();
+      await frames(tester, 60);
+      expect(sent(), isEmpty);
+    });
+
+    testWidgets('a failure after Home has gone names the child', (tester) async {
+      await tapOnHome(tester);
+      await frames(tester, 50);
+      expect(sent(), [15]);
+      router.go('/family');
+      await frames(tester);
+      answer.complete(failure);
+      await frames(tester);
+      expect(find.text(words), findsOneWidget);
+    });
+
+    testWidgets('a failure under a page opened on top of Home names the child', (tester) async {
+      await tapOnHome(tester);
+      router.push('/child/$second/reports');
+      await frames(tester, 55);
+      expect(sent(), [15]);
+      answer.complete(failure);
+      await frames(tester);
+      expect(find.text(words), findsOneWidget);
+      expect(find.textContaining(en.bonusFailed), findsNothing);
+    });
+
+    testWidgets('a failure on Home itself keeps its own words', (tester) async {
+      await tapOnHome(tester);
+      await frames(tester, 50);
+      answer.complete(failure);
+      await frames(tester);
+      expect(notice, findsNothing);
+      expect(find.byType(SnackBar), findsOneWidget);
+    });
+
+    testWidgets('another amount on Screen time sends the first at once and frees the Home card', (tester) async {
+      await tapOnHome(tester);
+      router.push('/child/$first/screen-time');
+      await frames(tester, 10);
+      await tap(tester, key('screenTimeRestOfToday'));
+      await frames(tester, 3);
+      expect(sent(), [15]);
+      await frames(tester, 45);
+      expect(sent(), [15, 1440]);
+      answer.complete({'ok': true});
+      await tester.pumpAndSettle();
+      router.pop();
+      await tester.pumpAndSettle();
+      final button = tester.widget<ButtonStyleButton>(
+          find.ancestor(of: extra('+15 min'), matching: find.bySubtype<ButtonStyleButton>()));
+      expect(button.onPressed, isNotNull);
+    });
   });
 }
