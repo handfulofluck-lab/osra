@@ -4,7 +4,7 @@ import { prisma } from "../db.js";
 import { raiseAlertOnce } from "./alerts.js";
 import { getEmailSender } from "./email/index.js";
 import { protectionEndedEmail } from "./email/templates.js";
-import { childGate, isUsUnder13, lastNewStart } from "./marketGate.js";
+import { childGate, childGateFor, isUsUnder13, lastNewStart, releaseGatesEnforced } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 /**
@@ -131,4 +131,14 @@ async function tellOtherParents(childId: string, parentId: string, ended: Protec
     await getEmailSender().send(protectionEndedEmail(email, { childName, actorName }))
       .catch((err: unknown) => console.error(`[childProfile] protection_ended email failed child=${childId}`, err));
   }
+}
+
+/**
+ * After a restore, for a child whose protection a parent had ended. The date of birth or the time zone closes a child, the
+ * parent's word alone doesn't. The new date is lost with the database, so when the old one would open the child again, it
+ * goes: without a date a child is closed, and the owner enters it again.
+ */
+export async function closeWithoutBirthDate(childId: string): Promise<void> {
+  if (!releaseGatesEnforced() || (await childGateFor(childId)) !== null) return;
+  await prisma.child.updateMany({ where: { id: childId }, data: { birthDate: null } });
 }
