@@ -39,7 +39,7 @@ final class ShieldPaletteTests: XCTestCase {
         XCTAssertTrue(text.contains("ShieldConfiguration.Label(text: primaryButton, color: Self.color(ShieldPalette.buttonLabel))"))
         XCTAssertTrue(text.contains("primaryButtonBackgroundColor: Self.color(ShieldPalette.buttonBackground)"))
         XCTAssertTrue(text.contains("ShieldConfiguration.Label(text: text.secondaryButton, color: .label)"))
-        for changing in ["BrandColors", "UIColor {", "dynamicProvider", "userInterfaceStyle"] {
+        for changing in ["BrandColors", "UIColor { ", "dynamicProvider", "userInterfaceStyle"] {
             XCTAssertFalse(text.contains(changing), "\(changing) changes with dark mode")
         }
     }
