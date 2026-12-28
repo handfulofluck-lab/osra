@@ -127,8 +127,8 @@ describeDatabase("the message after a restore", () => {
     const params = { from: FROM.toISOString(), to: LOST.toISOString(), timeZone: "Asia/Dubai", notifications: false };
     const notice = (familyId: string) => alerts.find((a) => a.familyId === familyId)!;
     expect(notice(two.id)).toMatchObject({ childId: null, category: "tamper", title: "Please check your family's settings" });
-    expect(notice(two.id).metadata).toEqual({ type: "after_restore_check_settings", bodyKey: "alertBodyAfterRestoreCheckSettings", bodyParams: { ...params, birthDates: false } });
-    expect(notice(birth.id).metadata).toMatchObject({ bodyParams: { ...params, birthDates: true } });
+    expect(notice(two.id).metadata).toEqual({ type: "after_restore_check_settings", bodyKey: "alertBodyAfterRestoreCheckSettings", bodyParams: { ...params, datesOfBirth: false } });
+    expect(notice(birth.id).metadata).toMatchObject({ bodyParams: { ...params, datesOfBirth: true } });
     expect(notice(birth.id).body).toMatch(/^We had to restore OSRA from a backup\./);
     expect(notice(birth.id).body).toContain(BIRTH_DATES);
     expect(notice(two.id).body).not.toContain(BIRTH_DATES);

@@ -102,7 +102,7 @@ function renderAllTemplates(locale: Locale): Array<{ name: string; msg: EmailMes
       name: "afterRestoreEmail",
       msg: afterRestoreEmail(
         "p@example.invalid",
-        { from: new Date("2026-12-30T20:05:00Z"), to: new Date("2026-12-31T07:40:00Z"), timeZone: "Asia/Dubai", notifications: true, birthDates: true },
+        { from: new Date("2026-12-30T20:05:00Z"), to: new Date("2026-12-31T07:40:00Z"), timeZone: "Asia/Dubai", notifications: true, datesOfBirth: true },
         locale,
       ),
     },

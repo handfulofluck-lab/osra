@@ -12,7 +12,7 @@ const KIND = "after_restore";
 const PAGE = 200;
 const TRIES = 3;
 
-interface Restore { id: string; to: Date; everybody: boolean; notifications: ReadonlySet<string>; birthDates: ReadonlySet<string> }
+interface Restore { id: string; to: Date; everybody: boolean; notifications: ReadonlySet<string>; datesOfBirth: ReadonlySet<string> }
 
 /** The last restore of this database, with the children `restore-replay` noted for a second look. */
 async function lastRestore(restoreId: string, from: Date): Promise<Restore> {
@@ -24,7 +24,7 @@ async function lastRestore(restoreId: string, from: Date): Promise<Restore> {
   const children = (kind: string) => (Array.isArray(noted[kind]) ? noted[kind].map(String) : []);
   return {
     id: restoreId, to: state.lostAt, everybody: noted.everybody !== false,
-    notifications: new Set([...children("contacts_changed"), ...children("mutes_changed")]), birthDates: new Set(children("birth_date_changed")),
+    notifications: new Set([...children("contacts_changed"), ...children("mutes_changed")]), datesOfBirth: new Set(children("birth_date_changed")),
   };
 }
 
@@ -52,14 +52,14 @@ async function* waitingParents(restore: Restore) {
     const noList = new Set((await prisma.digestPrefs.findMany({ where: { familyId, recipientsUnknown: true } })).map((p) => p.familyId));
     for (const { parents, children, ...family } of families) {
       const about = (noted: ReadonlySet<string>) => restore.everybody || children.some((c) => noted.has(c.id));
-      const lines = { notifications: about(restore.notifications) || noList.has(family.id), birthDates: about(restore.birthDates) };
+      const lines = { notifications: about(restore.notifications) || noList.has(family.id), datesOfBirth: about(restore.datesOfBirth) };
       for (const parent of parents) if (!sent.has(period(restore, parent.id))) yield { family, parent, lines };
     }
   }
 }
 
 /** The same words in the app. An app that doesn't know the key yet shows this English text. */
-async function raiseNotice(restore: Restore, from: Date, family: { id: string; timezone: string }, lines: { notifications: boolean; birthDates: boolean }) {
+async function raiseNotice(restore: Restore, from: Date, family: { id: string; timezone: string }, lines: { notifications: boolean; datesOfBirth: boolean }) {
   const { subject, text } = afterRestoreEmail("", { from, to: restore.to, timeZone: family.timezone, ...lines }, "en");
   await raiseAlertOnce({
     childId: null, familyId: family.id, severity: "warning", category: "tamper", title: subject,

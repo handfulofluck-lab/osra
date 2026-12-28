@@ -844,7 +844,7 @@ export function timeZoneProtectionEndedEmail(
 /** Once after a restore from a backup: what may be missing and what to look at. It names no reason and no child. */
 export function afterRestoreEmail(
   to: string,
-  opts: { from: Date; to: Date; timeZone?: string | null; notifications: boolean; birthDates: boolean },
+  opts: { from: Date; to: Date; timeZone?: string | null; notifications: boolean; datesOfBirth: boolean },
   locale: Locale = "both",
 ): EmailMessage {
   const timeZone = resolveValidTimeZone(opts.timeZone);
@@ -860,7 +860,7 @@ export function afterRestoreEmail(
         interpolateText(c.afterRestoreBody, { from: when(opts.from), to: when(opts.to) }),
         c.afterRestoreRules,
         ...(opts.notifications ? [c.afterRestoreNotifications] : []),
-        ...(opts.birthDates ? [c.afterRestoreBirthDates] : []),
+        ...(opts.datesOfBirth ? [c.afterRestoreBirthDates] : []),
         c.afterRestoreDevices,
       ],
     };

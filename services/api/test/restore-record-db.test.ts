@@ -480,8 +480,11 @@ describeDatabase("after a restore from a backup", () => {
         bucket.down = false;
         bucket.files.clear(); // only the comparison looks at the files of before
         complaints.mockClear();
-        vi.advanceTimersByTime(2_000);
-        await vi.waitFor(() => expect(said()).toContain("missing or different"), { interval: 20 });
+        // A copy that began while the bucket was away can still be running, and the server skips a turn meanwhile.
+        await vi.waitFor(() => {
+          vi.advanceTimersByTime(2_000);
+          expect(said()).toContain("missing or different");
+        }, { interval: 20 });
         expect(closed).not.toHaveBeenCalled();
       });
 
