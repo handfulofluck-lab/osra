@@ -33,6 +33,7 @@
     <string name="reset_code_instruction">اعرضه على والدك أو والدتك وجهًا لوجه فقط. لا ترسله، ولا تقرأه في مكالمة.</string>
     <string name="reset_code_safety">إذا طلبه منك أي شخص آخر، فارفض وأخبر شخصًا كبيرًا تثق به. لن يطلب منك تطبيق أسرة هذا الرمز أبدًا.</string>
     <string name="reset_code_notification_text">اضغط لعرض الرمز، ولا تعرضه إلا على والدك أو والدتك وجهًا لوجه.</string>
+    <string name="pin_reset_notice">أعاد أهلك تعيين رمز PIN للوالدين</string>
     <string name="reset_code_close">إغلاق</string>
 
     <!-- Plan 2.7 (#433, #439): the pairing screen and the parent-PIN step, Arabic approved by Karim on
@@ -310,9 +311,7 @@
 
     <string name="onboarding_progress">الخطوات المكتملة: %1$s من %2$s</string>
     <string name="onboarding_progress_complete">اكتمل كل شيء. هاتفك محمي الآن.</string>
-    <string name="onboarding_capture_notifications">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة الإشعارات.</string>
-    <string name="onboarding_capture_call_sms">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة المكالمات والرسائل القصيرة.</string>
-    <string name="onboarding_capture_both">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة الإشعارات والمكالمات والرسائل القصيرة.</string>
+    <string name="onboarding_capture_screen_only">هذه النسخة تقرأ الرسائل من الشاشة فقط.</string>
 
     <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل مسؤول الجهاز» لإعادتها.</string>
     <string name="admin_stale_title">تعذّر تفعيل الحماية</string>
@@ -330,6 +329,7 @@
     <string name="pin_gate_reason_ring">إيقاف الرنين يتطلب رمز PIN للوالدين.</string>
     <string name="pin_gate_reason_settings">تغيير هذا الإعداد يتطلب رمز PIN للوالدين.\nأُرسل تنبيه إلى والدك أو والدتك.</string>
     <string name="pin_gate_reason_parent_settings">فتح إعدادات الوالدين يتطلب رمز PIN للوالدين.</string>
+    <string name="pin_gate_reason_already_set">سبق تعيين رمز PIN للوالدين في تطبيق أسرة. أدخل هذا الرمز.</string>
 
     <string name="ring_title">🔔 هذا الهاتف يرنّ بطلب من والدك أو والدتك</string>
     <string name="ring_body">سيستمر الرنين إلى أن يوقفه أحد الوالدين.</string>
@@ -355,7 +355,7 @@
     <string name="lock_locked_body">سيُفتح القفل عندما يسمح أهلك بذلك.</string>
     <string name="lock_paused_internet_title">أوقف أهلك الإنترنت مؤقتًا</string>
     <string name="lock_paused_internet_body">تظل التطبيقات التعليمية تعمل.</string>
-    <string name="notification_paused_internet_body">تظل التطبيقات التي لا تحتاج إلى إنترنت تعمل أثناء إيقاف الإنترنت مؤقتًا.</string>
+    <string name="notification_paused_internet_body">ما زال بإمكانك استخدام التطبيقات التي لا تحتاج إلى الإنترنت والتطبيقات التي يسمح بها أهلك دائمًا.</string>
     <string name="lock_always_allowed_heading">المسموح به دائمًا</string>
     <string name="lock_emergency_call">مكالمة طوارئ</string>
 
@@ -615,6 +615,8 @@
     <string name="pin_error_digits_only">يجب أن يتكوّن رمز PIN من أرقام فقط.</string>
     <string name="pin_error_same_digit">اختر رمز PIN لا يتكوّن من رقم واحد مكرّر.</string>
     <string name="pin_error_weak">اختر رمز PIN يصعب تخمينه.</string>
+    <string name="battery_list_hint">تفتح قائمة بالتطبيقات. اختر «جميع التطبيقات» في الأعلى، واضغط على «أسرة للأطفال»، واختر «عدم تحسين»، ثم اضغط على «تم».</string>
+    <string name="battery_list_hint_samsung">تفتح قائمة بالتطبيقات. اختر «الكل» في الأعلى، ثم ابحث عن «أسرة للأطفال» وأوقف المفتاح بجانبه.</string>
     <string name="oem_hint_samsung_battery">سامسونج: الإعدادات › البطارية › حدود استخدام الخلفية ← أضف «أسرة للأطفال» إلى قائمة التطبيقات التي لا تُوضع في السكون، ثم أوقف «وضع التطبيقات غير المستخدمة في وضع السكون».</string>
     <string name="oem_hint_samsung_accessibility">سامسونج: الإعدادات › إمكانية الوصول › التطبيقات المثبتة › «أسرة للأطفال» ← تفعيل. إذا توقفت الخدمة من تلقاء نفسها، فأضف «أسرة للأطفال» إلى قائمة التطبيقات التي لا تُوضع في السكون (الإعدادات › البطارية › حدود استخدام الخلفية).</string>
     <string name="oem_hint_huawei_battery">هواوي: افتح إعدادات تشغيل التطبيقات في البطارية لتطبيق «أسرة للأطفال»، وأوقف الإدارة التلقائية، واسمح بالتشغيل التلقائي والثانوي وبالعمل في الخلفية.</string>
@@ -625,6 +627,13 @@
     <string name="disclosure_agree">أوافق وأتابع</string>
     <string name="disclosure_who_agrees">إذا كنت وليّ الأمر، يمكنك قراءة هذا والموافقة أثناء إعداد هذا الهاتف. وإذا كان هذا هاتفك، فاسأل أهلك عن أي شيء غير واضح.</string>
     <string name="disclosure_not_now">ليس الآن</string>
+    <string name="disclosure_app_info_title">كيف يستخدم تطبيق أسرة للأطفال معلومات التطبيقات</string>
+    <string name="disclosure_app_info_intro">يجمع تطبيق أسرة للأطفال معلومات عن التطبيقات الموجودة على هذا الهاتف، حتى عندما يكون التطبيق مغلقًا أو غير مستخدَم. يحتاج أهلك إلى هذه المعلومات لمعرفة التطبيقات المثبّتة، ووضع قواعد لها، ومتابعة وقت الشاشة. ويُرسِل التطبيق إلى خوادم تطبيق أسرة:</string>
+    <string name="disclosure_app_info_point_list">قائمة التطبيقات المثبّتة، مع أسمائها وأيقوناتها</string>
+    <string name="disclosure_app_info_point_use">وقت الشاشة: التطبيق المفتوح الآن، والتطبيقات المستخدمة، ومدة استخدامها، وعدد مرات الانتقال من تطبيق إلى آخر</string>
+    <string name="disclosure_app_info_point_new">متى يُثبَّت تطبيق جديد أو يُفتح لأول مرة</string>
+    <string name="disclosure_app_info_closing">يمكن لأهلك رؤية هذه المعلومات في تطبيق أسرة. ولا نستخدمها في الإعلانات ولا نبيعها. لا يمكن إكمال الإعداد دون موافقتك. إذا اخترت «ليس الآن»، فلن يُرسَل أي من هذه المعلومات، ويمكنك العودة إلى هذه الخطوة في أي وقت. وإذا سبق إعداد هذا الهاتف، فستظل القواعد التي وضعها أهلك تعمل، وسيظل أهلك يتلقّون تنبيهًا عند فتح تطبيق محظور.</string>
+    <string name="privacy_policy_link">سياسة الخصوصية: %1$s</string>
     <string name="disclosure_accessibility_title">كيف يستخدم تطبيق أسرة للأطفال خدمة إمكانية الوصول</string>
     <string name="disclosure_accessibility_intro">يستخدم التطبيق خدمة إمكانية الوصول في أندرويد لتطبيق القواعد التي وضعها أهلك. وهي تتيح له:</string>
     <string name="disclosure_accessibility_point_apps">معرفة التطبيق المفتوح، لحظر التطبيقات وتطبيق حدود الوقت ووقت النوم. وتُرسَل أسماء التطبيقات المستخدمة ومدة استخدامها إلى خوادم تطبيق أسرة ليراها أهلك</string>
@@ -637,4 +646,7 @@
     <string name="disclosure_location_intro">يجمع التطبيق الموقع الجغرافي لهذا الهاتف ليعرف أهلك مكانه، وليصلهم تنبيه عند وصوله إلى الأماكن المحفوظة أو مغادرتها، حتى عندما يكون التطبيق مغلقًا أو غير مستخدَم. ويُرسَل الموقع الجغرافي إلى خوادم تطبيق أسرة. ولا نستخدمه في الإعلانات ولا نبيعه.</string>
     <string name="disclosure_web_filter_title">كيف يصفّي تطبيق أسرة للأطفال المواقع الإلكترونية</string>
     <string name="disclosure_web_filter_intro">يُعدّ التطبيق شبكة VPN على هذا الهاتف للتحقق من أسماء المواقع الإلكترونية وحظر غير الآمن منها. ويجري التحقق على الهاتف نفسه، ولا تمرّ بيانات تصفّحك عبر خوادم تطبيق أسرة. ويمكن للتطبيق أن ينبّه أهلك عندما يحاول هذا الهاتف الوصول إلى موقع محظور أو إلى خدمة مساعدة أو دعم في الأزمات. وفي حالة خدمة المساعدة أو الدعم، يتضمّن التنبيه اسمها.</string>
+    <string name="pin_gate_unverifiable_title">تعذّر التحقق من رمز PIN للوالدين الآن</string>
+    <string name="pin_gate_unverifiable_message">لا يمكنك المتابعة الآن. حاول مرة أخرى، أو اتصل بأهلك.</string>
+    <string name="setup_retry_temporarily_unavailable">تعذّر على تطبيق أسرة للأطفال المتابعة على هذا الهاتف الآن. حاول مرة أخرى بعد قليل. إذا تكرّرت المشكلة، راسلنا على support@osratech.com.</string>
 </resources>

@@ -553,6 +553,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                     ],
                   ),
                   const SizedBox(height: AppSpace.xs),
+                  RoughLocationNote(childId: focusedChild.id, childName: focusedChild.displayName),
                   if (geofencesAsync.hasError && !geofencesAsync.hasValue)
                     Card(
                       key: const ValueKey('p13GeofencesError'),
