@@ -6961,6 +6961,160 @@ class AppLocalizationsTr extends AppLocalizations {
       'Mevcut arama ayarı yüklenemedi.';
 
   @override
+  String get planTitle => 'Aile planı';
+
+  @override
+  String get planIntro =>
+      'Tek plan, ailenizdeki tüm çocukları ve cihazları kapsar.';
+
+  @override
+  String get planActive => 'Aile planınız etkin.';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'Yenilenme tarihi: $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'Bitiş tarihi: $date';
+  }
+
+  @override
+  String get planAppStoreName => 'App Store';
+
+  @override
+  String planGrace(String store) {
+    return 'Son ödemeniz alınamadı. $store üzerinden ödeme yönteminizi kısa sürede güncelleyin, aksi halde OSRA duraklatılacak ve çocuklarınızın cihazlarını korumayı bırakacak.';
+  }
+
+  @override
+  String get planGraceCoParent =>
+      'Aile planınızın son ödemesi alınamadı. Aile sahibinden ödeme yöntemini kısa sürede güncellemesini isteyin, aksi halde OSRA duraklatılacak ve çocuklarınızın cihazlarını korumayı bırakacak.';
+
+  @override
+  String planOnHold(String store) {
+    return 'Ödemeniz alınamadığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Yeniden başlatmak için $store üzerinden ödeme yönteminizi güncelleyin. Cihazlar eşleştirilmiş kalır.';
+  }
+
+  @override
+  String get planOnHoldCoParent =>
+      'Bir ödeme alınamadığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Aile sahibinden ödeme yöntemini güncellemesini isteyin. Cihazlar eşleştirilmiş kalır.';
+
+  @override
+  String planPaused(String store) {
+    return 'Abonelik $store üzerinde duraklatıldığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Yeniden başlatmak için aboneliği oradan sürdürün.';
+  }
+
+  @override
+  String get planPausedCoParent =>
+      'Abonelik duraklatıldığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Aile sahibinden aboneliği sürdürmesini isteyin.';
+
+  @override
+  String planPending(String store) {
+    return 'Ödemeniz $store tarafından hâlâ işleniyor. Ödeme tamamlandığında plan başlar.';
+  }
+
+  @override
+  String planEnding(String date) {
+    return 'Aile planınızın bitiş tarihi: $date. Bu tarihten sonra OSRA çocuklarınızın cihazlarını korumayı bırakır.';
+  }
+
+  @override
+  String get planEnded =>
+      'Aile planınız sona erdi. Çocuklarınızın cihazları korunmuyor.';
+
+  @override
+  String get planNone => 'Ailenizin henüz bir planı yok.';
+
+  @override
+  String get planUnknown =>
+      'Uygulamanın bu sürümü planınızı gösteremiyor. OSRA uygulamasını güncelleyin.';
+
+  @override
+  String get planMonthly => 'Aylık';
+
+  @override
+  String get planYearly => 'Yıllık';
+
+  @override
+  String planPricePerMonth(String price) {
+    return 'Ayda $price';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return 'Yılda $price';
+  }
+
+  @override
+  String get planSubscribe => 'Abone ol';
+
+  @override
+  String get planResubscribe => 'Yeniden abone ol';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'Abonelik, siz iptal edene kadar otomatik olarak yenilenir. İstediğiniz zaman $store üzerinden iptal edebilirsiniz.';
+  }
+
+  @override
+  String get planTermsLink => 'Kullanım koşulları';
+
+  @override
+  String get planPrivacyLink => 'Gizlilik politikası';
+
+  @override
+  String get planRestore => 'Satın alımları geri yükle';
+
+  @override
+  String get planRestoreNone => 'Bu mağaza hesabında satın alım bulunamadı.';
+
+  @override
+  String planManage(String store) {
+    return '$store üzerinden yönet';
+  }
+
+  @override
+  String get planUpdatePayment => 'Ödemeyi güncelle';
+
+  @override
+  String planOtherStore(String store) {
+    return 'Bu plan $store üzerinden satın alındı ve oradan yönetiliyor.';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'Yalnızca aile sahibi abone olabilir veya planı değiştirebilir.';
+
+  @override
+  String get planConfirmEmail =>
+      'Önce e-posta adresinizi doğrulayın, ardından abone olun. Sizden ücret alınmadı.';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return '$store şu anda yanıt vermiyor. Daha sonra tekrar deneyin.';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'İşlem tamamlanamadı. $store üzerinde bir ödeme görüyorsanız Satın alımları geri yükle’ye dokunun.';
+  }
+
+  @override
+  String get planConfirming =>
+      'Ödemeniz alındı, onaylamamız sürüyor. Tekrar ödeme yapmayın.';
+
+  @override
+  String get planCheckAgain => 'Yeniden kontrol et';
+
+  @override
+  String get planOtherFamily => 'Bu satın alım başka bir aile hesabına ait.';
+
+  @override
+  String get planLoadFailed => 'Planınız yüklenemedi.';
+
+  @override
   String get commandResetPin => 'PIN\'i sıfırla';
 
   @override
@@ -7012,6 +7166,14 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get resetPinChanged => 'PIN değiştirildi';
+
+  @override
+  String resetPinStillOpen(String name) {
+    return '$name adlı çocuğunuzun telefonu eski PIN ile açıldı ve hâlâ açık olabilir. Şimdi kilitleyebilirsiniz.';
+  }
+
+  @override
+  String get resetPinLockNow => 'Şimdi kilitle';
 
   @override
   String get resetPinNotDelivered => 'Teslim edilmedi';
@@ -7342,4 +7504,37 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.';
+
+  @override
+  String get alertTitleAfterRestore =>
+      'Lütfen ailenizin ayarlarını kontrol edin';
+
+  @override
+  String alertBodyAfterRestoreCheckSettings(String from, String to) {
+    return 'OSRA’yı bir yedekten geri yüklememiz gerekti. $from ile $to arasında yapılan değişiklikler eksik olabilir. Lütfen bunları bir kez kontrol edin:';
+  }
+
+  @override
+  String get alertAfterRestoreRules =>
+      'Kurallar, süre sınırları ve engellenen siteler: her şey ayarladığınız gibi mi?';
+
+  @override
+  String get alertAfterRestoreNotifications =>
+      'Bildirimler ve mesaj kontrolleri: doğru kişiler ve uyarılar açık mı?';
+
+  @override
+  String get alertAfterRestoreBirthDates =>
+      'Doğum tarihleri: her çocuk için hâlâ doğru mu?';
+
+  @override
+  String get alertAfterRestoreDevices =>
+      'Cihazlar: bu süre içinde bir cihaz bağladıysanız yeniden bağlayın. Çocuğunuzun sayfasını açın ve \"Cihaz eşleştir\" seçeneğine dokunun.';
+
+  @override
+  String alertAfterRestoreTime(String time, String zone) {
+    return '$time ($zone)';
+  }
+
+  @override
+  String get alertAfterRestoreButton => 'Ayarları kontrol et';
 }
