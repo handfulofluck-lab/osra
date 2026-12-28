@@ -3544,6 +3544,11 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertSosPressedLate(String when) {
+    return 'SOS ditekan $when. Peringatan tiba terlambat.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,
