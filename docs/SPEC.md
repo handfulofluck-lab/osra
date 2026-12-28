@@ -166,6 +166,17 @@ anyone else only their own account (`DELETE /v1/me`'s `eraseParentAccount`). An 
 malformed link gets one "expired" page. Both POSTs carry `AUTH_RATE_LIMIT` (20 a minute, fails closed).
 Every page is `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and never framed, and the request
 log redacts `?token=` and `?ticket=` values (`lib/logRedaction.ts`).
+**The same page without an authenticator (#2379, ADR-0052 amendment).** When two steps are on and no
+authenticator is set up, the page asks for the password first and says the same for every such account. The right
+password sends a six-digit code to the phone the parent signs in with (`step=code` then deletes); with
+`way=recovery` the page takes the password and one unused recovery code instead (`step=recovery`). The code lives
+10 minutes, belongs to that one link, and a number verified less than 24 hours ago gets none. After any deletion
+on this page the account's address gets one mail with what was deleted and when.
+**When the owner deletes the family, every parent is told (#2401).** In the app and on the page alike: the owner gets
+the mail above, every other parent and guardian one that says the family and their account are gone and the
+children's devices are no longer protected. The addresses are read before the deletion, kept in memory only and used
+once the rows are gone. The answer waits for no mail, and a mail that fails is logged without its address and not
+repeated.
 **Mailed links (#789).** Every mail carries `APP_PUBLIC_URL` + a path, and the API serves the page behind each one
 (`routes/linkPages.ts`, outside `/v1`): `GET /reset`, `GET /mfa/reset/confirm`, `GET /mfa/reset/cancel`,
 `GET /invite/accept` and `GET /dashboard`. A `GET` changes nothing; each change is a `POST` to the same path from a
@@ -377,9 +388,9 @@ first, so "MFA required, no authenticator bound" is a real state and not a passw
 
 | Surface | What it does | What it refuses |
 |---|---|---|
-| `POST /v1/auth/mfa/enroll` | mints a TOTP secret and its `otpauth://` URL; replacing an existing secret needs the account password or a current TOTP (#139) | a bare session for a replacement (`401 reauth_required`) |
-| `POST /v1/auth/mfa/verify` | enables MFA, revokes every session, and **returns ten recovery codes — the only time the plaintext exists** | a wrong TOTP (`401 invalid_code`), a verify with no secret (`400 mfa_not_enrolled`) |
-| `POST /v1/auth/mfa/recovery-codes` | issues/replaces the batch and returns the new ten codes; always needs the account password, or a current authenticator code when one is set up | missing or wrong proof, with or without an authenticator (`401 reauth_required`) |
+| `POST /v1/auth/mfa/enroll` | mints a TOTP secret and its `otpauth://` URL. Needs the account password, and a current authenticator code too when one is set up (#894). The new secret waits 15 minutes for its first code and belongs to the session that asked; until then the old one alone counts | missing or wrong proof (`401 reauth_required`), more than 20 wrong ones in a minute (`429 too_many_attempts`) |
+| `POST /v1/auth/mfa/verify` | accepts the waiting secret, enables MFA, revokes every session, and **returns ten recovery codes — the only time the plaintext exists** | a wrong TOTP (`401 invalid_code`), a verify with no waiting secret (`400 mfa_not_enrolled`) |
+| `POST /v1/auth/mfa/recovery-codes` | issues/replaces the batch and returns the new ten codes; needs the same proof as `/mfa/enroll`, and wrong ones count together | the same as `/mfa/enroll` |
 | `POST /v1/auth/mfa/recover` | takes `{email, password, code}`; clears `mfaSecret` but **keeps `mfaEnabled`** (the policy outlives the factor, #183), spends the code, deletes the rest of the batch, revokes every session, emails a notice, and returns `{recoveryToken}` | everything else with the same `401 {"error":"invalid_recovery"}` — unknown address, wrong password, wrong/spent code, MFA not enabled |
 | `POST /v1/auth/mfa/enroll` + `/verify` with `mfa_recovery` | the 15-minute recovery token re-enrols and re-verifies | once a new batch of unused codes exists (a completed recovery), and every other route (`401 unauthorized`) |
 | `POST /v1/auth/login` on a recovered account | — | `401 {"error":"mfa_reenroll_required"}` for the correct password alone: no session, no refresh token, no recovery token. The recovery token is the only way back in |
@@ -463,10 +474,10 @@ and the outcome is written once. `src/jobs/mfaResetExpiry.ts` expires the two 24
 seven-day post-window deadline, clears the plaintext from expired `show_reset_code` payloads, and
 deletes rows 12 months after `outcomeAt`.
 
-Not built in the API change that introduced this: the email and push templates (the send points are
-`[mfa-reset] ... hook` log lines), the 24-hour reminder, the parent-app screens and the Android
-`show_reset_code` screen. The parent-app screens and the Android screen are built since (the two
-paragraphs below); the templates, the reminder and the 12-month history read are not. Decision 8's read
+Not built in the API change that introduced this: the emails and push messages, the 24-hour reminder, the
+parent-app screens and the Android `show_reset_code` screen. The two screens are built since (the two
+paragraphs below), and so are the emails with the reminder (#2397, `src/lib/mfaResetNotices.ts`); the push
+messages and the 12-month history read are not. Decision 8's read
 is built in the two forms above: the requester's own request (`POST /mfa/reset/status`) and the family's
 open ones for an `owner`/`co-parent` (`GET /mfa/reset/pending`); the 12-month history read is still not
 built (amendment 2026-10-23, item 4).
