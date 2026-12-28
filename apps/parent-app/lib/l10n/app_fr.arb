@@ -3978,6 +3978,47 @@
   "setupMonitoringInAppSearchOffNote": "Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
   "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel.",
+  "setupStageLine": "Étape {number} sur {total} : {name}",
+  "@setupStageLine": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setupStageAccount": "Compte",
+  "setupStageChild": "Enfant",
+  "setupStagePhone": "Téléphone de l’enfant",
+  "setupStageFinish": "Fin",
+  "setupPickUpPhone": "Prenez maintenant le téléphone de {child}",
+  "@setupPickUpPhone": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPickUpPhoneGeneric": "Prenez maintenant le téléphone de l’enfant",
+  "setupPhoneStep1": "Installez OSRA Kids.",
+  "setupPhoneStep2": "Suivez ses étapes et autorisez ce qu’il demande.",
+  "setupPhoneStep3": "Quand il demande le code, scannez ou saisissez celui-ci.",
+  "setupCodeRenews": "Un nouveau code s’affiche ici toutes les quelques minutes. Utilisez celui que vous voyez maintenant.",
+  "setupOpeningNext": "Ouverture de l’étape suivante…",
+  "setupPhoneProtected": "Le téléphone de {child} est protégé",
+  "@setupPhoneProtected": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPhoneProtectedGeneric": "Le téléphone de l’enfant est protégé",
   "commandResetPin": "Réinitialiser le code parental",
   "statusUnconfirmed": "Non confirmé par l’appareil",
   "resetPinTitle": "Réinitialiser le code parental sur {device}",
