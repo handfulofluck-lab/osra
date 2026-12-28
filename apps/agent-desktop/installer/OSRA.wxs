@@ -11,6 +11,22 @@
                   Schedule="afterInstallInitialize" />
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- #2287: Windows 11, or Windows 10 22H2 (19045) with KB5066791 (19045.6456) or later. Asked before anything changes,
+         so an update that is refused leaves the running version alone; "Installed" keeps repair and removal possible.
+         Windows Installer's own version properties stop at Windows 8.1. A registry number arrives as text ("#6456") and is
+         compared as text, where "#10000" is less than "#6456": hence the second half. 22H2 began at 19045.1865, so
+         below "#18" there are only numbers from 10000 on. -->
+    <Property Id="OSRAWINDOWSBUILD" Secure="yes">
+      <RegistrySearch Id="WindowsBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentBuild" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="OSRAWINDOWSUPDATE" Secure="yes">
+      <RegistrySearch Id="WindowsUpdate" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="UBR" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR OSRAWINDOWSBUILD &gt;= 22000 OR (OSRAWINDOWSBUILD = 19045 AND OSRAWINDOWSUPDATE AND (OSRAWINDOWSUPDATE &gt;= &quot;#6456&quot; OR OSRAWINDOWSUPDATE &lt; &quot;#18&quot;))"
+            Message="Update Windows first&#13;&#10;&#13;&#10;OSRA Kids needs Windows 11, or Windows 10 with all its updates. Open Windows Update, install everything it offers, then start this installer again." />
+
     <!-- ADR-0072 section 6: three restarts (15 s, 60 s, 300 s), then an explicit no-further-action entry,
          failure-free reset 86,400 s, and no non-crash-failures flag. util:ServiceConfig cannot express
          different delays per action or the terminal none, so the SCM FailureActions value is written
