@@ -1,9 +1,11 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using FamilyShield.Agent.Services;
+using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
 namespace OSRA.Service.LockScreen;
@@ -18,7 +20,7 @@ internal sealed class LockScreenHelper : IDisposable
 {
     public const string Argument = "--lock-screen";
 
-    /// <summary>The page can't lie on a desktop of its own here, so the tray's page stays.</summary>
+    /// <summary>Windows makes no desktop for the page here, so the tray's page stays.</summary>
     public const int NotPossible = 4;
     public const int PageFailed = 3;
 
@@ -41,15 +43,22 @@ internal sealed class LockScreenHelper : IDisposable
     private readonly ManualResetEventSlim _over = new(false, 0);
     private readonly Dictionary<Aid, Started> _aids = [];
     private readonly string _name = "osra-" + Guid.NewGuid().ToString("N");
-    private readonly string _mark = $"S-1-5-21-{Part()}-{Part()}-{Part()}-{Part()}";
+    private readonly long _note = BitConverter.ToInt64(RandomNumberGenerator.GetBytes(8)) & long.MaxValue | 1;
 
     private volatile ScreenMessage? _words;
     private IntPtr _desktop, _job;
-    private SessionLauncher.Token? _marked;
+    private SessionLauncher.Token? _person;
+
+    // Set when Windows doesn't let its three programs onto our desktop. The page then speaks by itself and has number keys.
+    private bool _pageHelps;
+    private readonly HashSet<int> _arrived = [];
+    private bool _speaks;
+    private int _notesLeft = ReadNotesLeft();
     private volatile Page? _page;
     private bool _aidsStarted;
     private int _openings;
     private readonly HashSet<Aid> _ranBefore = [];
+    private readonly HashSet<Aid> _ours = [];
 
     private sealed class Page(Started program, Stream down, Stream up) : IDisposable
     {
@@ -105,13 +114,13 @@ internal sealed class LockScreenHelper : IDisposable
         if (_words is null) return 0;
         // An earlier helper has crashed. What ran before the lock is still for us to start again.
         if (_words.Running is { } ran) _ranBefore.UnionWith(ran);
+        // Windows has ended its programs together with it.
+        if (_words.Ours is { } ours) TakeOffTheList([.. ours.Where(aid => !Runs(aid))]);
         if (_words.Kind != ScreenMessageKind.show) return 0;
         new Thread(FromService) { IsBackground = true }.Start();
         try
         {
-            _marked = SignInAgain();
-            // A person who needs one of the three keeps today's page, where it runs.
-            if (_marked is null && Enum.GetValues<Aid>().Any(IsNeeded)) return NotPossible;
+            _person = SessionLauncher.OrdinaryRights(_sessionId);
             _desktop = MakeDesktop();
             _job = MakeJob();
         }
@@ -119,6 +128,17 @@ internal sealed class LockScreenHelper : IDisposable
         {
             Trouble("There is no desktop of its own for the lock page", ex);
             return NotPossible;
+        }
+
+        // Asked before the page comes, so it never shows buttons that lead to nothing.
+        try
+        {
+            using var copy = _person.Copy();
+            WriteNote(copy, counts: false);
+        }
+        catch (Exception ex)
+        {
+            LetThePageHelp(ex);
         }
 
         for (var tries = 0; tries < MostPages && !_over.IsSet; tries++)
@@ -154,19 +174,44 @@ internal sealed class LockScreenHelper : IDisposable
     }
 
     /// <summary>
-    /// Only Windows' own three programs need it, not the page. An account of a school or a company may refuse it; then the
-    /// page comes without them.
+    /// Only for the tests, so that every run has the way without the note: how many of the three get theirs before "Windows"
+    /// refuses. Only an administrator can write there, and without the value there is no limit.
     /// </summary>
-    private SessionLauncher.Token? SignInAgain()
+    private static int ReadNotesLeft()
     {
-        try
+        using var key = Registry.LocalMachine.OpenSubKey(LockScreenHost.SwitchKey);
+        return key?.GetValue("LockPageNotes") as int? ?? int.MaxValue;
+    }
+
+    private void WriteNote(SessionLauncher.Token rights, bool counts)
+    {
+        if (_notesLeft <= 0) throw new Win32Exception(50); // not supported
+        rights.SetNote(_note);
+        if (counts) _notesLeft--;
+    }
+
+    /// <summary>
+    /// Never half: also those that run already end, and the page takes over. What ran before the lock comes back after it.
+    /// Never the ordinary desktop, for nobody.
+    /// </summary>
+    private void LetThePageHelp(Exception? ex)
+    {
+        lock (_gate)
         {
-            return SessionLauncher.SignInAgain(_sessionId, _mark);
-        }
-        catch (Exception ex)
-        {
-            Trouble("The lock page has no accessibility button here", ex);
-            return null;
+            if (_pageHelps) return;
+            _pageHelps = true;
+            Trouble("Windows' programs for accessibility can't come to the lock page, so it helps by itself", ex);
+            // Whoever had Narrator, or has just chosen it, hears the page without a further key.
+            _speaks = IsNeeded(Aid.narrator) || _ours.Contains(Aid.narrator);
+            foreach (var (_, aid) in _aids)
+            {
+                aid.End();
+                aid.Dispose();
+            }
+            _aids.Clear();
+            TakeOffTheList([.. _ours]);
+            _ours.Clear();
+            SayWhatToKeep();
         }
     }
 
@@ -332,12 +377,12 @@ internal sealed class LockScreenHelper : IDisposable
         ScreenNative.CloseDesktop(ordinary);
     }
 
-    /// <summary>Only SYSTEM is on its list, and our mark for some seconds. The person isn't, and neither are their other programs.</summary>
+    /// <summary>Only SYSTEM is on its list, and for some seconds one of Windows' three programs. The person's other programs never are.</summary>
     private IntPtr MakeDesktop()
     {
         using var memory = new Memory();
         var desktop = ScreenNative.CreateDesktop(_name, IntPtr.Zero, IntPtr.Zero, 0, GenericAll,
-            memory.Security(List(alsoTheMark: false) + "S:(ML;;NWNRNX;;;HI)"));
+            memory.Security(List(open: false) + "S:(ML;;NWNRNX;;;HI)"));
         SessionLauncher.Require(desktop != IntPtr.Zero, "CreateDesktop");
         return desktop;
     }
@@ -365,7 +410,7 @@ internal sealed class LockScreenHelper : IDisposable
         _aidsStarted = true;
         foreach (var aid in Enum.GetValues<Aid>())
         {
-            if (IsNeeded(aid)) Toggle(aid);
+            if (!_pageHelps && IsNeeded(aid)) Toggle(aid);
         }
     }
 
@@ -401,12 +446,34 @@ internal sealed class LockScreenHelper : IDisposable
         {
             using (process)
             {
-                // The service keeps it too, for the case that this helper crashes.
-                if (_ranBefore.Add(aid)) Tell(_toService, new ScreenMessage(ScreenMessageKind.aids) { Running = [.. _ranBefore] });
+                if (_ranBefore.Add(aid)) SayWhatToKeep();
                 process.Kill();
                 process.WaitForExit(3000);
             }
         }
+    }
+
+    /// <summary>The service keeps it too, for the case that this helper crashes.</summary>
+    private void SayWhatToKeep() =>
+        Tell(_toService, new ScreenMessage(ScreenMessageKind.aids) { Running = [.. _ranBefore], Ours = [.. _ours] });
+
+    private void TakeOffTheList(IReadOnlyCollection<Aid> ended)
+    {
+        try
+        {
+            WindowsAidList.TakeOff(_sessionId, ended);
+        }
+        catch (Exception ex)
+        {
+            Trouble("Windows' list of its programs for accessibility did not change", ex);
+        }
+    }
+
+    /// <summary>One of ours has ended, by itself or by us.</summary>
+    private void Forget(Aid aid)
+    {
+        TakeOffTheList([aid]);
+        if (_ours.Remove(aid)) SayWhatToKeep();
     }
 
     private void StartAgain()
@@ -430,23 +497,32 @@ internal sealed class LockScreenHelper : IDisposable
     {
         lock (_gate)
         {
-            if (_over.IsSet || _marked is null) return;
+            if (_over.IsSet) return;
+            if (_pageHelps)
+            {
+                // The page has only its own voice then. Another page after a crash goes on with it.
+                if (aid == Aid.narrator) _speaks = !_speaks;
+                SayAids();
+                return;
+            }
             try
             {
                 if (_aids.Remove(aid, out var running))
                 {
                     running.End();
                     running.Dispose();
+                    Forget(aid);
                 }
                 else
                 {
                     MakeRoom(aid);
-                    SetList(alsoTheMark: true);
+                    if (_ours.Add(aid)) SayWhatToKeep();
+                    SetList(open: true);
                     var opening = ++_openings;
                     var processId = 0;
                     try
                     {
-                        _aids[aid] = SessionLauncher.StartAid(_marked, _sessionId, ProgramOf(aid), _name, _job);
+                        _aids[aid] = SessionLauncher.StartAid(_person!, rights => WriteNote(rights, counts: true), ProgramOf(aid), _name, _job);
                         processId = _aids[aid].ProcessId;
                     }
                     finally
@@ -458,19 +534,25 @@ internal sealed class LockScreenHelper : IDisposable
             catch (Exception ex)
             {
                 Trouble($"The {aid} did not start for the lock page", ex);
+                LetThePageHelp(ex);
             }
             SayAids();
         }
     }
 
     /// <summary>
-    /// The mark is on our desktop's list only while one of the three comes. Who is there stays there; afterwards nobody else
+    /// The note is on our desktop's list only while one of the three comes. Who is there stays there; afterwards nobody else
     /// can open it, whatever they carry.
     /// </summary>
     private void ShutWhenItIsThere(int processId, int opening)
     {
         var watch = Stopwatch.StartNew();
-        while (processId != 0 && watch.Elapsed < AidComes && !_over.Wait(50) && !HasWindow(processId)) { }
+        while (processId != 0 && watch.Elapsed < AidComes && !_over.Wait(50))
+        {
+            if (!HasWindow(processId)) continue;
+            lock (_gate) _arrived.Add(processId);
+            break;
+        }
         if (processId != 0) _over.Wait(AidSettles);
         lock (_gate)
         {
@@ -478,7 +560,7 @@ internal sealed class LockScreenHelper : IDisposable
             if (_over.IsSet || opening != _openings) return;
             try
             {
-                SetList(alsoTheMark: false);
+                SetList(open: false);
             }
             catch (Exception ex)
             {
@@ -501,14 +583,17 @@ internal sealed class LockScreenHelper : IDisposable
         return there;
     }
 
-    private void SetList(bool alsoTheMark)
+    private void SetList(bool open)
     {
         using var memory = new Memory();
         uint list = 4; // DACL_SECURITY_INFORMATION; the label stays as it was made
-        SessionLauncher.Require(ScreenNative.SetUserObjectSecurity(_desktop, ref list, Marshal.ReadIntPtr(memory.Security(List(alsoTheMark)), 8)), "SetUserObjectSecurity");
+        SessionLauncher.Require(ScreenNative.SetUserObjectSecurity(_desktop, ref list, Marshal.ReadIntPtr(memory.Security(List(open)), 8)), "SetUserObjectSecurity");
     }
 
-    private string List(bool alsoTheMark) => "D:P(A;;GA;;;SY)" + (alsoTheMark ? $"(A;;GA;;;{_mark})" : "");
+    private string List(bool open) => ListWith(open ? _person!.UserSid : null, _note);
+
+    internal static string ListWith(string? person, long note) =>
+        "D:P(A;;GA;;;SY)" + (person is null ? "" : $"(XA;;GA;;;{person};({SessionLauncher.Token.NoteName} == {note}))");
 
     private void ForgetEndedAids()
     {
@@ -516,10 +601,20 @@ internal sealed class LockScreenHelper : IDisposable
         try
         {
             var ended = _aids.Where(pair => pair.Value.HasExited).Select(pair => pair.Key).ToArray();
+            foreach (var late in _aids.Values.Where(aid => !aid.HasExited && !_arrived.Contains(aid.ProcessId) && HasWindow(aid.ProcessId)))
+                _arrived.Add(late.ProcessId);
+            // Windows has started one and then kept it off our desktop.
+            if (ended.Any(aid => !_arrived.Contains(_aids[aid].ProcessId)))
+            {
+                LetThePageHelp(new InvalidOperationException($"it ended before it came ({string.Join(", ", ended)})"));
+                SayAids();
+                return;
+            }
             foreach (var aid in ended)
             {
                 _aids[aid].Dispose();
                 _aids.Remove(aid);
+                Forget(aid);
             }
             if (ended.Length > 0) SayAids();
         }
@@ -529,11 +624,10 @@ internal sealed class LockScreenHelper : IDisposable
         }
     }
 
-    /// <summary>With this the page shows its button for them.</summary>
-    private void SayAids()
-    {
-        if (_marked is not null) Tell(_page, new ScreenMessage(ScreenMessageKind.aids) { Running = [.. _aids.Keys] });
-    }
+    /// <summary>With this the page shows its button for them, or its own help.</summary>
+    private void SayAids() => Tell(_page, _pageHelps
+        ? new ScreenMessage(ScreenMessageKind.help) { Speaks = _speaks }
+        : new ScreenMessage(ScreenMessageKind.aids) { Running = [.. _aids.Keys] });
 
     private static void Tell(Page? page, ScreenMessage message)
     {
@@ -555,8 +649,6 @@ internal sealed class LockScreenHelper : IDisposable
     private void Trouble(string what, Exception? ex) =>
         Tell(_toService, new ScreenMessage(ScreenMessageKind.trouble) { Text = ex is null ? what : $"{what}: {ex.Message}" });
 
-    private static uint Part() => BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(4));
-
     public void Dispose()
     {
         _over.Set();
@@ -567,10 +659,11 @@ internal sealed class LockScreenHelper : IDisposable
                 aid.End();
                 aid.Dispose();
             }
+            TakeOffTheList(_aids.Keys);
             _aids.Clear();
             StartAgain();
         }
-        _marked?.Dispose();
+        _person?.Dispose();
         if (_job != IntPtr.Zero) ScreenNative.CloseHandle(_job);
         if (_desktop != IntPtr.Zero) ScreenNative.CloseDesktop(_desktop);
     }

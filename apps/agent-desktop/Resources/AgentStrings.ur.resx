@@ -91,7 +91,22 @@
     <value>OSRA Kids اس کمپیوٹر پر اپنی ترتیبات نہیں پڑھ سکتی۔ والدین سے کہیں کہ OSRA Kids کو ہٹا کر دوبارہ انسٹال کریں۔</value>
   </data>
   <data name="PinTypeAgain" xml:space="preserve">
-    <value>ایک اور پروگرام بیچ میں آ گیا۔ ذرا انتظار کریں، پھر PIN دوبارہ لکھیں۔</value>
+    <value>ایک اور پروگرام بیچ میں آ گیا۔ ذرا انتظار کریں، پھر PIN دوبارہ درج کریں۔</value>
+  </data>
+  <data name="PinWrong" xml:space="preserve">
+    <value>غلط PIN۔</value>
+  </data>
+  <data name="ReadAloud" xml:space="preserve">
+    <value>بلند آواز سے پڑھیں</value>
+  </data>
+  <data name="NoVoice" xml:space="preserve">
+    <value>اس کمپیوٹر میں اس زبان کی کوئی آواز نہیں ہے، اس لیے یہ صفحہ بلند آواز سے نہیں پڑھا جا سکتا۔</value>
+  </data>
+  <data name="DigitEntered" xml:space="preserve">
+    <value>ہندسہ درج ہو گیا</value>
+  </data>
+  <data name="DigitDeleted" xml:space="preserve">
+    <value>ہندسہ حذف ہو گیا</value>
   </data>
   <data name="Accessibility" xml:space="preserve">
     <value>رسائی</value>
@@ -146,5 +161,20 @@
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>OSRA Kids کی طرف سے بلاک کیا گیا</value>
+  </data>
+  <data name="ChildAccountTitle" xml:space="preserve">
+    <value>آپ کے بچے کا اکاؤنٹ</value>
+  </data>
+  <data name="ChildAccountIntro" xml:space="preserve">
+    <value>وہ Windows اکاؤنٹ منتخب کریں جو آپ کا بچہ اس کمپیوٹر پر استعمال کرتا ہے۔</value>
+  </data>
+  <data name="ChildAccountAdminNote" xml:space="preserve">
+    <value>ایڈمنسٹریٹر۔ آپ کے بچے کو معیاری اکاؤنٹ کی ضرورت ہے۔</value>
+  </data>
+  <data name="ChildAccountNoAccountHint" xml:space="preserve">
+    <value>ابھی آپ کے بچے کا اکاؤنٹ نہیں ہے؟ Windows سیٹنگز میں معیاری اکاؤنٹ شامل کریں، پھر واپس آئیں۔</value>
+  </data>
+  <data name="ChildAccountContinue" xml:space="preserve">
+    <value>جاری رکھیں</value>
   </data>
 </root>
