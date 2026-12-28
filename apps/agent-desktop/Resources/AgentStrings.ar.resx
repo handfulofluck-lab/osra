@@ -108,4 +108,19 @@
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>محجوب بواسطة تطبيق أسرة للأطفال</value>
   </data>
+  <data name="ChildAccountTitle" xml:space="preserve">
+    <value>حساب طفلك</value>
+  </data>
+  <data name="ChildAccountIntro" xml:space="preserve">
+    <value>اختر حساب Windows الذي يستخدمه طفلك على هذا الكمبيوتر.</value>
+  </data>
+  <data name="ChildAccountAdminNote" xml:space="preserve">
+    <value>حساب مسؤول. يحتاج طفلك إلى حساب قياسي.</value>
+  </data>
+  <data name="ChildAccountNoAccountHint" xml:space="preserve">
+    <value>ليس لطفلك حساب بعد؟ أضف حسابًا قياسيًا في إعدادات Windows، ثم ارجع إلى هنا.</value>
+  </data>
+  <data name="ChildAccountContinue" xml:space="preserve">
+    <value>متابعة</value>
+  </data>
 </root>

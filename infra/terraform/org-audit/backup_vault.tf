@@ -1,7 +1,7 @@
 # --- Off-site backup copy (#766 item 5) -------------------------------------------------------
 # osra-production copies its daily database backup here: another account (this one, the management
 # account) and another EU region. Losing or compromising the production account leaves this copy intact.
-# Copies expire after 90 days (set by the production plan's copy rule; the privacy policy promises it).
+# Copies expire after 14 days (set by the production plan's copy rule; the privacy policy promises it).
 #
 # Prerequisites outside Terraform, once, in this account:
 #   aws organizations enable-aws-service-access --service-principal backup.amazonaws.com

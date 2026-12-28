@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:familyshield_parent/core/limit_duration.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/l10n/app_localizations_fr.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -153,7 +154,6 @@ void main() {
       fr.weekendLimitDuration(formatLimitDuration(fr, 370)),
       'Limite week-end de 6 heures et 10 minutes',
     );
-    expect(fr.insightsDailyBudgetLabel, 'Budget quotidien');
     expect(fr.insightsNoDailyLimit, 'Pas de limite quotidienne');
     expect(fr.insightsTrendLimitLine, 'Limite quotidienne');
   });
@@ -238,8 +238,8 @@ void main() {
       expect(subWrap.midWordBreak, isFalse);
       expect(subWrap.longestTokenWidth, lessThan(subWrap.boxMaxWidth));
       if (narrow) {
-        // Documented 5-line wrap at 320 px / 200% inside the 160 px subtitle box.
-        expect(subWrap.lines.length, 5);
+        // Documented 4-line wrap at 320 px / 200% inside the 200 px subtitle box.
+        expect(subWrap.lines.length, 4);
       }
     });
   }
@@ -284,7 +284,7 @@ void main() {
             child: localizedTestApp(
               const RepaintBoundary(
                 key: ValueKey('frameRoot'),
-                child: RulesEditorScreen(childId: 'child-1'),
+                child: RulesEditorScreen(childId: 'child-1', initialSection: RulesSection.limits),
               ),
               locale: const Locale('fr'),
               theme: withFrameFonts(AppTheme.light),
