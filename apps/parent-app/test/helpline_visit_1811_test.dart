@@ -60,7 +60,7 @@ void main() {
       createdAt: DateTime.utc(2026, 12, 13, 1, 5),
     );
 
-    expect(computeP14BadgeCount([namedAlert]), 1);
+    expect([namedAlert].where(p14NeedsParent).length, 1);
 
     for (final code in locales) {
       final l10n = lookupAppLocalizations(Locale(code));

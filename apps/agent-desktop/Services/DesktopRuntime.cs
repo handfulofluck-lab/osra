@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace FamilyShield.Agent.Services;
 
 /// <summary>Dependency registration for the two OSRA hosts, with UI confined to the tray.</summary>
@@ -15,6 +16,7 @@ public static class DesktopRuntime
         services.AddSingleton<IEnrollmentActivityGate>(provider =>
             provider.GetRequiredService<ForegroundActivityAccumulator>());
         services.AddSingleton<DesktopCapabilitiesStore>();
+        services.TryAddSingleton<IChildAccountSource, FileChildAccountSource>();
         if (events is not null) services.AddSingleton(events);
         services.AddSingleton<ITrayServerFactory, TrayPipeServerFactory>();
         services.AddSingleton<TrayServerWorker>();
@@ -33,14 +35,30 @@ public static class DesktopRuntime
         else services.AddSingleton(store);
         if (capabilityStore is null) services.AddSingleton<DesktopCapabilitiesStore>();
         else services.AddSingleton(capabilityStore);
+        services.TryAddSingleton<IChildAccountSource, FileChildAccountSource>();
         if (transport is null)
         {
             services.AddSingleton<ForegroundActivityAccumulator>();
             services.AddSingleton(serviceProvider => new TrayServerEvents
             {
-                Capabilities = (report, ct) =>
+                PairingComplete = (sessionId, ct) =>
                 {
-                    serviceProvider.GetRequiredService<DesktopCapabilitiesStore>().Update(report);
+                    var child = serviceProvider.GetRequiredService<IChildAccountSource>();
+                    if (!child.AdoptForPairing(sessionId))
+                        serviceProvider.GetService<ILogger<TrayServerWorker>>()?.LogWarning(
+                            "Could not save the child's account choice for this pairing; the report stays not known");
+                    return Task.CompletedTask;
+                },
+                ChildAccount = (sessionId, sid, ct) =>
+                {
+                    serviceProvider.GetRequiredService<IChildAccountSource>().Stage(sessionId, sid);
+                    return Task.CompletedTask;
+                },
+                Capabilities = (userSid, report, ct) =>
+                {
+                    // osra-security#241: the service decides from its own read of the local Administrators group.
+                    var child = serviceProvider.GetRequiredService<IChildAccountSource>();
+                    serviceProvider.GetRequiredService<DesktopCapabilitiesStore>().Update(report, userSid, child.ChildSid, sid => AdministratorsGroup.LocalState(sid));
                     return Task.CompletedTask;
                 },
             });

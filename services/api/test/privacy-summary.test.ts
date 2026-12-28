@@ -50,6 +50,8 @@ describe("P-23 privacy summary", () => {
     expect(s.retention.messageExcerptDays).toBe(60);
     expect(s.retention.locationDays).toBe(14);
     expect(s.retention.alertDays).toBe(180);
+    // ADR-0097: a raised period of the activity log doesn't extend the messages.
+    expect(privacySummary({ RETENTION_DAYS: "365" }).retention).toMatchObject({ activityDays: 365, messageExcerptDays: 90 });
   });
 
   it("reads log and backup windows from env and ignores unusable values", () => {
