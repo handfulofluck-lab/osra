@@ -79,6 +79,7 @@ void main() {
       alert,
       l10n: l10n,
       localeName: locale.languageCode,
+      now: DateTime.utc(2026, 12, 9, 18, 10),
     );
     final api = FakeApiClient(standardRoutes());
     final router = GoRouter(
@@ -173,6 +174,25 @@ void main() {
           'type': 'protection_screen_opened',
           'bodyKey': 'alertBodyProtectionRemovedForUninstall',
           'bodyParams': <String, dynamic>{},
+        },
+      ),
+    ),
+    // #628: the lock screen was missing half an hour ago, and the sentence says when.
+    (
+      'lock-screen-late',
+      Alert(
+        id: 'alert-lock-screen-628',
+        childId: 'child-1',
+        deviceId: 'dev-1',
+        severity: 'warning',
+        category: 'tamper',
+        title: 'SERVER ENGLISH TITLE',
+        body: 'SERVER ENGLISH BODY',
+        createdAt: DateTime.utc(2026, 12, 9, 18, 0),
+        metadata: const {
+          'type': 'lock_screen_missing',
+          'bodyKey': 'alertBodyLockScreenMissingAt',
+          'bodyParams': {'model': 'Mac', 'missingAt': '2026-12-09T17:40:00.000Z'},
         },
       ),
     ),
