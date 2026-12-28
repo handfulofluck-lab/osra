@@ -26,7 +26,7 @@ const ALL_REQUIRED = {
   device_admin: "granted",
   web_filter: "granted",
   location: "granted",
-  private_dns: "granted",
+  private_dns: "granted", battery: "granted",
 } as const;
 
 function android(grants: Capabilities["grants"]): Capabilities {
