@@ -202,7 +202,12 @@ function Enter-Pin([string]$When) {
 }
 # The same question in another language, with a picture. The page stays; a choice or the phone ends it.
 function Show-HowLong([string]$Language) {
-    $null = Ask "type 120 $(ConvertTo-Keys $digits) 0D"
+    # The page can be in front a moment before its field has the keys, and then the first digits are lost.
+    $ready = Wait-Until 10 { (Ask 'focus').field }
+    $null = Ask "type 120 $(ConvertTo-Keys $digits)"
+    $there = ([string]@((Get-Front).fields)[0]).Length
+    Assert-Ok "the PIN field has the keys and gets every digit ($there of $($digits.Length)), in $Language" ($ready -and $there -eq $digits.Length)
+    $null = Ask 'type 120 0D'
     $asked = Wait-Until 10 {
         $front = Get-Front
         $front.words -like "*$(Get-Word $Language 'PinOpenTitle')*" -and @('PinOpen15Minutes', 'PinOpen1Hour', 'PinOpenUntilLocked' | Where-Object { (Get-Word $Language $_) -notin $front.buttons }).Count -eq 0
