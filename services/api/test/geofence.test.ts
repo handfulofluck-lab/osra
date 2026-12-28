@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 import { signV2 } from "../src/lib/internalAuth.js";
-import { geofenceTransition, haversineMeters, isInsideFence, pickTransitionPair } from "../src/lib/geo.js";
+import { geofenceTransition, haversineMeters, isInsideFence, judgePlace, pickTransitionPair, placeAnswer } from "../src/lib/geo.js";
 import { locationRoutes } from "../src/routes/location.js";
 import { getRedis } from "../src/redis.js";
 import { MockRedis, authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
@@ -432,6 +432,100 @@ describe("geofence baseline and stale-gap rule (issue #243)", () => {
     const data = prismaMock.alert.create.mock.calls[0][0].data as { title: string };
     expect(data.title).toBe("Entered Home");
     await app.close();
+  });
+});
+
+describe("a rough position and a saved place (#1867)", () => {
+  const METRE = 1 / 111_194.9; // degrees of latitude, with the radius `haversineMeters` uses
+  const place = (radiusM: number) => ({ lat: 0, lng: 0, radiusM });
+  const at = (metresAway: number, accuracyM: number | undefined, minute = 0) =>
+    ({ lat: metresAway * METRE, lng: 0, accuracyM, timestamp: new Date(Date.UTC(2026, 11, 28, 6, minute)) });
+
+  // Mutants: the radius alone as limit (a 30 m place needs 30 m); no 500 m at most; `<` for `<=`; the accuracy ignored.
+  it.each([
+    [30, 100, "inside"], [30, 101, "unclear"],
+    [250, 250, "inside"], [250, 251, "unclear"],
+    [5000, 500, "inside"], [5000, 501, "unclear"],
+    [250, 0, "inside"], [250, undefined, "inside"],
+  ])("in the middle of a %i m place, ±%s m is %s", (radiusM, accuracyM, answer) => {
+    expect(placeAnswer(at(0, accuracyM), place(radiusM))).toBe(answer);
+  });
+
+  // Mutants: once the accuracy instead of twice; the accuracy ignored; an unknown accuracy is unclear.
+  it.each([
+    [449, 100, "unclear"], [451, 100, "outside"],
+    [4200, 2000, "unclear"], [4300, 2000, "outside"],
+    [251, 0, "outside"], [251, undefined, "outside"],
+  ])("%i m from a 250 m place, ±%s m is %s", (metresAway, accuracyM, answer) => {
+    expect(placeAnswer(at(metresAway, accuracyM), place(250))).toBe(answer);
+  });
+
+  // Mutants: judge the newest position even when it is unclear; compare with an unclear one before it.
+  it("one rough position in between raises nothing, on the way out and on the way back", () => {
+    const school = at(0, 20, 0), rough = at(2000, 2000, 10), back = at(0, 20, 20), home = at(3000, 20, 30);
+    expect(judgePlace(place(250), [school], [rough])).toBeNull();
+    expect(judgePlace(place(250), [rough, school], [back])).toBeNull();
+    expect(judgePlace(place(250), [rough, school], [home])).toEqual({ kind: "exited", gapMinutes: null, roughMinutes: null });
+    expect(judgePlace(place(250), [], [home, rough, school])).toMatchObject({ kind: "exited" });
+  });
+
+  // Mutant: one answer for all places. The same position can be clear for one place and unclear for the next.
+  it("is judged for each place on its own", () => {
+    const upload = [at(3000, 1000, 10)];
+    expect(judgePlace(place(250), [at(0, 20)], upload)).toMatchObject({ kind: "exited" });
+    expect(judgePlace(place(2500), [at(0, 20)], upload)).toBeNull();
+  });
+
+  // Mutants: no first-position rule; the newest stored position, or the oldest clear one, instead of the newest clear one.
+  it("the first clear position raises nothing, and one that comes late is judged by its own time", () => {
+    const rough = at(2000, 2000, 20);
+    expect(judgePlace(place(250), [rough], [at(0, 20, 30)])).toBeNull();
+    // Stored: school 06:00, rough 06:20. The position of 06:10 arrives last and is still news.
+    expect(judgePlace(place(250), [rough, at(0, 20, 0)], [at(3000, 20, 10)])).toMatchObject({ kind: "exited" });
+    // Stored: home 06:30, school 06:00. A late 06:10 is not.
+    expect(judgePlace(place(250), [at(3000, 20, 30), at(0, 20, 0)], [at(3000, 20, 10)])).toBeNull();
+  });
+
+  // Mutants: keep "No location" next to rough positions; show the sentence for a short time; count rough ones from outside the time.
+  it("a long time with only rough positions is named as such, never as no location", () => {
+    const school = at(0, 20, 0);
+    const home = (minute: number) => at(3000, 20, minute);
+    expect(judgePlace(place(250), [at(2000, 2000, 60), school], [home(420)]))
+      .toEqual({ kind: "exited", gapMinutes: null, roughMinutes: 420 });
+    expect(judgePlace(place(250), [school], [at(2000, 2000, 30), home(60)])).toMatchObject({ roughMinutes: 60 });
+    expect(judgePlace(place(250), [at(2000, 2000, 30), school], [home(59)])).toMatchObject({ gapMinutes: null, roughMinutes: null });
+    expect(judgePlace(place(250), [school, at(2000, 2000, -60)], [home(420), at(2000, 2000, 430)]))
+      .toMatchObject({ gapMinutes: 420, roughMinutes: null });
+  });
+
+  describe("on POST /v1/location/ping", () => {
+    beforeEach(() => {
+      resetPrismaMock();
+      wireRedis().publish.mockClear();
+      prismaMock.device.findUnique.mockResolvedValue({ id: DEVICE_ID, childId: CHILD_ID });
+      prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
+      prismaMock.geofence.findMany.mockResolvedValue([{ ...HOME_FENCE, routineId: "routine-school" }]);
+      prismaMock.ruleSet.findUnique.mockResolvedValue(flatRuleSet());
+      prismaMock.device.findMany.mockResolvedValue([{ id: "dev-1" }]);
+      prismaMock.locationPing.findFirst.mockResolvedValue({ lat: 40.75, lng: -74.006, accuracyM: 5 });
+    });
+
+    // Mutant: leave the accuracy out of `placeAnswer`: a rough middle inside the school would start the routine.
+    it.each([[5, 1], [2000, 0]])("±%i m in the middle of the place starts its routine %i times", async (accuracyM, times) => {
+      const app = await buildApp(locationRoutes, "/v1/location");
+      const res = await app.inject({
+        method: "POST",
+        url: "/v1/location/ping",
+        headers: pingHeader(app),
+        payload: { childId: CHILD_ID, deviceId: DEVICE_ID, lat: HOME_FENCE.lat, lng: HOME_FENCE.lng, accuracyM },
+      });
+      expect(res.statusCode).toBe(201);
+      expect(prismaMock.alert.create).toHaveBeenCalledTimes(times);
+      const rules = (getRedis() as unknown as MockRedis).publish.mock.calls.filter(([channel]) => channel === `child:${CHILD_ID}:rules`);
+      expect(rules).toHaveLength(times);
+      expect(prismaMock.deviceCommand.create).toHaveBeenCalledTimes(times);
+      await app.close();
+    });
   });
 });
 

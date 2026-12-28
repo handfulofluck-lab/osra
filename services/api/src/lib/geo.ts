@@ -28,8 +28,37 @@ export function isInsideFence(
  */
 const GEOFENCE_STALE_GAP_MINUTES = 360;
 
-/** A ping as far as the transition rule is concerned: where it was, and when it was taken. */
-export type GeofencePoint = { lat: number; lng: number; timestamp?: Date | string | null };
+/** A ping as far as the transition rule is concerned: where it was, how exact, and when it was taken. */
+export type GeofencePoint = { lat: number; lng: number; accuracyM?: number | null; timestamp?: Date | string | null };
+
+/** With a place smaller than this, a phone indoors would hardly ever be exact enough to be inside. */
+const INSIDE_ACCURACY_AT_LEAST_M = 100;
+/** Worse than this is never inside, however large the place: the phone may share only an approximate location. */
+const INSIDE_ACCURACY_AT_MOST_M = 500;
+/** From this long on, a time with only unclear positions is named in the notice: the crossing itself may be that old (#1867). */
+const ROUGH_NOTE_MINUTES = 60;
+
+/**
+ * What a position says about one place (#1867). `unclear` raises nothing: a rough middle that jumps out of the
+ * school and back in used to be two wrong notices.
+ *
+ * - `inside`: the middle is inside, and the accuracy is no worse than the radius (100 m for smaller places, 500 m at most).
+ * - `outside`: it would be outside even if the position were twice as wrong as it says.
+ *
+ * An accuracy of 0 or none means "not known" and is taken as exact, as before.
+ */
+export function placeAnswer(
+  point: GeofencePoint,
+  fence: { lat: number; lng: number; radiusM: number },
+): "inside" | "outside" | "unclear" {
+  const accuracyM = point.accuracyM ?? 0;
+  const distanceM = haversineMeters(point.lat, point.lng, fence.lat, fence.lng);
+  if (distanceM <= fence.radiusM) {
+    const limitM = Math.min(Math.max(fence.radiusM, INSIDE_ACCURACY_AT_LEAST_M), INSIDE_ACCURACY_AT_MOST_M);
+    return accuracyM <= limitM ? "inside" : "unclear";
+  }
+  return distanceM - 2 * accuracyM > fence.radiusM ? "outside" : "unclear";
+}
 
 /**
  * A ping with the millisecond value the pair was ordered by (issue #247).
@@ -155,4 +184,35 @@ function staleGapMinutes(
   if (!Number.isFinite(from) || !Number.isFinite(to)) return null;
   const gap = Math.floor((to - from) / 60000);
   return gap > GEOFENCE_STALE_GAP_MINUTES ? gap : null;
+}
+
+export type PlaceCrossing = { kind: "entered" | "exited"; gapMinutes: number | null; roughMinutes: number | null };
+
+/**
+ * Judge one place: the newest clear position of the upload against the clear one before it (#1867).
+ *
+ * `stored` is what the device sent before, newest first; `upload` is what is new, in any order. `gapMinutes` is a time without
+ * any position; `roughMinutes` replaces it when positions did come in between, but none that said anything clear.
+ */
+export function judgePlace(
+  fence: { lat: number; lng: number; radiusM: number },
+  stored: GeofencePoint[],
+  upload: GeofencePoint[],
+  receivedAt: Date | number = Date.now(),
+): PlaceCrossing | null {
+  const isClear = (point: GeofencePoint) => placeAnswer(point, fence) !== "unclear";
+  const pair = pickTransitionPair(stored.find(isClear), upload.filter(isClear), receivedAt);
+  if (!pair || "baseline" in pair) return null;
+  const { kind, gapMinutes } = geofenceTransition(pair.before, pair.now, fence);
+  if (kind === "none") return null;
+
+  const receivedMs = typeof receivedAt === "number" ? receivedAt : receivedAt.getTime();
+  const between = (ms: number) => ms > pair.before.ms && ms < pair.now.ms;
+  const roughBetween = Number.isFinite(pair.before.ms) && (
+    stored.some((point) => !isClear(point) && between(timestampMs(point, -Infinity))) ||
+    upload.some((point) => !isClear(point) && between(timestampMs(point, receivedMs)))
+  );
+  if (!roughBetween) return { kind, gapMinutes, roughMinutes: null };
+  const minutes = Math.floor((pair.now.ms - pair.before.ms) / 60000);
+  return { kind, gapMinutes: null, roughMinutes: minutes >= ROUGH_NOTE_MINUTES ? minutes : null };
 }
