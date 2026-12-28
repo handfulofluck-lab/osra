@@ -2,12 +2,15 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/api/client.dart';
+import 'package:familyshield_parent/features/onboarding/onboarding_messages.dart';
+import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
 import 'test_app.dart';
@@ -24,7 +27,7 @@ const _familyMe = {
     'mfaEnabled': false,
   },
   'children': [
-    {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2013, 'screenTimeTodayMinutes': 45},
+    {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2013-06-15', 'screenTimeTodayMinutes': 45},
   ],
   'devices': [
     {
@@ -294,13 +297,16 @@ void main() {
     expect(state.isAuthenticated, isFalse);
     expect(state.error, isNot('Invalid authentication code'));
     // Issue #199 item 1: the old sentence sent the parent to a recovery code that a recovery has
-    // already deleted. The message now says the setup is unfinished and names the only ways out.
+    // already deleted. #2397: it doesn't send them to support either, which can't reset anything.
     expect(
       state.error,
-      'Two-step verification was reset but not finished. Open "Lost your authenticator?" if you still '
-      'have the setup screen open; otherwise contact support.',
+      'Your two-step verification was reset, but the new authenticator isn\'t set up yet. '
+      'Tap "Lost your authenticator?" and request a reset again.',
     );
     expect('${state.error}', isNot(contains('unused recovery code')));
+    // The sign-in screens turn this English text into the parent's language; they must recognise it.
+    final ar = lookupAppLocalizations(const Locale('ar'));
+    expect(onboardingAuthError(ar, '${state.error}'), ar.authMfaReenrollRequired);
   });
 
   test('logout returns to the logged-out state', () async {

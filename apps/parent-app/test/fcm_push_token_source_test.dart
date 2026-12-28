@@ -37,7 +37,7 @@ void main() {
   });
 
   group('FcmPushTokenSource waiting for the APNs token on iOS (#558)', () {
-    test('gives up with no token when APNs never delivers one', () async {
+    test('says that it cannot tell when APNs never delivers a token', () async {
       var calls = 0;
       final source = FcmPushTokenSource(
         ensureInitialized: () async {},
@@ -49,7 +49,7 @@ void main() {
           return null;
         },
       );
-      expect(await source.token(), isNull);
+      await expectLater(source.token(), throwsStateError);
       // Mutant: drop the retry loop and this is 1.
       expect(calls, 3);
     });
@@ -67,9 +67,9 @@ void main() {
           return 'apns';
         },
       );
-      // getToken() itself has no Firebase app in a unit test, so the source still returns null;
+      // getToken() itself has no Firebase app in a unit test, so asking for the token fails;
       // what matters here is that it stopped waiting on the third call.
-      await source.token();
+      await expectLater(source.token(), throwsA(anything));
       expect(calls, 3);
     });
   });

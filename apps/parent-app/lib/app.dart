@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'features/auth/no_connection_screen.dart';
 import 'features/auth/verify_email_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
@@ -27,6 +30,7 @@ import 'features/pairing/pair_qr_screen.dart';
 import 'features/reports/reports_screen.dart';
 import 'features/reports/usage_history_screen.dart';
 import 'features/rules/rules_editor_screen.dart';
+import 'features/rules/rules_overview_list.dart' show RulesSection;
 import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
 import 'features/settings/about_screen.dart';
 import 'features/rules/screen_time_screen.dart';
@@ -55,13 +59,27 @@ import 'push/foreground_push.dart';
 import 'push/notification_permission_service.dart';
 import 'push/notification_tap.dart';
 import 'theme/app_theme.dart';
+import 'widgets/fitting_text.dart';
 
-const _setupRoutes = {'/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/routine', '/setup/pair', '/setup/monitoring', '/setup/done'};
+const _setupRoutes = {'/no-connection', '/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/routine', '/setup/pair', '/setup/monitoring', '/setup/done'};
 
 bool _isSetupRoute(String location) => _setupRoutes.contains(location);
 
+/// A page about one child. The router reuses a page when only the id in the address changes, and a page that keeps
+/// its state would then show, or save, the previous child's edits under the new one. The key gives every child a
+/// page of their own.
+GoRoute _childRoute(String path, Widget Function(GoRouterState state, String childId) build) => GoRoute(
+      path: path,
+      builder: (_, state) {
+        final childId = state.pathParameters['id']!;
+        return KeyedSubtree(key: ValueKey('childRoute-$childId'), child: build(state, childId));
+      },
+    );
+
 final List<RouteBase> appRoutes = [
   GoRoute(path: '/starting', builder: (_, __) => const StartupScreen()),
+  // osra#2243: a saved sign-in that could not be used yet, e.g. the app was opened without internet.
+  GoRoute(path: '/no-connection', builder: (_, __) => const NoConnectionScreen()),
   // #1305 item 12: a new parent confirms their email before anything else (ADR-0051).
   GoRoute(path: '/verify-email', builder: (_, __) => const VerifyEmailScreen()),
   GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
@@ -84,12 +102,7 @@ final List<RouteBase> appRoutes = [
     routes: [
       GoRoute(
         path: 'alerts',
-        builder: (_, s) => AlertsRouteEntry(
-          initialChildId: s.uri.queryParameters['childId'],
-          initialSegment: s.uri.queryParameters['segment'] == 'requests'
-              ? P14Segment.requests
-              : P14Segment.alerts,
-        ),
+        builder: (_, s) => AlertsRouteEntry(initialChildId: s.uri.queryParameters['childId']),
         routes: [
           GoRoute(
             path: ':id',
@@ -102,67 +115,64 @@ final List<RouteBase> appRoutes = [
       ),
     ],
   ),
-  GoRoute(
-    path: '/child/:id',
-    builder: (_, s) => ChildDetailScreen(
-      childId: s.pathParameters['id']!,
+  _childRoute(
+    '/child/:id',
+    (s, childId) => ChildDetailScreen(
+      childId: childId,
       initialTab: s.uri.queryParameters['tab'] == 'location' ? ChildDetailScreen.locationTab : 0,
     ),
   ),
   // #1290: every dashboard entry to pairing passes the routine gate (home banner, dashboard, child page).
-  GoRoute(
-    path: '/child/:id/pair',
-    builder: (_, s) => RoutineBeforePairing(
-      childId: s.pathParameters['id']!,
-      child: PairingQrScreen(childId: s.pathParameters['id']!),
+  _childRoute(
+    '/child/:id/pair',
+    (s, childId) => RoutineBeforePairing(
+      childId: childId,
+      child: PairingQrScreen(childId: childId),
     ),
   ),
-  GoRoute(path: '/child/:id/commands', builder: (_, s) => CommandHistoryScreen(childId: s.pathParameters['id']!)),
-  GoRoute(path: '/child/:id/consent', builder: (_, s) => ConsentScreen(childId: s.pathParameters['id']!)),
-  GoRoute(
-    path: '/child/:id/consent/revoke',
-    builder: (_, s) => ConsentRevokeScreen(
-      childId: s.pathParameters['id']!,
+  _childRoute('/child/:id/commands', (s, childId) => CommandHistoryScreen(childId: childId)),
+  _childRoute('/child/:id/consent', (s, childId) => ConsentScreen(childId: childId)),
+  _childRoute(
+    '/child/:id/consent/revoke',
+    (s, childId) => ConsentRevokeScreen(
+      childId: childId,
       childName: s.extra is String ? s.extra as String : null,
     ),
   ),
-  GoRoute(
-    path: '/child/:id/remove',
-    builder: (_, s) => RemoveChildScreen(
-      childId: s.pathParameters['id']!,
+  _childRoute(
+    '/child/:id/remove',
+    (s, childId) => RemoveChildScreen(
+      childId: childId,
       initialChildName: s.extra is String ? s.extra as String : null,
     ),
   ),
-  GoRoute(path: '/child/:id/reports', builder: (_, s) => ReportsScreen(childId: s.pathParameters['id']!)),
-  GoRoute(path: '/child/:id/history', builder: (_, s) => UsageHistoryScreen(childId: s.pathParameters['id']!)),
-  GoRoute(path: '/child/:id/screen-time', builder: (_, s) => ScreenTimeScreen(childId: s.pathParameters['id']!)),
-  GoRoute(
-    path: '/child/:id/rules',
-    builder: (_, s) => RulesEditorScreen(
-      childId: s.pathParameters['id']!,
-      initialTab: switch (s.uri.queryParameters['tab']) {
-        'apps' => 2,
-        _ => 0,
-      },
+  _childRoute('/child/:id/reports', (s, childId) => ReportsScreen(childId: childId)),
+  _childRoute('/child/:id/history', (s, childId) => UsageHistoryScreen(childId: childId)),
+  _childRoute('/child/:id/screen-time', (s, childId) => ScreenTimeScreen(childId: childId)),
+  _childRoute(
+    '/child/:id/rules',
+    (s, childId) => RulesEditorScreen(
+      childId: childId,
+      initialSection: s.uri.queryParameters['tab'] == 'apps' ? RulesSection.apps : null,
     ),
   ),
-  GoRoute(
-    path: '/child/:id/social',
-    builder: (_, s) => SocialScreen(
-      childId: s.pathParameters['id']!,
+  _childRoute(
+    '/child/:id/social',
+    (s, childId) => SocialScreen(
+      childId: childId,
       concernId: s.uri.queryParameters['concernId'],
     ),
   ),
-  GoRoute(path: '/child/:id/searches', builder: (_, s) => SearchSafetyScreen(childId: s.pathParameters['id']!)),
+  _childRoute('/child/:id/searches', (s, childId) => SearchSafetyScreen(childId: childId)),
   // P-22 (#1179): the grouped Settings list, behind `OSRA_UX_P22`.
   GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
   GoRoute(path: '/settings/about', builder: (_, __) => const AboutScreen()),
 
   // #1229 P-12: one entry point for the web filter. The switch decides between the
   // P-12 screen and the legacy web-filter tab, so a link never dead-ends.
-  GoRoute(
-    path: '/child/:id/web-filter',
-    builder: (_, s) => WebFilterP12Route(childId: s.pathParameters['id']!),
+  _childRoute(
+    '/child/:id/web-filter',
+    (s, childId) => WebFilterP12Route(childId: childId),
   ),
   GoRoute(path: '/settings/digests', builder: (_, __) => const DigestPrefsScreen()),
   GoRoute(path: '/settings/notifications', builder: (_, __) => const NotificationLevelsScreen()),
@@ -190,7 +200,26 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/family', builder: (_, __) => const FamilyScreen()),
 ];
 
+/// osra#2355: a family that already has a connected device is not led through the first setup, on a new phone, for a
+/// second parent or after a bad start. Decided once per start or sign-in, from the server's answer, before the
+/// router steers.
+void _finishSetupOfConnectedFamily(Ref ref) {
+  var due = false;
+  void settle() {
+    if (!due || !ref.read(onboardingProvider).loaded) return;
+    due = false;
+    unawaited(ref.read(onboardingProvider.notifier).familyAlreadyConnected());
+  }
+
+  ref.listen(authProvider.select((auth) => auth.familyHadDevice), (_, hadDevice) {
+    due = hadDevice;
+    settle();
+  });
+  ref.listen(onboardingProvider.select((onboarding) => onboarding.loaded), (_, __) => settle());
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
+  _finishSetupOfConnectedFamily(ref);
   final router = GoRouter(
   initialLocation: '/starting',
   // #1714: an Undo snackbar leaves the screen with the page it belongs to.
@@ -212,6 +241,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     // flashes the wrong step.
     if (!onboarding.loaded || auth.restoring) {
       return location == '/starting' ? null : '/starting';
+    }
+
+    // osra#2243: the parent is still signed in on this phone, so the sign-in page would be wrong.
+    if (auth.waiting != null) {
+      return location == '/no-connection' ? null : '/no-connection';
     }
 
     // #1305 item 12 (ADR-0051): until the server says the address is confirmed, a new account sees only the
@@ -260,7 +294,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Sign-in cannot be skipped: every unauthenticated location resolves to
       // either Welcome (fresh) or the account step (a resume that lost its
       // session).
-      if (location == '/sign-in' || location == '/create-account') return null;
+      // Welcome opens those two pages on top of itself, so the location stays '/welcome' while one of them
+      // is open. Moving on from here would replace the open page, with everything typed into it.
+      if (location == '/welcome' || location == '/sign-in' || location == '/create-account') return null;
       return onboarding.step == OnboardingStep.none ? '/welcome' : '/sign-in';
     }
 
@@ -349,14 +385,19 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
   }
 
   // Social concerns keep their own resume listener: the badge's poll is started by the widget below, and the
-  // two signals answer different caches. On iOS resume we also catch up on locations and reopen the realtime
-  // channel — main's `_appRefreshProvider` did that; #1056 replaced that provider with this one, so its
+  // two signals answer different caches. On resume we also catch up on locations and reopen the realtime
+  // channel (iOS always, others when it is down) — main's `_appRefreshProvider` did that; #1056 replaced that provider with this one, so its
   // behaviour lives here.
   final lifecycle = AppLifecycleListener(
     onResume: () {
       refreshSocial();
-      if (defaultTargetPlatform == TargetPlatform.iOS &&
-          ref.read(authProvider).isAuthenticated) {
+      if (ref.read(authProvider).isAuthenticated) {
+        unawaited(ref.read(apiClientProvider).renewSessionIfOld());
+      }
+      // #1867: iOS drops the channel in the background without telling us, so it is always reopened there.
+      // Elsewhere only when it is known to be down, so a quick look at another app opens nothing new.
+      final reopen = defaultTargetPlatform == TargetPlatform.iOS || ref.read(wsRetryCountProvider) != 0;
+      if (reopen && ref.read(authProvider).isAuthenticated) {
         ref.invalidate(locationProvider);
         ref.read(wsRetryCountProvider.notifier).state = 0;
         ref.invalidate(wsProvider);
@@ -449,7 +490,7 @@ class FamilyShieldApp extends ConsumerWidget {
       // locale's copy where it can read it. Set from exactly one place, so it always matches the screen.
       builder: (context, child) {
         AppCopy.set(AppLocalizations.of(context));
-        return child ?? const SizedBox.shrink();
+        return LargeTextTheme(child: child ?? const SizedBox.shrink());
       },
       ),
     );

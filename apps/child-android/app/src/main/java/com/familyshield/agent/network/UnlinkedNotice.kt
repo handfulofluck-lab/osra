@@ -28,12 +28,17 @@ object UnlinkedNotice {
             )
         }
         val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_osra)
             .setContentTitle(context.getString(R.string.unlinked_title))
             .setContentText(context.getString(R.string.unlinked_body))
             .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.unlinked_body)))
             .setAutoCancel(true)
             .build()
         runCatching { manager.notify(NOTIFICATION_ID, notification) }
+    }
+
+    /** After a new pairing the notice would be wrong. */
+    fun cancel(context: Context) {
+        runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
     }
 }

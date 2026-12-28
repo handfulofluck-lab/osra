@@ -8,6 +8,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider, authProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 
 /// The server's rule for a new password (register, reset and change all use it).
 const int minPasswordLength = 12;
@@ -144,28 +145,32 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.md),
-      child: TextField(
-        key: ValueKey(key),
-        controller: c,
-        enabled: !_busy,
-        obscureText: secret && _obscured,
-        autocorrect: false,
-        enableSuggestions: false,
-        keyboardType: secret ? TextInputType.visiblePassword : TextInputType.text,
-        decoration: InputDecoration(
-          labelText: label,
-          helperText: helper,
-          helperMaxLines: 3,
-          border: const OutlineInputBorder(),
-          suffixIcon: secret
-              ? IconButton(
-                  tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
-                  icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
-                  onPressed: () => setState(() => _obscured = !_obscured),
-                )
-              : null,
+      child: FittingLabel(
+        label: label,
+        iconsInField: 1,
+        builder: (context, label) => TextField(
+          key: ValueKey(key),
+          controller: c,
+          enabled: !_busy,
+          obscureText: secret && _obscured,
+          autocorrect: false,
+          enableSuggestions: false,
+          keyboardType: secret ? TextInputType.visiblePassword : TextInputType.text,
+          decoration: InputDecoration(
+            labelText: label,
+            helperText: helper,
+            helperMaxLines: 3,
+            border: const OutlineInputBorder(),
+            suffixIcon: secret
+                ? IconButton(
+                    tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
+                    icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
+                    onPressed: () => setState(() => _obscured = !_obscured),
+                  )
+                : null,
+          ),
+          onChanged: (_) => setState(() {}),
         ),
-        onChanged: (_) => setState(() {}),
       ),
     );
   }
@@ -175,7 +180,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     final l10n = context.l10n;
     final mfa = ref.watch(familyProvider).valueOrNull?.parent.mfaEnabled ?? false;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.changePasswordMenu)),
+      appBar: fittingAppBar(context, title: l10n.changePasswordMenu),
       body: ListView(
         padding: const EdgeInsets.all(AppSpace.lg),
         children: [

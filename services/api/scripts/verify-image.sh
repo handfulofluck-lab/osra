@@ -29,6 +29,12 @@ docker run --rm --network none --workdir /app/services/api "$IMAGE" node_modules
 #    `sh -c` rather than `--entrypoint test`: Alpine's test is a shell builtin, not a binary.
 docker run --rm "$IMAGE" sh -c 'test -f /app/services/api/dist/server.js'
 
+# The one-shot batch command must also load from the runtime image. The help
+# path exits before opening the database or writing a batch. Removing the
+# compiled entrypoint from the image makes this command fail.
+batch_help="$(docker run --rm --network none --workdir /app/services/api "$IMAGE" node dist/scripts/run-training-batch.js --help)"
+printf '%s\n' "$batch_help" | grep -Fq 'Usage: node dist/scripts/run-training-batch.js'
+
 # 4. The single eu-central-1 RDS root CA is where production's DATABASE_URL says it is
 #    (`sslcert=/app/certs/rds-eu-central-1-rsa2048-g1.pem`, #919 / #766 item 3), holds exactly one certificate
 #    (Prisma 5.22 loads only the first PEM block of sslcert), and the user the API runs as can read it and cannot
@@ -54,7 +60,7 @@ docker run --rm "$IMAGE" sh -c '
 #     any connection, so no database is needed), and says why without printing the URL.
 out="$(docker run --rm --network none -e DATABASE_TLS_VERIFY=required \
   -e DATABASE_URL="postgresql://u:image-check-pw@db.invalid:5432/x?sslmode=require" \
-  -e JWT_SECRET=image-check-not-a-dev-value -e VAULT_KEY=image-check -e CORS_ALLOW_ANY_ORIGIN=1 \
+  -e JWT_SECRET=image-check-not-a-dev-value-long-enough -e VAULT_KEY=image-check -e INTERNAL_HMAC_SECRET=image-check -e CORS_ALLOW_ANY_ORIGIN=1 \
   "$IMAGE" 2>&1 || true)"
 echo "$out" | grep -q "sslaccept=strict" || { echo "the image booted, or failed for another reason, on an unverified database URL:"; echo "$out" | tail -5; exit 1; }
 if echo "$out" | grep -q "image-check-pw"; then echo "the boot refusal printed the database password"; exit 1; fi
@@ -62,7 +68,7 @@ if echo "$out" | grep -q "image-check-pw"; then echo "the boot refusal printed t
 # 4c. #919: pointing sslcert at the multi-certificate global bundle is also refused before any connection.
 out_bundle="$(docker run --rm --network none -e DATABASE_TLS_VERIFY=required \
   -e DATABASE_URL="postgresql://u:image-check-pw@db.invalid:5432/x?sslmode=require&sslaccept=strict&sslcert=/app/certs/rds-global-bundle.pem" \
-  -e JWT_SECRET=image-check-not-a-dev-value -e VAULT_KEY=image-check -e CORS_ALLOW_ANY_ORIGIN=1 \
+  -e JWT_SECRET=image-check-not-a-dev-value-long-enough -e VAULT_KEY=image-check -e INTERNAL_HMAC_SECRET=image-check -e CORS_ALLOW_ANY_ORIGIN=1 \
   "$IMAGE" 2>&1 || true)"
 echo "$out_bundle" | grep -q "only the first certificate" || { echo "the image did not refuse a multi-certificate sslcert bundle:"; echo "$out_bundle" | tail -5; exit 1; }
 if echo "$out_bundle" | grep -q "image-check-pw"; then echo "the bundle boot refusal printed the database password"; exit 1; fi
