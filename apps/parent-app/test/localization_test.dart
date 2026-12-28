@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -27,6 +28,7 @@ import 'package:familyshield_parent/providers/locale_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 
 void main() {
@@ -179,7 +181,9 @@ void main() {
 
     testWidgets('rules editor', (tester) async {
       await pumpArabic(tester, const RulesEditorScreen(childId: 'child-1'), arabicApi());
-      expect(find.text('وقت الشاشة'), findsWidgets);
+      expect(find.text('الحد اليومي'), findsOneWidget);
+      expectRtlAndNoOverflow(tester);
+      await openRule(tester, RulesSection.limits);
       expect(find.text('الحد اليومي: ساعتان'), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
@@ -464,6 +468,14 @@ void main() {
             findsWidgets,
             reason: '"$category" shows no localized body sentence under its title',
           );
+        } else if (category == 'install_request') {
+          // UI/UX Bureau (#2168): the label repeated the title, so the child's name stands there.
+          expect(label, ar.alertTitleInstallRequest);
+          expect(
+            find.textContaining(RegExp('^\u2068[^\u2069]+\u2069 · ')),
+            findsWidgets,
+            reason: '"$category" shows no name under its title',
+          );
         } else {
           expect(
             find.textContaining(RegExp('^${RegExp.escape(label)} · ')),
@@ -659,37 +671,37 @@ void main() {
     test('commandRefusedBackgroundLocation', () {
       expect(
         ar.commandRefusedBackgroundLocation('رن', 'Pixel 7'),
-        'لم يُرسل «رن» إلى Pixel 7: لم يمنح الهاتف إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.',
+        'لم يُرسل «رن» إلى Pixel 7: لم يمنح الجهاز إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.',
       );
     });
 
     test('commandRefusedLocationPermission', () {
       expect(
         ar.commandRefusedLocationPermission('رن', 'Pixel 7'),
-        'لم يُرسل «رن» إلى Pixel 7: لا يوجد إذن موقع على الهاتف. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح إذن الموقع.',
+        'لم يُرسل «رن» إلى Pixel 7: لا يوجد إذن موقع على الجهاز. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح إذن الموقع.',
       );
     });
 
     test('commandRefusedLockScreen', () {
       expect(
         ar.commandRefusedLockScreen,
-        'لا يمكن تثبيت القفل على هاتف طفلك: فعّل خدمة إمكانية الوصول لتطبيق أسرة للأطفال على ذلك الهاتف.',
+        'لا يمكن تثبيت القفل على جهاز طفلك: فعّل خدمة إمكانية الوصول لتطبيق أسرة للأطفال على ذلك الجهاز.',
       );
     });
 
     test('commandRefusedWebFilterStart', () {
       expect(
         ar.commandRefusedWebFilterStart,
-        'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف وحاول مرة أخرى.',
+        'تعذّر بدء إيقاف الإنترنت على جهاز طفلك. افتح تطبيق أسرة للأطفال على ذلك الجهاز وحاول مرة أخرى.',
       );
     });
 
     test('commandRefusedWebFilter', () {
-      expect(ar.commandRefusedWebFilter, 'تصفية الويب غير مُعدّة على هاتف طفلك، لذا لم يتوقف الإنترنت.');
+      expect(ar.commandRefusedWebFilter, 'تصفية الويب غير مُعدّة على جهاز طفلك، لذا لم يتوقف الإنترنت.');
     });
 
     test('commandRefusedUnsupportedCommand', () {
-      expect(ar.commandRefusedUnsupportedCommand, 'يحتاج هذا الأمر إلى إصدار أحدث من تطبيق أسرة للأطفال على هاتف طفلك.');
+      expect(ar.commandRefusedUnsupportedCommand, 'يحتاج هذا الأمر إلى إصدار أحدث من تطبيق أسرة للأطفال على جهاز طفلك.');
     });
 
     test('scanQr', () {
@@ -817,7 +829,7 @@ void main() {
       final ar = await arabic();
       final en = await AppLocalizations.delegate.load(const Locale('en'));
       expect(ar.alertTitleFor('sos', 'SOS pressed', isEnglish: false), 'تم الضغط على زر الاستغاثة');
-      expect(ar.alertTitleFor('web_threat', 'Blocked site attempted', isEnglish: false), 'تمت محاولة زيارة موقع محظور');
+      expect(ar.alertTitleFor('web_threat', 'Blocked site', isEnglish: false), 'موقع محظور');
       expect(ar.alertTitleFor('screen_time_exceeded', 'Daily limit reached', isEnglish: false), 'تم بلوغ الحد اليومي');
       // An unknown category: English keeps the server's own title (it is already
       // English and says more than "Alert"), any other locale shows the generic one.
@@ -848,14 +860,24 @@ void main() {
         'block_bypass',
         'agent_data_cleared',
         'app_uninstalled',
+        'lock_screen_missing',
         'protection_removed_for_uninstall',
         'protection_ended',
         'setup_complete',
         'setup_incomplete',
+        'setup_incomplete_permissions',
+        'permission_missing',
+        'miui_launch_blocked',
+        'device_replaced',
+        'tray_pipe_create_failed',
+        'tray_offline_fallback',
+        'restriction_store_write_failed',
+        'computer_zone_changed',
         'location_disabled',
         'location_restored',
         'accessibility_restored',
         'battery_exemption_lost',
+        'notifications_off',
         'replaced',
         'device_silent',
         'accessibility',
@@ -863,6 +885,9 @@ void main() {
         'device_admin_removed',
         'protection_screen_opened',
         'parent_pin_locked',
+        'parent_pin_set',
+        'parent_pin_count_reset',
+        'unlocked_by_parent_pin',
         'content_filter_disconnected',
         'proxy_failed',
         'private_dns_bypass',
@@ -872,6 +897,13 @@ void main() {
       for (final t in types) {
         expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: t), isNot(en.alertTitleTamper), reason: t);
         expect(ar.alertTitleFor('tamper', 'x', isEnglish: false, tamperType: t), isNot(ar.alertTitleTamper), reason: t);
+      }
+      // #2167: a parent who was finishing the setup read "Protection tampered with". Mutant: the type without a title.
+      for (final l10n in [en, ar]) {
+        expect(
+          l10n.alertTitleFor('tamper', 'x', isEnglish: l10n == en, tamperType: 'setup_incomplete_permissions'),
+          l10n.alertTitleSetupIncomplete,
+        );
       }
       expect(en.alertTitleFor('tamper', 'Agent updated', isEnglish: true, tamperType: 'replaced'), 'OSRA Kids was updated on a phone');
       expect(ar.alertTitleFor('tamper', 'Agent updated', isEnglish: false, tamperType: 'replaced'), 'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف');

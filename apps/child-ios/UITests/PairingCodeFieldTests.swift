@@ -56,6 +56,33 @@ final class PairingCodeFieldTests: XCTestCase {
         if !app.keyboards.element.waitForExistence(timeout: 3) { field.tap() }
     }
 
+    /// Moves the caret one place left and writes down what the field looks like afterwards.
+    ///
+    /// Only the key of a connected keyboard moves it: `typeText` ignores an arrow (CI run 51860927061). The
+    /// number pad normally stays on screen. In the red run 51854055332 it left after the first arrow, and after the
+    /// third one XCTest found no element with keyboard focus. Why is not known; the log line is for the next time.
+    private func moveCaretLeft(_ step: Int, field: XCUIElement, in app: XCUIApplication) {
+        field.typeKey(XCUIKeyboardKey.leftArrow.rawValue, modifierFlags: [])
+        let focused = hasFocus("pair.code", in: app)
+        print("pairing caret: left arrow \(step), field has focus: \(focused), "
+              + "number pad on screen: \(app.keyboards.firstMatch.exists), value: \(field.value as? String ?? "none")")
+        // The caret can't be read, only seen, and it blinks: three pictures, kept only when the test fails.
+        for shot in 1...3 {
+            let picture = XCTAttachment(screenshot: field.screenshot())
+            picture.name = "pairing-caret-arrow\(step)-\(shot)"
+            picture.lifetime = .deleteOnSuccess
+            add(picture)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        XCTAssertTrue(focused, "the code field lost keyboard focus after left arrow \(step)")
+    }
+
+    private func hasFocus(_ identifier: String, in app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
+        app.textFields.matching(identifier: identifier)
+            .matching(NSPredicate(format: "hasKeyboardFocus == true"))
+            .firstMatch.waitForExistence(timeout: timeout)
+    }
+
     private func paste(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
         UIPasteboard.general.string = text
         focus(field, in: app)
@@ -149,10 +176,7 @@ final class PairingCodeFieldTests: XCTestCase {
         focus(field3, in: app3)
         app3.typeText("024681")
         waitFor(field3, value: "024681")
-        for _ in 0..<3 {
-            field3.typeKey(XCUIKeyboardKey.leftArrow.rawValue, modifierFlags: [])
-        }
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        for step in 1...3 { moveCaretLeft(step, field: field3, in: app3) }
         app3.typeText(XCUIKeyboardKey.delete.rawValue)
         waitFor(field3, value: "02681")
         assertVisible(field3, expects: "02681", language: language)

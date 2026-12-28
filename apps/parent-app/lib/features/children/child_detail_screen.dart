@@ -15,6 +15,7 @@ import '../../core/command_in_flight.dart';
 import '../../core/digits.dart';
 import '../../core/limit_duration.dart';
 import '../../core/ltr_isolate.dart';
+import '../../widgets/time_entry.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/play_protect_update_card.dart';
 import '../../l10n/l10n.dart';
@@ -25,7 +26,9 @@ import '../../providers/family_provider.dart';
 import '../rules/rules_behind_banner.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../settings/authenticator_needed.dart';
 import '../../widgets/layout_helpers.dart';
+import '../../widgets/fitting_text.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
 import '../pairing/pair_qr_screen.dart';
 import '../alerts/access_request_actions.dart';
@@ -44,12 +47,15 @@ import 'child_platform.dart';
 import 'child_shortcuts_bar.dart';
 import 'iphone_app_details_card.dart';
 import 'command_history_screen.dart' show formatCommandTime;
+import 'reset_pin_screen.dart';
 import 'device_control_state.dart';
 import 'edit_birth_date_sheet.dart';
 import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
 import 'about_device_sheet.dart';
 import 'awaiting_restart_notice.dart';
+import 'computer_zone_question.dart';
+import 'pin_opening_notice.dart';
 import 'rename_device_sheet.dart';
 import '../social/social_direction.dart';
 import 'birth_date_field.dart';
@@ -325,6 +331,8 @@ class _OverviewTab extends ConsumerWidget {
                                     showAboutDeviceSheet(context, d);
                                   } else if (value == 'rename') {
                                     _renameDevice(context, ref, d);
+                                  } else if (value == 'resetPin') {
+                                    openResetPin(context, d);
                                   } else if (value == 'remove') {
                                     _confirmRemoveDevice(context, ref, d);
                                   }
@@ -359,6 +367,19 @@ class _OverviewTab extends ConsumerWidget {
                                         ],
                                       ),
                                     ),
+                                    if (canManageDevices)
+                                    PopupMenuItem(
+                                      key: ValueKey('resetPinMenuItem-${d.id}'),
+                                      value: 'resetPin',
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.pin_outlined, size: 20),
+                                          const SizedBox(width: AppSpace.sm),
+                                          Flexible(child: Text(l10n.commandResetPin)),
+                                        ],
+                                      ),
+                                    ),
                                     if (canManageDevices) const PopupMenuDivider(),
                                     if (canManageDevices)
                                     PopupMenuItem(
@@ -388,6 +409,14 @@ class _OverviewTab extends ConsumerWidget {
                           padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
                           child: AwaitingRestartNotice(device: d),
                         ),
+                      ComputerZoneQuestion(
+                        device: d,
+                        padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+                      ),
+                      PinOpeningNotice(
+                        device: d,
+                        padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+                      ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
                             AppSpace.lg, 0, AppSpace.lg, AppSpace.xs),
@@ -419,7 +448,7 @@ class _OverviewTab extends ConsumerWidget {
                       // M4 (#1305): device permission list (PhoneSetupSection) moved to Settings > Permissions.
                       // #1646: when a Child Full update is waiting, show the Play Protect walkthrough card
                       // with current vs ready version directly on the device card.
-                      if (d.setup?.pendingUpdate case final pending?)
+                      if (d.setup?.pendingUpdate case final pending? when showsFullChildHelp)
                         Padding(
                           padding: const EdgeInsetsDirectional.fromSTEB(
                               AppSpace.lg, AppSpace.xs, AppSpace.lg, AppSpace.sm),
@@ -489,7 +518,7 @@ class _OverviewTab extends ConsumerWidget {
               if (compact || !_titleFitsTopBar(context, child, canEdit: canEditChild)) Card(
                 key: const ValueKey('overviewNameCard'),
                 child: ListTile(
-                  leading: CircleAvatar(child: Text(child.initials)),
+                  leading: isLargeText(context) ? null : CircleAvatar(child: Text(child.initials)),
                   title: Text(child.displayName),
                   subtitle: Text(childBornText(context, child)),
                   trailing: canEditChild ? _EditBirthDateButton(child: child) : null,
@@ -550,7 +579,9 @@ class _OverviewTab extends ConsumerWidget {
             // of pushing the standalone /child/:id/social route.
             Card(
               child: ListTile(
-                leading: const Icon(Icons.forum_outlined),
+                leading: isLargeText(context) ? null : const Icon(Icons.forum_outlined),
+                contentPadding: isLargeText(context) ? const EdgeInsets.symmetric(horizontal: AppSpace.md) : null,
+                horizontalTitleGap: isLargeText(context) ? AppSpace.sm : null,
                 title: Text(l10n.socialMonitoringTitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => DefaultTabController.of(context).animateTo(2),
@@ -566,7 +597,9 @@ class _OverviewTab extends ConsumerWidget {
             Card(
               child: ListTile(
                 key: const ValueKey('consentScreenTile'),
-                leading: const Icon(Icons.verified_user_outlined),
+                leading: isLargeText(context) ? null : const Icon(Icons.verified_user_outlined),
+                contentPadding: isLargeText(context) ? const EdgeInsets.symmetric(horizontal: AppSpace.md) : null,
+                horizontalTitleGap: isLargeText(context) ? AppSpace.sm : null,
                 title: Text(l10n.parentalConsent),
                 subtitle: Text(l10n.consentRecordSummary),
                 trailing: const Icon(Icons.arrow_forward, size: 18),
@@ -862,12 +895,10 @@ class _DeviceDeliverySummary extends ConsumerWidget {
             Text(
               l10n.latestCommand(
                 l10n.commandType(latest.type),
-                l10n.commandStatus(latest.status),
+                commandStatusText(l10n, latest),
                 formatCommandTime(context, latest.createdAt),
               ),
               style: style,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
             ),
             // Issue #231: a device-side refusal arrives as an ack, so this card is often the only
             // place the parent ever sees why the command did not take effect.
@@ -1640,10 +1671,12 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
     });
   }
 
-  void _markOlderItemAcknowledged(String alertId) {
-    _olderDetailSubscriptions.remove(alertId)?.close();
+  /// [attemptCount] is the version that was reviewed. A row that has grown since stays to review.
+  void _markOlderItemAcknowledged(String alertId, int attemptCount) {
     final idx = _olderItems.indexWhere((item) => item.id == alertId);
-    if (idx < 0 || _olderItems[idx].acknowledged) return;
+    if (idx < 0 || _olderItems[idx].attemptCount > attemptCount) return;
+    _olderDetailSubscriptions.remove(alertId)?.close();
+    if (_olderItems[idx].acknowledged) return;
     if (!mounted) return;
     setState(() {
       _olderItems[idx] = _olderItems[idx].copyWith(acknowledged: true);
@@ -1653,9 +1686,9 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
   void _watchOlderDetailReconciliation(String alertId) {
     final idx = _olderItems.indexWhere((item) => item.id == alertId);
     if (idx < 0 || _olderItems[idx].acknowledged) return;
-    final current = ref.read(alertByIdProvider(alertId));
-    if (current.asData?.value.alert?.acknowledged == true) {
-      _markOlderItemAcknowledged(alertId);
+    final current = ref.read(alertByIdProvider(alertId)).asData?.value.alert;
+    if (current != null && current.acknowledged) {
+      _markOlderItemAcknowledged(alertId, current.attemptCount);
       return;
     }
     if (_olderDetailSubscriptions.containsKey(alertId)) return;
@@ -1663,8 +1696,9 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
         ref.listenManual<AsyncValue<AlertLookupResult>>(
       alertByIdProvider(alertId),
       (previous, next) {
-        if (next.asData?.value.alert?.acknowledged == true) {
-          _markOlderItemAcknowledged(alertId);
+        final alert = next.asData?.value.alert;
+        if (alert != null && alert.acknowledged) {
+          _markOlderItemAcknowledged(alertId, alert.attemptCount);
         }
       },
     );
@@ -1700,9 +1734,13 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
         if (nextData.items.isEmpty) {
           _exhausted = true;
         } else {
-          final existingIds = {for (final a in _olderItems) a.id};
           for (final a in matching) {
-            if (existingIds.add(a.id)) _olderItems.add(a);
+            final idx = _olderItems.indexWhere((item) => item.id == a.id);
+            if (idx < 0) {
+              _olderItems.add(a);
+            } else if (a.isNewerThan(_olderItems[idx])) {
+              _olderItems[idx] = a;
+            }
           }
         }
       });
@@ -1731,10 +1769,12 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
     final l10n = context.l10n;
     final filter = AlertFilter(childId: widget.childId);
     final alerts = ref.watch(alertsProvider(filter));
-    ref.listen<({String alertId, int seq})?>(
+    ref.listen<({String alertId, int attemptCount, int seq})?>(
       lastAcknowledgedAlertProvider,
       (_, next) {
-        if (next != null) _markOlderItemAcknowledged(next.alertId);
+        if (next != null) {
+          _markOlderItemAcknowledged(next.alertId, next.attemptCount);
+        }
       },
     );
     return alerts.when(
@@ -1772,7 +1812,10 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
         }
         for (final a in _olderItems) {
           if (a.childId.isEmpty || a.childId == widget.childId) {
-            mergedById.putIfAbsent(a.id, () => a);
+            final onFirstPage = mergedById[a.id];
+            if (onFirstPage == null || a.isNewerThan(onFirstPage)) {
+              mergedById[a.id] = a;
+            }
           }
         }
         final items = mergedById.values.toList()
@@ -1815,9 +1858,9 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
                   onAck: () async {
                     await acknowledgeAlertOnServer(
                       ProviderScope.containerOf(context, listen: false),
-                      a.id,
+                      a,
                     );
-                    _markOlderItemAcknowledged(a.id);
+                    _markOlderItemAcknowledged(a.id, a.attemptCount);
                   },
                 ),
               if (_loadingMore)
@@ -1999,8 +2042,10 @@ class AlertTile extends ConsumerWidget {
     final theme = Theme.of(context);
     final isAppBlocked = alert.category == 'app_blocked';
     final isTimeRequest = alert.requestedScreenTimeMinutes != null;
-    final overview =
-        isAppBlocked ? ref.watch(familyProvider).valueOrNull : null;
+    final isInstallRequest = alert.category == 'install_request';
+    final overview = isAppBlocked || isInstallRequest
+        ? ref.watch(familyProvider).valueOrNull
+        : null;
     final child =
         overview?.children.where((c) => c.id == alert.childId).firstOrNull;
     final installed = isAppBlocked && !isTimeRequest
@@ -2040,7 +2085,7 @@ class AlertTile extends ConsumerWidget {
       final latestAt = alert.effectiveTimestamp;
       final latestClock = latestAt == null
           ? ''
-          : ltrIsolate(normalizeDigits(DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
+          : phoneClockLabel(context, latestAt);
       socialLatestLine = latestClock.isEmpty
           ? null
           : l10n.socialAlertLatestAtFor(alert, latestClock);
@@ -2056,11 +2101,8 @@ class AlertTile extends ConsumerWidget {
                   forceDate: alert.timeRequestExpired,
                 )
               : firstStrongIsolate(
-                  normalizeDigits(
-                    DateFormat.MMMd(context.localeName)
-                        .add_Hm()
-                        .format(alert.createdAt!.toLocal()),
-                  ),
+                  '${normalizeDigits(DateFormat.MMMd(context.localeName).format(alert.createdAt!.toLocal()))} '
+                  '${phoneClockLabel(context, alert.createdAt!)}',
                 );
       final isChildDeleted = alert.category == 'child_deleted';
       titleText = isAppBlocked
@@ -2086,9 +2128,22 @@ class AlertTile extends ConsumerWidget {
                           ?.toString(),
                 );
       socialLatestLine = null;
+      // An install request is named by its title already, so its second line says which app and whose phone.
+      final installedApp = isInstallRequest
+          ? ((alert.metadata['bodyParams'] as Map?)?['app'] ??
+                  alert.metadata['appName'])
+              ?.toString()
+              .trim()
+          : null;
       final category = isTimeRequest
           ? l10n.alertCategoryScreenTime
-          : l10n.alertCategory(alert.category);
+          : isInstallRequest
+              ? [
+                  if (installedApp != null && installedApp.isNotEmpty)
+                    firstStrongIsolate(installedApp),
+                  firstStrongIsolate(child?.displayName ?? l10n.childFallback),
+                ].join(' · ')
+              : l10n.alertCategory(alert.category);
       final detail = switch (alert.category) {
         'ring' => alertBodyFor(alert, l10n),
         suggestiveSiteCategory =>
@@ -2163,33 +2218,43 @@ class AlertTile extends ConsumerWidget {
       );
     }
 
+    // On a narrow phone with large text a picture beside the title leaves too little room for whole
+    // words, so it goes above the title.
+    final tight = isTightForWords(context);
+    final Widget picture = isAppBlocked
+        ? AppAlertLeading(alert: alert, identity: identity)
+        : alert.category == 'child_deleted'
+            ? Icon(
+                Icons.person_remove,
+                key: ValueKey('alert-child-deleted-icon-${alert.id}'),
+                color: severityColor(alert.severity, context),
+              )
+            : Icon(Icons.circle, color: severityColor(alert.severity, context), size: 14);
     return Card(
       key: ValueKey('alert-card-${alert.id}'),
       child: InkWell(
         onTap: onTap,
+        // The tile below carries the name and the action; a screen reader should not meet a second,
+        // nameless area.
+        excludeFromSemantics: true,
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ListTile(
-              leading: isAppBlocked
-                  ? AppAlertLeading(alert: alert, identity: identity)
-                  : alert.category == 'child_deleted'
-                      ? Icon(
-                          Icons.person_remove,
-                          key: ValueKey('alert-child-deleted-icon-${alert.id}'),
-                          color: severityColor(alert.severity, context),
-                        )
-                      : Icon(Icons.circle,
-                          color: severityColor(alert.severity, context), size: 14),
-              title: isTimeRequest
-                  ? Text(titleText,
-                      softWrap: true, overflow: TextOverflow.visible)
-                  : Text(
-                      titleText,
-                      maxLines: alert.hasSocialCountSummary ? 3 : 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+              leading: tight ? null : picture,
+              // Whole in every language and text size: the end of the sentence often carries the point.
+              title: tight
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        picture,
+                        const SizedBox(height: AppSpace.sm),
+                        Text(titleText),
+                      ],
+                    )
+                  : Text(titleText),
               subtitle: subtitleContent,
               onTap: onTap,
             ),
@@ -2268,7 +2333,8 @@ String removeDeviceErrorText(AppLocalizations l10n, Object error) {
     final status = error.response?.statusCode;
     final data = error.response?.data;
     final code = data is Map ? data['error'] : null;
-    if (status == 401 || code == 'reauth_failed' || code == 'mfa_reenroll_required') {
+    if (code == 'mfa_reenroll_required') return l10n.authenticatorNeeded;
+    if (status == 401 || code == 'reauth_failed') {
       return l10n.deleteChildWrongProof;
     }
     if (status == 429) {
@@ -2432,6 +2498,9 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
   final _codeFieldKey = GlobalKey();
   bool _saving = false;
   String? _error;
+
+  /// The server said there is no authenticator, although the status had not told us.
+  bool _reenroll = false;
   _RemoveDeviceProofField _lastActiveField = _RemoveDeviceProofField.password;
   _RemoveDeviceProofField _errorField = _RemoveDeviceProofField.password;
 
@@ -2502,6 +2571,15 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
     } catch (e) {
       if (!mounted) return;
       logParentError(e);
+      if (isMfaReenrollRequired(e)) {
+        _passwordController.clear();
+        _codeController.clear();
+        setState(() {
+          _saving = false;
+          _reenroll = true;
+        });
+        return;
+      }
       setState(() {
         _saving = false;
         _error = removeDeviceErrorText(l10n, e);
@@ -2547,7 +2625,19 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
     AppLocalizations l10n,
     ThemeData theme,
     bool mfaEnabled,
+    bool noAuthenticator,
   ) {
+    if (noAuthenticator) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.removeDeviceConfirmBody),
+          const SizedBox(height: AppSpace.md),
+          const AuthenticatorNeededText(),
+        ],
+      );
+    }
     final showPasswordError =
         _error != null && (!mfaEnabled || _errorField == _RemoveDeviceProofField.password);
     final showCodeError =
@@ -2681,7 +2771,9 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final mfaEnabled = ref.watch(familyProvider).valueOrNull?.parent.mfaEnabled == true;
+    final noAuthenticator = _reenroll || hasNoAuthenticator(ref, mfaEnabled: mfaEnabled);
     final canSubmit = !_saving && _passwordController.text.isNotEmpty;
+    final setUpButton = SetUpAuthenticatorButton(onReturn: () => setState(() => _reenroll = false));
     final titleText = l10n.removeDeviceConfirmTitle(widget.isolatedModel);
 
     if (widget.fullScreen) {
@@ -2713,9 +2805,12 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
                 children: [
                   _NonBreakingTitle(text: titleText, fullScreen: true),
                   const SizedBox(height: AppSpace.md),
-                  _buildFields(context, l10n, theme, mfaEnabled),
+                  _buildFields(context, l10n, theme, mfaEnabled, noAuthenticator),
                   const SizedBox(height: AppSpace.lg),
-                  _buildSubmitButton(l10n, theme, mfaEnabled, canSubmit, fullWidth: true),
+                  if (noAuthenticator)
+                    setUpButton
+                  else
+                    _buildSubmitButton(l10n, theme, mfaEnabled, canSubmit, fullWidth: true),
                   const SizedBox(height: AppSpace.sm),
                   _buildCancelButton(l10n, fullWidth: true),
                 ],
@@ -2731,10 +2826,10 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
       child: AlertDialog(
         scrollable: true,
         title: _NonBreakingTitle(text: titleText, fullScreen: false),
-        content: _buildFields(context, l10n, theme, mfaEnabled),
+        content: _buildFields(context, l10n, theme, mfaEnabled, noAuthenticator),
         actions: [
           _buildCancelButton(l10n),
-          _buildSubmitButton(l10n, theme, mfaEnabled, canSubmit),
+          if (noAuthenticator) setUpButton else _buildSubmitButton(l10n, theme, mfaEnabled, canSubmit),
         ],
       ),
     );
