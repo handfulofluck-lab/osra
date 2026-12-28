@@ -306,6 +306,24 @@ run "staging_with_waf_and_audit_logs" {
     condition     = length(aws_sns_topic.alarms) == 0 && length(aws_cloudwatch_metric_alarm.this) == 0
     error_message = "turning on the WAF and logs must not turn on staging's production alarms"
   }
+  assert {
+    condition = (
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(r.rule_label).name if r.name == "pairing-code" && length(r.action[0].count) == 1]) == "pairing-code" &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(one(r.statement).byte_match_statement).search_string if r.name == "pairing-code"]) == "/v1/devices/pair/" &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : toset([for t in one(one(r.statement).byte_match_statement).text_transformation : "${t.priority} ${t.type}"]) if r.name == "pairing-code"]) == toset(["0 URL_DECODE", "1 LOWERCASE"])
+    )
+    error_message = "every way to write a pairing address must get the mark, and the mark must refuse nothing"
+  }
+  assert {
+    condition = (
+      one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).default_behavior == "KEEP" &&
+      one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).behavior == "DROP" &&
+      one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).requirement == "MEETS_ALL" &&
+      flatten([for c in one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).condition : c.action_condition[*].action]) == ["ALLOW"] &&
+      length(flatten([for c in one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).condition : c.label_name_condition[*].label_name])) == 1
+    )
+    error_message = "the log must leave out allowed pairing requests and nothing else"
+  }
 }
 
 run "armed_qa_analyzer_plans_only_the_private_scoped_route" {
