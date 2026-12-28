@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
 #624 on a real Windows machine: installs the unsigned MSI with a made-up family and checks that the web filter holds for
 a child with a standard account in Chrome, Edge and Firefox, that a crash, a stop, an update and a removal leave the
@@ -210,6 +210,17 @@ function Close-Browser($Browser) {
     try { Invoke-Driver $Browser 'Delete' "/session/$($Browser.Session)" | Out-Null } catch { Write-Host "close $($Browser.Name): $($_.Exception.Message)" }
 }
 # The page's address and title. A browser's error page has another title.
+# On an error page without a code, only document state, element presence and lengths are read — never page source.
+# innerText and textContent are read on document.body (distinguishing an empty body from hidden text); outerHTML on documentElement.
+function Get-ErrorPagePollScript {
+    return 'const e = document.querySelector(".error-code"), b = document.body, r = document.documentElement; return { text: (e && e.textContent ? e.textContent.trim() : "") || (b && typeof b.innerText === "string" ? b.innerText : ""), readyState: String(document.readyState || ""), errorCode: Boolean(e), body: Boolean(b), innerText: b && typeof b.innerText === "string" ? b.innerText.length : 0, textContent: b && typeof b.textContent === "string" ? b.textContent.length : 0, outerHTML: r && typeof r.outerHTML === "string" ? r.outerHTML.length : 0 };'
+}
+function Format-ErrorPageSnapshot($Snapshot) {
+    if ($null -eq $Snapshot) { return 'none' }
+    $hasCode = ([bool]$Snapshot.errorCode).ToString().ToLowerInvariant()
+    $hasBody = ([bool]$Snapshot.body).ToString().ToLowerInvariant()
+    return "readyState=$($Snapshot.readyState), .error-code=$hasCode, body=$hasBody, innerText=$($Snapshot.innerText), textContent=$($Snapshot.textContent), outerHTML=$($Snapshot.outerHTML)"
+}
 function Get-Page($Browser, [string]$Site) {
     try {
         Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "http://$Site/" } | Out-Null
@@ -217,14 +228,23 @@ function Get-Page($Browser, [string]$Site) {
                 script = 'return location.hostname + "|" + document.title;'; args = @() })
         if ($page -notlike 'chromewebdata|*') { return $page }
         # The browser's own error page, and its driver said nothing. The page names the reason, sometimes a moment later.
+        $pollScript = Get-ErrorPagePollScript
+        $polls = @{ First = $null; Last = $null }
         $null = Wait-Until 10 {
-            $script:text = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
-                    script = 'const e = document.querySelector(".error-code"); return (e && e.textContent.trim()) || document.body.innerText;'; args = @() })
-            $script:text -cmatch '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b'
+            $snapshot = Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
+                    script = $pollScript; args = @() }
+            if ($null -eq $polls.First) { $polls.First = $snapshot }
+            $polls.Last = $snapshot
+            $textNow = if ($null -ne $snapshot) { [string]$snapshot.text } else { '' }
+            $textNow -cmatch '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b'
         }
-        $code = [regex]::Match($script:text, '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b').Value
+        $text = if ($null -ne $polls.Last) { [string]$polls.Last.text } else { '' }
+        $code = [regex]::Match($text, '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b').Value
         if ($code) { return "error page: $code" }
-        return "error page without a code: $($script:text.Substring(0, [math]::Min(300, $script:text.Length)))"
+        $diag = "first[$(Format-ErrorPageSnapshot $polls.First)] last[$(Format-ErrorPageSnapshot $polls.Last)]"
+        $trimmed = $text.Trim()
+        if ($trimmed) { return "error page without a code: $($trimmed.Substring(0, [math]::Min(300, $trimmed.Length))); $diag" }
+        return "error page without a code: $diag"
     } catch {
         return 'error: ' + (Get-Reason $_ 300)
     }
@@ -257,9 +277,54 @@ function Invoke-NameNotFoundSelfTest {
             @{ Name = 'a refused connection, on the page'; Page = 'error page: ERR_CONNECTION_REFUSED'; Expected = $false },
             @{ Name = 'a timeout from the driver'; Page = $driver + 'net::ERR_CONNECTION_TIMED_OUT"'; Expected = $false },
             @{ Name = 'an error page without a code'; Page = 'error page without a code: '; Expected = $false },
+            @{ Name = 'an error page without a code and with poll diagnostics'; Page = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=38] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=38]'; Expected = $false },
             @{ Name = 'no answer'; Page = ''; Expected = $false })) {
         Assert-Ok "self-test, name not found = $($case.Expected): $($case.Name)" ((Test-NameNotFound $case.Page) -eq $case.Expected)
     }
+}
+# Mutants: overwrite first with last; record only the first poll; omit a presence flag or length; dump page source into the log; accept a diagnostic no-code answer as name-not-found.
+function Invoke-GetPageDiagnosticSelfTest {
+    $browser = @{ Name = 'SelfTest'; Session = 'self-test' }
+    $run = {
+        param([object[]]$Snapshots)
+        $state = @{ Index = 0 }
+        function Invoke-Driver($Browser, [string]$Method, [string]$Path, $Body = $null) {
+            if ($Path -like '*/url') { return $null }
+            if ($Body.script -like '*location.hostname*') { return 'chromewebdata|' }
+            $i = [math]::Min($state.Index, $Snapshots.Count - 1)
+            $state.Index++
+            return $Snapshots[$i]
+        }
+        function Wait-Until([int]$Seconds, [scriptblock]$Condition) {
+            for ($n = 0; $n -lt $Snapshots.Count; $n++) {
+                if (& $Condition) { return 0.1 }
+            }
+            return 0
+        }
+        return Get-Page $browser 'blocked.example'
+    }
+
+    $empty = & $run @(
+        [pscustomobject]@{ text = ''; readyState = 'loading'; errorCode = $false; body = $false; innerText = 0; textContent = 0; outerHTML = 13; source = '<html>CANARY_HTML_FIRST</html>' },
+        [pscustomobject]@{ text = ''; readyState = 'interactive'; errorCode = $false; body = $true; innerText = 0; textContent = 20; outerHTML = 200 },
+        [pscustomobject]@{ text = ''; readyState = 'complete'; errorCode = $true; body = $true; innerText = 0; textContent = 142; outerHTML = 4821; source = '<html>CANARY_HTML_LAST</html>' }
+    )
+    $expectedEmpty = 'error page without a code: first[readyState=loading, .error-code=false, body=false, innerText=0, textContent=0, outerHTML=13] last[readyState=complete, .error-code=true, body=true, innerText=0, textContent=142, outerHTML=4821]'
+    Assert-Ok 'self-test, Get-Page records first and last poll diagnostics without middle poll' ($empty -eq $expectedEmpty)
+    Assert-Ok 'self-test, Get-Page empty error page still fails Test-NameNotFound' (-not (Test-NameNotFound $empty))
+    Assert-Ok 'self-test, Get-Page diagnostic logs no page source' ($empty -notmatch 'CANARY_HTML|<html|<body')
+
+    $late = & $run @(
+        [pscustomobject]@{ text = ''; readyState = 'loading'; errorCode = $false; body = $false; innerText = 0; textContent = 0; outerHTML = 13 },
+        [pscustomobject]@{ text = 'DNS_PROBE_FINISHED_NXDOMAIN'; readyState = 'complete'; errorCode = $true; body = $true; innerText = 27; textContent = 27; outerHTML = 500 }
+    )
+    Assert-Ok 'self-test, Get-Page still returns strict error page code once it appears' ($late -eq 'error page: DNS_PROBE_FINISHED_NXDOMAIN' -and (Test-NameNotFound $late))
+
+    $plain = & $run @(
+        [pscustomobject]@{ text = '  Site blocked without code  '; readyState = 'complete'; errorCode = $false; body = $true; innerText = 25; textContent = 80; outerHTML = 600 }
+    )
+    $expectedPlain = 'error page without a code: Site blocked without code; first[readyState=complete, .error-code=false, body=true, innerText=25, textContent=80, outerHTML=600] last[readyState=complete, .error-code=false, body=true, innerText=25, textContent=80, outerHTML=600]'
+    Assert-Ok 'self-test, Get-Page keeps non-code text alongside first/last poll diagnostics and still fails Test-NameNotFound' ($plain -eq $expectedPlain -and -not (Test-NameNotFound $plain))
 }
 function Test-Page($Browser, [string]$Site) { return (Get-Page $Browser $Site) -eq "$Site|$($titles[$Site])" }
 
@@ -290,6 +355,7 @@ try {
     $childSid = (Get-LocalUser $childName).SID.Value
 
     Invoke-NameNotFoundSelfTest
+    Invoke-GetPageDiagnosticSelfTest
 
     # --- 0. Before OSRA ----------------------------------------------------------------------
     Assert-Ok 'before: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
