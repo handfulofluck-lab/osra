@@ -3646,9 +3646,9 @@ run "play_payments_go_through_the_closed_exit" {
   }
   assert {
     condition = (
-      toset([for d in aws_route53_resolver_firewall_domain_list.allowed[0].domains : d if endswith(d, "googleapis.com")]) == toset([
-        "oauth2.googleapis.com", "fcm.googleapis.com",
-        "sts.googleapis.com", "iamcredentials.googleapis.com", "androidpublisher.googleapis.com", "www.googleapis.com",
+      toset([for d in aws_route53_resolver_firewall_domain_list.allowed[0].domains : d if endswith(d, "googleapis.com.")]) == toset([
+        "oauth2.googleapis.com.", "fcm.googleapis.com.",
+        "sts.googleapis.com.", "iamcredentials.googleapis.com.", "androidpublisher.googleapis.com.", "www.googleapis.com.",
       ]) &&
       aws_cloudwatch_metric_alarm.exit["billing"].threshold == 0
     )
