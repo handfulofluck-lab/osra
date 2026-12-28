@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
 #624 on a real Windows machine: installs the unsigned MSI with a made-up family and checks that the web filter holds for
 a child with a standard account in Chrome, Edge and Firefox, that a crash, a stop, an update and a removal leave the
@@ -237,11 +237,11 @@ function Get-Page($Browser, [string]$Site) {
         if ($page -notlike 'chromewebdata|*') { return $page }
         # The browser's own error page, and its driver said nothing. The page names the reason, sometimes a moment later.
         $pollScript = Get-ErrorPagePollScript
-        $polls = @{ First = $null; Last = $null }
+        $polls = @{ HasFirst = $false; First = $null; Last = $null }
         $null = Wait-Until 10 {
             $snapshot = Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
                     script = $pollScript; args = @() }
-            if ($null -eq $polls.First) { $polls.First = $snapshot }
+            if (-not $polls.HasFirst) { $polls.HasFirst = $true; $polls.First = $snapshot }
             $polls.Last = $snapshot
             $textNow = if ($null -ne $snapshot) { [string]$snapshot.text } else { '' }
             $textNow -cmatch '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b'
@@ -333,6 +333,65 @@ function Invoke-GetPageDiagnosticSelfTest {
     )
     $expectedPlain = 'error page without a code: Site blocked without code; first[readyState=complete, .error-code=false, body=true, innerText=25, textContent=80, outerHTML=600] last[readyState=complete, .error-code=false, body=true, innerText=25, textContent=80, outerHTML=600]'
     Assert-Ok 'self-test, Get-Page keeps non-code text alongside first/last poll diagnostics and still fails Test-NameNotFound' ($plain -eq $expectedPlain -and -not (Test-NameNotFound $plain))
+
+    $nullFirst = & $run @(
+        $null,
+        [pscustomobject]@{ text = ''; readyState = 'complete'; errorCode = $false; body = $true; innerText = 0; textContent = 0; outerHTML = 39 }
+    )
+    $expectedNullFirst = 'error page without a code: first[none] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39]'
+    Assert-Ok 'self-test, Get-Page preserves a null first poll as none' ($nullFirst -eq $expectedNullFirst)
+}
+# Complete and empty browser error page: both first and last poll show readyState=complete, no .error-code,
+# zero visible/body text, and nothing but the bare HTML shell (outerHTML <= 39 chars, e.g. <html><head></head><body></body></html>).
+function Test-BlankErrorPage([string]$Page) {
+    $blank = 'readyState=complete, \.error-code=false, body=(true|false), innerText=0, textContent=0, outerHTML=([0-9]|[1-3][0-9])'
+    return $Page -cmatch "\Aerror page without a code: first\[$blank\] last\[$blank\]\z"
+}
+# When the error page is complete and empty for the whole poll, open the same address once more and judge that
+# second answer by the same strict Test-NameNotFound rule. Both answers are printed so retries can be counted.
+function Test-BlockedBrowserPage($Browser, [string]$Site) {
+    $first = Get-Page $Browser $Site
+    if (-not (Test-BlankErrorPage $first)) {
+        return [pscustomobject]@{ Ok = (Test-NameNotFound $first); Detail = $first; Attempts = 1 }
+    }
+    $second = Get-Page $Browser $Site
+    return [pscustomobject]@{
+        Ok       = (Test-NameNotFound $second)
+        Detail   = "1st: $first | 2nd: $second"
+        Attempts = 2
+    }
+}
+# Mutants: accept a blank error page as name-not-found; retry more than once; retry on a wrong code or non-blank no-code page; hide either answer from the log.
+function Invoke-BlockedBrowserPageSelfTest {
+    $browser = @{ Name = 'SelfTest'; Session = 'self-test' }
+    $blank = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39]'
+    $nonBlank = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=142, outerHTML=4821] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=142, outerHTML=4821]'
+    $run = {
+        param([string[]]$Answers)
+        $state = @{ Calls = 0 }
+        function Get-Page($Browser, [string]$Site) {
+            $i = [math]::Min($state.Calls, $Answers.Count - 1)
+            $state.Calls++
+            return $Answers[$i]
+        }
+        $res = Test-BlockedBrowserPage $browser 'blocked.example'
+        return [pscustomobject]@{ Ok = $res.Ok; Detail = $res.Detail; Attempts = $res.Attempts; Calls = $state.Calls }
+    }
+
+    $r1 = & $run @($blank, 'error page: DNS_PROBE_FINISHED_NXDOMAIN')
+    Assert-Ok 'self-test, blank error page then right code passes and prints both answers' ($r1.Ok -and $r1.Attempts -eq 2 -and $r1.Calls -eq 2 -and $r1.Detail -eq "1st: $blank | 2nd: error page: DNS_PROBE_FINISHED_NXDOMAIN")
+
+    $r2 = & $run @($blank, $blank, 'error page: DNS_PROBE_FINISHED_NXDOMAIN')
+    Assert-Ok 'self-test, blank error page twice fails without a third opening' ((-not $r2.Ok) -and $r2.Attempts -eq 2 -and $r2.Calls -eq 2 -and $r2.Detail -eq "1st: $blank | 2nd: $blank")
+
+    $r3 = & $run @($blank, 'blocked.example|Example Domain')
+    Assert-Ok 'self-test, blank error page then open site fails and prints both answers' ((-not $r3.Ok) -and $r3.Attempts -eq 2 -and $r3.Calls -eq 2 -and $r3.Detail -eq "1st: $blank | 2nd: blocked.example|Example Domain")
+
+    $r4 = & $run @('error page: ERR_CONNECTION_REFUSED', 'error page: DNS_PROBE_FINISHED_NXDOMAIN')
+    Assert-Ok 'self-test, wrong code first fails without a second opening' ((-not $r4.Ok) -and $r4.Attempts -eq 1 -and $r4.Calls -eq 1 -and $r4.Detail -eq 'error page: ERR_CONNECTION_REFUSED')
+
+    $r5 = & $run @($nonBlank, 'error page: DNS_PROBE_FINISHED_NXDOMAIN')
+    Assert-Ok 'self-test, non-blank error page without a code fails without a second opening' ((-not $r5.Ok) -and $r5.Attempts -eq 1 -and $r5.Calls -eq 1 -and $r5.Detail -eq $nonBlank)
 }
 function Test-Page($Browser, [string]$Site) { return (Get-Page $Browser $Site) -eq "$Site|$($titles[$Site])" }
 
@@ -416,6 +475,7 @@ try {
 
     Invoke-NameNotFoundSelfTest
     Invoke-GetPageDiagnosticSelfTest
+    Invoke-BlockedBrowserPageSelfTest
 
     # --- 0. Before OSRA ----------------------------------------------------------------------
     Assert-Ok 'before: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
@@ -540,8 +600,8 @@ try {
         $opened = Open-Browser $browser
         Assert-Ok "child: $($browser.Name) opens the allowed site" $opened
         if (-not $opened) { continue } # its other rows would prove nothing
-        $page = Get-Page $browser $blocked
-        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($page)" (Test-NameNotFound $page)
+        $blockedResult = Test-BlockedBrowserPage $browser $blocked
+        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($($blockedResult.Detail))" $blockedResult.Ok
     }
 
     # --- 3. A change is repaired --------------------------------------------------------------
