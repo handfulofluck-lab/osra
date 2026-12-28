@@ -27,9 +27,13 @@ resource "aws_cloudwatch_metric_alarm" "alb_latency_p95" {
   threshold           = 2
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
-  dimensions          = { LoadBalancer = aws_lb.main.arn_suffix }
-  alarm_actions       = local.alarm_actions
-  ok_actions          = local.alarm_actions
+  # With waiting questions (#2354, command_wait.tf) only the ordinary group counts: a wait is no slow answer.
+  dimensions = merge(
+    { LoadBalancer = aws_lb.main.arn_suffix },
+    local.command_wait_enabled ? { TargetGroup = aws_lb_target_group.api.arn_suffix } : {},
+  )
+  alarm_actions = local.alarm_actions
+  ok_actions    = local.alarm_actions
 
   tags = {
     Name = "${local.name_prefix}-alb-latency-p95"

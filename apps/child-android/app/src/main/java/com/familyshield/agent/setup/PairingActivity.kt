@@ -83,6 +83,7 @@ import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.security.Digits
 import com.familyshield.agent.security.EnrolmentOutcome
 import com.familyshield.agent.security.ParentPin
+import com.familyshield.agent.security.ParentPinSetReport
 import com.familyshield.agent.security.ParentPinStatus
 import com.familyshield.agent.security.ParentPinStore
 import com.familyshield.agent.security.ProtectionStatusNote
@@ -223,18 +224,27 @@ class PairingActivity : ComponentActivity() {
         awaitingExternalSetupReturn = true
         ownPromptResultPending = true
         disclosureAsked = topic
+        disclosureOpenedWithoutPairing = hasNoPairing()
         disclosureLauncher.launch(topic)
     }
 
     /** The topic on screen: Not now and Back return no topic, and only [DisclosureTopic.APP_INFO] keeps a no. */
     private var disclosureAsked: DisclosureTopic? = null
 
+    /** #442: the pairing can be removed while the question is on screen, see [AppInfoSharing.answerCounts]. */
+    private var disclosureOpenedWithoutPairing = false
+
     /** #442: app information stays on the phone until someone agrees. The setup list can ask again. */
     private fun declineAppInfo() {
-        AppInfoSharing.decline(this)
+        val noPairing = hasNoPairing()
+        if (!AppInfoSharing.answerCounts(disclosureOpenedWithoutPairing, noPairing)) return
+        AppInfoSharing.decline(this, beforePairing = noPairing)
         skippedPermissionSteps.add(OnboardingPolicy.Grant.USAGE_ACCESS)
         sendAppInfoState()
     }
+
+    /** Only a clear "no pairing" counts: an answer on a phone that can't tell is not carried into the next pairing. */
+    private fun hasNoPairing(): Boolean = PairingClassifier.canStartSave(settings.currentDecisionSnapshot())
 
     /** #442: tells the server now, and after Agree sends the first list, instead of at the next 15-minute tick. */
     private fun sendAppInfoState() {
@@ -489,10 +499,12 @@ class PairingActivity : ComponentActivity() {
         guidedFirstRun = savedInstanceState?.getBoolean(KEY_GUIDED_FIRST_RUN, true) ?: true
         forceChecklistView = savedInstanceState?.getBoolean(KEY_FORCE_CHECKLIST_VIEW, false) ?: false
         awaitingExternalSetupReturn = savedInstanceState?.getBoolean(KEY_AWAITING_EXTERNAL_RETURN, false) ?: false
+        pairedInThisVisit = savedInstanceState?.getBoolean(KEY_PAIRED_IN_THIS_VISIT, false) ?: false
         accessibilitySettingsOpened = savedInstanceState?.getBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, false) ?: false
         pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
             ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
         disclosureAsked = DisclosureTopic.fromName(savedInstanceState?.getString(KEY_DISCLOSURE_ASKED))
+        disclosureOpenedWithoutPairing = savedInstanceState?.getBoolean(KEY_DISCLOSURE_WITHOUT_PAIRING, false) ?: false
         savedInstanceState?.getStringArrayList(KEY_SKIPPED_GRANTS)?.forEach { name ->
             OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { skippedPermissionSteps.add(it) }
         }
@@ -666,6 +678,9 @@ class PairingActivity : ComponentActivity() {
     private var restoredParentSettingsFromConfigChange = false
     private var repairButtonView: Button? = null
     private var repairErrorView: TextView? = null
+    /** The pairing was saved since this page came to the front: the parent who paired is still here. */
+    private var pairedInThisVisit = false
+
     /**
      * True while a prompt this screen opened itself is on top. osra-security#143: setting it also stamps the
      * monotonic clock, because a return is only trusted for a bounded time (see [closeParentSettingsIfReturnIsStale]).
@@ -812,6 +827,7 @@ class PairingActivity : ComponentActivity() {
         if (!isChangingConfigurations) {
             // #1754: Clear any stale Re-pair inline error when leaving the app; fold/rotation keeps it visible.
             RepairHandoffCoordinator.clearFailed()
+            pairedInThisVisit = false
         }
         if (!isChangingConfigurations && SetupResumePolicy.shouldResetToChildHomeOnBackground(
                 paired = settings.isManagedWhenAlreadyActiveSync(),
@@ -843,6 +859,7 @@ class PairingActivity : ComponentActivity() {
             ParentSettingsConfigChangeCarry.arm(settings.deviceIdSync())
             outState.putBoolean(KEY_LEGACY_STATUS_VISIBLE, true)
         }
+        if (isChangingConfigurations) outState.putBoolean(KEY_PAIRED_IN_THIS_VISIT, pairedInThisVisit)
         outState.putBoolean(KEY_AWAITING_EXTERNAL_RETURN, awaitingExternalSetupReturn)
         pendingGuideGrant?.let { outState.putString(KEY_PENDING_GUIDE_GRANT, it.name) }
         outState.putBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, accessibilitySettingsOpened)
@@ -850,6 +867,7 @@ class PairingActivity : ComponentActivity() {
             outState.putStringArrayList(KEY_SKIPPED_GRANTS, ArrayList(skippedPermissionSteps.map { it.name }))
         }
         disclosureAsked?.let { outState.putString(KEY_DISCLOSURE_ASKED, it.name) }
+        outState.putBoolean(KEY_DISCLOSURE_WITHOUT_PAIRING, disclosureOpenedWithoutPairing)
         val review = scanFlow.state as? PairingScanFlow.State.Review
         if (review != null) outState.putString(KEY_SCANNED_QR, review.payload.encode())
         (formServer?.text?.toString() ?: composeServer.takeIf { it.isNotEmpty() })?.let {
@@ -1630,6 +1648,7 @@ class PairingActivity : ComponentActivity() {
             result.onSuccess { pairing ->
                 if (settings.savePairing(pairing.baseUrl, pairing.token, pairing.deviceId, pairing.childId, pairing.hmacSecret)) {
                     com.familyshield.agent.network.UnlinkedNotice.cancel(this@PairingActivity)
+                    pairedInThisVisit = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
                     val pinStatus = resolvePinStatusOnce(pairing.deviceId)
                     val rows = currentOnboardingRows()
                     if (pinStatus == ParentPinStatus.SET && OnboardingPolicy.canComplete(rows)) {
@@ -1706,12 +1725,31 @@ class PairingActivity : ComponentActivity() {
                             error.visibility = View.VISIBLE
                             return@setOnClickListener
                         }
-                        val saved = pinStore.set(p, settings.deviceIdSync())
-                        if (!saved) {
+                        val deviceId = settings.deviceIdSync()
+                        val tellParents = !pairedInThisVisit
+                        val note = if (tellParents) ParentPinSetReport.prepare(this@PairingActivity, deviceId) else null
+                        val result = if (tellParents && note == null) {
+                            ParentPinStore.SetFirstResult.WRITE_FAILED
+                        } else {
+                            pinStore.setFirst(p, deviceId, SetupCompletionStore.isCompletedForDevice(this@PairingActivity, deviceId))
+                        }
+                        if (result != ParentPinStore.SetFirstResult.SAVED && tellParents) {
+                            ParentPinSetReport.discard(this@PairingActivity)
+                        }
+                        if (result == ParentPinStore.SetFirstResult.UNREADABLE) {
+                            showTemporarilyUnavailableRetry()
+                            return@setOnClickListener
+                        }
+                        if (result == ParentPinStore.SetFirstResult.WRITE_FAILED) {
                             error.text = getString(R.string.pairing_secure_store_failed)
                             error.visibility = View.VISIBLE
                             return@setOnClickListener
                         }
+                        if (result == ParentPinStore.SetFirstResult.ALREADY_SET) {
+                            requirePin(TamperGuardActivity.REASON_ALREADY_SET) { showProtectionSetup() }
+                            return@setOnClickListener
+                        }
+                        note?.let { ParentPinSetReport.saved(this@PairingActivity, it) }
                         if (OnboardingPolicy.canComplete(currentOnboardingRows())) {
                             SetupCompletionStore.markCompleted(this@PairingActivity, settings.deviceIdSync())
                         }
@@ -2186,7 +2224,12 @@ class PairingActivity : ComponentActivity() {
             DisclosureTopic.ACCESSIBILITY ->
                 grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)
             DisclosureTopic.APP_INFO -> {
-                AppInfoSharing.agree(this, minutesToday = rules.totalMinutesUsedToday())
+                val noPairing = hasNoPairing()
+                if (!AppInfoSharing.answerCounts(disclosureOpenedWithoutPairing, noPairing)) {
+                    onPermissionOrActionReturned()
+                    return
+                }
+                AppInfoSharing.agree(this, minutesToday = rules.totalMinutesUsedToday(), beforePairing = noPairing)
                 sendAppInfoState()
                 if (grants.isGranted(OnboardingPolicy.Grant.USAGE_ACCESS)) {
                     onPermissionOrActionReturned()
@@ -3514,6 +3557,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_TYPED_SERVER = "typed_pair_server"
         private const val KEY_TYPED_CODE = "typed_pair_code"
         private const val KEY_DISCLOSURE_ASKED = "disclosure_asked"
+        private const val KEY_DISCLOSURE_WITHOUT_PAIRING = "disclosure_without_pairing"
         private const val KEY_TYPED_NAME = "typed_pair_name"
         private const val KEY_WELCOME_COMPLETED = "welcome_completed"
         private const val KEY_GUIDED_STAGE = "guided_stage"
@@ -3521,6 +3565,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_FORCE_CHECKLIST_VIEW = "force_checklist_view"
         private const val KEY_LEGACY_STATUS_VISIBLE = "legacy_status_visible"
         private const val KEY_AWAITING_EXTERNAL_RETURN = "awaiting_external_return"
+        private const val KEY_PAIRED_IN_THIS_VISIT = "paired_in_this_visit"
         private const val KEY_PENDING_GUIDE_GRANT = "pending_guide_grant"
         private const val KEY_ACCESSIBILITY_SETTINGS_OPENED = "accessibility_settings_opened"
         private const val KEY_SKIPPED_GRANTS = "skipped_permission_grants"
