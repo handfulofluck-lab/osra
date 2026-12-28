@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -15,14 +14,13 @@ using Microsoft.Win32;
 // More uses, most of them in the child's account: "flood" keeps the filter busy, "link" makes a registry link, "listen"
 // tries to take a port, "ask" asks a DNS server, "why" says how Windows refuses that question, "rule" puts the filter's firewall rule in place around this program, and
 // "api" stands in for OSRA's server on the runner and writes down the alerts that it gets. "vpn" is the other end of a VPN
-// that somebody makes in Windows' own settings. "cut" ends the service in the middle of its stop.
+// that somebody makes in Windows' own settings.
 if (args is ["flood", var kind, var seconds, var site, var outside]) return await Load.Run(kind, int.Parse(seconds), site, outside);
 if (args is ["link", var link, var target]) return Link.Create(link, target);
 if (args is ["listen", var address, var time]) return Ports.Listen(address, int.Parse(time));
 if (args is ["ask", var server, var name]) return Load.AskOnce(server, name);
 if (args is ["why", var server2, var name2]) return Load.SayWhy(server2, name2);
 if (args is ["vpn", var here, var certificate2]) return await Vpn.Run(here, certificate2);
-if (args is ["cut", var service, var processId, var key4, var key6]) return Cut.Run(service, int.Parse(processId), key4, key6);
 if (args is ["api", var certificate]) return await Api.Run(certificate);
 if (args is ["rule", var time2])
 {
@@ -52,52 +50,6 @@ var stored = store.Sync(new RuleSetDto
 if (!stored) return 65;
 Console.WriteLine("OSRA_RULES_WRITTEN");
 return 0;
-
-/// <summary>
-/// Stops the service and ends its process when only one of the two DNS lists is back. On Windows 11 the second list follows the
-/// first within a fraction of a millisecond, too fast for a script that watches both. So the process runs in very short
-/// pieces, and the lists are read only while it stands still. Nothing can change between the look and the end.
-/// </summary>
-internal static class Cut
-{
-    public static int Run(string service, int processId, string key4, string key6)
-    {
-        Process.EnterDebugMode(); // an administrator may end a service's process only with this right
-        using var process = Process.GetProcessById(processId);
-        var handle = process.Handle;
-        if (!Ours(key4, "127.0.0.1") || !Ours(key6, "::1")) throw new InvalidOperationException("Our two lists are not there");
-        using var stop = Process.Start(new ProcessStartInfo("sc.exe", ["stop", service]) { RedirectStandardOutput = true })!;
-        var clock = Stopwatch.StartNew();
-        bool four, six;
-        var pieces = 0;
-        do
-        {
-            var until = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 50_000; // 20 microseconds
-            while (Stopwatch.GetTimestamp() < until) { }
-            if (process.HasExited) throw new InvalidOperationException("The service had ended by itself");
-            Check(NtSuspendProcess(handle));
-            four = Ours(key4, "127.0.0.1");
-            six = Ours(key6, "::1");
-            pieces++;
-            if (four && six) Check(NtResumeProcess(handle));
-        } while (four && six && clock.ElapsedMilliseconds < 20_000);
-        process.Kill();
-        if (!process.WaitForExit(10_000)) throw new InvalidOperationException("The service did not end");
-        Console.WriteLine($"cut={four != six} after {clock.ElapsedMilliseconds} ms in {pieces} pieces; ours at that moment: IPv4 {four}, IPv6 {six}");
-        return 0;
-    }
-
-    private static bool Ours(string key, string first) =>
-        (Registry.GetValue(key, "NameServer", "") as string ?? "").StartsWith(first, StringComparison.Ordinal);
-
-    private static void Check(int status)
-    {
-        if (status < 0) throw new InvalidOperationException($"The service could not be held (0x{status:X8})");
-    }
-
-    [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
-    [DllImport("ntdll.dll")] private static extern int NtResumeProcess(IntPtr process);
-}
 
 /// <summary>Keeps the filter as busy as it can, and asks each half second whether it still holds.</summary>
 internal static class Load
