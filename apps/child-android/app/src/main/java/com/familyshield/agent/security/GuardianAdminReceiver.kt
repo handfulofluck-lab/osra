@@ -58,11 +58,15 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
         runCatching {
             val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
             val settings = entry.agentSettings()
-            val paired = settings.isPairedSync()
+            val paired = settings.isManagedWhenAlreadyActiveSync()
             val unlinkPending = settings.unlinkPendingSync()
             val setupCompleted = SetupCompletionStore.isCompletedForDevice(appContext, settings.deviceIdSync())
-            val pinConfigured = entry.parentPinStore().isConfigured()
-            val consentPaused = entry.consentState().isPaused()
+            val pinStatus = entry.parentPinStore().resolveStatus(
+                deviceId = settings.deviceIdSync(),
+                setupCompletedOnce = setupCompleted,
+            )
+            val pinConfigured = pinStatus.guardsArmed
+            val removalReleased = entry.consentState().removalReleased()
             val nowMs = System.currentTimeMillis()
             val suppressed = GuardDebouncePolicy.suppress(
                 nowMs = nowMs,
@@ -78,7 +82,7 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
                     unlinkPending = unlinkPending,
                     setupCompletedOnce = setupCompleted,
                     pinConfigured = pinConfigured,
-                    consentPaused = consentPaused,
+                    consentPaused = removalReleased,
                     nowMs = nowMs,
                     graceUntilMs = TamperState.graceUntil(appContext),
                     sanctionedUntilMs = TamperState.sanctionedRemovalUntil(appContext),
@@ -139,37 +143,55 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
                 // The removal is asynchronous: onDisabled is the only place it is confirmed, and the
                 // open sanctioned window is what proves the parent asked for it.
                 TamperState.setAdminRemovedByParent(context, true)
-                // #1419 + Ahmed R3 security condition (#1422 7351921666) + osra-security#112:
-                // notify the server only when a parent PIN is configured AND was verified for this
-                // removal window, binding the queued event to the current durable enrolment identity.
-                val pinVerified = TamperState.isSanctionedRemovalPinVerified(context)
-                TamperState.clearSanctionedRemovalPinVerified(context)
+                // #1419 + Ahmed R3 security condition (#1422 7351921666) + osra-security#112 +
+                // consume the one-shot verified-removal window flag once and resolve a single 3-way
+                // ParentPinStatus snapshot. On SET: enqueue + send now; on UNVERIFIABLE: enqueue bound
+                // pending notice for WorkManager retry with 0 immediate HTTP send; on CONFIRMED_ABSENT
+                // or blank enrolment identity: do nothing.
                 val entry = runCatching {
                     EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
                 }.getOrNull()
-                val pinConfigured = entry?.let { runCatching { it.parentPinStore().isConfigured() }.getOrDefault(false) } ?: false
-                if (ProtectionRemovedPolicy.shouldNotifyServer(outcome, pinConfigured, pinVerified)) {
-                    val settings = entry?.agentSettings()
-                    val deviceId = settings?.let { runCatching { it.deviceIdSync() }.getOrNull() }?.trim()
-                    val enrollmentKey = settings?.let { runCatching { it.enrollmentKeySync() }.getOrNull() }?.trim()
-                    if (!deviceId.isNullOrEmpty() && !enrollmentKey.isNullOrEmpty()) {
-                        runCatching {
-                            ProtectionRemovedWorker.enqueue(
-                                context,
-                                PendingProtectionRemoved(
-                                    atMs = removedAtMs,
-                                    enrollmentKey = enrollmentKey,
+                val settings = entry?.agentSettings()
+                GuardianAdminOnDisabledCoordinator.handleSanctionedRemoval(
+                    outcome = outcome,
+                    removedAtMs = removedAtMs,
+                    consumePinVerified = {
+                        val verified = TamperState.isSanctionedRemovalPinVerified(context)
+                        TamperState.clearSanctionedRemovalPinVerified(context)
+                        verified
+                    },
+                    readDeviceId = { settings?.let { runCatching { it.deviceIdSync() }.getOrNull() } },
+                    // the durable key, or the device id when there is none or it
+                    // cannot be read. The device id marks the notice legacy-bound: held, never sent.
+                    readEnrollmentKey = {
+                        settings?.let {
+                            runCatching { it.enrollmentKeySync() }
+                                .getOrElse { _ -> runCatching { settings.deviceIdSync() }.getOrNull() }
+                        }
+                    },
+                    resolvePinStatus = { deviceId ->
+                        val setupCompleted = SetupCompletionStore.isCompletedForDevice(context.applicationContext, deviceId)
+                        entry?.let {
+                            runCatching {
+                                it.parentPinStore().resolveStatus(
                                     deviceId = deviceId,
-                                ),
-                            )
-                        }.onFailure { Log.w(TAG, "could not enqueue protection-removed notice", it) }
+                                    setupCompletedOnce = setupCompleted,
+                                )
+                            }.getOrDefault(ParentPinStatus.UNVERIFIABLE)
+                        } ?: ParentPinStatus.UNVERIFIABLE
+                    },
+                    enqueue = { pending ->
+                        runCatching { ProtectionRemovedWorker.enqueue(context, pending) }
+                            .onFailure { Log.w(TAG, "could not enqueue protection-removed notice", it) }
+                    },
+                    sendNow = {
                         // Ahmed's 1499 fail 5: send now, while onDisabled holds the process alive. The
                         // uninstall that follows drops the queued job above, which stays the retry path.
                         sendNowBeforeUninstall(context, "protection-removed notice") {
                             ProtectionRemovedWorker.dispatchNow(context, fromOnDisabled = true)
                         }
-                    }
-                }
+                    },
+                )
             }
 
             AdminDisabledOutcome.TAMPER_ALERT -> {
@@ -177,6 +199,18 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
                 // drain derive the same dedupe key from it, so one deactivation posts one alert.
                 val disabledAtMs = System.currentTimeMillis()
                 Log.w(TAG, "device admin disabled — flagging tamper alert ($disabledAtMs)")
+                // Reconcile any pending parent-removal notice on tamper:
+                // confirmed same enrolment + observedInactive -> supersede (clear);
+                // confirmed same enrolment + ambiguous OR no durable key on either side -> suspend;
+                // known different enrolment -> untouched (dispatcher drops on mismatch).
+                // Tamper alert stays completely independent and intact.
+                val currentEnrollmentKey = runCatching {
+                    EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
+                        .agentSettings()
+                        .durableEnrollmentKeySync()
+                }.getOrNull()
+                runCatching { TamperState.handleUnauthorizedAdminDisabled(context, currentEnrollmentKey) }
+                    .onFailure { Log.w(TAG, "could not reconcile pending parent-removal notice on tamper", it) }
                 TamperState.setAdminDisabledAt(context, disabledAtMs)
                 // No parent-removal record here: an out-of-band removal stays a tamper alert.
                 TamperState.setAdminDisabledPending(context, true)
