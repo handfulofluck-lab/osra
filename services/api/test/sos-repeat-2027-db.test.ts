@@ -29,11 +29,25 @@ const schemaUrl = (() => {
   return u.toString();
 })();
 
+/** Runs once, between the read and the write of the next alert update. */
+const beforeWrite = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>) }));
 vi.mock("../src/db.js", async () => {
   const { PrismaClient } = await import("@prisma/client");
   const u = new URL(process.env.OSRA_TEST_DATABASE_URL ?? "postgresql://postgres@127.0.0.1:5432/osra_test_unused");
   u.searchParams.set("schema", "sos_repeat_2027");
-  return { prisma: new PrismaClient({ datasources: { db: { url: u.toString() } } }) };
+  const prisma = new PrismaClient({ datasources: { db: { url: u.toString() } } }).$extends({
+    query: {
+      alert: {
+        async updateMany({ args, query }) {
+          const run = beforeWrite.run;
+          beforeWrite.run = null;
+          await run?.();
+          return query(args);
+        },
+      },
+    },
+  });
+  return { prisma };
 });
 const store = vi.hoisted(() => new Map<string, string>());
 vi.mock("../src/redis.js", () => ({
@@ -54,6 +68,7 @@ vi.mock("../src/lib/push/notify.js", () => ({ notifyParentsOfAlert: notify }));
 const { prisma } = await import("../src/db.js");
 const { initialSosMetadata, readSosDeliveryMetadata } = await import("../src/lib/sosDelivery.js");
 const { runSosReminderSweep } = await import("../src/jobs/sosReminder.js");
+const { refreshOpenSosLocation } = await import("../src/lib/sosLocation.js");
 
 const START = Date.parse("2026-12-23T10:00:00.000Z");
 const at = (minute: number) => new Date(START + minute * 60_000);
@@ -105,4 +120,38 @@ const at = (minute: number) => new Date(START + minute * 60_000);
     expect((await runSosReminderSweep(at(6))).pushed).toHaveLength(0);
     expect(notify).toHaveBeenCalledTimes(2);
   });
+
+  // Mutant: write either one without comparing. The place or the repeat's number would be lost.
+  it.each(["the place lands first", "the repeat lands first"])(
+    "a fresh place and a repeat at the same moment both stay: %s",
+    async (order) => {
+      const family = await prisma.family.create({ data: { name: "Repeat Test", region: "EU" } });
+      const child = await prisma.child.create({ data: { familyId: family.id, displayName: "Test Child", birthYear: 2015 } });
+      const device = await prisma.device.create({ data: { childId: child.id, platform: "android", model: "Test", osVersion: "16" } });
+      const old = { lat: 25.1, lng: 55.1, accuracyM: 900, takenAt: at(-60).toISOString(), ageSeconds: 3600 };
+      const { id } = await prisma.alert.create({
+        data: {
+          childId: child.id,
+          familyId: family.id,
+          deviceId: device.id,
+          severity: "critical",
+          category: "sos",
+          title: "SOS",
+          body: "SOS pressed",
+          createdAt: at(0),
+          metadata: initialSosMetadata(old, at(0).toISOString()) as object,
+        },
+      });
+      const ping = { lat: 25.276987, lng: 55.296249, accuracyM: 12.5, timestamp: at(1) };
+      const place = () => refreshOpenSosLocation({ familyId: family.id, childId: child.id, deviceId: device.id }, ping, at(2));
+      const repeat = () => runSosReminderSweep(at(2));
+      const [first, second] = order === "the place lands first" ? [place, repeat] : [repeat, place];
+      beforeWrite.run = first;
+      await second();
+
+      const row = await prisma.alert.findUniqueOrThrow({ where: { id } });
+      expect(row.metadata).toMatchObject({ lat: 25.276987, lng: 55.296249, takenAt: at(1).toISOString(), ageSeconds: 0 });
+      expect(readSosDeliveryMetadata(row.metadata)?.seq).toBe(2);
+    },
+  );
 });
