@@ -25,7 +25,9 @@ internal sealed class RuntimeCoordinator : BackgroundService
     private CancellationToken _stoppingToken;
     private bool _shutdownRequested;
     private IHost? _runtime;
-    private bool _changeStopsRuntime; // a transition is stopping _runtime, so the end of the service leaves it alone
+    // The one host that a transition is stopping at this moment. The end of the service and Dispose leave this host to it and take
+    // every other. It ends under _gate in the same step in which the host leaves _runtime or its stop has failed.
+    private IHost? _stoppedByChange;
     private PendingHostShutdown? _pendingShutdown;
     private IHost? _uncertainFaultedHost;
     private bool _cleanupUnconfirmed;
@@ -236,18 +238,28 @@ internal sealed class RuntimeCoordinator : BackgroundService
             {
                 // Still not alone: a transition that has begun to stop this host finishes that by itself. One that has not
                 // begun sees the end of the service under the same lock and leaves the host to us.
-                if (_changeStopsRuntime) return;
-                runtime = _runtime;
-                _runtime = null;
+                runtime = TakeRuntimeLocked();
             }
-            if (runtime is null) return;
-            var stopResult = await StopHostBoundedAsync(runtime, disposeOnFault: true, logErrors: true);
-            stopResult.Pending?.ObserveCompletion();
+            if (runtime is not null) await StopForGoodAsync(runtime);
         }
         finally
         {
             if (alone) _transition.Release();
         }
+    }
+
+    private IHost? TakeRuntimeLocked()
+    {
+        if (_runtime is null || ReferenceEquals(_runtime, _stoppedByChange)) return null;
+        var runtime = _runtime;
+        _runtime = null;
+        return runtime;
+    }
+
+    private async Task StopForGoodAsync(IHost host)
+    {
+        var stopResult = await StopHostBoundedAsync(host, disposeOnFault: true, logErrors: true);
+        stopResult.Pending?.ObserveCompletion();
     }
 
     public async Task StartPairedRuntime(int sessionId, CancellationToken cancellationToken)
@@ -302,7 +314,7 @@ internal sealed class RuntimeCoordinator : BackgroundService
                 lock (_gate)
                 {
                     if (IsShuttingDownLocked()) throw new OperationCanceledException(_stoppingToken);
-                    _changeStopsRuntime = true;
+                    _stoppedByChange = previous;
                 }
                 var stopResult = await StopHostBoundedAsync(
                     previous,
@@ -310,13 +322,13 @@ internal sealed class RuntimeCoordinator : BackgroundService
                     logErrors: ShouldLogNextFailure());
                 if (stopResult.Kind == StopResultKind.Clean)
                 {
-                    lock (_gate) _runtime = null;
+                    lock (_gate) _runtime = _stoppedByChange = null;
                 }
                 else if (stopResult.Kind == StopResultKind.DisposeFailed)
                 {
                     lock (_gate)
                     {
-                        _runtime = null;
+                        _runtime = _stoppedByChange = null;
                         _cleanupUnconfirmed = true;
                     }
                     ExceptionDispatchInfo.Capture(stopResult.Exception!).Throw();
@@ -325,7 +337,7 @@ internal sealed class RuntimeCoordinator : BackgroundService
                 {
                     lock (_gate)
                     {
-                        _runtime = null;
+                        _runtime = _stoppedByChange = null;
                         _pendingShutdown = stopResult.Pending;
                     }
                     stopResult.Pending!.ObserveCompletion();
@@ -335,6 +347,14 @@ internal sealed class RuntimeCoordinator : BackgroundService
                 else
                 {
                     // Running host stop threw synchronously/within bound: keep A in _runtime, hold B, rethrow exact error.
+                    // When the service is ending, the end may have left A to us and gone, so A is stopped for good here.
+                    IHost? left;
+                    lock (_gate)
+                    {
+                        _stoppedByChange = null;
+                        left = IsShuttingDownLocked() ? TakeRuntimeLocked() : null;
+                    }
+                    if (left is not null) await StopForGoodAsync(left);
                     ExceptionDispatchInfo.Capture(stopResult.Exception!).Throw();
                 }
             }
@@ -399,7 +419,7 @@ internal sealed class RuntimeCoordinator : BackgroundService
         }
         finally
         {
-            lock (_gate) _changeStopsRuntime = false;
+            lock (_gate) _stoppedByChange = null; // only for an error that nobody expected; every way above has ended it
             _transition.Release();
         }
     }
@@ -828,8 +848,7 @@ internal sealed class RuntimeCoordinator : BackgroundService
         {
             _shutdownRequested = true;
             _retryPending = false;
-            runtime = _runtime;
-            _runtime = null;
+            runtime = TakeRuntimeLocked();
             pending = _pendingShutdown;
             _uncertainFaultedHost = null;
             lifetime = _lifetime;

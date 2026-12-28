@@ -636,8 +636,8 @@ try {
     $places = @(foreach ($family in 'Tcpip', 'Tcpip6') { "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\$family\Parameters\Interfaces\$card" })
     function Test-Ours([int]$Place, [string]$First) { return ([string][Microsoft.Win32.Registry]::GetValue($places[$Place], 'NameServer', '')).StartsWith($First) }
     # Windows would start a service that was ended by force again after 15 s, in the middle of a later row. The removal comes next.
-    & sc.exe failure $serviceName reset= 0 actions= '""' | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'The restart of the service was not switched off' }
+    & sc.exe failure $serviceName reset= 0 actions= '' | Out-Null
+    if ($LASTEXITCODE -ne 0 -or (& sc.exe qfailure $serviceName | Out-String) -match 'RESTART') { throw 'The restart of the service was not switched off' }
     [Diagnostics.Process]::EnterDebugMode() # an administrator may end a service's process only with this right
     $between = 0; $wrong = @()
     foreach ($round in 1..5) {
