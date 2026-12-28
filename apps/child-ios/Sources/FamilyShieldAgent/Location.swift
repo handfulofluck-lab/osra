@@ -381,7 +381,9 @@ public final class LocationController {
     @discardableResult
     public func reportGrant() async -> Int? {
         guard let identity = AgentIdentityStore.load() else { return nil }
-        let status = await client.reportGrant(identity, grant, capabilities: Self.capabilityReport?(grant))
+        var report = Self.capabilityReport?(grant)
+        report?.preciseLocation = grant == .noAccess ? nil : source.isPrecise
+        let status = await client.reportGrant(identity, grant, capabilities: report)
         await reportPreciseLocationOff()
         return status
     }

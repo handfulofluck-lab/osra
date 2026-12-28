@@ -118,6 +118,30 @@ final class PreciseLocationTests: XCTestCase {
         XCTAssertTrue(alerts().isEmpty, "this pairing never saw precise location")
     }
 
+    func testTheRegularReportSaysWhetherPreciseIsOnAndNothingWhileLocationIsOff() async throws {
+        pair()
+        LocationController.capabilityReport = {
+            CapabilityReport(client: .init(version: "0.1.0", build: 1, flavour: .testflight), screenTime: .approved,
+                             location: $0, backgroundRefreshOn: true, groups: nil)
+        }
+        defer { LocationController.capabilityReport = nil }
+        let controller = makeController()
+        for precise in [true, false] {
+            source.isPrecise = precise
+            _ = await controller.reportGrant()
+            XCTAssertEqual(try lastCapabilities()["preciseLocation"] as? Bool, precise)
+        }
+        source.authorizationStatus = .denied
+        _ = await controller.reportGrant()
+        XCTAssertNil(try lastCapabilities()["preciseLocation"], "location is off: the switch says nothing")
+    }
+
+    private func lastCapabilities() throws -> [String: Any] {
+        let sent = try XCTUnwrap(StubProtocol.requests.last(where: { $0.request.url?.path.hasSuffix("/telemetry") == true }))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: sent.body) as? [String: Any])
+        return try XCTUnwrap(json["capabilities"] as? [String: Any])
+    }
+
     /// The real ways in: the permission report (launch, app open, a change of the switch) and a new position.
     func testTheReportAndANewPositionBothLook() async {
         pair()

@@ -56,6 +56,9 @@ public struct CapabilityReport: Equatable {
     /// Nil when the groups could not be read: the report then leaves the field out, and the server keeps the last
     /// groups (a report without `groups` never erases them). An empty list says "no groups".
     public var groups: [Group]?
+    /// #2100: whether "Precise Location" is on. Nil while location is off, when the switch says nothing: the report
+    /// then leaves the field out.
+    public var preciseLocation: Bool?
 
     public init(client: Client, screenTime: ScreenTimeStatus, location: LocationGrant, backgroundRefreshOn: Bool,
                 groups: [Group]?) {
@@ -111,6 +114,7 @@ public struct CapabilityReport: Equatable {
         if let groups {
             body["groups"] = Self.wireGroups(groups)
         }
+        if let preciseLocation { body["preciseLocation"] = preciseLocation }
         return body
     }
 
