@@ -33,6 +33,13 @@ import 'test_app.dart';
 ///   `access_request`) -> negative-control request tests fail RED.
 /// - M4: Omit the neutral recorded qualifier on `SocialScreen` rows -> Social row test fails RED.
 void main() {
+  // Mutant: «کل» alone, which is yesterday and tomorrow (UI/UX Bureau, #2068).
+  test('Urdu says yesterday so that it cannot mean tomorrow', () {
+    final ur = lookupAppLocalizations(const Locale('ur'));
+    expect(ur.alertYesterdayAtTime('22:00'), startsWith('گزشتہ کل '));
+    expect(ur.p14DayYesterday, 'گزشتہ کل');
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(loadFrameFonts);
