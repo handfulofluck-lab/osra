@@ -50,6 +50,7 @@ jobs:
           test -f _site/ar/index.html
           test -f _site/privacy/index.html
           test -f _site/delete-account/index.html
+          test -f _site/ar/delete-account/index.html
           printf 'osratech.com\n' > _site/CNAME
           touch _site/.nojekyll
           find _site -type f | sort
