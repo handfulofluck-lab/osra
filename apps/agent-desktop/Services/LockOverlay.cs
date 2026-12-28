@@ -720,6 +720,9 @@ internal static class LockOverlay
                 };
                 keys.Controls.Add(key, first + i % 3, i / 3);
             }
+            // While the field is shut (see TypeAgain) the keys look switched off, so nobody types into nothing.
+            keys.Enabled = !field.ReadOnly;
+            field.ReadOnlyChanged += (_, _) => keys.Enabled = !field.ReadOnly;
             return keys;
         }
 
