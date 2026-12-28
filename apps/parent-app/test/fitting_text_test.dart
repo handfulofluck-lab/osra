@@ -366,4 +366,69 @@ void main() {
       expect(cut(tester), isEmpty, reason: 'width $width');
     }
   });
+
+  // Mutants: the margins or the icon left out of the sum; the usual chip for every name; the other chip for every name.
+  for (final scale in [1.0, 1.4, 2.0]) {
+    for (final direction in TextDirection.values) {
+      testWidgets('a WholeNameChip is Flutter\'s chip where the name fits, and whole where not, at $scale ${direction.name}',
+          (tester) async {
+        var usual = 0, wrapped = 0;
+        for (final icon in [null, Icons.chat]) {
+          for (final style in [null, AppTheme.light.textTheme.labelMedium]) {
+            for (var width = 120.0 * scale; width <= 190 * scale; width += 3) {
+              Future<Size> size(Widget chip) async {
+                await show(tester, (c) => Scaffold(body: Align(child: SizedBox(width: width, child: Wrap(children: [chip])))),
+                    width: 600, scale: scale, direction: direction);
+                return tester.getSize(find.byType(Chip));
+              }
+
+              const name = 'WhatsApp (copy)';
+              final flutters = await size(Chip(
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                avatar: icon == null ? null : Icon(icon, size: 16),
+                label: Text(name, style: style),
+              ));
+              // As wide as its room, it may already be squeezed by less than a pixel.
+              final fits = cut(tester).isEmpty && flutters.width < width;
+              final ours = await size(WholeNameChip(name, icon: icon, style: style));
+              final why = 'width $width, icon $icon, style $style';
+              expect(cut(tester), isEmpty, reason: why);
+              if (fits) {
+                usual++;
+                expect(ours, flutters, reason: why);
+              } else {
+                wrapped++;
+              }
+            }
+          }
+        }
+        expect(usual, greaterThan(10));
+        expect(wrapped, greaterThan(10));
+      });
+    }
+  }
+
+  // Mutant: the usual spaces inside the brackets.
+  testWidgets('a WholeNameChip breaks its name before a bracket, not inside it', (tester) async {
+    await show(
+      tester,
+      (c) => const Scaffold(
+        body: Align(child: SizedBox(width: 280, child: Wrap(children: [WholeNameChip('WhatsApp (النسخة الثانية)', icon: Icons.chat)]))),
+      ),
+      width: 320,
+      scale: 2,
+      direction: TextDirection.rtl,
+    );
+    final name = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.byType(Chip), matching: find.textContaining('WhatsApp', findRichText: true)).last);
+    final text = name.text.toPlainText();
+    double top(String part) {
+      final at = text.indexOf(part);
+      return name.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + 1)).first.top;
+    }
+
+    expect(top('('), greaterThan(top('W')));
+    expect(top(')'), top('('));
+  });
 }
