@@ -75,6 +75,38 @@ final class AlarmKitRingBackendTests: XCTestCase {
         }
     }
 
+    /// iOS doesn't give the list of alarms at the first or at the second look of a Stop.
+    /// Mutants: read a missing list as an empty one; drop the number of an alarm that nobody could look for.
+    func testAStopIsNeverConfirmedWhenIOSDidNotGiveTheList() async {
+        for (failing, cancelsAtFirst) in [(1, 0), (2, 1)] {
+            var alarms: Set<UUID> = [commandID], reads = 0
+            var cancelled: [UUID] = []
+            let backend = AlarmKitRingBackend(defaults: defaults, system: RingAlarmSystem(
+                ids: {
+                    reads += 1
+                    if reads == failing { throw URLError(.unknown) }
+                    return alarms
+                },
+                cancel: { cancelled.append($0); alarms.remove($0) }))
+            backend.activeAlarmIDs = [commandID]
+            let store = InMemoryRingStore()
+            store.save(RingState(commandId: commandID, startedAt: Date(), endAt: Date().addingTimeInterval(300),
+                                 monotonicStart: ProcessInfo.processInfo.systemUptime, bootSession: 1))
+            let controller = RingController(backend: backend, store: store, history: InMemoryRingHistory(),
+                                            reporter: RecordingRingReporter(), audioPlayer: FakeRingAudioPlayer(),
+                                            bootSession: { 1 })
+            let first = await controller.stop(.parentCommand, commandId: commandID)
+            XCTAssertEqual(first, .stopFailed, "look \(failing)")
+            XCTAssertEqual(cancelled.count, cancelsAtFirst, "look \(failing)")
+            XCTAssertEqual(backend.activeAlarmIDs, alarms, "look \(failing)")
+
+            let second = await controller.stop(.parentCommand, commandId: commandID)
+            XCTAssertNil(second, "look \(failing)")
+            XCTAssertEqual(cancelled, [commandID], "look \(failing)")
+            XCTAssertTrue(alarms.isEmpty)
+        }
+    }
+
     func testSentinelIDsForCommandMatchChainDates() {
         let backend = backend()
         let sentinels = backend.sentinelIDs(for: commandID)

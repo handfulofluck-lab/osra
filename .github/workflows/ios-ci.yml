@@ -256,11 +256,11 @@ jobs:
           # #2030 adds 14 cases for an SOS that iOS froze (526 -> 540).
           # #2030 adds five cases for an SOS answer after a relaunch (540 -> 545).
           # #1806 adds two cases for the alarms of earlier rings (545 -> 547).
-          # Its Stop half adds thirteen: what a Stop finds and what is still being set (547 -> 560).
+          # Its Stop half adds fourteen: what a Stop finds and what is still being set (547 -> 561).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 560:
-              print(f"macOS test count changed: expected 560, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 560:
+          if len(tests) != 561:
+              print(f"macOS test count changed: expected 561, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 561:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")

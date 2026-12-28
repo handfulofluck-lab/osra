@@ -5,6 +5,7 @@ import OSLog
 import AlarmKit
 import AppIntents
 import SwiftUI
+#endif
 
 enum RingAlarmLog {
     private static let logger = Logger(subsystem: "com.osratech.child", category: "Ring")
@@ -19,6 +20,27 @@ enum RingAlarmLog {
     }
 }
 
+/// What a Stop needs from iOS. Apart from AlarmKit, so that a list iOS doesn't give can be tried in a test.
+struct RingAlarmSystem {
+    /// This app's own alarms.
+    var ids: () throws -> Set<UUID>
+    var cancel: (UUID) throws -> Void
+
+    static let live = RingAlarmSystem(
+        ids: {
+            #if os(iOS)
+            if #available(iOS 26.0, *) { return Set(try AlarmManager.shared.alarms.map(\.id)) }
+            #endif
+            return []
+        },
+        cancel: { id in
+            #if os(iOS)
+            if #available(iOS 26.0, *) { try AlarmManager.shared.cancel(id: id) }
+            #endif
+        })
+}
+
+#if os(iOS)
 @available(iOS 26.0, *)
 private struct RingAlarmMetadata: AlarmMetadata {}
 
@@ -42,11 +64,18 @@ public final class AlarmKitRingBackend: RingBackend {
     private let chainInterval: TimeInterval
     private let now: () -> Date
     private let defaults: UserDefaults?
+    private let system: RingAlarmSystem
     var activeAlarmIDs: Set<UUID> = []
 
-    public init(leadTime: TimeInterval = 5, chainInterval: TimeInterval = 6,
-                now: @escaping () -> Date = Date.init,
-                defaults: UserDefaults? = UserDefaults(suiteName: AgentIdentityStore.suiteName)) {
+    public convenience init(leadTime: TimeInterval = 5, chainInterval: TimeInterval = 6,
+                            now: @escaping () -> Date = Date.init,
+                            defaults: UserDefaults? = UserDefaults(suiteName: AgentIdentityStore.suiteName)) {
+        self.init(leadTime: leadTime, chainInterval: chainInterval, now: now, defaults: defaults, system: .live)
+    }
+
+    init(leadTime: TimeInterval = 5, chainInterval: TimeInterval = 6, now: @escaping () -> Date = Date.init,
+         defaults: UserDefaults?, system: RingAlarmSystem) {
+        self.system = system
         self.leadTime = leadTime
         self.chainInterval = chainInterval
         self.now = now
@@ -84,7 +113,7 @@ public final class AlarmKitRingBackend: RingBackend {
         do {
             // Clearing any leftover chain before scheduling is best-effort: on a first ring,
             // or after part of a previous chain has already fired, the ids do not exist yet.
-            try? await cancelAll(for: id, throwOnError: false)
+            try? cancelAll(for: id)
             activeAlarmIDs.subtract(sentinelIDs(for: id, until: nil))
             activeAlarmIDs.insert(id)
             persistActiveAlarmIDs()
@@ -119,11 +148,9 @@ public final class AlarmKitRingBackend: RingBackend {
     /// `alarms` holds this app's own alarms only.
     @discardableResult
     public func clearAlarms(except id: UUID?) -> Bool {
-        #if os(iOS)
-        guard #available(iOS 26.0, *) else { return true }
         let existing: Set<UUID>
         do {
-            existing = Set(try AlarmManager.shared.alarms.map(\.id))
+            existing = try system.ids()
         } catch {
             RingAlarmLog.error("list old alarms", error)
             return false
@@ -133,7 +160,7 @@ public final class AlarmKitRingBackend: RingBackend {
         var left = 0
         for alarm in stray {
             do {
-                try AlarmManager.shared.cancel(id: alarm)
+                try system.cancel(alarm)
                 activeAlarmIDs.remove(alarm)
             } catch {
                 RingAlarmLog.error("cancel old alarm", error)
@@ -143,19 +170,13 @@ public final class AlarmKitRingBackend: RingBackend {
         persistActiveAlarmIDs()
         RingAlarmLog.info("old alarms found=\(stray.count) left=\(left)")
         return left == 0
-        #else
-        return true
-        #endif
     }
 
+    /// Fails when iOS doesn't give the list: an alarm nobody could look for isn't a cancelled one, and its number stays.
     public func stop(_ id: UUID) async throws {
-        #if os(iOS)
-        if #available(iOS 26.0, *) {
-            try await cancelAll(for: id, throwOnError: true)
-            activeAlarmIDs.subtract(alarmIDs(for: id, until: nil))
-            persistActiveAlarmIDs()
-        }
-        #endif
+        try cancelAll(for: id)
+        activeAlarmIDs.subtract(alarmIDs(for: id, until: nil))
+        persistActiveAlarmIDs()
     }
 
     public func isAlerting(_ id: UUID) async -> Bool {
@@ -189,20 +210,12 @@ public final class AlarmKitRingBackend: RingBackend {
     }
 
     public func scheduledIDs() async throws -> Set<UUID> {
-        #if os(iOS)
-        if #available(iOS 26.0, *) {
-            do {
-                let all = try Set(AlarmManager.shared.alarms.map(\.id))
-                return activeAlarmIDs.intersection(all)
-            } catch {
-                RingAlarmLog.error("scheduledIDs", error)
-                throw error
-            }
+        do {
+            return activeAlarmIDs.intersection(try system.ids())
+        } catch {
+            RingAlarmLog.error("scheduledIDs", error)
+            throw error
         }
-        return []
-        #else
-        return []
-        #endif
     }
 
     public func updates() async -> AsyncStream<Set<UUID>> {
@@ -298,24 +311,18 @@ extension AlarmKitRingBackend {
 }
 
 extension AlarmKitRingBackend {
-    private func cancelAll(for id: UUID, throwOnError: Bool) async throws {
-        #if os(iOS)
-        if #available(iOS 26.0, *) {
-            let ids = alarmIDs(for: id, until: nil)
-            let existing = (try? Set(AlarmManager.shared.alarms.map(\.id))) ?? []
-            var firstError: Error?
-            for alarmID in ids {
-                guard existing.contains(alarmID) else { continue }
-                do {
-                    try AlarmManager.shared.cancel(id: alarmID)
-                } catch {
-                    RingAlarmLog.error("cancel \(alarmID.uuidString)", error)
-                    if throwOnError, firstError == nil { firstError = error }
-                }
+    private func cancelAll(for id: UUID) throws {
+        let existing = try system.ids()
+        var firstError: Error?
+        for alarmID in alarmIDs(for: id, until: nil) where existing.contains(alarmID) {
+            do {
+                try system.cancel(alarmID)
+            } catch {
+                RingAlarmLog.error("cancel \(alarmID.uuidString)", error)
+                if firstError == nil { firstError = error }
             }
-            if let firstError { throw firstError }
         }
-        #endif
+        if let firstError { throw firstError }
     }
 }
 
