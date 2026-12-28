@@ -1257,6 +1257,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         var loaded = Config("enroll-a", "device-a");
         var handedOver = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
+        var barrierExpired = false;
         using var coordinator = CreateCoordinator(() => loaded, hosts, activity,
             (config, carry) => _store.CommitEnrollmentBoundary(config.LocalEnrollmentId!, carry),
             new DeterministicDelayController().DelayAsync, TimeSpan.FromMilliseconds(100));
@@ -1265,13 +1266,17 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         activity.OnResume = () =>
         {
             handedOver.TrySetResult();
-            release.Wait(TimeSpan.FromSeconds(30));
+            // Longer than TestWatchdog (same 5x margin as Row 16); the assertions below also verify the barrier
+            // stayed closed before release.Set(), so a StopAsync waiting on the change cannot slip past.
+            if (!release.Wait(TestWatchdog * 5)) Volatile.Write(ref barrierExpired, true);
         };
         var change = Task.Run(() => coordinator.StartPairedRuntime(1, CancellationToken.None));
         try
         {
             await handedOver.Task.WaitAsync(TestWatchdog);
             await coordinator.StopAsync(CancellationToken.None).WaitAsync(TestWatchdog);
+            Assert.False(Volatile.Read(ref barrierExpired));
+            Assert.False(change.IsCompleted);
             Assert.Equal(2, hosts.Count);
             Assert.All(hosts, host => Assert.Equal((1, 1), (host.StopCalls, host.DisposeCalls)));
             Assert.False(coordinator.RuntimeStarted);
