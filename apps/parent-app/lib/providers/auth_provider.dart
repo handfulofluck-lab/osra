@@ -195,7 +195,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
             previous.family?.id != next.family?.id);
     if (identityChanged) {
       notificationTapController.clear();
-      closeUndoSnackBars();
+      clearSessionSnackBars();
       unawaited(_cancelNotifications());
       _sessionScope.advance();
     }
@@ -525,7 +525,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         });
         if (superseded()) return false;
         notificationTapController.clear();
-        closeUndoSnackBars();
+        clearSessionSnackBars();
         await _cancelNotifications();
         if (superseded()) return false;
         var recordedSuccessor = false;
@@ -821,7 +821,7 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   final cleanupNotifications = ref.watch(sessionNotificationCleanupProvider);
   sessionScope.tokenStore.onTerminalSessionRefusal = () {
     notificationTapController.clear();
-    closeUndoSnackBars();
+    clearSessionSnackBars();
     unawaited(cleanupNotifications());
     sessionScope.advance();
   };

@@ -20,6 +20,7 @@ import 'rules_behind_banner.dart';
 import 'rules_overview_list.dart';
 import 'app_display.dart';
 import 'app_picker.dart';
+import 'iphone_web_filter.dart';
 import 'optional_categories.dart';
 import 'web_filter_p12_screen.dart' show WebFilterP12Screen, p12WebFilterEnabledProvider;
 import '../../theme/app_tokens.dart';
@@ -467,6 +468,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
   Widget _editorBody() => switch (_section) {
         null => RulesOverviewList(
             draft: _draft,
+            devices: ref.watch(familyProvider).valueOrNull?.devicesFor(widget.childId) ?? const <Device>[],
             displayTime: _onPhoneClock,
             onOpen: _open,
             onBedtimeChanged: _setBedtimeEnabled,
@@ -861,6 +863,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     void update(WebFilterRule Function(WebFilterRule) f) =>
         setState(() => _draft = RuleSet(id: _draft.id, childId: _draft.childId, screenTime: _draft.screenTime, webFilter: f(wf), appRules: _draft.appRules, routines: _draft.routines, socialMonitoring: _draft.socialMonitoring, contactAllowlist: _draft.contactAllowlist, alwaysAllowedApps: _draft.alwaysAllowedApps, appGroupRules: _draft.appGroupRules, updatedAt: _draft.updatedAt));
 
+    final devices = ref.watch(familyProvider).valueOrNull?.devicesFor(widget.childId) ?? const <Device>[];
     // Recommended categories first, then any legacy extras still editable.
     final categories = [...kRecommendedCategories, ...offeredOptionalCategories(wf.blockedCategories), for (final c in kLegacyWebCategories) if (!kRecommendedCategories.contains(c)) c];
 
@@ -876,11 +879,18 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         ),
         const Divider(height: AppSpace.xl),
         Text(l10n.blockedCategories, style: Theme.of(context).textTheme.titleMedium),
+        IphoneWebFilterLines(devices: devices),
         for (final c in categories)
           CheckboxListTile(
             key: ValueKey('category-$c'),
             dense: true,
             title: Text(l10n.webCategory(c)),
+            subtitle: switch (phonesNotBlocking(c, devices)) {
+              final phones when phones.isNotEmpty && wf.blockedCategories.contains(c) =>
+                NotBlockedOnNote(category: c, phones: phones),
+              _ when wf.blockedCategories.contains(c) && notOnIphone(c, devices) => Text(l10n.webCategoryNotOnIphone),
+              _ => null,
+            },
             value: wf.blockedCategories.contains(c),
             onChanged: (v) => update((w) {
               final cats = {...w.blockedCategories};
