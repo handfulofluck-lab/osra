@@ -155,5 +155,46 @@ void main() {
       expect(DateTime.parse(from as String), pings.first.timestamp!.subtract(const Duration(hours: 24)));
       expect(find.text(line), findsOneWidget);
     });
+
+    /// The family with child-1's own device on [first] and a second one, dev-9, on [second].
+    Map<String, dynamic> family(String first, [String? second]) {
+      final me = familyMeTwoChildren();
+      final devices = (me['devices'] as List).cast<Map<String, dynamic>>();
+      final own = devices.firstWhere((d) => d['childId'] == 'child-1');
+      me['devices'] = [
+        for (final d in devices) identical(d, own) ? {...d, 'platform': first} : d,
+        if (second != null) {...own, 'id': 'dev-9', 'platform': second},
+      ];
+      return me;
+    }
+
+    // Mutants: count an iPhone's positions; ask for the history although nobody is counted.
+    testWidgets("an iPhone's rough positions say nothing about its setting", (tester) async {
+      pings = [at(4, 2000), at(200, 2000)];
+      await open(tester, childPage, familyMe: family('ios'));
+      expect(asked(), 0);
+      expect(find.byKey(const ValueKey('roughLocationNote'), skipOffstage: false), findsNothing);
+    });
+
+    // Mutants: leave the child out as soon as one device is an iPhone; look only at the newest device; count dev-1 too.
+    testWidgets('next to an iPhone only the other phone counts', (tester) async {
+      pings = [at(1, 18), at(4, 2000, device: 'dev-9'), at(200, 2000, device: 'dev-9')];
+      await open(tester, childPage, familyMe: family('ios', 'android'));
+      expect(find.text(line), findsOneWidget);
+
+      pings = [at(1, 2000), at(4, 18, device: 'dev-9'), at(200, 2000)];
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, childPage, familyMe: family('ios', 'android'));
+      expect(asked(), greaterThan(0));
+      expect(find.byKey(const ValueKey('roughLocationNote'), skipOffstage: false), findsNothing);
+    });
+
+    // Mutant: count every device that isn't an iPhone, also one the child no longer has.
+    testWidgets('a phone that is no longer paired does not count', (tester) async {
+      pings = [at(4, 2000, device: 'gone'), at(200, 2000, device: 'gone')];
+      await open(tester, childPage);
+      expect(asked(), greaterThan(0));
+      expect(find.byKey(const ValueKey('roughLocationNote'), skipOffstage: false), findsNothing);
+    });
   });
 }

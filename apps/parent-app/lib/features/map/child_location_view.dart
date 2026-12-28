@@ -240,8 +240,16 @@ bool sharesOnlyRoughLocation(List<LocationPing> pings) {
 
 /// Whether the parent has to know that place alerts may not come (#1867). Asked again with every new position. Without
 /// an answer from the server it is an error, and [RoughLocationNote] says nothing.
+///
+/// An iPhone is left out: it reports only after a large movement, and such a position can be rough with precise location
+/// on. So is a device that is no longer the child's.
 final roughLocationProvider = FutureProvider.autoDispose.family<bool, String>((ref, childId) async {
-  final devices = ref.watch(familyProvider.select((f) => f.valueOrNull?.devicesFor(childId).length ?? 0));
+  // The ids as one string, because `select` compares by value.
+  final (count: devices, asked: askedIds) = ref.watch(familyProvider.select((f) {
+    final own = f.valueOrNull?.devicesFor(childId) ?? const <Device>[];
+    return (count: own.length, asked: own.where((d) => d.platform.toLowerCase() != 'ios').map((d) => d.id).join(','));
+  }));
+  if (askedIds.isEmpty) return false;
   final newest = await ref.watch(locationProvider(childId).future);
   final at = newest?.timestamp;
   if (newest == null || at == null) return false;
@@ -251,10 +259,11 @@ final roughLocationProvider = FutureProvider.autoDispose.family<bool, String>((r
     'from': at.subtract(_roughLocationLookBack).toUtc().toIso8601String(),
   });
   final pings = res.data is Map ? (res.data as Map)['pings'] : null;
+  final counted = askedIds.split(',').toSet();
   return sharesOnlyRoughLocation([
     for (final p in pings is List ? pings : const [])
       if (p is Map) LocationPing.fromJson(Map<String, dynamic>.from(p)),
-  ]);
+  ].where((p) => counted.contains(p.deviceId)).toList());
 });
 
 /// Tells the parent why place alerts may not come, and what to change on the child's phone. Nothing while the phone
