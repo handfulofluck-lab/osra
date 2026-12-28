@@ -1079,6 +1079,7 @@ account without a password; and a removal during a lock. Three programs try all 
 Windows' three programs and the desktop, also while the page and its helper start again after a crash and at a later lock: one
 of the same person with ordinary rights and one in a second standard account must get no right at all. The third runs as
 administrator and gets some. That is **not a pass but the known limit**: whoever is an administrator can switch OSRA off anyway.
+The resolution is changed while the page is on its own desktop: it covers the whole screen within two seconds, and what is typed stays.
 The same script has a second part (`-Part lock-help`, a job of its own): Windows doesn't let its three programs come to the
 page. The value `LockPageNotes` in `HKLM\SOFTWARE\OSRA`, which only an administrator can write, says how many of them still
 may, so every run has the refusal from the start and the one in the middle. The page then speaks by itself and has number keys;

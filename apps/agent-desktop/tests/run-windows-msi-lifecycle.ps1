@@ -200,9 +200,9 @@ function Assert-ServiceRecovery {
     Assert-Ok "SCM reports reset 86400 and exactly restarts at 15000, 60000, 300000 ms (sc qfailure)" $qOk
 }
 
-# Only for a service that did not come back: what Windows and the service say about it. It decides nothing.
+# Only for a service that did not come back, or not at its time: what Windows and the service say about it. It decides nothing.
 function Write-RestartEvidence {
-    param([datetime]$From, [System.Diagnostics.Stopwatch]$Since, [int]$OldPid, [string[]]$Seen)
+    param([datetime]$From, [System.Diagnostics.Stopwatch]$Since, [int]$OldPid, [string[]]$Seen, [switch]$Back)
     function Get-Look {
         $service = Get-OsraService
         if ($null -eq $service) { return 'no service' }
@@ -210,7 +210,7 @@ function Write-RestartEvidence {
         $born = if ([int]$service.ProcessId -gt 0 -and $null -ne $process) { try { $process.StartTime.ToUniversalTime().ToString('HH:mm:ss.f') } catch { 'not readable' } } else { '-' }
         return "$($service.State), exit code $($service.ExitCode), PID $($service.ProcessId), started $born"
     }
-    Write-Output '--- the service did not come back in time ---'
+    Write-Output '--- the service did not come back at its time ---'
     # A clock that was set meanwhile would show here.
     Write-Output ("ended at {0:HH:mm:ss.f} UTC with PID {1}; now {2:HH:mm:ss.f} UTC, {3:N1} s by the stopwatch, {4:N1} s by the clock" -f $From.ToUniversalTime(), $OldPid, (Get-Date).ToUniversalTime(), $Since.Elapsed.TotalSeconds, ((Get-Date) - $From).TotalSeconds)
     $Seen | ForEach-Object { Write-Output "  $_" }
@@ -227,6 +227,7 @@ function Write-RestartEvidence {
             Where-Object { $source = $_.ProviderName; @($log.Of | Where-Object { $source -like $_ }).Count -gt 0 } | Select-Object -Last 60 |
             ForEach-Object { Write-Output ("{0:HH:mm:ss.f} {1} {2}: {3}" -f $_.TimeCreated.ToUniversalTime(), $_.ProviderName, $_.Id, ([string]$_.Message -replace '\s+', ' ')) }
     }
+    if ($Back) { return }
     # Late or never? The row is red either way.
     $late = [System.Diagnostics.Stopwatch]::StartNew(); $last = ''
     while ($late.Elapsed.TotalSeconds -lt 120) {
@@ -267,6 +268,9 @@ function Stop-ServiceHardAndWaitForNewProcess {
         throw "FAILED: ${Label} - service did not come back with a new PID within $($MaxSeconds + 10) s"
     }
     Write-Output ("{0}: PID {1} -> {2} after {3:N1} s" -f $Label, $oldPid, [int]$restarted.ProcessId, $elapsed)
+    if ($elapsed -lt $MinSeconds -or $elapsed -gt $MaxSeconds) {
+        try { Write-RestartEvidence -From $from -Since $stopwatch -OldPid $oldPid -Seen $seen -Back } catch { Write-Output "the evidence is not complete: $($_.Exception.Message)" }
+    }
     Assert-Ok "${Label}: new PID and restarted not before $MinSeconds s, no later than $MaxSeconds s ($([math]::Round($elapsed, 1)) s)" ($elapsed -ge $MinSeconds -and $elapsed -le $MaxSeconds)
 }
 

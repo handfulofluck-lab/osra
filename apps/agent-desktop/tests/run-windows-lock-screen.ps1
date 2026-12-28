@@ -301,6 +301,34 @@ try {
     $null = Ask "type 40 $(('08 ' * 20).Trim())"
     $null = Ask "type 120 $(ConvertTo-Keys $wrong) 0D"
     Assert-Ok 'a wrong PIN empties the field, and the page stays' ((Wait-Until 20 { [string]@((Get-Front).fields)[0] -eq '' }) -and (Test-Page))
+    # Another resolution while the page is on its own desktop. Mutants: read the size of the screen only once; make a new page
+    # without what is typed; take the change for another program's doing and empty the field.
+    $null = Ask 'type 60 37 37 37'; $null = Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq 3 }
+    $was = $null; $size = $null
+    foreach ($try in @(1280, 720), @(1024, 768), @(800, 600)) {
+        $size = Ask "size $($try[0]) $($try[1])"
+        if (-not $was) { $was = $size.before }
+        if ($size.result -eq 0 -and ($size.after -join 'x') -ne ($was -join 'x')) { break }
+    }
+    if (($size.after -join 'x') -eq ($was -join 'x')) {
+        Write-Host "  Windows refuses another resolution on the page's own desktop ($($size.result)): this is part of the check by hand"
+    }
+    else {
+        foreach ($step in 'another resolution', 'the old one again') {
+            if ($step -eq 'the old one again') { $size = Ask "size $($was[0]) $($was[1])" }
+            $watch = [Diagnostics.Stopwatch]::StartNew(); $covers = -1; $told = @()
+            while ($watch.Elapsed.TotalSeconds -lt 4) {
+                $look = Get-Front
+                if ($covers -lt 0 -and $look.program -eq 'OSRA' -and $look.width -eq $size.after[0] -and $look.height -eq $size.after[1]) { $covers = [Math]::Round($watch.Elapsed.TotalSeconds, 1) }
+                $told += (Get-Record).inFront; Start-Sleep -Milliseconds 100
+            }
+            $no = @($told | Where-Object { $_ -ne $true }).Count
+            Assert-Ok "${step}: the page covers the whole screen within two seconds ($($size.after -join ' x '), after $covers s)" ($covers -ge 0 -and $covers -le 2)
+            Assert-Ok "${step}: the service says 'in front' all the time ($no of $($told.Count) looks say no)" ($no -eq 0)
+            Assert-Ok "${step}: the three digits are still there" (([string]@((Get-Front).fields)[0]).Length -eq 3)
+        }
+    }
+    $null = Ask 'type 40 08 08 08'
     # Mutant: leave the keys of SOS to the tray, which is on the other desktop.
     $alerts = Get-Alerts '"sos"'
     $null = Ask 'type 100 10+7A'; $sosAt = [Diagnostics.Stopwatch]::StartNew()
