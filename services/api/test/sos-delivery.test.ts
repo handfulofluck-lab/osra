@@ -584,6 +584,35 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     expect(late.missed).toEqual(["app:75@85"]);
   });
 
+  // Mutants: clear the mark only when this server saw it at the start, or set it without a look at the claim.
+  it.each(["before the other one sends", "after the other one has sent"])(
+    "a repeat that one server sent is not reported as missed when another could not read the SOS, %s (#2027)",
+    async (order) => {
+      await sweepSos(60);
+      const at = (minute: number) => new Date(Date.parse("2026-11-29T00:00:00.000Z") + minute * 60_000);
+      const lines: string[] = [];
+      vi.spyOn(console, "error").mockImplementation((line: unknown) => void lines.push(String(line)));
+      // sweepSos keeps serving the same row, open and readable.
+      const readOpen = prismaMock.alert.findUnique.getMockImplementation()!;
+      let other: Awaited<ReturnType<typeof runSosReminderSweep>> | undefined;
+      prismaMock.alert.findUnique.mockImplementationOnce(async (args: unknown) => {
+        if (order === "after the other one has sent") {
+          other = await runSosReminderSweep(at(75));
+          throw new Error("read_failed");
+        }
+        prismaMock.alert.findUnique.mockImplementationOnce(async () => {
+          throw new Error("read_failed");
+        });
+        other = await runSosReminderSweep(at(75));
+        return readOpen(args);
+      });
+      const first = await runSosReminderSweep(at(75));
+      expect([...first.pushed, ...other!.pushed]).toHaveLength(1);
+      expect((await runSosReminderSweep(at(90))).pushed).toHaveLength(1);
+      expect(lines).toEqual([]);
+    },
+  );
+
   // Mutant: stay silent while Redis is away, report every sweep, or report when no repeat is due.
   it("tells the team while Redis holds the repeats up, at most every 10 minutes (#2027)", async () => {
     const run = await sweepSos(30, { redisDown: (m) => m >= 4.5 && m < 27 });
@@ -1212,6 +1241,26 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     expect(mail("fr@example.invalid").subject).toBe("SOS OSRA : \u2068Lina\u2069 a besoin d’aide");
     expect(mail("tr@example.invalid").text).toContain(link);
     expect(mail("none@example.invalid").subject).toContain(" · ");
+  });
+
+  // Mutant: count back from any age. The email then throws on the date, and the parent gets no SOS email.
+  it("still sends the email and the text when the age of the position is impossible (#2036)", async () => {
+    const sms = new CaptureSmsSender();
+    const email = new CaptureEmailSender();
+    setSmsSender(sms);
+    setEmailSender(email);
+    setSosPhoneResolver(() => "+971501112233");
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p1", email: "a@example.invalid", role: "owner", permissions: [], language: "en" },
+    ]);
+    const outcome = await dispatchSosOutOfBandChannels(
+      "fam-1",
+      { id: "sos-age", childId: "c1", category: "sos", metadata: { lat: 25.11, lng: 55.2, ageSeconds: 10_000_000_000_000 } },
+      "Lina",
+    );
+    expect(outcome).toMatchObject({ emailSent: 1, emailFailed: 0, smsAccepted: 1 });
+    expect(email.sent[0].text).toContain("The time of this position is not known.");
+    expect(sms.sent[0].body).toBe("OSRA SOS: Lina needs help. Open OSRA to see where.");
   });
 
   // Mutant: name the child without looking at the family, or let that look-up stop the SOS.

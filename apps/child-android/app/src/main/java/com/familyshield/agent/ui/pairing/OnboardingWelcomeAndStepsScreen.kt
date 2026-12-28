@@ -137,6 +137,8 @@ data class PairingStepCopy(
     val connectButton: String,
     val scanQrButton: String,
     val wipeNotice: String? = null,
+    /** Title and text after the phone was removed from its family; the way to pair stays below it. */
+    val removedNotice: Pair<String, String>? = null,
     val scannedReview: ScannedPairingReviewCopy? = null,
     val serverLabel: String? = null,
     val serverHint: String? = null,
@@ -1160,11 +1162,9 @@ private fun OsraTransparencyCard(
                 .padding(OsraTokens.spaces.md),
             verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.sm),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            // Beside each other at large text, the badge squeezes the title until words break in the middle.
+            val stacked = LocalDensity.current.fontScale >= LARGE_TEXT_FONT_SCALE_THRESHOLD
+            val title: @Composable (Modifier) -> Unit = { titleModifier ->
                 Text(
                     text = card.title,
                     style = MaterialTheme.typography.titleMedium.copy(
@@ -1172,8 +1172,10 @@ private fun OsraTransparencyCard(
                     ),
                     color = palette.ink,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
+                    modifier = titleModifier,
                 )
+            }
+            val badge: @Composable (Modifier) -> Unit = { badgeModifier ->
                 Text(
                     text = card.badge,
                     style = MaterialTheme.typography.labelMedium.copy(
@@ -1181,8 +1183,21 @@ private fun OsraTransparencyCard(
                     ),
                     color = palette.primary,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = OsraTokens.spaces.sm),
+                    modifier = badgeModifier,
                 )
+            }
+            if (stacked) {
+                title(Modifier.fillMaxWidth())
+                badge(Modifier.fillMaxWidth())
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    title(Modifier.weight(1f))
+                    badge(Modifier.padding(start = OsraTokens.spaces.sm))
+                }
             }
             card.items.forEach { item ->
                 Column(
@@ -1279,6 +1294,42 @@ fun OnboardingPairingStepScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            copy.removedNotice?.let { (title, text) ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = 1.dp,
+                            color = palette.cardBorder,
+                            shape = RoundedCornerShape(radii.card),
+                        ),
+                    color = palette.card,
+                    shape = RoundedCornerShape(radii.card),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(OsraTokens.spaces.md),
+                        verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.xs),
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                textDirection = TextDirection.Unspecified,
+                            ),
+                            color = palette.ink,
+                        )
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                textDirection = TextDirection.Unspecified,
+                            ),
+                            color = palette.ink,
+                        )
+                    }
+                }
+            }
 
             copy.wipeNotice?.let { notice ->
                 Surface(

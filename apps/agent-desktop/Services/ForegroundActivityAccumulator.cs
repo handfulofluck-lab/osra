@@ -57,6 +57,12 @@ public sealed class ForegroundActivityAccumulator : IEnrollmentActivityGate
         lock (_sampleGate)
         {
             if (_enrollmentSamplingPaused) return;
+            if (_store.ServicePaused)
+            {
+                // #2024: no second of the pause, nor one from just before it, may count when the service is back.
+                ResetEnrollmentCarry();
+                return;
+            }
             AddSampleCore(sessionId, processName, utcNow);
         }
     }

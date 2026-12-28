@@ -112,6 +112,27 @@ void main() {
     });
   });
 
+  // Mutant: take an unknown time for "now", as before. A parent would drive to an old place that reads "1 min ago".
+  for (final entry in <String, Object?>{
+    'an impossible age': 10000000000000,
+    'an age too large for a number': double.infinity,
+    'no age': null,
+  }.entries) {
+    test('a place with ${entry.key} is shown, and never as fresh (#2036)', () {
+      final alert = sos(metadata: {'lat': 25.2769, 'lng': 51.5211, 'ageSeconds': entry.value});
+      final fix = alert.location!;
+      expect(fix.age, isNull);
+      final text = SosFixText.of(alert, fix, alertAt);
+      expect(text.locationLine(en, fix.isolatedCoords),
+          'Last location: \u206625.27690, 51.52110\u2069. The time of this position is not known.');
+      expect(text.locationLine(ar, fix.isolatedCoords),
+          'آخر موقع: \u206625.27690, 51.52110\u2069. وقت تحديد هذا الموقع غير معروف.');
+      expect(text.pinCaption(en, 'SOS'), 'SOS');
+      expect(VisibleAlert.from(alert, l10n: en, isEnglish: true, now: alertAt).body,
+          endsWith('The time of this position is not known. Tap to see it on the map.'));
+    });
+  }
+
   // Before the date words are loaded. Mutant: let the time throw, and the parent gets no SOS notification.
   test('an SOS is shown without its time when the time cannot be written', () {
     final visible = VisibleAlert.from(sos(metadata: fixAgo(3)), l10n: en, isEnglish: true, now: alertAt);
@@ -187,7 +208,7 @@ void main() {
         'fr': 'SOS déclenché à $clock. ',
         'id': 'SOS ditekan pukul $clock. ',
         'ms': 'SOS ditekan pada $clock. ',
-        'tr': 'SOS düğmesine saat $clock basıldı. ',
+        'tr': 'SOS düğmesine basıldı (saat $clock). ',
         'ur': 'SOS بوقت $clock دبایا گیا۔ ',
       };
       for (final MapEntry(key: locale, value: sentence) in first.entries) {

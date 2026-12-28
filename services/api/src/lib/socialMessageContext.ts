@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { CONSENT_PERIOD_MAX_CHARS } from "./consentPeriod.js";
 import { normalizeSocialMonitoring } from "./ruleSync.js";
 import { decryptSnippet, encryptSnippet } from "./snippetVault.js";
 
@@ -45,6 +46,8 @@ export const SocialContextUploadSchema = z
     receipt: z.string().min(16).max(1024),
     before: z.array(ContextLineSchema).max(MAX_CONTEXT_BEFORE).optional(),
     after: z.array(ContextLineSchema).max(MAX_CONTEXT_AFTER).optional(),
+    /** The settings period the lines were captured in, as the phone got it with its rules. */
+    consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
   })
   .refine((v) => (v.before && v.before.length > 0) || (v.after && v.after.length > 0), {
     message: "At least one context line (before or after) is required",
