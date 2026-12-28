@@ -123,6 +123,13 @@ class GalleryFamily {
         'deviceId': null,
       };
 
+  /// #2325: the phone reported an arrival later, once today and once another day.
+  Map<String, dynamic> lateArrival(Duration ago) => alert('al-late-arrival', 'info', 'geofence', const Duration(minutes: 20), metadata: {
+        'bodyKey': 'alertBodyGeofenceEnter',
+        'bodyParams': {'label': 'School'},
+        'crossedAt': at(ago),
+      });
+
   /// The server knows a kind of alert that this app has no text for.
   Map<String, dynamic> get newerAlert => alert('al-newer', 'warning', 'child_deleted', const Duration(hours: 1),
       body: "Maya's profile was moved to another family (a made-up text). Ask the other parent about it.",
