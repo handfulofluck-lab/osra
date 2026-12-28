@@ -39,6 +39,7 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
     ContentRootPath = AppContext.BaseDirectory,
 });
 DesktopRuntime.AddTray(builder.Services, config);
+SteadyLog.Use(builder.Services);
 var host = builder.Build();
 if (!wasPaired)
 {
