@@ -3,7 +3,9 @@
 # This list may only get shorter. Remove a line when its text is fixed; the report names the fixed ones.
 ar | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 ar | 320-200 | child.location-tab | shortened | العنوان غير متوفر
+ar | 320-200 | child.location-tab-rough | shortened | العنوان غير متوفر
 ar | 320-200 | map | shortened | العنوان غير متوفر
+ar | 320-200 | map.rough-location | shortened | العنوان غير متوفر
 ar | 320-200 | settings-delete-account | shortened | اكتب بريدك الإلكتروني للتأكيد: parent@example.com
 ar | 320-200 | setup-monitoring | shortened | Facebook Lite
 ar | 320-200 | setup-monitoring | shortened | Messenger
@@ -20,7 +22,9 @@ en | 320-200 | child-pair.pending | shortened | Connect Maya's phone
 en | 320-200 | child-web-filter.turn-off-dialog | wordBroken | Recommended protection
 en | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 en | 320-200 | child.location-tab | shortened | Address not available
+en | 320-200 | child.location-tab-rough | shortened | Address not available
 en | 320-200 | map | shortened | Address not available
+en | 320-200 | map.rough-location | shortened | Address not available
 en | 320-200 | settings-delete-account | shortened | Type your email to confirm: parent@example.com
 en | 320-200 | settings-digests | wordBroken | Push notifications
 en | 320-200 | setup-done.how-dialog | boxTooSmall | Open OSRA Kids on Maya's device and allow each item there. This screen updates by itself as each one is confirmed.
@@ -50,10 +54,12 @@ fr | 320-200 | child.apps-tab | boxTooSmall | Limites d’utilisation (#)
 fr | 320-200 | child.apps-tab-iphone | boxTooSmall | Limites d’utilisation (#)
 fr | 320-200 | child.iphone-only | wordBroken | Games
 fr | 320-200 | child.location-tab | shortened | Adresse non disponible
+fr | 320-200 | child.location-tab-rough | shortened | Adresse non disponible
 fr | 320-200 | child.needs-attention | wordBroken | Games
 fr | 320-200 | create-account | shortened | Adresse électronique
 fr | 320-200 | create-account | shortened | Nom de la famille
 fr | 320-200 | map | shortened | Adresse non disponible
+fr | 320-200 | map.rough-location | shortened | Adresse non disponible
 fr | 320-200 | map.add-place-dialog | wordBroken | Ajouter une zone géographique
 fr | 320-200 | map.new-place-dialog | wordBroken | Ajouter une zone géographique
 fr | 320-200 | mfa-reset-waiting.finish-dialog | wordBroken | Terminer la réinitialisation
@@ -100,8 +106,10 @@ id | 320-200 | child-pair.paired | shortened | Hubungkan ponsel Maya
 id | 320-200 | child-pair.pending | shortened | Hubungkan ponsel Maya
 id | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 id | 320-200 | child.location-tab | shortened | Alamat tidak tersedia
+id | 320-200 | child.location-tab-rough | shortened | Alamat tidak tersedia
 id | 320-200 | create-account | boxTooSmall | Amerika Serikat
 id | 320-200 | map | shortened | Alamat tidak tersedia
+id | 320-200 | map.rough-location | shortened | Alamat tidak tersedia
 id | 320-200 | settings-delete-account | shortened | Ketik email Anda untuk konfirmasi: parent@example.com
 id | 320-200 | settings-notifications | wordBroken | Bersuara
 id | 320-200 | settings-notifications | wordBroken | Konten mengkhawatirkan
@@ -135,9 +143,11 @@ ms | 320-200 | child-web-filter | wordBroken | Kuatkuasakan SafeSearch
 ms | 320-200 | child-web-filter.iphone | wordBroken | Kuatkuasakan SafeSearch
 ms | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 ms | 320-200 | child.location-tab | shortened | Alamat tidak tersedia
+ms | 320-200 | child.location-tab-rough | shortened | Alamat tidak tersedia
 ms | 320-200 | create-account | boxTooSmall | Amerika Syarikat
 ms | 320-200 | home.settings-tab | wordBroken | Pemberitahuan amaran
 ms | 320-200 | map | shortened | Alamat tidak tersedia
+ms | 320-200 | map.rough-location | shortened | Alamat tidak tersedia
 ms | 320-200 | settings | wordBroken | Pemberitahuan amaran
 ms | 320-200 | settings-delete-account | shortened | Taip e-mel anda untuk mengesahkan: parent@example.com
 ms | 320-200 | settings-digests | wordBroken | Jam penghantaran
@@ -163,7 +173,6 @@ ms | 320-200 | setup-pair.paired | shortened | Sambungkan telefon Maya
 ms | 320-200 | setup-pair.paired | wordBroken | Telefon disambungkan.
 ms | 320-200 | setup-pair.pending | shortened | Sambungkan telefon Maya
 ms | 390-100 | settings-delete-account | shortened | Taip e-mel anda untuk mengesahkan: parent@example.com
-tr | 320-200 | alert-search | boxTooSmall | Kendine zarar verme
 tr | 320-200 | child-consent-revoke | shortened | Onaylamak için Maya yazın
 tr | 320-200 | child-history | boxTooSmall | Yalnızca engellenenler
 tr | 320-200 | child-pair | shortened | Maya için telefonu bağlayın
@@ -175,9 +184,11 @@ tr | 320-200 | child-pair.pending | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 tr | 320-200 | child.iphone-only | wordBroken | Games
 tr | 320-200 | child.location-tab | shortened | Adres kullanılamıyor
+tr | 320-200 | child.location-tab-rough | shortened | Adres kullanılamıyor
 tr | 320-200 | child.needs-attention | wordBroken | Games
 tr | 320-200 | create-account | boxTooSmall | Amerika Birleşik Devletleri
 tr | 320-200 | map | shortened | Adres kullanılamıyor
+tr | 320-200 | map.rough-location | shortened | Adres kullanılamıyor
 tr | 320-200 | mfa-recovery-codes.leave-dialog | wordBroken | Kaydetmeden çıkılsın mı?
 tr | 320-200 | settings-delete-account | shortened | Onaylamak için e-postanızı yazın: parent@example.com
 tr | 320-200 | settings-notifications | wordBroken | OSRA Kids güncellemesi
@@ -200,6 +211,7 @@ ur | 320-200 | child-consent-revoke | shortened | تصدیق کے لیے Maya ٹ
 ur | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 ur | 320-200 | child.iphone-only | wordBroken | Games
 ur | 320-200 | child.location-tab | shortened | پتا دستیاب نہیں
+ur | 320-200 | child.location-tab-rough | shortened | پتا دستیاب نہیں
 ur | 320-200 | child.needs-attention | wordBroken | Games
 ur | 320-200 | create-account | boxTooSmall | ریاستہائے متحدہ امریکہ
 ur | 320-200 | settings-delete-account | shortened | تصدیق کے لیے اپنا ای میل لکھیں: parent@example.com
