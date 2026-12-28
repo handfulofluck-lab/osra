@@ -229,6 +229,20 @@ function Format-ErrorPageSnapshot($Snapshot) {
     $hasBody = ([bool]$Snapshot.body).ToString().ToLowerInvariant()
     return "readyState=$($Snapshot.readyState), .error-code=$hasCode, body=$hasBody, innerText=$($Snapshot.innerText), textContent=$($Snapshot.textContent), outerHTML=$($Snapshot.outerHTML)"
 }
+# True only when a single poll snapshot is readable and shows a complete, empty bare HTML shell (outerHTML <= 39).
+function Test-BlankErrorSnapshot($Snapshot) {
+    if ($null -eq $Snapshot) { return $false }
+    try {
+        if (([string]$Snapshot.text).Trim().Length -gt 0) { return $false }
+        return ([string]$Snapshot.readyState) -ceq 'complete' -and
+            (-not [bool]$Snapshot.errorCode) -and
+            ([int]$Snapshot.innerText -eq 0) -and
+            ([int]$Snapshot.textContent -eq 0) -and
+            ([int]$Snapshot.outerHTML -ge 0 -and [int]$Snapshot.outerHTML -le 39)
+    } catch {
+        return $false
+    }
+}
 function Get-Page($Browser, [string]$Site) {
     try {
         Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "http://$Site/" } | Out-Null
@@ -237,19 +251,21 @@ function Get-Page($Browser, [string]$Site) {
         if ($page -notlike 'chromewebdata|*') { return $page }
         # The browser's own error page, and its driver said nothing. The page names the reason, sometimes a moment later.
         $pollScript = Get-ErrorPagePollScript
-        $polls = @{ HasFirst = $false; First = $null; Last = $null }
+        $polls = @{ HasFirst = $false; First = $null; Last = $null; AllBlank = $true }
         $null = Wait-Until 10 {
             $snapshot = Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
                     script = $pollScript; args = @() }
             if (-not $polls.HasFirst) { $polls.HasFirst = $true; $polls.First = $snapshot }
             $polls.Last = $snapshot
+            if (-not (Test-BlankErrorSnapshot $snapshot)) { $polls.AllBlank = $false }
             $textNow = if ($null -ne $snapshot) { [string]$snapshot.text } else { '' }
             $textNow -cmatch '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b'
         }
         $text = if ($null -ne $polls.Last) { [string]$polls.Last.text } else { '' }
         $code = [regex]::Match($text, '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b').Value
         if ($code) { return "error page: $code" }
-        $diag = "first[$(Format-ErrorPageSnapshot $polls.First)] last[$(Format-ErrorPageSnapshot $polls.Last)]"
+        $allBlank = ($polls.HasFirst -and $polls.AllBlank).ToString().ToLowerInvariant()
+        $diag = "first[$(Format-ErrorPageSnapshot $polls.First)] last[$(Format-ErrorPageSnapshot $polls.Last)] allBlank=$allBlank"
         $trimmed = $text.Trim()
         if ($trimmed) { return "error page without a code: $($trimmed.Substring(0, [math]::Min(300, $trimmed.Length))); $diag" }
         return "error page without a code: $diag"
@@ -285,7 +301,7 @@ function Invoke-NameNotFoundSelfTest {
             @{ Name = 'a refused connection, on the page'; Page = 'error page: ERR_CONNECTION_REFUSED'; Expected = $false },
             @{ Name = 'a timeout from the driver'; Page = $driver + 'net::ERR_CONNECTION_TIMED_OUT"'; Expected = $false },
             @{ Name = 'an error page without a code'; Page = 'error page without a code: '; Expected = $false },
-            @{ Name = 'an error page without a code and with poll diagnostics'; Page = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=38] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=38]'; Expected = $false },
+            @{ Name = 'an error page without a code and with poll diagnostics'; Page = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=38] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=38] allBlank=true'; Expected = $false },
             @{ Name = 'no answer'; Page = ''; Expected = $false })) {
         Assert-Ok "self-test, name not found = $($case.Expected): $($case.Name)" ((Test-NameNotFound $case.Page) -eq $case.Expected)
     }
@@ -317,7 +333,7 @@ function Invoke-GetPageDiagnosticSelfTest {
         [pscustomobject]@{ text = ''; readyState = 'interactive'; errorCode = $false; body = $true; innerText = 0; textContent = 20; outerHTML = 200 },
         [pscustomobject]@{ text = ''; readyState = 'complete'; errorCode = $true; body = $true; innerText = 0; textContent = 142; outerHTML = 4821; source = '<html>CANARY_HTML_LAST</html>' }
     )
-    $expectedEmpty = 'error page without a code: first[readyState=loading, .error-code=false, body=false, innerText=0, textContent=0, outerHTML=13] last[readyState=complete, .error-code=true, body=true, innerText=0, textContent=142, outerHTML=4821]'
+    $expectedEmpty = 'error page without a code: first[readyState=loading, .error-code=false, body=false, innerText=0, textContent=0, outerHTML=13] last[readyState=complete, .error-code=true, body=true, innerText=0, textContent=142, outerHTML=4821] allBlank=false'
     Assert-Ok 'self-test, Get-Page records first and last poll diagnostics without middle poll' ($empty -eq $expectedEmpty)
     Assert-Ok 'self-test, Get-Page empty error page still fails Test-NameNotFound' (-not (Test-NameNotFound $empty))
     Assert-Ok 'self-test, Get-Page diagnostic logs no page source' ($empty -notmatch 'CANARY_HTML|<html|<body')
@@ -331,23 +347,23 @@ function Invoke-GetPageDiagnosticSelfTest {
     $plain = & $run @(
         [pscustomobject]@{ text = '  Site blocked without code  '; readyState = 'complete'; errorCode = $false; body = $true; innerText = 25; textContent = 80; outerHTML = 600 }
     )
-    $expectedPlain = 'error page without a code: Site blocked without code; first[readyState=complete, .error-code=false, body=true, innerText=25, textContent=80, outerHTML=600] last[readyState=complete, .error-code=false, body=true, innerText=25, textContent=80, outerHTML=600]'
+    $expectedPlain = 'error page without a code: Site blocked without code; first[readyState=complete, .error-code=false, body=true, innerText=25, textContent=80, outerHTML=600] last[readyState=complete, .error-code=false, body=true, innerText=25, textContent=80, outerHTML=600] allBlank=false'
     Assert-Ok 'self-test, Get-Page keeps non-code text alongside first/last poll diagnostics and still fails Test-NameNotFound' ($plain -eq $expectedPlain -and -not (Test-NameNotFound $plain))
 
     $nullFirst = & $run @(
         $null,
         [pscustomobject]@{ text = ''; readyState = 'complete'; errorCode = $false; body = $true; innerText = 0; textContent = 0; outerHTML = 39 }
     )
-    $expectedNullFirst = 'error page without a code: first[none] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39]'
+    $expectedNullFirst = 'error page without a code: first[none] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39] allBlank=false'
     Assert-Ok 'self-test, Get-Page preserves a null first poll as none' ($nullFirst -eq $expectedNullFirst)
 }
-# Complete and empty browser error page: both first and last poll show readyState=complete, no .error-code,
-# zero visible/body text, and nothing but the bare HTML shell (outerHTML <= 39 chars, e.g. <html><head></head><body></body></html>).
+# Complete and empty browser error page throughout the entire poll: every poll snapshot was readable and blank
+# (allBlank=true), and both endpoints show readyState=complete, no .error-code, zero text, outerHTML <= 39.
 function Test-BlankErrorPage([string]$Page) {
     $blank = 'readyState=complete, \.error-code=false, body=(true|false), innerText=0, textContent=0, outerHTML=([0-9]|[1-3][0-9])'
-    return $Page -cmatch "\Aerror page without a code: first\[$blank\] last\[$blank\]\z"
+    return $Page -cmatch "\Aerror page without a code: first\[$blank\] last\[$blank\] allBlank=true\z"
 }
-# When the error page is complete and empty for the whole poll, open the same address once more and judge that
+# When the error page is complete and empty throughout the whole poll, open the same address once more and judge that
 # second answer by the same strict Test-NameNotFound rule. Both answers are printed so retries can be counted.
 function Test-BlockedBrowserPage($Browser, [string]$Site) {
     $first = Get-Page $Browser $Site
@@ -361,11 +377,11 @@ function Test-BlockedBrowserPage($Browser, [string]$Site) {
         Attempts = 2
     }
 }
-# Mutants: accept a blank error page as name-not-found; retry more than once; retry on a wrong code or non-blank no-code page; hide either answer from the log.
+# Mutants: accept a blank error page as name-not-found; retry more than once; retry on a wrong code, non-blank page, or transient middle-poll text/unreadable poll; hide either answer from the log.
 function Invoke-BlockedBrowserPageSelfTest {
     $browser = @{ Name = 'SelfTest'; Session = 'self-test' }
-    $blank = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39]'
-    $nonBlank = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=142, outerHTML=4821] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=142, outerHTML=4821]'
+    $blank = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39] allBlank=true'
+    $nonBlank = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=142, outerHTML=4821] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=142, outerHTML=4821] allBlank=false'
     $run = {
         param([string[]]$Answers)
         $state = @{ Calls = 0 }
@@ -392,6 +408,41 @@ function Invoke-BlockedBrowserPageSelfTest {
 
     $r5 = & $run @($nonBlank, 'error page: DNS_PROBE_FINISHED_NXDOMAIN')
     Assert-Ok 'self-test, non-blank error page without a code fails without a second opening' ((-not $r5.Ok) -and $r5.Attempts -eq 1 -and $r5.Calls -eq 1 -and $r5.Detail -eq $nonBlank)
+
+    # End-to-end poll sequences through real Get-Page: blank -> non-blank/unreadable -> blank must fail after one opening without retaining middle text.
+    $runPolls = {
+        param([object[]]$FirstOpeningPolls)
+        $state = @{ UrlCalls = 0; PollIndex = 0 }
+        function Invoke-Driver($Browser, [string]$Method, [string]$Path, $Body = $null) {
+            if ($Path -like '*/url') { $state.UrlCalls++; return $null }
+            if ($Body.script -like '*location.hostname*') { return 'chromewebdata|' }
+            if ($state.UrlCalls -gt 1) {
+                return [pscustomobject]@{ text = 'DNS_PROBE_FINISHED_NXDOMAIN'; readyState = 'complete'; errorCode = $true; body = $true; innerText = 27; textContent = 27; outerHTML = 500 }
+            }
+            $i = [math]::Min($state.PollIndex, $FirstOpeningPolls.Count - 1)
+            $state.PollIndex++
+            return $FirstOpeningPolls[$i]
+        }
+        function Wait-Until([int]$Seconds, [scriptblock]$Condition) {
+            $limit = if ($state.UrlCalls -gt 1) { 1 } else { $FirstOpeningPolls.Count }
+            for ($n = 0; $n -lt $limit; $n++) {
+                if (& $Condition) { return 0.1 }
+            }
+            return 0
+        }
+        $res = Test-BlockedBrowserPage $browser 'blocked.example'
+        return [pscustomobject]@{ Ok = $res.Ok; Detail = $res.Detail; Attempts = $res.Attempts; UrlCalls = $state.UrlCalls }
+    }
+    $blankSnap = [pscustomobject]@{ text = ''; readyState = 'complete'; errorCode = $false; body = $true; innerText = 0; textContent = 0; outerHTML = 39 }
+    $r6 = & $runPolls @(
+        $blankSnap,
+        [pscustomobject]@{ text = 'TRANSIENT_MIDDLE_TEXT'; readyState = 'complete'; errorCode = $false; body = $true; innerText = 21; textContent = 21; outerHTML = 80 },
+        $blankSnap
+    )
+    Assert-Ok 'self-test, blank then text without a code then blank fails after one opening without retaining middle text' ((-not $r6.Ok) -and $r6.Attempts -eq 1 -and $r6.UrlCalls -eq 1 -and $r6.Detail.EndsWith(' allBlank=false') -and $r6.Detail -notmatch 'TRANSIENT_MIDDLE_TEXT')
+
+    $r7 = & $runPolls @($blankSnap, $null, $blankSnap)
+    Assert-Ok 'self-test, blank then unreadable poll then blank fails after one opening' ((-not $r7.Ok) -and $r7.Attempts -eq 1 -and $r7.UrlCalls -eq 1 -and $r7.Detail.EndsWith(' allBlank=false'))
 }
 function Test-Page($Browser, [string]$Site) { return (Get-Page $Browser $Site) -eq "$Site|$($titles[$Site])" }
 
