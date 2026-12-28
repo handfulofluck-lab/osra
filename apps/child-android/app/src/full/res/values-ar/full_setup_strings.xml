@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_call_sms_invite">اختياري: السماح لتطبيق أسرة للأطفال بفحص المكالمات والرسائل القصيرة حفاظًا على سلامتك.</string>
+    <string name="setup_grant_call_sms">السماح بالمكالمات والرسائل القصيرة</string>
+    <string name="setup_call_sms_done">✓ المكالمات والرسائل القصيرة: مفعّلة</string>
+    <string name="restricted_settings_step_1">اضغط على «%1$s» مرة واحدة. ستظهر رسالة «إعداد محظور». اضغط «حسنًا».</string>
+    <string name="restricted_settings_open_app_info">فتح معلومات التطبيق</string>
+    <string name="restricted_settings_step_2">اضغط على زر القائمة ⋮ في أعلى الشاشة، ثم «السماح بالإعدادات المحظورة»، ثم أكّد.</string>
+    <string name="restricted_settings_step_3">عُد إلى إعدادات سهولة الاستخدام وفعّل «%1$s».</string>
+    <string name="restricted_settings_waiting">في انتظار تفعيل «%1$s»…</string>
+    <string name="c05_grant_notification_title">الوصول إلى الإشعارات</string>
+    <string name="c05_grant_notification_why">يتيح لتطبيق أسرة للأطفال فحص الرسائل الواردة من تطبيقات الدردشة حفاظًا على سلامتك.</string>
+    <string name="c05_grant_notification_button">السماح بالوصول إلى الإشعارات</string>
+    <string name="onboarding_grant_notification_title">الوصول إلى الإشعارات</string>
+    <string name="onboarding_grant_notification_why">يقرأ إشعارات التطبيقات المراقَبة من أجل فحص الأمان.</string>
+    <string name="onboarding_grant_updates_title">السماح لتطبيق أسرة للأطفال بتثبيت تحديثاته</string>
+    <string name="onboarding_grant_updates_why">حافظ على تحديث تطبيق الطفل دون الحاجة إلى تنزيل كل إصدار بنفسك.</string>
+    <string name="onboarding_grant_updates_button">فتح الإعدادات</string>
+</resources>

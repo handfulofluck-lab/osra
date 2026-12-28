@@ -11,16 +11,6 @@ internal static class ScreenNative
     {
         public ushort Length, Maximum;
         public IntPtr Buffer;
-
-        public static LsaText Of(IntPtr place, int bytes) => new() { Length = checked((ushort)bytes), Maximum = checked((ushort)bytes), Buffer = place };
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct TokenSource
-    {
-        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 8)] public byte[] Name;
-        public uint IdLow;
-        public int IdHigh;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -50,18 +40,6 @@ internal static class ScreenNative
         public ulong Io1, Io2, Io3, Io4, Io5, Io6;
         public nuint ProcessMemory, JobMemory, PeakProcess, PeakJob;
     }
-
-    [DllImport("secur32.dll")] public static extern int LsaRegisterLogonProcess(ref LsaText name, out IntPtr lsa, out uint mode);
-    [DllImport("secur32.dll")] public static extern int LsaDeregisterLogonProcess(IntPtr lsa);
-    [DllImport("secur32.dll")] public static extern int LsaFreeReturnBuffer(IntPtr buffer);
-    [DllImport("secur32.dll")] public static extern int LsaLookupAuthenticationPackage(IntPtr lsa, ref LsaText name, out uint package);
-
-    [DllImport("secur32.dll")]
-    public static extern int LsaLogonUser(IntPtr lsa, ref LsaText origin, int logonType, uint package, IntPtr information, int size,
-        IntPtr localGroups, ref TokenSource source, out IntPtr profile, out uint profileSize, out long logonId, out IntPtr token,
-        IntPtr quotas, out int subStatus);
-
-    [DllImport("advapi32.dll")] public static extern int LsaNtStatusToWinError(int status);
 
     [DllImport("advapi32.dll", SetLastError = true)]
     public static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);

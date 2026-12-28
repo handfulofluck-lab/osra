@@ -50,6 +50,9 @@ internal enum ScreenMessageKind
     /// </summary>
     aids,
 
+    /// <summary>Down, to the page. Windows doesn't let its programs come here, so the page speaks by itself and has number keys.</summary>
+    help,
+
     /// <summary>Up, from the helper. Something that did not work, for the service's log.</summary>
     trouble,
 }
@@ -66,6 +69,7 @@ internal sealed record ScreenMessage([property: JsonIgnore(Condition = JsonIgnor
     public bool WindowsOwn { get; init; }
     public bool Disturbed { get; init; }
     public bool Accepted { get; init; }
+    public bool Speaks { get; init; }
     public Aid? Aid { get; init; }
     public Aid[]? Running { get; init; }
 

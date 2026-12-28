@@ -48,7 +48,8 @@ locals {
 resource "aws_iam_role" "db_admin_execution" {
   count = local.db_admin_enabled ? 1 : 0
 
-  name = "${local.name_prefix}-db-admin-execution"
+  name                 = "${local.name_prefix}-db-admin-execution"
+  permissions_boundary = var.permissions_boundary_arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -112,6 +113,8 @@ resource "aws_ecs_task_definition" "db_admin" {
         { name = "DB_PORT", value = tostring(aws_db_instance.main.port) },
         { name = "DB_NAME", value = aws_db_instance.main.db_name },
         { name = "DB_ADMIN_USER", value = aws_db_instance.main.username },
+        # Prisma's update check looks up checkpoint.prisma.io. That name is refused here and would ring dns-blocked.
+        { name = "CHECKPOINT_DISABLE", value = "1" },
       ]
 
       secrets = [

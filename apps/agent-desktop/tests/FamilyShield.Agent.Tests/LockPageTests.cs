@@ -90,6 +90,102 @@ public sealed class LockPageTests
         int Shown() => All(page).OfType<CheckBox>().Count(choice => choice.Visible);
     });
 
+    // Mutants: take the first voice there is; go by the whole number, so an Egyptian voice doesn't read Arabic; stop at one that
+    // this Windows doesn't know.
+    [Theory]
+    [InlineData("409;9", "en", true)]
+    [InlineData("409;9", "ar", false)]
+    [InlineData("c01", "ar", true)]
+    [InlineData("40C", "fr", true)]
+    [InlineData("0;zz;420", "ur", true)]
+    [InlineData("", "en", false)]
+    public void OnlyAVoiceOfThePagesLanguageSpeaks(string languages, string language, bool good) =>
+        Assert.Equal(good, PageVoice.Speaks(languages, language));
+
+    // OSRA shows English words on a German Windows. Mutant: look for a German voice.
+    [Theory]
+    [InlineData("de-DE", "en")]
+    [InlineData("ar-EG", "ar")]
+    [InlineData("ms-MY", "ms")]
+    public void TheVoiceBelongsToTheWordsOnThePage(string windows, string language) =>
+        Assert.Equal(language, PageVoice.LanguageOf(CultureInfo.GetCultureInfo(windows)));
+
+    // Without Windows' own programs. Mutants: a number that is said; keys that do nothing, also while the field is shut; a key
+    // that takes the keys away from the PIN field; a button for the voice where there is none; no sentence about it. And with the
+    // three times (osra#2248): the number keys stay below them; the question how long is only shown; no keys after going back.
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ar")]
+    [InlineData("fr")]
+    public void ThePageHelpsByItself(string language) => OnItsOwnThread(() =>
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var said = new List<string>();
+        void Hear(string words) => said.Add(words);
+        PageVoice.Said += Hear;
+        LockOverlay.Own = new OwnScreen { StartLoop = _ => { }, Toggle = _ => { }, Sos = () => { } };
+        try
+        {
+            var answer = PinAnswer.Wrong;
+            using var page = new LockOverlay.OverlayForm(() => { }, _ => Task.FromResult<PinReply>(answer), Choose,
+                AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!.Bounds, showPinInput: true);
+            page.Show();
+            try
+            {
+                page.ShowAids([Aid.keyboard]);
+                page.Help(speaks: true);
+                Picture(page, $"lock-page-help-{language}");
+                Assert.DoesNotContain(All(page).OfType<CheckBox>(), choice => choice.Visible && choice.Text != AgentStrings.ReadAloud());
+                Assert.DoesNotContain(All(page).OfType<Button>(), button => button.Visible && button.Text == AgentStrings.Accessibility());
+                var aloud = All(page).OfType<CheckBox>().Any(choice => choice.Visible);
+                Assert.NotEqual(aloud, All(page).OfType<Label>().Any(label => label.Visible && label.Text == AgentStrings.NoVoice()));
+
+                var box = Assert.Single(All(page).OfType<TextBox>());
+                var keys = All(page).OfType<LockOverlay.OverlayForm.NumberKey>().ToArray();
+                Assert.Equal(11, keys.Length);
+                Assert.All(keys, key => Assert.False(key.CanSelect || key.TabStop));
+                foreach (var digit in "48210") keys.Single(key => key.Text == $"{digit}").Press();
+                Assert.Equal("48210", box.Text);
+                keys.Single(key => !char.IsAsciiDigit(key.Text[0])).Press();
+                Assert.Equal("4821", box.Text);
+                box.ReadOnly = true;
+                keys[0].Press();
+                Assert.Equal("4821", box.Text);
+                box.ReadOnly = false;
+
+                All(page).OfType<Button>().Single(button => button.Text == AgentStrings.OverlayUnlockButton()).PerformClick();
+                Assert.Contains(All(page).OfType<Label>(), label => label.Visible && label.Text == AgentStrings.PinWrong());
+                // Where the machine has no loudspeaker nothing is said, and then there is nothing to look at here.
+                Assert.DoesNotContain(said, words => words.Any(char.IsDigit));
+                if (!aloud) Assert.Empty(said);
+
+                answer = PinAnswer.Right;
+                All(page).OfType<Button>().Single(button => button.Text == AgentStrings.OverlayUnlockButton()).PerformClick();
+                Assert.True(page.IsChoosing);
+                Assert.DoesNotContain(keys, key => key.Visible);
+                var times = All(page).OfType<Button>().Where(each => each.Visible).ToArray();
+                Assert.Equal(3, times.Length);
+                Assert.All(times, each => Assert.True(each.Parent!.ClientRectangle.Contains(each.Bounds), each.Text + each.Bounds));
+                if (said.Count > 0) Assert.Contains($"{AgentStrings.PinOpenTitle()} {AgentStrings.PinOpenNote()}", said);
+                Picture(page, $"lock-page-help-how-long-{language}");
+
+                times[0].PerformClick(); // it can't be stored
+                Assert.False(page.IsChoosing);
+                Assert.All(keys, key => Assert.True(key.Visible));
+                Assert.Same(box, page.ActiveControl);
+            }
+            finally
+            {
+                page.AllowCloseAndClose();
+            }
+        }
+        finally
+        {
+            LockOverlay.Own = null;
+            PageVoice.Said -= Hear;
+        }
+    });
+
     private static void OnItsOwnThread(Action test)
     {
         Exception? failed = null;

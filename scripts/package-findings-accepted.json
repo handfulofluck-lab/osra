@@ -1,0 +1,15 @@
+[
+  {"id":"GHSA-5hjw-83fp-phq9","package":"fast-jwt","version":"4.0.5","until":"2027-01-31"},
+  {"id":"GHSA-8wpc-h4q6-8fxv","package":"fast-jwt","version":"4.0.5","until":"2027-01-31"},
+  {"id":"GHSA-gmvf-9v4p-v8jc","package":"fast-jwt","version":"4.0.5","until":"2027-01-31"},
+  {"id":"GHSA-hm7r-c7qw-ghp6","package":"fast-jwt","version":"4.0.5","until":"2027-01-31"},
+  {"id":"GHSA-mvf2-f6gm-w987","package":"fast-jwt","version":"4.0.5","until":"2027-01-31"},
+  {"id":"GHSA-rp9m-7r4c-75qg","package":"fast-jwt","version":"4.0.5","until":"2027-01-31"},
+  {"id":"GHSA-667r-xxjv-c9mm","package":"fastify","version":"4.29.1","until":"2027-01-31"},
+  {"id":"GHSA-9q9j-q6p8-xq58","package":"fastify","version":"4.29.1","until":"2027-01-31"},
+  {"id":"GHSA-hwr6-493r-vm6h","package":"fastify","version":"4.29.1","until":"2027-01-31"},
+  {"id":"GHSA-jx2c-rxcm-jvmq","package":"fastify","version":"4.29.1","until":"2027-01-31"},
+  {"id":"GHSA-p68q-wchp-6fh7","package":"fastify","version":"4.29.1","until":"2027-01-31"},
+  {"id":"GHSA-c96f-x56v-gq3h","package":"find-my-way","version":"8.2.2","until":"2027-01-31"},
+  {"id":"GHSA-mrhx-c7xc-m3w5","package":"zod","version":"3.25.76","until":"2027-01-31"}
+]
