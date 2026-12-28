@@ -798,6 +798,17 @@ class AgentSettings internal constructor(
         adopted
     }.getOrDefault(false)
 
+    /**
+     * For the start of the app: a pairing that was interrupted is finished, with what [savePairing] does after its last
+     * write.
+     */
+    suspend fun finishSavedPairing() = transitionMutex.withLock {
+        if (classifyReadOnly(saveLockHeld = false).state != PairingLifecycleState.PAIRED) return@withLock
+        val enrollmentKey = durableEnrollmentKey() ?: return@withLock
+        com.familyshield.agent.security.PriorPairingEvidenceStore.markPairingCommitted(context, deviceId())
+        TamperState.finishActiveProtectionRemovedEnrollmentKey(context, enrollmentKey)
+    }
+
     /** True when verified S1 signing & upload is allowed. */
     @Deprecated("Use capability-specific helpers (isSignAndUploadAllowed / isManaged* / mayCollect)")
     suspend fun isPaired(): Boolean = isSignAndUploadAllowed()
@@ -842,7 +853,14 @@ class AgentSettings internal constructor(
             publishDecision(runCatching { classifyReadOnly(saveLockHeld = true) }.getOrElse { cachedDecision })
             onBeforeCredentialWriteForTesting?.invoke()
 
+            // #442: before the credentials, so no upload can reach the new family under an answer from an earlier pairing.
+            // When the older answer could not be dropped it is not marked as given in this setup either.
+            if (testAfterSaveHook == null && !com.familyshield.agent.setup.AppInfoSharing.takeOverForPairing(context)) {
+                publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
+                return@withLock false
+            }
             if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) {
+                if (testAfterSaveHook == null) com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
                 tokenCache = null
                 tokenLoaded = false
                 publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
@@ -1234,8 +1252,14 @@ class AgentSettings internal constructor(
 
     /** Records the report a successful upload covered, so a resume with nothing changed costs no request. */
     suspend fun recordReportedCapabilities(fingerprint: String) {
-        store.edit { it[KEY_REPORTED_CAPABILITIES] = fingerprint }
+        store.edit {
+            it[KEY_REPORTED_CAPABILITIES] = fingerprint
+            it[KEY_REPORTED_CAPABILITIES_AT] = System.currentTimeMillis()
+        }
     }
+
+    /** #1108: when the server last accepted a report, by this phone's clock. */
+    suspend fun reportedCapabilitiesAtMs(): Long? = store.data.first()[KEY_REPORTED_CAPABILITIES_AT]
 
     /**
      * Issue #267 review: the **bucket** and the per-package UsageStats totals at the last backfill.
@@ -1563,6 +1587,7 @@ class AgentSettings internal constructor(
 
         /** ADR-0034 A2: what the last accepted capability report looked like, so a no-op resume is free. */
         private val KEY_REPORTED_CAPABILITIES = stringPreferencesKey("reported_capabilities")
+        private val KEY_REPORTED_CAPABILITIES_AT = longPreferencesKey("reported_capabilities_at")
         // Karim 23 Nov: the applied rules version the server was last told about (change detection).
         private val KEY_REPORTED_APPLIED_RULES_VERSION = stringPreferencesKey("reported_applied_rules_version")
         // Issue #267: the bucket and per-package UsageStats totals the last backfill covered.
