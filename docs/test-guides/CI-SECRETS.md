@@ -11,7 +11,7 @@ that appears in a commit is considered leaked and must be rotated.
 | `OSRA_UPLOAD_KEYSTORE_B64` | `sign-store-bundle` in `parent-app.yml` and `child-android.yml`, on `main` | Base64 of the Play upload keystore (`upload.jks`). It lives only in the `store-signing` environment, which accepts only `main`. Never a repository secret |
 | `OSRA_UPLOAD_KEYSTORE_PASSWORD`, `OSRA_UPLOAD_KEY_ALIAS`, `OSRA_UPLOAD_KEY_PASSWORD` | same job, same environment | Keystore credentials |
 | `OSRA_UPLOAD_CERT_SHA256` (an environment **variable**, not a secret) | same job, same environment | SHA-256 of the upload certificate, as `keytool -list -v` prints it. The job signs only when the keystore holds this key |
-| none: `PLAY_IDENTITY_PROVIDER`, `PLAY_SERVICE_ACCOUNT` are names, not secrets | `play-upload.yml`, started by hand on `main` | There is no stored Google Play key. GitHub proves to Google who runs the job, and Google lends the service account for 15 minutes. Google accepts only this repository, `main`, the `play-publish` environment and that workflow file. Both names are variables of the environment. Nobody creates a new key file for this service account |
+| no key: `PLAY_IDENTITY_PROVIDER`, `PLAY_SERVICE_ACCOUNT` are two names | `play-upload.yml`, started by hand on `main` | There is no stored Google Play key. GitHub proves to Google who runs the job, and Google lends the service account for 15 minutes. Google accepts only this repository, `main`, the `play-publish` environment and that workflow file. Both names are secrets of the environment, only so that the public log hides them. Nobody creates a new key file for this service account |
 | `GOOGLE_SERVICES_JSON_B64` | child-android, parent-app | Firebase config for FCM (Phase 1-C / 2) |
 | `FCM_SERVICE_ACCOUNT_JSON` | services/api | FCM HTTP v1 sender credentials (push to parents) |
 | `APNS_KEY_P8`, `APNS_KEY_ID`, `APNS_TEAM_ID` | services/api | APNs token auth (iOS parent app; with `APNS_DEVICE_BUNDLE_ID`, also the iOS child agent's wake, 5.5 PR D) |
@@ -87,8 +87,9 @@ assertion.repository_id == "1389037772" && assertion.repository_owner_id == "329
   `main`, whose commit is part of `main`.
 - `check` opens a temporary edit and throws it away. Google keeps one open edit for each account, so start it only while
   nothing else is uploading.
-- The environment `play-publish` accepts only `main` and holds two variables: `PLAY_IDENTITY_PROVIDER`
+- The environment `play-publish` accepts only `main` and holds two names: `PLAY_IDENTITY_PROVIDER`
   (`projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`) and `PLAY_SERVICE_ACCOUNT`.
+  They are stored as secrets, because the runner prints a step's variables before any script could hide them.
 - Google's record of sign-ins (Security Token Service, data access) is on, so every exchange can be read afterwards.
 - The proof: `check` from `main` works for both apps; a run from another branch, and a run from `main` without the
   environment, are refused.

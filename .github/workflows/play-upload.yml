@@ -106,9 +106,9 @@ jobs:
           path: bundle
       - name: Send it to Play
         env:
-          # Names, not secrets. They are variables of the environment.
-          PLAY_IDENTITY_PROVIDER: ${{ vars.PLAY_IDENTITY_PROVIDER }}
-          PLAY_SERVICE_ACCOUNT: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          # Names, no keys. They are secrets of the environment so that this public log hides them.
+          PLAY_IDENTITY_PROVIDER: ${{ secrets.PLAY_IDENTITY_PROVIDER }}
+          PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
           PKG: ${{ steps.pick.outputs.package }}
           MODE: ${{ inputs.mode }}
           TRACK: ${{ inputs.track }}
