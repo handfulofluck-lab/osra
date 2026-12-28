@@ -24,7 +24,9 @@ import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
+import 'package:familyshield_parent/push/push_registration.dart';
 
+import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'social_app_fixtures.dart';
 import 'test_app.dart';
@@ -52,7 +54,7 @@ void main() {
         'id': id,
         'familyId': 'fam-1',
         'displayName': name,
-        'birthYear': 2014,
+        'birthDate': '2014-06-15',
         'screenTimeTodayMinutes': 0,
       };
 
@@ -147,7 +149,10 @@ void main() {
   Future<void> pumpApp(WidgetTester tester, FakeApiClient api) async {
     await tester.pumpWidget(SessionScope(
       controller: SessionScopeController(tokenStore: api.sessionTokenStore),
-      overrides: [apiClientProvider.overrideWithValue(api)],
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        pushTokenSourceProvider.overrideWithValue(const UnavailablePushTokenSource()),
+      ],
       child: const FamilyShieldApp(),
     ));
     await flush(tester);
@@ -580,8 +585,7 @@ void main() {
 
     await tester.enterText(
         find.byKey(const ValueKey('onboardingChildName')), 'Alex');
-    await tester.enterText(
-        find.byKey(const ValueKey('onboardingBirthYear')), '2014');
+    await pickBirthDate(tester, const ValueKey('onboardingBirthDate'), DateTime(2014, 6, 15));
     // F2 (#1305): the guardian checkbox is the attestation; the wizard cannot post without it.
     await tester.ensureVisible(find.byType(CheckboxListTile).first);
     await tester.tap(find.byType(CheckboxListTile).first);
@@ -678,7 +682,7 @@ void main() {
     expect(sentMap['whatsapp'], isTrue);
 
     expect(currentPath(), '/setup/done');
-    expect(find.textContaining('Finish setting up'), findsOneWidget);
+    expect(find.text("You're all set"), findsOneWidget);
     expect(find.byKey(const ValueKey('onboardingDoneTitle')), findsOneWidget);
 
     await scrollTo(tester, find.byKey(const ValueKey('onboardingFinish')));
@@ -700,6 +704,7 @@ void main() {
       'web_filter',
       'location',
       'private_dns',
+      'battery',
     ];
 
     String expectedCount(int confirmed, int total) =>
@@ -726,7 +731,8 @@ void main() {
                 states['notification_listener'] ?? 'granted',
             'family_controls': states['family_controls'] ?? 'granted',
             'background_refresh': states['background_refresh'] ?? 'granted',
-            'battery': states['battery'] ?? 'missing',
+            if (states.containsKey('notifications'))
+              'notifications': states['notifications'],
           },
         },
       };
@@ -763,8 +769,8 @@ void main() {
 
       expect(find.textContaining('Finish setting up'), findsOneWidget);
       expect(find.text('Confirmed'), findsOneWidget);
-      expect(find.text('Waiting'), findsNWidgets(6));
-      expect(find.text(expectedCount(1, 7)), findsOneWidget);
+      expect(find.text('Waiting'), findsNWidgets(7));
+      expect(find.text(expectedCount(1, 8)), findsOneWidget);
       expect(find.text('Done'), findsNothing);
       expect(find.text('Show me how'), findsOneWidget);
       expect(find.byKey(const ValueKey('onboardingFinish')), findsOneWidget);
@@ -773,7 +779,7 @@ void main() {
       expect(find.text('Send reminder'), findsNothing);
     });
 
-    testWidgets('all seven Play grants unlock Done', (tester) async {
+    testWidgets('all eight Play grants unlock Done', (tester) async {
       await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
@@ -785,7 +791,7 @@ void main() {
       );
       expect(indicator.minHeight, 4);
       expect(tester.getSize(find.byType(LinearProgressIndicator)).height, 4);
-      expect(find.text(expectedCount(7, 7)), findsOneWidget);
+      expect(find.text(expectedCount(8, 8)), findsOneWidget);
       expect(find.text('Done'), findsOneWidget);
       await tester
           .ensureVisible(find.byKey(const ValueKey('onboardingFinish')));
@@ -794,8 +800,30 @@ void main() {
       expect(find.byType(DashboardScreen), findsOneWidget);
     });
 
+    for (final (name, device, allSet) in [
+      ('all seven Play grants', () => p06Device(states: {'battery': 'granted'}), true),
+      ('all eight Full grants', () => p06Device(flavour: 'full', states: {'battery': 'granted'}), true),
+      ('an iPhone with both grants', () => p06Device(platform: 'ios', states: {'battery': 'granted'}), true),
+      ('one grant missing', () => p06Device(states: {'battery': 'granted', 'location': 'missing'}), false),
+      ('an app edition that is not known', () => p06Device(flavour: 'bogus', states: {'battery': 'granted'}), false),
+      ('a phone that may stop OSRA Kids to save battery', () => p06Device(states: {'battery': 'missing'}), false),
+    ]) {
+      testWidgets('the heading with $name says ${allSet ? 'that all is done' : 'that something is left'}',
+          (tester) async {
+        await p06Prefs();
+        final api = FakeApiClient(onboardingRoutes(
+          children: [childJson('child-1', 'Alex')],
+          devices: [device()],
+        ));
+        await pumpStep(tester, const SetupDoneScreen(), api);
+        expect(find.text("You're all set"), allSet ? findsOneWidget : findsNothing);
+        expect(find.textContaining('Finish setting up'), allSet ? findsNothing : findsOneWidget);
+        await unmount(tester);
+      });
+    }
+
     testWidgets(
-        'Full lists eight required grants and waits for notification access',
+        'Full lists nine required grants and waits for notification access',
         (tester) async {
       await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
@@ -806,22 +834,59 @@ void main() {
         ],
       ));
       await pumpStep(tester, const SetupDoneScreen(), api);
-      expect(find.text(expectedCount(7, 8)), findsOneWidget);
+      expect(find.text(expectedCount(8, 9)), findsOneWidget);
       expect(find.text('Waiting'), findsOneWidget);
       expect(find.byKey(const ValueKey('p06-grant-notification_listener')),
           findsOneWidget);
       expect(find.text('Done'), findsNothing);
     });
 
-    testWidgets('all eight Full grants unlock Done', (tester) async {
+    testWidgets('notifications count only for a phone that reports them',
+        (tester) async {
+      await p06Prefs();
+      final api = FakeApiClient(onboardingRoutes(
+        children: [childJson('child-1', 'Alex')],
+        devices: [
+          p06Device(flavour: 'play', states: {'notifications': 'missing'})
+        ],
+      ));
+      await pumpStep(tester, const SetupDoneScreen(), api);
+      expect(find.text(expectedCount(8, 9)), findsOneWidget);
+      expect(find.byKey(const ValueKey('p06-grant-notifications')),
+          findsOneWidget);
+      expect(find.text('Done'), findsNothing);
+    });
+
+    testWidgets('all nine Full grants unlock Done', (tester) async {
       await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [p06Device(flavour: 'full')],
       ));
       await pumpStep(tester, const SetupDoneScreen(), api);
-      expect(find.text(expectedCount(8, 8)), findsOneWidget);
+      expect(find.text(expectedCount(9, 9)), findsOneWidget);
       expect(find.text('Done'), findsOneWidget);
+    });
+
+    testWidgets(
+        'battery is a required step, except on a phone that has no such switch',
+        (tester) async {
+      for (final (state, count, done) in [
+        ('missing', expectedCount(7, 8), findsNothing),
+        ('not_applicable', expectedCount(7, 7), findsOneWidget),
+      ]) {
+        await p06Prefs();
+        final api = FakeApiClient(onboardingRoutes(
+          children: [childJson('child-1', 'Alex')],
+          devices: [
+            p06Device(states: {'battery': state})
+          ],
+        ));
+        await pumpStep(tester, const SetupDoneScreen(), api);
+        expect(find.text(count), findsOneWidget, reason: state);
+        expect(find.text('Done'), done, reason: state);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('unknown or differently-cased flavours never unlock Done',
@@ -960,8 +1025,7 @@ void main() {
 
       await tester.enterText(
           find.byKey(const ValueKey('onboardingChildName')), 'Alex');
-      await tester.enterText(
-          find.byKey(const ValueKey('onboardingBirthYear')), '2014');
+      await pickBirthDate(tester, const ValueKey('onboardingBirthDate'), DateTime(2014, 6, 15));
       await tester.ensureVisible(find.byType(CheckboxListTile).first);
       await tester.tap(find.byType(CheckboxListTile).first);
       await tester.pumpAndSettle();
@@ -1019,8 +1083,7 @@ void main() {
 
       await tester.enterText(
           find.byKey(const ValueKey('onboardingChildName')), 'Alex');
-      await tester.enterText(
-          find.byKey(const ValueKey('onboardingBirthYear')), '2014');
+      await pickBirthDate(tester, const ValueKey('onboardingBirthDate'), DateTime(2014, 6, 15));
       final add = find.byKey(const ValueKey('onboardingAddChild'));
       // The body got shorter when the Sign out bar arrived (#1365), so the lazy ListView no longer
       // builds this button before it is scrolled to: drag it into the viewport first.

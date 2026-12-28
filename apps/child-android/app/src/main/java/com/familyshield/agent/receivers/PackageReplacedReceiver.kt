@@ -56,9 +56,9 @@ class PackageReplacedReceiver : BroadcastReceiver() {
         }
     }
 
-    /** Posts the tamper alert when the device is paired; errors are logged, never thrown. */
+    /** Posts the tamper alert when the device is in verified S1; keeps schedules armed when managed. */
     private suspend fun alert(context: Context, api: ApiService, settings: AgentSettings) {
-        if (!settings.isPaired()) return
+        if (!settings.isManagedToStartNew()) return
         // osra-security#8 F6: only when our own package really was replaced just now, not on a sent intent.
         val nowMs = System.currentTimeMillis()
         if (!BroadcastGate.genuineSelfReplace(ownFacts(context), nowMs)) {
@@ -75,6 +75,7 @@ class PackageReplacedReceiver : BroadcastReceiver() {
         runCatching { WorkScheduler.scheduleAll(context) }
         runCatching { com.familyshield.agent.services.PendingPingWorker.schedule(context) }
         runCatching { ChildUpdateSchedule.schedule(context) }
+        if (!settings.isSignAndUploadAllowed()) return
         runCatching {
             api.postInternalAlert(
                 AlertDto(

@@ -43,7 +43,7 @@ class SignatureInterceptor(
     }
 
     // Overridable for tests only; the single-parameter constructor keeps the trailing-lambda call
-    // sites (`SignatureInterceptor { settings.hmacSecretSync() }`) binding to `secretProvider`.
+    // sites (`SignatureInterceptor { settings.verifiedHmacSecretSync() }`) binding to `secretProvider`.
     internal var clock: () -> Long = { System.currentTimeMillis() / 1000 }
     internal var nonceProvider: () -> String = { newNonce() }
     private val missingLogLock = Any()
