@@ -7286,11 +7286,11 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String roughLocationNote(String child) {
-    return '$child\'s phone shares only a rough location. You may not get alerts when $child arrives or leaves. On that phone, turn on precise location for OSRA Kids.';
+    return 'Ponsel $child hanya membagikan lokasi perkiraan. Anda mungkin tidak menerima peringatan saat $child tiba atau pergi. Di ponsel tersebut, aktifkan lokasi tepat untuk OSRA Kids.';
   }
 
   @override
   String alertBodyGeofenceRoughBefore(String duration) {
-    return 'Only a rough location for $duration before this.';
+    return 'Hanya lokasi perkiraan selama $duration sebelum ini.';
   }
 }

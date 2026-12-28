@@ -7289,11 +7289,11 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String roughLocationNote(String child) {
-    return '$child\'s phone shares only a rough location. You may not get alerts when $child arrives or leaves. On that phone, turn on precise location for OSRA Kids.';
+    return '$child کا فون صرف تخمینی مقام شیئر کرتا ہے۔ جب $child کہیں پہنچے یا وہاں سے نکلے تو ہو سکتا ہے آپ کو الرٹس نہ ملیں۔ اس فون پر OSRA Kids کے لیے قطعی مقام آن کریں۔';
   }
 
   @override
   String alertBodyGeofenceRoughBefore(String duration) {
-    return 'Only a rough location for $duration before this.';
+    return 'اس سے پہلے $duration تک صرف تخمینی مقام موصول ہوا۔';
   }
 }
