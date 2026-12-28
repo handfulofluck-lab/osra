@@ -108,4 +108,19 @@
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>Disekat oleh OSRA Kids</value>
   </data>
+  <data name="ChildAccountTitle" xml:space="preserve">
+    <value>Akaun anak anda</value>
+  </data>
+  <data name="ChildAccountIntro" xml:space="preserve">
+    <value>Pilih akaun Windows yang digunakan oleh anak anda pada komputer ini.</value>
+  </data>
+  <data name="ChildAccountAdminNote" xml:space="preserve">
+    <value>Pentadbir. Anak anda memerlukan akaun standard.</value>
+  </data>
+  <data name="ChildAccountNoAccountHint" xml:space="preserve">
+    <value>Belum ada akaun untuk anak anda? Tambah akaun standard dalam Tetapan Windows, kemudian kembali semula.</value>
+  </data>
+  <data name="ChildAccountContinue" xml:space="preserve">
+    <value>Teruskan</value>
+  </data>
 </root>
