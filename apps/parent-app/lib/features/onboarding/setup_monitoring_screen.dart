@@ -196,8 +196,10 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
       key: ValueKey('setupMonitoring_${app.appKey}'),
       value: selected,
       horizontalTitleGap: AppSpace.sm,
-      title: Text(app.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(app.appKey == 'youtube'
+      title: isLargeText(context)
+          ? WholeWordText(app.label)
+          : Text(app.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: WholeWordText(app.appKey == 'youtube'
           ? l10n.socialCommentsAndChats
           : selected
               ? l10n.socialChecking
@@ -218,8 +220,8 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
       tristate: unreadable,
       value: unreadable ? null : on,
       horizontalTitleGap: AppSpace.sm,
-      title: Text(l10n.socialTextMessages),
-      subtitle: Text(unreadable ? l10n.unknown : on ? l10n.socialChecking : l10n.socialOff),
+      title: WholeWordText(l10n.socialTextMessages),
+      subtitle: WholeWordText(unreadable ? l10n.unknown : on ? l10n.socialChecking : l10n.socialOff),
       secondary: SizedBox(width: 32, child: Icon(socialAppIcon(kTextMessagesKey))),
       onChanged: _saving ? null : (_) => setState(() => _checkTexts = unreadable || !on),
     );
@@ -541,8 +543,9 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
         if (!didPop && !_saving) _backToPair();
       },
       child: Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.setupMonitoringAppBarTitle),
+      appBar: fittingAppBar(
+        context,
+        title: l10n.setupMonitoringAppBarTitle,
         leading: BackButton(
           onPressed: _saving ? null : _backToPair,
         ),

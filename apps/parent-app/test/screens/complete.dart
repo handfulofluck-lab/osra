@@ -101,6 +101,7 @@ const _dialogsAndSheets = <String, int>{
   'features/settings/recovery_codes_screen.dart': 1,
   'features/settings/settings_screen.dart': 2,
   'features/settings/timezone_question.dart': 2,
+  'features/social/call_text_list.dart': 1,
   'features/social/chat_identity_uncertainty.dart': 1,
   'features/social/social_screen.dart': 1,
   'widgets/time_entry.dart': 1,
