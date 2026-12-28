@@ -257,7 +257,7 @@ void main() {
       await tearDownContainer(tester, container, subs);
     }, variant: TargetPlatformVariant({TargetPlatform.iOS}));
 
-    testWidgets('an Android resume leaves locations and the channel alone', (tester) async {
+    testWidgets('an Android resume with a connected channel leaves it and the locations alone', (tester) async {
       final container = catchUpContainer(signedIn: true);
       final subs = [
         container.listen(wsProvider, (_, __) {}),
@@ -267,8 +267,8 @@ void main() {
 
       await resume(tester, container);
 
-      expect(locationRuns, 1, reason: 'mutant: dropping the platform guard makes Android pay for an iOS fix');
-      expect(wsRuns, 1, reason: 'mutant: dropping the platform guard reopens Android\'s channel on every resume');
+      expect(locationRuns, 1, reason: 'mutant: catching up on every resume reads again although the channel is up');
+      expect(wsRuns, 1, reason: 'mutant: a quick look at another app opens a new channel each time');
       await tearDownContainer(tester, container, subs);
     }, variant: TargetPlatformVariant({TargetPlatform.android}));
   });

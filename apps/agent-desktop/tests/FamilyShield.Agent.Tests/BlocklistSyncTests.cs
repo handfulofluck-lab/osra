@@ -48,8 +48,8 @@ public sealed class BlocklistSyncTests : IDisposable
                 AppsWindows = new List<string> { "slots.exe" },
             }));
 
-        Assert.True(_store.ShouldBlock("casino.example", "https://casino.example/"));
-        Assert.True(_store.ShouldBlock("www.casino.example", "https://www.casino.example/"));
+        Assert.True(_store.ShouldBlock("casino.example"));
+        Assert.True(_store.ShouldBlock("www.casino.example"));
         Assert.True(_store.IsBlockedApp("slots"));
     }
 
@@ -66,7 +66,7 @@ public sealed class BlocklistSyncTests : IDisposable
 
         // The pack row exists, but only the synced rule set decides which categories block.
         Assert.Equal("dating", _store.LookupCategory("dating.example"));
-        Assert.False(_store.ShouldBlock("dating.example", "https://dating.example/"));
+        Assert.False(_store.ShouldBlock("dating.example"));
         Assert.True(_store.IsBlockedApp("matchmaker"));
     }
 
@@ -95,7 +95,7 @@ public sealed class BlocklistSyncTests : IDisposable
     {
         _store.SyncBlocklists(Pack(
             new BlocklistCategoryDto { Category = "gambling", Domains = new List<string> { "casino.example" } }));
-        Assert.True(_store.ShouldBlock("bad.example", "https://bad.example/"));
+        Assert.True(_store.ShouldBlock("bad.example"));
 
         // A later rule re-sync plus a new pack must not drop the rule-set-owned 'custom' rows.
         _store.Sync(BaseRules());
@@ -103,8 +103,8 @@ public sealed class BlocklistSyncTests : IDisposable
             new BlocklistCategoryDto { Category = "gambling", Domains = new List<string> { "casino2.example" } }));
 
         Assert.Equal("custom", _store.LookupCategory("bad.example"));
-        Assert.True(_store.ShouldBlock("bad.example", "https://bad.example/"));
-        Assert.True(_store.ShouldBlock("casino2.example", "https://casino2.example/"));
+        Assert.True(_store.ShouldBlock("bad.example"));
+        Assert.True(_store.ShouldBlock("casino2.example"));
     }
 
     [Fact]
@@ -140,8 +140,8 @@ public sealed class BlocklistSyncTests : IDisposable
     {
         // No SyncBlocklists call at all (e.g. every pack fetch failed): the built-in starter
         // domains seeded by Sync must still block the category.
-        Assert.True(_store.ShouldBlock("bet365.com", "http://bet365.com/"));
-        Assert.True(_store.ShouldBlock("www.draftkings.com", "http://www.draftkings.com/"));
+        Assert.True(_store.ShouldBlock("bet365.com"));
+        Assert.True(_store.ShouldBlock("www.draftkings.com"));
         Assert.False(_store.IsBlockedApp("bet365"));
     }
 
@@ -150,7 +150,7 @@ public sealed class BlocklistSyncTests : IDisposable
     {
         // "pornography" is not in the synced blockedCategories list, so its built-in starter
         // domains were never seeded and must not block.
-        Assert.False(_store.ShouldBlock("pornhub.com", "http://pornhub.com/"));
+        Assert.False(_store.ShouldBlock("pornhub.com"));
     }
 
     public void Dispose() => _store.Dispose();
