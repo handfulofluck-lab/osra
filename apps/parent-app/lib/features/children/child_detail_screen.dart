@@ -57,6 +57,7 @@ import 'awaiting_restart_notice.dart';
 import 'computer_zone_question.dart';
 import 'pin_opening_notice.dart';
 import 'rename_device_sheet.dart';
+import 'update_windows_notice.dart';
 import '../social/social_direction.dart';
 import 'birth_date_field.dart';
 
@@ -456,6 +457,11 @@ class _OverviewTab extends ConsumerWidget {
                             childName: child?.displayName,
                             pendingUpdate: pending,
                           ),
+                        ),
+                      if (!d.awaitingRestart && (d.setup?.windowsTooOld ?? false))
+                        const Padding(
+                          padding: EdgeInsetsDirectional.fromSTEB(AppSpace.lg, AppSpace.xs, AppSpace.lg, AppSpace.sm),
+                          child: UpdateWindowsNotice(),
                         ),
                       // ADR-0037 PR B3c: the iPhone's app groups, each with a Block switch.
                       AppGroupsSection(device: d),
