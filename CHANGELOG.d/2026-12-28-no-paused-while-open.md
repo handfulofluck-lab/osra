@@ -1,3 +1,4 @@
 ### Fixed
-- **Home no longer says "Paused" for a phone that is open after the parent PIN** (issue #2248). When the phone had received
-  an Unlock without confirming it, Home showed "Paused" and "Open until" on the same card, and its button offered Unlock.
+- **Home no longer says "Paused" while a phone is open for a chosen time** (issue #2248). When the phone had received an
+  Unlock without confirming it and a parent then opened it on the phone itself, Home showed "Paused" and "Open until" on
+  the same card, and its button offered Unlock.
