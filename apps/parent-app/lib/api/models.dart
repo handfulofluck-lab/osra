@@ -319,6 +319,9 @@ class Device {
   /// #1372: protection started again, but this device has not come back since. OSRA may have been removed from it.
   final bool awaitingRestart;
 
+  /// A parent took OSRA's protection off this device with the PIN (`protectionRemovedAt`), and it is not back.
+  final bool protectionRemoved;
+
   /// #2248: this phone was opened with the parent PIN and no parent's Lock or Unlock came after it. Null otherwise.
   final PinOpening? pinOpening;
 
@@ -348,6 +351,7 @@ class Device {
     this.clientChangedAt,
     this.appInfoShared,
     this.awaitingRestart = false,
+    this.protectionRemoved = false,
     this.pinOpening,
     this.timeZoneQuestion,
   });
@@ -377,6 +381,7 @@ class Device {
         clientChangedAt: DateTime.tryParse(_str(json['clientChangedAt'])),
         appInfoShared: json['appInfoShared'] is bool ? json['appInfoShared'] as bool : null,
         awaitingRestart: json['awaitingRestart'] == true,
+        protectionRemoved: json['protectionRemovedAt'] != null,
         pinOpening: PinOpening.fromJson(json['pinOpening']),
         timeZoneQuestion: ComputerTimeZoneQuestion.fromJson(json['timeZoneQuestion']),
         setup: json['setup'] is Map
@@ -461,6 +466,7 @@ class Device {
         clientFlavour: clientFlavour,
         clientChangedAt: clientChangedAt,
         appInfoShared: appInfoShared,
+        protectionRemoved: protectionRemoved,
         pinOpening: pinOpening,
         timeZoneQuestion: timeZoneQuestion,
       );
@@ -685,6 +691,9 @@ class DeviceCommand {
   final DateTime? expiresAt;
   final DateTime? deliveredAt;
   final DateTime? ackedAt;
+
+  /// #1108: when a newer `reset_pin` replaced this one. Kept apart from [status], which still says what became of it.
+  final DateTime? supersededAt;
   final int attempts;
 
   /// Issue #231: what the agent reported when it settled the row — `{'reason': ...}` for a
@@ -702,6 +711,7 @@ class DeviceCommand {
     this.expiresAt,
     this.deliveredAt,
     this.ackedAt,
+    this.supersededAt,
     this.attempts = 0,
     this.payload,
     this.result,
@@ -716,6 +726,7 @@ class DeviceCommand {
         expiresAt: DateTime.tryParse(_str(json['expiresAt'])),
         deliveredAt: DateTime.tryParse(_str(json['deliveredAt'])),
         ackedAt: DateTime.tryParse(_str(json['ackedAt'])),
+        supersededAt: DateTime.tryParse(_str(json['supersededAt'])),
         attempts: _int(json['attempts']),
         payload: json['payload'] is Map
             ? Map<String, dynamic>.from(json['payload'] as Map)
@@ -2880,6 +2891,11 @@ class FamilyOverview {
   /// Devices belonging to one child.
   List<Device> devicesFor(String childId) =>
       devices.where((d) => d.childId == childId).toList();
+
+  /// osra#2355: a child of this family has a connected device. The server lists a device only once it is paired;
+  /// one whose protection a parent took off no longer counts.
+  bool get hasConnectedDevice =>
+      children.any((child) => devicesFor(child.id).any((device) => !device.protectionRemoved));
 }
 
 /// `POST /v1/auth/mfa/enroll` — a new TOTP secret and the `otpauth://` URL the

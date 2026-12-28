@@ -82,17 +82,19 @@ public sealed class PauseStateTests : IDisposable
         Assert.True(store.Paused);
     }
 
+    // #624, as on Android: a pause closes the allowed sites too. Mutant: ask the allowed list first.
     [Fact]
-    public void PauseGateUsesSyncedAllowedDomains()
+    public void APauseClosesTheAllowedSitesToo()
     {
         using var store = NewStore();
         store.Sync(new RuleSetDto
         {
             WebFilter = new WebFilterRuleDto { AllowedDomains = new List<string> { "school.edu" } },
         });
+        Assert.False(store.ShouldBlock("school.edu"));
         store.SetPaused(true);
-        Assert.False(PauseGate.ShouldServeBlockPageWhenPaused("school.edu", store.Current?.AllowedDomains));
-        Assert.True(PauseGate.ShouldServeBlockPageWhenPaused("youtube.com", store.Current?.AllowedDomains));
+        Assert.True(store.ShouldBlock("school.edu"));
+        Assert.True(store.ShouldBlock("youtube.com"));
     }
 
     [Fact]
@@ -104,7 +106,7 @@ public sealed class PauseStateTests : IDisposable
         var status = AgentStatus.Read(_statusPath);
         Assert.NotNull(status);
         Assert.True(status!.Paused);
-        Assert.False(status.HttpsInspect); // FS_HTTPS_INSPECT not set in unit tests
+        Assert.False(status.FilterRunning); // no filter runs in unit tests
         Assert.False(string.IsNullOrWhiteSpace(status.UpdatedAt));
 
         store.SetPaused(false);
