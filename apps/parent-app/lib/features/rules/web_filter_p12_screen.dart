@@ -9,6 +9,7 @@ import '../../providers/family_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
+import 'iphone_web_filter.dart';
 import 'optional_categories.dart';
 import 'rules_editor_screen.dart' show RulesEditorScreen, kLegacyWebCategories;
 import 'rules_overview_list.dart' show RulesSection;
@@ -194,9 +195,9 @@ class WebFilterP12Screen extends ConsumerWidget {
         const SizedBox(height: AppSpace.md),
         _blockedCard(context, ref, l10n, tokens),
         const SizedBox(height: AppSpace.md),
-        _blockedSitesCard(context, l10n, tokens),
+        _blockedSitesCard(context, l10n, tokens, devices),
         const SizedBox(height: AppSpace.md),
-        _allowedCard(context, l10n, tokens),
+        _allowedCard(context, l10n, tokens, devices),
         const SizedBox(height: AppSpace.md),
         _safeSearchAndYouTubeCard(context, l10n, tokens),
         const SizedBox(height: AppSpace.md),
@@ -204,7 +205,8 @@ class WebFilterP12Screen extends ConsumerWidget {
             iosOnly: iosOnly,
             androidReady: androidReady,
             iosReported: iosReported,
-            iosEnforcing: iosEnforcing),
+            iosEnforcing: iosEnforcing,
+            iosBlocksAdultSites: iosOnly && devices.every(blocksAdultSitesOnIphone)),
         const SizedBox(height: AppSpace.sm),
         _searchesRow(context, l10n, tokens),
       ],
@@ -213,7 +215,9 @@ class WebFilterP12Screen extends ConsumerWidget {
 
   /// F9 (#1079/#1097): what the child reports about its filter, in the parent's
   /// own words. The banner appears only when a phone says the filter is not
-  /// running in full — never for a phone that never reported.
+  /// running in full — never for a phone that never reported. An iPhone always
+  /// says `degraded`, because it blocks one category only; one that reports the
+  /// adult filter gets a line above the categories instead (#2288).
   Widget _enforcementBanner(
     BuildContext context,
     AppLocalizations l10n,
@@ -222,7 +226,9 @@ class WebFilterP12Screen extends ConsumerWidget {
   ) {
     final degraded = [
       for (final d in devices)
-        if (d.setup?.feature('web_filter') case final state? when state != 'ready') d,
+        if (d.setup?.feature('web_filter') case final state?
+            when state != 'ready' && !(state == 'degraded' && blocksAdultSitesOnIphone(d)))
+          d,
     ];
     if (degraded.isEmpty) return const SizedBox.shrink();
     final first = degraded.first;
@@ -365,7 +371,8 @@ class WebFilterP12Screen extends ConsumerWidget {
   /// Bureau's row asks for "Blocked" / "Allowed" and no icon-only control.
   ///
   /// While it is switched on, the child's phones that can't block it are named. When none of them can, the tile
-  /// isn't green and has no "Blocked" (UI/UX Bureau, #2254); a screen reader still hears that it is on.
+  /// isn't green and has no "Blocked" (UI/UX Bureau, #2254); a screen reader still hears that it is on. A child with
+  /// only iPhones reads "Not on iPhone" on every category that is on and that no iPhone can block (#2288).
   Widget _categoryTile(
     BuildContext context,
     AppLocalizations l10n,
@@ -375,7 +382,8 @@ class WebFilterP12Screen extends ConsumerWidget {
   ) {
     final on = webFilter.blockedCategories.contains(category);
     final notOn = on ? phonesNotBlocking(category, devices) : const <String>[];
-    final nowhere = on && blockedNowhere(category, devices);
+    final nowhere = on && notCalledBlocked(category, devices);
+    final iphoneCannot = on && notOnIphone(category, devices);
     final blocked = on && !nowhere;
     final color = blocked ? tokens.ok : tokens.onSurfaceVariant;
     final name = Text(
@@ -384,7 +392,7 @@ class WebFilterP12Screen extends ConsumerWidget {
       softWrap: true,
     );
     final state = Text(
-      blocked ? l10n.blocked : l10n.allowed,
+      iphoneCannot ? l10n.webCategoryNotOnIphone : (blocked ? l10n.blocked : l10n.allowed),
       key: ValueKey('p12-category-state-$category'),
       style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
     );
@@ -415,14 +423,14 @@ class WebFilterP12Screen extends ConsumerWidget {
                   Wrap(
                     spacing: AppSpace.sm,
                     crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [name, if (!nowhere) state],
+                    children: [name, if (!nowhere || iphoneCannot) state],
                   )
                 else
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Flexible(child: name),
-                      if (!nowhere) ...[const SizedBox(width: AppSpace.sm), state],
+                      if (!nowhere || iphoneCannot) ...[const SizedBox(width: AppSpace.sm), state],
                     ],
                   ),
                 if (notOn.isNotEmpty) NotBlockedOnNote(category: category, phones: notOn),
@@ -463,6 +471,7 @@ class WebFilterP12Screen extends ConsumerWidget {
               l10n.blockedCategories,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(color: tokens.onSurface),
             ),
+            IphoneWebFilterLines(devices: devices),
             const SizedBox(height: AppSpace.sm),
             Wrap(
               spacing: AppSpace.sm,
@@ -552,7 +561,7 @@ class WebFilterP12Screen extends ConsumerWidget {
 
   /// The always-blocked site list. Its title and its dialog share
   /// `p12BlockSiteTitle`, so neither borrows the web-threat alert category.
-  Widget _blockedSitesCard(BuildContext context, AppLocalizations l10n, AppTokens tokens) {
+  Widget _blockedSitesCard(BuildContext context, AppLocalizations l10n, AppTokens tokens, List<Device> devices) {
     return Card(
       key: const ValueKey('p12-blocked-sites-card'),
       child: Padding(
@@ -565,6 +574,7 @@ class WebFilterP12Screen extends ConsumerWidget {
               style: Theme.of(context).textTheme.titleMedium?.copyWith(color: tokens.onSurface),
             ),
             const SizedBox(height: AppSpace.xs),
+            IphoneSiteLimitLines(devices: devices, count: webFilter.blockedDomains.length, allowed: false),
             ..._domainList(context, l10n, tokens, allowed: false),
           ],
         ),
@@ -572,7 +582,7 @@ class WebFilterP12Screen extends ConsumerWidget {
     );
   }
 
-  Widget _allowedCard(BuildContext context, AppLocalizations l10n, AppTokens tokens) {
+  Widget _allowedCard(BuildContext context, AppLocalizations l10n, AppTokens tokens, List<Device> devices) {
     return Card(
       key: const ValueKey('p12-allowed-card'),
       child: Padding(
@@ -585,6 +595,7 @@ class WebFilterP12Screen extends ConsumerWidget {
               style: Theme.of(context).textTheme.titleMedium?.copyWith(color: tokens.onSurface),
             ),
             const SizedBox(height: AppSpace.xs),
+            IphoneSiteLimitLines(devices: devices, count: webFilter.allowedDomains.length, allowed: true),
             ..._domainList(context, l10n, tokens, allowed: true),
           ],
         ),
@@ -732,7 +743,8 @@ class WebFilterP12Screen extends ConsumerWidget {
       {required bool iosOnly,
       required bool androidReady,
       required bool iosReported,
-      required bool iosEnforcing}) {
+      required bool iosEnforcing,
+      required bool iosBlocksAdultSites}) {
     // Codex 7227751401: the iPhone sends `unavailable` when Screen Time access is
     // absent (CapabilityReport.swift:74–75), so the affirmative sentence belongs
     // only to phones that report they are enforcing (all of them: see build()).
@@ -782,7 +794,7 @@ class WebFilterP12Screen extends ConsumerWidget {
                           // Android sentence would overclaim (lead 7224916449,
                           // UI/UX 7224921514).
                           Text(
-                            l10n.p12IphoneBlockedSitesOnly,
+                            iosBlocksAdultSites ? l10n.webFilterIphoneBrowsers : l10n.p12IphoneBlockedSitesOnly,
                             key: const ValueKey('p12-browsers-ios-reported'),
                             style: Theme.of(context)
                                 .textTheme
