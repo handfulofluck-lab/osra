@@ -184,7 +184,7 @@ void main() {
           tester, const CommandHistoryScreen(childId: 'child-1'), api);
 
       expect(
-        find.textContaining("The lock can't hold on your child's phone"),
+        find.textContaining("The lock can't hold on your child's device"),
         findsOneWidget,
       );
       expect(find.text("Couldn't run on device"), findsWidgets);
@@ -220,6 +220,31 @@ void main() {
       expect(find.descendant(of: android, matching: find.textContaining('accessibility service')), findsOneWidget);
       expect(find.descendant(of: android, matching: find.textContaining('Screen Time')), findsNothing);
     });
+
+    // Mutant: read the reason of a row that didn't fail -> "Couldn't send the command" under a confirmed Unlock.
+    for (final screen in const [
+      ChildDetailScreen(childId: 'child-1'),
+      CommandHistoryScreen(childId: 'child-1'),
+    ]) {
+      testWidgets('#2249 an Unlock made with the parent PIN shows no failure (${screen.runtimeType})',
+          (tester) async {
+        final api = historyApi(histories: {
+          'dev-1': [
+            commandJson('pin-unlock', 'unlock', 'acked', now,
+                deliveredAt: now, ackedAt: now, result: const {'reason': 'parent_pin'}),
+            commandJson('replaced', 'lock', 'expired',
+                now.subtract(const Duration(minutes: 1)),
+                result: const {'reason': 'superseded'}),
+          ],
+          'dev-2': [],
+        });
+        await pumpScreen(tester, screen, api);
+
+        final l10n = AppLocalizations.of(tester.element(find.byWidget(screen)));
+        expect(find.textContaining(l10n.commandStatus('acked')), findsOneWidget);
+        expect(find.text(l10n.commandFailed), findsNothing);
+      });
+    }
 
     testWidgets('a failed command with no reported reason shows no invented one',
         (tester) async {

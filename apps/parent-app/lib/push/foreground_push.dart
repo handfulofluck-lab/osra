@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -9,10 +10,13 @@ import 'package:flutter/foundation.dart'
         ValueNotifier,
         defaultTargetPlatform,
         visibleForTesting;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/models.dart';
+import '../providers/locale_provider.dart' show kAppLocaleKey;
 import 'alert_notification.dart';
 import 'background_push.dart';
+import 'local_notifier.dart';
 import 'notification_history.dart';
 import 'notification_tap.dart';
 
@@ -71,16 +75,19 @@ Future<void> handleFcmNotificationTap(
 class ForegroundPushBridge {
   ForegroundPushBridge({
     required Future<WakeOutcome> Function() runWake,
+    Future<WakeOutcome> Function()? runSosWake,
     this.isApplePlatform = false,
     this.nativeForegroundPresentationEnabled = false,
     Future<void> Function(String alertId)? markAlertIdShown,
     int? Function()? readSessionGeneration,
   })  : _runWake = runWake,
+        _runSosWake = runSosWake ?? runWake,
         _markAlertIdShown = markAlertIdShown,
         _readSessionGeneration =
             readSessionGeneration ?? _defaultNativeSessionGeneration;
 
   final Future<WakeOutcome> Function() _runWake;
+  final Future<WakeOutcome> Function() _runSosWake;
   final bool isApplePlatform;
   final bool nativeForegroundPresentationEnabled;
   final Future<void> Function(String alertId)? _markAlertIdShown;
@@ -127,7 +134,7 @@ class ForegroundPushBridge {
           }
           return WakeOutcome.shown;
         }
-        return await _runWake();
+        return await (isSosWakeData(data) ? _runSosWake() : _runWake());
       } catch (_) {
         return WakeOutcome.failed;
       }
@@ -153,6 +160,24 @@ class ForegroundPushBridge {
   }
 }
 
+Future<void> _showAccountMessage(String title, String body) async {
+  final prefs = await SharedPreferences.getInstance();
+  // The language names the notification channel; the text itself is finished.
+  final language = resolveAlertLanguage(
+      prefs.getString(kAppLocaleKey), PlatformDispatcher.instance.locale);
+  await FlutterLocalNotifier()
+      .showAccountMessage(title, body, localeCode: language);
+}
+
+/// The title and text of an account message (#2397), or null for every push about alerts: those carry `w` or an
+/// alert id, and their words are never finished text.
+({String title, String body})? accountTextOf(RemoteMessage message) {
+  final title = message.notification?.title;
+  final body = message.notification?.body;
+  if (title == null || body == null || message.data.isNotEmpty) return null;
+  return (title: title, body: body);
+}
+
 /// Wires FCM background + foreground alert delivery and native notification tap
 /// routing when this build has a working Firebase configuration (#360, #1028).
 ///
@@ -176,6 +201,8 @@ Future<StreamSubscription<T>?> enablePushAlerts<T>({
   @visibleForTesting NotificationTapController? tapController,
   @visibleForTesting Future<List<Alert>?> Function()? fetchAlertsForTap,
   @visibleForTesting Future<WakeOutcome> Function()? runWake,
+  @visibleForTesting
+  Future<void> Function(String title, String body)? showAccountMessage,
 }) async {
   try {
     if (ensureFirebaseInitialized != null) {
@@ -264,12 +291,14 @@ Future<StreamSubscription<T>?> enablePushAlerts<T>({
     } catch (_) {}
   }());
 
+  Future<WakeOutcome> wake({bool sos = false}) async => (await buildWake(
+        presentGroupedDeliveries: !apple || !nativePresentationEnabled,
+        appRenewsSignIn: true,
+      ))
+          .run(sos: sos);
   final bridge = ForegroundPushBridge(
-    runWake: runWake ??
-        () async => (await buildWake(
-              presentGroupedDeliveries: !apple || !nativePresentationEnabled,
-            ))
-                .run(),
+    runWake: runWake ?? wake,
+    runSosWake: runWake ?? () => wake(sos: true),
     isApplePlatform: apple,
     nativeForegroundPresentationEnabled: nativePresentationEnabled,
     markAlertIdShown: markAlertIdShown,
@@ -277,7 +306,17 @@ Future<StreamSubscription<T>?> enablePushAlerts<T>({
   );
   final stream =
       foregroundMessages ?? (FirebaseMessaging.onMessage as Stream<T>);
+  final showText = showAccountMessage ?? _showAccountMessage;
   return stream.listen((msg) {
+    // #2397: a finished text from the server, not a wake. iOS shows it over the open app; Android doesn't, so
+    // the app does. There is no alert behind it to read.
+    final text = msg is RemoteMessage ? accountTextOf(msg) : null;
+    if (text != null) {
+      if (!apple || !nativePresentationEnabled) {
+        unawaited(showText(text.title, text.body).catchError((_) {}));
+      }
+      return;
+    }
     final hasNotif = hasNotificationPayload != null
         ? hasNotificationPayload(msg)
         : (msg is RemoteMessage && msg.notification != null);

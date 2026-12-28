@@ -725,6 +725,23 @@ describe("device enrollment & management", () => {
     await app.close();
   });
 
+  // #442. Mutants: write the raw value -> the "yes" row fails; write null when the field is absent -> the last row fails.
+  it("stores whether the phone sends app information, and ignores anything that is not a boolean", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    prismaMock.device.findUnique.mockResolvedValue(DEVICE);
+    prismaMock.device.update.mockResolvedValue(DEVICE);
+    const post = async (payload: Record<string, unknown>) => {
+      const res = await app.inject({ method: "POST", url: "/v1/devices/dev-1/telemetry", headers: deviceHeader(app), payload });
+      expect(res.statusCode).toBe(202);
+      return prismaMock.device.update.mock.calls.at(-1)![0].data;
+    };
+    expect(await post({ batteryPct: 44, appInfoShared: false })).toMatchObject({ appInfoShared: false });
+    expect(await post({ batteryPct: 44, appInfoShared: true })).toMatchObject({ appInfoShared: true });
+    expect(await post({ batteryPct: 44, appInfoShared: "yes" })).not.toHaveProperty("appInfoShared");
+    expect(await post({ batteryPct: 44 })).not.toHaveProperty("appInfoShared");
+    await app.close();
+  });
+
   it("rejects an unknown location grant on telemetry (400)", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     prismaMock.device.findUnique.mockResolvedValue(DEVICE);
@@ -855,6 +872,7 @@ describe("device enrollment & management", () => {
   it("activity: the device's own event time is kept, and a clock set forward is clamped (#260)", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     prismaMock.device.findUnique.mockResolvedValue(DEVICE);
+    prismaMock.child.findUnique.mockResolvedValue({ family: { region: "OTHER", timezone: "UTC", timezoneSource: "default" } });
     prismaMock.activityEvent.createMany.mockResolvedValue({ count: 5 });
 
     // Relative to now, deliberately: a hard-coded date would start clamping on its own anniversary.

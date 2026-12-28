@@ -32,6 +32,8 @@ export interface FederationOptions {
 const PROVIDER = /^projects\/\d+\/locations\/global\/workloadIdentityPools\/[a-z0-9-]+\/providers\/[a-z0-9-]+$/;
 const SERVICE_ACCOUNT = /^[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/;
 const AWS_STS = "sts.amazonaws.com";
+/** A token is never sent in the last minute of its life. */
+const MIN_LIFE_MS = 60_000;
 const GOOGLE_STS = "https://sts.googleapis.com/v1/token";
 
 /** SHA-256 and its HMAC from Node, in the shape the AWS signer asks for. */
@@ -53,6 +55,8 @@ function bytes(data: string | ArrayBuffer | ArrayBufferView): Buffer {
   if (typeof data === "string") return Buffer.from(data, "utf8");
   return ArrayBuffer.isView(data) ? Buffer.from(data.buffer, data.byteOffset, data.byteLength) : Buffer.from(data);
 }
+
+const isToken = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
 /** The signed AWS request in the shape Google's token exchange reads. */
 async function subjectToken(audience: string, credentials: AwsCredentials, signingDate: Date): Promise<string> {
@@ -118,7 +122,7 @@ export function createFederatedTokenProvider(options: FederationOptions): () => 
       subjectTokenType: "urn:ietf:params:aws:token-type:aws4_request",
       subjectToken: await subjectToken(audience, credentials, new Date(now())),
     });
-    if (typeof federated.access_token !== "string") throw new PlayUnavailable("federation_no_token");
+    if (!isToken(federated.access_token)) throw new PlayUnavailable("federation_no_token");
 
     const account = encodeURIComponent(options.serviceAccountEmail);
     const granted = await post(
@@ -128,14 +132,14 @@ export function createFederatedTokenProvider(options: FederationOptions): () => 
       federated.access_token,
     );
     const expiresAtMs = Date.parse(String(granted.expireTime));
-    if (typeof granted.accessToken !== "string" || Number.isNaN(expiresAtMs)) throw new PlayUnavailable("impersonation_no_token");
+    // The same rule for a fresh token as for a kept one; an unreadable time fails it too.
+    if (!isToken(granted.accessToken) || !(expiresAtMs - MIN_LIFE_MS > now())) throw new PlayUnavailable("impersonation_no_token");
     cached = { token: granted.accessToken, expiresAtMs };
     return granted.accessToken;
   }
 
   return async () => {
-    // A minute of slack so a token is never sent at the edge of its life.
-    if (cached && cached.expiresAtMs - 60_000 > now()) return cached.token;
+    if (cached && cached.expiresAtMs - MIN_LIFE_MS > now()) return cached.token;
     inflight ??= exchange().finally(() => {
       inflight = null;
     });

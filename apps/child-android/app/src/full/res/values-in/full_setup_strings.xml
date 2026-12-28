@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_call_sms_invite">Opsional: izinkan OSRA memeriksa panggilan dan SMS demi keamanan</string>
+    <string name="setup_grant_call_sms">Izinkan panggilan dan SMS</string>
+    <string name="setup_call_sms_done">✓ Panggilan dan SMS: aktif</string>
+    <string name="restricted_settings_step_1">Ketuk %1$s sekali. Android akan menampilkan \"Pengaturan terbatas\". Ketuk OK.</string>
+    <string name="restricted_settings_open_app_info">Buka info aplikasi</string>
+    <string name="restricted_settings_step_2">Ketuk ⋮ (kanan atas), lalu \"Izinkan pengaturan terbatas\", lalu konfirmasi.</string>
+    <string name="restricted_settings_step_3">Kembali ke Aksesibilitas lalu aktifkan %1$s.</string>
+    <string name="restricted_settings_waiting">Menunggu %1$s diaktifkan…</string>
+    <string name="c05_grant_notification_title">Akses notifikasi</string>
+    <string name="c05_grant_notification_why">Memungkinkan OSRA memeriksa pesan dari aplikasi obrolan demi keamanan.</string>
+    <string name="c05_grant_notification_button">Izinkan akses notifikasi</string>
+    <string name="onboarding_grant_notification_title">Akses notifikasi</string>
+    <string name="onboarding_grant_notification_why">Membaca notifikasi dari aplikasi yang dipantau untuk pemeriksaan keamanan.</string>
+    <string name="onboarding_grant_updates_title">Izinkan OSRA memasang pembaruannya</string>
+    <string name="onboarding_grant_updates_why">Agar aplikasi anak ini selalu terbaru tanpa perlu mengunduh setiap versi sendiri.</string>
+    <string name="onboarding_grant_updates_button">Buka pengaturan</string>
+</resources>

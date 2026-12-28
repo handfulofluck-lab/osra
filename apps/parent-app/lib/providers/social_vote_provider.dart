@@ -153,6 +153,10 @@ class SocialVoteController extends StateNotifier<SocialVoteState> {
   /// only show if this value has not moved since, so a superseded vote cannot speak for the newer one.
   int get revision => _revision;
 
+  // The detail route may be gone when the Undo window closes. A sign-out,
+  // parent switch, newer vote or disposed scope invalidates the deferred review.
+  bool isCurrent(int revision) => !_disposed && revision == _revision;
+
   int _advanceRevision() {
     _revision = _ref.read(socialVoteRevisionRegistryProvider).advance(_eventId);
     return _revision;

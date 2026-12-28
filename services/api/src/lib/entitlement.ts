@@ -3,7 +3,7 @@
  * family-plan representation. A raw purchase reference is hashed before persistence and never logged.
  */
 import { createHash, randomBytes } from "node:crypto";
-import type { FamilyPurchase, Prisma } from "@prisma/client";
+import { Prisma, type FamilyPurchase } from "@prisma/client";
 import { prisma } from "../db.js";
 
 /** `grant` is an admin-created finite period, not a store purchase. */
@@ -37,20 +37,24 @@ interface EntitlementChangeCore {
    * period; without this, a refund is final for the whole purchase (Google issues a new token instead).
    */
   periodRef?: string;
+  /** When that period began, by the store's clock. It tells an earlier period from a later one. */
+  periodStart?: string;
   /** The earlier of the server's clock and the store's effective time, supplied by the caller. */
   effectiveAt: string;
   cause: string;
 }
 
-interface Replacing {
+interface Applying {
+  /** The store took its refund of this period back. Forgotten in the same transaction that applies the change. */
+  reversesRefund?: true;
   /** The raw reference of the purchase this one replaces (an upgrade, a downgrade, a resubscribe). */
   replacesStoreRef?: string | null;
 }
-export type EntitlementGrant = EntitlementChangeCore & Replacing & {
+export type EntitlementGrant = EntitlementChangeCore & Applying & {
   source: EntitlementSource;
   state: GrantingState | SuspendedState;
 };
-export type EntitlementRevocation = EntitlementChangeCore & Replacing & { source: EntitlementSource; state: RevokingState };
+export type EntitlementRevocation = EntitlementChangeCore & Applying & { source: EntitlementSource; state: RevokingState };
 export type EntitlementChange = EntitlementGrant | EntitlementRevocation;
 
 /** A refund names a purchase, not a family: it can arrive before any family is bound to it. */
@@ -83,8 +87,8 @@ export interface EntitlementStore {
   revoke(change: EntitlementRevocation): Promise<EntitlementOutcome>;
   /** Remember the refund for good, and end the plan it paid for. Answers the family, if one is bound. */
   refund(change: EntitlementRefund): Promise<string | null>;
-  /** The store took its refund back: forget it, so the next change may grant that period again. */
-  reverseRefund(source: EntitlementSource, periodRef: string): Promise<void>;
+  /** The store took its refund back before any family was known: the next change may grant that period. */
+  reverseRefund(source: EntitlementSource, periodRef: string, effectiveAt: string): Promise<void>;
   findFamily(source: EntitlementSource, storeRef: string): Promise<string | null>;
   findFamilyByAccountId(storeAccountId: string): Promise<string | null>;
   storeAccountId(familyId: string): Promise<string>;
@@ -130,6 +134,83 @@ export function hashStoreRef(storeRef: string): string {
 
 function refundKey(change: { source: EntitlementSource; storeRef: string; periodRef?: string }) {
   return { source_storeRefHash: { source: change.source, storeRefHash: hashStoreRef(change.periodRef ?? change.storeRef) } };
+}
+
+/** Apple's longest billing grace period (https://developer.apple.com/help/app-store-connect/manage-subscriptions/enable-billing-grace-period-for-auto-renewable-subscriptions/). */
+const APPLE_MAX_GRACE_DAYS = 28;
+
+type PeriodOf = Pick<EntitlementChangeCore, "periodRef" | "periodStart" | "expiresAt">;
+type PeriodOrder = "same" | "older" | "newer" | "unknown";
+
+/**
+ * Which paid period a change is about, next to the one the row stands for. Never judged by `expiresAt` when the
+ * row knows its period: in grace that date is later than the paid end.
+ */
+function periodOrder(change: PeriodOf, row: FamilyPurchase): PeriodOrder {
+  if (!change.periodRef) return "unknown";
+  if (row.periodRefHash === hashStoreRef(change.periodRef)) return "same";
+  if (row.periodStartedAt && change.periodStart) {
+    const gap = Date.parse(change.periodStart) - row.periodStartedAt.getTime();
+    return gap === 0 ? "unknown" : gap < 0 ? "older" : "newer";
+  }
+  // A row from before periods were stored. Grace is shorter than any paid period, so only a change whose paid
+  // end lies before the longest grace is surely about an earlier period.
+  if (!row.expiresAt || !change.expiresAt) return "unknown";
+  const graceMs = row.status === "grace" ? APPLE_MAX_GRACE_DAYS * DAY_MS : 0;
+  return Date.parse(change.expiresAt) < row.expiresAt.getTime() - graceMs ? "older" : "unknown";
+}
+
+function periodData(change: PeriodOf) {
+  if (!change.periodRef) return {};
+  return {
+    periodRefHash: hashStoreRef(change.periodRef),
+    periodStartedAt: change.periodStart ? new Date(change.periodStart) : null,
+  };
+}
+
+/** What the store said about a period apart from any refund of it. Kept in the row while a refund holds the plan off. */
+interface Held {
+  state: EntitlementState;
+  productId: string;
+  expiresAt: string | null;
+  autoRenews: boolean;
+  effectiveAt: string;
+  cause: string;
+}
+
+const heldFrom = ({ state, productId, expiresAt, autoRenews, effectiveAt, cause }: Held): Prisma.InputJsonObject =>
+  ({ state, productId, expiresAt, autoRenews, effectiveAt, cause });
+
+/** The row's own words about its period, or what it already holds when a refund has overwritten them. */
+function heldBy(row: FamilyPurchase): Held | null {
+  if (row.status === "refunded") {
+    const held = row.heldCoverage as unknown as Held | null;
+    return held?.state ? held : null;
+  }
+  return {
+    state: row.status as EntitlementState, productId: row.productId, expiresAt: row.expiresAt?.toISOString() ?? null,
+    autoRenews: row.autoRenews, effectiveAt: row.lastVerifiedAt.toISOString(), cause: row.cause,
+  };
+}
+
+const newer = (a: Held, b: Held | null): boolean => !b || Date.parse(a.effectiveAt) > Date.parse(b.effectiveAt);
+
+/** Record a refund or its reversal, unless the store has said something newer. Answers whether it stands. */
+async function decideRefund(
+  tx: Prisma.TransactionClient,
+  change: { source: EntitlementSource; storeRef: string; periodRef?: string },
+  reversed: boolean,
+  decidedAt: Date,
+): Promise<boolean> {
+  const where = refundKey(change);
+  const known = await tx.refundedPurchase.findUnique({ where });
+  if (known?.decidedAt && known.decidedAt > decidedAt) return known.reversed === reversed;
+  await tx.refundedPurchase.upsert({
+    where,
+    create: { ...where.source_storeRefHash, reversed, decidedAt },
+    update: { reversed, decidedAt },
+  });
+  return true;
 }
 
 type Coverage = "covers" | "ended" | "missing_expiry" | "recovery_ceiling";
@@ -188,33 +269,52 @@ class PrismaEntitlementStore implements EntitlementStore {
     return this.apply(change);
   }
 
-  private async apply(change: EntitlementGrant | EntitlementRevocation): Promise<EntitlementOutcome> {
-    const effectiveAt = new Date(change.effectiveAt);
-    const storeRefHash = hashStoreRef(change.storeRef);
-    const where = { source_storeRefHash: { source: change.source, storeRefHash } };
+  private async apply(incoming: EntitlementChange): Promise<EntitlementOutcome> {
+    const storeRefHash = hashStoreRef(incoming.storeRef);
+    const where = { source_storeRefHash: { source: incoming.source, storeRefHash } };
     let across = false;
     const outcome = await serializable<EntitlementOutcome>(async (tx) => {
       across = false;
+      let change = incoming;
+      let effectiveAt = new Date(incoming.effectiveAt);
       const existing = await tx.familyPurchase.findUnique({ where });
       if (existing && existing.familyId !== change.familyId) throw new PurchaseBoundElsewhere();
       if (change.replacesStoreRef) {
         across = await this.retire(tx, change, hashStoreRef(change.replacesStoreRef), effectiveAt);
       }
+      if (change.reversesRefund) await decideRefund(tx, change, true, effectiveAt);
+      const order = existing ? periodOrder(change, existing) : "newer";
+      // A refund is final for what it refunded until the store reverses it, whatever the clocks say.
+      const refund = await tx.refundedPurchase.findUnique({ where: refundKey(change) });
+      const refunded = !!refund && !refund.reversed;
+      if (!change.periodRef && !isRevoking(change.state) && (refunded || existing?.status === "refunded")) {
+        return { result: "refunded", state: "refunded" };
+      }
+      const refused = refunded && !!change.periodRef && order !== "older";
+      // The refund is undone: the plan is what the store last said about the period, in whatever order we heard it.
+      const restoring = !refunded && order === "same" && existing?.status === "refunded";
+      const held = existing && order !== "newer" ? heldBy(existing) : null;
+      if (refused && existing?.status === "refunded" && order !== "newer" && !newer(change, held)) {
+        return { result: "refunded", state: "refunded" };
+      }
+      if (restoring && held && !newer(change, held)) {
+        change = { ...change, ...held } as EntitlementChange;
+        effectiveAt = new Date(held.effectiveAt);
+      }
       if (!isRevoking(change.state)) {
-        // A refund is final for what it refunded, whatever the store says later and whatever the clocks say.
-        const refunded = await tx.refundedPurchase.findUnique({ where: refundKey(change) });
-        if (refunded || (existing?.status === "refunded" && !change.periodRef)) {
-          return { result: "refunded", state: "refunded" };
-        }
         // Replaced by a newer purchase: nothing said later about this one brings it back, whatever its row says.
         const replacedBy = { source: change.source, storeRefHash, familyId: change.familyId };
         if (await tx.replacedPurchase.findUnique({ where: { source_storeRefHash_familyId: replacedBy } })) {
           return { result: "unchanged", state: "superseded" };
         }
       }
-      if (existing && existing.lastVerifiedAt >= effectiveAt) return { result: "unchanged", state: reportedState(existing) };
-      const state: EntitlementState =
-        existing?.status === "pending" && isRevoking(change.state) ? "abandoned" : change.state;
+      // Each period has its own clock. A late message about the next period still counts, and nothing said about
+      // an earlier one changes what the family has paid for since.
+      const known = !!existing && order !== "newer" && !restoring && !refused && existing.lastVerifiedAt >= effectiveAt;
+      if (existing && (order === "older" || known)) return { result: "unchanged", state: reportedState(existing) };
+      const state: EntitlementState = refused
+        ? "refunded"
+        : existing?.status === "pending" && isRevoking(change.state) ? "abandoned" : change.state;
       // An undated revocation must not erase the expiry the store previously reported.
       const expiresAt = change.expiresAt === null ? existing?.expiresAt ?? null : new Date(change.expiresAt);
       const data = {
@@ -226,8 +326,11 @@ class PrismaEntitlementStore implements EntitlementStore {
         expiresAt,
         autoRenews: change.autoRenews,
         lastVerifiedAt: effectiveAt,
-        endedAt: endOf({ state }, existing, expiresAt, effectiveAt),
+        endedAt: endOf({ state }, order === "newer" ? null : existing, expiresAt, effectiveAt),
         cause: change.cause,
+        ...periodData(change),
+        // While the refund stands the row only remembers what else the store said.
+        heldCoverage: refused ? heldFrom(change) : Prisma.DbNull,
       };
       if (existing) await tx.familyPurchase.update({ where, data });
       else {
@@ -237,6 +340,7 @@ class PrismaEntitlementStore implements EntitlementStore {
         });
         across ||= elsewhere !== null;
       }
+      if (refused) return { result: "refunded", state };
       const applied = { result: "applied" as const, state: reportedState(data) };
       if (!isGranting(state)) return applied;
       if (existing && isGranting(existing.status as EntitlementState)) return applied;
@@ -282,26 +386,34 @@ class PrismaEntitlementStore implements EntitlementStore {
     const effectiveAt = new Date(change.effectiveAt);
     const storeRefHash = hashStoreRef(change.storeRef);
     const where = { source_storeRefHash: { source: change.source, storeRefHash } };
-    const memory = refundKey(change);
     // One transaction for the memory and the row: a verify running at the same moment either sees the
     // refund or conflicts with it, so it cannot bind the purchase in between.
     return serializable(async (tx) => {
-      await tx.refundedPurchase.upsert({ where: memory, create: memory.source_storeRefHash, update: {} });
+      const stands = await decideRefund(tx, change, false, effectiveAt);
       const existing = await tx.familyPurchase.findUnique({ where });
       if (!existing) return null;
-      // An earlier month was refunded and a later one is paid: the plan the family paid for stays.
-      if (change.periodRef && change.expiresAt && existing.expiresAt && new Date(change.expiresAt) < existing.expiresAt) {
-        return existing.familyId;
-      }
-      if (existing.status !== "refunded") {
+      const order = periodOrder(change, existing);
+      // Reversed since, or an earlier month was refunded and a later one is paid: what the family paid for stays.
+      if (!stands || order === "older") return existing.familyId;
+      // A later period than the row knows was paid and refunded. The row moves to it, as if its renewal had come
+      // first, so the order of the two notices does not matter.
+      const later: Partial<Pick<FamilyPurchase, "productId" | "expiresAt">> = order === "newer" ? {
+        productId: change.productId,
+        expiresAt: change.expiresAt ? new Date(change.expiresAt) : existing.expiresAt,
+      } : {};
+      const held = order === "newer" ? null : heldBy(existing);
+      if (existing.status !== "refunded" || order === "newer") {
         await tx.familyPurchase.update({
           where,
           data: {
             status: "refunded",
             autoRenews: false,
-            endedAt: endOf({ state: "refunded" }, existing, existing.expiresAt, effectiveAt),
-            // The order of the clocks does not matter to a refund, but the row's clock never runs back.
-            lastVerifiedAt: existing.lastVerifiedAt > effectiveAt ? existing.lastVerifiedAt : effectiveAt,
+            ...later,
+            ...(order === "newer" || !existing.periodRefHash ? periodData(change) : {}),
+            heldCoverage: held && change.periodRef ? heldFrom(held) : Prisma.DbNull,
+            endedAt: endOf({ state: "refunded" }, order === "newer" ? null : existing, later.expiresAt ?? existing.expiresAt, effectiveAt),
+            // The order of the clocks does not matter to a refund, but a period's clock never runs back.
+            lastVerifiedAt: order !== "newer" && existing.lastVerifiedAt > effectiveAt ? existing.lastVerifiedAt : effectiveAt,
             cause: change.cause,
           },
         });
@@ -310,8 +422,8 @@ class PrismaEntitlementStore implements EntitlementStore {
     });
   }
 
-  async reverseRefund(source: EntitlementSource, periodRef: string): Promise<void> {
-    await prisma.refundedPurchase.deleteMany({ where: { source, storeRefHash: hashStoreRef(periodRef) } });
+  async reverseRefund(source: EntitlementSource, periodRef: string, effectiveAt: string): Promise<void> {
+    await serializable((tx) => decideRefund(tx, { source, storeRef: periodRef }, true, new Date(effectiveAt)));
   }
 
   async findFamilyByAccountId(storeAccountId: string): Promise<string | null> {
@@ -358,8 +470,8 @@ export async function refundEntitlement(change: EntitlementRefund): Promise<stri
   return store.refund(change);
 }
 
-export async function reverseRefund(source: EntitlementSource, periodRef: string): Promise<void> {
-  await store.reverseRefund(source, periodRef);
+export async function reverseRefund(source: EntitlementSource, periodRef: string, effectiveAt: string): Promise<void> {
+  await store.reverseRefund(source, periodRef, effectiveAt);
 }
 
 /** The family whose opaque store account id a purchase carries, for a purchase we have no row for yet. */
