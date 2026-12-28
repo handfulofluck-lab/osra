@@ -72,6 +72,10 @@ final class AlarmKitRingBackendTests: XCTestCase {
         let first = Set(backend.sentinelIDs(for: commandID))
         let second = Set(backend.sentinelIDs(for: other))
         XCTAssertTrue(first.isDisjoint(with: second), "sentinel sets for different commands must not overlap")
+        // #1806: what an earlier ring left behind goes before a new alarm is asked for; this ring's own stays.
+        let own = backend.alarmIDs(for: commandID)
+        XCTAssertEqual(backend.strayIDs(in: own.union(second).union([other]), for: commandID), second.union([other]))
+        XCTAssertTrue(backend.strayIDs(in: own, for: commandID).isEmpty)
     }
 
     func testInitRestoresPersistedActiveAlarmIDs() {

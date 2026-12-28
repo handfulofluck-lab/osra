@@ -15,24 +15,12 @@ enum RingAlarmLog {
 
     static func error(_ operation: String, _ error: Error) {
         let nsError = error as NSError
-        logger.error("\(operation, privacy: .public) failed type=\(String(describing: type(of: error)), privacy: .public) code=\(nsError.code, privacy: .public)")
+        logger.error("\(operation, privacy: .public) failed type=\(String(describing: type(of: error)), privacy: .public) domain=\(nsError.domain, privacy: .public) code=\(nsError.code, privacy: .public)")
     }
 }
 
 @available(iOS 26.0, *)
 private struct RingAlarmMetadata: AlarmMetadata {}
-
-@available(iOS 26.0, *)
-struct OpenRingIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource {
-        LocalizedStringResource("ring_dismiss", table: "Localizable", bundle: .module)
-    }
-    static var openAppWhenRun: Bool { true }
-
-    func perform() async throws -> some IntentResult {
-        return .result()
-    }
-}
 
 @available(iOS 26.0, *)
 struct StopRingButtonIntent: LiveActivityIntent {
@@ -97,6 +85,7 @@ public final class AlarmKitRingBackend: RingBackend {
             // Clearing any leftover chain before scheduling is best-effort: on a first ring,
             // or after part of a previous chain has already fired, the ids do not exist yet.
             try? await cancelAll(for: id, throwOnError: false)
+            let left = clearStrayAlarms(for: id)
             activeAlarmIDs.subtract(sentinelIDs(for: id, until: nil))
             activeAlarmIDs.insert(id)
             persistActiveAlarmIDs()
@@ -105,19 +94,17 @@ public final class AlarmKitRingBackend: RingBackend {
             guard maxOffset > 0 else { return }
             let offset = min(leadTime, maxOffset)
             let fireDate = base.addingTimeInterval(offset)
-            RingAlarmLog.info("schedule fireDate=\(fireDate.timeIntervalSince1970) offset=\(offset) id=\(id.uuidString)")
+            RingAlarmLog.info("schedule fireDate=\(fireDate.timeIntervalSince1970) offset=\(offset) id=\(id.uuidString) otherAlarms=\(left)")
             let alert = AlarmPresentation.Alert(
                 title: LocalizedStringResource("ring_alarm_title", table: "Localizable", bundle: .module),
                 stopButton: AlarmButton(text: LocalizedStringResource("ring_dismiss", table: "Localizable", bundle: .module),
-                                        textColor: .white, systemImageName: "arrow.up.forward.app"),
-                secondaryButton: nil,
-                secondaryButtonBehavior: .custom)
+                                        textColor: .white, systemImageName: "arrow.up.forward.app"))
             let attributes = AlarmAttributes<RingAlarmMetadata>(
                 presentation: AlarmPresentation(alert: alert), metadata: RingAlarmMetadata(),
                 tintColor: Color(red: 11 / 255, green: 93 / 255, blue: 87 / 255))
             let configuration: AlarmManager.AlarmConfiguration<RingAlarmMetadata> = .alarm(
                 schedule: .fixed(fireDate), attributes: attributes,
-                stopIntent: StopRingButtonIntent(), secondaryIntent: OpenRingIntent(), sound: .default)
+                stopIntent: StopRingButtonIntent(), sound: .default)
             _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
         } catch {
             RingAlarmLog.error("schedule", error)
@@ -261,9 +248,34 @@ extension AlarmKitRingBackend {
     func alarmIDs(for commandID: UUID, until: Date? = nil) -> Set<UUID> {
         Set([commandID] + sentinelIDs(for: commandID, until: until))
     }
+
+    /// Alarms of rings that are over. One phone has one ring, so everything that isn't this ring's is left over.
+    func strayIDs(in existing: Set<UUID>, for commandID: UUID) -> Set<UUID> {
+        existing.subtracting(alarmIDs(for: commandID))
+    }
 }
 
 extension AlarmKitRingBackend {
+    #if os(iOS)
+    /// iOS refuses a new alarm when too many are waiting, and an alarm survives an app that was closed or replaced.
+    /// Returns how many are left, for the log. `alarms` holds this app's own alarms only.
+    @available(iOS 26.0, *)
+    private func clearStrayAlarms(for id: UUID) -> Int {
+        let existing = (try? Set(AlarmManager.shared.alarms.map(\.id))) ?? []
+        var left = 0
+        for stray in strayIDs(in: existing, for: id) {
+            do {
+                try AlarmManager.shared.cancel(id: stray)
+                activeAlarmIDs.remove(stray)
+            } catch {
+                RingAlarmLog.error("cancel stray", error)
+                left += 1
+            }
+        }
+        return left
+    }
+    #endif
+
     private func cancelAll(for id: UUID, throwOnError: Bool) async throws {
         #if os(iOS)
         if #available(iOS 26.0, *) {
