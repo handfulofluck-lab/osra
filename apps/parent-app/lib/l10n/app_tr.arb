@@ -1999,5 +1999,7 @@
   "alertTitlePinPaused": "Bu bilgisayarda ebeveyn PIN’i duraklatıldı",
   "alertBodyPinPaused": "OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz.",
   "authenticatorNeeded": "Bu adım için bir kimlik doğrulayıcı uygulamasına ihtiyacınız var. Bir kez kurun, sonra buraya dönün.",
-  "resetPinAfterAuthenticator": "Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz."
+  "resetPinAfterAuthenticator": "Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.",
+  "roughLocationNote": "{child} adlı çocuğunuzun telefonu yalnızca yaklaşık konum paylaşıyor. {child} geldiğinde veya ayrıldığında uyarı almayabilirsiniz. O telefonda OSRA Kids için tam konumu açın.",
+  "alertBodyGeofenceRoughBefore": "Bundan önce {duration} boyunca yalnızca yaklaşık konum alındı."
 }
