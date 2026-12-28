@@ -155,5 +155,109 @@ void main() {
       expect(DateTime.parse(from as String), pings.first.timestamp!.subtract(const Duration(hours: 24)));
       expect(find.text(line), findsOneWidget);
     });
+
+    /// The family with child-1's own device on [first] and a second one, dev-9, on [second]. [precise] is what the first
+    /// one says about its precise location, [more] whatever else the server sends for it.
+    Map<String, dynamic> family(String first, {String? second, Object? precise, Map<String, dynamic> more = const {}}) {
+      final me = familyMeTwoChildren();
+      final devices = (me['devices'] as List).cast<Map<String, dynamic>>();
+      final own = devices.firstWhere((d) => d['childId'] == 'child-1');
+      me['devices'] = [
+        for (final d in devices) 
+          identical(d, own)
+              ? {
+                  ...d,
+                  'platform': first,
+                  'setup': {'reportedAt': now.toIso8601String(), if (precise != null) 'preciseLocation': precise},
+                  ...more,
+                }
+              : d,
+        if (second != null) {...own, 'id': 'dev-9', 'platform': second},
+      ];
+      return me;
+    }
+
+    // Mutants: count an iPhone's positions; ask for the history although nobody is counted.
+    testWidgets("an iPhone's rough positions say nothing about its setting", (tester) async {
+      pings = [at(4, 2000), at(200, 2000)];
+      await open(tester, childPage, familyMe: family('ios'));
+      expect(asked(), 0);
+      expect(find.byKey(const ValueKey('roughLocationNote'), skipOffstage: false), findsNothing);
+    });
+
+    // Mutants: leave the child out as soon as one device is an iPhone; look only at the newest device; count dev-1 too.
+    testWidgets('next to an iPhone only the other phone counts', (tester) async {
+      pings = [at(1, 18), at(4, 2000, device: 'dev-9'), at(200, 2000, device: 'dev-9')];
+      await open(tester, childPage, familyMe: family('ios', second: 'android'));
+      expect(find.text(line), findsOneWidget);
+
+      pings = [at(1, 2000), at(4, 18, device: 'dev-9'), at(200, 2000)];
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, childPage, familyMe: family('ios', second: 'android'));
+      expect(asked(), greaterThan(0));
+      expect(find.byKey(const ValueKey('roughLocationNote'), skipOffstage: false), findsNothing);
+    });
+
+    // Mutants: leave the iPhone's answer out; take a missing answer, or one that isn't yes or no, for "off".
+    testWidgets('an iPhone says itself whether precise location is on', (tester) async {
+      for (final (said, shown) in [(false, true), (true, false), (null, false), ('off', false)]) {
+        pings = [at(4, 18)];
+        await tester.pumpWidget(const SizedBox());
+        await open(tester, childPage, familyMe: family('ios', precise: said));
+        expect(find.text(line), shown ? findsOneWidget : findsNothing, reason: '$said');
+        expect(asked(), 0, reason: '$said');
+      }
+    });
+
+    // Mutant: keep the first answer when a new report comes.
+    testWidgets("the line goes with the iPhone's next report", (tester) async {
+      pings = [at(4, 2000)];
+      final me = family('ios', precise: false);
+      final container = await open(tester, childPage, familyMe: me);
+      expect(find.text(line), findsOneWidget);
+
+      me['devices'] = family('ios', precise: true)['devices'];
+      container.invalidate(familyProvider);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('roughLocationNote'), skipOffstage: false), findsNothing);
+    });
+
+    // Mutants: an iPhone with the switch on hides the other phone's line; only a child with iPhones alone gets the answer.
+    testWidgets('with an iPhone and an Android phone one rough one is enough', (tester) async {
+      pings = [at(1, 18), at(4, 2000, device: 'dev-9'), at(200, 2000, device: 'dev-9')];
+      await open(tester, childPage, familyMe: family('ios', second: 'android', precise: true));
+      expect(find.text(line), findsOneWidget, reason: 'the Android phone is rough');
+
+      pings = [at(1, 18), at(4, 18, device: 'dev-9')];
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, childPage, familyMe: family('ios', second: 'android', precise: false));
+      expect(find.text(line), findsOneWidget, reason: 'the iPhone is rough');
+
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, childPage, familyMe: family('ios', second: 'android', precise: true));
+      expect(find.byKey(const ValueKey('roughLocationNote'), skipOffstage: false), findsNothing, reason: 'neither is');
+    });
+
+    // Mutants: believe an Android phone's field; go on after a parent took the protection off.
+    testWidgets('only an iPhone that is still protected is believed', (tester) async {
+      for (final me in [
+        family('android', precise: false),
+        family('ios', precise: false, more: {'protectionRemovedAt': now.toIso8601String()}),
+      ]) {
+        pings = [at(4, 18)];
+        await tester.pumpWidget(const SizedBox());
+        await open(tester, childPage, familyMe: me);
+        expect(find.byKey(const ValueKey('roughLocationNote'), skipOffstage: false), findsNothing);
+      }
+    });
+
+    // Mutant: count every device that isn't an iPhone, also one the child no longer has.
+    testWidgets('a phone that is no longer paired does not count', (tester) async {
+      pings = [at(4, 2000, device: 'gone'), at(200, 2000, device: 'gone')];
+      await open(tester, childPage);
+      expect(asked(), greaterThan(0));
+      expect(find.byKey(const ValueKey('roughLocationNote'), skipOffstage: false), findsNothing);
+    });
   });
 }
