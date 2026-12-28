@@ -1083,7 +1083,8 @@ The resolution is changed while the page is on its own desktop: it covers the wh
 The same script has a second part (`-Part lock-help`, a job of its own): Windows doesn't let its three programs come to the
 page. The value `LockPageNotes` in `HKLM\SOFTWARE\OSRA`, which only an administrator can write, says how many of them still
 may, so every run has the refusal from the start and the one in the middle. The page then speaks by itself and has number keys;
-they look switched off for as long as the PIN field takes no digits (two seconds after another desktop was in front);
+they look switched off for as long as the PIN field takes no digits (two seconds after another desktop was in front), and a PIN that
+somebody began to type in that time is asked for again and never counted as a wrong try;
 it never says a digit of the PIN, an SOS works while it speaks, and without a voice of its language it says so in a sentence. The service writes down which page it shows and whether that one is
 in front (`%ProgramData%\OSRA\lock-page.json`, for administrators only), and the rows compare it with what is on the screen.
 What GitHub's machines can't show is part of the check by hand: a second screen, sign-out, sleep, a second person signed in at the same time, and real speech: whether Narrator reads the page
