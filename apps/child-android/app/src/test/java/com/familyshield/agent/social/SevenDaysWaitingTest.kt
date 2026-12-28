@@ -294,6 +294,7 @@ class SevenDaysWaitingTest {
         assertTrue(phone.queue.enqueueDurable("telegram", "Peer", "goes", occurrenceId = "goes"))
         phone.rulesCome(rulesWithout("telegram"))
         withTimeout(5_000) { while (db.pendingScanDao().count() != 1) delay(5) }
+        phone.passes(ScanRetryState.MAX_WAIT_MS)
         online = true
         phone.queue.flush()
         assertEquals(listOf("stays"), delivered.toList())
