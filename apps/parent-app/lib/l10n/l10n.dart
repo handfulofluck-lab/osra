@@ -163,6 +163,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'gaming_chat' => alertCategoryGamingChat,
         'child_deleted' => alertCategoryChildDeleted,
         'helpline_visit' => alertCategoryHelplineVisit,
+        'device_pin_reset' => commandResetPin,
         _ => category,
       };
 
@@ -201,6 +202,8 @@ extension AppLocalizationsLabels on AppLocalizations {
             'block_bypass' => alertTitleBlockBypass,
             'agent_data_cleared' => alertTitleDataCleared,
             'app_uninstalled' => alertTitleAppUninstalled,
+            // A computer could not put up the lock screen for a Lock or a bedtime (#628).
+            'lock_screen_missing' => alertTitleLockScreenMissing,
             'protection_removed_for_uninstall' =>
               alertTitleProtectionRemovedForUninstall,
             'protection_ended' => alertTitleProtectionEnded,
@@ -219,6 +222,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             'tray_pipe_create_failed' => alertTitleComputerPartNotStarted,
             'tray_offline_fallback' => alertTitleComputerLocked,
             'restriction_store_write_failed' => alertTitleRestrictionNotSaved,
+            'computer_zone_changed' => alertTitleComputerZone,
             'location_disabled' => alertTitleLocationDisabled,
             'location_restored' => alertTitleLocationRestored,
             'accessibility_restored' => alertTitleAccessibilityRestored,
@@ -231,10 +235,12 @@ extension AppLocalizationsLabels on AppLocalizations {
             'accessibility' || 'accessibility_off' => alertTitleProtectionOff,
             'device_admin_removed' => alertTitleAdminRemoved,
             'unpaired_by_parent_pin' => alertTitleUnpairedByParentPin,
+            'parent_pin_set' => alertTitleParentPinSet,
             // #2024: a locked child phone was opened with the parent PIN.
             'unlocked_by_parent_pin' => alertTitleUnlockedByParentPin,
             'protection_screen_opened' => alertTitleRemovalAttempt,
             'parent_pin_locked' => alertTitlePinLocked,
+            'parent_pin_count_reset' => alertTitlePinPaused,
             'content_filter_disconnected' || 'proxy_failed' => alertTitleFilterOff,
             'private_dns_bypass' || 'proxy_disabled' => alertTitleFilterBypassed,
             'overlay_revoked' => alertTitleOverlayRevoked,
@@ -256,6 +262,9 @@ extension AppLocalizationsLabels on AppLocalizations {
         'social_concern' => alertTitleSocialConcern,
         'gaming_chat' => alertTitleGamingChat,
         'helpline_visit' => alertTitleHelplineVisit,
+        'device_pin_reset' => tamperType == 'device_pin_reset_refused'
+            ? alertTitleDevicePinResetRefused
+            : alertTitleDevicePinReset,
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 
@@ -303,6 +312,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'rules_updated' => commandRulesUpdated,
         'consent_granted' => commandConsentGranted,
         'consent_revoked' => commandConsentRevoked,
+        'reset_pin' => commandResetPin,
         _ => type.replaceAll('_', ' '),
       };
 
@@ -311,6 +321,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'delivered' => statusDelivered,
         'failed' => statusFailed,
         'expired' => statusExpired,
+        'unconfirmed' => statusUnconfirmed,
         _ => statusPending,
       };
 }

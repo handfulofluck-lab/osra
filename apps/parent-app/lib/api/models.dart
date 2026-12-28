@@ -307,6 +307,9 @@ class Device {
   /// The app's edition as reported (`full` or `play` on Android).
   final String? clientFlavour;
 
+  /// OSRA Kids from Google Play. The last request names the edition; the capability report is the fallback.
+  bool get hasStoreEdition => (clientFlavour ?? capabilityFlavour) == 'play';
+
   /// When the server last saw the reported app change (an update). Null on servers before #1683.
   final DateTime? clientChangedAt;
 
@@ -315,6 +318,15 @@ class Device {
 
   /// #1372: protection started again, but this device has not come back since. OSRA may have been removed from it.
   final bool awaitingRestart;
+
+  /// A parent took OSRA's protection off this device with the PIN (`protectionRemovedAt`), and it is not back.
+  final bool protectionRemoved;
+
+  /// #2248: this phone was opened with the parent PIN and no parent's Lock or Unlock came after it. Null otherwise.
+  final PinOpening? pinOpening;
+
+  /// #1133: what the parents are asked about this computer's time zone. Null: nothing to ask.
+  final ComputerTimeZoneQuestion? timeZoneQuestion;
 
   const Device({
     required this.id,
@@ -339,6 +351,9 @@ class Device {
     this.clientChangedAt,
     this.appInfoShared,
     this.awaitingRestart = false,
+    this.protectionRemoved = false,
+    this.pinOpening,
+    this.timeZoneQuestion,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -366,6 +381,9 @@ class Device {
         clientChangedAt: DateTime.tryParse(_str(json['clientChangedAt'])),
         appInfoShared: json['appInfoShared'] is bool ? json['appInfoShared'] as bool : null,
         awaitingRestart: json['awaitingRestart'] == true,
+        protectionRemoved: json['protectionRemovedAt'] != null,
+        pinOpening: PinOpening.fromJson(json['pinOpening']),
+        timeZoneQuestion: ComputerTimeZoneQuestion.fromJson(json['timeZoneQuestion']),
         setup: json['setup'] is Map
             ? DeviceSetup.fromJson(
                 Map<String, dynamic>.from(json['setup'] as Map))
@@ -448,6 +466,9 @@ class Device {
         clientFlavour: clientFlavour,
         clientChangedAt: clientChangedAt,
         appInfoShared: appInfoShared,
+        protectionRemoved: protectionRemoved,
+        pinOpening: pinOpening,
+        timeZoneQuestion: timeZoneQuestion,
       );
 
   /// Only an explicit "no" from the phone counts as off.
@@ -473,6 +494,10 @@ class DeviceSetup {
 
   /// ADR-0037: the iPhone's app groups, null until the phone has reported any (and always for Android).
   final List<AppGroupReport>? groups;
+
+  /// #2288: there when this iPhone blocks adult websites with Apple's own filter, with the number of blocked and
+  /// allowed sites that fit. Null on an older OSRA Kids, without Screen Time access, and on every other device.
+  final ({int maxBlockedSites, int maxAllowedSites})? iphoneWebFilter;
   final bool updateStale;
   final PendingUpdate? pendingUpdate;
 
@@ -487,6 +512,7 @@ class DeviceSetup {
     this.confirmedUnverified = const [],
     this.profiles,
     this.groups,
+    this.iphoneWebFilter,
     this.updateStale = false,
     this.pendingUpdate,
     this.notificationsOffSince,
@@ -530,6 +556,13 @@ class DeviceSetup {
                   if (AppGroupReport.tryFromJson(m) case final g?) g,
               ]
             : null,
+        iphoneWebFilter: switch (json['webFilter']) {
+          {'adultFilter': true, 'maxBlockedSites': final int blocked, 'maxAllowedSites': final int allowed} => (
+              maxBlockedSites: blocked,
+              maxAllowedSites: allowed,
+            ),
+          _ => null,
+        },
       );
 
   /// The state of one feature, or null when this device never mentioned it.
@@ -588,6 +621,60 @@ class DeviceProfiles {
       );
 }
 
+/// #2248: how long a phone that was opened with the parent PIN stays open. All times are the server's.
+@immutable
+class PinOpening {
+  /// Null: until a parent locks it again.
+  final DateTime? openUntil;
+
+  /// When the phone locked again by itself, as it reported.
+  final DateTime? lockedAgainAt;
+
+  const PinOpening({this.openUntil, this.lockedAgainAt});
+
+  static PinOpening? fromJson(Object? json) => json is! Map
+      ? null
+      : PinOpening(
+          openUntil: DateTime.tryParse(_str(json['openUntil'])),
+          lockedAgainAt: DateTime.tryParse(_str(json['lockedAgainAt'])),
+        );
+}
+
+/// #1133: the time zone on a computer was changed: which one do its bedtime and time limits follow?
+@immutable
+class ComputerTimeZoneQuestion {
+  /// What the computer reported; the answer names it.
+  final String asked;
+
+  /// The two zones to show.
+  final String now;
+  final String follows;
+
+  /// Their offsets from UTC when the server answered, in minutes. Null from an older server.
+  final int? nowOffset;
+  final int? followsOffset;
+
+  /// A parent has said "keep". Nothing is asked, but the two clocks still differ.
+  final bool kept;
+
+  const ComputerTimeZoneQuestion(
+      {required this.asked, required this.now, required this.follows, this.nowOffset, this.followsOffset, this.kept = false});
+
+  static ComputerTimeZoneQuestion? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final asked = _str(json['asked']), now = _str(json['now']), follows = _str(json['follows']);
+    return asked.isEmpty || now.isEmpty || follows.isEmpty
+        ? null
+        : ComputerTimeZoneQuestion(
+            asked: asked,
+            now: now,
+            follows: follows,
+            nowOffset: _intOrNull(json['nowOffset']),
+            followsOffset: _intOrNull(json['followsOffset']),
+            kept: json['kept'] == true);
+  }
+}
+
 /// One durable device command from `GET /v1/devices/:id/commands/history`.
 ///
 /// `status` is one of `pending`, `delivered`, `acked`, `failed`, `expired`
@@ -604,6 +691,9 @@ class DeviceCommand {
   final DateTime? expiresAt;
   final DateTime? deliveredAt;
   final DateTime? ackedAt;
+
+  /// #1108: when a newer `reset_pin` replaced this one. Kept apart from [status], which still says what became of it.
+  final DateTime? supersededAt;
   final int attempts;
 
   /// Issue #231: what the agent reported when it settled the row — `{'reason': ...}` for a
@@ -621,6 +711,7 @@ class DeviceCommand {
     this.expiresAt,
     this.deliveredAt,
     this.ackedAt,
+    this.supersededAt,
     this.attempts = 0,
     this.payload,
     this.result,
@@ -635,6 +726,7 @@ class DeviceCommand {
         expiresAt: DateTime.tryParse(_str(json['expiresAt'])),
         deliveredAt: DateTime.tryParse(_str(json['deliveredAt'])),
         ackedAt: DateTime.tryParse(_str(json['ackedAt'])),
+        supersededAt: DateTime.tryParse(_str(json['supersededAt'])),
         attempts: _int(json['attempts']),
         payload: json['payload'] is Map
             ? Map<String, dynamic>.from(json['payload'] as Map)
@@ -710,6 +802,30 @@ class ScreenTimeRule {
     );
   }
 
+  /// A copy with only the fields given changed.
+  ScreenTimeRule copyWith({
+    int? dailyLimitMinutes,
+    int? weekendLimitMinutes,
+    String? bedtimeStart,
+    String? bedtimeEnd,
+    bool? bedtimeEnabled,
+    bool? schoolHoursEnabled,
+    String? schoolStart,
+    String? schoolEnd,
+    List<int>? schoolDays,
+  }) =>
+      ScreenTimeRule(
+        dailyLimitMinutes: dailyLimitMinutes ?? this.dailyLimitMinutes,
+        weekendLimitMinutes: weekendLimitMinutes ?? this.weekendLimitMinutes,
+        bedtimeStart: bedtimeStart ?? this.bedtimeStart,
+        bedtimeEnd: bedtimeEnd ?? this.bedtimeEnd,
+        bedtimeEnabled: bedtimeEnabled ?? this.bedtimeEnabled,
+        schoolHoursEnabled: schoolHoursEnabled ?? this.schoolHoursEnabled,
+        schoolStart: schoolStart ?? this.schoolStart,
+        schoolEnd: schoolEnd ?? this.schoolEnd,
+        schoolDays: schoolDays ?? this.schoolDays,
+      );
+
   Map<String, dynamic> toJson() => {
         'dailyLimitMinutes': dailyLimitMinutes,
         'weekendLimitMinutes': weekendLimitMinutes,
@@ -747,6 +863,8 @@ const kRecommendedCategories = [
 
 /// Flip4, 11 Dec (Karim): categories a parent can turn on that are **not** part of recommended protection or
 /// any default. Mirror of `OPTIONAL_BLOCK_CATEGORIES` in packages/shared-types/src/world-class.ts.
+///
+/// Karim, 25 Dec: not part of a store build. Screens ask `offeredOptionalCategories` (features/rules/).
 const kOptionalWebCategories = ['lgbt'];
 
 /// Web-filtering policy. Categories are free-form strings
@@ -1019,6 +1137,7 @@ class RuleSet {
   final List<AppGroupRule> appGroupRules;
   final DateTime? updatedAt;
   final int? rulesVersion;
+  final String? socialMonitoringOrigin;
 
   const RuleSet({
     this.id = '',
@@ -1033,6 +1152,7 @@ class RuleSet {
     this.appGroupRules = const [],
     this.updatedAt,
     this.rulesVersion,
+    this.socialMonitoringOrigin,
   });
 
   factory RuleSet.fromJson(Map<String, dynamic> json) {
@@ -1071,6 +1191,7 @@ class RuleSet {
       ],
       updatedAt: DateTime.tryParse(_str(root['updatedAt'])),
       rulesVersion: root['rulesVersion'] is num ? _int(root['rulesVersion']) : null,
+      socialMonitoringOrigin: _strOrNull(root['socialMonitoringOrigin']),
     );
   }
 
@@ -2773,6 +2894,11 @@ class FamilyOverview {
   /// Devices belonging to one child.
   List<Device> devicesFor(String childId) =>
       devices.where((d) => d.childId == childId).toList();
+
+  /// osra#2355: a child of this family has a connected device. The server lists a device only once it is paired;
+  /// one whose protection a parent took off no longer counts.
+  bool get hasConnectedDevice =>
+      children.any((child) => devicesFor(child.id).any((device) => !device.protectionRemoved));
 }
 
 /// `POST /v1/auth/mfa/enroll` — a new TOTP secret and the `otpauth://` URL the

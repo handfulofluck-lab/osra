@@ -80,13 +80,6 @@ object FirstRunOrderPolicy {
         return !requiredGrantsReady
     }
 
-    /**
-     * Limits and blocking wait for the missing grants they need, not for OSRA's own notifications. Setup still asks for
-     * those, but a phone where only they are refused must stay protected (Karim, "Pause nothing", osra-security#219).
-     */
-    fun grantsReadyForEnforcement(missing: List<OnboardingPolicy.Grant>): Boolean =
-        missing.all { it == OnboardingPolicy.Grant.NOTIFICATIONS }
-
     /** Stable sorted fingerprint for a non-empty list of missing required grants, or empty when complete. */
     fun missingGrantsFingerprint(missing: List<OnboardingPolicy.Grant>): String =
         missing.map { it.name }.distinct().sorted().joinToString(",")
@@ -154,6 +147,10 @@ object SetupCompletionStore {
         val stored = prefs(context).getString(KEY_COMPLETED_DEVICE_ID, null)?.trim()
         return stored == current
     }
+
+    /** True when setup completion has been recorded for any non-blank device id on this install. */
+    fun hasAnyCompletedDevice(context: Context): Boolean =
+        !prefs(context).getString(KEY_COMPLETED_DEVICE_ID, null).isNullOrBlank()
 
     fun isUpgradeSeededForDevice(context: Context, deviceId: String?): Boolean {
         val current = deviceId?.trim()?.takeIf { it.isNotEmpty() } ?: return false

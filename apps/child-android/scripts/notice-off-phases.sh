@@ -64,6 +64,7 @@ adb install -t app/build/outputs/apk/androidTest/play/debug/app-play-debug-andro
 adb shell appops set "$PKG" GET_USAGE_STATS allow
 adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
 adb shell appops set "$PKG" ACTIVATE_VPN allow
+adb shell dumpsys deviceidle whitelist "+$PKG"
 for permission in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION; do
   adb shell pm grant "$PKG" "android.permission.$permission"
 done
@@ -74,7 +75,7 @@ phase phase2_setupIsFinishedWithTheNoticeUp
 adb shell pm revoke "$PKG" "$PERMISSION"
 phase phase3_offForTheWholeApp
 restart_phone
-phase phase4_restartedWhileOff
+phase phase4_restartKeepsTheLoss
 adb shell pm grant "$PKG" "$PERMISSION"
 phase phase5_onAgain
 [ "$failed" = 0 ] || exit 1

@@ -61,7 +61,7 @@ class MonitoringNoticeInstrumentedTest {
         server = LocalRulesServer()
         entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
         runBlocking {
-            assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-219", TEST_DEVICE_ID, "test-child-219"))
+            assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-219", TEST_DEVICE_ID, "test-child-219", "test-hmac"))
         }
         SetupCompletionStore.markCompleted(app, TEST_DEVICE_ID)
         // A paired phone with no rules blocks Android's settings too. This rule set blocks nothing.

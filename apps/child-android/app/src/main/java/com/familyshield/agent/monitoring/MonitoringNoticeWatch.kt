@@ -37,7 +37,7 @@ object MonitoringNoticeWatch {
         val app = context.applicationContext
         val settings = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java).agentSettings()
         val canShow = MonitoringNotice.canShow(app)
-        if (!settings.isPairedSync()) {
+        if (!settings.isSignAndUploadAllowedSync()) {
             onPairingCleared(app)
             return canShow
         }
@@ -93,7 +93,7 @@ object MonitoringNoticeWatch {
     fun shouldAsk(context: Context): Boolean {
         if (check(context, "opened")) return false
         val settings = EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java).agentSettings()
-        return settings.isPairedSync() && !LockState.isActive(context) &&
+        return settings.isSignAndUploadAllowedSync() && !LockState.isActive(context) &&
             SetupCompletionStore.isCompletedForDevice(context, settings.deviceIdSync())
     }
 }
