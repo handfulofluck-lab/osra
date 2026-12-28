@@ -21,7 +21,8 @@ import { maskPhoneNumber, normalizeE164Phone } from "./sms/index.js";
  *   at `PHONE_MFA_FALLBACK_MAX_ENTRIES` so unexpired caps/cooldowns/attempt budgets are never wiped.
  */
 
-export type PhoneChallengePurpose = "link_phone" | "change_phone" | "login";
+/** `delete_account` is the web deletion page's own code (#2379): it signs nobody in and proves no phone. */
+export type PhoneChallengePurpose = "link_phone" | "change_phone" | "login" | "delete_account";
 
 export const PHONE_CHALLENGE_MAX_ATTEMPTS = 5;
 export const LINK_CHALLENGE_TTL_MS = 10 * 60 * 1000;
@@ -179,6 +180,9 @@ export function verifyPhoneChallengeDigest(
 export function buildPhoneVerificationSmsBody(code: string, purpose: PhoneChallengePurpose): string {
   if (purpose === "login") {
     return `OSRA sign-in code: ${code}. Expires in 5 minutes. Never share this code. | رمز الدخول إلى تطبيق أسرة: ${code}. ينتهي خلال 5 دقائق. لا تشاركه مع أحد.`;
+  }
+  if (purpose === "delete_account") {
+    return `OSRA code to DELETE your account: ${code}. Expires in 10 minutes. If you did not ask for this, never share it and change your password. | رمز حذف حسابك في تطبيق أسرة: ${code}. ينتهي خلال 10 دقائق. إذا لم تطلب ذلك، فلا تشاركه مع أحد وغيّر كلمة المرور.`;
   }
   return `OSRA phone verification code: ${code}. Expires in 10 minutes. Never share this code. | رمز التحقق من رقم هاتفك في تطبيق أسرة: ${code}. ينتهي خلال 10 دقائق. لا تشاركه مع أحد.`;
 }
@@ -338,10 +342,10 @@ export async function recordAccountFailedAttempt(
  * Enforce all outbound OTP-pumping guards before creating/sending a challenge:
  * 1. Account-wide failed-attempt budget (refuse issuing fresh codes while locked out).
  * 2. Per-parent 60 s resend cooldown.
- * 3. Per-parent daily send cap (counts link_phone, change_phone, AND login challenges).
+ * 3. Per-parent daily send cap (counts link_phone, change_phone, login AND delete_account challenges).
  * 4. Global daily send cap.
  * 5. Cross-account per-target-phone 60 s owner lock + daily cap (`link_phone` / `change_phone` ONLY,
- *    HMAC-keyed, #1645 / osra-security#137). Skipped on `login` so third-party accounts cannot lock
+ *    HMAC-keyed, #1645 / osra-security#137). Skipped on `login` and `delete_account` so third-party accounts cannot lock
  *    a parent out of signing in to their own verified number; released on any later refusal; cross-account
  *    lock answers with generic `sms_temporarily_unavailable`.
  * 6. Rolling 15-minute spike alert log (`[security:sms-spike]`, zero PII).
@@ -371,7 +375,7 @@ export async function claimSmsSendQuotas(
   const spikeThreshold = smsSpikeThreshold(env);
   const dayTtlSeconds = 26 * 3600;
   const normalizedTarget = targetPhone ? normalizeE164Phone(targetPhone) : null;
-  const applyCrossAccountPhoneLimits = Boolean(normalizedTarget) && purpose !== "login";
+  const applyCrossAccountPhoneLimits = Boolean(normalizedTarget) && purpose !== "login" && purpose !== "delete_account";
   const phoneHash = applyCrossAccountPhoneLimits && normalizedTarget ? phoneRateLimitHash(normalizedTarget, env) : null;
   const phoneOwnerKey = phoneHash ? `otp:phone-owner:${phoneHash}` : null;
   const phoneDayKey = phoneHash ? `otp:phone-day:${phoneHash}:${day}` : null;
@@ -546,7 +550,7 @@ export async function releaseSmsCooldown(
   } catch {
     fallbackCooldowns.delete(cooldownKey);
   }
-  const normalizedTarget = purpose !== "login" && targetPhone ? normalizeE164Phone(targetPhone) : null;
+  const normalizedTarget = purpose !== "login" && purpose !== "delete_account" && targetPhone ? normalizeE164Phone(targetPhone) : null;
   if (normalizedTarget) {
     const phoneHash = phoneRateLimitHash(normalizedTarget, env);
     const phoneOwnerKey = `otp:phone-owner:${phoneHash}`;
