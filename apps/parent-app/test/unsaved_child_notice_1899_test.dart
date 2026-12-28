@@ -1,0 +1,255 @@
+import 'dart:async';
+
+import 'package:familyshield_parent/app.dart';
+import 'package:familyshield_parent/app_messenger.dart';
+import 'package:familyshield_parent/core/session_scope.dart';
+import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/clock_provider.dart';
+import 'package:familyshield_parent/theme/app_theme.dart';
+import 'package:familyshield_parent/widgets/unsaved_child_notice.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_api_client.dart';
+
+/// #1899: a save that fails after the parent moved on says so, names the child and offers the way back.
+void main() {
+  const first = 'child-1';
+  const second = 'child-2';
+  const failure = FakeHttpError(500, {'error': 'internal'});
+  final notice = find.byKey(const ValueKey('unsavedChildNotice'));
+
+  late Completer<Object?> answer;
+  Completer<Object?>? readAnswer;
+  late FakeApiClient api;
+  late ProviderContainer container;
+  late GoRouter router;
+
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'social_new_apps_banner_dismissed_v1': true});
+    readAnswer = null;
+    Object? held(RecordedRequest _) => FakeDeferred(answer.future);
+    api = FakeApiClient({
+      ...standardRoutes(),
+      for (final id in [first, second]) ...{
+        'GET /v1/rules/$id': (_) => id == first && readAnswer != null
+            ? FakeDeferred(readAnswer!.future)
+            : {...ruleSetPayload(id, contactAllowlist: ['111']), 'rulesVersion': 4},
+        'GET /v1/controls/children/$id/status': (_) => {'paused': false},
+      },
+      'PATCH /v1/rules/$first': held,
+      'PATCH /v1/rules/$second': held,
+      'PUT /v1/rules/$first': held,
+      'POST /v1/controls/children/$first/bonus': held,
+    });
+  });
+
+  Future<void> pump(WidgetTester tester, String page, {bool screenReader = false, String child = first}) async {
+    // Made here, not in setUp: an answer has to complete on the test's own clock.
+    answer = Completer<Object?>();
+    tester.view.physicalSize = const Size(1200, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    container = ProviderContainer(overrides: [
+      apiClientProvider.overrideWithValue(api),
+      clockProvider.overrideWithValue(() => DateTime(2026, 11, 26, 10)),
+    ]);
+    addTearDown(container.dispose);
+    router = GoRouter(initialLocation: '/child/$child/$page', routes: appRoutes);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MediaQuery(
+        data: MediaQueryData.fromView(tester.view).copyWith(accessibleNavigation: screenReader),
+        child: MaterialApp.router(
+          scaffoldMessengerKey: appMessengerKey,
+          theme: AppTheme.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          routerConfig: router,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> frames(WidgetTester tester, [int count = 10]) async {
+    for (var i = 0; i < count; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  final en = lookupAppLocalizations(const Locale('en'));
+  final words = en.unsavedChildChange('\u{2068}Alex\u{2069}');
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.tap(finder);
+    await tester.pump();
+  }
+
+  Finder key(String value) => find.byKey(ValueKey(value));
+
+  /// Every save on a child's pages, by the page the parent makes it on.
+  final saves = <String, (String, Future<void> Function(WidgetTester))>{
+    'edit rules': (
+      'rules',
+      (tester) async {
+        await tap(tester, key('bedtimeEnabledSwitch'));
+        await tester.pumpAndSettle();
+        await tap(tester, key('rules-save-button'));
+      }
+    ),
+    'monitored apps': ('social', (tester) => tap(tester, key('socialSaveMonitoring'))),
+    'trusted contacts': (
+      'social',
+      (tester) async {
+        await tester.enterText(find.byType(TextField), '333');
+        await tap(tester, find.byTooltip(en.add));
+        await tap(tester, find.text(en.saveAllowlist));
+      }
+    ),
+    'a limit': ('screen-time', (tester) => tap(tester, key('screenTimeMore-schoolDays'))),
+    'extra time': ('screen-time', (tester) => tap(tester, key('screenTimeAdd15'))),
+  };
+
+  int writes() => api.requests.where((r) => r.method != 'GET' && r.path.contains(first)).length;
+
+  for (final MapEntry(key: name, value: (page, save)) in saves.entries) {
+    group(name, () {
+      for (final (move, address) in [('another child', '/child/$second/$page'), ('another page', '/child/$first/reports')]) {
+        testWidgets('a failure after moving to $move names the child, and Open goes back', (tester) async {
+          await pump(tester, page);
+          await save(tester);
+          await frames(tester);
+          expect(writes(), 1);
+          router.go(address);
+          await frames(tester);
+          expect(notice, findsNothing);
+
+          answer.complete(failure);
+          await frames(tester);
+          expect(notice, findsOneWidget);
+          expect(find.text(words), findsOneWidget);
+          expect(find.descendant(of: find.byType(SnackBar), matching: find.text(en.retry)), findsNothing);
+
+          await tester.tap(find.text(en.unsavedChildChangeOpen));
+          await tester.pumpAndSettle();
+          expect(router.routerDelegate.currentConfiguration.last.matchedLocation, '/child/$first/$page');
+          expect(writes(), 1, reason: 'Open sends nothing');
+          expect(router.canPop(), isTrue, reason: 'the page they were on is kept below');
+        });
+      }
+
+      testWidgets('a save that works after the switch says nothing', (tester) async {
+        await pump(tester, page);
+        await save(tester);
+        await frames(tester);
+        router.go('/child/$first/reports');
+        await frames(tester);
+        answer.complete({...ruleSetPayload(first), 'rulesVersion': 5});
+        await frames(tester);
+        expect(notice, findsNothing);
+      });
+
+      testWidgets('a failure on the page itself keeps its own words', (tester) async {
+        await pump(tester, page);
+        await save(tester);
+        answer.complete(failure);
+        await frames(tester);
+        expect(notice, findsNothing);
+        expect(find.text(en.retry), findsOneWidget);
+      });
+
+      testWidgets('a failure after sign-out says nothing', (tester) async {
+        await pump(tester, page);
+        await save(tester);
+        await frames(tester);
+        router.go('/child/$second/$page');
+        await frames(tester);
+        container.read(sessionScopeControllerProvider).advance();
+        answer.complete(failure);
+        await frames(tester);
+        expect(notice, findsNothing);
+      });
+    });
+  }
+
+  testWidgets('a child chip on Screen time counts as moving on', (tester) async {
+    await pump(tester, 'screen-time');
+    await saves['a limit']!.$2(tester);
+    await frames(tester);
+    await tester.tap(find.byType(ChoiceChip).last);
+    await frames(tester);
+    answer.complete(failure);
+    await frames(tester);
+    expect(find.text(words), findsOneWidget);
+  });
+
+  testWidgets('it names the child the change was for, not the first one', (tester) async {
+    await pump(tester, 'rules', child: second);
+    await saves['edit rules']!.$2(tester);
+    router.go('/child/$first/rules');
+    await frames(tester);
+    answer.complete(failure);
+    await frames(tester);
+    expect(find.text(en.unsavedChildChange('\u{2068}Sam\u{2069}')), findsOneWidget);
+  });
+
+  testWidgets('a change that was never sent is reported too', (tester) async {
+    await pump(tester, 'social');
+    readAnswer = Completer<Object?>();
+    await saves['monitored apps']!.$2(tester);
+    router.go('/child/$second/social');
+    await frames(tester);
+    readAnswer!.complete({...ruleSetPayload(first), 'rulesVersion': 4});
+    await frames(tester);
+    expect(writes(), 0);
+    expect(find.text(words), findsOneWidget);
+  });
+
+  testWidgets('it leaves by itself, so the next notice is not held back', (tester) async {
+    await pump(tester, 'rules');
+    await saves['edit rules']!.$2(tester);
+    router.go('/child/$second/rules');
+    await frames(tester);
+    answer.complete(failure);
+    await frames(tester);
+    expect(notice, findsOneWidget);
+    await tester.pump(UnsavedChildNotice.duration);
+    await frames(tester);
+    expect(notice, findsNothing);
+  });
+
+  testWidgets('with a screen reader it stays until it is dismissed', (tester) async {
+    await pump(tester, 'rules', screenReader: true);
+    await saves['edit rules']!.$2(tester);
+    router.go('/child/$second/rules');
+    await frames(tester);
+    answer.complete(failure);
+    await frames(tester);
+    await tester.pump(UnsavedChildNotice.duration * 3);
+    await frames(tester);
+    expect(notice, findsOneWidget);
+  });
+
+  testWidgets('Open adds no second copy when the parent is back on the page', (tester) async {
+    await pump(tester, 'rules');
+    await saves['edit rules']!.$2(tester);
+    router.go('/child/$second/rules');
+    await frames(tester);
+    answer.complete(failure);
+    await frames(tester);
+    router.go('/child/$first/rules');
+    await frames(tester);
+    await tester.tap(find.text(en.unsavedChildChangeOpen));
+    await tester.pumpAndSettle();
+    expect(router.canPop(), isFalse);
+  });
+}
