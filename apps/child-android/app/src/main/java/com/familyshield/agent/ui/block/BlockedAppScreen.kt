@@ -68,6 +68,8 @@ data class BlockedAppCopy(
     val stillOpenLabel: String,
     val stillOpenApps: List<StillOpenAppUi>,
     val primaryRequestLabel: String,
+    val requestSendingLabel: String = "",
+    val requestFailedLine: String = "",
     val requestSentTitle: String,
     val requestWaitingLine: String,
     val requestDeniedTitle: String = "",
@@ -380,7 +382,30 @@ fun BlockedAppScreen(
                                 }
                             }
                         }
-                        AccessRequestUiState.IDLE -> {
+                        AccessRequestUiState.IDLE,
+                        AccessRequestUiState.SENDING,
+                        AccessRequestUiState.FAILED,
+                        -> {
+                            if (effectiveRequestState == AccessRequestUiState.FAILED &&
+                                copy.requestFailedLine.isNotBlank()
+                            ) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = controlShape,
+                                    color = palette.warnContainer,
+                                    contentColor = palette.onWarnContainer,
+                                ) {
+                                    Text(
+                                        text = copy.requestFailedLine,
+                                        modifier = Modifier.padding(horizontal = spaces.md, vertical = spaces.sm),
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            textDirection = TextDirection.Unspecified,
+                                        ),
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                            val isSending = effectiveRequestState == AccessRequestUiState.SENDING
                             Button(
                                 onClick = {
                                     onPrimaryRequest()
@@ -388,6 +413,7 @@ fun BlockedAppScreen(
                                         localRequestSent = true
                                     }
                                 },
+                                enabled = !isSending,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = OsraTokens.sizes.primaryButtonHeight),
@@ -398,7 +424,11 @@ fun BlockedAppScreen(
                                 ),
                             ) {
                                 Text(
-                                    text = copy.primaryRequestLabel,
+                                    text = if (isSending && copy.requestSendingLabel.isNotBlank()) {
+                                        copy.requestSendingLabel
+                                    } else {
+                                        copy.primaryRequestLabel
+                                    },
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         textDirection = TextDirection.Unspecified,
                                     ),
