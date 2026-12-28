@@ -2017,6 +2017,44 @@ class SocialCaptureTest {
     }
 
     @Test
+    fun `a line carries the moment it was read, not the moment its turn came`() {
+        // ADR-0094 §5: a parent may switch the app off and on while the line waits for its turn.
+        val packages = mapOf("whatsapp" to "com.whatsapp", "instagram" to "com.instagram.android")
+        for ((appKey, packageId) in packages) {
+            val queue = mockQueue()
+            var moment = 777L
+            Mockito.`when`(queue.readMoment(appKey)).thenAnswer { moment }
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled(appKey)).thenReturn(true)
+            val context = Mockito.mock(Context::class.java)
+            Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+            val turns = ArrayDeque<Runnable>()
+            val later = object : kotlinx.coroutines.CoroutineDispatcher() {
+                override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { turns += block }
+            }
+            val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), later)
+            val root = if (appKey == "whatsapp") {
+                node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
+                    node("Peer", "com.whatsapp:id/conversation_contact_name"),
+                    node("hello there", "com.whatsapp:id/message_text"),
+                ))
+            } else {
+                node(null, "$packageId:id/root", children = listOf(
+                    node("Peer", "$packageId:id/contact"),
+                    node("hello there", "$packageId:id/message"),
+                ))
+            }
+
+            fire(capture, packageId, root)
+            assertTrue("$appKey: still waiting", enqueueInvocations(queue).isEmpty())
+            moment = 999L
+            while (turns.isNotEmpty()) turns.removeFirst().run()
+
+            assertEquals(appKey, listOf(777L), enqueueInvocations(queue).map { it.arguments[13] })
+        }
+    }
+
+    @Test
     fun `non whatsapp identical split lines survive real queue and redraw adds none`() = runBlocking {
         // Mutant: enqueue split lines without occurrence IDs and the real queue retains only the first.
         val rows = CopyOnWriteArrayList<PendingScanEntity>()
@@ -2038,10 +2076,14 @@ class SocialCaptureTest {
             override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> = rows.filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
+            override suspend fun deleteOldestOfFullestChat(): Int = 0
+            override suspend fun apps(): List<String> = emptyList()
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
             override suspend fun deleteOtherScopes(scope: String): Int { val n = rows.count { it.scanScope != scope }; rows.removeIf { it.scanScope != scope }; return n }
+            override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
+            override suspend fun newestOf(app: String): Long? = null
             override suspend fun deleteForApp(app: String): Int { val n = rows.count { it.app == app }; rows.removeIf { it.app == app }; return n }
             override suspend fun deleteAll(): Int { val n = rows.size; rows.clear(); return n }
         }

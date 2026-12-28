@@ -31,7 +31,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyStopsDevices =>
-      'Chaque appareil associé est dissocié et l’agent cesse la surveillance.';
+      'Chaque appareil associé est dissocié et OSRA Kids cesse la surveillance.';
 
   @override
   String get deleteAccountFamilyStopsParents =>
@@ -69,10 +69,6 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get deleteAccountReauthFailed =>
       'Ce mot de passe ou code n’a pas été accepté. Rien n’a été supprimé.';
-
-  @override
-  String get deleteAccountMfaReenroll =>
-      'Votre compte nécessite la vérification en deux étapes, mais aucune application d’authentification n’est configurée. Configurez-en une d’abord.';
 
   @override
   String get deleteAccountConsentHeld =>
@@ -446,7 +442,8 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Les apps éducatives restent accessibles.';
+  String get pauseInternetBody =>
+      'Les sites web et les applications qui ont besoin d’Internet ne fonctionnent plus jusqu’à la reprise. Sur les téléphones et les tablettes, les applications de votre liste « Toujours autorisé » restent accessibles. Sur iPhone et iPad, toutes les autres applications, sauf Téléphone, se ferment aussi.';
 
   @override
   String get internetRetryPause =>
@@ -724,17 +721,17 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command n’a pas été envoyé à $device : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur le téléphone ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA Kids et de l’accorder.';
+    return '$command n’a pas été envoyé à $device : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur l’appareil ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA Kids et de l’accorder.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command n’a pas été envoyé à $device : le téléphone n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA Kids et d’accorder l’accès à la localisation.';
+    return '$command n’a pas été envoyé à $device : l’appareil n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA Kids et d’accorder l’accès à la localisation.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.';
+      'Le verrouillage ne peut pas rester actif sur l’appareil de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.';
 
   @override
   String get commandRefusedLockScreenIos =>
@@ -746,24 +743,24 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'Le filtre Web n’est pas configuré sur le téléphone de votre enfant ; l’accès à Internet n’a donc pas été suspendu.';
+      'Le filtre Web n’est pas configuré sur l’appareil de votre enfant ; l’accès à Internet n’a donc pas été suspendu.';
 
   @override
   String get commandRefusedWebFilterStart =>
-      'La suspension de l’accès à Internet n’a pas pu démarrer sur le téléphone de votre enfant. Ouvrez OSRA Kids sur cet appareil et réessayez.';
+      'La suspension de l’accès à Internet n’a pas pu démarrer sur l’appareil de votre enfant. Ouvrez OSRA Kids sur cet appareil et réessayez.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'Mettez à jour OSRA Kids sur le téléphone de votre enfant pour utiliser cette commande.';
+      'Mettez à jour OSRA Kids sur l’appareil de votre enfant pour utiliser cette commande.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '$command n’est pas disponible sur $device : ce téléphone ou cette version de l’application ne le prend pas en charge ; rien n’a donc été envoyé.';
+    return '$command n’est pas disponible sur $device : cet appareil ou cette version de l’application ne le prend pas en charge ; rien n’a donc été envoyé.';
   }
 
   @override
   String get commandRefusedInvalidPayload =>
-      'Le téléphone a rejeté les paramètres de cette commande.';
+      'L’appareil a rejeté les paramètres de cette commande.';
 
   @override
   String get rulesBehindHint =>
@@ -3566,6 +3563,20 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get alertSosLocationNoTime =>
+      'L’heure de cette position est inconnue. Touchez pour l’afficher sur la carte.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Dernière position : $coords. L’heure de cette position est inconnue.';
+  }
+
+  @override
+  String alertSosPressedWhen(String when) {
+    return 'SOS déclenché $when.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,
@@ -4663,6 +4674,11 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String webCategoryNotBlockedOn(String device) {
+    return 'Pas bloqué sur $device';
+  }
+
+  @override
   String get p12NotBlockingYet => 'Blocage pas encore actif';
 
   @override
@@ -5560,7 +5576,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return '$command n’a pas pu s’exécuter car la localisation est désactivée sur $device. Activez la localisation dans les paramètres du téléphone et réessayez.';
+    return '$command n’a pas pu s’exécuter car la localisation est désactivée sur $device. Activez la localisation dans les paramètres de l’appareil et réessayez.';
   }
 
   @override
@@ -5798,7 +5814,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA Kids a été mis à jour sur un téléphone';
 
   @override
-  String get alertTitleDeviceSilent => 'Un téléphone ne répond plus';
+  String get alertTitleDeviceSilent => 'Un appareil ne répond plus';
 
   @override
   String get alertTitleProtectionOff => 'La protection OSRA a été désactivée';
@@ -7181,6 +7197,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get resetPinChanged => 'Code parental modifié';
 
   @override
+  String resetPinStillOpen(String name) {
+    return 'Le téléphone de $name a été ouvert avec l’ancien code et l’est peut-être encore. Vous pouvez le verrouiller maintenant.';
+  }
+
+  @override
+  String get resetPinLockNow => 'Verrouiller maintenant';
+
+  @override
   String get resetPinNotDelivered => 'Non transmis';
 
   @override
@@ -7511,4 +7535,12 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment.';
+
+  @override
+  String get authenticatorNeeded =>
+      'Pour cette étape, il vous faut une application d’authentification. Configurez-la une seule fois, puis revenez ici.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.';
 }

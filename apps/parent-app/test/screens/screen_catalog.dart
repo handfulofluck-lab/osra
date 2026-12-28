@@ -181,6 +181,23 @@ final _home = [
             'POST /v1/devices/dev-1/command': (_) => {'status': 'failed', 'reason': 'lock_screen_unavailable'},
           },
       open: (d) => d.tap('homeActionLock-child-1')),
+  // Home pauses at once; the question comes when a pause that did not reach every device is tried again.
+  ScreenCase('home.pause-again-dialog',
+      route: '/',
+      routes: (f) => {
+            ...f.routes(alerts: []),
+            'GET /v1/controls/children/child-2/status': (_) => {
+                  'paused': true,
+                  'internetRequest': {
+                    'id': 'request-1',
+                    'action': 'pause',
+                    'devices': [
+                      {'deviceId': 'dev-2', 'commandId': 'c1', 'status': 'acked'},
+                    ],
+                  },
+                },
+          },
+      open: (d) => d.tap('retryInternet-child-2')),
   ScreenCase('home.offline', route: '/', routes: (_) => {'GET /v1/family/me': (_) => const FakeNetworkError()}),
   ScreenCase('home.reset-request',
       route: '/',
@@ -324,7 +341,14 @@ final _child = [
     await d.tap('deviceActionsMenu-dev-1');
     await d.tap('resetPinMenuItem-dev-1');
   }),
+  // #2375: this parent has no authenticator, so the page says what to do instead of asking for a code.
+  ScreenCase('child.reset-pin-text-codes-only', route: '/child/child-1', routes: _textCodesOnly, open: (d) async {
+    await d.tap('deviceActionsMenu-dev-1');
+    await d.tap('resetPinMenuItem-dev-1');
+  }),
   ScreenCase('child.remove-device-dialog', route: '/child/child-1', open: (d) => _deviceMenu(d, 'remove')),
+  ScreenCase('child.remove-device-dialog-text-codes-only',
+      route: '/child/child-1', routes: _textCodesOnly, open: (d) => _deviceMenu(d, 'remove')),
   ScreenCase('child.wind-down-dialog',
       route: '/child/child-1', open: (d) => d.tapOn(find.widgetWithText(OutlinedButton, d.l10n.windDown))),
   ScreenCase('child.apps-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabApps)),
@@ -368,6 +392,8 @@ final _child = [
       open: (d) => d.tap('consentGrantButton')),
   const ScreenCase('child-consent-revoke', route: '/child/child-1/consent/revoke', extra: 'Maya'),
   const ScreenCase('child-remove', route: '/child/child-1/remove', extra: 'Maya'),
+  const ScreenCase('child-remove.text-codes-only',
+      route: '/child/child-1/remove', extra: 'Maya', routes: _textCodesOnly),
   const ScreenCase('child-reports', route: '/child/child-1/reports'),
   ScreenCase('child-reports.app-list-off', route: '/child/child-1/reports', routes: (f) {
     final all = f.insights('child-1');
@@ -609,19 +635,22 @@ final _settings = [
   ScreenCase('settings-privacy.choose-child-sheet',
       route: '/settings/privacy', open: (d) => d.tap('privacyConsent')),
   const ScreenCase('settings-delete-account', route: '/settings/delete-account'),
+  const ScreenCase('settings-delete-account.text-codes-only', route: '/settings/delete-account', routes: _textCodesOnly),
 ];
 
-Map<String, FakeRoute> _twoStepOn(GalleryFamily f) => {
+Map<String, FakeRoute> _twoStepOn(GalleryFamily f, {bool authenticator = true}) => {
       ...f.routes(me: f.me(parent: f.parent(mfa: true))),
       'GET /v1/auth/mfa/status': (_) => {
             'mfaEnabled': true,
-            'totpEnabled': true,
+            'totpEnabled': authenticator,
             'mfaSmsEnabled': true,
             'phoneVerified': true,
             'maskedPhone': '+971 •• ••• ••12',
             'otpChannel': 'whatsapp',
           },
     };
+
+Map<String, FakeRoute> _textCodesOnly(GalleryFamily f) => _twoStepOn(f, authenticator: false);
 
 final _twoStep = [
   const ScreenCase('settings-mfa', route: '/settings/mfa'),
