@@ -121,7 +121,7 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
     fact: "firstVotedAt lastChangedAt changeCount modelVersion lang topCategory topScore cutoff path severity",
   },
   TrainingFeedbackSample: {
-    recorded: { vote_withdrawn: "id socialEventId parentId messageCipher", parent_consent_withdrawn: "consentTextVersion" },
+    recorded: { vote_withdrawn: "id socialEventId parentId", parent_consent_withdrawn: "consentTextVersion" },
     notCovered: { "a vote changed to the opposite": "verdict" },
     fact: "childId familyId app concernTypes modelVersion lang topCategory topScore cutoff path severity createdAt updatedAt exportedBatchId",
   },
@@ -168,7 +168,10 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
   AlertSummarySkip: { fact: "parentId alertId deliveryId" },
   StagingScanOutcome: { fact: "traceId childId socialEventId providers createdAt" },
   DeviceClientBuild: { fact: "id deviceId app version build flavour osVersion firstSeenAt seq" },
-  TrainingBatchRun: { fact: "id monthKey status threshold eligibleCount exportedCount artifactUri artifactSha256 startedAt completedAt" },
+  TrainingBatchRun: {
+    safe: { "the hourly job deletes a set that is due once more": "artifactUri artifactDeletedAt" },
+    fact: "id monthKey status threshold eligibleCount exportedCount artifactSha256 startedAt completedAt",
+  },
   RestoreAct: { fact: "id seq kind subjectId detail at" },
   RestoreRecordState: { fact: "id lastFile lastHash sealedAt completeTo bucket home aliveAt restoreId lostAt openedAt lookAgain" },
 };
