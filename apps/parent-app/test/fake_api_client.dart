@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import 'package:familyshield_parent/api/client.dart';
 import 'package:familyshield_parent/api/session_token_store.dart';
+import 'package:familyshield_parent/core/owner_presence.dart';
 
 /// One HTTP request recorded by [FakeApiClient].
 class RecordedRequest {
@@ -44,6 +45,12 @@ class FakeDated {
   final Object? body;
   final DateTime date;
   const FakeDated(this.body, this.date);
+}
+
+/// The phone's own unlock window was closed or is missing, so the app held the request back (#742).
+class FakeNotConfirmed {
+  final OwnerPresence result;
+  const FakeNotConfirmed(this.result);
 }
 
 /// A response that arrives when the row says so, for "still loading" rows. Complete [result] before
@@ -118,6 +125,12 @@ class FakeApiClient extends ApiClient {
               statusCode: result.status,
               data: result.body),
           type: DioExceptionType.badResponse,
+        ));
+      } else if (result is FakeNotConfirmed) {
+        handler.reject(DioException(
+          requestOptions: options,
+          type: DioExceptionType.cancel,
+          error: OwnerPresenceRequired(result.result),
         ));
       } else if (result is FakeNetworkError) {
         handler.reject(DioException(
