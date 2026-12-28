@@ -190,7 +190,7 @@ class WebFilterP12Screen extends ConsumerWidget {
         _enforcementBanner(context, l10n, tokens, devices),
         _recommendedCard(context, l10n, tokens),
         const SizedBox(height: AppSpace.md),
-        _categoriesCard(context, l10n, tokens),
+        _categoriesCard(context, l10n, tokens, devices),
         const SizedBox(height: AppSpace.md),
         _blockedCard(context, ref, l10n, tokens),
         const SizedBox(height: AppSpace.md),
@@ -363,8 +363,20 @@ class WebFilterP12Screen extends ConsumerWidget {
 
   /// One category as a tile that says its state in words, not a switch: the
   /// Bureau's row asks for "Blocked" / "Allowed" and no icon-only control.
-  Widget _categoryTile(BuildContext context, AppLocalizations l10n, AppTokens tokens, String category) {
-    final blocked = webFilter.blockedCategories.contains(category);
+  ///
+  /// While it is switched on, the child's phones that can't block it are named. When none of them can, the tile
+  /// isn't green and has no "Blocked" (UI/UX Bureau, #2254); a screen reader still hears that it is on.
+  Widget _categoryTile(
+    BuildContext context,
+    AppLocalizations l10n,
+    AppTokens tokens,
+    String category,
+    List<Device> devices,
+  ) {
+    final on = webFilter.blockedCategories.contains(category);
+    final notOn = on ? phonesNotBlocking(category, devices) : const <String>[];
+    final nowhere = on && blockedNowhere(category, devices);
+    final blocked = on && !nowhere;
     final color = blocked ? tokens.ok : tokens.onSurfaceVariant;
     final name = Text(
       l10n.webCategory(category),
@@ -380,10 +392,11 @@ class WebFilterP12Screen extends ConsumerWidget {
       color: Colors.transparent,
       child: Semantics(
         button: true,
+        toggled: nowhere ? true : null,
         child: InkWell(
           key: ValueKey('p12-category-$category'),
           borderRadius: BorderRadius.circular(AppRadius.md),
-          onTap: () => _setCategoryBlocked(category, !blocked),
+          onTap: () => _setCategoryBlocked(category, !on),
           child: Container(
             constraints: const BoxConstraints(minHeight: 48, minWidth: 120),
             padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
@@ -392,19 +405,41 @@ class WebFilterP12Screen extends ConsumerWidget {
               borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(color: blocked ? tokens.ok : tokens.border),
             ),
-            child: isLargeText(context)
-                ? Wrap(spacing: AppSpace.sm, crossAxisAlignment: WrapCrossAlignment.center, children: [name, state])
-                : Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              // Centred, so a tile without a note looks as before.
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (isLargeText(context))
+                  Wrap(
+                    spacing: AppSpace.sm,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [name, if (!nowhere) state],
+                  )
+                else
+                  Row(
                     mainAxisSize: MainAxisSize.min,
-                    children: [Flexible(child: name), const SizedBox(width: AppSpace.sm), state],
+                    children: [
+                      Flexible(child: name),
+                      if (!nowhere) ...[const SizedBox(width: AppSpace.sm), state],
+                    ],
                   ),
+                if (notOn.isNotEmpty) NotBlockedOnNote(category: category, phones: notOn),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _categoriesCard(BuildContext context, AppLocalizations l10n, AppTokens tokens) {
+  Widget _categoriesCard(
+    BuildContext context,
+    AppLocalizations l10n,
+    AppTokens tokens,
+    List<Device> devices,
+  ) {
     // Recommended categories first, then any legacy extras still stored, so a
     // category turned on by an older build stays visible and switchable.
     final categories = [
@@ -433,7 +468,7 @@ class WebFilterP12Screen extends ConsumerWidget {
               spacing: AppSpace.sm,
               runSpacing: AppSpace.sm,
               children: [
-                for (final c in categories) _categoryTile(context, l10n, tokens, c),
+                for (final c in categories) _categoryTile(context, l10n, tokens, c, devices),
               ],
             ),
           ],
