@@ -44,7 +44,7 @@ public static class Ui {
     [DllImport("user32.dll")] static extern bool EnumWindows(Found found, IntPtr unused);
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Found found, IntPtr unused);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
-    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int length);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr length, StringBuilder text);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr unused, string text);
@@ -118,6 +118,17 @@ function Send-Entry($Window, [string]$Button, [string[]]$Entries) {
     $boxes = @([Ui]::Parts($Window, 'EDIT'))
     for ($i = 0; $i -lt $Entries.Count; $i++) { [Ui]::Type($boxes[$i], $Entries[$i]) }
     [Ui]::Press(@([Ui]::Parts($Window, 'BUTTON') | Where-Object { [Ui]::Read($_) -eq $Button })[0])
+}
+# The first of the three times after the right PIN (osra#2248). It ends with the next start of the service.
+function Get-Choice($Window) { return @([Ui]::Parts($Window, 'BUTTON') | Where-Object { [Ui]::IsWindowVisible($_) -and [Ui]::Read($_) -eq '15 minutes' }) }
+function Select-Time {
+    $page = @(Get-TypingWindows | Select-Object -First 1)
+    if ($page.Count -eq 0 -or -not (Wait-Until 20 { @(Get-Choice $page[0]).Count -eq 1 })) { return }
+    [Ui]::Press(@(Get-Choice $page[0])[0])
+}
+function Send-RightPin($Window) {
+    if (@(Get-Choice $Window).Count -eq 0) { Send-Entry $Window 'Unlock' @($digits) }
+    Select-Time
 }
 # "answered" empties the field; without an answer the page says so, and the field stays as it is.
 function Send-WrongPin($Window, [string]$Pin) {
@@ -405,6 +416,8 @@ try {
         foreach ($digit in $digits.ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250 }
         Send-Keys Enter
     }
+    Assert-Ok 'the PIN alone opens nothing: the page asks how long' (Wait-Until 20 { @(Get-TypingWindows | Where-Object { @(Get-Choice $_).Count -eq 1 }).Count -ge 1 })
+    Select-Time
     $opened20 = Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 }
     if (-not $opened20) { Show-Entry $before }
     Assert-Ok 'the PIN that was typed meanwhile is complete and opens the page' $opened20
@@ -427,7 +440,7 @@ try {
     Assert-Ok "without the service the right PIN opens nothing, and the page says so ($(Get-Words $page))" ((Wait-Until 20 { (Get-Words $page) -like "*$silence*" }) -and @(Get-TypingWindows) -contains $page)
     Start-Service 'OSRA Service'
     Assert-Ok 'with the service back, the PIN from before the update opens the page' (Wait-Until 60 {
-        foreach ($open in @(Get-TypingWindows)) { Send-Entry $open 'Unlock' @($digits) }
+        foreach ($open in @(Get-TypingWindows)) { Send-RightPin $open }
         Start-Sleep 3
         @(Get-TypingWindows).Count -eq 0 })
     # The lock is still on. For a moment another program holds the pairing file, and the service starts just then.
@@ -464,7 +477,7 @@ try {
     Assert-Ok "after a restart of the service the right PIN has to wait too ($(Get-Words $page))" ((Get-Words $page) -like '*Too many tries*' -and @(Get-TypingWindows) -contains $page)
     while ($watch.Elapsed.TotalSeconds -lt 65) { Start-Sleep 1 }
     Show-Look 'after the minute'
-    Send-Entry $page 'Unlock' @($digits)
+    Send-RightPin $page
     Assert-Ok 'after the minute the right PIN opens the page' (Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 })
     # The lock itself is still on; without this the service would lock the desktop when the tray goes away.
     Stop-Service 'OSRA Service'; Remove-Item $locks -Force; Start-Service 'OSRA Service'
