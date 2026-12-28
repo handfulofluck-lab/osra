@@ -111,13 +111,11 @@ class ChildScreenStringsTest {
         assertEquals(string("onboarding_progress_complete"), OnboardingPolicy.progressLine(granted))
         val noOverlay = OnboardingPolicy.rows(notificationCaptureAvailable = true) { it != OnboardingPolicy.Grant.OVERLAY }
         assertEquals(
-            string("onboarding_progress", OnboardingPolicy.formatWesternInt(7), OnboardingPolicy.formatWesternInt(8)),
+            string("onboarding_progress", OnboardingPolicy.formatWesternInt(8), OnboardingPolicy.formatWesternInt(9)),
             OnboardingPolicy.progressLine(noOverlay),
         )
 
-        assertEquals(string("onboarding_capture_notifications"), OnboardingPolicy.captureNotice(false, true))
-        assertEquals(string("onboarding_capture_call_sms"), OnboardingPolicy.captureNotice(true, false))
-        assertEquals(string("onboarding_capture_both"), OnboardingPolicy.captureNotice(false, false))
+        assertEquals(string("onboarding_capture_screen_only"), OnboardingPolicy.captureNotice(false, false))
 
         LocationStatus.values().forEach { status ->
             assertEquals("the location line for $status", "\n" + string(locationLineKey(status)), LocationStatusPolicy.line(status))

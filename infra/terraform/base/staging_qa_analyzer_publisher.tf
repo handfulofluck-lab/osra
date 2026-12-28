@@ -14,8 +14,9 @@ resource "aws_ecr_repository" "staging_qa_analyzer" {
 resource "aws_iam_role" "staging_qa_analyzer_publish" {
   count = var.staging_qa_analyzer_publisher_enabled ? 1 : 0
 
-  name               = "${local.name_prefix}-qa-analyzer-publish"
-  assume_role_policy = data.aws_iam_policy_document.publish_assume[0].json
+  name                 = "${local.name_prefix}-qa-analyzer-publish"
+  permissions_boundary = var.permissions_boundary_arn
+  assume_role_policy   = data.aws_iam_policy_document.publish_assume[0].json
 }
 
 resource "aws_iam_role_policy" "staging_qa_analyzer_publish" {
