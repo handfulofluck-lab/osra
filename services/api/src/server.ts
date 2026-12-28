@@ -65,21 +65,14 @@ import { REDACT_PATHS, registerRequestLog } from "./lib/requestLog.js";
 import { registerDeviceHostHeader } from "./lib/deviceHost.js";
 import { assertCorsConfigured } from "./lib/corsConfig.js";
 import { assertDatabaseTls } from "./lib/databaseTls.js";
+import { assertStartSettings } from "./lib/startSettings.js";
 import { assertStagingAiScope } from "./lib/stagingQaModel.js";
 
 assertStagingAiScope();
 
-// Review 3.7: fail fast on missing/known-dev secrets instead of booting insecurely.
+// Review 3.7: fail fast on missing, known-dev or weak settings instead of booting insecurely.
+assertStartSettings(process.env);
 const JWT_SECRET = process.env.JWT_SECRET;
-if (!JWT_SECRET || JWT_SECRET === "dev-secret-change-me" || JWT_SECRET === "e2e-dev-secret") {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("JWT_SECRET must be set to a non-dev value in production");
-  }
-  console.warn("[security] JWT_SECRET is unset or a known dev value — set a strong secret before exposing this server");
-}
-if (!process.env.VAULT_KEY && process.env.NODE_ENV === "production") {
-  throw new Error("VAULT_KEY must be set in production (snippet vault encryption key)");
-}
 
 // #766 item 3 / gate #637: with DATABASE_TLS_VERIFY=required, refuse a database URL that would not check the
 // server's certificate. It runs before the first connection below, so the password is never sent unverified.

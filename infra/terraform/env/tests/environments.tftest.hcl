@@ -3050,6 +3050,12 @@ run "api_deployment_ceiling" {
     condition     = aws_ecs_service.api[0].deployment_maximum_percent == 150 && aws_ecs_service.api[0].deployment_minimum_healthy_percent == 100
     error_message = "the deployment ceiling comes from api_deployment_maximum_percent, and no healthy task stops early"
   }
+
+  # A new task that refuses its settings (services/api/src/lib/startSettings.ts) never gets healthy.
+  assert {
+    condition     = one(aws_ecs_service.api[0].deployment_circuit_breaker).enable && one(aws_ecs_service.api[0].deployment_circuit_breaker).rollback
+    error_message = "a deployment whose new tasks don't start goes back by itself, while the old tasks keep serving"
+  }
 }
 
 # With two tasks and 100% kept healthy, anything below 150% rounds down to no new task: the deployment would hang.
