@@ -99,7 +99,7 @@ class GalleryFamily {
         'childId': 'child-1',
         'platform': 'windows',
         'model': 'Home laptop',
-        'osVersion': '11',
+        'osVersion': 'Microsoft Windows NT 10.0.26200.0',
         'status': 'online',
         'lastSeen': at(const Duration(minutes: 1)),
         'setupCompletedAt': at(const Duration(days: 60)),
@@ -203,10 +203,12 @@ class GalleryFamily {
           'features': {
             'app_blocking': 'ready',
             'screen_time': 'ready',
-            'web_filter': 'ready',
+            // What every iPhone says: one category only (#2288).
+            'web_filter': 'degraded',
             'location': 'degraded',
           },
           'missing': <String>[],
+          'webFilter': {'adultFilter': true, 'maxBlockedSites': 50, 'maxAllowedSites': 27},
           'groups': [
             {'id': 'g1', 'label': 'Games', 'apps': 4, 'categories': 1, 'sites': 0},
           ],

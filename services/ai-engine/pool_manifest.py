@@ -57,7 +57,7 @@ FIELDS: tuple[str, ...] = (
     "text_sha256",
 )
 
-# Brief v3 harm categories, plus "none" for an unpaired safe sentence (pair_id null, kind lookalike/plain).
+# Brief v3 harm categories and gambling (#1637), plus "none" for an unpaired safe sentence (pair_id null, kind lookalike/plain).
 CATEGORIES: frozenset[str] = frozenset(
     {
         "cyberbullying",
@@ -71,6 +71,8 @@ CATEGORIES: frozenset[str] = frozenset(
         "extremism",
         "dangerous_challenges",
         "none",
+        # #1637, after Brief v3: rows for the eighth model class.
+        "gambling",
     }
 )
 LABELS = frozenset({"harmful", "safe"})
