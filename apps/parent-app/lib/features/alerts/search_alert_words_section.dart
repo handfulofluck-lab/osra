@@ -8,6 +8,7 @@ import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/content_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../content/search_safety_screen.dart'
     show searchEngineIcon, searchSeverityColor;
 import '../social/quoted_message_text.dart';
@@ -224,20 +225,14 @@ class SearchAlertWordsSection extends ConsumerWidget {
                         runSpacing: AppSpace.xs,
                         children: [
                           for (final tag in primary.concernTypes)
-                            Chip(
-                              visualDensity: VisualDensity.compact,
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.shrinkWrap,
-                              backgroundColor:
-                                  primarySev.withValues(alpha: 0.14),
+                            WholeNameChip(
+                              l10n.searchRiskCategory(tag),
+                              color: primarySev.withValues(alpha: 0.14),
                               side: BorderSide(
                                   color: primarySev.withValues(alpha: 0.35)),
-                              label: Text(
-                                l10n.searchRiskCategory(tag),
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: tokens.severityText(primary.severity),
-                                  fontWeight: FontWeight.w600,
-                                ),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: tokens.severityText(primary.severity),
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                         ],
@@ -365,13 +360,9 @@ class _AdditionalSearchRow extends StatelessWidget {
                 runSpacing: AppSpace.xs,
                 children: [
                   for (final tag in item.concernTypes)
-                    Chip(
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      label: Text(
-                        l10n.searchRiskCategory(tag),
-                        style: theme.textTheme.labelSmall,
-                      ),
+                    WholeNameChip(
+                      l10n.searchRiskCategory(tag),
+                      style: theme.textTheme.labelSmall,
                     ),
                 ],
               ),
