@@ -468,6 +468,8 @@
     <string name="c01_transparency_safety">Güvenlik uyarıları (%1$s tarafından açıldığında)</string>
     <string name="c01_open_device_setup">Cihaz kurulumu ve durumu</string>
     <string name="c01_activity_empty">Bugün henüz kaydedilen bir uygulama etkinliği yok.</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">Diğer uygulamalar</string>
     <string name="c01_close">Kapat</string>
     <string name="c01_request_failed">İsteğin şu anda gönderilemedi. Bağlantını kontrol edip tekrar dene.</string>
     <plurals name="c01_hours">

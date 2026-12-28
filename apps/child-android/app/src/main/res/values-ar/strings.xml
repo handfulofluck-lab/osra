@@ -525,6 +525,8 @@
     <string name="c01_transparency_safety">تنبيهات السلامة حسب إعدادات %1$s</string>
     <string name="c01_open_device_setup">إعداد الهاتف وحالته</string>
     <string name="c01_activity_empty">لم يُسجَّل استخدام للتطبيقات اليوم بعد.</string>
+    <string name="c01_activity_own_app">تطبيق أسرة للأطفال</string>
+    <string name="c01_activity_other_apps">تطبيقات أخرى</string>
     <string name="c01_close">إغلاق</string>
     <string name="c01_request_failed">تعذّر إرسال طلبك الآن. تحقّق من الاتصال وحاول مرة أخرى.</string>
     <plurals name="c01_hours">
