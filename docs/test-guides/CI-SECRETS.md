@@ -10,6 +10,7 @@ that appears in a commit is considered leaked and must be rotated.
 | `MAPS_IOS_API_KEY` | parent-app iOS build | Restricted to the `com.osratech.parent` iOS bundle and Maps SDK for iOS. Only pushes to `main` receive it in CI. The build logs when the key is absent. |
 | `OSRA_UPLOAD_KEYSTORE_B64` | parent-app, child-android CI | Base64 of the Play upload keystore (`upload.jks`) |
 | `OSRA_UPLOAD_KEYSTORE_PASSWORD`, `OSRA_UPLOAD_KEY_ALIAS`, `OSRA_UPLOAD_KEY_PASSWORD` | same | Keystore credentials |
+| none: `PLAY_IDENTITY_PROVIDER`, `PLAY_SERVICE_ACCOUNT` are names, not secrets | `play-upload.yml`, started by hand on `main` | There is no stored Google Play key. GitHub proves to Google who runs the job, and Google lends the service account for 15 minutes. Google accepts only this repository, `main`, the `play-publish` environment and that workflow file. Both names are variables of the environment. Nobody creates a new key file for this service account |
 | `GOOGLE_SERVICES_JSON_B64` | child-android, parent-app | Firebase config for FCM (Phase 1-C / 2) |
 | `FCM_SERVICE_ACCOUNT_JSON` | services/api | FCM HTTP v1 sender credentials (push to parents) |
 | `APNS_KEY_P8`, `APNS_KEY_ID`, `APNS_TEAM_ID` | services/api | APNs token auth (iOS parent app; with `APNS_DEVICE_BUNDLE_ID`, also the iOS child agent's wake, 5.5 PR D) |
@@ -60,3 +61,32 @@ debug key and cannot be used for cross-run update tests.
 How CI treats other missing secrets: builds still run (debug key, blank Maps key, no push) so the *compile*
 gate stays meaningful; only the publish steps require the real values. One exception: a Parent build
 signed with the upload key stops without `MAPS_API_KEY`, because the store app may show Google's map only.
+
+## Google Play uploads: a sign-in instead of a key (#741)
+
+`play-upload.yml` holds no key. GitHub signs a proof of who runs the job, and Google accepts it only when all of this is
+true (attribute condition of the provider, in the Google Cloud project of the service account):
+
+```
+assertion.repository_id == "1389037772" && assertion.repository_owner_id == "329687611"
+  && assertion.ref == "refs/heads/main" && assertion.environment == "play-publish"
+  && assertion.event_name == "workflow_dispatch" && assertion.run_attempt == "1"
+  && assertion.job_workflow_ref == "handfulofluck-lab/osra/.github/workflows/play-upload.yml@refs/heads/main"
+```
+
+- The numbers stay the same when a name changes, and nobody else can take them over.
+- `run_attempt`: a re-run would use the file and the scripts of its own old commit. So a second try is a new run by hand.
+- The identity pool holds this one provider only. It maps `google.subject=assertion.sub` and
+  `attribute.repository_id=assertion.repository_id`. Only identities with `attribute.repository_id/1389037772` may borrow
+  the service account (`roles/iam.workloadIdentityUser` on that account, nothing on the project).
+- **After the repository, its owner or `play-upload.yml` gets a new name,** uploads are refused until the file name in
+  `assertion.job_workflow_ref` above is changed at Google. Nothing else has to change. Change it there and here together.
+- What is sent: `scripts/play-upload-source.mjs` takes only a green run of the app's own workflow, started by a merge into
+  `main`, whose commit is part of `main`.
+- `check` opens a temporary edit and throws it away. Google keeps one open edit for each account, so start it only while
+  nothing else is uploading.
+- The environment `play-publish` accepts only `main` and holds two variables: `PLAY_IDENTITY_PROVIDER`
+  (`projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`) and `PLAY_SERVICE_ACCOUNT`.
+- Google's record of sign-ins (Security Token Service, data access) is on, so every exchange can be read afterwards.
+- The proof: `check` from `main` works for both apps; a run from another branch, and a run from `main` without the
+  environment, are refused.
