@@ -449,6 +449,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Yeniden açmayı tüm cihazlara tekrar gönder';
 
   @override
+  String get internetRetryPauseSentence =>
+      'Duraklatmayı tüm cihazlara tekrar gönder.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Yeniden açmayı tüm cihazlara tekrar gönder.';
+
+  @override
   String get resumeInternetBody =>
       'Kayıtlı uygulama ve site kuralları geçerli kalır.';
 
@@ -3729,6 +3737,13 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'Bu telefon en son OSRA Kids güncellemesini denetleyemedi.';
+
+  @override
+  String get updateWindowsFirstTitle => 'Önce Windows\'u güncelleyin';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'Windows\'un tüm güncellemeleri yüklenene kadar OSRA Kids bu bilgisayarda güncellenemez.';
 
   @override
   String get phoneSetupRulesNotActive =>

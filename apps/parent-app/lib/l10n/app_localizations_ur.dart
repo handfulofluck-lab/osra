@@ -451,6 +451,14 @@ class AppLocalizationsUr extends AppLocalizations {
       'بحالی کی درخواست تمام آلات کو دوبارہ بھیجیں';
 
   @override
+  String get internetRetryPauseSentence =>
+      'روکنے کی درخواست تمام آلات کو دوبارہ بھیجیں۔';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'بحالی کی درخواست تمام آلات کو دوبارہ بھیجیں۔';
+
+  @override
   String get resumeInternetBody =>
       'ایپس اور ویب سائٹس کے محفوظ کردہ اصول لاگو رہیں گے۔';
 
@@ -3746,6 +3754,13 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'یہ فون OSRA Kids کی تازہ ترین اپ ڈیٹ کی جانچ نہیں کر سکا۔';
+
+  @override
+  String get updateWindowsFirstTitle => 'پہلے Windows اپ ڈیٹ کریں';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'جب تک Windows کی تمام اپ ڈیٹس انسٹال نہ ہوں، اس کمپیوٹر پر OSRA Kids اپ ڈیٹ نہیں ہو سکتا۔';
 
   @override
   String get phoneSetupRulesNotActive =>

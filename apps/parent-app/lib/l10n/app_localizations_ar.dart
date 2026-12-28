@@ -468,6 +468,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get internetRetryResume => 'إعادة إرسال الاستئناف إلى جميع الأجهزة';
 
   @override
+  String get internetRetryPauseSentence =>
+      'إعادة إرسال الإيقاف إلى جميع الأجهزة.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'إعادة إرسال الاستئناف إلى جميع الأجهزة.';
+
+  @override
   String get resumeInternetBody =>
       'تبقى القواعد المحفوظة للتطبيقات والمواقع سارية.';
 
@@ -3917,6 +3925,13 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.';
+
+  @override
+  String get updateWindowsFirstTitle => 'حدّث ويندوز أولًا';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'لا يمكن تحديث تطبيق أسرة للأطفال على هذا الكمبيوتر إلا بعد تثبيت كل تحديثات ويندوز.';
 
   @override
   String get phoneSetupRulesNotActive =>

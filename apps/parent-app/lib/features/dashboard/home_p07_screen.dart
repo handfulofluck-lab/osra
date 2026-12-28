@@ -2012,7 +2012,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
 
     final lockHistories = [
       for (final d in lockableDevices)
-        ref.watch(deviceCommandHistoryProvider(d.id)).valueOrNull ?? const <DeviceCommand>[],
+        commandsSincePin(d, ref.watch(deviceCommandHistoryProvider(d.id)).valueOrNull ?? const []),
     ];
     // "Paused" under the child's name is a fact: every device has confirmed the lock.
     final isLocked = lockHistories.isNotEmpty && lockHistories.every(_isDeviceAckedLocked);
@@ -2143,6 +2143,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               fix: location,
               places: places,
               refused: locationRefused,
+              devices: devices,
             ),
             const SizedBox(height: AppSpace.md),
             if (iosOnly && timeSummary.usedMinutes == 0)
@@ -2594,6 +2595,14 @@ bool deviceRunsControl(Device device, String feature) {
 }
 
 bool _isComputer(Device device) => const {'windows', 'macos'}.contains(device.platform.toLowerCase());
+
+/// The commands that still say something about a device's lock. A phone opened with the parent PIN is open, whatever
+/// was confirmed before, until it reports that it locked again (#2248).
+List<DeviceCommand> commandsSincePin(Device device, List<DeviceCommand> history) {
+  final opening = device.pinOpening, opened = opening?.openedAt;
+  if (opened == null || opening!.lockedAgainAt != null) return history;
+  return [for (final c in history) if (c.createdAt?.isAfter(opened) ?? false) c];
+}
 
 /// What the newest lock or unlock of one device amounts to for Home's button: a lock that is confirmed or on
 /// its way, one that failed or expired, or nothing to undo.

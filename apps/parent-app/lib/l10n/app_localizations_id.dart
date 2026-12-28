@@ -450,6 +450,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Kirim ulang permintaan lanjutkan ke semua perangkat';
 
   @override
+  String get internetRetryPauseSentence =>
+      'Kirim ulang permintaan jeda ke semua perangkat.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Kirim ulang permintaan lanjutkan ke semua perangkat.';
+
+  @override
   String get resumeInternetBody =>
       'Aturan aplikasi dan situs yang tersimpan tetap berlaku.';
 
@@ -3739,6 +3747,13 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'Ponsel ini tidak dapat memeriksa pembaruan OSRA Kids terbaru.';
+
+  @override
+  String get updateWindowsFirstTitle => 'Perbarui Windows terlebih dahulu';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids tidak dapat diperbarui di komputer ini sampai semua pembaruan Windows terpasang.';
 
   @override
   String get phoneSetupRulesNotActive =>
