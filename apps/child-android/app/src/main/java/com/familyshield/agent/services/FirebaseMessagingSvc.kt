@@ -72,11 +72,11 @@ class FirebaseMessagingSvc : FirebaseMessagingService() {
         // The cost is a deduped rules fetch per push, and pushes are rare.
         WorkScheduler.syncNow(applicationContext)
         // #2335: positions wait while the phone sleeps, and this push has it awake. Last, with its own short budget
-        // inside FCM's window, so no command and no rule waits for it. What is cut off stays and goes next time.
+        // inside FCM's window, so no command and no rule waits for it. What does not arrive is saved and goes next time.
         if (reachedServer) {
             runBlocking {
                 withTimeoutOrNull(UPLOAD_BUDGET_MS) {
-                    PositionUploads.afterContact(positions) { settings.recordLocationFix(System.currentTimeMillis()) }
+                    PositionUploads.afterContact(positions, UPLOAD_LIMIT_MS) { settings.recordLocationFix(System.currentTimeMillis()) }
                 }
             }
         }
@@ -104,5 +104,8 @@ class FirebaseMessagingSvc : FirebaseMessagingService() {
     private companion object {
         /** With [PushWakeHandler.WAKE_BUDGET_MS] well inside FCM's window of about 20 s. */
         const val UPLOAD_BUDGET_MS = 8_000L
+
+        /** One second less, so that the upload ends by itself and saves what did not arrive. */
+        const val UPLOAD_LIMIT_MS = 7_000L
     }
 }

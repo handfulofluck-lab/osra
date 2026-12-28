@@ -223,6 +223,12 @@ variable "ai_engine_enabled" {
   default     = false
 }
 
+variable "restore_record_enabled" {
+  description = "Create the bucket for the record of what a restore must not undo, and let the API's task role write to it (restore_record.tf). Needs email_domain. Ignored outside production."
+  type        = bool
+  default     = false
+}
+
 variable "permissions_boundary_arn" {
   description = "Upper limit (IAM permissions boundary) of every role this stack makes. Null = none. Once the roles carry one, keep it set: a plan with null would take it off again."
   type        = string
