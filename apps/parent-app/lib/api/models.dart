@@ -138,6 +138,9 @@ class Parent {
   final bool emailVerified;
   final bool emailVerificationRequired;
 
+  /// #2251: false only when the server says that no confirmation email went out. An older server doesn't send it.
+  final bool emailVerificationSent;
+
   const Parent({
     required this.id,
     required this.familyId,
@@ -148,6 +151,7 @@ class Parent {
     this.permissions = const [],
     this.emailVerified = true,
     this.emailVerificationRequired = false,
+    this.emailVerificationSent = true,
   });
 
   /// True while the parent must still confirm their address: the banner shows and the server holds back
@@ -167,6 +171,7 @@ class Parent {
             ? json['emailVerified'] as bool
             : true,
         emailVerificationRequired: json['emailVerificationRequired'] == true,
+        emailVerificationSent: json['emailVerificationSent'] != false,
       );
 }
 
@@ -307,6 +312,9 @@ class Device {
   /// The app's edition as reported (`full` or `play` on Android).
   final String? clientFlavour;
 
+  /// OSRA Kids from Google Play. The last request names the edition; the capability report is the fallback.
+  bool get hasStoreEdition => (clientFlavour ?? capabilityFlavour) == 'play';
+
   /// When the server last saw the reported app change (an update). Null on servers before #1683.
   final DateTime? clientChangedAt;
 
@@ -315,6 +323,9 @@ class Device {
 
   /// #1372: protection started again, but this device has not come back since. OSRA may have been removed from it.
   final bool awaitingRestart;
+
+  /// A parent took OSRA's protection off this device with the PIN (`protectionRemovedAt`), and it is not back.
+  final bool protectionRemoved;
 
   /// #2248: this phone was opened with the parent PIN and no parent's Lock or Unlock came after it. Null otherwise.
   final PinOpening? pinOpening;
@@ -345,6 +356,7 @@ class Device {
     this.clientChangedAt,
     this.appInfoShared,
     this.awaitingRestart = false,
+    this.protectionRemoved = false,
     this.pinOpening,
     this.timeZoneQuestion,
   });
@@ -374,6 +386,7 @@ class Device {
         clientChangedAt: DateTime.tryParse(_str(json['clientChangedAt'])),
         appInfoShared: json['appInfoShared'] is bool ? json['appInfoShared'] as bool : null,
         awaitingRestart: json['awaitingRestart'] == true,
+        protectionRemoved: json['protectionRemovedAt'] != null,
         pinOpening: PinOpening.fromJson(json['pinOpening']),
         timeZoneQuestion: ComputerTimeZoneQuestion.fromJson(json['timeZoneQuestion']),
         setup: json['setup'] is Map
@@ -458,6 +471,7 @@ class Device {
         clientFlavour: clientFlavour,
         clientChangedAt: clientChangedAt,
         appInfoShared: appInfoShared,
+        protectionRemoved: protectionRemoved,
         pinOpening: pinOpening,
         timeZoneQuestion: timeZoneQuestion,
       );
@@ -485,7 +499,14 @@ class DeviceSetup {
 
   /// ADR-0037: the iPhone's app groups, null until the phone has reported any (and always for Android).
   final List<AppGroupReport>? groups;
+
+  /// #2288: there when this iPhone blocks adult websites with Apple's own filter, with the number of blocked and
+  /// allowed sites that fit. Null on an older OSRA Kids, without Screen Time access, and on every other device.
+  final ({int maxBlockedSites, int maxAllowedSites})? iphoneWebFilter;
   final bool updateStale;
+
+  /// #2287: a computer whose Windows is too old for the waiting update of OSRA Kids.
+  final bool windowsTooOld;
   final PendingUpdate? pendingUpdate;
 
   /// When OSRA Kids' own notifications went off; null while they are on or when the phone did not say.
@@ -499,7 +520,9 @@ class DeviceSetup {
     this.confirmedUnverified = const [],
     this.profiles,
     this.groups,
+    this.iphoneWebFilter,
     this.updateStale = false,
+    this.windowsTooOld = false,
     this.pendingUpdate,
     this.notificationsOffSince,
   });
@@ -510,6 +533,7 @@ class DeviceSetup {
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',
+        windowsTooOld: json['updateStatus'] == 'windows_too_old',
         pendingUpdate: json['pendingUpdate'] is Map
             ? PendingUpdate.tryFromJson(
                 Map<String, dynamic>.from(json['pendingUpdate'] as Map))
@@ -542,6 +566,13 @@ class DeviceSetup {
                   if (AppGroupReport.tryFromJson(m) case final g?) g,
               ]
             : null,
+        iphoneWebFilter: switch (json['webFilter']) {
+          {'adultFilter': true, 'maxBlockedSites': final int blocked, 'maxAllowedSites': final int allowed} => (
+              maxBlockedSites: blocked,
+              maxAllowedSites: allowed,
+            ),
+          _ => null,
+        },
       );
 
   /// The state of one feature, or null when this device never mentioned it.
@@ -603,17 +634,21 @@ class DeviceProfiles {
 /// #2248: how long a phone that was opened with the parent PIN stays open. All times are the server's.
 @immutable
 class PinOpening {
+  /// When the PIN was entered.
+  final DateTime? openedAt;
+
   /// Null: until a parent locks it again.
   final DateTime? openUntil;
 
   /// When the phone locked again by itself, as it reported.
   final DateTime? lockedAgainAt;
 
-  const PinOpening({this.openUntil, this.lockedAgainAt});
+  const PinOpening({this.openedAt, this.openUntil, this.lockedAgainAt});
 
   static PinOpening? fromJson(Object? json) => json is! Map
       ? null
       : PinOpening(
+          openedAt: DateTime.tryParse(_str(json['openedAt'])),
           openUntil: DateTime.tryParse(_str(json['openUntil'])),
           lockedAgainAt: DateTime.tryParse(_str(json['lockedAgainAt'])),
         );
@@ -670,6 +705,9 @@ class DeviceCommand {
   final DateTime? expiresAt;
   final DateTime? deliveredAt;
   final DateTime? ackedAt;
+
+  /// #1108: when a newer `reset_pin` replaced this one. Kept apart from [status], which still says what became of it.
+  final DateTime? supersededAt;
   final int attempts;
 
   /// Issue #231: what the agent reported when it settled the row — `{'reason': ...}` for a
@@ -687,6 +725,7 @@ class DeviceCommand {
     this.expiresAt,
     this.deliveredAt,
     this.ackedAt,
+    this.supersededAt,
     this.attempts = 0,
     this.payload,
     this.result,
@@ -701,6 +740,7 @@ class DeviceCommand {
         expiresAt: DateTime.tryParse(_str(json['expiresAt'])),
         deliveredAt: DateTime.tryParse(_str(json['deliveredAt'])),
         ackedAt: DateTime.tryParse(_str(json['ackedAt'])),
+        supersededAt: DateTime.tryParse(_str(json['supersededAt'])),
         attempts: _int(json['attempts']),
         payload: json['payload'] is Map
             ? Map<String, dynamic>.from(json['payload'] as Map)
@@ -1111,6 +1151,7 @@ class RuleSet {
   final List<AppGroupRule> appGroupRules;
   final DateTime? updatedAt;
   final int? rulesVersion;
+  final String? socialMonitoringOrigin;
 
   const RuleSet({
     this.id = '',
@@ -1125,6 +1166,7 @@ class RuleSet {
     this.appGroupRules = const [],
     this.updatedAt,
     this.rulesVersion,
+    this.socialMonitoringOrigin,
   });
 
   factory RuleSet.fromJson(Map<String, dynamic> json) {
@@ -1163,6 +1205,7 @@ class RuleSet {
       ],
       updatedAt: DateTime.tryParse(_str(root['updatedAt'])),
       rulesVersion: root['rulesVersion'] is num ? _int(root['rulesVersion']) : null,
+      socialMonitoringOrigin: _strOrNull(root['socialMonitoringOrigin']),
     );
   }
 
@@ -2865,6 +2908,11 @@ class FamilyOverview {
   /// Devices belonging to one child.
   List<Device> devicesFor(String childId) =>
       devices.where((d) => d.childId == childId).toList();
+
+  /// osra#2355: a child of this family has a connected device. The server lists a device only once it is paired;
+  /// one whose protection a parent took off no longer counts.
+  bool get hasConnectedDevice =>
+      children.any((child) => devicesFor(child.id).any((device) => !device.protectionRemoved));
 }
 
 /// `POST /v1/auth/mfa/enroll` — a new TOTP secret and the `otpauth://` URL the

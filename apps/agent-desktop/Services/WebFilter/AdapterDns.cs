@@ -41,14 +41,16 @@ internal interface IAdapterBackend
 /// </para>
 /// The earlier fixed servers are saved in HKLM before a connection is changed. A standard account cannot write there.
 /// </summary>
-internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend backend, ILogger log, Func<long>? milliseconds = null)
+internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend backend, ILogger log, Func<long>? milliseconds = null, Action<TimeSpan>? wait = null)
 {
     internal const string JournalPath = @"HKLM\SOFTWARE\OSRA\WebFilter\Dns";
     private const string Interfaces4 = @"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\";
     private const string Interfaces6 = @"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\";
     private const int NetworkServersInList = 3;
     private const long IgnoredForMilliseconds = 8000;
+    private const int LooksAfterwards = 10;
     private static readonly TimeSpan BeforeSecondTry = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan BetweenLooks = TimeSpan.FromMilliseconds(100);
 
     /// <summary>The same two as Android's filter uses when the network names none.</summary>
     internal static readonly string[] Fallback4 = ["1.1.1.1", "8.8.8.8"];
@@ -56,6 +58,7 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
 
     private volatile IReadOnlyList<IPAddress> _upstreams = [];
     private readonly Func<long> _clock = milliseconds ?? (() => Environment.TickCount64);
+    private readonly Action<TimeSpan> _wait = wait ?? Thread.Sleep;
     private long? _ignoredSince;
 
     /// <summary>Where the resolver sends the questions it passes on, best first.</summary>
@@ -160,17 +163,22 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
     /// Puts every earlier setting back. A connection that is no longer on our list belongs to whoever changed it and
     /// stays as it is. One that is on our list without a saved setting goes back to what its network says.
     /// </summary>
-    public void Restore()
+    /// <param name="forGood">OSRA is about to be removed, so nobody looks after this.</param>
+    public void Restore(bool forGood = false)
     {
         _ignoredSince = null;
+        var back = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in registry.Names(JournalPath))
         {
             if (name.Split('|') is not [var id, var code]) continue;
             var slot = Array.Find(DnsSlot.All, s => s.Code == code);
             try
             {
-                if (IsOurs(Fixed(id, slot), slot.V6)) Write(id, slot, registry.Get(JournalPath, name) as string ?? "");
+                var current = Fixed(id, slot) ?? "";
+                var servers = IsOurs(current, slot.V6) ? registry.Get(JournalPath, name) as string ?? "" : current;
+                if (servers != current) Write(id, slot, servers);
                 registry.Delete(JournalPath, name);
+                back[name] = servers;
             }
             catch (Exception ex)
             {
@@ -184,8 +192,10 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
                 try
                 {
                     // Still saved means that it failed just above and is tried again next time.
-                    if (registry.Get(JournalPath, JournalName(id, slot)) is null && IsOurs(Fixed(id, slot), slot.V6))
-                        Write(id, slot, "");
+                    if (registry.Get(JournalPath, JournalName(id, slot)) is not null || !IsOurs(Fixed(id, slot), slot.V6)) continue;
+                    var servers = back.GetValueOrDefault(JournalName(id, slot), "");
+                    Write(id, slot, servers);
+                    back[JournalName(id, slot)] = servers;
                 }
                 catch (Exception ex)
                 {
@@ -193,7 +203,35 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
                 }
             }
         }
+        if (back.Count > 0 || forGood) KeepBack(back);
         _upstreams = [];
+    }
+
+    /// <summary>
+    /// Seen on GitHub's Windows 11, seconds after a VPN had gone: Windows took the earlier list, and then our own was there
+    /// again. So for one second this looks whether they stay. Where nothing was on our list there is no wait, except at the end.
+    /// </summary>
+    private void KeepBack(Dictionary<string, string> back)
+    {
+        for (var look = 0; look < LooksAfterwards; look++)
+        {
+            _wait(BetweenLooks);
+            foreach (var slot in DnsSlot.All)
+            foreach (var id in registry.SubKeys((slot.V6 ? Interfaces6 : Interfaces4).TrimEnd('\\')))
+            {
+                try
+                {
+                    // Still saved: Windows refused it just above, and the next start or check tries again.
+                    if (registry.Get(JournalPath, JournalName(id, slot)) is not null || !IsOurs(Fixed(id, slot), slot.V6)) continue;
+                    log.LogWarning("Windows brought our DNS list back after it was gone ({Kind}, look {Look}); it is put back again", slot.Code, look + 1);
+                    Write(id, slot, back.GetValueOrDefault(JournalName(id, slot), ""));
+                }
+                catch (Exception ex)
+                {
+                    log.LogError("DNS could not be put back on one connection: {Error}", ex.Message);
+                }
+            }
+        }
     }
 
     private void Write(string id, DnsSlot slot, string servers)
@@ -216,7 +254,7 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
                 attempt, slot.Code, inUse ? "in use" : "not in use", trouble);
             // One that is unplugged now: Windows reads the value below when it comes back. One in use would keep our list.
             if (!inUse || attempt == 2) break;
-            Thread.Sleep(BeforeSecondTry);
+            _wait(BeforeSecondTry);
         }
         if (IsOurs(Fixed(id, slot), slot.V6)) registry.Set(Key(id, slot.V6), slot.ValueName, servers);
     }

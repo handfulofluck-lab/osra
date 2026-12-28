@@ -1,0 +1,18 @@
+/* The OSRA menu on the Mac (#2032). The words are the approved ones of #2066 and #2032.
+   "sos_stay_calm" is the Bureau's text for a computer (8044567263). */
+"menu_name" = "OSRA Kids";
+"sos_need_help" = "Şu anda yardıma mı ihtiyacın var?";
+"sos_button" = "SOS";
+"sos_sending" = "%@ saniye içinde SOS gönderiliyor…";
+"sos_stay_calm" = "Sakin ol — yanlışlıkla olduysa İptal’e bas.";
+"sos_cancel" = "İptal";
+"sos_cancelled" = "SOS iptal edildi.";
+"sos_sending_title" = "SOS gönderiliyor…";
+"sos_sent_title" = "Uyarı gönderildi";
+"sos_sent_body" = "OSRA uyarıyı aldı. Tehlikedeysen güvenli bir yere git.";
+"sos_not_sent_yet_title" = "Henüz gönderilmedi";
+"sos_not_sent_yet_body" = "Bu bilgisayar şu anda OSRA’ya ulaşamıyor ve denemeye devam ediyor. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.";
+"sos_not_sent_title" = "Uyarı gönderilemedi";
+"sos_refused_body" = "Ebeveynlerin yardıma ihtiyacın olduğunu bilmiyor olabilir. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.";
+"sos_expired_body" = "Bu bilgisayar çok uzun süre internetsiz kaldı. Hâlâ yardıma ihtiyacın varsa SOS’e tekrar bas ya da acil durum numarasını ara.";
+"sos_close" = "Kapat";

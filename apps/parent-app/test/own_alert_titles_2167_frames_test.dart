@@ -62,6 +62,11 @@ void main() {
     'tray_pipe_create_failed': {'bodyKey': 'alertBodyComputerPartNotStarted'},
     'tray_offline_fallback': {'bodyKey': 'alertBodyComputerLocked'},
     'restriction_store_write_failed': {'bodyKey': 'alertBodyRestrictionNotSaved'},
+    // #628
+    'lock_screen_missing': {
+      'bodyKey': 'alertBodyLockScreenMissing',
+      'bodyParams': {'model': 'Mac'},
+    },
     'computer_zone_changed': {
       'bodyKey': 'alertBodyComputerZone',
       'bodyParams': {'newZone': 'Asia/Tokyo', 'oldZone': 'Asia/Dubai'},

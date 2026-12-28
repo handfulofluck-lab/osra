@@ -183,6 +183,36 @@ class FittingDropdown<T> extends StatelessWidget {
   }
 }
 
+/// A [Text] that wraps between words, never inside one.
+///
+/// With large text on a narrow phone the longest word can need more room than a line has, and Flutter then breaks
+/// it in the middle. Here the whole text gets just small enough for that word. [textKey] goes to the [Text].
+class WholeWordText extends StatelessWidget {
+  const WholeWordText(this.text, {super.key, this.textKey, this.style});
+
+  final String text;
+  final Key? textKey;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
+        final full = DefaultTextStyle.of(context).style.merge(style);
+        var widest = 0.0;
+        // Words joined by a no-break space stay on one line, so they count as one.
+        for (final word in text.split(RegExp(r'[ \n]+'))) {
+          final painter = _layOut(context, word, full);
+          widest = math.max(widest, painter.width);
+          painter.dispose();
+        }
+        final size = full.fontSize;
+        // One percent less, because the width of letters does not shrink exactly in step with their size.
+        final fitted = size == null || widest <= constraints.maxWidth
+            ? style
+            : full.copyWith(fontSize: size * constraints.maxWidth / widest * 0.99);
+        return Text(text, key: textKey, style: fitted);
+      });
+}
+
 /// Gives dialogs the width a large text needs: from 130 % text up, a dialog leaves 12 beside it instead of 40.
 ///
 /// On a small phone the usual margins leave so little room that single words split in the middle.
@@ -219,6 +249,68 @@ class LargeTextTheme extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// A [Chip] whose name goes on to more lines when it does not fit on one. Where it fits, it is Flutter's own chip.
+///
+/// Flutter keeps the name on one line and cuts it at the chip's edge.
+class WholeNameChip extends StatelessWidget {
+  const WholeNameChip(this.name, {super.key, this.icon, this.style, this.color, this.side});
+
+  final String name;
+  final IconData? icon;
+  final TextStyle? style;
+  final Color? color;
+  final BorderSide? side;
+
+  static const double _iconSize = 16;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
+        final theme = Theme.of(context);
+        final icon = this.icon == null ? null : Icon(this.icon, size: _iconSize);
+        Chip chip({Widget? avatar, EdgeInsets? padding, EdgeInsets? labelPadding, required Widget label}) => Chip(
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              backgroundColor: color,
+              side: side,
+              avatar: avatar,
+              padding: padding,
+              labelPadding: labelPadding,
+              label: label,
+            );
+
+        final painter = _layOut(context, name, theme.textTheme.labelLarge?.merge(style) ?? style);
+        // Flutter's chip: its border, 8 at each edge, 8 beside the name (4 at 200 % text), and an icon box as wide as the
+        // line is tall.
+        final besideName = (12 - MediaQuery.textScalerOf(context).scale(14) / 14 * 4).clamp(4, 8);
+        final iconBox = icon == null ? 0 : math.max(_iconSize, painter.height);
+        final fits = painter.width + iconBox + 2 * ((side?.width ?? 1) + AppSpace.sm + besideName) <= constraints.maxWidth;
+        painter.dispose();
+        if (fits) return chip(avatar: icon, label: Text(name, style: style));
+
+        // "WhatsApp (second copy)" goes on to the next line at the bracket. Broken inside it, Arabic and Urdu would show
+        // the closing bracket on the wrong side.
+        final lines = name.replaceAllMapped(RegExp(r'\([^)]*\)'), (m) => m[0]!.replaceAll(' ', '\u00A0'));
+        // Flutter measures the name without the margins and the icon, so here they belong to the name.
+        return chip(
+          padding: EdgeInsets.zero,
+          labelPadding: EdgeInsets.zero,
+          label: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.xs),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  IconTheme.merge(data: IconThemeData(color: theme.colorScheme.primary), child: icon),
+                  const SizedBox(width: AppSpace.sm),
+                ],
+                Flexible(child: Text(lines, style: style, softWrap: true, maxLines: 6)),
+              ],
+            ),
+          ),
+        );
+      });
 }
 
 /// A chip whose name may take two lines at large text, where Flutter's own chip cuts it.
