@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deviceRoutes } from "../src/routes/devices.js";
-import { parseCapabilities, UPDATE_CHECK_FUTURE_SKEW_MS } from "../src/lib/capabilities.js";
+import { parseCapabilities, setupFor, UPDATE_CHECK_FUTURE_SKEW_MS } from "../src/lib/capabilities.js";
 import { lookupDevices } from "../src/ops/clientVersions.js";
 import { sanitizeDevice } from "../src/middleware/requireFamily.js";
 import { buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
@@ -179,6 +179,20 @@ describe("#626: the Windows updater's `update` block", () => {
     expect(parseCapabilities(report({ update: waiting }), "android").ok).toBe(false);
     expect(parseCapabilities(report({ update: waiting }, { app: "agent-macos", version: "0.2.0", build: 2, flavour: "dev" }), "macos").ok).toBe(false);
     expect(parseCapabilities(windows({ source: "tray", update: { ...CHECK, channel: "production", lastResult: "waiting_for_restart" } }), "windows").ok).toBe(false);
+  });
+
+  // #2287. Mutants: tell the parent about every failure, or about a Mac; keep telling them after a check that went well.
+  it("tells the parent only that Windows is too old, and only until the next good check", () => {
+    const shown = (value: ReturnType<typeof report>, platform: string) => {
+      const parsed = parseCapabilities(value, platform);
+      if (!parsed.ok) throw new Error(parsed.issue);
+      return setupFor({ capabilities: parsed.value, capabilitiesReportedAt: new Date() }).updateStatus;
+    };
+    const tooOld = { ...failed, failureCode: "windows_too_old" };
+    expect(shown(windows({ source: "tray", update: tooOld }), "windows")).toBe("windows_too_old");
+    expect(shown(windows({ source: "tray", update: failed }), "windows")).toBeUndefined();
+    expect(shown(windows({ source: "tray", update: CHECK }), "windows")).toBeUndefined();
+    expect(shown(report({ update: tooOld }, { app: "agent-macos", version: "0.2.0", build: 2, flavour: "dev" }), "macos")).toBeUndefined();
   });
 
   // Mutant: leave `build` out of the Windows report -> the team can't tell an old failure from today's.
