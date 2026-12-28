@@ -93,6 +93,9 @@ class SosRetryWorker(
             }
             SosDeliveryPolicy.Outcome.RETRY -> Unit
         }
+        if (reconnect && outcome == SosDeliveryPolicy.Outcome.RETRY) {
+            SosSecondWake.moveToNext(applicationContext, queued, SosDeliveryPolicy.wakeGapMs(now - queued.tappedAtMs))
+        }
         if (reconnect) return Result.success() // The existing durable chain owns further retry scheduling.
         // #1507 (Codex review): this run ends only once the next link is confirmed queued. If WorkManager refuses
         // it, the same attempt is re-run (Result.retry, 10 s linear backoff) so the SOS never has no pending work.
@@ -104,6 +107,7 @@ class SosRetryWorker(
             )
             Log.w(TAG, "sos queue retry ${queued.retryIndex + 1} in $delayMs ms")
             val next = queued.copy(retryIndex = queued.retryIndex + 1)
+            SosSecondWake.moveToNext(applicationContext, next, delayMs)
             schedule(applicationContext, next, delayMs)
             runCatching { SosPendingStore.advance(applicationContext, next) }
                 .onFailure { Log.w(TAG, "sos pending retry index could not be saved") }
@@ -156,6 +160,8 @@ class SosRetryWorker(
 
         /** Restore the same timed link on process start without creating another chain. */
         suspend fun requeue(context: Context, queued: SosAlertCodec.Queued): Boolean = try {
+            // A restart of the phone clears all alarms.
+            SosSecondWake.moveToNext(context, queued, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS)
             schedule(context, queued, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS)
             true
         } catch (err: kotlinx.coroutines.CancellationException) {
