@@ -239,6 +239,8 @@ describe("Item 23: explicit device-unreachable / uninstall-risk alert to every p
       const snapStatus = storedStatus;
       const snapCount = persistedAlerts.length;
       const tx = {
+        // The family, the child and the device are there and belong together.
+        $queryRaw: vi.fn(async () => [{ id: "locked" }]),
         device: {
           updateMany: vi.fn(async ({ where, data }: { where: { pushToken: string }; data: { pushToken: null; status: string } }) => {
             if (storedPushToken !== where.pushToken) return { count: 0 };
@@ -445,6 +447,8 @@ describe("Item 23: explicit device-unreachable / uninstall-risk alert to every p
       const snapStatus = storedStatus;
       const snapCount = persistedAlerts.length;
       const tx = {
+        // The family, the child and the device are there and belong together.
+        $queryRaw: vi.fn(async () => [{ id: "locked" }]),
         device: {
           updateMany: vi.fn(async ({ where, data }: { where: { id: string; status: string }; data: { status: "offline" } }) => {
             if (storedStatus !== where.status) return { count: 0 };
