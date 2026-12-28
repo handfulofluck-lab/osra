@@ -115,10 +115,16 @@ public enum AgentCLI {
     private static func run() async -> Int32 {
         AgentLog.write("event=start client=\(MacCapabilityReport().clientHeader)")
         if SecretProof.plantedWrongKey { AgentLog.write("planted_fault=wrong_hmac_key") }
-        let loop = AgentLoop(.live())
+        // First, and apart from the cycle below: an SOS waits for no rule sync and no proof (#2032).
+        let sos = SosDesk(.live())
+        await sos.resume()
+        let menu = SosListener(desk: sos)
+        menu.start()
+        let loop = AgentLoop(.live(sos: sos))
         while true {
             let wait = await loop.tick()
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            withExtendedLifetime(menu) {}
         }
     }
 
