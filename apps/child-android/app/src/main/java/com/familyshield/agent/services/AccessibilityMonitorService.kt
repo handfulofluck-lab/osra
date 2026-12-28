@@ -116,7 +116,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     private var lastIncompleteMissingGrants: List<com.familyshield.agent.setup.OnboardingPolicy.Grant> = emptyList()
 
     private fun requiredGrantsIncompleteForPairedDevice(): Boolean {
-        if (!settings.isPairedSync()) return false
+        if (!settings.isManagedWhenAlreadyActiveSync()) return false
         val deviceId = settings.deviceIdSync()
         if (deviceId != null && latchedCompletedDeviceId == deviceId) return false
         val upgradeSeeded = com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(this, deviceId)
@@ -135,7 +135,12 @@ class AccessibilityMonitorService : AccessibilityService() {
                 com.familyshield.agent.BuildConfig.CAPTURE_NOTIFICATIONS,
                 Build.MANUFACTURER,
             ) { grantChecks.isGranted(it) }
+            // #442: the same rule as the setup list. Android's own grant decides here, not whether someone agreed.
+            val usageOptional = com.familyshield.agent.setup.AppInfoSharing.setupMayFinishWithout(
+                com.familyshield.agent.setup.AppInfoSharing.choice(this),
+            )
             val computed = com.familyshield.agent.setup.OnboardingPolicy.missingRequired(rows)
+                .filterNot { usageOptional && it == com.familyshield.agent.setup.OnboardingPolicy.Grant.USAGE_ACCESS }
             lastIncompleteGrantCheckElapsedMs = nowElapsed
             lastIncompleteMissingGrants = computed
             computed
@@ -617,7 +622,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
         TamperState.setAccessibilityDisabledAt(this, 0L)
         if (com.familyshield.agent.security.AccessibilityRecoveryPolicy.shouldSendRestoredUpdate(
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
                 reportedOffAtMs = reportedOffAtMs,
             )
         ) {
@@ -731,7 +736,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // U2a (Antigravity): a parent who turned accessibility off inside the PIN's grace window, or a phone that
         // was never paired, must not produce a critical alert — that is the parent's own action.
         if (com.familyshield.agent.receivers.AccessibilityOffPolicy.shouldTellParent(
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
                 graceUntilMs = TamperState.graceUntil(this),
                 nowMs = unboundAt,
             )
@@ -867,7 +872,12 @@ class AccessibilityMonitorService : AccessibilityService() {
             event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
         ) {
             onLauncherViewEvent(event)
-            if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && !consentState.isPaused()) {
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED &&
+                settings.mayCollectSync(
+                    consentCurrent = !consentState.isPaused(),
+                    scopeStillCurrent = !settings.unlinkPendingSync(),
+                )
+            ) {
                 val clickPkg = event.packageName?.toString()
                 if (clickPkg != null && clickPkg != packageName) {
                     searches.onViewClicked(event, foregroundPackage = clickPkg)
@@ -1022,16 +1032,22 @@ class AccessibilityMonitorService : AccessibilityService() {
         // Usage and social capture belong to the app actually in front; our own overlay and the
         // unresolved framework package are neither.
         if (foreground != null && foreground != packageName) {
-            // Feature #2/#17: social/chat text capture for monitored apps (no-op elsewhere).
-            social.onAccessibilityEvent(event, { rootInActiveWindow }, foregroundPackage = foreground)
-            // #1305 item 4 / #1580: YouTube & web searches, passing the resolved foreground package
-            // (matching SocialCapture above) and a matching-window fallback when rootInActiveWindow is
-            // null or belongs to a foreign window (e.g. IME or MIUI overlay).
-            searches.onAccessibilityEvent(
-                event = event,
-                root = { browserOrActiveRoot(event, foreground) },
-                foregroundPackage = foreground,
-            )
+            if (settings.mayCollectSync(
+                    consentCurrent = !consentState.isPaused(),
+                    scopeStillCurrent = !settings.unlinkPendingSync(),
+                )
+            ) {
+                // Feature #2/#17: social/chat text capture for monitored apps (no-op elsewhere).
+                social.onAccessibilityEvent(event, { rootInActiveWindow }, foregroundPackage = foreground)
+                // #1305 item 4 / #1580: YouTube & web searches, passing the resolved foreground package
+                // (matching SocialCapture above) and a matching-window fallback when rootInActiveWindow is
+                // null or belongs to a foreign window (e.g. IME or MIUI overlay).
+                searches.onAccessibilityEvent(
+                    event = event,
+                    root = { browserOrActiveRoot(event, foreground) },
+                    foregroundPackage = foreground,
+                )
+            }
             if (foreground != eventPkg) Log.i(TAG, "event package $eventPkg, window in front $foreground (#165)")
             usage.recordForeground(foreground, System.currentTimeMillis())
         } else if (foreground == packageName) {
@@ -1098,7 +1114,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     private fun evaluateLocationOffState(launchIfOff: Boolean) {
         val transition = com.familyshield.agent.location.LocationOffController.evaluate(
             context = applicationContext,
-            paired = settings.isPairedSync(),
+            paired = settings.isManagedToStartNewSync(),
             deviceId = settings.deviceIdSync(),
             consentPaused = consentState.isPaused(),
             launchBlockIfOff = launchIfOff,
@@ -1329,7 +1345,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 snapshot.windows.any { it.packageName == packageName },
             stillBlocked = verdict.decision != RuleRepository.Decision.ALLOW,
             consentPaused = consentState.isPaused(),
-            paired = settings.isPairedSync(),
+            paired = settings.isManagedWhenAlreadyActiveSync(),
             setupComplete = !requiredGrantsIncompleteForPairedDevice(),
             childLeftAtMs = BlockScreenExit.leftAtMs,
             screenOn = runCatching {
@@ -1666,7 +1682,10 @@ class AccessibilityMonitorService : AccessibilityService() {
 
         val decision = locationStartDecision(
             isServiceRunning = LocationService.isServiceRunning,
-            paired = settings.deviceTokenSync() != null,
+            paired = settings.mayCollectSync(
+                consentCurrent = !consentState.isPaused(),
+                scopeStillCurrent = !settings.unlinkPendingSync(),
+            ),
             hasFineLocation = granted(Manifest.permission.ACCESS_FINE_LOCATION),
             hasCoarseLocation = granted(Manifest.permission.ACCESS_COARSE_LOCATION),
             hasBackgroundLocation = granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
@@ -2584,7 +2603,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             )
         }
         // After a final end the app may be removed like any other, so nothing guards these screens.
-        if (!settings.isPairedSync() || consentState.removalReleased()) {
+        if (!settings.isManagedWhenAlreadyActiveSync() || consentState.removalReleased()) {
             clearGuardBackstop()
             return
         }
@@ -2644,7 +2663,23 @@ class AccessibilityMonitorService : AccessibilityService() {
                 gateMultiWindow = GuardGateState.multiWindow, newWindow = newWindow,
             )
         ) return
-        val root = rootInActiveWindow ?: return
+        // Antigravity's Flip4 pass (#817) + #1539: use the current TYPE_WINDOW_STATE_CHANGED event's
+        // class directly when it matches the foreground package, falling back to lastClassByPkg[pkg]
+        // on content changes / IME state changes so a stale setup-time class never shadows the prompt.
+        val windowClass = TamperScreenPolicy.resolveWindowClass(
+            foregroundPkg = pkg,
+            isWindowStateChanged = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            eventPkg = event.packageName?.toString(),
+            eventClass = event.className?.toString(),
+            cachedClassForForeground = pkg?.let { lastClassByPkg[it] },
+        )
+        val (root, rootPkg) = rootForProtectionPackage(pkg)
+        if (root == null) {
+            if (rootPkg != null && !TamperScreenPolicy.shouldClassifyWindowRoot(pkg, rootPkg)) {
+                Log.i(TAG, TamperScreenPolicy.formatGuardTransitionSkipLog(pkg, rootPkg, windowClass))
+            }
+            return
+        }
         val texts = ArrayList<CharSequence?>(64)
         try {
             collectTexts(root, texts, 0)
@@ -2653,23 +2688,14 @@ class AccessibilityMonitorService : AccessibilityService() {
             // classification below throws.
             runCatching { root.recycle() }
         }
-        val screen = TamperScreenPolicy.classify(
+        val classification = TamperScreenPolicy.classifyWithReason(
             packageName = pkg,
             texts = texts,
             agentLabel = getString(com.familyshield.agent.R.string.app_name),
             adminLabel = getString(com.familyshield.agent.R.string.device_admin_label),
             agentPackage = packageName,
             ourAdminActive = deviceAdmin.isAdminActive(),
-            // Antigravity's Flip4 pass (#817) + #1539: use the current TYPE_WINDOW_STATE_CHANGED event's
-            // class directly when it matches the foreground package, falling back to lastClassByPkg[pkg]
-            // on content changes / IME state changes so a stale setup-time class never shadows the prompt.
-            windowClass = TamperScreenPolicy.resolveWindowClass(
-                foregroundPkg = pkg,
-                isWindowStateChanged = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-                eventPkg = event.packageName?.toString(),
-                eventClass = event.className?.toString(),
-                cachedClassForForeground = pkg?.let { lastClassByPkg[it] },
-            ),
+            windowClass = windowClass,
             // Fable's B2 on #813: our own accessibility description, which no other app's page carries.
             agentServiceDescription = getString(com.familyshield.agent.R.string.accessibility_description),
             ourLocationActive = permissionWindowLocationActive ?: locationGrantedNow(),
@@ -2678,11 +2704,22 @@ class AccessibilityMonitorService : AccessibilityService() {
             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
         )
+        val screen = classification.screen
         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
             clearGuardBackstop()
             return // no filter to bypass yet
         }
-        if (!TamperScreenPolicy.shouldGuard(screen, pinStore.isConfigured(), TamperState.graceUntil(this), now)) {
+        val deviceId = settings.deviceIdSync()
+        val setupCompleted = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(this, deviceId)
+        if (!AccessibilityGuardPinGate.shouldGuardScreen(
+                screen = screen,
+                pinStore = pinStore,
+                deviceId = deviceId,
+                setupCompleted = setupCompleted,
+                graceUntilMs = TamperState.graceUntil(this),
+                nowMs = now,
+            )
+        ) {
             clearGuardBackstop()
             return
         }
@@ -2698,6 +2735,16 @@ class AccessibilityMonitorService : AccessibilityService() {
                 explicitUserTrigger = false,
             )
         ) return
+        Log.i(
+            TAG,
+            TamperScreenPolicy.formatGuardDecisionLog(
+                classification = classification,
+                packageName = pkg,
+                rootPackageName = rootPkg,
+                windowClass = windowClass,
+                source = "active",
+            ),
+        )
         lastGuardMs = now
         guardedWindowId = event.windowId
         guardedScreen = screen
@@ -2714,6 +2761,46 @@ class AccessibilityMonitorService : AccessibilityService() {
             decision = guardBackstop,
         )
         stepIn(screen, pkg, now)
+    }
+
+    /**
+     * Closing-window transition guard (#1206 7607083461): returns an accessibility root belonging to
+     * [expectedPkg] (caller recycles) together with the observed root package name. Checks
+     * [rootInActiveWindow] first; if that root already belongs to a different package (e.g. a closing
+     * Settings page handing focus to another app, or an IME overlay), scans [windows] for a live
+     * `TYPE_APPLICATION` window matching [expectedPkg]. Returns `(null, activePkg)` when [expectedPkg]
+     * is no longer on screen so foreign texts are never classified under [expectedPkg].
+     */
+    private fun rootForProtectionPackage(expectedPkg: String?): Pair<AccessibilityNodeInfo?, String?> {
+        if (expectedPkg.isNullOrBlank()) return null to null
+        val active = runCatching { rootInActiveWindow }.getOrNull()
+        var activePkg: String? = null
+        if (active != null) {
+            activePkg = runCatching { active.packageName?.toString() }.getOrNull()
+            if (TamperScreenPolicy.shouldClassifyWindowRoot(expectedPkg, activePkg)) {
+                return active to activePkg
+            }
+            runCatching { active.recycle() }
+        }
+        var matched: AccessibilityNodeInfo? = null
+        for (window in runCatching { windows }.getOrNull().orEmpty()) {
+            try {
+                if (matched == null && window.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                    val wRoot = runCatching { window.root }.getOrNull()
+                    if (wRoot != null) {
+                        val wPkg = runCatching { wRoot.packageName?.toString() }.getOrNull()
+                        if (wPkg == expectedPkg) {
+                            matched = wRoot
+                        } else {
+                            runCatching { wRoot.recycle() }
+                        }
+                    }
+                }
+            } finally {
+                runCatching { window.recycle() }
+            }
+        }
+        return if (matched != null) matched to expectedPkg else null to activePkg
     }
 
     /** The names our launcher icon and dialogs can carry: the installed label and the app name. */
@@ -2743,7 +2830,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             return
         }
         val screen = launcherUninstall.onClick(pkg, texts, now)
-        if (screen != TamperScreen.NONE && settings.isPairedSync() && !requiredGrantsIncompleteForPairedDevice()) {
+        if (screen != TamperScreen.NONE && settings.isManagedWhenAlreadyActiveSync() && !requiredGrantsIncompleteForPairedDevice()) {
             guardLauncherUninstall(screen, pkg, event.windowId, explicitUserTrigger = true)
         }
     }
@@ -2756,7 +2843,17 @@ class AccessibilityMonitorService : AccessibilityService() {
         explicitUserTrigger: Boolean = false,
     ) {
         val now = System.currentTimeMillis()
-        if (!TamperScreenPolicy.shouldGuard(screen, pinStore.isConfigured(), TamperState.graceUntil(this), now)) return
+        val deviceId = settings.deviceIdSync()
+        val setupCompleted = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(this, deviceId)
+        if (!AccessibilityGuardPinGate.shouldGuardScreen(
+                screen = screen,
+                pinStore = pinStore,
+                deviceId = deviceId,
+                setupCompleted = setupCompleted,
+                graceUntilMs = TamperState.graceUntil(this),
+                nowMs = now,
+            )
+        ) return
         if (GuardDebouncePolicy.suppress(
                 now, lastGuardMs, GuardGateState.showing, GuardGateState.resumedSince(lastGuardMs),
                 gateMultiWindow = GuardGateState.multiWindow, newWindow = windowId != guardedWindowId,
@@ -2837,16 +2934,26 @@ class AccessibilityMonitorService : AccessibilityService() {
      */
     private fun coverSharedProtectionScreens() {
         if (settingsTeardownState != null) return
-        if (!settings.isPairedSync()) return removeGuardCover()
+        if (!settings.isManagedWhenAlreadyActiveSync()) return removeGuardCover()
         // Issue #1174 (path 1): never cover shared protection screens while initial required grants are incomplete.
         if (requiredGrantsIncompleteForPairedDevice()) return removeGuardCover()
         val now = System.currentTimeMillis()
-        val guardActive = pinStore.isConfigured() && now >= TamperState.graceUntil(this)
+        val deviceId = settings.deviceIdSync()
+        val setupCompleted = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(this, deviceId)
+        val guardActive = AccessibilityGuardPinGate.isGuardCoverActive(
+            pinStore = pinStore,
+            deviceId = deviceId,
+            setupCompleted = setupCompleted,
+            graceUntilMs = TamperState.graceUntil(this),
+            nowMs = now,
+        )
         if (!guardActive) return removeGuardCover()
         val all = runCatching { windows }.getOrNull().orEmpty()
         val found = ArrayList<GuardWindow>(4)
         var firstScreen = TamperScreen.NONE
         var firstPkg: String? = null
+        var firstClassification = com.familyshield.agent.security.TamperClassification(TamperScreen.NONE)
+        var firstWindowClass: String? = null
         try {
             val apps = all.filter { runCatching { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.getOrDefault(false) }
             if (apps.size < 2) return removeGuardCover()
@@ -2854,25 +2961,28 @@ class AccessibilityMonitorService : AccessibilityService() {
                 val root = runCatching { window.root }.getOrNull() ?: continue
                 try {
                     val pkg = runCatching { root.packageName?.toString() }.getOrNull()
+                    var classification = com.familyshield.agent.security.TamperClassification(TamperScreen.NONE)
                     var screen = TamperScreen.NONE
+                    var paneClass: String? = null
                     if (TamperScreenPolicy.mayHostProtectionScreen(pkg)) {
                         val texts = ArrayList<CharSequence?>(64)
                         collectTexts(root, texts, 0)
-                        screen = TamperScreenPolicy.classify(
+                        // The class of the window's own package, kept per package: the last state change may have
+                        // been the soft keyboard's (Antigravity's Flip4 pass, #817), which must not erase this.
+                        // `isActive` still gates it: an inactive pane does not borrow the active window's class.
+                        paneClass = if (runCatching { window.isActive }.getOrDefault(false)) {
+                            pkg?.let { lastClassByPkg[it] }
+                        } else {
+                            null
+                        }
+                        classification = TamperScreenPolicy.classifyWithReason(
                             packageName = pkg,
                             texts = texts,
                             agentLabel = getString(com.familyshield.agent.R.string.app_name),
                             adminLabel = getString(com.familyshield.agent.R.string.device_admin_label),
                             agentPackage = packageName,
                             ourAdminActive = deviceAdmin.isAdminActive(),
-                            // The class of the window's own package, kept per package: the last state change may have
-                            // been the soft keyboard's (Antigravity's Flip4 pass, #817), which must not erase this.
-                            // `isActive` still gates it: an inactive pane does not borrow the active window's class.
-                            windowClass = if (runCatching { window.isActive }.getOrDefault(false)) {
-                                pkg?.let { lastClassByPkg[it] }
-                            } else {
-                                null
-                            },
+                            windowClass = paneClass,
                             // R3: without this the cover path never saw the description and every split-screen
                             // pane of our accessibility page stayed unclassified.
                             agentServiceDescription = getString(com.familyshield.agent.R.string.accessibility_description),
@@ -2882,13 +2992,17 @@ class AccessibilityMonitorService : AccessibilityService() {
                             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
                             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
                         )
+                        screen = classification.screen
                         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
                             screen = TamperScreen.NONE
+                            classification = com.familyshield.agent.security.TamperClassification(TamperScreen.NONE)
                         }
                     }
                     if (screen != TamperScreen.NONE && firstScreen == TamperScreen.NONE) {
                         firstScreen = screen
                         firstPkg = pkg
+                        firstClassification = classification
+                        firstWindowClass = paneClass
                     }
                     val bounds = runCatching {
                         val r = android.graphics.Rect()
@@ -2908,6 +3022,16 @@ class AccessibilityMonitorService : AccessibilityService() {
         guardCover.update(next)
         guardCoverBounds = next
         if (GuardCoverPolicy.stepIn(previous, next)) {
+            Log.i(
+                TAG,
+                TamperScreenPolicy.formatGuardDecisionLog(
+                    classification = firstClassification,
+                    packageName = firstPkg,
+                    rootPackageName = firstPkg,
+                    windowClass = firstWindowClass,
+                    source = "cover",
+                ),
+            )
             Log.i(TAG, "guard cover over a protection screen sharing the screen (osra-security#7)")
             lastGuardMs = now
             stepIn(firstScreen, firstPkg, now)
@@ -3275,7 +3399,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             TamperAlertWorker.enqueue(
                 this,
                 TamperAlertWorker.TYPE_MIUI_LAUNCH_BLOCKED,
-                detail = com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.alertBody(surface),
+                detail = com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.ALERT_BODY,
                 eventAtMs = System.currentTimeMillis(),
                 app = surface.wire,
             )

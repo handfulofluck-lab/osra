@@ -9,6 +9,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,58 +17,12 @@ import retrofit2.HttpException
 import retrofit2.Response
 
 /**
- * #1419 (child sender): deterministic JVM unit tests for [ProtectionRemovedPolicy] and
- * [ProtectionRemovedDispatcher], including enrolment binding, cleared-queue non-revival, and
+ * #1419: deterministic JVM unit tests for
+ * [ProtectionRemovedPolicy] and [ProtectionRemovedDispatcher], including event-ID deduplication,
+ * enrolment binding, cleared-queue non-revival, confirmed vs ambiguous admin re-enable, and
  * serialized compare-and-update preservation of newer replacement records.
- *
- * Mutants:
- * - Dropping `pinConfigured` or `pinVerified` in `ProtectionRemovedPolicy.shouldNotifyServer` or
- *   `ProtectionRemovedDispatcher.dispatch` fails the no-PIN / unverified-PIN tests.
- * - Dropping `currentDeviceId != pendingDeviceId` or `currentEnrollmentKey != pendingEnrollmentKey`
- *   in `ProtectionRemovedDispatcher.dispatch` fails the enrolment-mismatch tests.
- * - Clearing whichever record is currently pending instead of compare-and-clearing only the
- *   handled record fails the newer-record preservation tests (both success and terminal failure).
- * - Reviving a cleared pending event (`readPending() == null`) fails the cleared-queue test.
- * - Letting `TAMPER_ALERT` set `notifiesServerProtectionRemoved = true` fails the unsanctioned test.
- * - Dropping `recordSentAndClearIfMatches` / `sentAtMs >= pending.atMs` fails the once-only dedupe test.
- * - Clearing pending on `IOException` / `428` / `503` fails the offline/transient retry tests.
- * - Treating `400` / `401` / `403` / `404` as retryable fails the permanent-failure tests.
  */
 class ProtectionRemovedTest {
-
-    private class InMemoryQueueStore(
-        initialPending: PendingProtectionRemoved? = null,
-        initialLastSentAtMs: Long = 0L,
-    ) {
-        private val lock = Any()
-        private var pendingValue: PendingProtectionRemoved? = initialPending
-        private var lastSentValue: Long = initialLastSentAtMs
-
-        val pending: PendingProtectionRemoved?
-            get() = synchronized(lock) { pendingValue }
-
-        val lastSentAtMs: Long
-            get() = synchronized(lock) { lastSentValue }
-
-        fun readPending(): PendingProtectionRemoved? = synchronized(lock) { pendingValue }
-
-        fun setPending(next: PendingProtectionRemoved?) = synchronized(lock) { pendingValue = next }
-
-        fun readLastSentAtMs(): Long = synchronized(lock) { lastSentValue }
-
-        fun clearPendingIfMatches(expected: PendingProtectionRemoved): Boolean = synchronized(lock) {
-            if (pendingValue != expected) return false
-            pendingValue = null
-            true
-        }
-
-        fun recordSentAndClearIfMatches(delivered: PendingProtectionRemoved): Boolean = synchronized(lock) {
-            lastSentValue = maxOf(lastSentValue, delivered.atMs)
-            if (pendingValue != delivered) return false
-            pendingValue = null
-            true
-        }
-    }
 
     private fun httpError(code: Int, body: String = """{"error":"err"}"""): HttpException =
         HttpException(
@@ -78,22 +33,35 @@ class ProtectionRemovedTest {
         )
 
     private fun dispatcherFor(
-        store: InMemoryQueueStore,
+        store: InMemoryProtectionRemovedStore,
         isPaired: suspend () -> Boolean = { true },
         readDeviceId: suspend () -> String? = { "dev-1419" },
         readEnrollmentKey: suspend () -> String? = { "enrol-A" },
         isPinConfigured: () -> Boolean = { true },
         isAdminActive: () -> Boolean = { false },
+        fromOnDisabled: Boolean = false,
     ): ProtectionRemovedDispatcher = ProtectionRemovedDispatcher(
         readPending = store::readPending,
         clearPendingIfMatches = store::clearPendingIfMatches,
-        readLastSentAtMs = store::readLastSentAtMs,
-        recordSentAndClearIfMatches = store::recordSentAndClearIfMatches,
+        isEventDelivered = store::isEventDelivered,
+        isEventRejected = store::isEventRejected,
+        recordSentAndClearIfMatches = { store.recordSentAndClearIfMatches(it) },
+        recordRejectedAndClearIfMatches = { store.recordRejectedAndClearIfMatches(it) },
+        markObservedInactiveIfMatches = store::markObservedInactiveIfMatches,
         isPaired = isPaired,
         readDeviceId = readDeviceId,
         readEnrollmentKey = readEnrollmentKey,
         isPinConfigured = isPinConfigured,
         isAdminActive = isAdminActive,
+        fromOnDisabled = fromOnDisabled,
+        confirmPreSend = { expected ->
+            store.confirmPreSendEligibility(
+                expected = expected,
+                freshPairingState = if (isPaired()) com.familyshield.agent.setup.PairingLifecycleState.PAIRED else com.familyshield.agent.setup.PairingLifecycleState.UNPAIRED,
+                freshDeviceId = readDeviceId(),
+                freshEnrollmentKey = readEnrollmentKey(),
+            )
+        },
     )
 
     @Test
@@ -103,9 +71,8 @@ class ProtectionRemovedTest {
         assertEquals(AdminDisabledOutcome.SANCTIONED_PARENT_REMOVAL, outcome)
         assertTrue(ProtectionRemovedPolicy.shouldNotifyServer(outcome, pinConfigured = true, pinVerified = true))
 
-        val store = InMemoryQueueStore(
-            initialPending = PendingProtectionRemoved(nowMs, "enrol-A", "dev-1419"),
-        )
+        val firstEvent = PendingProtectionRemoved(nowMs, "enrol-A", "dev-1419")
+        val store = InMemoryProtectionRemovedStore(initialPending = firstEvent)
         val sent = mutableListOf<Pair<String, ProtectionRemovedDto>>()
         val dispatcher = dispatcherFor(store)
 
@@ -116,10 +83,10 @@ class ProtectionRemovedTest {
         assertEquals("parent_pin", sent[0].second.reason)
         assertEquals("2025-12-02T14:55:00.123Z", sent[0].second.at)
         assertNull(store.pending)
-        assertEquals(nowMs, store.lastSentAtMs)
+        assertTrue(store.isEventDelivered("enrol-A", firstEvent.eventId))
 
-        // Second invocation (duplicate work or retry after lost ACK) must send 0 additional requests.
-        store.setPending(PendingProtectionRemoved(nowMs, "enrol-A", "dev-1419"))
+        // Re-queuing the exact same eventId must send 0 additional requests.
+        store.setPending(firstEvent)
         val second = dispatcher.dispatch { id, dto -> sent += id to dto }
         assertEquals(ProtectionRemovedDispatchOutcome.ALREADY_DONE, second)
         assertEquals(1, sent.size)
@@ -156,7 +123,7 @@ class ProtectionRemovedTest {
         )
 
         // Even if somehow queued, send-time guard also drops it with 0 HTTP calls.
-        val store = InMemoryQueueStore(PendingProtectionRemoved(nowMs, "enrol-A", "dev-1419"))
+        val store = InMemoryProtectionRemovedStore(PendingProtectionRemoved(nowMs, "enrol-A", "dev-1419"))
         var calls = 0
         val dispatcher = dispatcherFor(store, isPinConfigured = { false })
         val result = dispatcher.dispatch { _, _ -> calls += 1 }
@@ -171,7 +138,10 @@ class ProtectionRemovedTest {
         var calls = 0
 
         // Case 1: re-paired to a new deviceId (same or new enrolment key)
-        val storeNewDevice = InMemoryQueueStore(PendingProtectionRemoved(nowMs, "enrol-old", "dev-old"))
+        val storeNewDevice = InMemoryProtectionRemovedStore(
+            PendingProtectionRemoved(nowMs, "enrol-old", "dev-old"),
+            readCurrentEnrollmentKey = { "enrol-new" },
+        )
         val newDeviceDispatcher = dispatcherFor(
             storeNewDevice,
             readDeviceId = { "dev-new" },
@@ -185,7 +155,10 @@ class ProtectionRemovedTest {
         assertNull("mismatched queued event must be cleared", storeNewDevice.pending)
 
         // Case 2: same deviceId but rotated durable enrollmentKey
-        val storeNewKey = InMemoryQueueStore(PendingProtectionRemoved(nowMs, "enrol-1", "dev-same"))
+        val storeNewKey = InMemoryProtectionRemovedStore(
+            PendingProtectionRemoved(nowMs, "enrol-1", "dev-same"),
+            readCurrentEnrollmentKey = { "enrol-2" },
+        )
         val rotatedKeyDispatcher = dispatcherFor(
             storeNewKey,
             readDeviceId = { "dev-same" },
@@ -199,7 +172,10 @@ class ProtectionRemovedTest {
         assertNull(storeNewKey.pending)
 
         // Case 3: blank/missing enrollment identity fails closed with 0 HTTP calls
-        val storeBlankKey = InMemoryQueueStore(PendingProtectionRemoved(nowMs, "   ", "dev-1"))
+        val storeBlankKey = InMemoryProtectionRemovedStore(
+            PendingProtectionRemoved(nowMs, "   ", "dev-1"),
+            readCurrentEnrollmentKey = { "enrol-1" },
+        )
         val blankKeyDispatcher = dispatcherFor(
             storeBlankKey,
             readDeviceId = { "dev-1" },
@@ -215,7 +191,7 @@ class ProtectionRemovedTest {
 
     @Test
     fun `cleared queue stays cleared and sends zero HTTP calls`() = runBlocking {
-        val store = InMemoryQueueStore(PendingProtectionRemoved(1_764_687_300_000L, "enrol-A", "dev-1"))
+        val store = InMemoryProtectionRemovedStore(PendingProtectionRemoved(1_764_687_300_000L, "enrol-A", "dev-1"))
         // Simulate clearPairing() / onEnabled() clearing persisted pending state before worker runs.
         store.setPending(null)
         var calls = 0
@@ -231,7 +207,7 @@ class ProtectionRemovedTest {
     fun `newer replacement record queued during in-flight send is preserved on success and sent next`() = runBlocking {
         val firstRecord = PendingProtectionRemoved(1_764_687_300_000L, "enrol-A", "dev-1")
         val newerRecord = PendingProtectionRemoved(1_764_687_360_000L, "enrol-A", "dev-1")
-        val store = InMemoryQueueStore(firstRecord)
+        val store = InMemoryProtectionRemovedStore(firstRecord)
         val sent = mutableListOf<ProtectionRemovedDto>()
         val dispatcher = dispatcherFor(store, readDeviceId = { "dev-1" })
 
@@ -241,7 +217,7 @@ class ProtectionRemovedTest {
             store.setPending(newerRecord)
         }
         assertEquals(ProtectionRemovedDispatchOutcome.SENT, firstOutcome)
-        assertEquals(firstRecord.atMs, store.lastSentAtMs)
+        assertTrue(store.isEventDelivered("enrol-A", firstRecord.eventId))
         assertEquals("newer replacement must stay queued after older send succeeds", newerRecord, store.pending)
 
         // The replacement's own worker then delivers the newer record once and clears it.
@@ -250,7 +226,7 @@ class ProtectionRemovedTest {
         assertEquals(2, sent.size)
         assertEquals(ProtectionRemovedPolicy.formatIsoUtc(firstRecord.atMs), sent[0].at)
         assertEquals(ProtectionRemovedPolicy.formatIsoUtc(newerRecord.atMs), sent[1].at)
-        assertEquals(newerRecord.atMs, store.lastSentAtMs)
+        assertTrue(store.isEventDelivered("enrol-A", newerRecord.eventId))
         assertNull(store.pending)
     }
 
@@ -258,9 +234,12 @@ class ProtectionRemovedTest {
     fun `newer replacement record queued during in-flight send is preserved on terminal failure`() = runBlocking {
         val firstRecord = PendingProtectionRemoved(1_764_687_300_000L, "enrol-A", "dev-1")
         val newerRecord = PendingProtectionRemoved(1_764_687_360_000L, "enrol-B", "dev-2")
-        val store = InMemoryQueueStore(firstRecord)
         var currentDeviceId = "dev-1"
         var currentEnrollmentKey = "enrol-A"
+        val store = InMemoryProtectionRemovedStore(
+            firstRecord,
+            readCurrentEnrollmentKey = { currentEnrollmentKey },
+        )
         val dispatcher = dispatcherFor(
             store,
             readDeviceId = { currentDeviceId },
@@ -276,6 +255,7 @@ class ProtectionRemovedTest {
         }
         assertEquals(ProtectionRemovedDispatchOutcome.PERMANENT_FAILURE, firstOutcome)
         assertEquals("newer replacement must stay queued after older send fails terminally", newerRecord, store.pending)
+        assertFalse("enrolment B must not inherit enrolment A rejection", store.isEventRejected("enrol-B", firstRecord.eventId))
 
         val sent = mutableListOf<Pair<String, ProtectionRemovedDto>>()
         val secondOutcome = dispatcher.dispatch { id, dto -> sent += id to dto }
@@ -289,7 +269,8 @@ class ProtectionRemovedTest {
     @Test
     fun `offline failure retries and delivers once when connectivity returns`() = runBlocking {
         val removedAtMs = 1_764_687_300_000L
-        val store = InMemoryQueueStore(PendingProtectionRemoved(removedAtMs, "enrol-offline", "dev-offline"))
+        val record = PendingProtectionRemoved(removedAtMs, "enrol-offline", "dev-offline")
+        val store = InMemoryProtectionRemovedStore(record)
         var attempts = 0
         var delivered = 0
         val dispatcher = dispatcherFor(
@@ -304,7 +285,8 @@ class ProtectionRemovedTest {
         }
         assertEquals(ProtectionRemovedDispatchOutcome.RETRY, offlineResult)
         assertEquals(removedAtMs, store.pending?.atMs)
-        assertEquals(0L, store.lastSentAtMs)
+        assertTrue(store.pending?.observedInactive == true)
+        assertFalse(store.isEventDelivered("enrol-offline", record.eventId))
 
         val onlineResult = dispatcher.dispatch { _, _ ->
             attempts += 1
@@ -313,7 +295,7 @@ class ProtectionRemovedTest {
         assertEquals(ProtectionRemovedDispatchOutcome.SENT, onlineResult)
         assertEquals(1, delivered)
         assertNull(store.pending)
-        assertEquals(removedAtMs, store.lastSentAtMs)
+        assertTrue(store.isEventDelivered("enrol-offline", record.eventId))
 
         val thirdResult = dispatcher.dispatch { _, _ ->
             attempts += 1
@@ -327,7 +309,8 @@ class ProtectionRemovedTest {
     @Test
     fun `retryable HTTP statuses (408, 428, 429, 503) retry while permanent 4xx (400, 401, 403, 404) stop without clearing adminRemovedByParent`() = runBlocking {
         for (code in listOf(408, 428, 429, 500, 503)) {
-            val store = InMemoryQueueStore(PendingProtectionRemoved(1_764_687_300_000L, "enrol-r", "dev-retry"))
+            val event = PendingProtectionRemoved(1_764_687_300_000L, "enrol-r", "dev-retry")
+            val store = InMemoryProtectionRemovedStore(event)
             val dispatcher = dispatcherFor(
                 store,
                 readDeviceId = { "dev-retry" },
@@ -336,10 +319,12 @@ class ProtectionRemovedTest {
             val res = dispatcher.dispatch { _, _ -> throw httpError(code) }
             assertEquals("HTTP $code must retry", ProtectionRemovedDispatchOutcome.RETRY, res)
             assertTrue("HTTP $code must keep pending event", store.pending != null)
+            assertFalse(store.isEventRejected("enrol-r", event.eventId))
         }
 
         for (code in listOf(400, 401, 403, 404)) {
-            val store = InMemoryQueueStore(PendingProtectionRemoved(1_764_687_300_000L, "enrol-p", "dev-perm"))
+            val event = PendingProtectionRemoved(1_764_687_300_000L, "enrol-p", "dev-perm")
+            val store = InMemoryProtectionRemovedStore(event)
             val adminRemovedByParent = true
             val dispatcher = dispatcherFor(
                 store,
@@ -349,28 +334,50 @@ class ProtectionRemovedTest {
             val res = dispatcher.dispatch { _, _ -> throw httpError(code) }
             assertEquals("HTTP $code must stop retrying", ProtectionRemovedDispatchOutcome.PERMANENT_FAILURE, res)
             assertNull("HTTP $code clears pending queue", store.pending)
+            assertTrue("HTTP $code records permanent rejection separately", store.isEventRejected("enrol-p", event.eventId))
+            assertFalse("HTTP $code must NOT mark delivered", store.isEventDelivered("enrol-p", event.eventId))
             assertTrue("HTTP $code must never clear adminRemovedByParent", adminRemovedByParent)
         }
     }
 
     @Test
-    fun `re-enabled admin or unpaired device drops queued removal with zero HTTP calls`() = runBlocking {
+    fun `confirmed re-enabled admin or unpaired device drops queued removal with zero HTTP calls while unconfirmed active holds`() = runBlocking {
         var calls = 0
-        val adminStore = InMemoryQueueStore(PendingProtectionRemoved(1_764_687_300_000L, "enrol-1", "dev-1"))
-        val adminActiveDispatcher = dispatcherFor(
-            adminStore,
+        // Unconfirmed active reading (observedInactive == false) holds open with 0 HTTP.
+        val unconfirmedStore = InMemoryProtectionRemovedStore(
+            PendingProtectionRemoved(1_764_687_300_000L, "enrol-1", "dev-1", observedInactive = false),
+        )
+        val unconfirmedDispatcher = dispatcherFor(
+            unconfirmedStore,
+            readDeviceId = { "dev-1" },
+            readEnrollmentKey = { "enrol-1" },
+            isAdminActive = { true },
+        )
+        assertEquals(
+            ProtectionRemovedDispatchOutcome.HOLD_ADMIN_ACTIVE_UNCONFIRMED,
+            unconfirmedDispatcher.dispatch { _, _ -> calls += 1 },
+        )
+        assertEquals(0, calls)
+        assertNotNull(unconfirmedStore.pending)
+
+        // Confirmed re-enable (observedInactive == true then active) drops with 0 HTTP.
+        val confirmedStore = InMemoryProtectionRemovedStore(
+            PendingProtectionRemoved(1_764_687_300_000L, "enrol-1", "dev-1", observedInactive = true),
+        )
+        val confirmedDispatcher = dispatcherFor(
+            confirmedStore,
             readDeviceId = { "dev-1" },
             readEnrollmentKey = { "enrol-1" },
             isAdminActive = { true },
         )
         assertEquals(
             ProtectionRemovedDispatchOutcome.DROP_ADMIN_REENABLED,
-            adminActiveDispatcher.dispatch { _, _ -> calls += 1 },
+            confirmedDispatcher.dispatch { _, _ -> calls += 1 },
         )
         assertEquals(0, calls)
-        assertNull(adminStore.pending)
+        assertNull(confirmedStore.pending)
 
-        val unpairedStore = InMemoryQueueStore(PendingProtectionRemoved(1_764_687_300_000L, "enrol-1", "dev-1"))
+        val unpairedStore = InMemoryProtectionRemovedStore(PendingProtectionRemoved(1_764_687_300_000L, "enrol-1", "dev-1"))
         val unpairedDispatcher = dispatcherFor(
             unpairedStore,
             isPaired = { false },

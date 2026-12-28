@@ -406,6 +406,8 @@ void main() {
 
       expect(find.byKey(const ValueKey('recoveryCode0')), findsOneWidget);
       expect(find.byKey(const ValueKey('recoveryCode9')), findsOneWidget);
+      // #2397: every parent who gets codes, also one with text-message codes, reads what is left without them.
+      expect(find.byKey(const ValueKey('recoveryCodesFamilyNote')), findsOneWidget);
       expect(
         tester.widget<FilledButton>(find.byKey(const ValueKey('recoveryCodesConfirm'))).onPressed,
         isNull,

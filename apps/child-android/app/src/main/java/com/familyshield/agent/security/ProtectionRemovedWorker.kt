@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
@@ -19,8 +20,9 @@ import kotlinx.coroutines.sync.withLock
  * #1419: uploads a PIN-authorized protection removal (`POST /v1/devices/:id/protection-removed`)
  * with normal device JWT auth, queuing offline and retrying until delivered once only.
  *
- * Enqueued ONLY from [GuardianAdminReceiver.onDisabled] when [ProtectionRemovedPolicy.shouldNotifyServer]
+ * Saved ONLY from [GuardianAdminReceiver.onDisabled] when [ProtectionRemovedPolicy.shouldNotifyServer]
  * is true (`AdminDisabledOutcome.SANCTIONED_PARENT_REMOVAL`, parent PIN configured, AND PIN verified).
+ * The regular round queues a saved notice again when it has no job ([enqueueIfSaved]).
  * Reads exclusively from persisted [TamperState.pendingProtectionRemoved] with no work-input
  * fallback, so a cleared queue can never be revived.
  */
@@ -28,6 +30,10 @@ class ProtectionRemovedWorker(
     context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
+
+    /** The same as [com.familyshield.agent.commands.CommandPollWorker], also for a job that is already stored. */
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        com.familyshield.agent.commands.CommandPollWorker.jobNotice(applicationContext)
 
     override suspend fun doWork(): Result {
         return try {
@@ -45,8 +51,12 @@ class ProtectionRemovedWorker(
                     Log.i(TAG, "protection-removed upload skipped ($outcome)")
                     Result.success()
                 }
-                ProtectionRemovedDispatchOutcome.RETRY -> {
-                    Log.w(TAG, "protection-removed upload failed transiently; retrying")
+                ProtectionRemovedDispatchOutcome.RETRY,
+                ProtectionRemovedDispatchOutcome.HOLD_ADMIN_ACTIVE_UNCONFIRMED,
+                ProtectionRemovedDispatchOutcome.HOLD_ADMIN_UNKNOWN,
+                ProtectionRemovedDispatchOutcome.HOLD_SUSPENDED,
+                ProtectionRemovedDispatchOutcome.HOLD_LEGACY_BOUND -> {
+                    Log.w(TAG, "protection-removed upload held/retrying ($outcome)")
                     Result.retry()
                 }
                 ProtectionRemovedDispatchOutcome.PERMANENT_FAILURE -> {
@@ -81,19 +91,48 @@ class ProtectionRemovedWorker(
             val adminManager = entry.deviceAdminManager()
             val pinStore = entry.parentPinStore()
 
-            val dispatcher = ProtectionRemovedDispatcher(
-                readPending = { TamperState.pendingProtectionRemoved(appContext) },
-                clearPendingIfMatches = { TamperState.clearPendingProtectionRemovedIfMatches(appContext, it) },
-                readLastSentAtMs = { TamperState.lastProtectionRemovedSentAtMs(appContext) },
-                recordSentAndClearIfMatches = { TamperState.recordProtectionRemovedSentIfMatches(appContext, it) },
-                isPaired = { settings.isPaired() },
-                readDeviceId = { settings.deviceId() },
-                readEnrollmentKey = { settings.enrollmentKey() },
-                isPinConfigured = { pinStore.isConfigured() },
-                isAdminActive = { !fromOnDisabled && adminManager.isAdminActive() },
-            )
-
             return DISPATCH_MUTEX.withLock {
+                // Resolve pairing state, enrolment identity, and 3-way PIN status ONCE per dispatch
+                // pass inside DISPATCH_MUTEX so a mid-dispatch state flip cannot drop a valid notice.
+                // Note: this worker's existing 60-second linear backoff (Result.retry()) is governed
+                // separately from ScanQueuePolicy's 48h / 8-attempt limits; no age or attempt cap is
+                // applied here, and pending notices stay bound strictly by enrolment/drop safeguards.
+                val decision = settings.classifyPairingState()
+                val devId = runCatching { settings.deviceId() }.getOrNull()?.trim()
+                val envKey = runCatching { settings.durableEnrollmentKey() }.getOrNull()?.trim()
+                val setupDone = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(appContext, devId)
+                val pinStatus = pinStore.resolveStatus(deviceId = devId, setupCompletedOnce = setupDone)
+
+                val dispatcher = ProtectionRemovedDispatcher(
+                    readPending = { TamperState.pendingProtectionRemoved(appContext) },
+                    clearPendingIfMatches = { TamperState.clearPendingProtectionRemovedIfMatches(appContext, it) },
+                    isEventDelivered = { enrollmentKey, eventId ->
+                        TamperState.isProtectionRemovedEventDelivered(appContext, enrollmentKey, eventId)
+                    },
+                    isEventRejected = { enrollmentKey, eventId ->
+                        TamperState.isProtectionRemovedEventRejected(appContext, enrollmentKey, eventId)
+                    },
+                    recordSentAndClearIfMatches = { delivered ->
+                        val activeEnrollmentKey = runCatching { settings.durableEnrollmentKey() }.getOrNull()
+                        TamperState.recordProtectionRemovedSentIfMatches(appContext, delivered, activeEnrollmentKey)
+                    },
+                    recordRejectedAndClearIfMatches = { rejected ->
+                        val activeEnrollmentKey = runCatching { settings.durableEnrollmentKey() }.getOrNull()
+                        TamperState.recordProtectionRemovedRejectedIfMatches(appContext, rejected, activeEnrollmentKey)
+                    },
+                    markObservedInactiveIfMatches = {
+                        TamperState.markPendingProtectionRemovedObservedInactiveIfMatches(appContext, it)
+                    },
+                    isPaired = { decision.canSignAndUpload },
+                    readDeviceId = { devId },
+                    readEnrollmentKey = { envKey },
+                    isAdminActive = { !fromOnDisabled && adminManager.isAdminActive() },
+                    fromOnDisabled = fromOnDisabled,
+                    readPinStatus = { pinStatus },
+                    readPairingState = { decision.state },
+                    confirmPreSend = { pending -> settings.confirmProtectionRemovedPreSend(pending) },
+                )
+
                 dispatcher.dispatch { deviceId, payload ->
                     entry.apiService().postProtectionRemoved(deviceId, payload)
                 }
@@ -107,19 +146,33 @@ class ProtectionRemovedWorker(
          */
         fun enqueue(context: Context, pending: PendingProtectionRemoved) {
             val appContext = context.applicationContext
-            if (pending.atMs <= 0L || pending.enrollmentKey.isBlank() || pending.deviceId.isBlank()) {
+            if (pending.atMs <= 0L || pending.enrollmentKey.isBlank() || pending.deviceId.isBlank() || pending.eventId.isBlank()) {
                 return
             }
             TamperState.setPendingProtectionRemoved(appContext, pending)
+            queue(appContext, ExistingWorkPolicy.REPLACE)
+        }
+
+        /** For the regular round: a saved notice without a job gets one again. A job that waits stays as it is. */
+        fun enqueueIfSaved(context: Context) {
+            val appContext = context.applicationContext
+            if (TamperState.pendingProtectionRemoved(appContext) != null) queue(appContext, ExistingWorkPolicy.KEEP)
+        }
+
+        private fun queue(appContext: Context, existing: ExistingWorkPolicy) {
             val request = OneTimeWorkRequestBuilder<ProtectionRemovedWorker>()
-                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .apply {
+                    if (AccessibilityRecoveryPolicy.shouldUseExpeditedWork(0L)) {
+                        setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                    }
+                }
                 // #1658: no network constraint (it could stall for hours with OSRA's VPN up). RETRY never gives up,
                 // and linear backoff keeps the next try within minutes of a reconnect.
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 60, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(appContext).enqueueUniqueWork(
                 UNIQUE_WORK_NAME,
-                ExistingWorkPolicy.REPLACE,
+                existing,
                 request,
             )
         }

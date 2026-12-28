@@ -1,0 +1,6 @@
+### API — `waiting_for_restart` for the Windows updater, and the Windows `update` block on main (#626 follow-up 3; draft)
+- `UPDATE_RESULTS` gains `waiting_for_restart` (Windows only): after `msiexec` answered 3010 the Windows updater reports it with `build` = the build it waits for, and no `failureCode`.
+- The API's capability schema now accepts the `update` block from `agent-desktop` (Windows) as it does from Full Android and the Mac; the Android-only fields (`updateStatus`, `pendingUpdate`, `install_updates`) stay refused for Windows.
+- `waiting_for_restart` is accepted only from Windows and only with `build`: Full Android, the Mac and the iPhone with it are refused, and a Windows report without the build is refused. Existing results keep `build` optional and unchanged.
+- `windows_too_old` added to `UPDATE_FAILURE_CODES` (Windows below the installer's own limit, #2287), so the Windows word-list row from #2220 runs whole; #2220 carries the behaviour and loses these shared lines at its next join (lead 8093479143).
+- Rows: `services/api/test/device-build-1683.test.ts` — `#626: the Windows updater's update block` (kept with reason and build; every word; `waiting_for_restart` with build and no failureCode; refused from Full Android, the Mac and Windows without build; opens nothing else; refused on the iPhone).
