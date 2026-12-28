@@ -24,6 +24,10 @@ import 'map_engine.dart';
 /// The place name comes from the phone's own reverse geocoder (Apple's on iOS, Google's on Android) —
 /// no API key and nothing new on our servers. The map is Google's (see `map_engine.dart`).
 
+/// Above this accuracy, in metres, the street the geocoder names is one of many the child may be in. A phone that
+/// shares only an approximate location is about 2 km off.
+const double kNoStreetNameAboveM = 500;
+
 /// One reverse-geocoding lookup. Coordinates are rounded to ~11 m so a phone reporting the same spot
 /// with tiny jitter reuses the cached answer instead of asking the geocoder again.
 @immutable
@@ -32,16 +36,24 @@ class PlaceQuery {
   final double lng;
   final String languageCode;
 
-  PlaceQuery(double lat, double lng, this.languageCode)
-      : lat = (lat * 10000).roundToDouble() / 10000,
+  /// The position is too rough for a street name.
+  final bool rough;
+
+  PlaceQuery(double lat, double lng, this.languageCode, {double accuracyM = 0})
+      : rough = accuracyM > kNoStreetNameAboveM,
+        lat = (lat * 10000).roundToDouble() / 10000,
         lng = (lng * 10000).roundToDouble() / 10000;
 
   @override
   bool operator ==(Object other) =>
-      other is PlaceQuery && other.lat == lat && other.lng == lng && other.languageCode == languageCode;
+      other is PlaceQuery &&
+      other.lat == lat &&
+      other.lng == lng &&
+      other.languageCode == languageCode &&
+      other.rough == rough;
 
   @override
-  int get hashCode => Object.hash(lat, lng, languageCode);
+  int get hashCode => Object.hash(lat, lng, languageCode, rough);
 }
 
 /// Test seam: widget tests replace the platform geocoder (there is none in the test environment).
@@ -68,7 +80,7 @@ final placeNameProvider = FutureProvider.autoDispose.family<String?, PlaceQuery>
   try {
     final marks = await ref.read(placemarkLookupProvider)(q.lat, q.lng, Locale(q.languageCode));
     if (marks.isNotEmpty) {
-      name = formatPlacemark(marks.first, separator: isRtlLanguageCode(q.languageCode) ? '، ' : ', ');
+      name = formatPlacemark(marks.first, separator: isRtlLanguageCode(q.languageCode) ? '، ' : ', ', rough: q.rough);
     }
   } catch (_) {
     name = null;
@@ -84,17 +96,18 @@ final placeNameProvider = FutureProvider.autoDispose.family<String?, PlaceQuery>
   return name;
 });
 
-/// "Street, Neighbourhood, City" with empty and repeated parts dropped, at most three parts.
-String? formatPlacemark(Placemark p, {String separator = ', '}) {
+/// "Street, Neighbourhood, City" with empty and repeated parts dropped, at most three parts. A [rough]
+/// position gets no street, and no [Placemark.name] either: that can be a house or a shop.
+String? formatPlacemark(Placemark p, {String separator = ', ', bool rough = false}) {
   final parts = <String>[];
-  for (final part in [p.thoroughfare, p.subLocality, p.locality ?? p.subAdministrativeArea, p.administrativeArea]) {
+  for (final part in [if (!rough) p.thoroughfare, p.subLocality, p.locality ?? p.subAdministrativeArea, p.administrativeArea]) {
     final v = part?.trim() ?? '';
     if (v.isEmpty || parts.contains(v)) continue;
     parts.add(v);
     if (parts.length == 3) break;
   }
   if (parts.isEmpty) {
-    final name = p.name?.trim() ?? '';
+    final name = rough ? '' : p.name?.trim() ?? '';
     return name.isEmpty ? null : name;
   }
   return parts.join(separator);
@@ -160,7 +173,7 @@ class PlaceNameText extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final lang = Localizations.localeOf(context).languageCode;
-    final place = ref.watch(placeNameProvider(PlaceQuery(ping.lat, ping.lng, lang)));
+    final place = ref.watch(placeNameProvider(PlaceQuery(ping.lat, ping.lng, lang, accuracyM: ping.accuracyM)));
     final unavailable = unavailableText ?? l10n.locationAddressUnavailable;
     final text = place.when(
       data: (name) => name ?? unavailable,
