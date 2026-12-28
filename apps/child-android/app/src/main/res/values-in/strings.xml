@@ -223,6 +223,7 @@
     <string name="pin_gate_reason_ring">Menghentikan dering membutuhkan PIN orang tuamu.</string>
     <string name="pin_gate_reason_settings">Mengubah pengaturan ini membutuhkan PIN orang tuamu.\nOrang tuamu telah diberi tahu.</string>
     <string name="pin_gate_reason_parent_settings">Membuka pengaturan orang tua membutuhkan PIN orang tuamu.</string>
+    <string name="pin_gate_reason_already_set">PIN orang tua sudah dibuat di aplikasi OSRA. Masukkan PIN itu.</string>
     <string name="ring_title">🔔 Orang tuamu membunyikan ponsel ini</string>
     <string name="ring_body">Dering akan terus berbunyi sampai orang tua menghentikannya.</string>
     <string name="ring_stop">Hentikan dering (PIN orang tua)</string>
@@ -292,7 +293,7 @@
     <string name="overlay_part2_title">Pop-up latar belakang dan layar kunci</string>
     <string name="overlay_part2_why">Tampilkan di atas aplikasi lain sudah aktif. Sekarang izinkan pop-up latar belakang dan Tampilkan di Layar kunci agar layar OSRA tetap muncul meski ponsel terkunci.</string>
     <string name="overlay_part2_button">Izinkan pop-up dan layar kunci</string>
-    <string name="notification_paused_internet_body">Aplikasi offline tetap berfungsi saat internet dijeda.</string>
+    <string name="notification_paused_internet_body">Aplikasi offline dan aplikasi yang selalu diizinkan orang tuamu tetap berfungsi.</string>
     <string name="lock_always_allowed_heading">Selalu diizinkan</string>
     <string name="lock_emergency_call">Panggilan darurat</string>
     <string name="c02_paused_title">%1$s sedang dijeda</string>

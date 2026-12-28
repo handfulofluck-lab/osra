@@ -798,6 +798,17 @@ class AgentSettings internal constructor(
         adopted
     }.getOrDefault(false)
 
+    /**
+     * For the start of the app: a pairing that was interrupted is finished, with what [savePairing] does after its last
+     * write.
+     */
+    suspend fun finishSavedPairing() = transitionMutex.withLock {
+        if (classifyReadOnly(saveLockHeld = false).state != PairingLifecycleState.PAIRED) return@withLock
+        val enrollmentKey = durableEnrollmentKey() ?: return@withLock
+        com.familyshield.agent.security.PriorPairingEvidenceStore.markPairingCommitted(context, deviceId())
+        TamperState.finishActiveProtectionRemovedEnrollmentKey(context, enrollmentKey)
+    }
+
     /** True when verified S1 signing & upload is allowed. */
     @Deprecated("Use capability-specific helpers (isSignAndUploadAllowed / isManaged* / mayCollect)")
     suspend fun isPaired(): Boolean = isSignAndUploadAllowed()
@@ -842,7 +853,14 @@ class AgentSettings internal constructor(
             publishDecision(runCatching { classifyReadOnly(saveLockHeld = true) }.getOrElse { cachedDecision })
             onBeforeCredentialWriteForTesting?.invoke()
 
+            // #442: before the credentials, so no upload can reach the new family under an answer from an earlier pairing.
+            // When the older answer could not be dropped it is not marked as given in this setup either.
+            if (testAfterSaveHook == null && !com.familyshield.agent.setup.AppInfoSharing.takeOverForPairing(context)) {
+                publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
+                return@withLock false
+            }
             if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) {
+                if (testAfterSaveHook == null) com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
                 tokenCache = null
                 tokenLoaded = false
                 publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
