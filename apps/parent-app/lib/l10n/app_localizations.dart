@@ -9854,6 +9854,18 @@ abstract class AppLocalizations {
   /// **'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.'**
   String get alertBodyNotificationsOff;
 
+  /// No description provided for @alertTitlePreciseLocationOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Precise location was switched off'**
+  String get alertTitlePreciseLocationOff;
+
+  /// Alert body when the exact location was switched off on the child's phone after the setup.
+  ///
+  /// In en, this message translates to:
+  /// **'{childName}\'s phone now shares only a rough location. You may not get alerts when {childName} arrives or leaves. On that phone, turn on precise location for OSRA Kids.'**
+  String alertBodyPreciseLocationOff(String childName);
+
   /// No description provided for @alertTitleBatteryExemptionLost.
   ///
   /// In en, this message translates to:

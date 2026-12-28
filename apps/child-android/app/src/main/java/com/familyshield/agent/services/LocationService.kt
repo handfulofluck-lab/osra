@@ -632,6 +632,8 @@ class LocationService : Service() {
             .onFailure { Log.w(TAG, "private dns check failed", it) }
         runCatching { overlayCheckOnce(nowMs) }
             .onFailure { Log.w(TAG, "overlay check failed", it) }
+        runCatching { com.familyshield.agent.setup.ApproximateLocation.check(this, settings) }
+            .onFailure { Log.w(TAG, "precise location check failed", it) }
     }
 
     /**

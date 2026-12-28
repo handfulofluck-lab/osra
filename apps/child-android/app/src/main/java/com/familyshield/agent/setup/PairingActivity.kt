@@ -2207,7 +2207,7 @@ class PairingActivity : ComponentActivity() {
                     }
                     else -> null
                 },
-                onSkip = if (precise) {
+                onSkip = if (precise && !ApproximateLocation.isSwitchedOff(this@PairingActivity)) {
                     {
                         ApproximateLocation.keep(this@PairingActivity)
                         onPermissionOrActionReturned()

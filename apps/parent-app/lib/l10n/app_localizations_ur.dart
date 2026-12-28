@@ -6255,6 +6255,15 @@ class AppLocalizationsUr extends AppLocalizations {
       'OSRA Kids آپ کے بچے کے فون پر اپنی اطلاع نہیں دکھا سکتی کیونکہ اس کی اطلاعات بند ہیں۔ اس فون پر OSRA Kids کھولیں اور اطلاعات آن کریں۔';
 
   @override
+  String get alertTitlePreciseLocationOff =>
+      'Precise location was switched off';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return '$childName\'s phone now shares only a rough location. You may not get alerts when $childName arrives or leaves. On that phone, turn on precise location for OSRA Kids.';
+  }
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'بیٹری کی ترتیب پر توجہ درکار ہے';
 

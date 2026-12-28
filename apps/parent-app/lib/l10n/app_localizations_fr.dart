@@ -6307,6 +6307,15 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA Kids ne peut pas afficher sa notification sur le téléphone de votre enfant, car ses notifications sont désactivées. Sur ce téléphone, ouvrez OSRA Kids et réactivez-les.';
 
   @override
+  String get alertTitlePreciseLocationOff =>
+      'Precise location was switched off';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return '$childName\'s phone now shares only a rough location. You may not get alerts when $childName arrives or leaves. On that phone, turn on precise location for OSRA Kids.';
+  }
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'Paramètre de batterie à vérifier';
 
