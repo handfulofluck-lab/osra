@@ -136,6 +136,8 @@ resource "aws_ecs_task_definition" "api" {
         # check-ins there; unset = phones keep using the main hostname.
         local.store_billing_env,
         local.device_host_enabled ? [{ name = "DEVICE_API_HOST", value = local.device_domain_name }] : [],
+        # #2354: how many computers may wait for a command at one task. Unset = nobody waits.
+        local.command_wait_enabled ? [{ name = "COMMAND_WAIT_MAX_OPEN", value = tostring(var.api_command_wait_max_open) }] : [],
         var.apns_enabled ? [
           { name = "APNS_KEY_ID", value = var.apns_key_id },
           { name = "APNS_TEAM_ID", value = var.apns_team_id },
@@ -375,6 +377,16 @@ resource "aws_ecs_service" "api" {
     }
   }
 
+  # #2354: and the waiting questions of computers (command_wait.tf).
+  dynamic "load_balancer" {
+    for_each = local.command_wait_hosts
+    content {
+      target_group_arn = aws_lb_target_group.command_wait[load_balancer.key].arn
+      container_name   = "api"
+      container_port   = 3000
+    }
+  }
+
   lifecycle {
     ignore_changes = [desired_count]
   }
@@ -384,6 +396,7 @@ resource "aws_ecs_service" "api" {
     aws_elasticache_replication_group.main,
     aws_lb_listener.http,
     aws_lb_listener_rule.devices,
+    aws_lb_listener_rule.command_wait,
     aws_secretsmanager_secret_version.database_url,
     aws_ecs_service.staging_qa_analyzer,
     aws_ecs_service.ai_engine,
