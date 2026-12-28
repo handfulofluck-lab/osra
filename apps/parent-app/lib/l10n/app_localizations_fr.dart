@@ -7360,4 +7360,14 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.';
+
+  @override
+  String roughLocationNote(String child) {
+    return 'Le téléphone de $child ne partage qu’une position approximative. Vous risquez de ne pas recevoir d’alertes lorsque $child arrive ou part. Sur ce téléphone, activez la position exacte pour OSRA Kids.';
+  }
+
+  @override
+  String alertBodyGeofenceRoughBefore(String duration) {
+    return 'Position approximative uniquement pendant $duration avant cela.';
+  }
 }

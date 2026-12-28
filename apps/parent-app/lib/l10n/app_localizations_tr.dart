@@ -7265,4 +7265,14 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.';
+
+  @override
+  String roughLocationNote(String child) {
+    return '$child adlı çocuğunuzun telefonu yalnızca yaklaşık konum paylaşıyor. $child geldiğinde veya ayrıldığında uyarı almayabilirsiniz. O telefonda OSRA Kids için tam konumu açın.';
+  }
+
+  @override
+  String alertBodyGeofenceRoughBefore(String duration) {
+    return 'Bundan önce $duration boyunca yalnızca yaklaşık konum alındı.';
+  }
 }
