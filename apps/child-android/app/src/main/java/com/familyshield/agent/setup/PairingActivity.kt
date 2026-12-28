@@ -246,6 +246,9 @@ class PairingActivity : ComponentActivity() {
     /** Only a clear "no pairing" counts: an answer on a phone that can't tell is not carried into the next pairing. */
     private fun hasNoPairing(): Boolean = PairingClassifier.canStartSave(settings.currentDecisionSnapshot())
 
+    private fun xiaomiConfirmedFor(): String? =
+        MiuiAutostartPolicy.confirmedFor(noPairing = hasNoPairing(), childId = runCatching { settings.childIdSync() }.getOrNull())
+
     /** #442: tells the server now, and after Agree sends the first list, instead of at the next 15-minute tick. */
     private fun sendAppInfoState() {
         lifecycleScope.launch {
@@ -2130,8 +2133,13 @@ class PairingActivity : ComponentActivity() {
                     }
                     showMiuiAutostartConfirm -> {
                         {
+                            // #1636: the pairing can change while the PIN is asked; then it is not known for whom.
+                            val asked = xiaomiConfirmedFor()
                             requirePin(TamperGuardActivity.REASON_SETTINGS) {
-                                MiuiAutostartPolicy.confirmByParent(this@PairingActivity)
+                                MiuiAutostartPolicy.confirmByParent(
+                                    this@PairingActivity,
+                                    confirmedFor = asked.takeIf { it == xiaomiConfirmedFor() },
+                                )
                                 onPermissionOrActionReturned()
                             }
                         }
@@ -2256,6 +2264,7 @@ class PairingActivity : ComponentActivity() {
                 ) {
                     MiuiAutostartPolicy.recordBatterySaverOpened(this, plan.miuiOemBatteryComponent)
                 } else if (!primaryLaunched && plan.fallbackIntent != null) {
+                    if (plan.isMiuiOemBatteryScreen) MiuiAutostartPolicy.batterySaverScreenDidNotOpen(this)
                     runCatching { startActivity(plan.fallbackIntent) }
                 }
             }

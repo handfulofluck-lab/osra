@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
+import java.security.MessageDigest
 
 /** Classification of Xiaomi/MIUI Autostart AppOp (`10008`). */
 enum class MiuiAutostartState {
@@ -109,6 +110,10 @@ object MiuiAutostartPolicy {
     private const val KEY_BATTERY_SAVER_OPENED_COMPONENT = "battery_saver_opened_component"
     private const val KEY_BATTERY_SAVER_CONFIRMED = "battery_saver_confirmed"
     private const val KEY_BATTERY_SAVER_ATTESTED_AT_MS = "battery_saver_attested_at_ms"
+    private const val KEY_AUTOSTART_CONFIRMED_FOR = "autostart_confirmed_for"
+    private const val KEY_BATTERY_SAVER_CONFIRMED_FOR = "battery_saver_confirmed_for"
+    private const val KEY_ASK_BATTERY_SAVER_AGAIN = "ask_battery_saver_again"
+    private const val BEFORE_PAIRING = "before_pairing"
 
     fun isXiaomiFamily(manufacturer: String?): Boolean =
         MiuiBackgroundPopupPolicy.isXiaomiFamily(manufacturer)
@@ -143,9 +148,11 @@ object MiuiAutostartPolicy {
      * - Xiaomi/Redmi/POCO:
      *   1. Resolves Autostart (`OP_AUTO_START` = `10008`) **first** (`OPEN_MIUI_AUTOSTART`); readable `DENIED`
      *      is never overridable by confirmation.
-     *   2. Once Autostart is satisfied, requires either AOSP `ignoringBatteryOptimizations` or explicit
-     *      parent confirmation after launching an explicit MIUI OEM battery-saver screen
-     *      (`batterySaverOpened && batterySaverConfirmed`).
+     *   2. Once Autostart is satisfied and an explicit MIUI OEM battery-saver screen was opened, only the parent's
+     *      confirmation completes the step (`batterySaverOpened && batterySaverConfirmed`). #1636: Android's list is
+     *      no sign of the choice there, because PowerKeeper adds and removes OSRA by itself.
+     *   3. Before that screen was opened, AOSP `ignoringBatteryOptimizations` completes the step as it always did,
+     *      unless the parent has to be asked again for this child ([askBatterySaverAgain], see [takeOverForPairing]).
      */
     fun evaluateBatteryStep(
         manufacturer: String?,
@@ -154,6 +161,7 @@ object MiuiAutostartPolicy {
         autostartConfirmed: Boolean = false,
         batterySaverOpened: Boolean = false,
         batterySaverConfirmed: Boolean = false,
+        askBatterySaverAgain: Boolean = false,
     ): BatteryStepEvaluation {
         if (!isXiaomiFamily(manufacturer)) {
             return BatteryStepEvaluation(
@@ -178,7 +186,11 @@ object MiuiAutostartPolicy {
             )
         }
         val batteryByPowerKeeperAttestation = !ignoringBatteryOptimizations && batterySaverOpened && batterySaverConfirmed
-        val batteryOk = ignoringBatteryOptimizations || batteryByPowerKeeperAttestation
+        val batteryOk = when {
+            batterySaverOpened -> batterySaverConfirmed
+            askBatterySaverAgain -> false
+            else -> ignoringBatteryOptimizations
+        }
         val source = when {
             !batteryOk -> BatteryGrantSource.UNGRANTED
             autostartState == MiuiAutostartState.UNREADABLE && batteryByPowerKeeperAttestation ->
@@ -294,6 +306,7 @@ object MiuiAutostartPolicy {
         batterySaverOpened: Boolean,
         batterySaverConfirmed: Boolean,
         evaluation: BatteryStepEvaluation,
+        askBatterySaverAgain: Boolean = false,
     ): String {
         val autostartState = classifyState(manufacturer, op10008Mode)
         val missing = buildList {
@@ -303,10 +316,11 @@ object MiuiAutostartPolicy {
                     MiuiAutostartState.UNREADABLE -> if (!autostartConfirmed) add("autostart_unconfirmed")
                     MiuiAutostartState.ALLOWED -> Unit
                 }
-                if (!ignoringBatteryOptimizations) {
-                    add("ignoring_battery_false")
-                    if (!batterySaverOpened) add("miui_battery_saver_not_opened")
-                    if (!batterySaverConfirmed) add("miui_battery_saver_unconfirmed")
+                if (!ignoringBatteryOptimizations) add("ignoring_battery_false")
+                val listCounts = ignoringBatteryOptimizations && !askBatterySaverAgain
+                if (!batterySaverOpened && !listCounts) add("miui_battery_saver_not_opened")
+                if (!batterySaverConfirmed && (batterySaverOpened || !listCounts)) {
+                    add("miui_battery_saver_unconfirmed")
                 }
             } else if (!ignoringBatteryOptimizations) {
                 add("ignoring_battery_false")
@@ -315,7 +329,7 @@ object MiuiAutostartPolicy {
         return "battery_step granted=${evaluation.isGranted} next=${evaluation.nextStep} " +
             "autostart=$autostartState ignoringBattery=$ignoringBatteryOptimizations " +
             "autostartConfirmed=$autostartConfirmed saverOpened=$batterySaverOpened " +
-            "saverConfirmed=$batterySaverConfirmed offerConfirm=${evaluation.shouldOfferConfirmation} " +
+            "saverConfirmed=$batterySaverConfirmed askAgain=$askBatterySaverAgain offerConfirm=${evaluation.shouldOfferConfirmation} " +
             "promoteConfirm=${shouldPromoteConfirmButton(evaluation)} source=${evaluation.grantSource} " +
             "missing=${if (missing.isEmpty()) "none" else missing.joinToString(",")}"
     }
@@ -398,8 +412,11 @@ object MiuiAutostartPolicy {
      * - If `OP_AUTO_START` is `UNREADABLE` and unconfirmed, attests Autostart first.
      * - Otherwise (Autostart already granted and an explicit MIUI OEM battery screen was opened),
      *   attests MIUI PowerKeeper "Battery saver -> No restrictions".
+     *
+     * @param confirmedFor from the function of that name. `null` = not known for whom: it counts now and is asked again
+     * at the next pairing.
      */
-    fun confirmByParent(context: Context, nowMs: Long = System.currentTimeMillis()) {
+    fun confirmByParent(context: Context, confirmedFor: String?, nowMs: Long = System.currentTimeMillis()) {
         val op10008 = MiuiBackgroundPopupPolicy.checkOpMode(context, OP_AUTO_START)
         val state = classifyState(Build.MANUFACTURER, op10008)
         val editor = prefs(context).edit()
@@ -407,27 +424,80 @@ object MiuiAutostartPolicy {
         if (state == MiuiAutostartState.UNREADABLE && !isParentConfirmed(context)) {
             editor.putBoolean(KEY_PARENT_CONFIRMED, true)
             editor.putLong(KEY_AUTOSTART_ATTESTED_AT_MS, nowMs)
+            editor.putString(KEY_AUTOSTART_CONFIRMED_FOR, confirmedFor)
             recorded = "autostart"
         } else if (isGranted(context) && hasBatterySaverBeenOpened(context)) {
             editor.putBoolean(KEY_BATTERY_SAVER_CONFIRMED, true)
             editor.putLong(KEY_BATTERY_SAVER_ATTESTED_AT_MS, nowMs)
+            editor.putString(KEY_BATTERY_SAVER_CONFIRMED_FOR, confirmedFor)
+            editor.remove(KEY_ASK_BATTERY_SAVER_AGAIN)
             recorded = "battery_saver"
         }
         editor.apply()
         runCatching { Log.i(TAG, "battery_step parent_confirmed kind=$recorded") }
     }
 
-    fun clearParentConfirmation(context: Context) {
-        lastLoggedEvaluation = null
-        prefs(context).edit()
-            .remove(KEY_PARENT_CONFIRMED)
-            .remove(KEY_AUTOSTART_ATTESTED_AT_MS)
-            .remove(KEY_BATTERY_SAVER_OPENED)
-            .remove(KEY_BATTERY_SAVER_OPENED_COMPONENT)
-            .remove(KEY_BATTERY_SAVER_CONFIRMED)
-            .remove(KEY_BATTERY_SAVER_ATTESTED_AT_MS)
-            .apply()
+    /**
+     * #1636: for whom a parent confirms now. The battery step comes before pairing, so without a pairing the answer
+     * waits for the child of this setup. The child's id is kept as a hash only, because it stays after a removal.
+     */
+    fun confirmedFor(noPairing: Boolean, childId: String?): String? =
+        if (noPairing) BEFORE_PAIRING else childId?.takeIf { it.isNotBlank() }?.let(::childTag)
+
+    /**
+     * #1636: called before a new pairing is stored. A confirmation belongs to one child: it stays for the same child
+     * and when it was given in this setup before pairing. One for another child, also a sibling, or from an older build
+     * that didn't note the child is dropped, and the setup asks again. False when that could not be written: then the
+     * phone must not pair.
+     */
+    fun takeOverForPairing(context: Context, childId: String): Boolean {
+        if (!isXiaomiFamily(Build.MANUFACTURER)) return true
+        val p = prefs(context)
+        val tag = childTag(childId)
+        val edit = p.edit()
+        fun keep(key: String): Boolean = p.getString(key, null).let { it == tag || it == BEFORE_PAIRING }
+        if (p.getBoolean(KEY_PARENT_CONFIRMED, false)) {
+            if (keep(KEY_AUTOSTART_CONFIRMED_FOR)) {
+                edit.putString(KEY_AUTOSTART_CONFIRMED_FOR, tag)
+            } else {
+                edit.remove(KEY_PARENT_CONFIRMED).remove(KEY_AUTOSTART_ATTESTED_AT_MS).remove(KEY_AUTOSTART_CONFIRMED_FOR)
+            }
+        }
+        if (p.getBoolean(KEY_BATTERY_SAVER_CONFIRMED, false)) {
+            if (keep(KEY_BATTERY_SAVER_CONFIRMED_FOR)) {
+                edit.putString(KEY_BATTERY_SAVER_CONFIRMED_FOR, tag)
+            } else {
+                // Android's list may say "exempt" by itself here, and the parent would never be asked.
+                edit.putBoolean(KEY_ASK_BATTERY_SAVER_AGAIN, true)
+                    .remove(KEY_BATTERY_SAVER_CONFIRMED)
+                    .remove(KEY_BATTERY_SAVER_ATTESTED_AT_MS)
+                    .remove(KEY_BATTERY_SAVER_CONFIRMED_FOR)
+                    .remove(KEY_BATTERY_SAVER_OPENED)
+                    .remove(KEY_BATTERY_SAVER_OPENED_COMPONENT)
+            }
+        }
+        return edit.commit()
     }
+
+    private fun childTag(childId: String): String =
+        MessageDigest.getInstance("SHA-256").digest(childId.trim().toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    /** Only where Xiaomi's own page can still be opened; without it Android's list decides, as on other phones. */
+    private fun askBatterySaverAgain(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_ASK_BATTERY_SAVER_AGAIN, false) && hasBatterySaverScreen(context)
+
+    /** Xiaomi's page is there but did not start, so Android's list opened instead and has to be enough. */
+    fun batterySaverScreenDidNotOpen(context: Context) {
+        prefs(context).edit().remove(KEY_ASK_BATTERY_SAVER_AGAIN).apply()
+    }
+
+    /** #1636: Xiaomi's own Autostart answer is readable and says allowed; the parent's word is not asked. */
+    fun isAutostartReadAsAllowed(manufacturer: String?, op10008Mode: Int?): Boolean =
+        isXiaomiFamily(manufacturer) && classifyState(manufacturer, op10008Mode) == MiuiAutostartState.ALLOWED
+
+    fun isAutostartReadAsAllowed(context: Context): Boolean =
+        isAutostartReadAsAllowed(Build.MANUFACTURER, MiuiBackgroundPopupPolicy.checkOpMode(context, OP_AUTO_START))
 
     fun isGranted(context: Context): Boolean {
         if (!isXiaomiFamily(Build.MANUFACTURER)) return true
@@ -454,6 +524,7 @@ object MiuiAutostartPolicy {
         val autostartConfirmed = isParentConfirmed(context)
         val batterySaverOpened = hasBatterySaverBeenOpened(context)
         val batterySaverConfirmed = isBatterySaverConfirmed(context)
+        val askAgain = askBatterySaverAgain(context)
         val evaluation = evaluateBatteryStep(
             manufacturer = Build.MANUFACTURER,
             ignoringBatteryOptimizations = ignoringBatteryOptimizations,
@@ -461,6 +532,7 @@ object MiuiAutostartPolicy {
             autostartConfirmed = autostartConfirmed,
             batterySaverOpened = batterySaverOpened,
             batterySaverConfirmed = batterySaverConfirmed,
+            askBatterySaverAgain = askAgain,
         )
         logEvaluationIfChanged(
             formatEvaluationLog(
@@ -471,6 +543,7 @@ object MiuiAutostartPolicy {
                 batterySaverOpened = batterySaverOpened,
                 batterySaverConfirmed = batterySaverConfirmed,
                 evaluation = evaluation,
+                askBatterySaverAgain = askAgain,
             ),
         )
         return evaluation
