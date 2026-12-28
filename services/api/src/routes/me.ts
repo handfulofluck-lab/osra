@@ -6,6 +6,7 @@ import { requireParent } from "../middleware/requireFamily.js";
 import { refusedAfterReset } from "../lib/resetWait.js";
 import { SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { registerParentPushToken, type ParentSessionClaims } from "../lib/sessions.js";
+import { confirmedOutside } from "../lib/restoreRecord.js";
 import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseParentAccount } from "../lib/accountDeletion.js";
 import { TRAINING_CONSENT_PURPOSE, lockTrainingParent, purgeTrainingFeedbackForParent } from "../lib/trainingFeedback.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
@@ -342,6 +343,6 @@ export async function meRoutes(app: FastifyInstance) {
     if ((await consentHeldElsewhere([parent.id], parent.familyId)) > 0) {
       return reply.code(409).send({ error: "consent_records_held" });
     }
-    return reply.code(200).send(await eraseParentAccount(parent));
+    return reply.code(200).send({ ...(await eraseParentAccount(parent)), ...(await confirmedOutside(parent.id)) });
   });
 }
