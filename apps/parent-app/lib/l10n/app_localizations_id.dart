@@ -2360,7 +2360,8 @@ class AppLocalizationsId extends AppLocalizations {
       'Kode tersebut tidak diterima. Periksa jam di ponsel Anda dan coba kode berikutnya.';
 
   @override
-  String get mfaNotEnrolled => 'Pengaturan ini tidak berlaku lagi. Mulai lagi.';
+  String get mfaNotEnrolled =>
+      'Pengaturan ini tidak berfungsi lagi. Mulai lagi.';
 
   @override
   String get mfaSessionError =>

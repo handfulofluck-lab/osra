@@ -628,7 +628,7 @@
   "mfaVerify": "Hidupkan pengesahan dua langkah",
   "mfaVerifying": "Menyemak…",
   "mfaInvalidCode": "Kod tersebut tidak diterima. Semak jam pada telefon anda dan cuba kod seterusnya.",
-  "mfaNotEnrolled": "Persediaan ini tidak lagi sah. Mulakan semula.",
+  "mfaNotEnrolled": "Persediaan ini tidak lagi berfungsi. Mulakan semula.",
   "mfaSessionError": "Sesi anda telah tamat. Log masuk semula dan cuba lagi.",
   "mfaRecoveryExpired": "Sesi pemulihan ini telah tamat. Mulakan pemulihan semula.",
   "mfaTooManyAttempts": "Terlalu banyak percubaan. Tunggu seminit dan cuba lagi.",

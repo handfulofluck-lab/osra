@@ -628,7 +628,7 @@
   "mfaVerify": "Aktifkan verifikasi dua langkah",
   "mfaVerifying": "Memeriksa…",
   "mfaInvalidCode": "Kode tersebut tidak diterima. Periksa jam di ponsel Anda dan coba kode berikutnya.",
-  "mfaNotEnrolled": "Pengaturan ini tidak berlaku lagi. Mulai lagi.",
+  "mfaNotEnrolled": "Pengaturan ini tidak berfungsi lagi. Mulai lagi.",
   "mfaSessionError": "Sesi Anda berakhir. Masuk lagi lalu coba ulang.",
   "mfaRecoveryExpired": "Sesi pemulihan ini telah berakhir. Mulai pemulihan lagi.",
   "mfaTooManyAttempts": "Terlalu banyak percobaan. Tunggu sebentar dan coba lagi.",

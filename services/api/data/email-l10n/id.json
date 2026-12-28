@@ -77,7 +77,7 @@
   "digestConfirmCta": "Konfirmasi alamat ini",
   "securityAddedTitle": "Aplikasi autentikator telah ditambahkan ke akun Anda",
   "securityAddedBody": "Ini terjadi pada {when}. Mulai sekarang, saat masuk Anda diminta memasukkan kode dari aplikasi ini. Semua perangkat lain telah dikeluarkan.",
-  "securityReplacedTitle": "Aplikasi autentikator akun Anda telah diganti",
+  "securityReplacedTitle": "Aplikasi autentikator Anda telah diganti",
   "securityReplacedBody": "Ini terjadi pada {when}. Aplikasi autentikator lama dan kode pemulihan lama tidak berfungsi lagi. Semua perangkat lain telah dikeluarkan.",
   "securityCodesTitle": "Kode pemulihan baru telah dibuat untuk akun Anda",
   "securityCodesBody": "Ini terjadi pada {when}. Kode pemulihan lama tidak berfungsi lagi.",
