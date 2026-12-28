@@ -30,8 +30,12 @@ class ScanBatchSender<R>(
     private val isImmediateDropException: (Throwable) -> Boolean = { false },
     /** Whether the server was reached and could not answer (5xx), as opposed to not being reached. */
     private val isServerFault: (Throwable) -> Boolean = { false },
+    /** The time the server asked to wait, from a failed request. */
+    private val retryAfterMs: (Throwable) -> Long? = { null },
     /** Asked before each request: false ends the flush (consent withdrawn or pairing changed meanwhile). */
     private val mayContinue: () -> Boolean = { true },
+    /** Asked for each row right before its request: false leaves the row out, and it is in none of the lists. */
+    private val mayGo: (R) -> Boolean = { true },
 ) {
     data class Outcome<R>(
         val sent: List<R>,
@@ -42,6 +46,8 @@ class ScanBatchSender<R>(
         val dropped: List<R> = emptyList(),
         /** #1900: [failed] because of the server (5xx or a reply that does not line up), not the connection. */
         val serverFault: Boolean = false,
+        /** The server named this time for the next try. */
+        val retryAfterMs: Long? = null,
     )
 
     /** [alone] marks rows that go out one per request (#1900: rows set aside after repeated server faults). */
@@ -52,9 +58,12 @@ class ScanBatchSender<R>(
         val rejected = mutableListOf<R>()
         val failed = mutableListOf<R>()
         var serverFault = false
+        var askedToWaitMs: Long? = null
         val (single, grouped) = rows.partition(alone)
-        for (chunk in grouped.chunked(ScanQueuePolicy.ITEMS_PER_REQUEST) + single.map(::listOf)) {
+        for (planned in grouped.chunked(ScanQueuePolicy.ITEMS_PER_REQUEST) + single.map(::listOf)) {
             if (failed.isNotEmpty() || !mayContinue()) break
+            val chunk = planned.filter(mayGo)
+            if (chunk.isEmpty()) continue
             val answer = try {
                 Result.success(post(chunk.map(toDto)))
             } catch (e: CancellationException) {
@@ -86,9 +95,10 @@ class ScanBatchSender<R>(
                 else -> {
                     failed += chunk
                     serverFault = isServerFault(answer.exceptionOrNull()!!)
+                    askedToWaitMs = retryAfterMs(answer.exceptionOrNull()!!)
                 }
             }
         }
-        return Outcome(sent, rejected, failed, sentResults, dropped, serverFault)
+        return Outcome(sent, rejected, failed, sentResults, dropped, serverFault, askedToWaitMs)
     }
 }
