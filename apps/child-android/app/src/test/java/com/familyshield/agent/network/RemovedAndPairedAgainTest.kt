@@ -2,6 +2,7 @@ package com.familyshield.agent.network
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.SharedPreferences
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -16,20 +17,26 @@ import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.security.NoopSharedPreferences
 import com.familyshield.agent.security.ParentPinStatus
 import com.familyshield.agent.security.ParentPinStore
+import com.familyshield.agent.security.PendingProtectionRemoved
 import com.familyshield.agent.security.PinAttemptStorage
 import com.familyshield.agent.security.PinAttemptStore
+import com.familyshield.agent.security.PreSendGateDecision
+import com.familyshield.agent.security.PriorPairingEvidenceStore
+import com.familyshield.agent.security.ProtectionRemovedEventId
 import com.familyshield.agent.security.SecureStore
 import com.familyshield.agent.security.SecureStoreOpener
 import com.familyshield.agent.security.SharedPrefsParentPinMarkerStore
+import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.setup.AppInfoSharing
+import com.familyshield.agent.setup.PairingClassifier
 import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.SocialScanQueue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,8 +85,8 @@ class RemovedAndPairedAgainTest {
     /** Not even a new encrypted file can be opened. */
     private var keystoreBroken = false
 
-    /** With [realClear] the removal clears every store of the pairing, as on a phone. */
-    private inner class Phone(realClear: Boolean = false) {
+    /** With [realClear] the removal clears every store of the pairing, as on a phone; [realSave] is the same for pairing. */
+    private inner class Phone(realClear: Boolean = false, realSave: Boolean = false, appContext: Context = context) {
         private val file: SharedPreferences get() = context.getSharedPreferences("test_secure", Context.MODE_PRIVATE)
         val secure = SecureStore {
             SecureStoreOpener<SharedPreferences>(
@@ -99,13 +106,13 @@ class RemovedAndPairedAgainTest {
         val pin = ParentPinStore(context, secure)
         var duringClear: () -> Unit = {}
         val settings = AgentSettings(
-            context = context,
+            context = appContext,
             secure = secure,
             pinAttempts = attempts,
             store = disk,
             markUpgradeMigrated = {},
             testAfterClearHook = { SharedPrefsParentPinMarkerStore(context).clearCommitted(); duringClear() }.takeUnless { realClear },
-            testAfterSaveHook = {},
+            testAfterSaveHook = {}.takeUnless { realSave },
         )
         val unlinker = DeviceUnlinker(
             context,
@@ -118,7 +125,7 @@ class RemovedAndPairedAgainTest {
         ).apply { showNotice = { notices++ } }
 
         /** What FamilyShieldApp does. */
-        suspend fun start() = apply { if (settings.unlinkPending()) unlinker.unlink() }
+        suspend fun start() = apply { settings.finishSavedPairing(); if (settings.unlinkPending()) unlinker.unlink() }
 
         suspend fun pair(id: String) = settings.savePairing("https://example.test", "jwt-$id", id, "child-$id", "hmac-$id")
 
@@ -160,6 +167,45 @@ class RemovedAndPairedAgainTest {
         val hold = { wait: (suspend () -> Unit)? -> phone.duringClear = { wait?.let { runBlocking { it() } } } }
         readingOutlivesTheChange(phone, hold) { phone.settings.clearPairing() }
         assertFalse("the phone no longer counts as paired", phone.settings.isManagedWhenAlreadyActiveSync())
+    }
+
+    /** In every [Phone] here `testAfterSaveHook` replaces what follows the last write of a pairing. */
+    @Test
+    fun `a pairing that was interrupted is finished at the next start`() = runBlocking {
+        val first = Phone(realClear = true).start()
+        assertTrue(first.pair("dev-A"))
+        val earlierKey = first.settings.durableEnrollmentKey()!!
+        first.settings.clearPairing()
+        assertTrue(first.pair("dev-B"))
+        val key = first.settings.durableEnrollmentKey()!!
+
+        fun removal(device: String, enrollmentKey: String) = PendingProtectionRemoved(
+            atMs = 1L, enrollmentKey = enrollmentKey, deviceId = device,
+            eventId = ProtectionRemovedEventId.generate(),
+        )
+        val waiting = removal("dev-B", key)
+        TamperState.setPendingProtectionRemoved(context, waiting)
+        assertEquals("not finished yet", PreSendGateDecision.HOLD_RETRY, first.settings.confirmProtectionRemovedPreSend(waiting))
+
+        val next = Phone(realClear = true).start()
+        assertEquals("a removal of this pairing stays", waiting, TamperState.pendingProtectionRemoved(context))
+        assertEquals("and may go out", PreSendGateDecision.ALLOW_SEND, next.settings.confirmProtectionRemovedPreSend(waiting))
+        assertTrue(PriorPairingEvidenceStore.hasPriorPairing(context))
+
+        next.settings.clearPairing()
+        assertTrue(next.pair("dev-C"))
+        TamperState.setPendingProtectionRemoved(context, removal("dev-A", earlierKey))
+        Phone(realClear = true).start()
+        assertNull("one of an earlier pairing goes", TamperState.pendingProtectionRemoved(context))
+    }
+
+    @Test
+    fun `an app start never marks a phone that is not paired`() = runBlocking {
+        val phone = Phone(realClear = true).start()
+        assertTrue(phone.pair("dev-A"))
+        phone.settings.clearPairing()
+        Phone(realClear = true).start()
+        assertFalse(PriorPairingEvidenceStore.hasPriorPairing(context))
     }
 
     private suspend fun pairedWithPin(): Phone = Phone().start().also {
@@ -246,6 +292,136 @@ class RemovedAndPairedAgainTest {
         assertFalse(next.settings.removedFromFamily())
         assertTrue(next.pin.verify("4829"))
         assertEquals(0, notices)
+    }
+
+    private fun answerNow(phone: Phone, agreed: Boolean) {
+        val beforePairing = PairingClassifier.canStartSave(phone.settings.currentDecisionSnapshot())
+        if (agreed) AppInfoSharing.agree(context, minutesToday = 12, beforePairing = beforePairing)
+        else AppInfoSharing.decline(context, beforePairing = beforePairing)
+    }
+
+    private suspend fun setupPhone() = Phone(realSave = true).start().also { it.settings.classifyPairingState() }
+
+    /** Android or a damaged file took the pairing; no removal ran, so nothing cleared the answer. */
+    private suspend fun losePairing(settingsToo: Boolean) {
+        context.getSharedPreferences("test_secure", Context.MODE_PRIVATE).edit().clear().commit()
+        if (settingsToo) disk.updateData { emptyPreferences() }
+    }
+
+    /**
+     * Mutants: `takeOverForPairing` keeps every answer, or runs after the credentials; `beforePairing` is always true
+     * (the answer on the paired phone then lives on).
+     */
+    @Test
+    fun `the pairing was lost without a removal - the next family is asked and nothing is sent before`() = runBlocking {
+        for (agreed in listOf(true, false)) for (settingsToo in listOf(true, false)) for (inSetup in listOf(true, false)) {
+            val case = "agreed=$agreed settingsToo=$settingsToo inSetup=$inSetup"
+            val phone = setupPhone()
+            if (inSetup) answerNow(phone, agreed)
+            assertTrue(case, phone.pair("dev-A"))
+            if (!inSetup) answerNow(phone, agreed)
+            assertEquals(case, agreed, AppInfoSharing.isShared(context))
+
+            losePairing(settingsToo)
+            val next = setupPhone()
+            var sharedWhenCredentialsLand: Boolean? = null
+            next.settings.onBeforeFinalCommitForTesting = { sharedWhenCredentialsLand = AppInfoSharing.isShared(context) }
+            assertTrue(case, next.pair("dev-B"))
+            assertEquals("$case: before the phone counts as paired", false, sharedWhenCredentialsLand)
+            assertEquals(case, AppInfoSharing.Choice.UNDECIDED, AppInfoSharing.choice(context))
+            losePairing(settingsToo = true)
+            AppInfoSharing.clear(context)
+        }
+    }
+
+    /** Mutant: `takeOverForPairing` always clears; setup would ask twice. */
+    @Test
+    fun `the answer given in this setup stays, also after a restart`() = runBlocking {
+        for (agreed in listOf(true, false)) {
+            answerNow(setupPhone(), agreed)
+            val phone = setupPhone()
+            assertTrue(phone.pair("dev-A"))
+            val expected = if (agreed) AppInfoSharing.Choice.AGREED else AppInfoSharing.Choice.DECLINED
+            assertEquals(expected, AppInfoSharing.choice(context))
+            assertEquals(agreed, Phone().start().settings.appInfoShared())
+            losePairing(settingsToo = true)
+            AppInfoSharing.clear(context)
+        }
+    }
+
+    /** Mutant: a second Agree returns early although the first one belonged to the lost pairing. */
+    @Test
+    fun `a new yes in the new setup counts, although an old one is still there`() = runBlocking {
+        val old = setupPhone()
+        assertTrue(old.pair("dev-A"))
+        answerNow(old, agreed = true)
+        losePairing(settingsToo = true)
+        val next = setupPhone()
+        answerNow(next, agreed = true)
+        assertTrue(next.pair("dev-B"))
+        assertTrue(AppInfoSharing.isShared(context))
+    }
+
+    /** Mutants: `pairingNotStored` does nothing (asked twice), or brings back an answer that was dropped. */
+    @Test
+    fun `when nothing could be stored the answer of this setup waits for the next try`() {
+        AppInfoSharing.agree(context, minutesToday = 12, beforePairing = true)
+        repeat(3) {
+            assertTrue(AppInfoSharing.takeOverForPairing(context))
+            AppInfoSharing.pairingNotStored(context)
+        }
+        assertTrue(AppInfoSharing.takeOverForPairing(context))
+        assertTrue("asked once", AppInfoSharing.isShared(context))
+
+        assertTrue("used up by the pairing before", AppInfoSharing.takeOverForPairing(context))
+        AppInfoSharing.pairingNotStored(context)
+        assertTrue(AppInfoSharing.takeOverForPairing(context))
+        assertFalse(AppInfoSharing.isShared(context))
+    }
+
+    /** The first write to the file with the answer fails, every later one works. */
+    private fun firstAnswerWriteFails() = object : ContextWrapper(context) {
+        private var failed = false
+        override fun getApplicationContext(): Context = this
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            val file = super.getSharedPreferences(name, mode)
+            if (name != "osra_app_info_sharing") return file
+            return object : SharedPreferences by file {
+                override fun edit(): SharedPreferences.Editor =
+                    if (failed) file.edit()
+                    else Mockito.mock(SharedPreferences.Editor::class.java, Mockito.RETURNS_SELF).also { failed = true }
+            }
+        }
+    }
+
+    /**
+     * Antigravity on #2315. Mutants: pair although the old answer could not be dropped (first half); then call
+     * `pairingNotStored`, which marks the old answer as given in this setup (second half).
+     */
+    @Test
+    fun `the old answer could not be dropped - no pairing, and the next try still drops it`() = runBlocking {
+        val old = setupPhone()
+        assertTrue(old.pair("dev-A"))
+        answerNow(old, agreed = true)
+        losePairing(settingsToo = true)
+
+        val stuck = Phone(realSave = true, appContext = firstAnswerWriteFails()).start()
+        stuck.settings.classifyPairingState()
+        assertFalse("not paired under the old yes", stuck.pair("dev-B"))
+        assertFalse(stuck.settings.isSignAndUploadAllowed())
+
+        assertTrue("the next try works", setupPhone().pair("dev-B"))
+        assertEquals(AppInfoSharing.Choice.UNDECIDED, AppInfoSharing.choice(context))
+    }
+
+    /** An answer while the phone can't tell whether it is paired works for now and is not carried on. */
+    @Test
+    fun `an answer on a phone that cannot tell its pairing is not carried into the next one`() = runBlocking {
+        val fresh = Phone(realSave = true)
+        answerNow(fresh, agreed = true)
+        assertTrue(AppInfoSharing.isShared(context))
+        assertTrue(fresh.start().pair("dev-A"))
+        assertEquals(AppInfoSharing.Choice.UNDECIDED, AppInfoSharing.choice(context))
     }
 
     @Test

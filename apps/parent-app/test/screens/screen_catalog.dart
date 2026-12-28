@@ -15,6 +15,8 @@ import 'package:familyshield_parent/features/coach/coach_content.dart';
 import 'package:familyshield_parent/features/content/snippet_vault_modal.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
+import 'package:familyshield_parent/features/plan/family_plan.dart';
+import 'package:familyshield_parent/features/plan/store_billing.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
@@ -53,6 +55,12 @@ AuthState _unverified(GalleryFamily f) => AuthState(
       family: models.Family.fromJson(f.family),
     );
 
+AuthState _confirmationNotSent(GalleryFamily f) => AuthState(
+      isAuthenticated: true,
+      parent: models.Parent.fromJson({...f.parent(verified: false), 'emailVerificationSent': false}),
+      family: models.Family.fromJson(f.family),
+    );
+
 Widget _login(BuildContext _) => const LoginScreen(debug: false);
 
 Future<void> _submitLogin(ScreenDriver d) async {
@@ -70,6 +78,7 @@ final _signIn = [
   ScreenCase('no-connection.server-unavailable',
       route: '/no-connection', auth: (_) => const AuthState(waiting: SessionWait.serverUnavailable)),
   const ScreenCase('verify-email', route: '/verify-email', auth: _unverified),
+  const ScreenCase('verify-email.not-sent', route: '/verify-email', auth: _confirmationNotSent),
   const ScreenCase('welcome', route: '/welcome', auth: _signedOut),
   // A debug build also shows the server address; parents get the store build, which does not.
   ScreenCase('sign-in', screen: (_) => const LoginScreen(onboarding: true, debug: false), auth: _signedOut),
@@ -179,6 +188,23 @@ final _home = [
             'POST /v1/devices/dev-1/command': (_) => {'status': 'failed', 'reason': 'lock_screen_unavailable'},
           },
       open: (d) => d.tap('homeActionLock-child-1')),
+  // Home pauses at once; the question comes when a pause that did not reach every device is tried again.
+  ScreenCase('home.pause-again-dialog',
+      route: '/',
+      routes: (f) => {
+            ...f.routes(alerts: []),
+            'GET /v1/controls/children/child-2/status': (_) => {
+                  'paused': true,
+                  'internetRequest': {
+                    'id': 'request-1',
+                    'action': 'pause',
+                    'devices': [
+                      {'deviceId': 'dev-2', 'commandId': 'c1', 'status': 'acked'},
+                    ],
+                  },
+                },
+          },
+      open: (d) => d.tap('retryInternet-child-2')),
   ScreenCase('home.offline', route: '/', routes: (_) => {'GET /v1/family/me': (_) => const FakeNetworkError()}),
   ScreenCase('home.reset-request',
       route: '/',
@@ -215,6 +241,12 @@ final _alerts = [
   ScreenCase('alerts.menu', route: '/alerts', open: (d) => d.tap('alerts-overflow-menu')),
   for (final id in ['sos', 'social', 'search', 'time', 'access', 'update', 'setup', 'web'])
     ScreenCase('alert-$id', route: '/alerts/al-$id'),
+  // The longest app name: the second WhatsApp on a phone.
+  ScreenCase('alert-social.second-copy',
+      route: '/alerts/al-social',
+      routes: (f) => f.routes(alerts: [
+            {...f.socialAlert, 'metadata': {...f.socialAlert['metadata'] as Map, 'secondCopy': true}},
+          ])),
   // The server had the site's name and deleted it after 90 days.
   ScreenCase('alert-web.name-deleted',
       route: '/alerts/al-web',
@@ -278,6 +310,18 @@ final _alerts = [
           }
         }),
 ];
+
+/// Maya's phone shares only its approximate location (#1867).
+Map<String, FakeRoute> _roughLocation(GalleryFamily f) {
+  Map<String, dynamic> rough(Duration ago) => {...f.ping('dev-1', 25.2048, 55.2708, ago), 'accuracyM': 2000};
+  return {
+    ...f.routes(),
+    'GET /v1/location/child-1/latest': (_) => {'latest': rough(const Duration(minutes: 4))},
+    'GET /v1/location/child-1/history': (_) => {
+          'pings': [for (final h in [1, 2, 4]) rough(Duration(hours: h))],
+        },
+  };
+}
 
 Map<String, FakeRoute> _iphoneOnly(GalleryFamily f) => f.routes(me: f.me(devices: [f.mayaPhone, f.omarIphone]));
 
@@ -350,6 +394,7 @@ final _child = [
   }),
   ScreenCase('child.social-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabSocial)),
   const ScreenCase('child.location-tab', route: '/child/child-1?tab=location'),
+  const ScreenCase('child.location-tab-rough', route: '/child/child-1?tab=location', routes: _roughLocation),
   ScreenCase('child.alerts-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabAlerts)),
   const ScreenCase('child-pair', route: '/child/child-1/pair'),
   const ScreenCase('child-pair.routine-first',
@@ -501,6 +546,7 @@ final _rules = [
 
 final _places = [
   const ScreenCase('map', route: '/map'),
+  const ScreenCase('map.rough-location', route: '/map', routes: _roughLocation),
   ScreenCase('map.earlier-today-sheet', route: '/map', open: (d) => d.tap('p13EarlierTodayRow')),
   ScreenCase('map.add-place-dialog', route: '/map', open: (d) => d.tap('p13AddPlaceButton')),
   ScreenCase('map.focus',
@@ -535,8 +581,45 @@ const _endsForMaya = {
   'otherParents': true,
 };
 
+/// A store with made-up prices. Nothing can be bought in a picture.
+class _PictureStore implements StoreBilling {
+  const _PictureStore();
+  @override
+  PlanStore get store => PlanStore.googlePlay;
+  @override
+  Stream<List<StorePurchase>> get purchases => const Stream.empty();
+  @override
+  Future<List<PlanOffer>> offers() async => const [
+        PlanOffer(period: PlanPeriod.monthly, price: r'$1.23'),
+        PlanOffer(period: PlanPeriod.yearly, price: r'$12.34'),
+      ];
+  @override
+  Future<bool> buy(PlanOffer offer, {required String accountId}) async => false;
+  @override
+  Future<void> restore() async {}
+  @override
+  Future<void> finish(StorePurchase purchase) async {}
+  @override
+  Future<bool> manage() async => false;
+}
+
+/// A build that can sell the family plan.
+final _planOn = [
+  planEnabledProvider.overrideWithValue(true),
+  storeBillingProvider.overrideWithValue(const _PictureStore()),
+];
+
+Map<String, dynamic> _noPlan({bool owner = true}) => {
+      'plan': null, 'status': 'none', 'until': null, 'auto_renews': false, 'source': null, 'manage_on': null,
+      if (owner) 'store_account_id': '0123456789abcdef0123456789abcdef',
+    };
+
 final _settings = [
   const ScreenCase('settings', route: '/settings'),
+  ScreenCase('settings-plan',
+      route: '/settings/plan',
+      overrides: _planOn,
+      routes: (_) => {'GET /v1/family/entitlement': (_) => _noPlan()}),
   ScreenCase('settings.sign-out-everywhere-dialog',
       route: '/settings', open: (d) => d.tap('settingsRow-signOutAll')),
   ScreenCase('settings.sign-out-failed',

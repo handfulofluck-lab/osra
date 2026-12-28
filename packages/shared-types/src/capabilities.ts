@@ -194,6 +194,12 @@ export interface DeviceCapabilitiesV1 {
   webFilter?: IphoneWebFilterReport;
   /** #1627, `child-ios` only and optional: a report without it keeps the stored one. */
   alwaysOpen?: AlwaysOpenReport;
+  /**
+   * #2100, `child-ios` only: whether "Precise Location" is on for OSRA Kids. Sent only while location is allowed.
+   * Not a grant: a family may choose the rough location on purpose, so it must not stand on the "what to fix" list.
+   * Not carried over: a report without it says nothing about it.
+   */
+  preciseLocation?: boolean;
   /** Windows: the interactive tray supplied this report; it is not a service attestation. */
   source?: "tray";
   /**
@@ -308,6 +314,8 @@ export interface DeviceSetup {
   webFilter?: IphoneWebFilterReport;
   /** #1627: absent until the iPhone has reported a choice. [changedAt] is the server's time, never the phone's. */
   alwaysOpen?: { apps: number; changedAt: string | null };
+  /** #2100: absent unless the last report of an iPhone carried it. False: the phone shares only a rough location. */
+  preciseLocation?: boolean;
   updateStatus?: DeviceCapabilitiesV1["updateStatus"];
   pendingUpdate?: PendingUpdateReport;
   /** When OSRA's own notifications went off, by the phone's clock. Present only while `notifications` is missing. */
