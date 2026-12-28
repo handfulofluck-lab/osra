@@ -1,4 +1,53 @@
 import type { FastifyInstance } from "fastify";
+import { recordPoolTimeout } from "./stuckPool.js";
+
+/**
+ * Prisma codes that mean "the database was briefly out of reach or out of connections", not "the
+ * request was wrong": P1001/P1002 can't reach / timed out, P1008 operation timed out, P1017 server closed
+ * the connection, P2024 pool timeout, P2028 could not start a transaction in time. The 29 Nov 2026 load
+ * test found P2028 on parent pause/resume under load answered as `400 invalid_input`, so the parent app
+ * (#162 retries 5xx only) gave up and the ALB 5xx alarm never saw it.
+ */
+const TRANSIENT_PRISMA_CODES = new Set(["P1001", "P1002", "P1008", "P1017", "P2024", "P2028"]);
+
+export function isTransientDbError(error: unknown): boolean {
+  const e = error as { code?: unknown; errorCode?: unknown; name?: unknown } | null;
+  if (!e) return false;
+  if (e.name === "PrismaClientInitializationError") return true;
+  for (const c of [e.code, e.errorCode]) if (typeof c === "string" && TRANSIENT_PRISMA_CODES.has(c)) return true;
+  return false;
+}
+
+/**
+ * Codes that mean the connection itself is broken (server unreachable, connect timed out, server closed the
+ * socket), so the pool may hold dead sockets, as after an RDS failover. One of these is enough to replace the pool.
+ * P2024/P2028 (pool or transaction wait timed out) also happen on a healthy but busy database, where a second pool
+ * would only add connections. They stay 503-and-retry unless many arrive while no query completes (`stuckPool.ts`).
+ * The #1404 readiness check stays the backstop: it replaces the whole task.
+ */
+const BROKEN_CONNECTION_CODES = new Set(["P1001", "P1002", "P1017"]);
+
+/**
+ * #1509 (Codex review): only a pool wait (P2024) or a transaction-start wait (P2028) counts toward the stuck-pool
+ * detector. P1008 (an operation timed out) is a slow query, not a pool holding dead sockets, so it stays
+ * 503-and-retry without counting.
+ */
+const POOL_TIMEOUT_CODES = new Set(["P2024", "P2028"]);
+
+export function isPoolTimeoutError(error: unknown): boolean {
+  const e = error as { code?: unknown; errorCode?: unknown } | null;
+  if (!e) return false;
+  for (const c of [e.code, e.errorCode]) if (typeof c === "string" && POOL_TIMEOUT_CODES.has(c)) return true;
+  return false;
+}
+
+export function isBrokenConnectionError(error: unknown): boolean {
+  const e = error as { code?: unknown; errorCode?: unknown; name?: unknown } | null;
+  if (!e) return false;
+  if (e.name === "PrismaClientInitializationError") return true;
+  for (const c of [e.code, e.errorCode]) if (typeof c === "string" && BROKEN_CONNECTION_CODES.has(c)) return true;
+  return false;
+}
 
 /**
  * Global error handler: sanitize database / Prisma internal errors to avoid leaking stack traces or
@@ -13,6 +62,32 @@ import type { FastifyInstance } from "fastify";
  */
 export function registerErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler((error, req, reply) => {
+    // Checked first: these are Prisma-shaped too, but a retry can succeed, so they must be a 5xx.
+    if (isTransientDbError(error)) {
+      req.log.error(error);
+      // A pool whose sockets died with the old primary does not heal by itself: put a new one in its place
+      // (#1503). Imported lazily: test helpers import this file while mocking db.js, and a static import would cycle.
+      const broken = isBrokenConnectionError(error);
+      const stuck = !broken && isPoolTimeoutError(error) && recordPoolTimeout();
+      if (broken || stuck) {
+        const reason = broken ? "broken_connection" : "stuck_pool";
+        // Not awaited: the 503 goes out at once; the replacement and its log lines follow.
+        void import("../db.js")
+          .then(async (db) => {
+            const replacement = typeof db.replacePrismaPool === "function" ? db.replacePrismaPool() : null;
+            if (!replacement) return; // already under way
+            req.log.warn({ reason }, "Prisma connection pool: replacement started");
+            const tries = await replacement;
+            req.log.warn({ reason, tries }, "Prisma connection pool: replaced");
+          })
+          // A fixed word, not the error: a driver's message can name the host or carry parts of a query.
+          .catch((err: { code?: unknown } | null) => {
+            const failure = err?.code === "TOO_MANY_OPEN_CLIENTS" ? "too_many_open_clients" : "unexpected";
+            req.log.error({ reason, failure }, "Prisma connection pool: replacement failed");
+          });
+      }
+      return reply.code(503).send({ error: "temporarily_unavailable" });
+    }
     const errStr = String(error?.message ?? "") + String(error?.stack ?? "");
     if (/prisma|invocation|P2020|P2002|P2003/i.test(errStr) || error.name === "PrismaClientKnownRequestError") {
       req.log.error(error);

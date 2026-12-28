@@ -16,6 +16,10 @@ on:
       - "packages/shared-types/**"
       - "services/api/src/routes/alerts.ts"
       - "scripts/check-parent-ios-push.mjs"
+      - "scripts/build-parent-staging-apk.sh"
+      - "scripts/check-parent-staging-build.mjs"
+      - "scripts/ci-test-signing.sh"
+      - "scripts/check-ci-test-signing.mjs"
       - ".github/workflows/parent-app.yml"
   pull_request:
     paths:
@@ -23,6 +27,10 @@ on:
       - "packages/shared-types/**"
       - "services/api/src/routes/alerts.ts"
       - "scripts/check-parent-ios-push.mjs"
+      - "scripts/build-parent-staging-apk.sh"
+      - "scripts/check-parent-staging-build.mjs"
+      - "scripts/ci-test-signing.sh"
+      - "scripts/check-ci-test-signing.mjs"
       - ".github/workflows/parent-app.yml"
   schedule:
     - cron: "11 2 * * 1"
@@ -44,6 +52,8 @@ concurrency:
 jobs:
   parent-app:
     runs-on: ubuntu-latest
+    # Only main gets this protected environment; a null environment on PRs has no CI-test secrets.
+    environment: ${{ github.ref == 'refs/heads/main' && 'ci-test' || null }}
     defaults:
       run:
         working-directory: apps/parent-app
@@ -79,8 +89,8 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       # Store-readiness gate: a release build must compile, shrink and carry INTERNET + the Maps
-      # key placeholder. The Maps key is a repository secret (blank is tolerated for the build;
-      # the map simply renders empty). Signing: with OSRA_UPLOAD_KEYSTORE_B64 set this produces an
+      # key placeholder. The Maps key is a repository secret. A bundle signed with the upload key stops
+      # without it (app/build.gradle.kts); an unsigned one builds and says that the map can't load. Signing: with OSRA_UPLOAD_KEYSTORE_B64 set this produces an
       # upload-key-signed AAB; without it the debug key is used and the job still proves the build.
       # NOTE: the `secrets` context is NOT available in a step `if:` — GitHub rejects the whole
       # workflow file ("Unrecognized named-value: 'secrets'") and zero jobs run, which is exactly
@@ -140,7 +150,13 @@ jobs:
           # may leave it unset and keeps the editable field. Never an
           # http:// URL: the release network config is HTTPS-only.
           OSRA_API_BASE: ${{ vars.OSRA_API_BASE }}
+          OSRA_CI_TEST_KEYSTORE_B64: ${{ secrets.OSRA_CI_TEST_KEYSTORE_B64 }}
+          OSRA_CI_TEST_KEYSTORE_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEYSTORE_PASSWORD }}
+          OSRA_CI_TEST_KEY_ALIAS: ${{ secrets.OSRA_CI_TEST_KEY_ALIAS }}
+          OSRA_CI_TEST_KEY_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEY_PASSWORD }}
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
         run: |
+          source ../../scripts/ci-test-signing.sh
           case "$OSRA_API_BASE" in
             "")
               # Pull-request runs in this repository get the signing key too, but their bundle is never
@@ -158,7 +174,47 @@ jobs:
           esac
           # Play refuses a versionCode it already has, so the bundle number rises with every run: the
           # workflow's own run number only ever increases, and each app is published by one workflow.
-          flutter build appbundle --release --build-number="${{ github.run_number }}" --dart-define=API_BASE="$OSRA_API_BASE"
+          # OSRA_UX_FINAL turns on every merged UX-final screen (P-07, P-09, P-12, P-14, P-15, P-17, P-20, ...): each
+          # per-screen OSRA_UX_Pxx switch falls back to it, so a test build shows the screens the team signed off.
+          # #1812: tell Dart whether Gradle received a non-empty Android Maps key without passing the secret on argv.
+          MAPS_DEFINE=""
+          if [ -n "$(printf '%s' "${MAPS_API_KEY:-}" | tr -d '[:space:]')" ]; then
+            MAPS_DEFINE="--dart-define=MAPS_API_KEY_CONFIGURED=true"
+          fi
+          flutter build appbundle --release --build-number="${{ github.run_number }}" --dart-define=API_BASE="$OSRA_API_BASE" --dart-define=OSRA_UX_FINAL=true $MAPS_DEFINE
+          flutter build apk --debug --build-number="${{ github.run_number }}" --dart-define=OSRA_UX_FINAL=true --dart-define=OSRA_FULL_CHILD_HELP=true $MAPS_DEFINE
+      # The signed privacy text names Google Maps only. `help` configures the project and builds nothing, so
+      # the made-up keystore and key names are never opened.
+      - name: A store build stops without Google's map key or with a switch of the test builds
+        working-directory: apps/parent-app/android
+        env:
+          OSRA_UPLOAD_KEYSTORE: not-a-real-file.jks
+        run: |
+          define() { printf '%s' "$1" | base64 | tr -d '\n'; }
+          refused() {
+            expected=$1; shift
+            if ./gradlew -q :app:help "$@" > "$RUNNER_TEMP/store-guard.log" 2>&1; then
+              echo "::error::the store build was not refused ($expected)"; exit 1
+            fi
+            grep -F "$expected" "$RUNNER_TEMP/store-guard.log"
+          }
+          configured=$(define MAPS_API_KEY_CONFIGURED=true)
+          osm=$(define OSRA_TEST_OSM_MAPS=true)
+          full=$(define OSRA_FULL_CHILD_HELP=true)
+          MAPS_API_KEY="" refused "needs Google's map" "-Pdart-defines=$configured"
+          MAPS_API_KEY=made-up refused "needs Google's map"
+          MAPS_API_KEY=made-up refused "OSRA_TEST_OSM_MAPS is for test builds only" "-Pdart-defines=$configured,$osm"
+          MAPS_API_KEY=made-up refused "OSRA_FULL_CHILD_HELP is for test APKs only" "-Pdart-defines=$configured,$full"
+          # Our own staging APK is signed the same way with the lab key and may carry the help for OSRA Kids Full.
+          if ! MAPS_API_KEY=made-up ./gradlew -q :app:assembleRelease --dry-run "-Pdart-defines=$configured,$full" \
+            > "$RUNNER_TEMP/staging-guard.log" 2>&1; then
+            cat "$RUNNER_TEMP/staging-guard.log"
+            echo "::error::the staging APK was refused"; exit 1
+          fi
+      - name: Debug APK has the expected CI-test signer on main
+        env:
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
+        run: ../../scripts/ci-test-signing.sh --verify build/app/outputs/flutter-apk/app-debug.apk
       - name: Release manifest must declare INTERNET
         run: |
           unzip -p build/app/outputs/bundle/release/app-release.aab base/manifest/AndroidManifest.xml > /tmp/manifest.bin
@@ -178,6 +234,147 @@ jobs:
           name: parent-app-release-aab
           path: apps/parent-app/build/app/outputs/bundle/release/app-release.aab
           retention-days: 14
+      - name: Prepare server-labelled debug test APK
+        run: |
+          cp build/app/outputs/flutter-apk/app-debug.apk build/app/outputs/flutter-apk/osra-parent-${{ github.run_number }}-debug-no-built-in-server.apk
+          {
+            echo '| Test APK | Server selection |'
+            echo '| --- | --- |'
+            echo '| osra-parent-${{ github.run_number }}-debug-no-built-in-server.apk | No built-in server; the tester chooses the server |'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parent-app-debug-apk
+          path: apps/parent-app/build/app/outputs/flutter-apk/osra-parent-${{ github.run_number }}-debug-no-built-in-server.apk
+          retention-days: 14
+          if-no-files-found: error
+      # Prove the installable staging APK without publishing it. This step deliberately replaces the
+      # release config with a synthetic non-secret one: the real config and lab signer stay on the
+      # private build channel, and no staging APK artifact is uploaded from this public workflow.
+      - name: Prepare synthetic staging Firebase config
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          config = {
+              "project_info": {"project_number": "100000000000", "project_id": "osra-synthetic-parent"},
+              "client": [{
+                  "client_info": {
+                      "mobilesdk_app_id": "1:100000000000:android:0000000000000000000000",
+                      "android_client_info": {"package_name": "com.osratech.parent"},
+                  },
+                  "oauth_client": [{"client_id": "synthetic", "client_type": 3}],
+                  "api_key": [{"current_key": "synthetic-api-key-not-a-secret"}],
+              }],
+          }
+          Path("android/app/google-services.json").write_text(json.dumps(config), encoding="utf-8")
+          print("Synthetic Firebase config written; no real configuration is used or uploaded")
+          PY
+      - name: Prove staging Parent APK without publishing it
+        env:
+          CI_SYNTHETIC: "1"
+          API_BASE: https://api.staging.osratech.com
+          BUILD_NUMBER: ${{ github.run_number }}
+          OSRA_UPLOAD_KEYSTORE: ""
+          OSRA_UPLOAD_KEYSTORE_PASSWORD: ""
+          OSRA_UPLOAD_KEY_ALIAS: ""
+          OSRA_UPLOAD_KEY_PASSWORD: ""
+        run: bash ../../scripts/build-parent-staging-apk.sh
+
+  # UI/UX Bureau evidence for ring-alert UI changes (#760). This job generates
+  # golden-file screenshots in light/dark and English/Arabic, uploading them as
+  # artifacts so the author can attach them to the Bureau review thread. It runs
+  # only on PRs and manual triggers, does not gate the main job, and never
+  # commits binary images.
+  ring-ui-screenshots:
+    name: Generate ring UI screenshots
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/parent-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+      - run: flutter config --no-enable-swift-package-manager
+      - run: flutter pub get
+      - run: mkdir -p test/goldens
+      - run: flutter test --update-goldens test/ring_ui_golden.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ring-ui-screenshots-${{ github.run_id }}
+          path: apps/parent-app/test/goldens/*.png
+          retention-days: 14
+
+  # Every screen, sheet and dialog in 7 languages, light and dark, at normal and 200 % text, with a made-up
+  # family. Fails when a text is cut off that is not in `test/screens/known_cut_text.txt`, or when a screen of
+  # the app is in no picture. Not a required check. How to read it: docs/TESTING.md, "Pictures of every screen".
+  screen-pictures:
+    name: Pictures of every screen
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/parent-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+      - run: flutter config --no-enable-swift-package-manager
+      - run: flutter pub get
+      - run: tool/screen_pictures.sh
+      - if: always()
+        run: cat build/screen-pictures/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-en-English
+          path: apps/parent-app/build/screen-pictures/en
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-ar-Arabic
+          path: apps/parent-app/build/screen-pictures/ar
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-tr-Turkish
+          path: apps/parent-app/build/screen-pictures/tr
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-ur-Urdu
+          path: apps/parent-app/build/screen-pictures/ur
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-id-Indonesian
+          path: apps/parent-app/build/screen-pictures/id
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-ms-Malay
+          path: apps/parent-app/build/screen-pictures/ms
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-fr-French
+          path: apps/parent-app/build/screen-pictures/fr
+          retention-days: 7
 
   # Whether this run builds iOS. A macOS minute bills as ten Linux minutes once the repository is private,
   # and most parent-app changes are Dart only, which the Android release build above already compiles. So a
@@ -276,8 +473,12 @@ jobs:
           test -f ios/Podfile || { echo "ios/Podfile is missing" >&2; exit 1; }
           echo "CocoaPods target confirmed: no SPM reference, Podfile present"
       - run: flutter pub get
+      - name: Verify iOS Maps build inputs
+        run: bash ios/build-with-maps-test.sh
       - name: Build the iOS target unsigned
-        run: flutter build ios --release --no-codesign
+        env:
+          MAPS_IOS_API_KEY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.MAPS_IOS_API_KEY || '' }}
+        run: bash ios/build-with-maps.sh ios --release --no-codesign --dart-define=OSRA_UX_FINAL=true
       - name: The bundle identifiers are the Play ids (decision 2B)
         run: |
           # The App Store id equals the Android applicationId, com.osratech.parent (#452); the test

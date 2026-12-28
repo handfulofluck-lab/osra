@@ -27,16 +27,27 @@ redis_node_type   = "cache.t4g.micro"
 # your own address (for example "203.0.113.7/32") or use release mode.
 allowed_cidrs = ["0.0.0.0/0"]
 
+# WAF and audit logs run in staging too, not only in production (Karim, 2 Dec 2026: "from the beginning,
+# not after beta"). The WAF's per-IP rate rule stays in count mode here; flow, WAF and PostgreSQL logs are
+# kept exactly 90 days, as in production. About US$15-30 a month. Leave both true.
+waf_enabled        = true
+audit_logs_enabled = true
+
 # Optional CORS allowlist for browser callers; empty keeps the API's permissive staging default.
 cors_origin = ""
 
-# iPhone push (APNs), as staging runs since 24 Nov 2026 (osra-security#38): the secret <prefix>/apns-key-p8
-# holds one JSON value {"p8","keyId","teamId"}; the child test iPhone is an Xcode build, so sandbox.
-# Set apns_enabled only after the secret has a value (ECS cannot resolve an empty secret).
-# apns_enabled          = true
-# apns_secret_json      = true
-# apns_env              = "sandbox"
-# apns_device_bundle_id = "com.osratech.child"
+# iPhone push, as staging runs since 24 Nov 2026: the stored value is one JSON object {"p8","keyId","teamId"}, and the
+# test iPhone has an Xcode build, so sandbox. Set apns_enabled only after the secret has a value.
+# apns_enabled     = true
+# apns_secret_json = true
+# apns_env         = "sandbox"
 
-# Staging QA only (#1062): parent push on every flagged message. Refused in production.
-# social_alert_push_every_message = true
+# Optional staging-only AWS End User Messaging SMS v2 simulator + email mirror (#1305 B3).
+# Fill in <account-id> from the staging account; never set in production.
+# staging_sms = {
+#   origination_identity    = "phone-4c6310c56c94479594eee67366a16efb"
+#   email_mirror_secret_arn = "arn:aws:secretsmanager:eu-north-1:<account-id>:secret:osra-staging/sms-email-mirror-Z95MQV"
+# }
+
+# Upper limit of every role this stack makes. Set it as soon as the roles carry one; a plan without it would take it off.
+# permissions_boundary_arn = "arn:aws:iam::<account-id>:policy/<limit-name>"

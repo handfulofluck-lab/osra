@@ -5,6 +5,7 @@ import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "./deviceToken.js";
 import { verifyTotpFresh } from "./mfaVerify.js";
+import { digitsSchema } from "./digits.js";
 import { invalidateSessionsBefore, tombstoneParentSessions } from "./sessions.js";
 import { eraseChildData } from "./usageModel.js";
 
@@ -29,7 +30,7 @@ import { eraseChildData } from "./usageModel.js";
 /** What both deletions take: the password, and the authenticator code when MFA is on. */
 export const ReauthSchema = z.object({
   password: z.string().min(1).max(256),
-  mfaCode: z.string().regex(/^\d{6}$/).optional(),
+  mfaCode: digitsSchema(6).optional(),
 });
 
 type ParentForReauth = { id: string; passwordHash: string; mfaEnabled: boolean; mfaSecret: string | null };
@@ -64,6 +65,7 @@ type DeleteMany = (args: { where: unknown }) => Promise<{ count: number }>;
 export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> = {
   familyInvite: (s) => ({ familyId: s.familyId }),
   familyPurchase: (s) => ({ familyId: s.familyId }),
+  replacedPurchase: (s) => ({ familyId: s.familyId }),
   digestRecipient: (s) => ({ familyId: s.familyId }),
   digestSend: (s) => ({ familyId: s.familyId }),
   digestPrefs: (s) => ({ familyId: s.familyId }),
@@ -71,10 +73,22 @@ export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> 
   // family's usage and they go with it — the §4 guard is right to refuse a new familyId model that
   // nobody decided about.
   aiScanUsage: (s) => ({ familyId: s.familyId }),
+  // Issue #1129: family-level alerts (e.g. `child_deleted` with `childId = null`) outlive their
+  // child row and must still be removed when the whole family is deleted.
+  alert: (s) => ({ familyId: s.familyId }),
+  // #1531: what a "Not concerning" vote muted, per child. Family deletion takes it with the rest.
+  socialSenderMute: (s) => ({ familyId: s.familyId }),
   mfaResetRequest: (s) => ({ parentId: { in: s.parentIds } }),
+  phoneVerificationChallenge: (s) => ({ parentId: { in: s.parentIds } }),
   parentPushToken: (s) => ({ parentId: { in: s.parentIds } }),
+  // ADR-0088: which flagged lines a parent saw, and the summaries not sent because of it.
+  socialLineSeen: (s) => ({ parentId: { in: s.parentIds } }),
+  alertSummarySkip: (s) => ({ parentId: { in: s.parentIds } }),
   parentMfaRecoveryCode: (s) => ({ parentId: { in: s.parentIds } }),
   accountDeletionToken: (s) => ({ parentId: { in: s.parentIds } }),
+  emailVerificationToken: (s) => ({ parentId: { in: s.parentIds } }),
+  trainingFeedbackSample: (s) => ({ parentId: { in: s.parentIds } }),
+  socialEventFeedback: (s) => ({ parentId: { in: s.parentIds } }),
   parent: (s) => ({ familyId: s.familyId }),
 };
 
@@ -86,14 +100,20 @@ type ParentScope = { parentId: string; familyId: string; email: string };
  */
 export const PARENT_SCOPED_DELETES: Record<string, (s: ParentScope) => unknown> = {
   mfaResetRequest: (s) => ({ parentId: s.parentId }),
+  phoneVerificationChallenge: (s) => ({ parentId: s.parentId }),
   parentPushToken: (s) => ({ parentId: s.parentId }),
+  socialLineSeen: (s) => ({ parentId: s.parentId }),
+  alertSummarySkip: (s) => ({ parentId: s.parentId }),
   parentMfaRecoveryCode: (s) => ({ parentId: s.parentId }),
   familyInvite: (s) => ({ familyId: s.familyId, email: s.email }),
   accountDeletionToken: (s) => ({ parentId: s.parentId }),
-  // ADR-0043 D2: the adult's own consent rows. The FK cascades from `Parent` anyway, so this line only
+  emailVerificationToken: (s) => ({ parentId: s.parentId }),
+  // ADR-0059 D2: the adult's own consent rows. The FK cascades from `Parent` anyway, so this line only
   // makes the decision explicit to the §4 coverage guard — and it is the decision that matches the
   // account-deletion promise: the proof of a consent goes with the account it authorised.
   parentConsentEvent: (s) => ({ parentId: s.parentId }),
+  trainingFeedbackSample: (s) => ({ parentId: s.parentId }),
+  socialEventFeedback: (s) => ({ parentId: s.parentId }),
   parent: (s) => ({ id: s.parentId }),
 };
 
@@ -121,6 +141,7 @@ export async function consentHeldElsewhere(parentIds: string[], familyId: string
 export const KEPT_ON_PARENT_DELETION: Record<string, string> = {
   revokedToken: KEPT_ON_DELETION.revokedToken,
   pairingDecision: "the child's record of who allowed or refused a phone; it is child data and goes with the child",
+  childBirthYearChange: "the child's record of who corrected the date of birth; it is child data and goes with the child",
   consentRecord: "the child's consent record; a non-owner holds none in their own family, and one held elsewhere refuses the deletion (consentHeldElsewhere)",
 };
 

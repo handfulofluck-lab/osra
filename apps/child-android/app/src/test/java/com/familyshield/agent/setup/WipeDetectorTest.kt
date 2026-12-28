@@ -26,4 +26,37 @@ class WipeDetectorTest {
     fun `a paired phone is never a wipe`() {
         assertFalse(WipeDetector.dataCleared(adminActive = true, paired = true, pinConfigured = false))
     }
+
+    /**
+     * #1289: setup grants device admin in step 1 and pairs in step 2, so the pairing screen of a brand-new
+     * install is "admin active, not paired, no PIN" too. Without the setup marker that reads as a `pm clear`
+     * and shows a red "OSRA's data was cleared" banner on a phone that was never protected in the first place.
+     */
+    @Test
+    fun `a first install whose admin came from the setup flow is not a wipe`() {
+        assertFalse(
+            WipeDetector.dataCleared(
+                adminActive = true,
+                paired = false,
+                pinConfigured = false,
+                setupAdminGranted = true,
+            ),
+        )
+    }
+
+    /**
+     * The marker lives in the agent's DataStore, so `pm clear` erases it. A real wipe therefore arrives with
+     * the marker absent — this asserts the flag stays false in that case and the wipe is still reported (#81).
+     */
+    @Test
+    fun `a real wipe has no setup marker and is still flagged`() {
+        assertTrue(
+            WipeDetector.dataCleared(
+                adminActive = true,
+                paired = false,
+                pinConfigured = false,
+                setupAdminGranted = false,
+            ),
+        )
+    }
 }

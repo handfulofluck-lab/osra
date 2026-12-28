@@ -103,6 +103,16 @@ class SosStateMachineTest {
     }
 
     @Test
+    fun `new SOS intent restarts a completed countdown`() {
+        val machine = SosStateMachine(countdownMs)
+        machine.start(100L)
+        machine.tick(100L + countdownMs)
+        assertEquals(SosStateMachine.State.Counting(8_000L, countdownMs), machine.restart(8_000L))
+        assertTrue(machine.tick(8_000L + countdownMs - 1) is SosStateMachine.State.Counting)
+        assertTrue(machine.tick(8_000L + countdownMs) is SosStateMachine.State.Fired)
+    }
+
+    @Test
     fun `remaining never goes negative before firing`() {
         val machine = SosStateMachine(countdownMs)
         machine.start(nowMs = 0L)

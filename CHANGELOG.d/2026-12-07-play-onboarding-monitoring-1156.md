@@ -1,0 +1,4 @@
+### Parent app — Play onboarding monitored-app selection step is now reachable and persisted (#1156)
+- Added `OnboardingStep.monitoring` (`'monitoring'`) between pairing and `/setup/done` in `onboarding_provider.dart` and `app.dart`, so confirming a paired device navigates to `/setup/monitoring?childId=...` instead of being redirected straight to `/setup/done`.
+- Cold-starting during the monitoring step now resumes `/setup/monitoring` for the persisted child, Back navigates cleanly between Done → Monitoring → Pair (while skipped pairing still goes Done → Pair), and newly paired devices that have not yet uploaded an app inventory keep all server defaults ON per app (`#1142`/`#1155`) so the parent can switch any app off before continuing.
+- Covered by shipped-router happy-path, resume, back-navigation, and pre-inventory default tests in `onboarding_test.dart` and `setup_monitoring_test.dart`.

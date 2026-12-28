@@ -97,7 +97,7 @@ describe("groups — the byte caps", () => {
     // measure that refusal instead of the cap.
     const full = report({
       groups,
-      grants: Object.fromEntries(GRANT_KEYS.map((k) => [k, "not_applicable"])),
+      grants: Object.fromEntries(GRANT_KEYS.filter((k) => k !== "install_updates").map((k) => [k, "not_applicable"])),
       features: Object.fromEntries(FEATURE_KEYS.filter((k) => k !== "child_account_admin").map((k) => [k, "unavailable"])),
     });
     expect(Buffer.byteLength(JSON.stringify(full))).toBeGreaterThan(4096);

@@ -1,0 +1,2 @@
+### Staging — parent phone codes can go out as real SMS from Frankfurt (#1644)
+- `staging_sms` fields are now optional and add `sms_region` (eu-north-1 or eu-central-1), `allowed_countries` and `code_hmac_secret_arn`, so staging can send real parent-phone verification codes from the AWS SMS sandbox in Frankfurt to verified test numbers, without the simulator or email mirror. Production still refuses `staging_sms`.

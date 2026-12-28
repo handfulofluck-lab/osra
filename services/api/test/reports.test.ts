@@ -92,6 +92,10 @@ describe("GET /v1/reports/summary", () => {
     expect(body.topBlockedDomains).toEqual([]);
 
     expect(body.socialConcerns).toBe(4);
+    // #1305 item 4: unflagged YouTube searches are stored at `info` and must not count as concerns.
+    expect(prismaMock.socialEvent.count).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ severity: { not: "info" } }) }),
+    );
     expect(body.calls).toBe(2);
     expect(body.sms).toBe(1);
     expect(prismaMock.activityEvent.findMany).toHaveBeenCalledWith(
@@ -495,7 +499,7 @@ describe("digest prefs (#5)", () => {
     expect(res.statusCode).toBe(200);
     expect(prismaMock.digestPrefs.upsert).toHaveBeenCalledWith({
       where: { familyId: "fam-1" },
-      update: { dailyEmail: true, weeklyEmail: false, pushEnabled: true, emails: ["dad@example.com"] },
+      update: { dailyEmail: true, weeklyEmail: false, pushEnabled: true, emails: ["dad@example.com"], recipientsUnknown: false },
       create: { familyId: "fam-1", dailyEmail: true, weeklyEmail: false, pushEnabled: true, emails: ["dad@example.com"] },
     });
 

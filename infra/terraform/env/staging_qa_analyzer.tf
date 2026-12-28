@@ -108,8 +108,9 @@ resource "aws_cloudwatch_log_group" "staging_qa_analyzer" {
 resource "aws_iam_role" "staging_qa_analyzer_task" {
   count = local.staging_qa_enabled ? 1 : 0
 
-  name               = "${local.name_prefix}-qa-ai-engine-task"
-  assume_role_policy = local.staging_qa_task_trust
+  name                 = "${local.name_prefix}-qa-ai-engine-task"
+  permissions_boundary = var.permissions_boundary_arn
+  assume_role_policy   = local.staging_qa_task_trust
 }
 
 resource "aws_iam_role_policy" "staging_qa_analyzer_task" {
@@ -135,8 +136,9 @@ resource "aws_iam_role_policy" "staging_qa_analyzer_task" {
 resource "aws_iam_role" "staging_qa_analyzer_execution" {
   count = local.staging_qa_enabled ? 1 : 0
 
-  name               = "${local.name_prefix}-qa-ai-engine-execution"
-  assume_role_policy = local.staging_qa_task_trust
+  name                 = "${local.name_prefix}-qa-ai-engine-execution"
+  permissions_boundary = var.permissions_boundary_arn
+  assume_role_policy   = local.staging_qa_task_trust
 }
 
 resource "aws_iam_role_policy" "staging_qa_analyzer_execution" {
@@ -255,8 +257,8 @@ resource "aws_ecs_task_definition" "staging_qa_analyzer" {
   lifecycle {
     # An own-model window without every receipt pin refuses each call at runtime; fail the plan instead.
     precondition {
-      condition     = !(local.staging_model_read && contains(["own", "both"], try(var.staging_qa_analyzer.engine, "bedrock"))) || length(local.staging_model_receipt_pins) == 2
-      error_message = "An armed own or both window that reads model archives needs v9_model_sha256, v9b_model_sha256 and thresholds_sha256."
+      condition     = !(local.staging_model_read && contains(["own", "both"], try(var.staging_qa_analyzer.engine, "bedrock"))) || (length(local.staging_model_receipt_pins) >= 2 && length(local.staging_model_receipt_pins) == length(local.staging_model_pins))
+      error_message = "An armed own or both window that reads model archives needs a weights SHA-256 pin for every configured checkpoint (at least v9 and v9b) plus thresholds_sha256."
     }
   }
 }

@@ -18,6 +18,26 @@ final reportSummaryProvider = FutureProvider.autoDispose.family<ReportSummary, R
   return ReportSummary.fromJson(Map<String, dynamic>.from(res.data as Map));
 });
 
+/// Insights v2 aggregate for one child and day range (#1305 item 14,
+/// `GET /v1/reports/insights?childId&days=`).
+///
+/// Returns `null` only on HTTP 404 (older server during rolling deploy or legacy
+/// widget tests mocking only `/v1/reports/summary`), allowing [ReportsScreen] to
+/// fall back cleanly to [reportSummaryProvider]. Real 5xx/network errors rethrow.
+final childInsightsProvider = FutureProvider.autoDispose.family<ChildInsightsV2?, ReportQuery>((ref, query) async {
+  final api = ref.watch(apiClientProvider);
+  try {
+    final res = await api.raw.get('/v1/reports/insights', queryParameters: {
+      'childId': query.childId,
+      'days': query.days,
+    });
+    return ChildInsightsV2.fromJson(Map<String, dynamic>.from(res.data as Map));
+  } on DioException catch (e) {
+    if (e.response?.statusCode == 404) return null;
+    rethrow;
+  }
+});
+
 /// Composite key for [usageReportProvider]: child + requested day window.
 typedef UsageQuery = ({String childId, int days});
 
@@ -88,7 +108,10 @@ final liveActivityProvider = StateProvider<Map<String, LiveActivity>>((ref) => c
 /// Today's location history for one child (feature #15,
 /// `GET /v1/location/:childId/history?from=<local midnight>&to=<now>`).
 /// Pings arrive newest-first from some agents, so they are sorted ascending.
-final locationHistoryProvider = FutureProvider.family<List<LocationPing>, String>((ref, childId) async {
+///
+/// `#1055`: `autoDispose` so a prior load failure (or stale day snapshot) is
+/// dropped when leaving the Location tab instead of staying cached until Retry.
+final locationHistoryProvider = FutureProvider.autoDispose.family<List<LocationPing>, String>((ref, childId) async {
   final api = ref.watch(apiClientProvider);
   final now = DateTime.now();
   final from = DateTime(now.year, now.month, now.day);

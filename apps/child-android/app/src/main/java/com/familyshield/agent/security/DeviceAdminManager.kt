@@ -70,8 +70,7 @@ class DeviceAdminManager @Inject constructor(
         putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
         putExtra(
             DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-            "OSRA needs device-admin rights to stop this app being uninstalled and to lock the device " +
-                "when your parent asks.",
+            context.getString(com.familyshield.agent.R.string.device_admin_add_explanation),
         )
     }
 
@@ -110,8 +109,8 @@ class DeviceAdminManager @Inject constructor(
      * opens the sanctioned window; the removal itself is recorded as parent-initiated by
      * [GuardianAdminReceiver.onDisabled], where it is confirmed (issue #188).
      */
-    fun removeAdmin(): AdminRemovalRoute {
-        TamperState.markSanctionedRemoval(context, System.currentTimeMillis() + 60_000L)
+    fun removeAdmin(pinVerified: Boolean = false): AdminRemovalRoute {
+        TamperState.markSanctionedRemoval(context, System.currentTimeMillis() + 60_000L, pinVerified = pinVerified)
         TamperState.setLastTier(context, ProtectionTier.NONE.name)
         val route = removalPolicy.remove(
             adminStillActive = { isAdminActive() },

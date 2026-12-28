@@ -1,7 +1,18 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { FcmProvider, loadServiceAccountFromEnv } from "./fcm.js";
 import { ApnsProvider, loadApnsConfigFromEnv } from "./apns.js";
-import type { PushMessage, PushPlatform, PushProvider } from "./types.js";
+import { buildDeviceRingMessage, buildDeviceWakeMessage, buildParentAlertMessage, knownMessage, sosDeliveryId } from "./messages.js";
+import { remoteProviders } from "./remote.js";
+import type { PushMessage, PushPlatform, PushProvider, PushResult } from "./types.js";
+import { levelFor, type NotificationLevel } from "../notificationLevels.js";
+import { deviceDisplayName } from "../deviceDisplayName.js";
+import { lockDeviceWithOwner } from "../deviceOwnerLock.js";
+import { rememberUnreadCritical } from "./unread-critical.js";
+import { releaseRingDismissalPush, reserveRingDismissalPush, ringMetadataObject } from "./ring-dismissal.js";
+import { planSecondRemovalWake } from "./second-removal-wake.js";
+
+export * from "./messages.js";
 
 /**
  * Parent notification policy (Phase 2a). Given an alert, decide which parents' devices receive a
@@ -14,12 +25,13 @@ import type { PushMessage, PushPlatform, PushProvider } from "./types.js";
 
 export interface AlertLike {
   id: string;
-  childId: string;
+  childId: string | null;
   severity: string;
   category: string;
   title: string;
   body: string;
   createdAt?: Date | string;
+  metadata?: unknown;
 }
 
 type Severity = "info" | "warning" | "critical";
@@ -31,49 +43,23 @@ export function minPushSeverity(env: NodeJS.ProcessEnv = process.env): Severity 
   return v && v in SEVERITY_RANK ? v : "info";
 }
 
-export function shouldPush(alert: Pick<AlertLike, "severity" | "category"> | null | undefined, min: Severity): boolean {
+export function shouldPush(alert: Pick<AlertLike, "severity" | "category" | "metadata"> | null | undefined, min: Severity): boolean {
   if (!alert) return false;
+  if (alert.category === "ring" && ringMetadataObject(alert.metadata).state === "parent_stopped") return false;
   const sev = (alert.severity as Severity) in SEVERITY_RANK ? (alert.severity as Severity) : "info";
   // Issue #889 (UI/UX Bureau ruling): routine `info` restarts (< 30 min gap) stay in the Alerts list
   // and unread badge without waking the parent's phone; `warning` restarts (>= 30 min gap) still push.
   if (alert.category === "device_restarted" && sev === "info") return false;
-  // SOS and tamper always wake the parent regardless of the floor.
-  if (alert.category === "sos" || alert.category === "tamper") return true;
+  // #1010: the informational agent-update notice stays in Alerts without waking the phone.
+  // Other informational tamper rows, such as setup completion, keep their established delivery policy.
+  const tamperType = typeof alert.metadata === "object" && alert.metadata !== null && !Array.isArray(alert.metadata)
+    ? (alert.metadata as Record<string, unknown>).type
+    : undefined;
+  if (alert.category === "tamper" && sev === "info" && tamperType === "replaced") return false;
+  // #1108 (P7): a PIN reset always reaches every parent, whatever the severity floor.
+  if (alert.category === "sos" || alert.category === "tamper" || alert.category === "device_pin_reset") return true;
   return SEVERITY_RANK[sev] >= SEVERITY_RANK[min];
 }
-
-/**
- * The parent alert message for one platform (#410, decision 1 and 2).
- *
- * **No alert content leaves the server in a parent push, on any platform.** The app already fetches
- * `/v1/alerts` and builds the notification locally (#395), and a payload carrying `<child name>: <title>`
- * plus the alert body would put a child's name and their search or video title through Google and Apple —
- * which is what the Flip4 run caught as a second, duplicate notification.
- *
- * - **Android**: `dataOnly`, `{ w: "1" }` and nothing else, `HIGH` priority because the app has to wake to
- *   fetch, and a constant collapse key because one wake reads every unseen alert.
- * - **iOS**: a visible alert built from localization keys, plus `content-available` and the same data. The
- *   bundle decides the words, so `aps` carries no literal text either.
- *
- * The child-device wake keeps its own builder: it must never display anything, which is a different rule.
- */
-export function buildParentAlertMessage(platform: PushPlatform): PushMessage {
-  const data = { w: "1" };
-  if (platform === "ios") {
-    return {
-      data,
-      locKeys: { titleKey: "PUSH_ALERT_TITLE", bodyKey: "PUSH_ALERT_BODY" },
-      priority: "high",
-      collapseKey: PARENT_WAKE_COLLAPSE_KEY,
-      // APNs takes the collapse id from `threadId`; FCM from `collapseKey`. Same constant for both.
-      threadId: PARENT_WAKE_COLLAPSE_KEY,
-    };
-  }
-  return { data, dataOnly: true, priority: "high", collapseKey: PARENT_WAKE_COLLAPSE_KEY, threadId: PARENT_WAKE_COLLAPSE_KEY };
-}
-
-/** One constant key: every unseen alert is read by the same wake, so a second pending wake is redundant. */
-export const PARENT_WAKE_COLLAPSE_KEY = "osra-wake";
 
 /** Registry of providers keyed by platform. Built lazily from env; replaceable in tests. */
 let registry: Map<PushPlatform, PushProvider> | null = null;
@@ -86,13 +72,24 @@ export function setPushProviders(providers: PushProvider[] | null): void {
 
 export function getPushProviders(): Map<PushPlatform, PushProvider> {
   if (registry) return registry;
-  const providers: PushProvider[] = [];
+  const providers: PushProvider[] = remoteProviders();
+  if (providers.length > 0) return (registry = new Map(providers.map((p) => [p.platform, p])));
   const sa = loadServiceAccountFromEnv();
   if (sa) providers.push(new FcmProvider(sa));
   const apns = loadApnsConfigFromEnv();
   if (apns) providers.push(new ApnsProvider(apns));
   registry = new Map(providers.map((p) => [p.platform, p]));
   return registry;
+}
+
+/**
+ * Every push leaves through here, in every environment. Production's push sender refuses a message that is not on its
+ * list, so the same check runs in tests and on staging: a forgotten entry fails there first, not only in production.
+ */
+export async function sendPush(provider: PushProvider, token: string, message: PushMessage): Promise<PushResult> {
+  if (knownMessage(provider.platform, message)) return provider.send(token, message);
+  console.error("[push] not sent: this message has no entry in knownMessage (lib/push/messages.ts)");
+  return { ok: false, invalidToken: false, reason: "message not on the push list" };
 }
 
 /**
@@ -133,7 +130,7 @@ export interface NotifyOutcome {
   recipients: number;
   delivered: number;
   pruned: number;
-  skipped: "severity" | "no_providers" | "no_tokens" | "prefs" | null;
+  skipped: "severity" | "no_providers" | "no_tokens" | "prefs" | "coalesced" | null;
 }
 
 export type PushErrorClass =
@@ -236,7 +233,30 @@ function logParentAlertOutcome(summary: {
  * strings, message ids, database ids, or exception objects) and every per-recipient send writes
  * one closed-classification line (platform, provider, status, errorClass).
  */
-export async function notifyParentsOfAlert(familyId: string, alert: AlertLike, childName?: string): Promise<NotifyOutcome> {
+/** The parents an alert may reach: a guardian needs the `alerts` permission (ADR-0014 amendment, decision 3). */
+export const MAY_READ_ALERTS = {
+  OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }],
+} satisfies Prisma.ParentWhereInput;
+
+export interface NotifyOptions {
+  /** True for emergency SOS pushes (#1305 Item 10) that must bypass routine DigestPrefs push mute. */
+  bypassPrefs?: boolean;
+  /** Optional parent id to exclude from push fan-out (e.g. the owner who just deleted a child, #1129). */
+  excludeParentId?: string;
+  /** Parents who need no push because they saw every line of this summary (#1139). Never for a critical alert. */
+  skipParentIds?: readonly string[];
+  /** Send to these parents only, never to a guardian (#2031: the people the child saw named on the screen). */
+  onlyParentIds?: readonly string[];
+  /** #2088: a repeat of an alert no phone has fetched (`jobs/criticalRepush.ts`), to Android phones only. */
+  repeat?: boolean;
+}
+
+export async function notifyParentsOfAlert(
+  familyId: string,
+  alert: AlertLike,
+  childName?: string,
+  options?: NotifyOptions,
+): Promise<NotifyOutcome> {
   const outcome: NotifyOutcome = { recipients: 0, delivered: 0, pruned: 0, skipped: null };
   try {
     // Defensive: raiseAlert always passes the created row, but a caller with a mocked or failed
@@ -278,34 +298,108 @@ export async function notifyParentsOfAlert(familyId: string, alert: AlertLike, c
       });
       return { ...outcome, skipped: "no_providers" };
     }
-    const prefs = await prisma.digestPrefs.findUnique({ where: { familyId } });
-    if (prefs && prefs.pushEnabled === false) {
-      logParentAlertOutcome({
-        recipients: 0,
-        delivered: 0,
-        stale: 0,
-        pruned: 0,
-        failed: 0,
-        cleanup: "none",
-        skipped: "prefs",
-        category: alert.category,
-        severity: alert.severity,
-      });
-      return { ...outcome, skipped: "prefs" };
+    const metaRecord =
+      typeof alert.metadata === "object" && alert.metadata !== null && !Array.isArray(alert.metadata)
+        ? (alert.metadata as Record<string, unknown>)
+        : null;
+    const isCriticalTamperBypass =
+      alert.category === "tamper" &&
+      metaRecord !== null &&
+      (metaRecord.type === "app_uninstalled" || metaRecord.accessibilityState === "enabled_but_not_bound");
+    const bypassPrefs = options?.bypassPrefs === true || sosDeliveryId(alert) !== undefined || isCriticalTamperBypass;
+    if (!bypassPrefs) {
+      const prefs = await prisma.digestPrefs.findUnique({ where: { familyId } });
+      if (prefs && prefs.pushEnabled === false) {
+        logParentAlertOutcome({
+          recipients: 0,
+          delivered: 0,
+          stale: 0,
+          pruned: 0,
+          failed: 0,
+          cleanup: "none",
+          skipped: "prefs",
+          category: alert.category,
+          severity: alert.severity,
+        });
+        return { ...outcome, skipped: "prefs" };
+      }
     }
 
     // ADR-0014 amendment, decision 3: a guardian without `alerts` must not be pushed an alert either,
     // or the gate on `GET /v1/alerts` would be cosmetic — the push *is* the alert text on a lock
     // screen. Owners and co-parents are unaffected, which is why only guardians are filtered.
-    const parents = await prisma.parent.findMany({
-      where: {
-        familyId,
-        OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }],
+    const { parents, rawTokens } = await prisma.$transaction(
+      async (tx) => {
+        const without = [
+          ...(options?.excludeParentId ? [options.excludeParentId] : []),
+          ...(options?.skipParentIds ?? []),
+        ];
+        const eligibleParents = await tx.parent.findMany({
+          where: {
+            familyId,
+            ...(without.length === 1 ? { id: { not: without[0] } } : without.length > 1 ? { id: { notIn: without } } : {}),
+            ...(options?.onlyParentIds
+              ? { AND: [{ id: { in: [...options.onlyParentIds] } }], role: { in: ["owner", "co-parent"] } }
+              : MAY_READ_ALERTS),
+          },
+          select: { id: true, sessionVersion: true, notificationLevels: true },
+        });
+        const candidateTokens = eligibleParents.length === 0
+          ? []
+          : await tx.parentPushToken.findMany({
+              where: { parentId: { in: eligibleParents.map((p) => p.id) } },
+            });
+        return { parents: eligibleParents, rawTokens: candidateTokens };
       },
-      select: { id: true },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    const minSessionVersionByParent = new Map(
+      parents.map((p) => [p.id, typeof p.sessionVersion === "number" ? p.sessionVersion : 0]),
+    );
+    // Settings > Notifications: each parent's own level for this category. SOS and critical tamper bypass
+    // it (always "alert"), like the family-wide mute above. `app_only` sends nothing to that parent: the
+    // alert row is already written, so it still shows in the Alerts list and the unread badge.
+    const levelByParent = new Map<string, NotificationLevel>(
+      parents.map((p) => [
+        p.id,
+        bypassPrefs ? "alert" : levelFor((p as { notificationLevels?: unknown }).notificationLevels, alert.category),
+      ]),
+    );
+    let appOnlyTokens = 0;
+    const retired: Array<{ id: string; parentId: string; minVersion: number }> = [];
+    const tokens = rawTokens.filter((row) => {
+      const minVersion = minSessionVersionByParent.get(row.parentId);
+      // Exclude any row whose parent is not in the eligible snapshot (never default a missing parent to version 0).
+      if (minVersion === undefined) {
+        return false;
+      }
+      const rowVersion = typeof (row as { sessionVersion?: unknown }).sessionVersion === "number"
+        ? ((row as { sessionVersion: number }).sessionVersion)
+        : 0;
+      if (rowVersion < minVersion) {
+        retired.push({ id: row.id, parentId: row.parentId, minVersion });
+        return false;
+      }
+      if (options?.repeat && row.platform !== "android") return false;
+      if (levelByParent.get(row.parentId) === "app_only") {
+        appOnlyTokens += 1;
+        return false;
+      }
+      return true;
     });
-    const tokens = await prisma.parentPushToken.findMany({ where: { parentId: { in: parents.map((p) => p.id) } } });
+    if (retired.length > 0) {
+      await prisma.parentPushToken.deleteMany({
+        where: {
+          OR: retired.map(({ id, parentId, minVersion }) => ({
+            id,
+            parentId,
+            sessionVersion: { lt: minVersion },
+          })),
+        },
+      }).catch(() => undefined);
+    }
     if (tokens.length === 0) {
+      const skipped = appOnlyTokens > 0 ? "prefs" : "no_tokens";
       logParentAlertOutcome({
         recipients: 0,
         delivered: 0,
@@ -313,14 +407,39 @@ export async function notifyParentsOfAlert(familyId: string, alert: AlertLike, c
         pruned: 0,
         failed: 0,
         cleanup: "none",
-        skipped: "no_tokens",
+        skipped,
         category: alert.category,
         severity: alert.severity,
       });
-      return { ...outcome, skipped: "no_tokens" };
+      return { ...outcome, skipped };
     }
 
     outcome.recipients = tokens.length;
+    const ringWindow = await reserveRingDismissalPush(familyId, alert);
+    if (ringWindow.coalesced) {
+      // #760: the ring-dismissal window is already open for this family, so this alert is deliberately not
+      // pushed. Logged like every other skip in this function, so the new outcome log never loses a path.
+      logParentAlertOutcome({
+        recipients: outcome.recipients,
+        delivered: 0,
+        stale: 0,
+        pruned: 0,
+        failed: 0,
+        cleanup: "none",
+        skipped: "coalesced",
+        category: alert.category,
+        severity: alert.severity,
+      });
+      return { ...outcome, skipped: "coalesced" };
+    }
+    if (!options?.repeat) {
+      await rememberUnreadCritical(alert, {
+        familyId,
+        bypassPrefs: options?.bypassPrefs,
+        excludeParentId: options?.excludeParentId,
+        onlyParentIds: options?.onlyParentIds,
+      });
+    }
     const dead: string[] = [];
     let failed = 0;
     const byPlatform = new Map<string, number>();
@@ -343,9 +462,14 @@ export async function notifyParentsOfAlert(familyId: string, alert: AlertLike, c
           return;
         }
         // #410: per-platform, and never the alert's text. `childName` is deliberately unused here now.
-        const message = buildParentAlertMessage(t.platform as PushPlatform);
+        const message = buildParentAlertMessage(
+          t.platform as PushPlatform,
+          alert,
+          process.env,
+          levelByParent.get(t.parentId) ?? "alert",
+        );
         try {
-          const result = await provider.send(t.token, message);
+          const result = await sendPush(provider, t.token, message);
           if (result.ok) {
             outcome.delivered += 1;
             console.info(`[push] parent alert send outcome=sent platform=${platformLabel} provider=${provider.platform}`);
@@ -384,6 +508,11 @@ export async function notifyParentsOfAlert(familyId: string, alert: AlertLike, c
         console.error("[push] parent alert cleanup failed errorClass=cleanup_failed");
       }
     }
+    // #760: a ring-dismissal push reserved a window. If nothing reached a parent, give it back so the
+    // next alert is not swallowed by a reservation that never delivered.
+    if (outcome.delivered === 0 && ringWindow.reservation) {
+      await releaseRingDismissalPush(ringWindow.reservation);
+    }
 
     logParentAlertOutcome({
       recipients: outcome.recipients,
@@ -419,38 +548,13 @@ export async function notifyParentsOfAlert(familyId: string, alert: AlertLike, c
 /* ───────────────────────── the child device wake (#319) ───────────────────────── */
 
 /**
- * A push to a child device is a **wake-up only** (Claude's Decision 2, issue #319, 2026-10-23). The
- * message carries no command type, no payload and no ids — just "there is something to fetch" — and
- * the agent then drains `GET /v1/devices/:id/commands` over its own authenticated channel, acking as
- * it always has.
- *
- * **Why the push carries nothing:** Google (and anyone holding a stale or misdirected token) must not
- * see command content. `show_reset_code` carries a parent's reset code; a `locate_now` request carries
- * the timing of a family's day. A wake-up leaks neither, and the same idempotent ack path serves both
- * poll and push, so there is only one way a command ever takes effect.
- *
- * The literal is `{ "w": "1" }` — deliberately **not** a `type` field (Claude's ruling, 2026-10-23,
- * replacing the looser `{type:"wake"}` in his earlier note). An agent built before the #322 client
- * change reads `msg.data["type"] ?: return` and then hands the value to `CommandDispatcher`, which
- * would log "refusing unknown command type 'wake'". With `w` it returns at the `?:` and does nothing,
- * so a pre-#322 agent treats a wake as the no-op it should be.
- *
- * The current client asserts that it reads nothing from the data map at all (apps/child-android,
- * `PushWakeHandlerTest`), so this value can change for an up-to-date agent without touching it; it
- * exists so an operator reading logs or a captured packet can tell a wake from an alert.
+ * The message one command wakes a device with. Only an iPhone `ring` is the visible alert — every
+ * other command, and every command on Android (including `ring`, whose agent shows its own alarm
+ * UI from the queue row), stays the background wake of #319.
  */
-export const DEVICE_WAKE_DATA: Readonly<Record<string, string>> = Object.freeze({ w: "1" });
-
-/** The one message shape a child device may receive. Exported so a test can assert it has no command fields. */
-export function buildDeviceWakeMessage(): PushMessage {
-  return {
-    data: { ...DEVICE_WAKE_DATA },
-    // Collapse key: ten commands in a second must cost one wake-up, because the agent drains the
-    // whole queue on the first one. Nothing about the command is in the key — it is the word "wake".
-    threadId: "wake",
-    priority: "high",
-    dataOnly: true,
-  };
+function buildDeviceMessageForCommand(platform: string | null | undefined, commandType?: string): PushMessage {
+  if (platform === "ios" && commandType === "ring") return buildDeviceRingMessage();
+  return buildDeviceWakeMessage();
 }
 
 export interface WakeOutcome {
@@ -472,7 +576,7 @@ export interface WakeOutcome {
  * is the only place a device token is ever removed — the agent re-registers on its next `onNewToken`
  * or poll tick.
  */
-export async function notifyDeviceWake(deviceId: string, commandId?: string): Promise<WakeOutcome> {
+export async function notifyDeviceWake(deviceId: string, commandId?: string, commandType?: string): Promise<WakeOutcome> {
   const outcome: WakeOutcome = { delivered: 0, clearedToken: false, skipped: null };
   // The command id and the device are on every line this call can write, so the fields live once.
   const tag = `[push] device wake command=${commandId ?? "none"} device=${deviceId}`;
@@ -487,7 +591,19 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string): Pr
       }
       return { ...outcome, skipped: "no_providers" };
     }
-    const device = await prisma.device.findUnique({ where: { id: deviceId }, select: { id: true, pushToken: true, platform: true } });
+    const device = await prisma.device.findUnique({
+      where: { id: deviceId },
+      select: {
+        id: true,
+        pushToken: true,
+        platform: true,
+        status: true,
+        childId: true,
+        model: true,
+        displayName: true,
+        child: { select: { familyId: true, displayName: true } },
+      },
+    });
     if (!device?.pushToken) {
       console.info(`${tag} skipped skip=no_token`);
       return { ...outcome, skipped: "no_token" };
@@ -498,8 +614,8 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string): Pr
       return { ...outcome, skipped: "unsupported_platform" };
     }
 
-    const message = buildDeviceWakeMessage();
-    const result = await provider.send(device.pushToken, message);
+    const message = buildDeviceMessageForCommand(device.platform, commandType);
+    const result = await sendPush(provider, device.pushToken, message);
     const sent = `provider=${provider.platform} priority=${message.priority}`;
     if (result.ok) {
       console.info(`${tag} sent ${sent} messageId=${result.messageId ?? "unreported"}`);
@@ -512,6 +628,51 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string): Pr
       // re-uploads, because PushTokenUploadPolicy sees stored == uploaded. Push to that phone would be
       // dead until the next rotation, with no error anywhere. The `pushToken` condition also means a
       // device deleted mid-send is a no-op instead of a throw inside this try.
+      const isUnregistered =
+        classifyPushError(result) === "unregistered" &&
+        Boolean(device.childId) &&
+        Boolean(device.child?.familyId);
+
+      if (isUnregistered) {
+        // #1305 Item 23 (Codex 7315246535): clear the token, mark the device offline, and persist
+        // the critical parent alert inside ONE atomic transaction. If the alert insert fails
+        // transiently, the transaction rolls back so `pushToken` stays intact and the next wake or
+        // probe retries cleanly without silently dropping the alert.
+        const { storeAppUninstalledAlert, tokenFingerprint } = await import("../uninstallAlert.js");
+        const owner = { deviceId, childId: device.childId, familyId: device.child!.familyId };
+        const txResult = await prisma.$transaction(async (tx) => {
+          // The device's family and child first, as every writer does. Gone meanwhile: nothing to clear or tell.
+          if (!(await lockDeviceWithOwner(tx, owner))) {
+            return { cleared: false, dispatch: null as null | (() => Promise<void>) };
+          }
+          const cleared = await tx.device.updateMany({
+            where: { id: deviceId, pushToken: device.pushToken },
+            data: { pushToken: null, status: "offline" },
+          });
+          if (cleared.count === 0) {
+            return { cleared: false, dispatch: null as null | (() => Promise<void>) };
+          }
+          const stored = await storeAppUninstalledAlert(
+            {
+              deviceId,
+              childId: device.childId,
+              familyId: device.child!.familyId,
+              childName: device.child!.displayName ?? "your child",
+              model: deviceDisplayName(device, "device"),
+              signal: "push_unregistered",
+              discriminator: tokenFingerprint(device.pushToken!),
+            },
+            tx,
+          );
+          return { cleared: true, dispatch: stored.dispatch };
+        });
+        console.info(`${tag} failed ${sent} reason=${result.reason} tokenCleared=${txResult.cleared}`);
+        if (txResult.dispatch) {
+          await txResult.dispatch().catch(() => undefined);
+        }
+        return { ...outcome, clearedToken: txResult.cleared };
+      }
+
       const cleared = await prisma.device.updateMany({
         where: { id: deviceId, pushToken: device.pushToken },
         data: { pushToken: null },
@@ -530,15 +691,16 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string): Pr
 /**
  * Test seam: swap the wake sender so a command-path test can assert the fan-out without a provider.
  * Production leaves it as [notifyDeviceWake]. The second argument is the command id (#673): a fake may
- * ignore it, and the wake log is where it is used.
+ * ignore it, and the wake log is where it is used. The third argument is the command type (#750):
+ * only an iOS `ring` becomes a visible alert.
  */
-let deviceWakeSender: (deviceId: string, commandId?: string) => Promise<WakeOutcome> = notifyDeviceWake;
+let deviceWakeSender: (deviceId: string, commandId?: string, commandType?: string) => Promise<WakeOutcome> = notifyDeviceWake;
 
-export function setDeviceWakeSender(fn: ((deviceId: string, commandId?: string) => Promise<WakeOutcome>) | null): void {
+export function setDeviceWakeSender(fn: ((deviceId: string, commandId?: string, commandType?: string) => Promise<WakeOutcome>) | null): void {
   deviceWakeSender = fn ?? notifyDeviceWake;
 }
 
-export function getDeviceWakeSender(): (deviceId: string, commandId?: string) => Promise<WakeOutcome> {
+export function getDeviceWakeSender(): (deviceId: string, commandId?: string, commandType?: string) => Promise<WakeOutcome> {
   return deviceWakeSender;
 }
 
@@ -550,10 +712,81 @@ export function getDeviceWakeSender(): (deviceId: string, commandId?: string) =>
  * [commandId] is the `DeviceCommand` row this wake is for, carried only so the log line can name it
  * (#673). It is not part of the push: the payload stays `{ "w": "1" }`.
  */
-export function wakeDeviceDetached(deviceId: string, commandId?: string): void {
+export function wakeDeviceDetached(deviceId: string, commandId?: string, commandType?: string): void {
   try {
-    void deviceWakeSender(deviceId, commandId).catch(() => undefined);
+    void deviceWakeSender(deviceId, commandId, commandType).catch(() => undefined);
   } catch {
     /* a sender that throws synchronously is not allowed to fail the caller */
   }
+}
+
+export interface RevokedDeviceWakeTarget {
+  id: string;
+  pushToken?: string | null;
+  platform?: string | null;
+}
+
+/**
+ * Wake a device whose DB row has ALREADY been deleted and revoked (`DELETE /v1/devices/:id` or
+ * `eraseChildData`, #1129). Uses the push token captured before the delete so the phone drains
+ * immediately, receives `401 device_revoked`, and completes its local unlink without waiting for
+ * the next 15-30 minute periodic WorkManager poll. Never writes back to `prisma.device` because
+ * the row is already gone.
+ */
+export async function notifyRevokedDeviceWake(target: RevokedDeviceWakeTarget): Promise<WakeOutcome> {
+  const outcome: WakeOutcome = { delivered: 0, clearedToken: false, skipped: null };
+  const tag = `[push] device wake command=device_revoked device=${target.id}`;
+  try {
+    const providers = getPushProviders();
+    if (providers.size === 0) {
+      if (!warnedUnconfigured) {
+        console.warn("[push] no provider configured (set FCM_SERVICE_ACCOUNT_JSON or APNS_*); device wake disabled");
+        warnedUnconfigured = true;
+      }
+      return { ...outcome, skipped: "no_providers" };
+    }
+    if (!target.pushToken) {
+      console.info(`${tag} skipped skip=no_token`);
+      return { ...outcome, skipped: "no_token" };
+    }
+    const provider = deviceWakeProviderFor((target.platform ?? "android") as PushPlatform, providers);
+    if (!provider) {
+      console.info(`${tag} skipped skip=unsupported_platform`);
+      return { ...outcome, skipped: "unsupported_platform" };
+    }
+    const message = buildDeviceWakeMessage();
+    const result = await sendPush(provider, target.pushToken, message);
+    const sent = `provider=${provider.platform} priority=${message.priority}`;
+    if (result.ok) {
+      console.info(`${tag} sent ${sent} messageId=${result.messageId ?? "unreported"}`);
+      return { ...outcome, delivered: 1 };
+    }
+    console.info(`${tag} failed ${sent} reason=${result.reason}`);
+    return outcome;
+  } catch (err) {
+    console.error(`${tag} threw`, err);
+    return outcome;
+  }
+}
+
+let revokedDeviceWakeSender: (target: RevokedDeviceWakeTarget) => Promise<WakeOutcome> = notifyRevokedDeviceWake;
+
+export function setRevokedDeviceWakeSender(
+  fn: ((target: RevokedDeviceWakeTarget) => Promise<WakeOutcome>) | null,
+): void {
+  revokedDeviceWakeSender = fn ?? notifyRevokedDeviceWake;
+}
+
+export function getRevokedDeviceWakeSender(): (target: RevokedDeviceWakeTarget) => Promise<WakeOutcome> {
+  return revokedDeviceWakeSender;
+}
+
+export function wakeRevokedDeviceDetached(target: RevokedDeviceWakeTarget): void {
+  try {
+    void revokedDeviceWakeSender(target).catch(() => undefined);
+  } catch {
+    /* best-effort wake must never fail a completed revocation */
+  }
+  void planSecondRemovalWake(target).catch((err) =>
+    console.warn("[push] second removal wake not planned", err instanceof Error ? err.name : "unknown"));
 }

@@ -12,6 +12,8 @@ enum class AdminDisabledOutcome(
     val marksAdminDisabledPending: Boolean,
     /** Enqueue the tamper alert now instead of waiting for the 60-s poll. */
     val enqueuesExpeditedAlert: Boolean,
+    /** #1419: eligible to notify `POST /v1/devices/:id/protection-removed` (still gated on configured PIN). */
+    val notifiesServerProtectionRemoved: Boolean,
 ) {
     /**
      * The parent verified the PIN inside the sanctioned window: record the deliberate removal and
@@ -21,6 +23,7 @@ enum class AdminDisabledOutcome(
         recordsParentRemoval = true,
         marksAdminDisabledPending = false,
         enqueuesExpeditedAlert = false,
+        notifiesServerProtectionRemoved = true,
     ),
 
     /** No sanctioned window was open: this is an out-of-band removal and the parent is alerted. */
@@ -28,6 +31,7 @@ enum class AdminDisabledOutcome(
         recordsParentRemoval = false,
         marksAdminDisabledPending = true,
         enqueuesExpeditedAlert = true,
+        notifiesServerProtectionRemoved = false,
     ),
 }
 

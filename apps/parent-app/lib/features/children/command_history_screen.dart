@@ -5,30 +5,10 @@ import 'package:intl/intl.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../l10n/l10n.dart';
-import '../../theme/app_tokens.dart';
 import 'command_messages.dart';
+export 'command_messages.dart' show commandStatusColor, commandStatusIcon;
+import 'pending_command_watcher.dart';
 import '../../providers/family_provider.dart';
-
-IconData commandStatusIcon(String status) => switch (status) {
-      'acked' => Icons.check_circle,
-      'delivered' => Icons.cloud_done,
-      'failed' => Icons.error,
-      'expired' => Icons.history_toggle_off,
-      _ => Icons.schedule,
-    };
-
-/// #935 / UI/UX Bureau contrast fix: use [AppTokens] text-safe semantic foregrounds
-/// (>= 4.5:1 WCAG AA against light/dark card surfaces) instead of raw Material shades.
-Color commandStatusColor(BuildContext context, String status) {
-  final tokens = context.tokens;
-  return switch (status) {
-    'acked' => tokens.ok,
-    'delivered' => tokens.severityInfoText,
-    'failed' => tokens.danger,
-    'expired' => tokens.onSurfaceVariant,
-    _ => tokens.warn,
-  };
-}
 
 String formatCommandTime(BuildContext context, DateTime? at) => at == null
     ? context.l10n.timeUnknown
@@ -65,28 +45,31 @@ class CommandHistoryScreen extends ConsumerWidget {
               ),
             );
           }
-          return RefreshIndicator(
-            // #876: this list had no manual refresh either; the Retry button only existed on the error state.
-            onRefresh: () async {
-              ref.invalidate(familyProvider);
-              for (final device in devices) {
-                ref.invalidate(deviceCommandHistoryProvider(device.id));
-              }
-            },
-            child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text(
-                l10n.deliveryExplanation,
-                style: Theme.of(context).textTheme.bodySmall,
+          return PendingCommandWatcher(
+            deviceIds: [for (final d in devices) d.id],
+            child: RefreshIndicator(
+              // #876: this list had no manual refresh either; the Retry button only existed on the error state.
+              onRefresh: () async {
+                ref.invalidate(familyProvider);
+                for (final device in devices) {
+                  ref.invalidate(deviceCommandHistoryProvider(device.id));
+                }
+              },
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text(
+                    l10n.deliveryExplanation,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 12),
+                  for (final device in devices) ...[
+                    _DeviceCommandSection(device: device),
+                    const SizedBox(height: 12),
+                  ],
+                ],
               ),
-              const SizedBox(height: 12),
-              for (final device in devices) ...[
-                _DeviceCommandSection(device: device),
-                const SizedBox(height: 12),
-              ],
-            ],
             ),
           );
         },
@@ -122,7 +105,7 @@ class _DeviceCommandSection extends ConsumerWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    device.model,
+                    device.effectiveName,
                     style: Theme.of(context).textTheme.titleMedium,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -164,7 +147,7 @@ class _DeviceCommandSection extends ConsumerWidget {
                   : Column(
                       children: [
                         for (final command in commands)
-                          _CommandTile(command: command, deviceModel: device.model),
+                          _CommandTile(command: command, device: device),
                       ],
                     ),
             ),
@@ -177,13 +160,13 @@ class _DeviceCommandSection extends ConsumerWidget {
 
 class _CommandTile extends StatelessWidget {
   final DeviceCommand command;
-  final String deviceModel;
-  const _CommandTile({required this.command, required this.deviceModel});
+  final Device device;
+  const _CommandTile({required this.command, required this.device});
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final color = commandStatusColor(context, command.status);
+    final color = commandColor(context, command);
     final events = <String>[
       l10n.createdEvent(formatCommandTime(context, command.createdAt)),
       if (command.deliveredAt != null)
@@ -194,12 +177,12 @@ class _CommandTile extends StatelessWidget {
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
-      leading: Icon(commandStatusIcon(command.status), color: color, size: 20),
+      leading: Icon(commandIcon(command), color: color, size: 20),
       title: Text(l10n.commandType(command.type)),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.commandStatus(command.status),
+          Text(commandStatusText(l10n, command),
               style: TextStyle(color: color)),
           Text(events.join(' · '),
               style: Theme.of(context).textTheme.bodySmall),
@@ -208,7 +191,9 @@ class _CommandTile extends StatelessWidget {
           if (command.refusalReason != null)
             Text(
               commandRefusalText(
-                  l10n, command.type, deviceModel, command.refusalReason),
+                l10n, command.type, device.effectiveName, command.refusalReason,
+                devicePlatform: command.deviceId == device.id ? device.platform : null,
+              ),
               style: Theme.of(context)
                   .textTheme
                   .bodySmall

@@ -155,6 +155,30 @@ locals {
         dimensions  = { ClusterName = aws_ecs_cluster.main.name, ServiceName = aws_ecs_service.api[0].name }
       }
     } : {},
+    # AWS reviews an account at 5% bounces or 0.1% complaints and can pause its sending, which would stop
+    # sign-up and password-reset mail for everyone. These ring before that point.
+    local.production_api_task_role_arn != null ? {
+      "email-bounce-rate" = {
+        description = "More than 3% of our e-mails bounced (AWS reviews the account at 5% and can stop our sending)."
+        namespace   = "AWS/SES"
+        metric      = "Reputation.BounceRate"
+        statistic   = "Average"
+        threshold   = 0.03
+        operator    = "GreaterThanThreshold"
+        periods     = 1
+        dimensions  = {}
+      }
+      "email-complaint-rate" = {
+        description = "More than 0.05% of our e-mails were reported as spam (AWS reviews the account at 0.1% and can stop our sending)."
+        namespace   = "AWS/SES"
+        metric      = "Reputation.ComplaintRate"
+        statistic   = "Average"
+        threshold   = 0.0005
+        operator    = "GreaterThanThreshold"
+        periods     = 1
+        dimensions  = {}
+      }
+    } : {},
   ) : {}
 }
 

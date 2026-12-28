@@ -14,6 +14,21 @@ export function siteNamesEnabled(env: NodeJS.ProcessEnv = process.env): boolean 
 }
 
 /**
+ * The server's own words for a blocked site. The filter sees that the device asked for the address, never
+ * whether a person opened the page: an app or an advert can ask for it alone.
+ */
+export const GENERIC_WEB_THREAT_TITLE = "Blocked site";
+export const GENERIC_WEB_THREAT_BODY =
+  "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.";
+
+export const SUGGESTIVE_SITE_CATEGORY = "suggestive_site";
+
+/** A second default-off gate for collecting names for suggestive-site alerts (#1817). */
+export function suggestiveSiteAlertsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return siteNamesEnabled(env) && env.SUGGESTIVE_SITE_ALERTS_ENABLED === "true";
+}
+
+/**
  * One list, because three different owners would drift: our own API, the search-enforcement hosts the
  * DNS filter forces (they are the filter talking to itself), and the names Android and the OS resolve
  * to decide whether the phone is online. A report that showed these would say "sites your child

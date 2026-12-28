@@ -6,13 +6,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
+import '../../widgets/play_protect_update_card.dart';
+import 'child_not_available_notice.dart';
+import 'pair_p05_screen.dart';
 import 'pair_qr_payload.dart';
+import 'pairing_completion.dart';
 
 /// Full-screen first-run pairing view: the six-digit code as a scannable QR,
 /// the same code in large type for the child app's keyboard, a countdown to the
@@ -52,6 +59,9 @@ class PairingQrScreen extends ConsumerStatefulWidget {
 }
 
 class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
+  int _generation = 0;
+  int _claimReadSeq = 0;
+  int _latestAppliedClaimReadSeq = 0;
   String? _code;
   String? _payload;
   DateTime? _expiresAt;
@@ -60,6 +70,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
   /// Storing the kind (not a translated string) lets the copy follow a locale
   /// change while the screen is open.
   String? _errorKind;
+  String? _unavailableText;
   bool _loading = true;
   Timer? _timer;
 
@@ -80,24 +91,44 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
   @override
   void initState() {
     super.initState();
-    _generate();
+    if (!ref.read(p05PairEnabledProvider)) {
+      _generate();
+    }
   }
 
   @override
   void dispose() {
+    _generation += 1;
     _timer?.cancel();
     _claimTimer?.cancel();
     super.dispose();
   }
 
+  static int _claimStatusRank(Object? status) => switch (status) {
+        'paired' || 'denied' => 3,
+        'approved' => 2,
+        'pending' => 1,
+        _ => 0,
+      };
+
   Future<void> _generate() async {
+    final generation = ++_generation;
+    _claimReadSeq = 0;
+    _latestAppliedClaimReadSeq = 0;
+    _timer?.cancel();
     _claimTimer?.cancel();
     setState(() {
       _loading = true;
+      _code = null;
+      _payload = null;
+      _expiresAt = null;
       _errorKind = null;
+      _unavailableText = null;
+      _checking = false;
       _notPairedYet = false;
       _checkFailed = false;
       _claim = null;
+      _deciding = false;
       _decisionFailed = false;
     });
     try {
@@ -105,6 +136,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
         '/v1/devices/pair',
         data: {'childId': widget.childId},
       );
+      if (!mounted || generation != _generation) return;
       final data = Map<String, dynamic>.from(res.data as Map);
       final rawCode = data['code'];
       final code = rawCode is String ? normalizeDigits(rawCode) : null;
@@ -119,29 +151,34 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
         code: code,
         apiBaseUrl: ref.read(apiClientProvider).raw.options.baseUrl,
       ).encode();
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _code = code;
         _payload = payload;
         _expiresAt = expiresAt;
+        _claim = null;
+        _deciding = false;
+        _decisionFailed = false;
         _loading = false;
       });
-      _startCountdown();
-      _startClaimWatch();
+      ref.read(activePairingSessionProvider.notifier).state = ActivePairingSession(code: code, childId: widget.childId, expiresAt: expiresAt);
+      _startCountdown(generation);
+      _startClaimWatch(generation);
     } on DioException catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
+        _unavailableText = childNotAvailableText(context.l10n, e);
         _errorKind = e.response?.statusCode == 428 ? 'consent' : 'network';
       });
     } on FormatException {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
         _errorKind = 'format';
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
         _errorKind = 'network';
@@ -149,24 +186,28 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
     }
   }
 
-  void _startCountdown() {
+  void _startCountdown(int generation) {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       if (_remaining == Duration.zero) _timer?.cancel();
       setState(() {});
     });
   }
 
-  void _startClaimWatch() {
+  void _startClaimWatch(int generation) {
     _claimTimer?.cancel();
-    _claimTimer =
-        Timer.periodic(const Duration(seconds: 2), (_) => _readClaim());
+    _claimTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _readClaim(expectedGeneration: generation),
+    );
   }
 
   /// One read of the claim on the shown code. A failed read (including the 404 of an expired or used
   /// code) is a missed tick, not an answer; the next tick tries again.
-  Future<void> _readClaim() async {
+  Future<void> _readClaim({int? expectedGeneration}) async {
+    final generation = expectedGeneration ?? _generation;
+    if (generation != _generation) return;
     final code = _code;
     final status = _claim?['status'];
     if (code == null || _expired || _deciding) return;
@@ -174,17 +215,40 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
       _claimTimer?.cancel();
       return;
     }
+    final readSeq = ++_claimReadSeq;
     try {
       final res = await ref
           .read(apiClientProvider)
           .raw
           .get('/v1/devices/pair/$code/claim');
-      if (!mounted || code != _code || _deciding) return;
-      final data = Map<String, dynamic>.from(res.data as Map);
-      setState(() => _claim = data);
-      if (data['status'] == 'paired') {
+      if (!mounted ||
+          generation != _generation ||
+          code != _code ||
+          _deciding ||
+          readSeq < _latestAppliedClaimReadSeq) {
+        return;
+      }
+      final currentStatus = _claim?['status'];
+      if (currentStatus == 'paired' || currentStatus == 'denied') {
         _claimTimer?.cancel();
-        ref.invalidate(familyProvider);
+        return;
+      }
+      final data = Map<String, dynamic>.from(res.data as Map);
+      final incomingStatus = data['status'];
+      if (_claimStatusRank(incomingStatus) < _claimStatusRank(currentStatus)) {
+        return;
+      }
+      _latestAppliedClaimReadSeq = readSeq;
+      setState(() => _claim = data);
+      if (incomingStatus == 'paired') {
+        _claimTimer?.cancel();
+        _timer?.cancel();
+        if (mounted && generation == _generation) {
+          if (ref.read(activePairingSessionProvider)?.code == code) {
+            ref.read(activePairingSessionProvider.notifier).state = null;
+          }
+          ref.invalidate(familyProvider);
+        }
       }
     } catch (_) {
       // Missed tick.
@@ -193,8 +257,10 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
 
   /// Allow or Deny the pending claim. Only after Allow does the phone get its device token.
   Future<void> _decide({required bool allow}) async {
+    final generation = _generation;
+    final code = _code;
     final claimId = _claim?['claimId'] as String?;
-    if (claimId == null) return;
+    if (code == null || claimId == null || _expired) return;
     setState(() {
       _deciding = true;
       _decisionFailed = false;
@@ -204,14 +270,29 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
           .read(apiClientProvider)
           .raw
           .post('/v1/devices/pair/claims/$claimId/${allow ? 'approve' : 'deny'}');
-      if (!mounted) return;
+      if (!mounted ||
+          generation != _generation ||
+          code != _code ||
+          _claim?['claimId'] != claimId) {
+        return;
+      }
       setState(() {
         _deciding = false;
         _claim = {...?_claim, 'status': allow ? 'approved' : 'denied'};
       });
-      if (!allow) _claimTimer?.cancel();
+      if (!allow) {
+        _claimTimer?.cancel();
+        if (ref.read(activePairingSessionProvider)?.code == _code) {
+          ref.read(activePairingSessionProvider.notifier).state = null;
+        }
+      }
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted ||
+          generation != _generation ||
+          code != _code ||
+          _claim?['claimId'] != claimId) {
+        return;
+      }
       setState(() {
         _deciding = false;
         _decisionFailed = true;
@@ -243,6 +324,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
   /// Wizard-only: ask the server whether a device exists for [childId] now.
   /// Advancing only on a confirmed device is what keeps the Done step honest.
   Future<void> _checkPairing() async {
+    final generation = _generation;
     setState(() {
       _checking = true;
       _notPairedYet = false;
@@ -251,7 +333,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
     try {
       ref.invalidate(familyProvider);
       final overview = await ref.read(familyProvider.future);
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() => _checking = false);
       if (overview.devicesFor(widget.childId).isNotEmpty) {
         widget.onContinue?.call();
@@ -259,7 +341,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
         setState(() => _notPairedYet = true);
       }
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _checking = false;
         _checkFailed = true;
@@ -267,17 +349,36 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
     }
   }
 
+  /// The server says the phone that used this code is paired: the code is spent, so everything about it goes
+  /// and the page only leads on.
+  bool get _claimPaired => _claim?['status'] == 'paired';
+
   bool _paired(FamilyOverview? overview) =>
       overview?.devicesFor(widget.childId).isNotEmpty ?? false;
 
   @override
   Widget build(BuildContext context) {
+    // #1179 P-05 Pair behind switch (legacy PairingQrScreen stays as fallback).
+    if (ref.watch(p05PairEnabledProvider)) {
+      return PairP05Screen(
+        childId: widget.childId,
+        clock: widget.clock,
+        childName: widget.childName,
+        onBack: widget.onBack,
+        onContinue: widget.onContinue ??
+            (widget.onboarding
+                ? null
+                : () => completeStandalonePairing(context, widget.childId)),
+        onSkip: widget.onSkip,
+      );
+    }
     final l10n = context.l10n;
     final overview = ref.watch(familyProvider).valueOrNull;
-    final paired = widget.onboarding && _paired(overview);
+    final paired = widget.onboarding && (_claimPaired || _paired(overview));
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.pairADevice),
+      appBar: fittingAppBar(
+        context,
+        title: l10n.pairADevice,
         leading: widget.onboarding && widget.onBack != null
             ? BackButton(onPressed: widget.onBack)
             : null,
@@ -286,7 +387,10 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.lg),
           children: [
-            if (widget.onboarding) ...[
+            // A closed child (#1372) has nothing to install or scan.
+            if (_unavailableText != null || _claimPaired)
+              const SizedBox.shrink()
+            else if (widget.onboarding) ...[
               Text(
                 l10n.onboardingPairIntro(widget.childName ?? l10n.childFallback),
                 key: const ValueKey('onboardingPairIntro'),
@@ -314,6 +418,8 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
                 padding: EdgeInsets.all(AppSpace.xxl),
                 child: Center(child: CircularProgressIndicator()),
               )
+            else if (_unavailableText case final text?)
+              ChildNotAvailableNotice(text: text, onBack: widget.onboarding ? widget.onBack : null)
             else if (_errorKind != null) ...[
               Text(
                 switch (_errorKind) {
@@ -359,23 +465,30 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
                         ?.copyWith(color: context.tokens.danger),
                   ),
                 ),
+              if (_unavailableText == null)
               FilledButton(
                 key: const ValueKey('onboardingPairDone'),
-                onPressed: (_checking || _expired || _errorKind != null) ? null : _checkPairing,
+                onPressed: (_checking || (_expired && !_claimPaired) || _errorKind != null) ? null : _checkPairing,
                 child: _checking
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : Text(paired ? l10n.continueLabel : l10n.onboardingPairConfirm),
               ),
-              TextButton(
-                key: const ValueKey('onboardingPairSkip'),
-                onPressed: _checking ? null : widget.onSkip,
-                child: Text(l10n.onboardingPairLater),
-              ),
-              Text(
-                l10n.onboardingPairLaterNote,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              if (!_claimPaired) ...[
+                TextButton(
+                  key: const ValueKey('onboardingPairSkip'),
+                  onPressed: _checking ? null : widget.onSkip,
+                  child: Text(l10n.onboardingPairLater),
+                ),
+                Text(
+                  l10n.onboardingPairLaterNote,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ],
+            if (showsFullChildHelp && !_loading && _unavailableText == null && !_claimPaired) ...[
+              const SizedBox(height: AppSpace.lg),
+              PlayProtectUpdateCard.pairing(childName: widget.childName),
             ],
           ],
         ),
@@ -485,6 +598,21 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [_buildClaim(context)],
+      );
+    }
+    // The first setup has its own Continue below, which asks the server once more before it goes on.
+    if (_claimPaired) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildClaim(context),
+          if (!widget.onboarding)
+            FilledButton(
+              key: const ValueKey('pairingContinue'),
+              onPressed: () => completeStandalonePairing(context, widget.childId),
+              child: Text(l10n.continueLabel),
+            ),
+        ],
       );
     }
     return Column(

@@ -1,0 +1,44 @@
+# ADR-0052: Parent phone-code 2FA (SMS second factor)
+
+- **Status:** accepted (`#1305` item 13; approved by Claude in `#1305#7252357600`, rebalanced to Antigravity in `#1305#7253318054`)
+- **Date:** 2026-11-29
+- **Reviewers:** Codex, Ahmed (R3 security key), Claude (lead)
+
+## Context
+
+Parents need an optional phone-code (SMS) second factor for accounts that do not enrol an authenticator app (TOTP), and verified parent phone numbers also unlock SOS SMS delivery (`#1316`). SMS is weaker than TOTP (SIM swap, carrier interception, SMS pumping cost), and AWS sandbox spend is capped at US\$1/month (with US\$20/month as the outer staging budget).
+
+## Decision
+
+1. **Additive schema (`0050_phone_code_2fa`):**
+   - `Parent` gains nullable `phoneNumber` (normalized E.164, **not globally unique** — login identifies the parent by email + password), `phoneVerifiedAt`, and `mfaSmsEnabled` (`default(false)`). Responses expose only `maskedPhone` (last 2–3 digits) and booleans — never the full number.
+   - New durable `PhoneVerificationChallenge` table holds `id`, `parentId`, `purpose` (`link_phone` | `change_phone` | `login`), `targetPhone`, `codeDigest` (64-char hex HMAC-SHA256 keyed digest), `expiresAt`, `attempts`, `lockedAt`, `usedAt`, `invalidatedAt`, and `createdAt`.
+   - Registered in `FAMILY_SCOPED_DELETES` and `PARENT_SCOPED_DELETES` so account/family deletion erases every challenge row.
+2. **Challenge-bound keyed digest & constant-time verification:**
+   - Codes are 6-digit random decimals stored only as an HMAC-SHA256 digest bound to `v1:<challengeId>:<parentId>:<purpose>:<targetPhone>:<code>` keyed by a server secret separate from the challenge database (`SMS_CODE_HMAC_SECRET`, with HKDF-separated fallback in dev/test).
+   - Verification uses `crypto.timingSafeEqual`. After 5 wrong guesses, the challenge is **locked** (`lockedAt` set), not merely counted.
+   - An **account-wide attempt budget across resends** (`sms:2fa:acct-attempts:<parentId>`, default 10 failures / 15 min) ensures replacing a code never replenishes guesses.
+   - Issuing a new challenge atomically invalidates prior open challenges for `(parentId, purpose)`.
+3. **No downgrade from TOTP & session revocation on factor/phone changes:**
+   - Enrolled TOTP (`mfaEnabled && mfaSecret != null`) ALWAYS takes precedence at `/login`; a parent cannot bypass enrolled TOTP by choosing SMS at login, nor enable/disable SMS or change a verified phone without strong re-auth (valid TOTP code whenever TOTP is enrolled).
+   - Enabling or disabling SMS 2FA, or changing an already-verified phone number, revokes all other sessions atomically (`Parent.sessionVersion` increment + push-token retirement + refresh retirement + `session_revoked` realtime signal, matching `#1252`).
+   - Changing an already-verified phone number requires re-auth + code to the **new** number, sends notices to the **old** phone number and the account email (`phoneChangedEmail`), and revokes sessions.
+   - TOTP recovery (`/mfa/recover`) and TOTP reset (`/mfa/reset/complete`) disable `mfaSmsEnabled` too (`mfaSecret: null, mfaSmsEnabled: false`) while preserving `phoneNumber` + `phoneVerifiedAt` for deliberate re-enrolment behind re-auth.
+4. **Login flow & recovery when SMS is unavailable:**
+   - Wrong email or password returns `401 invalid_credentials` and **never sends an SMS**.
+   - An SMS-only MFA account (`mfaEnabled && mfaSmsEnabled && !mfaSecret`) receives a short-lived (5 min) single-use password-bound login challenge and **`401 mfa_sms_required`** + `{ challengeId, maskedPhone, expiresAt, recoveryOptions: ["recovery_code", "mfa_reset"] }` with **zero** access/refresh tokens. Only `POST /v1/auth/login/sms-verify` atomically spends the challenge and mints the session.
+   - When `SmsSender` returns `disabled`, `temporarily_failed`, or `permanently_failed`, `/login` returns **`401 mfa_sms_unavailable`** with `deliveryStatus` and `recoveryOptions: ["recovery_code", "mfa_reset"]`, preserving one-time recovery codes (issued automatically when SMS 2FA is enabled if no live batch exists) and email/witness MFA reset (`ADR-0031`).
+5. **Shared `SmsSender` seam & SMS-pumping controls:**
+   - Uses `services/api/src/lib/sms/index.ts` (`SmsSender.send({ to, body }): Promise<SmsResult>`, closed result set `accepted | temporarily_failed | permanently_failed | disabled`, default `DisabledSmsSender`, zero AWS calls/types and zero codes or full destinations in logs/errors).
+   - Enforces country prefix allow-list (`SMS_ALLOWED_COUNTRIES`), 60 s per-parent resend cooldown, per-parent daily send cap (counting link, change, and login challenges), global daily send cap, 15-minute spike alert log (`[security:sms-spike]`), and fail-closed in-process fallback (expired-only pruning + fail-closed saturation) during a Redis outage.
+
+## Alternatives considered
+
+- **Bare SHA-256 hash of 6-digit code:** Rejected — a 6-digit space (10^6) is trivially brute-forced offline if the challenge table leaks; a challenge-bound keyed HMAC digest using an out-of-DB secret removes offline recovery.
+- **Allowing SMS as a login fallback for TOTP accounts:** Rejected (Ahmed `7247488442`) — weakens TOTP accounts to SIM-swap level.
+- **Globally unique phone numbers:** Rejected (Kimi `7247408830`) — parents authenticate by email + password, and shared/recycled family numbers must not create account-enumeration or lock-out vectors.
+
+## Consequences
+
+- **Good:** Parents without an authenticator app can protect accounts with 2FA; verified phones are stored cleanly for SOS SMS (`#1316`) and lock-screen emergency call; zero AWS coupling or PII leakage in logs.
+- **Costs:** Requires R3 additive migration (`0050_phone_code_2fa`) and dedicated secret (`SMS_CODE_HMAC_SECRET`) in production Secrets Manager; live carrier SMS delivery waits on Codex's Frankfurt SNS adapter and UAE sender registration (sandbox capped at US\$1/month); Parent Flutter UI screens for phone linking/SMS 2FA are tracked separately from this API PR.

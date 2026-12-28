@@ -11,6 +11,7 @@ import 'package:familyshield_parent/providers/auth_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'insights_rows.dart';
 
 /// #841 conditions 4 and 5 (UI/UX Bureau): the reports screen at 320 px with 200 % text.
 ///
@@ -188,8 +189,10 @@ void main() {
   group('blocked-domain count at 320 px / 200 % (condition 5)', () {
     testWidgets('the count moves to its own line under the host', (tester) async {
       await pumpReports(tester, width: 320, scale: 2.0);
+      await tapInsightsRow(tester, insightsWebRow);
 
       final tile = find.byKey(const ValueKey('blockedDomain-tiktok.com'));
+      await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
       expect(tile, findsOneWidget);
       final widget = tester.widget<ListTile>(tile);
       // Mutant: go back to `trailing: Text(l10n.blockedTimes(...))` at every width — trailing is non-null
@@ -201,13 +204,17 @@ void main() {
 
     testWidgets('the host itself is isolated and breakable at its dots, in full', (tester) async {
       await pumpReports(tester, width: 320, scale: 2.0);
+      await tapInsightsRow(tester, insightsWebRow);
 
       // Same rule as the history rows (condition 2): a host is a name, so it is drawn whole.
-      expect(find.text(ltrIsolateHost('a-very-long-blocked-site.example.co.uk')), findsOneWidget);
+      final host = find.text(ltrIsolateHost('a-very-long-blocked-site.example.co.uk'));
+      await tester.scrollUntilVisible(host, 200, scrollable: find.byType(Scrollable).first);
+      expect(host, findsOneWidget);
     });
 
     testWidgets('on a wide screen at 100 % the count stays a trailing column', (tester) async {
       await pumpReports(tester, width: 800, scale: 1.0);
+      await tapInsightsRow(tester, insightsWebRow);
 
       final widget = tester.widget<ListTile>(find.byKey(const ValueKey('blockedDomain-tiktok.com')));
       expect(widget.trailing, isNotNull, reason: 'the wide layout the Bureau already reviewed is unchanged');

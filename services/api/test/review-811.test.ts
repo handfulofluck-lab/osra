@@ -74,7 +74,7 @@ describe("R3 review: immutable end of eligibility", () => {
 
   it.each([
     ["active", "2026-11-01T00:00:00.000Z", "2026-11-01T00:00:00.000Z"],
-    ["on_hold", "2026-09-08T23:00:00.000Z", "2026-11-14T23:00:00.000Z"],
+    ["grace", "2026-09-08T23:00:00.000Z", "2026-11-14T23:00:00.000Z"],
   ])("uses the historical lapse date when a %s row is refunded later", async (status, expiresAt, naturalEnd) => {
     prismaMock.familyPurchase.findUnique.mockResolvedValue(purchase({
       status, endedAt: null, expiresAt: new Date(expiresAt), lastVerifiedAt: new Date("2026-09-09T00:00:00.000Z"),
@@ -85,11 +85,11 @@ describe("R3 review: immutable end of eligibility", () => {
     }));
   });
 
-  it.each(["grace", "on_hold"])("treats a %s row with no expiry as ineligible and warns", async (status) => {
+  it("treats a grace row with no expiry as ineligible and warns", async () => {
     const warn = vi.fn();
-    prismaMock.familyPurchase.findMany.mockResolvedValue([purchase({ status, expiresAt: null })]);
+    prismaMock.familyPurchase.findMany.mockResolvedValue([purchase({ status: "grace", expiresAt: null })]);
     expect(await entitlement("fam-1", new Date("2026-11-15T00:00:00.000Z"), warn)).toEqual({
-      plan: null, until: null, source: null, manage_on: null,
+      plan: null, status: "ended", until: null, auto_renews: false, source: null, manage_on: null,
     });
     expect(warn).toHaveBeenCalledWith({ familyId: "fam-1" }, "family_plan_missing_expiry");
   });
@@ -99,7 +99,7 @@ describe("R3 review: immutable end of eligibility", () => {
     try {
       prismaMock.familyPurchase.findMany.mockResolvedValue([
         purchase({ status: "active", expiresAt: null }),
-        purchase({ status: "on_hold", expiresAt: new Date("2026-01-01T00:00:00.000Z") }),
+        purchase({ status: "grace", expiresAt: new Date("2026-01-01T00:00:00.000Z") }),
       ]);
       await entitlement("fam-1", new Date("2026-11-15T00:00:00.000Z"));
       expect(warning).toHaveBeenCalledTimes(2);
@@ -121,18 +121,18 @@ describe("R3 review: immutable end of eligibility", () => {
     expect(await hasEnforcingPlan("fam-1", new Date("2026-11-15T10:01:00.000Z"))).toBe(false);
   });
 
-  it("bounds grace and hold at 67 days and enforces at the next local 10:00", async () => {
+  it("bounds grace at 67 days and enforces at the next local 10:00", async () => {
     const expiresAt = new Date("2026-09-08T23:00:00.000Z");
-    const held = purchase({ status: "on_hold", expiresAt, endedAt: null, lastVerifiedAt: new Date("2026-09-09T00:00:00.000Z") });
+    const held = purchase({ status: "grace", expiresAt, endedAt: null, lastVerifiedAt: new Date("2026-09-09T00:00:00.000Z") });
     prismaMock.familyPurchase.findMany.mockResolvedValue([held]);
     const warn = vi.fn();
     expect(await entitlement("fam-1", new Date("2026-11-14T22:00:00.000Z"), warn)).toEqual({
-      plan: "family", until: expiresAt.toISOString(), source: "google_play", manage_on: "google_play",
+      plan: "family", status: "grace", until: expiresAt.toISOString(), auto_renews: true, source: "google_play", manage_on: "google_play",
     });
     expect(warn).not.toHaveBeenCalled();
 
     expect(await entitlement("fam-1", new Date("2026-11-15T00:00:00.000Z"), warn)).toEqual({
-      plan: null, until: null, source: null, manage_on: null,
+      plan: null, status: "ended", until: null, auto_renews: false, source: null, manage_on: null,
     });
     expect(warn).toHaveBeenCalledWith(
       { familyId: "fam-1", source: "google_play", storeRefHash: "a".repeat(64) },

@@ -4,6 +4,7 @@
  *
  *   site/index.html            site/ar/index.html            home
  *   site/download/index.html   site/ar/download/index.html   downloads
+ *   site/install/index.html    site/ar/install/index.html    where the Parent app's "Send install link" leads
  *   site/guide/index.html      site/ar/guide/index.html      the public guide
  *
  * and gives the legal pages (privacy, terms, delete-account) the same top bar and footer, leaving their text
@@ -56,7 +57,7 @@ function head(c, { title, description, path, alt }) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#F1F5F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#F4F8F6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0E1417" media="(prefers-color-scheme: dark)">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
@@ -233,18 +234,42 @@ ${comp(d.mac, "laptop", " later")}
 </div>
 </div></section>
 
-<section class="band alt"><div class="wrap">
-<article class="card plat"><div class="head"><span class="tile">${icons.android}</span><h2 style="font-size: 22px; line-height: 28px; margin: 0">${esc(d.full.h2)}</h2></div>
-<span class="status gated">${icons.lock.replace('class="icon"', 'class="icon" style="width:14px;height:14px"')}${esc(d.full.status)}</span>
-<p>${esc(d.full.text)}</p></article>
-</div></section>
-
-<section class="band"><div class="wrap grid two">
+<section class="band alt"><div class="wrap grid two">
 <article class="card"><span class="tile">${icons.mail}</span><h3>${esc(d.beta.h2)}</h3><p>${esc(d.beta.lede)}</p><p style="margin-top: 16px"><a class="button" href="${c.beta}">${esc(d.beta.button)}</a></p></article>
 <article class="card"><span class="tile">${icons.shield}</span><h3>${esc(d.safe.h2)}</h3><p>${esc(d.safe.text)}</p></article>
 </div></section>
 `;
   return page(c, { key: "download", path: p(c, "/download/"), alt: c.lang === "ar" ? "/download/" : "/ar/download/", title: d.title, description: d.description, body });
+}
+
+// The address the Parent app shares ("Send install link", pair_p05_screen.dart). It is opened on the child's phone,
+// so it names OSRA Kids only. The store badges become links when each store has the app.
+function install(c) {
+  const i = c.install;
+  const d = c.download;
+  const store = (label, top) => `<span class="store" aria-disabled="true"><span><small>${esc(top)}</small>${esc(label)}</span></span>`;
+  const body = `<section class="hero"><div class="wrap" style="grid-template-columns: 1fr">
+<div>
+<h1>${esc(i.h1)}</h1>
+<p class="lede">${esc(i.lede)}</p>
+</div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<ol class="steps">
+${i.steps.map((s) => `<li><h2 style="font-size: 18px; line-height: 24px; margin: 0 0 6px">${esc(s.title)}</h2><p>${esc(s.text)}</p></li>`).join("\n")}
+</ol>
+</div></section>
+
+<section class="band"><div class="wrap">
+<article class="card plat"><div class="head"><span class="tile">${icons.phone}</span><div><h2 style="font-size: 22px; line-height: 28px; margin: 0">${esc(d.kids.title)}</h2><p class="req">${esc(d.kids.sub)}</p></div></div>
+<p>${esc(d.kids.text)}</p>
+<span class="status">${esc(d.soon)}</span>
+<div class="actions">${store(d.play, d.getOn)}${store(d.appstore, d.downloadOn)}</div></article>
+<p class="fine"><a href="${p(c, "/guide/")}">${esc(i.link)}</a></p>
+</div></section>
+`;
+  return page(c, { key: "install", path: p(c, "/install/"), alt: c.lang === "ar" ? "/install/" : "/ar/install/", title: i.title, description: i.description, body });
 }
 
 function guide(c, html) {
@@ -285,6 +310,8 @@ const pages = {
   "ar/index.html": home(ar),
   "download/index.html": download(en),
   "ar/download/index.html": download(ar),
+  "install/index.html": install(en),
+  "ar/install/index.html": install(ar),
   "guide/index.html": guide(en, readFileSync(join(HERE, "guide.en.html"), "utf8")),
   "ar/guide/index.html": guide(ar, readFileSync(join(HERE, "guide.ar.html"), "utf8")),
 };

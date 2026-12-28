@@ -1,0 +1,2 @@
+### Pre-test checklist: tap-install pre-flight, staging on main, verification email (#1451, #1450)
+- **Docs only (`docs/QA/pre-test-checklist.md`):** three rows added. PT-22: one named owner installs the exact tester files by tap, completes setup and pairs on staging before any tester gets a build. PT-23: the staging API runs main before every joint test. PT-24: a verification email arrives in a verified inbox (and the password-reset and SOS emails when the run covers them). The go/no-go sentence now counts PT-22 to PT-24 among the pre-flight rows.

@@ -12,7 +12,7 @@
   K31; Ahmed for iPhone, Mac and the security review of the blocklist pipeline.
 - **Related:** ADR-0006 (snippets), ADR-0015 (Android DNS filter), ADR-0020 (family timezone), ADR-0033
   (scoring on Bedrock in the EU), ADR-0034 (capability report), ADR-0036 (Mac agent), ADR-0041 (seven
-  clients). `docs/LOCALIZATION.md`, `services/ai-engine/EVAL.md`. Roadmap rows 3.1, 3.21, 4.1–4.3.
+  clients). `docs/LOCALIZATION.md`, `services/ai-engine/EVAL.md`. Roadmap rows 3.1, 3.21, 3.27 (Arabic Language Bureau), 4.1–4.3.
 
 ## Context
 

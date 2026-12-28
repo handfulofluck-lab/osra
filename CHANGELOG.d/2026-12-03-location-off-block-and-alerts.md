@@ -1,0 +1,7 @@
+### Android child — immediate location-off detection, full-screen block with Quick Settings/Location Settings access, auto-lift, and parent off/on alerts (#1438, #1454 item 2)
+- **Child Android (`LocationOffPolicy`, `LocationOffState`, `LocationOffController`, `LocationOffBlockActivity`, `AccessibilityMonitorService`, `LocationService`, `TamperAlertWorker`, `TamperAlertDedupe`):**
+  - Detects system Location turning off immediately via `MODE_CHANGED_ACTION` / `PROVIDERS_CHANGED_ACTION` in both `LocationService` and `AccessibilityMonitorService`, deduplicating transitions and immediately sending an expedited + direct parent alert (`location_disabled`).
+  - Raises an ADR-0038 full-screen block (`LocationOffBlockActivity`) that blocks all other apps, the launcher, non-Location Settings screens, and split-screen/PiP side windows while keeping Quick Settings pull-down, the system Location settings page (`ACTION_LOCATION_SOURCE_SETTINGS`), Emergency call, and Call a parent reachable.
+  - Automatically lifts the block and alerts the parent (`location_restored`) the moment system Location is turned back on.
+- **API (`deviceSetup.ts`):** Maps `location_disabled` to the `location` setup grant so incomplete pairings follow ADR-0047.
+- **Parent App (`l10n.dart`, `alert_detail_screen.dart`, `command_messages.dart`, `app_{en,ar}.arb`):** Renders localized EN/AR alert titles & bodies for `location_disabled` / `location_restored`, plus localized command refusal copy for `location_services_disabled` (#1454 item 2).

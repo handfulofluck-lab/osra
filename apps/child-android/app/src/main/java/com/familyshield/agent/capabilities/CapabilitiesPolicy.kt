@@ -35,15 +35,22 @@ object CapabilitiesPolicy {
         "battery",
         "usb_debugging",
         "notification_listener",
+        "install_updates",
         // `full_screen_intent` is iOS/desktop vocabulary and Android has no row for it on this build.
     )
 
     /** The two features the Play artefact cannot do at all, so it reports neither. */
     val FULL_ONLY_FEATURES = listOf("notification_scan", "call_sms_log")
 
+    const val FEATURE_RESET_PIN = "reset_pin"
+
     const val GRANTED = "granted"
     const val MISSING = "missing"
+    const val CONFIRMED_UNVERIFIED = "confirmed_unverified"
     const val NOT_APPLICABLE = "not_applicable"
+
+    /** Issue #1236: separate Xiaomi background pop-up grant key so parent-confirmed unread states stay visible. */
+    const val GRANT_MIUI_POPUP = "miui_popup"
 
     const val READY = "ready"
     const val DEGRADED = "degraded"
@@ -71,6 +78,23 @@ object CapabilitiesPolicy {
         val callSmsGranted: Boolean,
         /** osra-security#6 item 2, or null when the reader could not be asked. */
         val profiles: ProfilePolicy.Report?,
+        val installUpdates: Boolean? = null,
+        val updateStale: Boolean = false,
+        /** #1646: verified ready Full build code (`versionCode`) newer than [versionCode], if any. */
+        val pendingUpdateBuild: Long? = null,
+        /** #1646: epoch ms when [pendingUpdateBuild] was first accepted on this device. */
+        val pendingUpdateDetectedAtMs: Long? = null,
+        /**
+         * Issue #1079, Claude's fail-visible ruling: what the filter can promise, from
+         * [com.familyshield.agent.vpn.DnsFilterPolicy.enforcement]. The parent must never be told a category is
+         * blocked while no list enforces it — on child 2 that silence is exactly what happened.
+         */
+        val webFilter: com.familyshield.agent.vpn.DnsFilterPolicy.EnforcementState =
+            com.familyshield.agent.vpn.DnsFilterPolicy.EnforcementState.NOT_APPLICABLE,
+        /** Issue #1236: optional `grants.miui_popup` wire state (`granted` / `missing` / `confirmed_unverified` / `not_applicable`). */
+        val miuiPopupState: String? = null,
+        /** #1108: the encrypted store opens, so a PIN reset from the parent app can be kept. */
+        val pinStoreWritable: Boolean = false,
     )
 
     /**
@@ -96,13 +120,46 @@ object CapabilitiesPolicy {
         )
         out["grants"] = grants(facts)
         out["features"] = features(facts)
+        if (facts.fullBuild && facts.updateStale) out["updateStatus"] = "update_stale"
+        if (facts.fullBuild) {
+            val ready = facts.pendingUpdateBuild
+            if (ready != null && ready > versionCode.toLong()) {
+                val pending = LinkedHashMap<String, Any>()
+                pending["currentBuild"] = versionCode
+                pending["readyBuild"] = ready
+                facts.pendingUpdateDetectedAtMs?.takeIf { it > 0L }?.let { ms ->
+                    pending["detectedAt"] = java.time.Instant.ofEpochMilli(ms).toString()
+                }
+                out["pendingUpdate"] = pending
+            }
+        }
         facts.profiles?.let { out["profiles"] = mapOf("others" to it.others, "kinds" to it.kinds) }
         return out
+    }
+
+    /** The grants this build on this phone can have. ADR-0098: a phone may have no battery switch for OSRA. */
+    fun applicableGrants(fullBuild: Boolean, batterySwitchAvailable: Boolean): Set<String> =
+        GRANT_WIRE.filterTo(LinkedHashSet()) {
+            when (it) {
+                "notification_listener" -> fullBuild
+                "battery" -> batterySwitchAvailable
+                else -> true
+            }
+        }
+
+    /**
+     * #1108: the report as a pairing claim may carry it. An API older than `reset_pin` rejects the whole claim over a
+     * feature it does not know, so the key stays out and the first regular report adds it. The caller must send and
+     * fingerprint this same map: a fingerprint that included the key would suppress that first report.
+     */
+    fun forPairingClaim(report: Map<String, Any?>): Map<String, Any?> = report.mapValues { (key, value) ->
+        if (key == "features" && value is Map<*, *>) value.filterKeys { it != FEATURE_RESET_PIN } else value
     }
 
     /** One state per grant key, in the vocabulary's order. */
     fun grants(facts: CapabilityFacts): Map<String, String> = LinkedHashMap<String, String>().apply {
         for (key in GRANT_WIRE) {
+            if (key == "install_updates") continue
             put(
                 key,
                 when {
@@ -112,6 +169,10 @@ object CapabilitiesPolicy {
                 },
             )
         }
+        facts.miuiPopupState?.let { put(GRANT_MIUI_POPUP, it) }
+        if (facts.fullBuild) facts.installUpdates?.let {
+            put("install_updates", if (it) GRANTED else MISSING)
+        }
     }
 
     /** One state per feature this build can do, in the vocabulary's order. */
@@ -120,7 +181,6 @@ object CapabilitiesPolicy {
         out["lock_screen"] = applied(
             EnforceabilityPolicy.lockOutcome(facts.canOverlay, facts.accessibilityRunning, facts.adminLocked),
         )
-        out["pause_screen"] = applied(EnforceabilityPolicy.pauseOutcome(facts.canOverlay, facts.accessibilityRunning))
         // Blocking a launch is the accessibility service's job and nothing else's.
         out["app_blocking"] = if (facts.accessibilityRunning) READY else UNAVAILABLE
         out["screen_time"] = if (GRANTED == grantedState(facts, "usage_access")) READY else UNAVAILABLE
@@ -129,8 +189,12 @@ object CapabilitiesPolicy {
         // Only the consent and a working tunnel are `ready`.
         out["web_filter"] = when {
             grantedState(facts, "web_filter") != GRANTED -> UNAVAILABLE
-            facts.webFilterSetUp && facts.tunnelRunning -> READY
-            else -> UNAVAILABLE
+            !facts.webFilterSetUp || !facts.tunnelRunning -> UNAVAILABLE
+            // #1079: the tunnel is up but the list that blocks the parent's categories is not on the device.
+            // Some of the filter still works — SafeSearch and the YouTube rewrite need no pack — so this is
+            // `degraded`, not `unavailable`, and the server never refuses a command on `degraded`.
+            facts.webFilter == com.familyshield.agent.vpn.DnsFilterPolicy.EnforcementState.UNPROTECTED -> DEGRADED
+            else -> READY
         }
         // `pause_internet` is deliberately **weaker** than `web_filter`'s verdict on identical facts: the
         // dispatcher starts the tunnel and waits for it before deciding (`CommandDispatcher`), so a pause asked
@@ -152,6 +216,9 @@ object CapabilitiesPolicy {
         // Removing the agent needs the admin to hold the uninstall screen, and the service to re-open it.
         out["uninstall_guard"] =
             if (grantedState(facts, "device_admin") == GRANTED && facts.accessibilityRunning) READY else UNAVAILABLE
+        // #1108: both editions can take a PIN reset; what can stop it is a Keystore that will not hold a secret.
+        // The server queues a reset only on a fresh `ready`, never on silence.
+        out[FEATURE_RESET_PIN] = if (facts.pinStoreWritable) READY else UNAVAILABLE
         if (facts.fullBuild) {
             out["notification_scan"] =
                 if (grantedState(facts, "notification_listener") == GRANTED) READY else UNAVAILABLE

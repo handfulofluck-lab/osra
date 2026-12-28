@@ -20,8 +20,7 @@ import 'test_app.dart';
 ///  * `activityProvider` asks `/v1/reports/activity` **twice**, once `type=call` and once `type=sms`, and merges
 ///    the two. A fake that ignores `type` returns the call twice and the row is drawn twice — which looked like
 ///    a screen bug and was the fixture. The route below filters, like the server.
-///  * the "WhatsApp" label also exists in the monitoring toggles above this section, so the assertions are
-///    scoped to `CallsSmsSection` rather than to the whole tree.
+///  * the assertions are scoped to `CallsSmsSection`, which Insights opens from its activity controls.
 ///
 /// Mutants: map `unknown` back to `call_received` and (b) goes red; drop the `≈` and (b) goes red; remove only
 /// the `missed` half of the duration guard and **(e)** goes red — that is the row the guard exists for; read an
@@ -68,15 +67,10 @@ void main() {
     });
     await tester.pumpWidget(ProviderScope(
       overrides: [apiClientProvider.overrideWithValue(api)],
-      child: localizedTestApp(const SocialScreen(childId: 'child-1')),
+      child: localizedTestApp(const Scaffold(
+        body: SingleChildScrollView(child: CallsSmsSection(childId: 'child-1')),
+      )),
     ));
-    await tester.pumpAndSettle();
-    // The calls section is the third block of a lazy list; scroll to it before asserting.
-    await tester.scrollUntilVisible(
-      find.text('Phone calls & texts'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
     await tester.pumpAndSettle();
   }
 

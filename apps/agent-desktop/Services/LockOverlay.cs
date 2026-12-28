@@ -14,13 +14,13 @@ internal static class LockOverlay
 
     /// <summary>
     /// Shows the overlay across all screens (re-asserts when already visible) only when a valid
-    /// parent PIN is configured. Returns false and shows nothing otherwise: a lock with no PIN
-    /// (or the legacy <c>0000</c>) would be dismissable by anyone, so it must not arm.
+    /// stored parent PIN hash (<c>pbkdf2$...</c>) is configured. Returns false and shows nothing
+    /// otherwise: a lock with no valid PIN hash would be dismissable or unverifiable, so it must not arm.
     /// </summary>
-    public static bool ShowIfPinned(string pin, string title, string message)
+    public static bool ShowIfPinned(string pinHash, string title, string message)
     {
-        if (ParentPinPolicy.Normalize(pin) is null) return false;
-        Instance.Show(pin, title, message);
+        if (!ParentPinPolicy.IsStoredHash(pinHash)) return false;
+        Instance.Show(pinHash, title, message);
         return true;
     }
 
@@ -155,6 +155,7 @@ internal static class LockOverlay
             TopMost = true;
             ShowInTaskbar = false;
             BackColor = Color.FromArgb(0x1F, 0x2A, 0x44);
+            AgentStrings.ApplyFormDirection(this);
 
             var messageLabel = new Label
             {
@@ -169,7 +170,7 @@ internal static class LockOverlay
             if (showPinInput)
             {
                 var pinBox = new TextBox { PasswordChar = '*', Width = 180 };
-                var unlockButton = new Button { Text = "Unlock" };
+                var unlockButton = new Button { Text = AgentStrings.OverlayUnlockButton(), AutoSize = true };
                 unlockButton.Click += (_, __) =>
                 {
                     if (ParentPinPolicy.Matches(pin, pinBox.Text))

@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { prisma } from "../db.js";
+import { retireSupersededDevices } from "../lib/deviceRetirement.js";
 
 /**
  * Issue #790 / R2: a device stops being pending on its first ACCEPTED request, in one place.
@@ -59,7 +60,18 @@ export function requestAccepted(statusCode: number): boolean {
  */
 export async function markDevicePaired(deviceId: string, now: Date = new Date(), log?: FastifyRequest["log"]): Promise<void> {
   try {
-    await prisma.device.updateMany({ where: { id: deviceId, pairedAt: null }, data: { pairedAt: now } });
+    const device = await prisma.device.findUnique({ where: { id: deviceId }, select: { childId: true } });
+    const updated = device
+      ? await prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${device.childId} FOR UPDATE`;
+          return tx.device.updateMany({ where: { id: deviceId, pairedAt: null }, data: { pairedAt: now } });
+        })
+      : await prisma.device.updateMany({ where: { id: deviceId, pairedAt: null }, data: { pairedAt: now } });
+    // #1409: only on the atomic `null -> now` transition (first accepted proof after parent Allow)
+    // retire any superseded row belonging to this same child/physical handset.
+    if ((updated?.count ?? 0) > 0) {
+      await retireSupersededDevices(deviceId, now, log);
+    }
   } catch (err) {
     log?.warn({ err, deviceId }, "pairedAt write failed");
   }

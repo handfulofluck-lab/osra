@@ -26,7 +26,7 @@ familyshield/
 │   ├── parent-app/          # Flutter parent dashboard (mobile + web)
 │   ├── child-android/       # Native Android agent (Kotlin)
 │   ├── child-ios/           # Native iOS agent (Swift + Screen Time API)
-│   └── agent-desktop/       # Windows/macOS agent (C# .NET 8)
+│   └── agent-desktop/       # Windows/macOS agent (C# .NET 10)
 ├── services/
 │   ├── api/                 # Node.js + TypeScript backend (Fastify)
 │   ├── ai-engine/           # Python FastAPI NLP microservice
@@ -90,6 +90,7 @@ instead of inferring "no record". `POST /v1/family/children/:id/consent/revoke` 
 devices and publishes the family event; from then on parent configuration writes and device
 ingestion/reads answer 428, while safe-direction actions stay available. Withdrawal itself deletes
 nothing: existing rows stay until the retention job (`RETENTION_DAYS`, default 90 for raw events;
+message texts, calls, text messages and the sender's name in an alert 90 days at most, ADR-0097;
 `LOCATION_RETENTION_DAYS`, default 30 for location pings, never above `RETENTION_DAYS` — ADR-0028
 decision 5; `ROLLUP_RETENTION_DAYS`, default 365 for usage summaries; `ALERT_RETENTION_DAYS`, default 365
 for alerts, which may be lowered but never raised — Play decision 10 B; device commands are kept until
@@ -103,6 +104,41 @@ the same erasure as `DELETE /v1/family/children/:id`, then the family's rows, ev
 `409 owner_must_delete_family` route each role to its operation. Nothing is kept except `RevokedToken`
 ids until their tokens would have expired (at most 8 days) and the database backups until they rotate
 out. A deleted parent's tokens answer `401 session_revoked` from then on.
+**After a restore from a backup.** What a family ended stays ended. Triggers (migration 0107) write one `RestoreAct` row
+in the same transaction as every deletion, withdrawal, ended access and closed SOS: the kind, a technical id, a few settings
+and the time, never a name, address, phone number, birth date or text. With `RESTORE_RECORD_BUCKET` set, the API copies the rows within seconds into
+numbered files outside the database that are written once and each carry the hash of the one before; an empty file every
+minute shows that the record goes on.
+- *Start.* Before the API listens or starts a job it compares both sides. It stays closed when the files hold acts the
+  database doesn't know, when a file is missing, when `RESTORE_ID` (a new word for every restore) isn't the one in the
+  database, or when the database is a copy at another address. A running API is closed only by acts it doesn't know. While
+  the files can't be reached it goes on, the rows wait, and the log says `restore_record_late` after five minutes. A new
+  server starts in that time only when the database was in use less than ten minutes ago (`aliveAt`, written every minute)
+  by servers with the same settings, and it compares as soon as the files answer. A database remembers the name of its
+  bucket and never writes into another one.
+- *Replay.* `node dist/scripts/restore-replay.js check --lost-at <time>` counts the acts by kind. After a person compared
+  them, `replay` with `--acts <number> --by <who>` does them again in order. It also ends every waiting command, link, code,
+  invitation, pairing and running reset, and marks summaries and digests from before the loss as sent. It can be repeated
+  after an interruption.
+- *What a parent notices.* A changed password or second step can't be brought back: the old one stops working, the parent
+  uses "Forgot password", and after a changed second step the 24 hours of #2397 begin. An open SOS goes on being repeated.
+  Muted alerts, switched-off mails, a parent's own alert levels and the apps whose messages are checked are as the family
+  left them. After an address was taken off the digest list, or a first list was chosen, nobody gets a digest until the
+  owner saves a list again, because the record holds no addresses. Protection a parent ended stays ended: a child whose
+  new date of birth ended it has none until the owner enters it again. A family's time zone is as they left it, and an older
+  consent never shares more or lasts longer than a newer one allowed.
+- *What a parent has to look at again.* Everything else is as in the backup: time limits, blocked and allowed sites and apps,
+  names, answers to requests. A changed contact list, a muted sender and a changed date of birth are recorded only as "changed",
+  and `RestoreRecordState.lookAgain` holds the children concerned (`everybody` when the record had a gap).
+- *Gap.* The last line names how long before the loss the record was last complete (`completeTo`): a file that couldn't take
+  every waiting act doesn't count. Above two minutes `--everybody` is needed: every
+  session ends and every parent sets a new password.
+- *Answer.* `DELETE /v1/family`, `/v1/me`, `/v1/family/children/:id` and `POST .../consent/revoke` add `confirmed: true` when
+  the act is outside, `false` when that is still on its way after three seconds. The act counts at once either way.
+
+Without the setting nothing is copied or compared, and the rows go after 21 days. Every column of every table has its answer
+in `services/api/test/restore-inventory.ts`: recorded, safe and why, not covered, or a plain fact. A test fails for a new
+column without one.
 **Account deletion from a web link (#442 PR 3, Play).** The API serves the page the Play listing names,
 `GET /v1/account/delete`: the in-app steps, what is deleted and kept, and a form for the account's email
 (English and Arabic, the Arabic right-to-left). The form posts `POST /v1/account/deletion-request {email}`
@@ -271,6 +307,10 @@ LocationPing, Geofence, Alert, ConsentRecord (exact shapes as originally specifi
     `delivered`-but-unacked row after 120 s, up to three attempts. Re-delivery is **at-least-once** —
     a `ring` whose ack POST failed rings again — which is the price of never leaving a row stuck at
     `delivered` because one ack was lost (issue #231).
+    A computer may add `wait=1` (issue #2354, off unless `COMMAND_WAIT_MAX_OPEN` is set): with nothing to
+    fetch, the question stays open for up to 50 s, until a command comes or the protection changes. That
+    answer is always an empty list; the command comes with the next ordinary question, after every check.
+    `X-Command-Wait: again` = ask once more now. `off`, no header or any other status = ask after `X-Poll-After`.
 - src/routes/rules.ts — GENERATE THIS: GET /:childId; PUT /:childId (zod-validated upsert);
     PATCH /:childId (partial). On every update publish to Redis `child:${childId}:rules`.
     Validate bedtime/school windows do not overlap unless explicitly allowed.
@@ -330,7 +370,7 @@ first, so "MFA required, no authenticator bound" is a real state and not a passw
 |---|---|---|
 | `POST /v1/auth/mfa/enroll` | mints a TOTP secret and its `otpauth://` URL; replacing an existing secret needs the account password or a current TOTP (#139) | a bare session for a replacement (`401 reauth_required`) |
 | `POST /v1/auth/mfa/verify` | enables MFA, revokes every session, and **returns ten recovery codes — the only time the plaintext exists** | a wrong TOTP (`401 invalid_code`), a verify with no secret (`400 mfa_not_enrolled`) |
-| `POST /v1/auth/mfa/recovery-codes` | issues/replaces the batch (same re-authentication rule as a secret replacement) and returns the new ten codes | no proof of parentage when a secret exists (`401 reauth_required`) |
+| `POST /v1/auth/mfa/recovery-codes` | issues/replaces the batch and returns the new ten codes; always needs the account password, or a current authenticator code when one is set up | missing or wrong proof, with or without an authenticator (`401 reauth_required`) |
 | `POST /v1/auth/mfa/recover` | takes `{email, password, code}`; clears `mfaSecret` but **keeps `mfaEnabled`** (the policy outlives the factor, #183), spends the code, deletes the rest of the batch, revokes every session, emails a notice, and returns `{recoveryToken}` | everything else with the same `401 {"error":"invalid_recovery"}` — unknown address, wrong password, wrong/spent code, MFA not enabled |
 | `POST /v1/auth/mfa/enroll` + `/verify` with `mfa_recovery` | the 15-minute recovery token re-enrols and re-verifies | once a new batch of unused codes exists (a completed recovery), and every other route (`401 unauthorized`) |
 | `POST /v1/auth/login` on a recovered account | — | `401 {"error":"mfa_reenroll_required"}` for the correct password alone: no session, no refresh token, no recovery token. The recovery token is the only way back in |
@@ -555,11 +595,11 @@ GENERATE THIS:
 Additional providers (familyProvider, rulesProvider, alertsProvider, locationProvider,
 wsProvider) should live in lib/providers/ and use the ApiClient from lib/api/client.dart.
 
-## §8 Desktop Agent (`apps/agent-desktop`, C# .NET 8)
+## §8 Desktop Agent (`apps/agent-desktop`, C# .NET 10)
 
-DONE: FamilyShield.Agent.csproj (Worker SDK, net8.0-windows; refs: Hosting, Http,
-Microsoft.Data.Sqlite, System.Reactive, Titanium.Web.Proxy), Program.cs (registers
-ApiClient HttpClient + hosted services WebFilterProxy, ProcessMonitor, ScreenTimeEnforcer,
+DONE: FamilyShield.Agent.csproj (Worker SDK, net10.0-windows; refs: Hosting, Http,
+Microsoft.Data.Sqlite, System.Reactive), Program.cs (registers
+ApiClient HttpClient + hosted services WebFilterService, ProcessMonitor, ScreenTimeEnforcer,
 RuleSyncService, TelemetryUploader; singleton LocalRuleStore).
 
 GENERATE THIS (all under Services/, plus ApiClient):
@@ -568,9 +608,8 @@ GENERATE THIS (all under Services/, plus ApiClient):
 - LocalRuleStore.cs — SQLite: tables ruleset (single-row JSON), blocklist_categories,
   blocklist_domains, app_usage (per-day per-process minutes), url_log; ShouldBlock(host,url);
   MinutesUsedToday(processName); Sync(RuleSet).
-- WebFilterProxy.cs — Titanium proxy on 127.0.0.1:8877; BeforeRequest → ShouldBlock →
-  200 HTML "Blocked by FamilyShield"; SafeSearch rewrite for google/bing/youtube; log to
-  SQLite; WinINET registry proxy autoconfig.
+- WebFilter/ — a DNS resolver on 127.0.0.1 and ::1 for the whole computer, with a firewall rule and browser policies
+  (#624, ADR-0083). It replaced the first version's local proxy.
 - ProcessMonitor.cs — poll processes every 5 s; match AppRules; kill or topmost overlay;
   foreground window title via GetForegroundWindow/GetWindowText.
 - ScreenTimeEnforcer.cs — daily counters from LocalRuleStore; limit reached → topmost
@@ -580,7 +619,7 @@ GENERATE THIS (all under Services/, plus ApiClient):
 - TelemetryUploader.cs — every 5 min POST url_log + app_usage batches to
   /v1/devices/:id/telemetry; mark uploaded.
 
-NOTE: keep everything compiling on net8.0-windows; WPF overlay may be replaced by a plain
+NOTE: keep everything compiling on net10.0-windows; WPF overlay may be replaced by a plain
 topmost WinForms/blank window if simpler — simplest interpretation, leave NOTE.
 
 ## §9 Consent SDK (`packages/consent-sdk`)
@@ -669,6 +708,14 @@ POST /v1/devices/pair/claims/:claimId/deny      (same; Deny also deletes the cod
   PairingDecision row (who, which child, the phone's cleaned name). Allow on a `dataCleared`
   claim also raises one `tamper` alert, metadata { type: "agent_data_cleared" }, keyed by the claim.
 
+  Initial setup (#1127, ADR-0047): `Device.setupCompletedAt` is null until an authenticated telemetry
+  report marks every required Android grant ready. For 30 minutes from `pairedAt`, only tamper types
+  mapped to a currently missing grant are stored with `heldDuringSetup: true`; these rows return 201/200
+  but are not published, pushed, listed, acknowledged or exported. SOS and unrelated tamper remain
+  visible. Completion creates one `setup_complete` alert; poll/scheduler creates one `setup_incomplete`
+  alert at 30 minutes. Existing paired devices are backfilled complete by migration 0046. The existing
+  `dataCleared` alert remains visible and carries `alertBodyDataCleared` with the cleaned device model.
+
 POST /v1/devices/pair/claims/:claimId/poll     (NO auth; the poll secret is the credential;
   body: { pollSecret }                           60 a minute per claim)
   → 202 { status: "pending" } | 410 { error: "claim_denied" } | 428 (consent withdrawn) |
@@ -718,7 +765,7 @@ POST /v1/devices/:id/apps       (device JWT only; requireFamily device + role `d
                                  active consent required — 428 when withdrawn)
   body: { version: 1,
           apps: [ { packageId, label, isSystem } ] }
-  bounds: ≤ 500 apps; packageId 1..255 chars matching [A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*;
+  bounds: ≤ 500 apps; packageId 1..255 chars matching [A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*;
           label ≤ 100 chars (trimmed; blank falls back to packageId);
           duplicate packageIds collapse to the first occurrence.
   → 202 { accepted: true, count, version }
@@ -852,20 +899,59 @@ and are deleted explicitly in the GDPR erasure cascade.
 finite expiry, renewal flag, last effective verification and cause. `(source, store_ref)` is unique;
 the raw store reference is never persisted or logged. Store changes are idempotent by effective time
 and cannot rebind a purchase to another family. `ended_at` records only the first transition into a
-revoking state; later verification cannot move that end forward. Serialization conflicts retry once.
+revoking state; later verification cannot move that end forward. Serialization conflicts
+retry the whole transaction, up to six attempts with random, growing waits; after that the route answers 503.
 `Family.storeAccountId` is random 128-bit hex, created
 on first use, stable, and removed with the family and its purchase rows on erasure.
 
 ```
 GET /v1/family/entitlement        (parent JWT; current family membership checked)
-  → { plan, until, source, manage_on }
+  → { plan, status, until, auto_renews, source, manage_on }
   owner only: also { store_account_id }
 
-No plan: { plan: null, until: null, source: null, manage_on: null }.
+status: active | grace | pending | on_hold | paused | ended | none.
+No plan: { plan: null, status: "none" or "ended", until: null, auto_renews: false, source: null, manage_on: null }.
+Payment not through: { plan: null, status: "pending", "on_hold" or "paused", source and manage_on: the store }.
 Eligible: plan "family"; manage_on is the store, or null for a finite grant.
 ```
 
-`active` is eligible only before expiry. `grace` and `on_hold` remain eligible while the store keeps
+Only `active` and `grace` give the plan. `pending` (first payment not cleared), `on_hold` (renewal failed and
+store grace is over) and `paused` give none until the store takes a payment, and nothing is unpaired (Karim,
+23 December 2026). A purchase is acknowledged to the store only when the store reports it on now and its own
+stored row gives the family the plan; the verify route answers that stored state, `expired` for a purchase
+whose expiry is past or missing. A `refunded`
+purchase never grants again: `refunded_purchases` keeps the store and the reference hash, with no family, so
+a refund that arrives before the purchase is bound still counts. `superseded` is a purchase replaced by a
+plan change. `replaced_purchases` keeps that per family, apart from the purchase row, so a replaced purchase
+never grants again even if it expires in between or is first seen after its replacement, and even if the
+replacement is first seen when it has already ended. A replacement that was never paid replaces nothing. `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
+first is kept and logged as `billing.duplicate_family_plan`, nothing more.
+
+```
+POST /v1/billing/apple/verify         (owner JWT, verified email)  { signedTransaction }
+  → 200 { state, source: "app_store", productId, expiresAt, autoRenews } | 400 | 403 | 503
+POST /v1/billing/apple/notifications  (App Store Server Notifications V2)  { signedPayload }
+  → 204 applied, repeated or not ours | 400 malformed | 401 not signed by Apple for this app | 503 send again
+```
+
+Play access (#685) uses no Google key: the API signs a `GetCallerIdentity` request with its AWS task role, Google
+checks it with AWS and lets that one role act as one service account, for one hour, for the Play Developer API
+only. A missing setting or a refusal at any step answers 503 and changes no plan.
+
+App Store messages (#621) prove themselves by Apple's signature, checked with Apple's own library against a
+pinned Apple root, the bundle id and the app id; the server holds no Apple credential and makes no call to
+Apple. Certificate revocation is not checked online. A purchase binds to a family only by `appAccountToken`,
+which is `store_account_id` written as a UUID. Billing retry after store grace is `on_hold`. Apple keeps one
+purchase id for life, so a refund is remembered per paid period: refunding an earlier month leaves a later paid
+month alone, buying again after a refund works, and `REFUND_REVERSED` undoes the refund of its own period only.
+The row names its paid period (`period_ref`, `period_started_at`) apart from `expires_at`, which grace moves past
+the paid end. A message about an earlier period changes nothing; about the same period the store's newest message
+wins, whatever order they arrive in. While a refund holds the plan off, `held_coverage` keeps what the store last said
+about the period apart from the refund, so a reversal gives back that, or its own state if it is newer. A row without a period learns it from its next message. An expired
+transaction sent by the app never ends a purchase already followed; only Apple's notices do. Sandbox purchases
+are refused unless `APPLE_IAP_ALLOW_SANDBOX=true`, which App Review needs, and never share a row with real ones.
+
+`active` is eligible only before expiry. `grace` remains eligible while the store keeps
 that state, including after expiry, but only until `expires_at + 67 days`: the stores' documented
 60-day recovery limit plus 7 days for a late push. Past that lost-push ceiling the row is ineligible
 and one structured warning carries family id, source and hashed reference, never the raw token. The

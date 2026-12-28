@@ -120,6 +120,23 @@ describe("SES sender (Play decision 11 A)", () => {
     });
   });
 
+  it("#1450: an SES rejection keeps its name and text but never the recipient address (gate #637)", async () => {
+    const transport = vi.fn(async () => {
+      throw {
+        name: "MessageRejected",
+        message: "Email address is not verified. The following identities failed the check in region EU-NORTH-1: parent.one+test@example.co.uk",
+        $metadata: { httpStatusCode: 400 },
+      };
+    });
+    const r = await new SesEmailSender(transport as never, "a@b").send({ to: "parent.one+test@example.co.uk", subject: "S", html: "", text: "" });
+    expect(r.ok).toBe(false);
+    const reason = r.ok === false ? r.reason : "";
+    expect(reason).toContain("MessageRejected: Email address is not verified");
+    expect(reason).toContain("[address]");
+    expect(reason).not.toContain("example.co.uk");
+    expect(r.ok === false && r.retryable).toBe(false);
+  });
+
   it("a single recipient is still a list, because SES takes lists", async () => {
     const sent: unknown[] = [];
     const client = { send: vi.fn(async (cmd: unknown) => { sent.push(cmd); return { MessageId: "x" }; }) };
@@ -237,11 +254,13 @@ describe("senders", () => {
     expect(await withStatus(403).send(msg)).toMatchObject({ ok: false, retryable: false });
   });
 
-  // Gate #637. Mutant: put `to` or `message.subject` back into the production line.
-  it("console sender prints no body, recipient or subject in production", async () => {
+  // Gate #637 + #1305 Item 15. Mutant: put `to` or `message.subject` back into the production line,
+  // or return `{ ok: true }` without `delivered: false` so callers miscount unsent console mail as sent.
+  it("console sender prints no body, recipient or subject in production and marks delivered: false", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    await new ConsoleEmailSender(true).send({ to: ["parent@family.example", "second@family.example"], subject: "Weekly report for Layla", html: "", text: "SECRET-LINK" });
+    const prodRes = await new ConsoleEmailSender(true).send({ to: ["parent@family.example", "second@family.example"], subject: "Weekly report for Layla", html: "", text: "SECRET-LINK" });
+    expect(prodRes).toEqual({ ok: true, delivered: false });
     expect(log).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(1);
     const line = warn.mock.calls.flat().join(" ");
@@ -250,7 +269,8 @@ describe("senders", () => {
     expect(line).not.toContain("Layla");
     expect(line).toContain("EMAIL_PROVIDER");
     warn.mockClear();
-    await new ConsoleEmailSender(false).send({ to: "p@x", subject: "Reset", html: "", text: "DEV-LINK" });
+    const devRes = await new ConsoleEmailSender(false).send({ to: "p@x", subject: "Reset", html: "", text: "DEV-LINK" });
+    expect(devRes).toEqual({ ok: true, delivered: false });
     expect(log.mock.calls[0][0]).toContain("DEV-LINK");
     log.mockRestore();
     warn.mockRestore();
@@ -299,7 +319,7 @@ describe("routes use the email sender", () => {
 
   it("invite emails the accept link; the token is echoed only without a provider", async () => {
     const app = await buildApp(inviteRoutes, "/v1/family");
-    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", displayName: "Sara" });
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", displayName: "Sara", emailVerifiedAt: new Date(0) });
     prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", name: "Haddad", region: "US" });
     prismaMock.familyInvite.create.mockResolvedValue({ id: "inv-1", familyId: "fam-1", email: "co@example.com", role: "co-parent", permissions: [], status: "pending" });
 
@@ -321,7 +341,7 @@ describe("routes use the email sender", () => {
 
   it("does not invent an inviter or family name when the rows are missing", async () => {
     const app = await buildApp(inviteRoutes, "/v1/family");
-    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", permissions: [], displayName: null });
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", permissions: [], displayName: null, emailVerifiedAt: new Date(0) });
     prismaMock.family.findUnique.mockResolvedValue(null);
     prismaMock.familyInvite.create.mockResolvedValue({ id: "inv-1", familyId: "fam-1", email: "co@example.com", role: "co-parent", permissions: [], status: "pending" });
 
@@ -504,16 +524,17 @@ describe("/v1/me push tokens", () => {
 
   it("registers, lists and removes a token for the signed-in parent", async () => {
     const app = await buildApp(meRoutes, "/v1/me");
+    const h = { authorization: `Bearer ${app.jwt.sign({ sub: "parent-1", familyId: "fam-1", role: "parent", sv: 0 })}` };
     prismaMock.parentPushToken.upsert.mockResolvedValue({ id: "t1", platform: "android", createdAt: new Date("2026-10-16T00:00:00Z") });
-    const reg = await app.inject({ method: "POST", url: "/v1/me/push-token", headers: authHeader(app), payload: { token: "f".repeat(40), platform: "android", appVersion: "1.2.0" } });
+    const reg = await app.inject({ method: "POST", url: "/v1/me/push-token", headers: h, payload: { token: "f".repeat(40), platform: "android", appVersion: "1.2.0" } });
     expect(reg.statusCode).toBe(201);
-    expect(prismaMock.parentPushToken.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { token: "f".repeat(40) }, create: expect.objectContaining({ parentId: "parent-1", platform: "android" }) }));
+    expect(prismaMock.parentPushToken.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { token: "f".repeat(40) }, create: expect.objectContaining({ parentId: "parent-1", platform: "android", sessionVersion: 0 }) }));
 
-    const bad = await app.inject({ method: "POST", url: "/v1/me/push-token", headers: authHeader(app), payload: { token: "short", platform: "android" } });
+    const bad = await app.inject({ method: "POST", url: "/v1/me/push-token", headers: h, payload: { token: "short", platform: "android" } });
     expect(bad.statusCode).toBe(400);
 
     prismaMock.parentPushToken.deleteMany.mockResolvedValue({ count: 1 });
-    const del = await app.inject({ method: "DELETE", url: "/v1/me/push-token", headers: authHeader(app), payload: { token: "f".repeat(40) } });
+    const del = await app.inject({ method: "DELETE", url: "/v1/me/push-token", headers: h, payload: { token: "f".repeat(40) } });
     expect(del.json()).toEqual({ removed: 1 });
     expect(prismaMock.parentPushToken.deleteMany).toHaveBeenCalledWith({ where: { token: "f".repeat(40), parentId: "parent-1" } });
 

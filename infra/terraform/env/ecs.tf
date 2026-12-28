@@ -23,6 +23,7 @@ resource "aws_ecs_task_definition" "api" {
   cpu                      = tostring(var.api_cpu)
   memory                   = tostring(var.api_memory)
   execution_role_arn       = data.terraform_remote_state.base.outputs.execution_role_arn
+  task_role_arn            = local.api_task_role_arn
 
   # Graviton (ARM64) is roughly 20% cheaper per vCPU on Fargate than x86, and the API image is a
   # multi-arch node:20-alpine build. ADR-0028 also names ARM.
@@ -31,7 +32,7 @@ resource "aws_ecs_task_definition" "api" {
     cpu_architecture        = "ARM64"
   }
 
-  container_definitions = jsonencode([
+  container_definitions = jsonencode(concat([
     {
       name      = "api"
       image     = var.api_image
@@ -47,7 +48,8 @@ resource "aws_ecs_task_definition" "api" {
         [
           { name = "NODE_ENV", value = "production" },
           { name = "PORT", value = "3000" },
-          { name = "LOG_LEVEL", value = "info" },
+          # A load test at thousands of requests a second would cost more in log ingestion than in servers.
+          { name = "LOG_LEVEL", value = var.loadtest_mode ? "warn" : "info" },
           # The ALB is one proxy hop: the API takes the client address from the X-Forwarded-For entry the ALB
           # appends, so every rate limit keys on the client, not on the balancer. A hop count, never `true`
           # (that trusts the entry the caller writes). A CDN in front of the ALB would make this 2.
@@ -62,7 +64,11 @@ resource "aws_ecs_task_definition" "api" {
         var.secrets_out_of_band ? [{ name = "DATABASE_TLS_VERIFY", value = "required" }] : [],
         var.app_public_url != "" ? [{ name = "APP_PUBLIC_URL", value = var.app_public_url }] : [],
         var.email_provider != "" ? [{ name = "EMAIL_PROVIDER", value = var.email_provider }] : [],
+        # The SES client reads its region from here; it must be the region of base's e-mail identity.
+        var.environment == "production" && var.email_provider == "ses" ? [{ name = "AWS_REGION", value = var.region }] : [],
         var.email_from != "" ? [{ name = "EMAIL_FROM", value = var.email_from }] : [],
+        # Who may create an account. The API lets everyone sign up when it is absent; production's guard requires it.
+        var.signup_allowed != "" ? [{ name = "SIGNUP_ALLOWED_SHA256", value = var.signup_allowed }] : [],
         # Empty cors_origin = the API's permissive default, which it now refuses under NODE_ENV=production
         # unless told it is deliberate (#765). Production can never get here: its guard requires cors_origin.
         var.cors_origin != "" ? [{ name = "CORS_ORIGIN", value = var.cors_origin }] : [{ name = "CORS_ALLOW_ANY_ORIGIN", value = "1" }],
@@ -72,35 +78,71 @@ resource "aws_ecs_task_definition" "api" {
         # telemetry that filled memory would make revocation writes fail. Logouts answering 5xx because of a
         # counter is the trade this flag refuses. Staging carries it so #346's reviewer can measure the Flip4.
         var.environment == "staging" ? [{ name = "IDLE_BUDGET_COUNTING", value = "1" }] : [],
-        local.staging_qa_armed ? [
+        # #1371 / #1305: Approval 1 ships ON for Wednesday's staging test; production stays off until
+        # final per-document page hashes and release gates clear (Claude 7315706505).
+        var.environment == "staging" ? [{ name = "CONSENT_APPROVAL1_ENABLED", value = "true" }] : [],
+        # #1479 / ADR-0053: 3-before / 3-after context for flagged messages, staging test families only.
+        # Karim cleared it for staging (#1325); check-production-taskdef.mjs forbids it in production.
+        var.environment == "staging" ? [{ name = "SOCIAL_MESSAGE_CONTEXT_ENABLED", value = "true" }] : [],
+        # #1472 / #617 (Karim 3 Dec): the AI-improvement opt-in is shown in every pre-launch test and is ON
+        # only when the parent consents. Production stays parked until counsel clears it (ADR-0059).
+        var.environment == "staging" ? [{ name = "CONSENT_AI_IMPROVEMENT_VISIBLE", value = "true" }] : [],
+        local.ai_engine_api_env,
+        var.closed_exit ? [{ name = "OSRA_PUSH_SENDER_URL", value = "http://${local.exit_host}:${local.exit_port}" }] : [],
+        local.staging_qa_armed || local.staging_api_task_enabled ? [
           { name = "OSRA_DEPLOYMENT_SCOPE", value = "staging" },
+        ] : [],
+        local.staging_qa_armed ? [
           { name = "OSRA_STAGING_QA_ANALYZER_ENABLED", value = "1" },
           { name = "OSRA_STAGING_QA_ANALYZER_URL", value = "http://${local.staging_qa_dns}:8000" },
+        ] : [],
+        local.staging_sms_enabled ? [
+          { name = "AWS_REGION", value = var.region },
+          { name = "SMS_PROVIDER", value = "aws" },
+          { name = "AWS_SMS_REGION", value = local.staging_sms_region },
+        ] : [],
+        local.staging_sms_enabled && try(var.staging_sms.origination_identity, null) != null ? [
+          { name = "SMS_ORIGINATION_IDENTITY", value = var.staging_sms.origination_identity },
+        ] : [],
+        local.staging_sms_enabled && try(var.staging_sms.allowed_countries, null) != null ? [
+          { name = "SMS_ALLOWED_COUNTRIES", value = var.staging_sms.allowed_countries },
+        ] : [],
+        local.staging_whatsapp_enabled ? [
+          { name = "OTP_CHANNEL", value = "whatsapp" },
+          { name = "WHATSAPP_PROVIDER", value = "aws" },
+          { name = "AWS_WHATSAPP_REGION", value = local.staging_whatsapp_region },
+          { name = "WHATSAPP_ORIGINATION_PHONE_NUMBER_ID", value = var.staging_whatsapp.phone_number_id },
+          { name = "WHATSAPP_TEMPLATE_NAME", value = var.staging_whatsapp.template_name },
+          { name = "WHATSAPP_TEMPLATE_LANG", value = var.staging_whatsapp.template_language },
+          # Meta retired Graph API v20.0, the fallback in older API images that support WhatsApp.
+          { name = "WHATSAPP_META_API_VERSION", value = "v25.0" },
+        ] : [],
+        local.staging_whatsapp_enabled && try(length(var.staging_whatsapp.template_languages), 0) > 0 ? [
+          { name = "WHATSAPP_TEMPLATE_LANGS", value = join(",", sort(tolist(var.staging_whatsapp.template_languages))) },
+        ] : [],
+        # #1319 Task 6: the staging email-verification fixture rides on the armed staging scope only.
+        local.staging_qa_armed && try(var.staging_qa_analyzer.email_verification_fixture, false) ? [
+          { name = "STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED", value = "true" },
         ] : [],
         local.staging_qa_pair_text,
         local.staging_qa_engine,
         local.staging_qa_armed && try(var.staging_qa_analyzer.allow_android_sources, false) ? [
           { name = "OSRA_STAGING_QA_ANDROID_SOURCES", value = "1" },
         ] : [],
-        # APNs (#695). Production always uses the production APNs endpoint: TestFlight and store builds carry
-        # aps-environment=production, and a sandbox token sent there fails with BadDeviceToken. Staging may
-        # set apns_env = "sandbox" for Xcode/debug iPhone builds (24 Nov swap test, osra-security#38).
-        # Key and team ids are not secrets but stay out of the repo: from tfvars, or (apns_secret_json) from
-        # the JSON keys of the APNs secret itself, in which case they are mapped as secrets below.
-        var.apns_enabled && !var.apns_secret_json ? [
-          { name = "APNS_KEY_ID", value = var.apns_key_id },
-          { name = "APNS_TEAM_ID", value = var.apns_team_id },
-        ] : [],
-        var.apns_enabled ? [
-          { name = "APNS_BUNDLE_ID", value = var.apns_bundle_id },
-          { name = "APNS_DEVICE_BUNDLE_ID", value = var.apns_device_bundle_id },
-          { name = "APNS_ENV", value = var.environment == "production" ? "production" : var.apns_env },
-        ] : [],
-        # Staging QA only: push the parent on every flagged message instead of the per-app throttle (#1062).
-        # Never in production (the guard below refuses it).
-        var.social_alert_push_every_message && var.environment != "production" ? [
-          { name = "SOCIAL_ALERT_PUSH_EVERY_MESSAGE", value = "true" },
-        ] : [],
+        # APNs (#695). Production always uses the production endpoint: TestFlight and store builds carry
+        # aps-environment=production, and a sandbox token sent there fails with BadDeviceToken. Staging sends to the
+        # sandbox, because the test iPhone has an Xcode build. Key and team ids are not secrets but stay out of the
+        # repo; they come from tfvars or from the stored JSON value (closed_exit.tf).
+        local.loadtest_env,
+        # #1398: the API advertises the device hostname (X-OSRA-Device-Host) so phones move their routine
+        # check-ins there; unset = phones keep using the main hostname.
+        local.store_billing_env,
+        local.device_host_enabled ? [{ name = "DEVICE_API_HOST", value = local.device_domain_name }] : [],
+        # #2354: how many computers may wait for a command at one task. Unset = nobody waits.
+        local.command_wait_enabled ? [{ name = "COMMAND_WAIT_MAX_OPEN", value = tostring(var.api_command_wait_max_open) }] : [],
+        local.restore_record_env,
+        # Behind the closed exit the API needs only to know whether a child iPhone can be woken.
+        var.closed_exit ? [for e in local.apns_env : e if e.name == "APNS_DEVICE_BUNDLE_ID"] : local.apns_env,
       )
 
       # Secrets are injected from Secrets Manager, never baked into the task definition.
@@ -118,19 +160,7 @@ resource "aws_ecs_task_definition" "api" {
         var.environment != "production" ? [
           { name = "SEED_DEMO_PASSWORD", valueFrom = data.terraform_remote_state.base.outputs.demo_password_secret_arn },
         ] : [],
-        var.push_enabled ? [
-          { name = "FCM_SERVICE_ACCOUNT_JSON", valueFrom = data.terraform_remote_state.base.outputs.fcm_service_account_secret_arn },
-        ] : [],
-        var.apns_enabled && !var.apns_secret_json ? [
-          { name = "APNS_KEY_P8", valueFrom = data.terraform_remote_state.base.outputs.apns_key_p8_secret_arn },
-        ] : [],
-        # apns_secret_json: the secret holds one JSON value {"p8","keyId","teamId"} (how staging was filled on
-        # 24 Nov), so no id travels through tfvars or chat.
-        var.apns_enabled && var.apns_secret_json ? [
-          { name = "APNS_KEY_P8", valueFrom = "${data.terraform_remote_state.base.outputs.apns_key_p8_secret_arn}:p8::" },
-          { name = "APNS_KEY_ID", valueFrom = "${data.terraform_remote_state.base.outputs.apns_key_p8_secret_arn}:keyId::" },
-          { name = "APNS_TEAM_ID", valueFrom = "${data.terraform_remote_state.base.outputs.apns_key_p8_secret_arn}:teamId::" },
-        ] : [],
+        var.closed_exit ? [] : local.push_secrets,
         # Production's service credential (#714): a `secrets` entry, never `environment`, so the value is in
         # no task definition. try(): a staging base from before this change has no such output.
         var.secrets_out_of_band ? [
@@ -143,6 +173,12 @@ resource "aws_ecs_task_definition" "api" {
           { name = "OSRA_STAGING_QA_CHILD_ID", valueFrom = "${var.staging_qa_analyzer.pairing_secret_arn}:child_id::" },
           { name = "OSRA_STAGING_QA_DEVICE_ID", valueFrom = "${var.staging_qa_analyzer.pairing_secret_arn}:device_id::" },
         ]) : [],
+        local.staging_sms_enabled && try(var.staging_sms.email_mirror_secret_arn, null) != null ? [
+          { name = "OSRA_STAGING_SMS_EMAIL_MIRROR", valueFrom = var.staging_sms.email_mirror_secret_arn },
+        ] : [],
+        local.staging_sms_enabled && try(var.staging_sms.code_hmac_secret_arn, null) != null ? [
+          { name = "SMS_CODE_HMAC_SECRET", valueFrom = var.staging_sms.code_hmac_secret_arn },
+        ] : [],
       )
 
       logConfiguration = {
@@ -156,7 +192,7 @@ resource "aws_ecs_task_definition" "api" {
 
       stopTimeout = 30
     }
-  ])
+  ], local.loadtest_sidecars))
 
   tags = {
     Name = "${local.name_prefix}-api"
@@ -166,11 +202,15 @@ resource "aws_ecs_task_definition" "api" {
   lifecycle {
     precondition {
       condition     = !var.apns_enabled || var.apns_secret_json || (var.apns_key_id != "" && var.apns_team_id != "")
-      error_message = "apns_enabled needs apns_key_id and apns_team_id in tfvars (or apns_secret_json = true)."
+      error_message = "apns_enabled needs apns_key_id and apns_team_id in tfvars, or apns_secret_json."
     }
     precondition {
-      condition     = var.environment != "production" || !var.social_alert_push_every_message
-      error_message = "social_alert_push_every_message is a staging QA setting and is refused in production."
+      condition     = !var.apns_secret_json || (var.apns_key_id == "" && var.apns_team_id == "")
+      error_message = "apns_secret_json takes both ids from the stored value: leave apns_key_id and apns_team_id empty."
+    }
+    precondition {
+      condition     = var.environment != "production" || (var.apns_env == "production" && !var.apns_secret_json)
+      error_message = "production: apns_env must stay \"production\" and apns_secret_json off. Sandbox pushes reach no released app."
     }
   }
 }
@@ -211,14 +251,18 @@ resource "aws_lb_target_group" "api" {
 
   health_check {
     enabled = true
-    # Liveness endpoint from services/api/src/routes/health.ts (intentionally dependency-free).
-    path                = "/health"
+    # Readiness from services/api/src/routes/health.ts: SELECT 1 through this task's own pool (3 s cap).
+    # 1 Dec 2026 load test: after a 94 s RDS failover every task kept a dead pool for 21 minutes while
+    # /health (liveness) stayed 200. 6 misses x 30 s = 3 minutes: longer than a normal Multi-AZ failover
+    # (60-120 s), so a blip replaces nothing, but a task stuck on dead sockets is replaced. If every task
+    # fails at once (the database itself down), the ALB fails open and keeps routing to all of them.
+    path                = "/health/ready"
     protocol            = "HTTP"
     matcher             = "200"
     interval            = 30
     timeout             = 5
     healthy_threshold   = 2
-    unhealthy_threshold = 3
+    unhealthy_threshold = 6
   }
 
   tags = {
@@ -304,7 +348,7 @@ resource "aws_ecs_service" "api" {
 
   health_check_grace_period_seconds  = 60
   deployment_minimum_healthy_percent = 100
-  deployment_maximum_percent         = 200
+  deployment_maximum_percent         = var.api_deployment_maximum_percent
 
   # Roll back automatically when a new task definition never becomes healthy.
   deployment_circuit_breaker {
@@ -324,6 +368,26 @@ resource "aws_ecs_service" "api" {
     container_port   = 3000
   }
 
+  # #1398: the same tasks also serve the device hostname's target group (device_host.tf).
+  dynamic "load_balancer" {
+    for_each = local.device_host_enabled ? [1] : []
+    content {
+      target_group_arn = aws_lb_target_group.devices[0].arn
+      container_name   = "api"
+      container_port   = 3000
+    }
+  }
+
+  # #2354: and the waiting questions of computers (command_wait.tf).
+  dynamic "load_balancer" {
+    for_each = local.command_wait_hosts
+    content {
+      target_group_arn = aws_lb_target_group.command_wait[load_balancer.key].arn
+      container_name   = "api"
+      container_port   = 3000
+    }
+  }
+
   lifecycle {
     ignore_changes = [desired_count]
   }
@@ -332,9 +396,20 @@ resource "aws_ecs_service" "api" {
     aws_db_instance.main,
     aws_elasticache_replication_group.main,
     aws_lb_listener.http,
+    aws_lb_listener_rule.devices,
+    aws_lb_listener_rule.command_wait,
     aws_secretsmanager_secret_version.database_url,
     aws_ecs_service.staging_qa_analyzer,
+    aws_ecs_service.ai_engine,
+    aws_ecs_service.exit,
+    aws_vpc_endpoint.ai_engine,
+    aws_vpc_endpoint.ai_engine_s3,
+    aws_vpc_security_group_egress_rule.api_to_exit,
+    aws_vpc_security_group_egress_rule.api_to_s3,
     aws_iam_role_policy.staging_qa_api_execution,
+    aws_iam_role_policy.staging_api_sms_and_ses,
+    aws_iam_role_policy.staging_sms_api_execution,
+    aws_iam_role_policy.staging_api_whatsapp,
   ]
 
   tags = {
@@ -385,11 +460,11 @@ resource "aws_appautoscaling_policy" "requests" {
   target_tracking_scaling_policy_configuration {
     predefined_metric_specification {
       predefined_metric_type = "ALBRequestCountPerTarget"
-      # Requests per target per minute. 1000 is a staging-sized trigger; production should tune
-      # this from measured per-family traffic (ADR-0028's requests-per-child model).
+      # Requests per target per minute (ADR-0056): a task handled about 70 req/s healthy in the 1 Dec 2026
+      # load test; production targets 2,400 (40 req/s, ~60% of that), staging keeps the cautious 1,000.
       resource_label = "${aws_lb.main.arn_suffix}/${aws_lb_target_group.api.arn_suffix}"
     }
-    target_value       = 1000
+    target_value       = var.api_requests_per_target
     scale_in_cooldown  = 300
     scale_out_cooldown = 60
   }

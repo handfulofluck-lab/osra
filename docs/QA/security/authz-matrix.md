@@ -77,6 +77,8 @@ read. So the co-parent and guardian columns show the same codes unless a route n
 | `GET /v1/devices/:id/commands` | 458 | 403d | 403d | 403d | 403f | 200 | 403f (`:462`) | 401dr | 401s | 401 | 401 | 401 | 428 (`:465`) |
 | `POST /v1/devices/:id/commands/:commandId/ack` | 471 | 403f (`:474`) | 403f | 403f | 403f | 200, or 404 `no_delivered_command` | 403f | 401dr | 401s | 401 | 401 | 401 | — |
 | `GET /v1/devices/:id/commands/history` | 483 | 200 | 200 | 200 | 403f | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
+| `GET /v1/devices/:id/commands/:commandId` | #1108 | 200, status and times only; 404 for another device's command | 200 | 200 | 403f | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
+| `POST /v1/devices/:id/reset-pin` | child reset, #1108 | 202 after password (and code); 401 `reauth_failed` | 403p:devices | 403p:devices | 403f | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | 428 |
 | `POST /v1/devices/:id/push-token` | 512 | 403d | 403d | 403d | 403f | 204 | 403f | 401dr | 401s | 401 | 401 | 401 | none, by decision (`:507`) |
 | `POST /v1/devices/:id/telemetry` | 531 | 403d (F2) | 403d (F2) | 403d (F2) | 403f | 202 | 403f | 401dr | 401s | 401 | 401 | 401 | 428 (`:537`) |
 | `POST /v1/devices/:id/activity` | 577 | 403d (F2) | 403d (F2) | 403d (F2) | 403f | 202 | 403f | 401dr | 401s | 401 | 401 | 401 | 428 (`:583`) |
@@ -424,7 +426,7 @@ which credential the route accepts and what it must refuse.
 | `POST /v1/auth/login` | 218 | email and password, plus a TOTP code when MFA is on | wrong password and unknown email with the same `401 invalid_credentials`; MFA on with no code: `401 mfa_required`; MFA on with no bound secret: `401 mfa_reenroll_required`, with no token minted (`:234-239`) |
 | `POST /v1/auth/mfa/enroll` | 405 | a live parent session, or an `mfa_recovery` token whose `jti` is live in Redis (`:372-396`) | other purposes; a replacement without the password or a current code (#139) |
 | `POST /v1/auth/mfa/verify` | 444 | same as enroll | same |
-| `POST /v1/auth/mfa/recovery-codes` | 489 | a live parent session (`requireJwt`, `:293-310`) | every purpose token |
+| `POST /v1/auth/mfa/recovery-codes` | 489 | a live parent session (`requireJwt`, `:293-310`) **and** the account password or a current authenticator code, for every batch (hardening, osra-security#150; `test/mfa-recovery.test.ts`) | every purpose token; a session alone |
 | `POST /v1/auth/mfa/recover` | 524 | password plus an unused recovery code | a used code; a wrong password |
 | `POST /v1/auth/mfa/reset/request` | 665 | email and password | the same `401` as `/login` for an unknown email or wrong password; `409 mfa_not_enabled`, `409 no_witness`, `409 reset_already_pending`, `429 reset_limit_reached` |
 | `POST /v1/auth/mfa/reset/confirm` | 765 | an `mfa_reset_confirm` token with a live `jti` | any other purpose; a reused or expired link |
@@ -438,6 +440,7 @@ which credential the route accepts and what it must refuse.
 | `POST /v1/auth/reset/confirm` | 1286 | a `password_reset` token, once | reuse; any other purpose |
 | `POST /v1/auth/token/refresh` | 1370 | a refresh token whose rotation record is current | a rotated (reused) refresh token: theft response, every session revoked |
 | `POST /v1/auth/logout` | 1426 | anything (best-effort revocation) | — |
+| `POST /v1/auth/password` (#716) | 1818 | a live parent session + the current password + (MFA on) a current TOTP or an unused recovery code; when the second step is a text message only (no authenticator bound), an unused recovery code and nothing else, because no text is sent here | every purpose token; a wrong current password `401 invalid_credentials`; MFA on without a valid code `401 mfa_required`, or `401 mfa_recovery_code_required` when no authenticator is bound (given only after the password matched); on success every session (the caller's included) is revoked and a fresh pair is returned |
 | `POST /v1/auth/logout-all` | 1449 | a live parent session | every purpose token |
 
 The MFA reset rows follow ADR-0031 (`docs/adr/0031-mfa-reset-family-witness.md`). The probe already walks

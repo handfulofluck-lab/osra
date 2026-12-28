@@ -99,9 +99,9 @@ class TestChatCaptureGateTest {
         assertTrue("settle must gate emitted call rows before comms.recordCall", settleGateIdx in 0 until settleRecordIdx)
 
         val socialGateIdx = socialSrc.indexOf("TestChatCaptureGate.allows(")
-        val socialEnqueueIdx = socialSrc.indexOf("queue.enqueue(")
+        val socialEnqueueIdx = socialSrc.indexOf("queue.enqueueDurable(")
         assertTrue("SocialCapture must call TestChatCaptureGate.allows", socialGateIdx >= 0)
-        assertTrue("SocialCapture must gate before queue.enqueue", socialGateIdx < socialEnqueueIdx)
+        assertTrue("SocialCapture must gate before queue.enqueueDurable", socialGateIdx < socialEnqueueIdx)
     }
 
     @Test

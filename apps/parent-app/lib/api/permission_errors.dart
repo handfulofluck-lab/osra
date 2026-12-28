@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 
+import '../core/owner_presence.dart';
 import '../l10n/l10n.dart';
 
 /// A read the caller's invite does not cover (ADR-0014 amendment, decision 7).
@@ -84,6 +85,20 @@ String? consentWriteError(AppLocalizations l10n, Object error) {
   return switch (code) {
     'parental_consent_required' => l10n.readErrorConsentMissing,
     'consent_jurisdiction_mismatch' => l10n.readErrorConsentRegion,
+    _ => childNotAvailableText(l10n, error),
+  };
+}
+
+/// #1372: the server keeps this child closed for a reason that is not a missing consent.
+///
+/// The pack asks for a neutral screen, so neither sentence gives the reason, and neither may send the
+/// parent to give consent again. Null when [error] is anything else.
+String? childNotAvailableText(AppLocalizations l10n, Object error) {
+  if (error is! DioException || error.response?.statusCode != 428) return null;
+  final body = error.response?.data;
+  return switch (body is Map ? body['error'] : null) {
+    'not_yet_available' => l10n.childNotAvailableYet,
+    'monitoring_ended' => l10n.childNoLongerAvailable,
     _ => null,
   };
 }
@@ -124,6 +139,14 @@ void logParentError(Object error) {
   debugPrint('OSRA parent error: $error');
 }
 
+/// True when the server gave no verdict on the request: no answer at all, or an answer that says "not now"
+/// (a server error, too many requests). Nothing it says about the sign-in can be read from it (osra#2243).
+bool isUnansweredDioError(DioException error) {
+  if (error.type == DioExceptionType.cancel) return false;
+  final status = error.response?.statusCode;
+  return status == null || status >= 500 || status == 429 || status == 408;
+}
+
 /// True when [error] looks like an offline socket, DNS, or timeout failure.
 bool isNetworkDioError(DioException error) {
   if (error.type == DioExceptionType.connectionError ||
@@ -141,13 +164,26 @@ bool isNetworkDioError(DioException error) {
       lower.contains('failed host lookup');
 }
 
-/// Maps [error] to a plain localized sentence (R-ID-1): permission refusal,
-/// consent refusal, network/timeout failure, 5xx unavailability, or [fallback].
+/// The short line for a request the phone's own unlock window held back (#742): the parent closed it, or the
+/// phone has no screen lock to ask for. Nothing was sent, so this is never about the connection, and it never
+/// carries an identifier. Null when [error] is something else.
+String? ownerPresenceErrorText(AppLocalizations l10n, Object error) {
+  final refusal = error is DioException ? error.error : error;
+  if (refusal is! OwnerPresenceRequired) return null;
+  return refusal.result == OwnerPresence.unavailable
+      ? l10n.ownerPresenceNoLockTitle
+      : l10n.ownerPresenceCancelled;
+}
+
+/// Maps [error] to a plain localized sentence (R-ID-1): a refused unlock window, permission refusal,
+/// consent refusal, network/timeout failure, rate limit (429), or [fallback].
 String friendlyErrorText(
   AppLocalizations l10n,
   Object error,
   String Function() fallback,
 ) {
+  final notConfirmed = ownerPresenceErrorText(l10n, error);
+  if (notConfirmed != null) return notConfirmed;
   final refusal = error is DioException ? ReadPermissionRequired.from(error) : null;
   if (refusal != null) return l10n.readPermissionRequired;
   final consent = consentWriteError(l10n, error);
@@ -155,8 +191,7 @@ String friendlyErrorText(
   logParentError(error);
   if (error is DioException) {
     if (isNetworkDioError(error)) return l10n.errorNoConnection;
-    final status = error.response?.statusCode;
-    if (status != null && status >= 500) return fallback();
+    if (error.response?.statusCode == 429) return l10n.mfaTooManyAttempts;
   }
   return fallback();
 }
@@ -166,13 +201,48 @@ String friendlyErrorText(
 /// while server refusals / non-network failures show [AppLocalizations.saveFailedServer]
 /// so server errors are never blamed on the parent's connection.
 String saveErrorText(AppLocalizations l10n, Object error) {
+  final notConfirmed = ownerPresenceErrorText(l10n, error);
+  if (notConfirmed != null) return notConfirmed;
   final refusal = error is DioException ? ReadPermissionRequired.from(error) : null;
   if (refusal != null) return l10n.readPermissionRequired;
   final consent = consentWriteError(l10n, error);
   if (consent != null) return consent;
+  // #801: the rules save can be refused for one reason the parent can act on, and the API names it with a
+  // typed body. Answer it with the Bureaus' sentence, before the generic line, and never with the body's text.
+  final overlap = scheduleOverlapText(l10n, error);
+  if (overlap != null) return overlap;
   logParentError(error);
   if (error is DioException && isNetworkDioError(error)) {
     return l10n.saveFailed;
   }
+  if (error is DioException && error.response?.statusCode == 429) {
+    return l10n.mfaTooManyAttempts;
+  }
   return l10n.saveFailedServer;
+}
+
+/// #801: bedtime overlapping school hours, in the parent's words.
+///
+/// The API refuses the write with `400 { error: "schedule_overlap", windows: { bedtime: …, schoolHours:
+/// { start, end, days: [1..7] } } }` (`services/api/src/routes/rules.ts`). The screen used to print that
+/// body's raw text, which reads as a machine fault and offers "set allowOverlap: true" to a parent. The
+/// sentence and the day-list shape are the Bureaus' (#604 `6855810357`); nothing here authors copy.
+///
+/// Null when the body is not that refusal, or names no day: a fallback sentence is better than a message
+/// with an empty bracket.
+String? scheduleOverlapText(AppLocalizations l10n, Object error) {
+  if (error is! DioException) return null;
+  final data = error.response?.data;
+  if (data is! Map || data['error'] != 'schedule_overlap') return null;
+  final windows = data['windows'];
+  final schoolHours = windows is Map ? windows['schoolHours'] : null;
+  final rawDays = schoolHours is Map ? schoolHours['days'] : null;
+  final days = rawDays is List
+      ? [
+          for (final day in rawDays)
+            if (day is num && day >= 1 && day <= 7) day.toInt(),
+        ]
+      : const <int>[];
+  if (days.isEmpty) return null;
+  return l10n.scheduleOverlapSchool(l10n.schoolDaysList(days));
 }

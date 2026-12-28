@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- #1148: All 7 shipped locales for OSRA Kids Android (Play + Full). -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="ar" />
+    <locale android:name="tr" />
+    <locale android:name="ur" />
+    <locale android:name="id" />
+    <locale android:name="ms" />
+    <locale android:name="fr" />
+</locale-config>

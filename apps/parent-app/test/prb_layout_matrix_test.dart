@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/core/limit_duration.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
@@ -21,6 +23,7 @@ import 'package:familyshield_parent/features/onboarding/setup_monitoring_screen.
 import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
 import 'package:familyshield_parent/features/settings/appearance_screen.dart';
+import 'package:familyshield_parent/features/settings/permissions_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
@@ -30,6 +33,7 @@ import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:familyshield_parent/widgets/layout_helpers.dart';
 
 import 'fake_api_client.dart';
+import 'rules_sections.dart';
 
 typedef _MatrixCase = ({
   Size size,
@@ -336,17 +340,11 @@ void main() {
           reason: 'onboardingSignInTitle [${_caseLabel(matrix)}]',
         );
 
-        final expectedMfaLabel = matrix.locale.languageCode == 'ar'
-            ? 'رمز تطبيق المصادقة'
-            : 'Authenticator code';
-        final expectedMfaHelper = matrix.locale.languageCode == 'ar'
-            ? 'مطلوب فقط إذا كان التحقق بخطوتين مفعّلًا في حسابك.'
-            : 'Only if two-step verification is on for your account.';
-
-        expect(l10n.mfaCodeLabel, expectedMfaLabel);
-        expect(l10n.mfaCodeHelper, expectedMfaHelper);
-        expect(find.text(expectedMfaLabel), findsOneWidget);
-        expect(find.text(expectedMfaHelper), findsOneWidget);
+        // #1259: the authenticator code moved to its own second step (covered by
+        // login_mfa_step_1259_test.dart in EN/AR, light/dark, 390 and 320@200%); step 1 no longer
+        // carries the field or its helper line.
+        expect(find.byKey(const ValueKey('mfaLoginStep')), findsNothing);
+        expect(find.text(l10n.mfaCodeFieldLabel), findsNothing);
 
         expectNoOverflow(tester, contextLabel: 'LoginScreen [${_caseLabel(matrix)}]');
       });
@@ -376,7 +374,7 @@ void main() {
                 'id': 'child-1',
                 'familyId': 'fam-1',
                 'displayName': 'Alex',
-                'birthYear': 2013,
+                'birthDate': '2013-06-15',
                 'screenTimeTodayMinutes': 45,
               },
             ],
@@ -483,7 +481,6 @@ void main() {
           id: 'child-1',
           familyId: 'fam-1',
           displayName: 'Alex',
-          birthYear: 2013,
           screenTimeTodayMinutes: 45,
         );
         await pumpMatrix(
@@ -565,6 +562,9 @@ void main() {
           const AlertsScreen(),
           matrix: matrix,
           api: sosApi(),
+          overrides: [
+            mapAvailableProvider.overrideWithValue((_) => true),
+          ],
         );
 
         await tester.tap(find.byType(AlertTile).first);
@@ -744,12 +744,11 @@ void main() {
         expectNoOverflow(tester, contextLabel: 'SetupChildScreen [${_caseLabel(matrix)}]');
       });
 
-      /// #874 (Arabic Language Bureau's frame at `49488d7e`): at AR 320 / 200 % the *selected* value of
-      /// the consent-method field was cut — «رسالة نصية مع تأكيد» read as «رسالة نصية». Cause:
-      /// `DropdownButtonFormField.isDense` defaults to true, which caps the inner box at
-      /// kMinInteractiveDimension (48 px) while the wrapped label needs 96. The label must be laid out
-      /// whole, not ellipsised and not clipped vertically.
-      testWidgets('SetupChildScreen consent method label [${_caseLabel(matrix)}]', (tester) async {
+      /// F2 (#1305, Ahmed's #1318 review): the consent-method picker is gone from this screen, and the
+      /// guardian checkbox is the attestation. Its label inherits the #874 rule: at AR 320 / 200 % the
+      /// text must lay out whole — not ellipsised, not clipped vertically — and the old picker must not
+      /// come back.
+      testWidgets('SetupChildScreen guardian checkbox label [${_caseLabel(matrix)}]', (tester) async {
         final l10n = lookupAppLocalizations(matrix.locale);
         final api = FakeApiClient({
           ...standardRoutes(
@@ -762,7 +761,10 @@ void main() {
         });
         await pumpMatrix(tester, const SetupChildScreen(), matrix: matrix, api: api);
 
-        final label = find.text(l10n.consentMethodSmsPlus);
+        expect(find.byKey(const ValueKey('onboardingConsentMethod')), findsNothing,
+            reason: 'the method picker belongs to the re-grant dialog, not to adding a child');
+
+        final label = find.text(l10n.p04GuardianConfirm);
         if (label.evaluate().isEmpty) {
           await tester.scrollUntilVisible(
             label,
@@ -773,7 +775,7 @@ void main() {
           );
           await tester.pumpAndSettle();
         }
-        expectTextNotClipped(tester, label, reason: 'consent method selected value (#874)');
+        expectTextNotClipped(tester, label, reason: 'guardian checkbox label (#1318 review)');
       });
 
       testWidgets('PairingQrScreen onboardingPairDone [${_caseLabel(matrix)}]', (tester) async {
@@ -943,11 +945,10 @@ void main() {
           }
         }
 
-        final expectedSmsPlus = matrix.locale.languageCode == 'ar'
-            ? 'رسالة نصية مع تأكيد'
-            : 'Text message plus confirmation';
-        expect(l10n.consentMethodSmsPlus, expectedSmsPlus);
-        expect(find.text(expectedSmsPlus), findsOneWidget);
+        // #1291: the fixture record is stored as `sms_plus`; it reads as the parent's declaration.
+        final expectedMethod = matrix.locale.languageCode == 'ar' ? 'إقرار وليّ الأمر' : 'Declared by parent';
+        expect(l10n.consentDeclaredByParent, expectedMethod);
+        expect(find.text(expectedMethod), findsOneWidget);
 
         final revokeFinder = find.byKey(const ValueKey('consentRevokeButton'));
         await tester.scrollUntilVisible(revokeFinder, 200);
@@ -964,7 +965,7 @@ void main() {
     }
   });
 
-  group('5c. Rules editor heading, tabs, timeTile & slider semantics (Items 4, 7, 9, 11)', () {
+  group('5c. Rules editor heading, list, timeTile & slider semantics (Items 4, 7, 9, 11)', () {
     for (final matrix in _kNarrowScale2Cases) {
       testWidgets('RulesEditorScreen [${_caseLabel(matrix)}]', (tester) async {
         final semantics = tester.ensureSemantics();
@@ -991,18 +992,20 @@ void main() {
             reason: 'U43: Save button stays at least 52 dp tall',
           );
 
-          final fadingTabBarFinder = find.byType(FadingScrollableTabBar);
-          expect(fadingTabBarFinder, findsOneWidget);
-          final tabBarFinder = find.descendant(
-            of: fadingTabBarFinder,
-            matching: find.byType(TabBar),
-          );
-          expect(tabBarFinder, findsOneWidget);
-          expect(tester.widget<TabBar>(tabBarFinder).isScrollable, isTrue);
-          expect(
-            find.descendant(of: fadingTabBarFinder, matching: find.byType(ShaderMask)),
-            findsOneWidget,
-          );
+          // The list: every rule's name reads whole at 200 %, and the way in is a tap on it.
+          for (final section in RulesSection.values) {
+            final name = find.text(rulesSectionTitle(l10n, section));
+            await tester.scrollUntilVisible(
+              name,
+              100,
+              scrollable: find.descendant(of: find.byType(RulesOverviewList), matching: find.byType(Scrollable)).first,
+            );
+            expectNoMidWordBreak(tester, name, reason: 'rule row "${section.name}"');
+          }
+          expectNoOverflow(tester, contextLabel: 'Rules list [${_caseLabel(matrix)}]');
+          await tester.drag(find.byType(RulesOverviewList), const Offset(0, 2000));
+          await tester.pumpAndSettle();
+          await openRule(tester, RulesSection.limits);
 
           // Both limit Sliders expose localized semanticValue via semanticFormatterCallback & Semantics.
           String? firstNonEmptySemanticValue(SemanticsNode node) {
@@ -1019,29 +1022,21 @@ void main() {
           expect(sliderFinder, findsNWidgets(2));
           final dailySlider = tester.widget<Slider>(sliderFinder.at(0));
           final weekendSlider = tester.widget<Slider>(sliderFinder.at(1));
-          expect(dailySlider.semanticFormatterCallback?.call(120), l10n.minutesShort(120));
-          expect(weekendSlider.semanticFormatterCallback?.call(240), l10n.minutesShort(240));
+          expect(dailySlider.semanticFormatterCallback?.call(120), formatLimitDuration(l10n, 120));
+          expect(weekendSlider.semanticFormatterCallback?.call(240), formatLimitDuration(l10n, 240));
           expect(
             firstNonEmptySemanticValue(tester.getSemantics(sliderFinder.at(0))),
-            l10n.minutesShort(120),
+            formatLimitDuration(l10n, 120),
           );
           expect(
             firstNonEmptySemanticValue(tester.getSemantics(sliderFinder.at(1))),
-            l10n.minutesShort(240),
+            formatLimitDuration(l10n, 240),
           );
 
-          // Scroll to timeTile rows (Bedtime / School hours Starts & Ends).
-          await tester.scrollUntilVisible(
-            find.text(l10n.starts),
-            150,
-            scrollable: find
-                .descendant(
-                  of: find.byType(TabBarView),
-                  matching: find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical),
-                )
-                .first,
-          );
-          await tester.pumpAndSettle();
+          // The timeTile rows (Starts & Ends) are on the Bedtime page.
+          expectNoOverflow(tester, contextLabel: 'Daily limit [${_caseLabel(matrix)}]');
+          await backToRules(tester);
+          await openRule(tester, RulesSection.bedtime);
 
           final labelValueRows = find.byType(LabelValueRow);
           expect(labelValueRows, findsWidgets);
@@ -1091,7 +1086,7 @@ void main() {
                 'id': 'child-1',
                 'familyId': 'fam-1',
                 'displayName': 'Alex',
-                'birthYear': 2013,
+                'birthDate': '2013-06-15',
                 'screenTimeTodayMinutes': 45,
               },
             ],
@@ -1159,7 +1154,7 @@ void main() {
         );
 
         expect(formatDevicePlatformLabel('android', '16'), 'Android 16');
-        expect(formatDevicePlatformLabel('ios', '18'), 'iPhone 18');
+        expect(formatDevicePlatformLabel('ios', '18'), 'iOS 18');
         expect(formatDevicePlatformLabel('', '16'), '16');
         expect(formatDevicePlatformLabel('  ', ''), '');
         expect(formatDevicePlatformLabel('android', ''), 'Android');
@@ -1183,10 +1178,49 @@ void main() {
             )
             .first;
 
-        final setupSection = find.byKey(const ValueKey('phoneSetupSection'));
-        await tester.scrollUntilVisible(setupSection, 150, scrollable: verticalScrollable);
+        // M4 (#1305): PhoneSetupSection moved off the device card into Settings > Permissions.
+        expect(find.byKey(const ValueKey('phoneSetupSection')), findsNothing);
+
+        // Scroll to the second device card to verify iOS 18 label.
+        await tester.scrollUntilVisible(
+          find.textContaining('iOS 18'),
+          200,
+          scrollable: verticalScrollable,
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('iOS 18'), findsOneWidget);
+
+        // Switch to Alerts tab and verify AlertTile never cuts its title.
+        final alertsTabFinder = find.text(l10n.tabAlerts);
+        await tester.ensureVisible(alertsTabFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(alertsTabFinder);
         await tester.pumpAndSettle();
 
+        final alertTileFinder = find.byType(AlertTile);
+        expect(alertTileFinder, findsOneWidget);
+        // The dot stands above the title on a narrow phone with large text, so the title is looked up inside.
+        final listTile = tester.widget<ListTile>(
+          find.descendant(of: alertTileFinder, matching: find.byType(ListTile)),
+        );
+        final titleText = tester.widget<Text>(
+          find.descendant(of: find.byWidget(listTile.title!), matching: find.byType(Text), matchRoot: true),
+        );
+        expect(titleText.maxLines, isNull);
+
+        expectNoOverflow(tester, contextLabel: 'ChildDetailScreen [${_caseLabel(matrix)}]');
+      });
+
+      testWidgets('PermissionsScreen PhoneSetupSection pills [${_caseLabel(matrix)}]', (tester) async {
+        await pumpMatrix(
+          tester,
+          const PermissionsScreen(),
+          matrix: matrix,
+          api: childDetailApi(),
+        );
+
+        final setupSection = find.byKey(const ValueKey('phoneSetupSection'));
+        expect(setupSection, findsOneWidget);
         final wrapFinder = find.descendant(
           of: setupSection,
           matching: find.byType(Wrap),
@@ -1209,31 +1243,7 @@ void main() {
           );
         }
 
-        // Scroll to the second device card to verify iPhone 18 label.
-        await tester.scrollUntilVisible(
-          find.textContaining('iPhone 18'),
-          200,
-          scrollable: verticalScrollable,
-        );
-        await tester.pumpAndSettle();
-        expect(find.textContaining('iPhone 18'), findsOneWidget);
-
-        // Switch to Alerts tab and verify AlertTile allows maxLines == 2.
-        final alertsTabFinder = find.text(l10n.tabAlerts);
-        await tester.ensureVisible(alertsTabFinder);
-        await tester.pumpAndSettle();
-        await tester.tap(alertsTabFinder);
-        await tester.pumpAndSettle();
-
-        final alertTileFinder = find.byType(AlertTile);
-        expect(alertTileFinder, findsOneWidget);
-        final listTile = tester.widget<ListTile>(
-          find.descendant(of: alertTileFinder, matching: find.byType(ListTile)),
-        );
-        final titleText = listTile.title! as Text;
-        expect(titleText.maxLines, 2);
-
-        expectNoOverflow(tester, contextLabel: 'ChildDetailScreen [${_caseLabel(matrix)}]');
+        expectNoOverflow(tester, contextLabel: 'PermissionsScreen [${_caseLabel(matrix)}]');
       });
     }
 
@@ -1246,7 +1256,7 @@ void main() {
             familyMe: {
               'parent': {'id': 'p-1', 'email': 'parent@example.com', 'role': 'owner', 'mfaEnabled': false},
               'children': [
-                {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2013, 'screenTimeTodayMinutes': 45},
+                {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2013-06-15', 'screenTimeTodayMinutes': 45},
               ],
               'devices': [
                 {
@@ -1309,7 +1319,7 @@ void main() {
             'id': 'child-${i + 1}',
             'familyId': 'fam-1',
             'displayName': i == 0 ? longName : 'Nadia $i',
-            'birthYear': 2013,
+            'birthDate': '2013-06-15',
             'screenTimeTodayMinutes': 45,
           },
       ];
@@ -1486,7 +1496,7 @@ void main() {
         expectNoOverflow(tester, contextLabel: 'B7 Dashboard end scroll [${_caseLabel(matrix)}]');
       });
 
-      testWidgets('B4 ChildDetail & RulesEditor tabs scale height cleanly at 3.1x [${_caseLabel(matrix)}]', (tester) async {
+      testWidgets('B4 ChildDetail tabs & the Rules list scale height cleanly at 3.1x [${_caseLabel(matrix)}]', (tester) async {
         final l10n = lookupAppLocalizations(matrix.locale);
         await pumpMatrix(
           tester,
@@ -1515,27 +1525,25 @@ void main() {
           matrix: matrix,
           api: bureauApi(locale: matrix.locale),
         );
-        final rulesBar = find.byType(FadingScrollableTabBar);
-        expect(rulesBar, findsOneWidget);
-        final rulesWidget = tester.widget<FadingScrollableTabBar>(rulesBar);
-        expect(rulesWidget.preferredSize.height, greaterThan(54.0));
-        final rulesBarRect = tester.getRect(rulesBar);
-        final screenTimeTabRect = tester.getRect(find.text(l10n.tabScreenTime));
-        expect(screenTimeTabRect.top, greaterThanOrEqualTo(rulesBarRect.top - 0.5));
-        expect(screenTimeTabRect.bottom, lessThanOrEqualTo(rulesBarRect.bottom + 0.5));
-        expectNoOverflow(tester, contextLabel: 'B4 RulesEditor tabs [${_caseLabel(matrix)}]');
+        final limitsRow = tester.getRect(find.byKey(const ValueKey('rulesRow-limits')));
+        final limitsText = tester.getRect(find.text(rulesSectionTitle(l10n, RulesSection.limits)));
+        expect(limitsText.top, greaterThanOrEqualTo(limitsRow.top - 0.5));
+        expect(limitsText.bottom, lessThanOrEqualTo(limitsRow.bottom + 0.5));
+        expectNoOverflow(tester, contextLabel: 'B4 Rules list [${_caseLabel(matrix)}]');
       });
 
-      testWidgets('B1 SetupChild leave & RulesEditor disable-recommended confirm dialogs [${_caseLabel(matrix)}]', (tester) async {
+      testWidgets('B1 SetupChild sign-out & RulesEditor disable-recommended confirm dialogs [${_caseLabel(matrix)}]', (tester) async {
         final l10n = lookupAppLocalizations(matrix.locale);
-        // SetupChild leave confirm dialog.
+        // SetupChild: Back is inert (#1363), and the confirm dialog it used to open now belongs to the
+        // explicit Sign out action (#1365). At 3.1x the dialog must still scroll and keep its confirm
+        // button on screen. Mutant: drop `scrollable: true` from the dialog and this fails at 3.1x.
         await pumpMatrix(
           tester,
           const SetupChildScreen(),
           matrix: matrix,
           api: bureauApi(locale: matrix.locale),
         );
-        await tester.tap(find.byType(BackButton));
+        await tester.tap(find.byKey(const ValueKey('onboardingSignOut')));
         await tester.pumpAndSettle();
         final leaveDialog = find.byType(AlertDialog);
         expect(leaveDialog, findsOneWidget);
@@ -1544,7 +1552,7 @@ void main() {
           tester.getRect(find.widgetWithText(FilledButton, l10n.onboardingLeaveConfirm)).bottom,
           lessThanOrEqualTo(matrix.size.height),
         );
-        expectNoOverflow(tester, contextLabel: 'B1 SetupChild leave dialog [${_caseLabel(matrix)}]');
+        expectNoOverflow(tester, contextLabel: 'B1 SetupChild sign-out dialog [${_caseLabel(matrix)}]');
         await tester.tap(find.widgetWithText(TextButton, l10n.onboardingLeaveStay));
         await tester.pumpAndSettle();
 
@@ -1567,11 +1575,7 @@ void main() {
         );
         expectTextNotClipped(tester, saveLabelFinder, reason: 'RulesEditor Save label at 3.1x');
 
-        final webFilterTab = find.text(l10n.tabWebFilter);
-        await tester.ensureVisible(webFilterTab);
-        await tester.pumpAndSettle();
-        await tester.tap(webFilterTab);
-        await tester.pumpAndSettle();
+        await openRule(tester, RulesSection.webFilter);
         final recSwitch = find.descendant(
           of: find.widgetWithText(SwitchListTile, l10n.recommendedProtection),
           matching: find.byType(Switch),
@@ -1601,7 +1605,6 @@ void main() {
           id: 'child-1',
           familyId: 'fam-1',
           displayName: matrix.locale.languageCode == 'ar' ? 'ليلى' : 'Layla',
-          birthYear: 2014,
           screenTimeTodayMinutes: 30,
         );
         final device = Device(

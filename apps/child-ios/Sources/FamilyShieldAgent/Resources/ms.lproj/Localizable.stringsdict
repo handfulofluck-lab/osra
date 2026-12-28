@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>pin_wrong</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>PIN salah. %d cubaan lagi sebelum henti sementara.</string>
+			<key>other</key>
+			<string>PIN salah. %d cubaan lagi sebelum henti sementara.</string>
+		</dict>
+	</dict>
+	<key>pin_locked</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Terlalu banyak PIN salah. Cuba lagi dalam %d saat.</string>
+			<key>other</key>
+			<string>Terlalu banyak PIN salah. Cuba lagi dalam %d saat.</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

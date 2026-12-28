@@ -1,0 +1,3 @@
+### Call a parent — prompt parents to add a phone number and explain when none is set (#1440)
+- **Child Android (`CallParentPolicy`, `CallParentChooser`, `LockActivity`, `BlockActivity`, `PairingActivity`):** Tapping **Call a parent** with zero verified parent phone numbers now shows an explanatory dialog (`CallParentDecision.NoNumber` -> `CallParentNoNumberDialog`) instead of opening an empty dialer; emergency calling remains untouched.
+- **Parent App (`HomeP07Screen`):** Owners and co-parents without a verified phone number now see an **Add your phone number** card in Home's **Needs you** section linking directly to `PhoneVerifyScreen`; guardians remain excluded to match `ruleSync.ts`.

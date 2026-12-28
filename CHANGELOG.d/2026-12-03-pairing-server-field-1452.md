@@ -1,0 +1,1 @@
+- fix(child-android): show an editable Server URL field on the C-05 pairing step in debug builds when no server is preset or scanned, and guide non-debug builds without a preset server to scan the parent's QR code instead of asking for a missing server field (#1452).

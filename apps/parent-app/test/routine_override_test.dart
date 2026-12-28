@@ -62,13 +62,16 @@ void main() {
       expect(w, const ActiveWindow(kind: WindowKind.bedtime, endsAt: '07:00'));
     });
 
-    test('an explicit allow is not overridden by school hours (RuleEngine.kt:66)', () {
-      final w = activeWindowFor(
-        packageId: 'com.example.meet',
-        rules: rules(appRules: const [AppRule(packageId: 'com.example.meet', appName: 'Meet')]),
-        now: monday(10, 0),
+    test('an explicit allow still obeys school hours and bedtime (#1444)', () {
+      final r = rules(appRules: const [AppRule(packageId: 'com.example.meet', appName: 'Meet')]);
+      expect(
+        activeWindowFor(packageId: 'com.example.meet', rules: r, now: monday(10, 0)),
+        const ActiveWindow(kind: WindowKind.school, endsAt: '15:00'),
       );
-      expect(w, isNull, reason: 'the agent returns ALLOW before the school-hours window is read');
+      expect(
+        activeWindowFor(packageId: 'com.example.meet', rules: r, now: monday(22, 0)),
+        const ActiveWindow(kind: WindowKind.bedtime, endsAt: '07:00'),
+      );
     });
 
     test('an explicit block is the rule itself, not a window', () {
@@ -311,11 +314,9 @@ void main() {
       expect(find.textContaining('Blocked now by'), findsNothing);
     });
 
-    testWidgets('an allowed app is not described as blocked by school hours', (tester) async {
+    testWidgets('an explicitly allowed app is described as blocked during school hours (#1444)', (tester) async {
       await pumpApps(tester, monday(10, 0));
-      expect(find.byKey(const ValueKey('blocked-now-com.example.meet')), findsNothing);
-      // Karim 23 Nov: the Apps tab now lists every reported app. One with no rule of its own really is
-      // held by school hours on the phone (RuleEngine.kt), and its row says so.
+      expect(find.byKey(const ValueKey('blocked-now-com.example.meet')), findsOneWidget);
       expect(find.text('Blocked now by School hours (until 15:00)'), findsWidgets);
     });
   });
@@ -336,6 +337,13 @@ void main() {
 
     Map<String, dynamic> payload() => {
           ...ruleSetPayload('child-1'),
+          'screenTime': {
+            'dailyLimitMinutes': 120,
+            'weekendLimitMinutes': 240,
+            'bedtimeStart': '21:00',
+            'bedtimeEnd': '07:00',
+            'schoolHours': {'start': '08:00', 'end': '15:00', 'days': <int>[]},
+          },
           'appRules': [
             {'packageId': 'com.example.meet', 'appName': 'Meet', 'action': 'allow'},
           ],

@@ -1,0 +1,1 @@
+- The API can now keep a grouped chat alert open when another message arrives before the parent finishes reviewing it (#1905). This protection requires the Parent app to send the displayed message count. The separate app update and phone check are pending.

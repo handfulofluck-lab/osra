@@ -58,7 +58,18 @@ class TamperAlertWorkerPolicyTest {
 
     @Test
     fun `a type with no dedupe has no key`() {
-        assertNull(key(TamperAlertWorker.TYPE_VPN_REVOKED))
+        assertNull(key("unkeyed_custom_type"))
+        assertNull("legacy pre-upgrade VPN job without eventAtMs stays null", key(TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = 0L))
+    }
+
+    @Test
+    fun `a vpn revocation keys on its own event instant`() {
+        val first = key(TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = 5_000L)
+        val second = key(TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = 65_000L)
+        assertTrue("the device is in it", first != null && first.contains("dev-1"))
+        assertTrue("the type is in it", first!!.contains(TamperAlertWorker.TYPE_VPN_REVOKED))
+        assertTrue("the revocation instant is in it", first.contains("5000"))
+        assertEquals("two revocations are two keys", false, first == second)
     }
 
     @Test

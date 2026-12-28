@@ -96,6 +96,7 @@ export function updateVerdict(client: ClientIdentity | null, policy: ClientPolic
  */
 const ALWAYS_ALLOWED: Array<{ method: string; pattern: RegExp }> = [
   { method: "GET", pattern: /^\/health$/ },
+  { method: "GET", pattern: /^\/health\/ready$/ }, // the load balancer's readiness check (env/ecs.tf) sends no client header
   { method: "POST", pattern: /^\/v1\/auth\/logout$/ },
   { method: "POST", pattern: /^\/v1\/auth\/logout-all$/ },
   { method: "POST", pattern: /^\/v1\/family\/children\/[^/]+\/consent\/revoke$/ },

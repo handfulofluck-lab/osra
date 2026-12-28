@@ -102,10 +102,12 @@ void main() {
   test('a rule save invalidates the child\'s delivery lists', () {
     final source = File('lib/features/rules/rules_editor_screen.dart').readAsStringSync();
     final save = source.indexOf('Future<void> _save() async');
-    final invalidate = source.indexOf('ref.invalidate(deviceCommandHistoryProvider(device.id))');
+    final invalidate = source.indexOf('container.invalidate(deviceCommandHistoryProvider(device.id))');
+    final mountedGuard = source.indexOf('if (!mounted) return;', save);
     expect(save, isNonNegative);
-    // Mutant: drop the loop and the list keeps its cached rows until the screen is re-entered.
+    // Mutant: drop the loop or place it after `if (!mounted) return;` and the list keeps its cached rows.
     expect(invalidate, greaterThan(save));
-    expect(source.contains('devicesFor(widget.childId)'), isTrue);
+    expect(mountedGuard, greaterThan(invalidate));
+    expect(source.contains('devicesFor(childId)'), isTrue);
   });
 }

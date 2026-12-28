@@ -12,6 +12,9 @@ vi.mock("ioredis", async () => {
   const { MockRedis } = await import("./helpers.js");
   return { Redis: MockRedis };
 });
+vi.mock("argon2", () => ({
+  default: { verify: vi.fn(async () => true), hash: vi.fn(async () => "argon2$stub") },
+}));
 
 const DEVICE = { id: "dev-1", childId: "child-1", child: { familyId: "fam-1" } };
 
@@ -722,6 +725,23 @@ describe("device enrollment & management", () => {
     await app.close();
   });
 
+  // #442. Mutants: write the raw value -> the "yes" row fails; write null when the field is absent -> the last row fails.
+  it("stores whether the phone sends app information, and ignores anything that is not a boolean", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    prismaMock.device.findUnique.mockResolvedValue(DEVICE);
+    prismaMock.device.update.mockResolvedValue(DEVICE);
+    const post = async (payload: Record<string, unknown>) => {
+      const res = await app.inject({ method: "POST", url: "/v1/devices/dev-1/telemetry", headers: deviceHeader(app), payload });
+      expect(res.statusCode).toBe(202);
+      return prismaMock.device.update.mock.calls.at(-1)![0].data;
+    };
+    expect(await post({ batteryPct: 44, appInfoShared: false })).toMatchObject({ appInfoShared: false });
+    expect(await post({ batteryPct: 44, appInfoShared: true })).toMatchObject({ appInfoShared: true });
+    expect(await post({ batteryPct: 44, appInfoShared: "yes" })).not.toHaveProperty("appInfoShared");
+    expect(await post({ batteryPct: 44 })).not.toHaveProperty("appInfoShared");
+    await app.close();
+  });
+
   it("rejects an unknown location grant on telemetry (400)", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     prismaMock.device.findUnique.mockResolvedValue(DEVICE);
@@ -919,18 +939,33 @@ describe("device enrollment & management", () => {
     prismaMock.device.findUnique.mockResolvedValue(DEVICE);
     prismaMock.device.delete.mockResolvedValue(DEVICE);
 
-    const res = await app.inject({ method: "DELETE", url: "/v1/devices/dev-1", headers: authHeader(app) });
+    const res = await app.inject({
+      method: "DELETE",
+      url: "/v1/devices/dev-1",
+      headers: authHeader(app),
+      payload: { password: "CorrectHorseBatteryStaple!" },
+    });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ deleted: true, id: "dev-1" });
     expect(prismaMock.device.delete).toHaveBeenCalledWith({ where: { id: "dev-1" } });
 
     prismaMock.device.findUnique.mockClear();
-    const deviceToken = await app.inject({ method: "DELETE", url: "/v1/devices/dev-1", headers: deviceHeader(app) });
+    const deviceToken = await app.inject({
+      method: "DELETE",
+      url: "/v1/devices/dev-1",
+      headers: deviceHeader(app),
+      payload: { password: "CorrectHorseBatteryStaple!" },
+    });
     expect(deviceToken.statusCode).toBe(403);
     expect(prismaMock.device.findUnique).not.toHaveBeenCalled();
 
     prismaMock.device.findUnique.mockResolvedValue(null);
-    const missing = await app.inject({ method: "DELETE", url: "/v1/devices/dev-9", headers: authHeader(app) });
+    const missing = await app.inject({
+      method: "DELETE",
+      url: "/v1/devices/dev-9",
+      headers: authHeader(app),
+      payload: { password: "CorrectHorseBatteryStaple!" },
+    });
     expect(missing.statusCode).toBe(404);
     await app.close();
   });
@@ -1216,7 +1251,8 @@ describe("applied rules version push (#865)", () => {
     resetPrismaMock();
     stored = null;
     prismaMock.device.updateMany.mockImplementation(
-      async ({ where, data }: { where: { OR?: Guard[] }; data: { appliedRulesVersion: number } }) => {
+      async ({ where, data }: { where: { OR?: Guard[] }; data: { appliedRulesVersion?: number } }) => {
+        if (data.appliedRulesVersion === undefined) return { count: 1 };
         if (!guardAllows(where, stored)) return { count: 0 };
         stored = data.appliedRulesVersion;
         return { count: 1 };

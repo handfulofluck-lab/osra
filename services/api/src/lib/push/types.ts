@@ -13,8 +13,10 @@ export interface PushMessage {
   body?: string;
   /** Flat string map; FCM data payloads and APNs custom keys are both string-valued. */
   data: Record<string, string>;
-  /** Collapse/thread key so repeated alerts for one child replace each other on the lock screen. */
+  /** Stable notification group for the iOS lock screen. */
   threadId?: string;
+  /** Optional APNs coalescing ID, separate from the visible notification group. */
+  apnsCollapseId?: string;
   /** "high" wakes the device; "normal" is batched by the OS. Critical alerts are always high. */
   priority: "high" | "normal";
   /**
@@ -26,11 +28,23 @@ export interface PushMessage {
   /**
    * iOS parent alerts (#410): the visible text is built from these localization keys, never from a literal
    * string, so the child's name and the alert text never travel to Apple. The keys live in the parent app's
-   * `Runner/{en,ar}.lproj/Localizable.strings`.
+   * `Runner/*.lproj/Localizable.strings` catalogs.
    */
   locKeys?: { titleKey: string; bodyKey: string };
   /** FCM `collapse_key` for Android; one wake reads every unseen alert, so repeated wakes are redundant. */
   collapseKey?: string;
+  /**
+   * iOS APNs interruption policy: #1305 SOS and #750 ring can be time-sensitive to break through
+   * Focus, with critical SOS gated on its entitlement. #1512 quiet alerts are passive and silent.
+   */
+  interruptionLevel?: "passive" | "active" | "time-sensitive" | "critical";
+  /** Bundled iOS notification sound; #760 uses the child app's ring.wav. */
+  sound?: string;
+  /**
+   * Deliver a visible notification under the child's APNs topic. Data-only wakes use the same
+   * topic and neither is sent when the child topic is unconfigured.
+   */
+  deviceTarget?: boolean;
 }
 
 export type PushResult =

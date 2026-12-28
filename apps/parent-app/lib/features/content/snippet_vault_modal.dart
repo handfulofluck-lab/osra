@@ -2,10 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
+import '../social/quoted_message_text.dart';
+import '../social/social_context_thread.dart';
+import '../social/social_vote_controls.dart';
 
 /// Severity indicator colour for the vault modal: the pinned dot role for the
 /// icon and the readable role for the severity chip label.
@@ -24,6 +29,10 @@ class SnippetVaultModal extends StatelessWidget {
   final List<String> concernTypes;
   final String? sourceLabel;
   final DateTime? timestamp;
+  final String? eventId;
+  final String? flaggedDirection;
+  final List<SocialContextLine> contextBefore;
+  final List<SocialContextLine> contextAfter;
 
   const SnippetVaultModal({
     super.key,
@@ -33,6 +42,10 @@ class SnippetVaultModal extends StatelessWidget {
     this.concernTypes = const [],
     this.sourceLabel,
     this.timestamp,
+    this.eventId,
+    this.flaggedDirection,
+    this.contextBefore = const [],
+    this.contextAfter = const [],
   });
 
   /// Opens the modal as a responsive bottom sheet.
@@ -44,6 +57,10 @@ class SnippetVaultModal extends StatelessWidget {
     List<String> concernTypes = const [],
     String? sourceLabel,
     DateTime? timestamp,
+    String? eventId,
+    String? flaggedDirection,
+    List<SocialContextLine> contextBefore = const [],
+    List<SocialContextLine> contextAfter = const [],
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -56,6 +73,10 @@ class SnippetVaultModal extends StatelessWidget {
         concernTypes: concernTypes,
         sourceLabel: sourceLabel,
         timestamp: timestamp,
+        eventId: eventId,
+        flaggedDirection: flaggedDirection,
+        contextBefore: contextBefore,
+        contextAfter: contextAfter,
       ),
     );
   }
@@ -67,7 +88,9 @@ class SnippetVaultModal extends StatelessWidget {
     final sevColor = snippetSeverityColor(severity, context);
     final sevText = context.tokens.severityText(severity);
     final formattedTime = timestamp != null
-        ? DateFormat.yMMMd(context.localeName).add_Hms().format(timestamp!.toLocal())
+        ? DateFormat.yMMMd(context.localeName)
+            .add_Hms()
+            .format(timestamp!.toLocal())
         : null;
 
     return DraggableScrollableSheet(
@@ -80,18 +103,25 @@ class SnippetVaultModal extends StatelessWidget {
         padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 32),
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.lock_open, color: sevColor, size: 24),
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpace.md),
+                child: Icon(Icons.lock_open, color: sevColor, size: 24),
+              ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  title.isEmpty ? l10n.decryptedVaultContent : title,
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.md),
+                  child: Text(
+                    title.isEmpty ? l10n.decryptedVaultContent : title,
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ),
               IconButton(
+                tooltip: l10n.close,
                 icon: const Icon(Icons.close),
                 onPressed: () => Navigator.of(context).pop(),
               ),
@@ -99,22 +129,34 @@ class SnippetVaultModal extends StatelessWidget {
           ),
           if (sourceLabel != null || formattedTime != null) ...[
             const SizedBox(height: 4),
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpace.sm,
               children: [
-                if (sourceLabel != null)
-                  Text(sourceLabel!, style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold)),
-                if (sourceLabel != null && formattedTime != null)
-                  Text(' · ', style: theme.textTheme.bodySmall),
-                if (formattedTime != null)
-                  Text(formattedTime, style: theme.textTheme.bodySmall),
-                const Spacer(),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      if (sourceLabel != null)
+                        TextSpan(
+                          text: sourceLabel,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      if (sourceLabel != null && formattedTime != null)
+                        const TextSpan(text: ' · '),
+                      if (formattedTime != null) TextSpan(text: formattedTime),
+                    ],
+                  ),
+                  style: theme.textTheme.bodySmall,
+                ),
                 Chip(
                   visualDensity: VisualDensity.compact,
                   backgroundColor: sevColor.withValues(alpha: 0.15),
                   side: BorderSide(color: sevColor.withValues(alpha: 0.4)),
                   label: Text(
                     l10n.severityName(severity),
-                    style: theme.textTheme.labelSmall?.copyWith(color: sevText, fontWeight: FontWeight.bold),
+                    style: theme.textTheme.labelSmall
+                        ?.copyWith(color: sevText, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
@@ -136,7 +178,8 @@ class SnippetVaultModal extends StatelessWidget {
                       children: [
                         Text(
                           l10n.encryptedFamilyVault,
-                          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                          style: theme.textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -160,39 +203,66 @@ class SnippetVaultModal extends StatelessWidget {
               border: Border.all(color: sevColor.withValues(alpha: 0.3)),
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.xs,
                   children: [
-                    Text(l10n.decryptedContent, style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                    InkWell(
-                      onTap: () {
-                        Clipboard.setData(ClipboardData(text: snippet));
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.contentCopied)));
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.copy, size: 14),
-                            const SizedBox(width: 4),
-                            Text(l10n.copy, style: theme.textTheme.labelSmall),
-                          ],
+                    Text(l10n.decryptedContent,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant)),
+                    Semantics(
+                      button: true,
+                      child: InkWell(
+                        onTap: () {
+                          Clipboard.setData(ClipboardData(text: quotedMessageForCopy(l10n, snippet)));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(l10n.contentCopied)));
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 4, vertical: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.copy, size: 14),
+                              const SizedBox(width: 4),
+                              Text(l10n.copy, style: theme.textTheme.labelSmall),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                SelectableText(
-                  snippet.isEmpty ? l10n.noPreviewContent : snippet,
-                  style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500),
-                ),
+                if (contextBefore.isNotEmpty || contextAfter.isNotEmpty)
+                  SocialContextThread(
+                    flaggedText:
+                        snippet.isEmpty ? l10n.noPreviewContent : snippet,
+                    severity: severity,
+                    flaggedDirection: flaggedDirection,
+                    before: contextBefore,
+                    after: contextAfter,
+                    selectable: true,
+                  )
+                else
+                  QuotedMessageText(
+                    snippet.isEmpty ? l10n.noPreviewContent : snippet,
+                    selectable: true,
+                    style: theme.textTheme.bodyLarge
+                        ?.copyWith(fontWeight: FontWeight.w500),
+                  ),
               ],
             ),
           ),
+          if (eventId != null && eventId!.trim().isNotEmpty) ...[
+            const SizedBox(height: 20),
+            SocialVoteControls(eventId: eventId!),
+          ],
           if (concernTypes.isNotEmpty) ...[
             const SizedBox(height: 16),
             Text(l10n.detectedConcernTypes, style: theme.textTheme.titleSmall),
@@ -202,15 +272,14 @@ class SnippetVaultModal extends StatelessWidget {
               runSpacing: 4,
               children: [
                 for (final c in concernTypes)
-                  Chip(
-                    visualDensity: VisualDensity.compact,
-                    label: Text(l10n.searchRiskCategory(c), style: theme.textTheme.bodySmall),
-                  ),
+                  FittingChip(l10n.searchRiskCategory(c)),
               ],
             ),
           ],
           const SizedBox(height: 20),
-          CoachCardSection(card: coachCardFor('social_concern', concernTypes)),
+          CoachCardSection(
+              card: coachCardFor(
+                  'social_concern', concernTypes, flaggedDirection)),
         ],
       ),
     );

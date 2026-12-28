@@ -33,7 +33,12 @@ class SetupPairScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final family = ref.watch(setupFamilyProvider);
     final preferredId = ref.watch(onboardingProvider).childId;
-    return family.when(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _backToChild(ref, context);
+      },
+      child: family.when(
       loading: () => Scaffold(
         appBar: AppBar(
           title: Text(l10n.onboardingPairTitle),
@@ -91,17 +96,25 @@ class SetupPairScreen extends ConsumerWidget {
           childName: child.displayName,
           onBack: () => _backToChild(ref, context),
           onContinue: () {
-            ref.read(onboardingProvider.notifier).pairingFinished();
-            // Play decision 14 A: the parent picks the monitored apps before the hand-over.
+            ref.invalidate(familyProvider);
+            ref.read(onboardingProvider.notifier).pairingFinished(childId: child.id);
+            // Play decision 14 A (#1156): the parent picks the monitored apps before the hand-over.
             context.go('/setup/monitoring?childId=${Uri.encodeQueryComponent(child.id)}');
           },
           onSkip: () {
             ref.read(onboardingProvider.notifier).pairingSkipped(childId: child.id);
+            if (overview.hasConnectedDevice) {
+              // osra#2355: the family had a connected device before this page, so there is no setup left to finish.
+              ref.read(onboardingProvider.notifier).completeSetup();
+              context.go('/');
+              return;
+            }
             // A parent who skips pairing has no phone to monitor yet, so the app choice would write to nothing.
             context.go('/setup/done');
           },
         );
       },
+      ),
     );
   }
 

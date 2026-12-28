@@ -70,11 +70,11 @@ public sealed class TrayUserActions
                 break;
             case TrayMessageKind.@lock:
                 if (TryGetParentPin("lock", out var lockPin))
-                    ShowOverlay(lockPin, "OSRA — Locked", "This PC was locked by a parent. Ask a parent to enter the PIN.");
+                    ShowOverlay(lockPin, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage());
                 break;
             case TrayMessageKind.pause:
                 if (TryGetParentPin("pause", out var pausePin))
-                    ShowOverlay(pausePin, "OSRA — Paused", "This PC was paused by a parent. Ask a parent to resume it or enter the PIN.");
+                    ShowOverlay(pausePin, AgentStrings.OverlayPausedTitle(), AgentStrings.OverlayPausedMessage());
                 break;
             case TrayMessageKind.unlock:
             case TrayMessageKind.resume:
@@ -100,17 +100,17 @@ public sealed class TrayUserActions
         await Task.CompletedTask;
     }
 
-    private bool TryGetParentPin(string action, out string pin)
+    private bool TryGetParentPin(string action, out string pinHash)
     {
-        var configured = ParentPinPolicy.Normalize(_config.ParentPin);
+        var configured = ParentPinPolicy.NormalizeConfiguredHash(_config.ParentPin);
         if (configured is not null)
         {
-            pin = configured;
+            pinHash = configured;
             LastArmRefusal = null;
             _pinRefusalLogged = false;
             return true;
         }
-        pin = string.Empty;
+        pinHash = string.Empty;
         LastArmRefusal = action;
         if (!_pinRefusalLogged)
         {
@@ -137,7 +137,7 @@ public sealed class TrayUserActions
         {
             return;
         }
-        if (TryGetParentPin("wind_down", out var pin)) ShowOverlay(pin, "OSRA", "Wind-down: screen locked.");
+        if (TryGetParentPin("wind_down", out var pin)) ShowOverlay(pin, AgentStrings.AppName(), AgentStrings.OverlayWindDownMessage());
     }
 
     private static void Ring()

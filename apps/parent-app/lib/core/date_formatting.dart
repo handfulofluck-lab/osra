@@ -1,13 +1,18 @@
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 
+import 'digits.dart';
+
 Future<void> configureDateFormatting() async {
+  // R9: Western digits (0-9) across all locales, including RTL Arabic and Urdu.
   DateFormat.useNativeDigitsByDefaultFor('ar', false);
+  DateFormat.useNativeDigitsByDefaultFor('ur', false);
   await initializeDateFormatting();
 }
 
 String formatDayHeader(DateTime date, String locale) {
-  return DateFormat.yMMMMEEEEd(locale).format(date);
+  final resolved = DateFormat.localeExists(locale) ? locale : 'en';
+  return normalizeDigits(DateFormat.yMMMMEEEEd(resolved).format(date));
 }
 
 /// A locale-independent grouping key (`yyyy-MM-dd`) for [local].

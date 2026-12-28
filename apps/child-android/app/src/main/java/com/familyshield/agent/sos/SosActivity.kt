@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,7 +27,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,12 +41,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.familyshield.agent.R
+import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.commands.LockSosReturnPolicy
+import com.familyshield.agent.commands.VisibleScreens
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.enforcement.BedtimeLockOverrideStore
+import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.services.LocationService
 import com.google.android.gms.location.LocationServices
 import dagger.hilt.android.AndroidEntryPoint
+import dagger.hilt.android.EntryPointAccessors
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,8 +66,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Feature #14 child SOS, full-screen: a big SOS button starts a 5 s cancelable countdown
  * (pocket-dial guard, pure [SosStateMachine]); at zero it HMAC-POSTs a critical sos alert to
- * /v1/alerts/internal and shows "Alert sent — stay where you are". The parent-side sos_clear
- * command dismisses this screen via EXTRA_DISMISS (single-task onNewIntent).
+ * /v1/alerts/internal. The screen distinguishes an accepted alert from an alert queued on the
+ * phone. The parent-side sos_clear command dismisses it via EXTRA_DISMISS.
  * // NOTE: placing a real call/SMS to the parent's phone number is a placeholder — delivery is
  * the alert pipeline (parent app push), matching the server-side sos category contract.
  */
@@ -69,6 +79,10 @@ class SosActivity : ComponentActivity() {
 
     private val machine = SosStateMachine()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var cycle by mutableStateOf(0)
+    private var progress = SosDeliveryProgress()
+    private var retry: (() -> Unit)? = null
+    private var markedVisible = false
 
     /** Issue #672: the platform's own last fix, the same source `locate_now` falls back to. */
     private val fused by lazy { LocationServices.getFusedLocationProviderClient(this) }
@@ -80,57 +94,157 @@ class SosActivity : ComponentActivity() {
             android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                 android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
         )
-        applyIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_DISMISS, false)) {
+            closeSos()
+            return
+        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                closeSos()
+            }
+        })
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF131318)) {
-                    SosScreen(
-                        machine = machine,
-                        onFired = ::sendSos,
-                        onClose = { finish() },
-                    )
+                    key(cycle) {
+                        SosScreen(
+                            machine = machine,
+                            progress = progress,
+                            onFired = ::sendSos,
+                            onRetry = { retry?.invoke() },
+                            onClose = ::closeSos,
+                        )
+                    }
                 }
             }
         }
     }
 
-    override fun onNewIntent(intent: android.content.Intent) {
-        super.onNewIntent(intent)
-        applyIntent(intent)
-    }
-
-    /** sos_clear lands here (single-task) and tears the screen down. */
-    private fun applyIntent(intent: android.content.Intent) {
-        if (intent.getBooleanExtra(EXTRA_DISMISS, false)) finish()
-    }
-
-    /** Fire-and-forget critical sos alert, with the phone's last known fix; failures swallowed. */
-    private fun sendSos() {
-        val sentAtMs = System.currentTimeMillis()
-        scope.launch {
-            // Issue #672: the parent needs "where" in the same breath as the SOS. The fix is waited for at
-            // most [LAST_FIX_WAIT_MS] — a phone that cannot say where it is must still send the SOS, and the
-            // 10 s budget from the tap does not survive a longer wait.
-            val fix = lastKnownFix()
+    /**
+     * Returns directly to [LockActivity] when Device Lock or scheduled bedtime is active so closing
+     * SOS (via Close or Back) never flashes the launcher or exposes another app in between.
+     */
+    private fun returnToLockIfActive() {
+        val manual = LockState.mode(this)
+        val bedtime = runCatching {
+            val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            BedtimeLockOverrideStore.resolveEffectiveMode(
+                context = this,
+                rules = ep.ruleRepository(),
+                settings = ep.agentSettings(),
+                consent = ep.consentState(),
+            )
+        }.getOrDefault(manual)
+        val returnMode = LockSosReturnPolicy.returnModeFor(
+            manualMode = manual,
+            bedtimeEffectiveMode = bedtime,
+        )
+        if (returnMode != null) {
             runCatching {
-                val deviceId = settings.deviceId()
-                api.postInternalAlert(
-                    AlertDto(
-                        childId = settings.childId(),
-                        deviceId = deviceId,
-                        severity = "critical",
-                        category = "sos",
-                        title = "SOS from ${Build.MODEL}",
-                        body = "Your child pressed the SOS button",
-                        // Issue #672: the five location keys join the id, and are simply absent when the
-                        // phone has no fix — an SOS without a place is still an SOS.
-                        metadata = mapOf("deviceId" to (deviceId ?: "")) +
-                            SosLocationPolicy.metadata(fix, sentAtMs),
-                    ),
+                startActivity(
+                    Intent(this, LockActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(LockActivity.EXTRA_MODE, returnMode),
                 )
             }
         }
+    }
+
+    private fun closeSos() {
+        returnToLockIfActive()
+        finish()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // #1852: expose live SOS visibility in-process so Lock, Bedtime, Block, Filter Recovery,
+        // and Location-off overlays never re-raise over SOS during task-switch transitions.
+        if (!markedVisible) {
+            markedVisible = true
+            onStartedVisible()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (markedVisible) {
+            markedVisible = false
+            onStoppedVisible()
+        }
+    }
+
+    override fun onDestroy() {
+        if (markedVisible) {
+            markedVisible = false
+            onStoppedVisible()
+        }
+        super.onDestroy()
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_DISMISS, false)) {
+            returnToLockIfActive()
+            finish()
+            return
+        }
+        progress = SosDeliveryProgress()
+        retry = null
+        machine.restart(SystemClock.elapsedRealtime())
+        cycle += 1
+    }
+
+    /**
+     * Critical sos alert with the phone's last known fix: fast tries here, then the persistent [SosRetryWorker]
+     * queue (#1507) until the server confirms or a day has passed.
+     */
+    private fun sendSos() {
+        val sentAtMs = System.currentTimeMillis()
+        val delivery = progress
+        // Set before anything can fail, so "Try again" always starts a new try, with the pairing as it is then.
+        retry = { if (delivery.retry()) scope.launch { send(sentAtMs, delivery) } }
+        scope.launch { send(sentAtMs, delivery) }
         requestFreshFix()
+    }
+
+    private suspend fun send(sentAtMs: Long, delivery: SosDeliveryProgress) {
+        val (deviceId, childId) = settings.idsForSos()
+        when (SosPairingPolicy.step(settings, deviceId, childId)) {
+            SosPairingStep.SEND, SosPairingStep.HOLD -> Unit
+            SosPairingStep.RECONNECT, SosPairingStep.STOP -> return delivery.failed()
+        }
+        // Issue #672: the parent needs "where" in the same breath as the SOS. The fix is waited for at
+        // most [LAST_FIX_WAIT_MS] — a phone that cannot say where it is must still send the SOS, and the
+        // 10 s budget from the tap does not survive a longer wait.
+        val fix = lastKnownFix()
+        Log.i(TAG, SosSendLogger.startedLine(hasFix = fix != null))
+        // #1405 (Codex/Ahmed): a fast `503 overloaded` used to lose the SOS on the one request. Every
+        // retry of this tap carries the same dedupeKey, so the server stores and pages once.
+        val alert = AlertDto(
+            childId = childId,
+            deviceId = deviceId,
+            severity = "critical",
+            category = "sos",
+            title = "SOS from ${Build.MODEL}",
+            body = "Your child pressed the SOS button",
+            // Issue #672: the five location keys join the id, and are simply absent when the phone has
+            // no fix — an SOS without a place is still an SOS.
+            metadata = mapOf("deviceId" to (deviceId ?: "")) +
+                SosLocationPolicy.metadata(fix, sentAtMs) +
+                // #1507: a queued SOS can land hours later; the tap time travels even with no fix.
+                SosDeliveryPolicy.tappedAtMetadata(sentAtMs),
+            dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs),
+        )
+        sender.deliver(alert, sentAtMs, delivery)
+    }
+
+    private val sender by lazy {
+        SosDelivery(
+            pairing = { SosPairingPolicy.step(settings, it.deviceId, it.childId) },
+            post = { api.postInternalAlert(it) },
+            enqueue = { alert, tappedAtMs, delivery -> SosRetryWorker.enqueue(applicationContext, alert, tappedAtMs, delivery) },
+            finish = { alert, delivered -> SosRetryWorker.finish(applicationContext, alert.dedupeKey, delivered) },
+        )
     }
 
     /**
@@ -171,7 +285,7 @@ class SosActivity : ComponentActivity() {
      * that still applies — an unpaired phone has nobody to show the ping to (#672 review, Fable note 1).
      */
     private fun requestFreshFix() {
-        if (!SosFreshFixPolicy.shouldRequest(settings.isPairedSync(), hasLocationPermission())) return
+        if (!SosFreshFixPolicy.shouldRequest(settings.isSignAndUploadAllowedSync(), hasLocationPermission())) return
         runCatching {
             ContextCompat.startForegroundService(
                 this,
@@ -194,29 +308,38 @@ class SosActivity : ComponentActivity() {
 
         /** #672: how long the alert waits for the platform's last fix before going without one. */
         internal const val LAST_FIX_WAIT_MS: Long = 1_500L
+
+        /** #1852: tracks started SOS instances matching [com.familyshield.agent.commands.LockActivity.isShowing]. */
+        private val visible = VisibleScreens()
+
+        /** True while at least one instance of [SosActivity] is visible on screen. */
+        val isShowing: Boolean
+            get() = visible.isShowing
+
+        internal fun onStartedVisible() = visible.started()
+
+        internal fun onStoppedVisible() = visible.stopped()
     }
 }
 
 @Composable
 private fun SosScreen(
     machine: SosStateMachine,
+    progress: SosDeliveryProgress,
     onFired: () -> Unit,
+    onRetry: () -> Unit,
     onClose: () -> Unit,
 ) {
     var state by remember { mutableStateOf(machine.state) }
-    var alertDispatched by remember { mutableStateOf(false) }
+    val delivery by progress.status.collectAsState()
 
     // Countdown ticker: re-keyed on every Counting snapshot, ~10 Hz.
     if (state is SosStateMachine.State.Counting) {
         LaunchedEffect(state) {
             delay(100)
             state = machine.tick(SystemClock.elapsedRealtime())
+            if (state == SosStateMachine.State.Fired) onFired()
         }
-    }
-    // Fire exactly once when the machine hits Fired.
-    if (state is SosStateMachine.State.Fired && !alertDispatched) {
-        alertDispatched = true
-        LaunchedEffect(Unit) { onFired() }
     }
 
     // #489: drawn edge to edge at targetSdk 35; keep the content clear of the status bar and the cutout.
@@ -245,18 +368,34 @@ private fun SosScreen(
                 }
             }
             SosStateMachine.State.Fired -> {
+                val title = when (delivery) {
+                    SosDeliveryProgress.Status.SENDING -> R.string.sos_sending_title
+                    SosDeliveryProgress.Status.QUEUED -> R.string.sos_queued_title
+                    SosDeliveryProgress.Status.DELIVERED -> R.string.sos_sent_title
+                    SosDeliveryProgress.Status.FAILED -> R.string.sos_failed_title
+                }
                 Text(
-                    text = stringResource(R.string.sos_sent_title),
+                    text = stringResource(title),
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color(0xFFEF9A9A),
                     textAlign = TextAlign.Center,
                 )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = stringResource(R.string.sos_sent_body),
-                    color = Color(0xFFAEB0B8),
-                    textAlign = TextAlign.Center,
-                )
+                if (delivery == SosDeliveryProgress.Status.DELIVERED) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = stringResource(R.string.sos_sent_body),
+                        color = Color(0xFFAEB0B8),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                if (delivery == SosDeliveryProgress.Status.FAILED) {
+                    TextButton(onClick = onRetry) {
+                        Text(stringResource(R.string.sos_retry), color = Color.White)
+                    }
+                }
+                TextButton(onClick = onClose) {
+                    Text(stringResource(R.string.sos_close), color = Color.White)
+                }
             }
             else -> {
                 Text(

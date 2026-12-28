@@ -69,6 +69,15 @@ class UsageCounters {
             .toMap()
 
     /**
+     * #1442 (Codex #1467): today's combined screen-on whole minutes computed by summing raw
+     * milliseconds across all countable packages BEFORE dividing by 60,000, so mixed sub-minute
+     * sessions (e.g. 30 s on Child Home + 30 s in Settings) count as 1 minute while keeping
+     * per-app [snapshot] display rounding separate.
+     */
+    fun totalMinutes(nowMs: Long, today: LocalDate = LocalDate.now()): Int =
+        (snapshotMs(nowMs, today).values.filter { it > 0L }.sum() / 60_000L).toInt()
+
+    /**
      * Today's per-package usage in milliseconds, including the in-progress credit. Persisted
      * instead of [snapshot] so a restart keeps the sub-minute remainder (#276).
      */

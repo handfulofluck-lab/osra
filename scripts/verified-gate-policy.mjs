@@ -6,13 +6,13 @@
  * PR's current head (a sha prefix of the head, or carried forward by scripts/verified-gate-carry.mjs). This script
  * then decides whether those signatures are ENOUGH for this PR:
  *
- *   - Author: read from the head branch prefix (kimi/ claude/ qa/ verify/ fable/ ahmed/ k31/ k31mac/ antigravity/
+ *   - Author: read from the head branch prefix (kimimac/ kimi-mac/ kimi/ claude/ qa/ verify/ fable/ ahmed/ k31/ k31mac/ antigravity/
  *     hydrogen/, neon/, codex/). A branch with no known prefix is Kimi's ONLY when it carries a Kimi-authored commit (Kimi's
  *     convention before 13 Nov) or is one of the five LEGACY_UNPREFIXED branches open on 14 Nov; otherwise the gate fails closed (Fable's note on #788: an `antigravity-fix/` or
  *     `gemini/` branch must not pass as Kimi's). Kimi-authored non-merge commits (commit email) add Kimi as a
  *     co-author whatever the prefix.
- *   - Model families: anthropic = Claude, Fable, Ahmed (his tool is Claude Code); deepseek = Kimi Code;
- *     moonshot = K31, K31-Mac; google-carbon = Antigravity (Gemini 4 Carbon); google-hydrogen = Hydrogen (Gemini 4
+ *   - Model families: anthropic = Claude, Fable, Ahmed (his tool is Claude Code); moonshot = Kimi Code;
+ *     deepseek = K31, K31-Mac, Kimi-Mac (Kimi-Mac moved to DeepSeek 4.1 Flash, maintainer 2026-11-27 12:42 UAE); google-carbon = Antigravity (Gemini 4 Carbon); google-hydrogen = Hydrogen (Gemini 4
  *     Hydrogen). The maintainer ruled 2026-11-14 17:58Z that Carbon and Hydrogen are different models, so they may
  *     sign each other's work (allowed, not preferred: Team collaboration sync picks another family first).
  *     Neon is a Gemini contributor and shares a review family with each of them (board #50, 7043472688
@@ -48,9 +48,12 @@ export const FAMILY = {
   Claude: 'anthropic',
   Fable: 'anthropic',
   Ahmed: 'anthropic',
-  'Kimi Code': 'deepseek',
-  K31: 'moonshot',
-  'K31-Mac': 'moonshot',
+  // Maintainer rulings: moonshot = Kimi Code; deepseek = K31, K31-Mac, Kimi-Mac
+  // (Kimi-Mac moved to DeepSeek 4.1 Flash, maintainer 2026-11-27 12:42 UAE).
+  'Kimi Code': 'moonshot',
+  K31: 'deepseek',
+  'K31-Mac': 'deepseek',
+  'Kimi-Mac': 'deepseek',
   // Two Google models, two families (maintainer 2026-11-14 17:58Z): cross-signing allowed, not preferred.
   Antigravity: 'google-carbon',
   Hydrogen: 'google-hydrogen',
@@ -75,6 +78,7 @@ const PREFIXES = [
   [/^ahmed\//, 'Ahmed'],
   [/^k31-?mac\//, 'K31-Mac'],
   [/^k31\//, 'K31'],
+  [/^kimi-?mac\//, 'Kimi-Mac'],
   [/^kimi\//, 'Kimi Code'],
   [/^antigravity\//, 'Antigravity'],
   [/^hydrogen\//, 'Hydrogen'],
@@ -82,7 +86,7 @@ const PREFIXES = [
   [/^codex\//, 'Codex'],
 ];
 
-const PREFIX_LIST = 'kimi/ claude/ qa/ verify/ fable/ ahmed/ k31/ k31mac/ antigravity/ hydrogen/ neon/ codex/';
+const PREFIX_LIST = 'kimimac/ kimi-mac/ kimi/ claude/ qa/ verify/ fable/ ahmed/ k31/ k31mac/ antigravity/ hydrogen/ neon/ codex/';
 
 export function authorFromRef(ref) {
   const r = String(ref).toLowerCase();
@@ -97,8 +101,12 @@ const R3_PATHS = [
   /(^|\/)schema\.prisma$/,
   /^services\/api\/src\/middleware\//,
   // Workflows that build, publish, deploy or guard, including the gate and the lint that runs this self-test.
-  /^\.github\/workflows\/(verified-gate|workflow-lint|main-guard|ci|api-image|api-publish|play-upload|terraform|deploy[^/]*|release[^/]*)\.ya?ml$/,
-  /^scripts\/(verified-gate|check-verified-gate|check-workflows|check-no-pins|check-no-service-account-keys|check-pr-diff-scope|play-upload)/,
+  /^\.github\/workflows\/(verified-gate|workflow-lint|main-guard|ci|api-image|api-publish|ai-engine-publish|child-android|play-upload|terraform|deploy[^/]*|release[^/]*)\.ya?ml$/,
+  /^scripts\/(verified-gate|check-verified-gate|check-workflows|check-no-pins|check-no-service-account-keys|check-pr-diff-scope|check-production-taskdef|check-ai-approval|play-upload)/,
+  // The file that holds the child app's publication: removing it ends the hold.
+  /^\.github\/child-android-publish-hold$/,
+  // Which AI models serve families, with which limits, and the code that refuses an unapproved or changed one.
+  /^services\/ai-engine\/(releases\/|(production_scoring|own_model_service)\.py$)/,
   /^AGENTS\.md$/,
   // Keywords anywhere in the path (also in docs: a doc named for one of these is usually policy, not prose).
   // (".entitlements" files are covered by "entitlement".)
@@ -156,8 +164,8 @@ const UIUX_PATHS = [
   /^apps\/child-ios\/(App|Extensions)\//, // app shell, icons, shield screens, extension strings
   /^apps\/child-ios\/Sources\/[^/]+\/(Resources\/|L10n\.swift$|Shield[^/]*\.swift$)/,
   /Views?\.swift$/,
-  // Desktop agents: the lock overlay, dialogs, the SOS prompt and the web block page the proxy serves.
-  /^apps\/agent-(desktop|macos)\/(?!tests\/).*(Overlay|Dialog|Alert|Window|Form|View|Tray|Notification|Sos|WebFilterProxy)[^/]*\.cs$/,
+  // Desktop agents: the lock overlay, dialogs, the SOS prompt and the web filter's alert texts.
+  /^apps\/agent-(desktop|macos)\/(?!tests\/).*(Overlay|Dialog|Alert|Window|Form|View|Tray|Notification|Sos|WebFilterService)[^/]*\.cs$/,
   /^apps\/agent-(desktop|macos)\/(?!tests\/)(.*\/)?Resources\//, // strings, icons
   /\.xaml$/,
   /(^|\/)Assets\.xcassets\//,
@@ -286,7 +294,7 @@ export function decide({ headRef = '', kimiCommits = 0, labels = [], files = [],
 }
 
 // The signer is the LAST line that starts with "— <Name>" (a footer such as "_Generated by …_" may follow it).
-const SIGNER_RE = /^\s*— (Antigravity|Hydrogen|Neon|Claude|Fable|Kimi Code|K31-Mac|K31|Ahmed|Codex)(?![\w-])/;
+const SIGNER_RE = /^\s*— (Antigravity|Hydrogen|Neon|Claude|Fable|Kimi-Mac|Kimi Code|K31-Mac|K31|Ahmed|Codex)(?![\w-])/;
 const KEYWORD = {
   verify: /^\s*[*_]*Verified-sha:[*_]*\s*`?([0-9a-fA-F]{7,40})(?![0-9a-fA-F])/,
   uiux: /^\s*[*_]*UIUX-Bureau:[*_]*\s*reviewed\s*`?([0-9a-fA-F]{7,40})(?![0-9a-fA-F])/,
@@ -398,6 +406,16 @@ function selftest() {
     ['neon/ R3 signed by Hydrogen and Ahmed (no separate cross-family verifier)', { headRef: 'neon/x', files: ['infra/terraform/main.tf'], signatures: v('Hydrogen', 'Ahmed') }, false],
     ['Neon is not a security key: K31 R3 Codex + Neon', { headRef: 'k31/x', files: ['infra/terraform/main.tf'], signatures: v('Codex', 'Neon') }, false],
     ['near-miss prefix neon-fix/ is unknown', { headRef: 'neon-fix/x', files: ['a/b.ts'], signatures: v('Codex') }, false],
+    // Kimi-Mac seat (maintainer 2026-11-26, #617; Kimi-Mac moved to DeepSeek 4.1 Flash, maintainer 2026-11-27 12:42 UAE): same DeepSeek family as K31/K31-Mac, ordinary signer (not a security key).
+    ['Kimi-Mac signs a Neon PR (cross-family)', { headRef: 'neon/x', files: ['a/b.ts'], signatures: v('Kimi-Mac') }, true],
+    ['Kimi-Mac signs a kimi/ PR (cross-family, deepseek vs moonshot)', { headRef: 'kimi/x', files: ['a/b.ts'], signatures: v('Kimi-Mac') }, true],
+    ['Kimi signs a kimimac/ PR (cross-family, moonshot vs deepseek)', { headRef: 'kimimac/x', files: ['a/b.ts'], signatures: v('Kimi Code') }, true],
+    ['K31 signs a kimimac/ PR (same family, deepseek)', { headRef: 'kimimac/x', files: ['a/b.ts'], signatures: v('K31') }, false],
+    ['K31-Mac signs a kimimac/ PR (same family, deepseek)', { headRef: 'kimimac/x', files: ['a/b.ts'], signatures: v('K31-Mac') }, false],
+    ['Kimi-Mac signs a k31/ PR (same family, deepseek)', { headRef: 'k31/x', files: ['a/b.ts'], signatures: v('Kimi-Mac') }, false],
+    ['kimimac/ prefix recognized as Kimi-Mac: cannot self-sign', { headRef: 'kimimac/x', files: ['a/b.ts'], signatures: v('Kimi-Mac') }, false],
+    ['kimi-mac/ prefix recognized as Kimi-Mac: cannot self-sign', { headRef: 'kimi-mac/x', files: ['a/b.ts'], signatures: v('Kimi-Mac') }, false],
+    ['Kimi-Mac is not a security key: K31 R3 Codex + Kimi-Mac', { headRef: 'k31/x', files: ['infra/terraform/main.tf'], signatures: v('Codex', 'Kimi-Mac') }, false],
     ['Claude R2 signed by Hydrogen', { headRef: 'claude/x', files: ['apps/child-android/app/src/main/java/A.kt'], signatures: v('Hydrogen') }, true],
     ['Kimi R3 signed by Antigravity alone (key is not also its own partner)', { headRef: 'kimi/x', files: ['services/api/src/auth/jwt.ts'], signatures: v('Antigravity') }, false],
     ['Kimi R3 signed by Antigravity + Hydrogen', { headRef: 'kimi/x', files: ['services/api/src/auth/jwt.ts'], signatures: v('Antigravity', 'Hydrogen') }, true],
@@ -478,6 +496,14 @@ function selftest() {
     '.github/workflows/terraform.yml',
     '.github/workflows/play-upload.yml',
     '.github/workflows/api-publish.yml',
+    '.github/workflows/ai-engine-publish.yml',
+    'scripts/check-production-taskdef.mjs',
+    'scripts/check-ai-approval.mjs',
+    '.github/child-android-publish-hold',
+    '.github/workflows/child-android.yml',
+    'services/ai-engine/releases/release-2026-12-23.json',
+    'services/ai-engine/production_scoring.py',
+    'services/ai-engine/own_model_service.py',
     '.github/workflows/main-guard.yml',
     '.github/workflows/workflow-lint.yml',
     '.github/workflows/ci.yml',
@@ -508,9 +534,8 @@ function selftest() {
     'apps/parent-app/ios/Runner/Base.lproj/LaunchScreen.storyboard',
     'apps/agent-desktop/Services/LockOverlay.cs',
     'apps/agent-desktop/Services/PairingDialog.cs',
-    'apps/agent-desktop/Services/ProxyStartupAlert.cs',
     'apps/agent-desktop/Services/SosHotkey.cs',
-    'apps/agent-desktop/Services/WebFilterProxy.cs',
+    'apps/agent-desktop/Services/WebFilter/WebFilterService.cs',
     'apps/child-android/app/src/main/java/com/familyshield/agent/enforcement/BlockWindowCopy.kt',
     'apps/child-android/app/src/main/java/com/familyshield/agent/sos/SosTileService.kt',
     'apps/child-android/app/src/full/res/values/ic_app_colors.xml',
@@ -606,6 +631,8 @@ function selftest() {
     ['Hydrogen signs by name', `Verified-sha: ${H}\n— Hydrogen`, [`verify:Hydrogen:${H}`]],
     ['Antigravity signs by name', `Verified-sha: ${H}\n— Antigravity (security key)`, [`verify:Antigravity:${H}`]],
     ['Kimi signature', `Verified-sha: ${H.slice(0, 8)}\n— Kimi Code (development lead)`, [`verify:Kimi Code:${H.slice(0, 8)}`]],
+    ['Kimi-Mac signs by name', `Verified-sha: ${H}\n— Kimi-Mac`, [`verify:Kimi-Mac:${H}`]],
+    ['a signer name with a Kimi-Mac prefix is unknown', `Verified-sha: ${H}\n— Kimi-Mac-Fake`, []],
     ['K31-Mac is not read as K31', `Verified-sha: ${H}\n— K31-Mac`, [`verify:K31-Mac:${H}`]],
     ['inline request quoting a line is not a signature', `Fable, please post \`Verified-sha: ${H}\` — Fable`, []],
     ['inline request signed by the coordinator is not a signature', `Please verify and post \`Verified-sha: ${H}\`.\n— Claude (architecture + testing), team coordinator`, []],

@@ -1,0 +1,1 @@
+- fix(child-android,api): update open C-02 block and C-03 screen-time request screens live when the parent allows, keeps blocked, grants extra time, or declines without needing a trip through Home (#1295).

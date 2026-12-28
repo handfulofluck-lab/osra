@@ -42,4 +42,18 @@ public sealed class DesktopClientIdentityTests
         Assert.Equal("dev", client["flavour"]);
         Assert.Equal(4, client.Count);
     }
+
+    [Fact]
+    public void TheHeaderNamesTheRunningAssemblyVersion()
+    {
+        // #1686: the header and the capability report are derived from the same assembly version the
+        // installer binds, so a build bump cannot leave the server reading an old name. Mutant: hard-code
+        // the version in CreateHeader instead of reading it from the assembly - then the literal row
+        // above still passes after a csproj bump and this one fails.
+        var version = typeof(ApiClient).Assembly.GetName().Version;
+        Assert.NotNull(version);
+        Assert.Equal(
+            $"agent-desktop/{version!.Major}.{version.Minor}.{version.Build}+{version.Revision} (windows)",
+            DesktopClientIdentity.Header);
+    }
 }

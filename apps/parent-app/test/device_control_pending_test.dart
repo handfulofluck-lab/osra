@@ -1,4 +1,3 @@
-import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
@@ -44,118 +43,39 @@ void main() {
 
   Map<String, dynamic> history(List<Map<String, dynamic>> items) => {'items': items};
 
-  testWidgets('a queued pause shows the control as pending, not idle', (tester) async {
-    await pump(tester, history([
-      commandJson('c1', 'pause', 'pending', DateTime.now()),
-    ]));
-
-    expect(find.byKey(const ValueKey('controlPending-pause')), findsOneWidget,
-        reason: 'the POST answered {status: pending}; the control must say the phone has not confirmed');
-    expect(find.byKey(const ValueKey('controlPending-resume')), findsNothing,
-        reason: 'only the command that is waiting is marked');
-  });
-
-  testWidgets('a delivered but unacknowledged command is still pending', (tester) async {
-    await pump(tester, history([
-      commandJson('c2', 'pause', 'delivered', DateTime.now()),
-    ]));
-
-    expect(find.byKey(const ValueKey('controlPending-pause')), findsOneWidget,
-        reason: 'delivered means it reached the queue, not that the handset acted on it');
-  });
-
-  // Antigravity's F1 (7049793348): only the NEWEST command of a type decides. An old row that never settled
-  // must not keep the button blocked after a newer one was acknowledged.
-  testWidgets('a stale unconfirmed row does not outvote a newer acknowledged one', (tester) async {
-    final now = DateTime.now();
-    await pump(tester, history([
-      commandJson('c4', 'pause', 'acked', now),
-      commandJson('c5', 'pause', 'pending', now.subtract(const Duration(minutes: 2))),
-    ]));
-
-    expect(find.byKey(const ValueKey('controlPending-pause')), findsNothing,
-        reason: 'the newest pause was acknowledged; an older pending row must not block the control');
-  });
-
-  // #969 + U59 (7119037302, 7047663129): the card names the scope of each control AND shows only ONE
-  // Pause/Resume device control following the server-confirmed state (never both buttons at once).
-  testWidgets('the card names the scope of each control and shows only Pause device when not paused', (tester) async {
+  // #1317 review (Claude's 12:20 placement ruling): the card carries no Pause/Resume device control —
+  // that pair sent a whole-phone block under a word now reserved for the internet — and no child-wide
+  // internet action. One Lock/Unlock pair and one per-device internet control remain.
+  testWidgets('the card offers one Lock/Unlock pair and no Pause device control', (tester) async {
     await pump(tester, history(const []));
 
-    expect(find.text('Pause device'), findsOneWidget, reason: 'the per-handset pause names its scope');
-    expect(find.text('Resume device'), findsNothing, reason: 'U59: never show both Pause and Resume at once');
-    expect(find.text('Pause internet'), findsOneWidget, reason: 'the child-wide pause names its scope');
-    expect(find.text('Pause net'), findsNothing, reason: 'the ambiguous label is gone');
-    expect(find.text('Resume net'), findsNothing);
+    expect(find.text('Lock'), findsOneWidget);
+    expect(find.text('Unlock'), findsOneWidget);
+    expect(find.text('Pause device'), findsNothing,
+        reason: 'the pause word belongs to the internet action only');
+    expect(find.text('Resume device'), findsNothing);
+    expect(find.byKey(const ValueKey('deviceAction-pause-dev-1')), findsNothing);
+    expect(find.byKey(const ValueKey('deviceAction-resume-dev-1')), findsNothing);
+    expect(find.byKey(const ValueKey('deviceAction-pauseFullRow-dev-1')), findsNothing);
+    expect(find.byKey(const ValueKey('deviceAction-internet-dev-1')), findsNothing,
+        reason: 'the child-wide internet action lives on the home child card, not here');
+    expect(find.byKey(const ValueKey('deviceAction-pause_internet-dev-1')), findsOneWidget);
   });
 
-  testWidgets('a confirmed command leaves the control usable', (tester) async {
-    await pump(tester, history([
-      commandJson('c3', 'pause', 'acked', DateTime.now()),
-    ]));
-
-    expect(find.byKey(const ValueKey('controlPending-pause')), findsNothing,
-        reason: 'an acknowledged command is done; the parent can send another');
-    expect(find.text('Resume device'), findsOneWidget,
-        reason: 'U59: once pause is server-confirmed (acked), the single control flips to Resume device');
-    expect(find.text('Pause device'), findsNothing);
-  });
-
-  // Antigravity's F2 (7049793348): the button itself must be disabled, not merely covered. `IgnorePointer`
-  // stops touch but leaves a button enabled for TalkBack, VoiceOver, Switch Access and Enter/Space, so the
-  // check is on the button's own `onPressed`, which is the state every input method honours.
-  testWidgets('the pending control is disabled for every input method, not just touch', (tester) async {
-    final now = DateTime.now();
-    await pump(tester, history([commandJson('c6', 'pause', 'pending', now)]));
-
-    // U61 (7120371019): while waiting for the handset, the disabled button shows "Pausing…".
-    expect(find.text('Pausing…'), findsOneWidget);
-    final button = tester.widget<ButtonStyleButton>(
-      find.ancestor(of: find.text('Pausing…'), matching: find.bySubtype<ButtonStyleButton>()).first,
-    );
-    expect(button.onPressed, isNull,
-        reason: 'a pending control must be unusable from a screen reader or the keyboard too');
-  });
-
-  // #969, the scope half: the card must say which controls reach one handset and which reach the family.
-  // These two keys are the Arabic Language Bureau's (`scopeThisDevice`, `scopeAllDevices`), and the rows fail
-  // if the card goes back to one unnamed row where "Resume" and "Resume net" sit side by side.
-  testWidgets('the card names the scope of each group of controls', (tester) async {
+  // #969's scope label, now single-scope: this card reaches one handset only, and the child-wide
+  // wording must not appear here at all (#1317 review).
+  testWidgets('the card names this device only', (tester) async {
     await pump(tester, history(const []));
 
-    // Each wording is bound to its own keyed heading. Finding the two strings separately would pass with the
-    // labels swapped, which is the exact mistake this row exists to catch (Codex, 7118188485).
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('scopeThisDevice')),
         matching: find.text('This device'),
       ),
       findsOneWidget,
-      reason: 'the per-handset controls are grouped under a label that says so',
     );
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('scopeAllDevices')),
-        matching: find.text('All paired devices'),
-      ),
-      findsOneWidget,
-      reason: 'the internet control is family-wide and must not read as a per-handset command',
-    );
-    // And neither heading may carry the other's wording.
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('scopeThisDevice')),
-        matching: find.text('All paired devices'),
-      ),
-      findsNothing,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('scopeAllDevices')),
-        matching: find.text('This device'),
-      ),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('scopeAllDevices')), findsNothing);
+    expect(find.text('All paired devices'), findsNothing);
   });
 
   // The line, not the tooltip: #974 marked the button with a tooltip, which a parent on a phone never sees.
@@ -177,12 +97,12 @@ void main() {
     expect(find.byKey(const ValueKey('deviceControlPending')), findsNothing);
   });
 
-  // Mutant: showing the line for any command at all, including the family-wide internet control. The line is
-  // about this handset; an internet pause is not a per-device command and must not produce it.
-  testWidgets('the family-wide internet command does not drive the per-handset line', (tester) async {
+  // #1317 review: the internet command is per-device now (the child-wide control is gone), so its
+  // waiting state drives the same per-handset line as every other command sent to this handset.
+  testWidgets('a queued per-device internet command drives the per-handset line', (tester) async {
     await pump(tester, history([commandJson('c12', 'pause_internet', 'pending', DateTime.now())]));
 
-    expect(find.byKey(const ValueKey('deviceControlPending')), findsNothing);
+    expect(find.byKey(const ValueKey('deviceControlPending')), findsOneWidget);
     expect(find.byKey(const ValueKey('deviceControlFailed')), findsNothing);
   });
 
@@ -206,7 +126,7 @@ void main() {
     final api = FakeApiClient({
       ...standardRoutes(),
       'GET /v1/devices/dev-1/commands/history': (_) =>
-          history([commandJson('c14', 'pause', 'pending', DateTime.now())]),
+          history([commandJson('c14', 'pause_internet', 'pending', DateTime.now())]),
     });
     await tester.pumpWidget(ProviderScope(
       overrides: [apiClientProvider.overrideWithValue(api)],
@@ -219,87 +139,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('هذا الجهاز'), findsOneWidget);
-    expect(find.text('كل الأجهزة المقترنة'), findsOneWidget);
-    expect(find.text('جارٍ إيقاف الجهاز…'), findsOneWidget);
+    expect(find.text('كل الأجهزة المقترنة'), findsNothing,
+        reason: 'the child-wide wording is gone from this card');
     expect(find.text('بانتظار تأكيد هذا الجهاز'), findsOneWidget);
     expect(tester.takeException(), isNull, reason: '320 px in Arabic must not overflow');
-  });
-
-  group('U59: single server-confirmed Pause/Resume device control (#650, 7047663129)', () {
-    test('resolveDevicePauseControlState follows server-confirmed acked state and pending gate', () {
-      // Mutant 1: flipping confirmedPaused on a pending pause instead of acked breaks the pending-pause assertion.
-      // Mutant 2: letting a stale pending row block after a newer acked row breaks the stale-row assertion.
-      final t0 = DateTime.utc(2026, 11, 24, 9, 0);
-      DeviceCommand cmd(String id, String type, String status, int minOffset) =>
-          DeviceCommand.fromJson(commandJson(id, type, status, t0.add(Duration(minutes: minOffset))));
-
-      // Empty history -> not paused, idle -> Pause device
-      var s = resolveDevicePauseControlState(const []);
-      expect(s.confirmedPaused, isFalse);
-      expect(s.activeCommand, 'pause');
-      expect(s.waiting, isFalse);
-
-      // Queued pause (pending) -> NOT confirmed paused yet, disabled waiting
-      s = resolveDevicePauseControlState([cmd('1', 'pause', 'pending', 1)]);
-      expect(s.confirmedPaused, isFalse);
-      expect(s.activeCommand, 'pause');
-      expect(s.waiting, isTrue);
-      expect(s.pendingCommand, 'pause');
-
-      // Acked pause -> confirmed paused, idle -> Resume device
-      s = resolveDevicePauseControlState([cmd('1', 'pause', 'acked', 1)]);
-      expect(s.confirmedPaused, isTrue);
-      expect(s.activeCommand, 'resume');
-      expect(s.waiting, isFalse);
-
-      // Queued resume after acked pause -> still confirmed paused until handset confirms, disabled waiting
-      s = resolveDevicePauseControlState([
-        cmd('2', 'resume', 'pending', 2),
-        cmd('1', 'pause', 'acked', 1),
-      ]);
-      expect(s.confirmedPaused, isTrue);
-      expect(s.activeCommand, 'resume');
-      expect(s.waiting, isTrue);
-      expect(s.pendingCommand, 'resume');
-
-      // Acked resume -> flips back to Pause device, idle
-      s = resolveDevicePauseControlState([
-        cmd('2', 'resume', 'acked', 2),
-        cmd('1', 'pause', 'acked', 1),
-      ]);
-      expect(s.confirmedPaused, isFalse);
-      expect(s.activeCommand, 'pause');
-      expect(s.waiting, isFalse);
-
-      // Failed resume -> still paused, button re-enabled so parent can retry
-      s = resolveDevicePauseControlState([
-        cmd('2', 'resume', 'failed', 2),
-        cmd('1', 'pause', 'acked', 1),
-      ]);
-      expect(s.confirmedPaused, isTrue);
-      expect(s.activeCommand, 'resume');
-      expect(s.waiting, isFalse);
-    });
-
-    testWidgets('queued resume disables button with Resuming… (U61) and never shows Pause device until acked', (tester) async {
-      // Mutant: rendering both buttons, showing the idle label instead of Resuming…, or flipping back to Pause before resume is acked fails this row.
-      final now = DateTime.now();
-      await pump(tester, history([
-        commandJson('r1', 'resume', 'pending', now),
-        commandJson('p1', 'pause', 'acked', now.subtract(const Duration(minutes: 1))),
-      ]));
-
-      expect(find.text('Resuming…'), findsOneWidget);
-      expect(find.text('Resume device'), findsNothing);
-      expect(find.text('Pause device'), findsNothing);
-      expect(find.byKey(const ValueKey('controlPending-resume')), findsOneWidget);
-      expect(find.byKey(const ValueKey('deviceAction-pauseFullRow-dev-1')), findsOneWidget,
-          reason: 'B6 (7120730242): busy pause/resume control spans the full grid row');
-      final btn = tester.widget<ButtonStyleButton>(
-        find.ancestor(of: find.text('Resuming…'), matching: find.bySubtype<ButtonStyleButton>()).first,
-      );
-      expect(btn.onPressed, isNull);
-    });
   });
 
   group('U60: 2-column tonal device action grid with 48 dp targets (#650, 7119037302)', () {
@@ -341,9 +184,8 @@ void main() {
           'deviceAction-stopRing-dev-1',
           'deviceAction-lock-dev-1',
           'deviceAction-unlock-dev-1',
-          'deviceAction-pause-dev-1',
+          'deviceAction-pause_internet-dev-1',
           'deviceAction-history-dev-1',
-          'deviceAction-internet-dev-1',
         ];
         for (final k in keys) {
           final f = find.byKey(ValueKey(k));

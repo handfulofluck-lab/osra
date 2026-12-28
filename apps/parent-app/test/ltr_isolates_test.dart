@@ -21,7 +21,7 @@ import 'package:familyshield_parent/providers/world_class_provider.dart';
 import 'fake_api_client.dart';
 import 'test_app.dart';
 
-const _child = Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2013);
+const _child = Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex');
 const _ping = LocationPing(deviceId: 'dev-1', lat: 25.2769, lng: 51.5211, accuracyM: 8);
 
 void main() {
@@ -130,7 +130,10 @@ void main() {
     await pumpArabic(
       tester,
       const CallsSmsSection(childId: 'child-1'),
-      overrides: [activityProvider('child-1').overrideWith((ref) => [event])],
+      overrides: [
+        activityProvider((childId: 'child-1', days: null))
+            .overrideWith((ref) => [event]),
+      ],
     );
 
     expect(find.text('\u2066+971 50 123 4567\u2069'), findsOneWidget);

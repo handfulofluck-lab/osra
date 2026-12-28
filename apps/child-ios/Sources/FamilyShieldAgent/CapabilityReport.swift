@@ -1,5 +1,20 @@
 import Foundation
 
+/// A fresh authorization center starts undetermined. A capability upload must wait for a reliable read
+/// so the server can keep the last confirmed report while this process starts.
+struct ScreenTimeReportingState {
+    private var hasConfirmedStatus = false
+
+    mutating func statusForReport(_ status: ScreenTimeStatus, protectedDataAvailable: Bool,
+                                  foregroundActive: Bool) -> ScreenTimeStatus? {
+        guard protectedDataAvailable else { return nil }
+        guard status == .approved || foregroundActive else { return nil }
+        if status == .notDetermined { return hasConfirmedStatus ? status : nil }
+        hasConfirmedStatus = true
+        return status
+    }
+}
+
 /// ADR-0034 A6 and ADR-0037 (5.5 PR B2, #372): the iPhone's capability report, sent in the telemetry upload at
 /// launch, on an authorization change and on each app open. It says which build this is, what the phone has
 /// granted, what it can enforce, and, new here, its app groups as id + label + counts.
@@ -52,8 +67,10 @@ public struct CapabilityReport: Equatable {
     }
 
     /// The features no public iOS API offers (ADR-0034 A1); the server recomputes these from its own table anyway.
-    static let notSupported = ["lock_screen", "pause_screen", "pause_internet", "uninstall_guard",
-                               "notification_scan", "call_sms_log"]
+    static let notSupported = ["uninstall_guard", "notification_scan", "call_sms_log"]
+
+    /// #1089: Lock, Pause and Pause internet run through ManagedSettings shields once Screen Time is allowed.
+    static let shieldFeatures = ["lock_screen", "pause_screen", "pause_internet"]
 
     /// The server's caps (`packages/shared-types`): at most 20 groups.
     static let maxGroups = 20
@@ -68,6 +85,7 @@ public struct CapabilityReport: Equatable {
         ]
         var features: [String: String] = [:]
         for key in Self.notSupported { features[key] = "not_supported" }
+        for key in Self.shieldFeatures { features[key] = approved ? "ready" : "unavailable" }
         // Picker groups exist since ADR-0037 PR A, so blocking and limits work once Screen Time is allowed.
         features["app_blocking"] = approved ? "ready" : "unavailable"
         features["screen_time"] = approved ? "ready" : "unavailable"
