@@ -127,7 +127,7 @@ public sealed class DesktopCompositionTests
             Assert.True(coordinator.RuntimeStarted);
             Assert.Equal(1, host.StartCalls);
             Assert.Equal(AgentConfig.ProductionApiBase, transport.ApiBase);
-            Assert.True(transport.SetSystemProxy);
+            Assert.True(transport.EnforceWebFilter);
         }
         finally
         {
