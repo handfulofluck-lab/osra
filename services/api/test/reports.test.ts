@@ -499,7 +499,7 @@ describe("digest prefs (#5)", () => {
     expect(res.statusCode).toBe(200);
     expect(prismaMock.digestPrefs.upsert).toHaveBeenCalledWith({
       where: { familyId: "fam-1" },
-      update: { dailyEmail: true, weeklyEmail: false, pushEnabled: true, emails: ["dad@example.com"] },
+      update: { dailyEmail: true, weeklyEmail: false, pushEnabled: true, emails: ["dad@example.com"], recipientsUnknown: false },
       create: { familyId: "fam-1", dailyEmail: true, weeklyEmail: false, pushEnabled: true, emails: ["dad@example.com"] },
     });
 
