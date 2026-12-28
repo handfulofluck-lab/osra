@@ -19,6 +19,8 @@ String removeChildErrorText(
   Object error, {
   required String isolatedChildName,
 }) {
+  final notConfirmed = ownerPresenceErrorText(l10n, error);
+  if (notConfirmed != null) return notConfirmed;
   if (error is DioException) {
     final status = error.response?.statusCode;
     final data = error.response?.data;

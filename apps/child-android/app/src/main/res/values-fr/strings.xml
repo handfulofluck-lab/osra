@@ -426,6 +426,8 @@
     <string name="c01_transparency_safety">Alertes de sécurité (si activées par %1$s)</string>
     <string name="c01_open_device_setup">Configuration et état de l’appareil</string>
     <string name="c01_activity_empty">Aucune activité d’application n’a été enregistrée pour le moment.</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">Autres applications</string>
     <string name="c01_close">Fermer</string>
     <string name="c01_request_failed">Impossible d’envoyer votre demande pour le moment. Vérifiez votre connexion et essayez à nouveau.</string>
     <plurals name="c01_hours">
