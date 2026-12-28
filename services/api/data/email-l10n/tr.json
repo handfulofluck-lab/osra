@@ -120,5 +120,11 @@
   "timeZoneEndedBody": "Ailenin saat dilimiyle OSRA {child} için sona erer. Kurallar, Kilit, konum, uyarılar ve SOS artık {child} adlı çocuğun cihazlarında çalışmıyor.",
   "timeZoneCheckTitle": "Ailenin saat dilimini kontrol edin",
   "timeZoneCheckOwnerBody": "{zone} saat dilimiyle OSRA {child} için durdu. Bu saat dilimi doğru mu? Yanıtlamak için OSRA uygulamasını açın.",
-  "timeZoneCheckBody": "Ailenin saat dilimiyle OSRA {child} için durdu. Aile sahibinden bunu kontrol etmesi istendi."
+  "timeZoneCheckBody": "Ailenin saat dilimiyle OSRA {child} için durdu. Aile sahibinden bunu kontrol etmesi istendi.",
+  "afterRestoreTitle": "Lütfen ailenizin ayarlarını kontrol edin",
+  "afterRestoreBody": "OSRA’yı bir yedekten geri yüklememiz gerekti. {from} ile {to} arasında yapılan değişiklikler eksik olabilir. Lütfen bunları bir kez kontrol edin:",
+  "afterRestoreRules": "Kurallar, süre sınırları ve engellenen siteler: her şey ayarladığınız gibi mi?",
+  "afterRestoreNotifications": "Bildirimler ve mesaj kontrolleri: doğru kişiler ve uyarılar açık mı?",
+  "afterRestoreBirthDates": "Doğum tarihleri: her çocuk için hâlâ doğru mu?",
+  "afterRestoreDevices": "Cihazlar: bu süre içinde bir cihaz bağladıysanız yeniden bağlayın. Çocuğunuzun sayfasını açın ve \"Cihaz eşleştir\" seçeneğine dokunun."
 }

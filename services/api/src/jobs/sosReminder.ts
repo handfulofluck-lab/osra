@@ -3,6 +3,7 @@ import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { notifyParentsOfAlert } from "../lib/push/notify.js";
+import { recentRestore } from "../lib/restoreRecord.js";
 import {
   dispatchSosOutOfBandChannels,
   hasLongSosPlan,
@@ -24,7 +25,8 @@ import {
  *
  * Due times count from the SOS itself: 2:00 to 60:00, then 75:00 to 23:45 h. A sweep only picks up what is
  * due, so it never moves the next one. After an outage one app alert covers all the times that were missed.
- * Nothing starts later than 24 hours after the SOS.
+ * Nothing starts later than 24 hours after the SOS. After a restore from a backup the time without a server is left
+ * out of all these times (`recentRestore`), so an open SOS goes on where it stopped and gets no extra repeats.
  *
  * Every repeat, on every channel, starts with a fresh read:
  * - Dismissed, held or gone: nothing more is sent for this SOS.
@@ -187,6 +189,13 @@ export async function runSosReminderSweep(
   const fastIntervalMs = sosReminderIntervalMs(env);
   const maxWindowMs = sosReminderMaxWindowMs(env);
   const maxAttempts = sosReminderMaxAttempts(env);
+  // After a restore the time without a server doesn't count: an SOS that was still being repeated goes on.
+  const restored = await recentRestore(now);
+  const lostMs = restored?.lostAt.getTime() ?? -Infinity;
+  const awayMs = restored ? Math.max(0, restored.openedAt.getTime() - lostMs) : 0;
+  /** How old an SOS is at this moment, without the time the server was away. */
+  const ageAt = (createdMs: number, atMs: number) =>
+    createdMs >= lostMs || atMs <= lostMs ? atMs - createdMs : Math.max(lostMs, atMs - awayMs) - createdMs;
   const claimTtlSeconds = Math.ceil(maxWindowMs / 1000);
 
   const candidates = await prisma.alert.findMany({
@@ -194,7 +203,7 @@ export async function runSosReminderSweep(
       category: "sos",
       acknowledged: false,
       heldDuringSetup: false,
-      createdAt: { gte: new Date(now.getTime() - maxWindowMs) },
+      createdAt: { gte: new Date(now.getTime() - maxWindowMs - awayMs) },
     },
     include: {
       child: { select: { familyId: true, displayName: true } },
@@ -215,7 +224,7 @@ export async function runSosReminderSweep(
   /** The due time of the app alert this SOS still has to get now, or null. */
   const pendingDueMs = (row: Pick<Alert, "createdAt" | "metadata">): number | null => {
     const createdMs = new Date(row.createdAt).getTime();
-    const ageMs = clockMs() - createdMs;
+    const ageMs = ageAt(createdMs, clockMs());
     const dueMs = latestDueMs(ageMs, fastIntervalMs);
     if (!(dueMs > 0) || dueMs >= maxWindowMs || ageMs > maxWindowMs) return null;
     const meta = readSosDeliveryMetadata(row.metadata);
@@ -223,7 +232,7 @@ export async function runSosReminderSweep(
     if (seq >= maxAttempts) return null;
     if (!hasLongSosPlan(row.metadata) && (ageMs > OLD_PLAN_WINDOW_MS || seq >= OLD_PLAN_MAX_ATTEMPTS)) return null;
     const lastMs = Date.parse(meta?.lastRemindedAt ?? "");
-    return Number.isFinite(lastMs) && lastMs - createdMs >= dueMs ? null : dueMs;
+    return Number.isFinite(lastMs) && ageAt(createdMs, lastMs) >= dueMs ? null : dueMs;
   };
 
   /** The repeat being worked on, for the report when Redis does not answer. */
@@ -237,7 +246,7 @@ export async function runSosReminderSweep(
       const claimKey = `jobs:sos-reminder:${candidate.id}:${dueMs}`;
       // Holds the due time of the first repeat that could not be checked, until one is sent.
       const failedKey = `jobs:sos-reminder-failed:${candidate.id}`;
-      const ageMs = clockMs() - new Date(candidate.createdAt).getTime();
+      const ageMs = ageAt(new Date(candidate.createdAt).getTime(), clockMs());
 
       const failedRaw = await redisOrThrow(() => redis.get(failedKey));
       if (failedRaw !== null && ageMs >= Number(failedRaw) + RETRY_MS) {
@@ -319,8 +328,11 @@ export async function runSosReminderSweep(
       const child = candidate.child;
       if (!child?.familyId || !hasLongSosPlan(candidate.metadata)) continue;
       for (const { channel, attempt, afterMs } of SOS_FOLLOW_UPS) {
-        const ageMs = clockMs() - new Date(candidate.createdAt).getTime();
+        const createdMs = new Date(candidate.createdAt).getTime();
+        const ageMs = ageAt(createdMs, clockMs());
         if (ageMs < afterMs || ageMs > maxWindowMs) continue;
+        // Settled before the server was lost. Its claim may be gone by now, and that is not a missed repeat.
+        if (createdMs + afterMs + RETRY_MS <= lostMs) continue;
         current = { channel, dueMs: afterMs };
         const claimKey = `jobs:sos-follow-up:${candidate.id}:${channel}:${attempt}`;
         if ((await redisOrThrow(() => redis.get(claimKey))) !== null) continue;

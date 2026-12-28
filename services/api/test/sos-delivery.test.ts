@@ -459,9 +459,11 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     redisDown?: (minute: number) => boolean;
     /** What the fresh read right before a repeat finds. */
     read?: (minute: number) => "open" | "dismissed" | "held" | "gone" | "fails";
+    /** The server was lost at the first minute and opened from a backup at the second, with an empty Redis. */
+    restored?: [lost: number, opened: number];
   };
   async function sweepSos(untilMinute: number, options: SweepOptions = {}) {
-    const { dismissedAt = Infinity, offsetSeconds = 0, down = () => false, redisDown = () => false, read = () => "open" } = options;
+    const { dismissedAt = Infinity, offsetSeconds = 0, down = () => false, redisDown = () => false, read = () => "open", restored } = options;
     const start = Date.parse("2026-11-29T00:00:00.000Z");
     let minute = 0;
     const row = {
@@ -509,7 +511,12 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     const followUps: string[] = [];
     for (let ms = offsetSeconds * 1000; ms <= untilMinute * 60_000; ms += 30_000) {
       minute = ms / 60_000;
-      if (down(minute)) continue;
+      if (down(minute) || (restored && minute > restored[0] && minute < restored[1])) continue;
+      if (restored && minute === restored[1]) {
+        fakeRedisStore.clear();
+        const [lostAt, openedAt] = restored.map((m) => new Date(start + m * 60_000));
+        prismaMock.restoreRecordState.findUnique.mockResolvedValue({ lostAt, openedAt });
+      }
       if (redisDown(minute)) {
         fakeRedis.get.mockRejectedValueOnce(new Error("redis_down"));
         fakeRedis.set.mockRejectedValueOnce(new Error("redis_down"));
@@ -539,6 +546,16 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
   it("sends one app alert for all the times missed in an outage (#2027)", async () => {
     const { pushMinutes } = await sweepSos(95, { down: (m) => (m > 54 && m < 59) || (m > 70 && m < 87) });
     expect(pushMinutes.slice(26)).toEqual([54, 59, 60, 87, 90]);
+  });
+
+  // Mutants: count the time away, send what was sent before again, or call it missed because Redis forgot it.
+  it("goes on where it stopped after a restore, with the same repeats as ever (#2027)", async () => {
+    const away = 180;
+    const run = await sweepSos(28 * 60, { restored: [26, 26 + away] });
+    const usual = [...Array.from({ length: 30 }, (_, i) => (i + 1) * 2), ...Array.from({ length: 91 }, (_, i) => 60 + (i + 1) * 15)];
+    expect(run.pushMinutes).toEqual(usual.map((minute) => (minute <= 26 ? minute : minute + away)));
+    expect(run.followUps).toEqual(["sms2@5", "email2@15", `email3@${30 + away}`]);
+    expect(run.missed).toEqual([]);
   });
 
   // Mutant: fall back to the row the sweep began with when the fresh read finds nothing or fails.

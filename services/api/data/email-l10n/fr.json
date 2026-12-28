@@ -120,5 +120,11 @@
   "timeZoneEndedBody": "Avec le fuseau horaire de la famille, OSRA prend fin pour {child}. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de {child}.",
   "timeZoneCheckTitle": "Vérifiez le fuseau horaire de la famille",
   "timeZoneCheckOwnerBody": "Avec le fuseau horaire {zone}, OSRA s’est arrêté pour {child}. Ce fuseau horaire est-il correct ? Ouvrez l’application OSRA pour répondre.",
-  "timeZoneCheckBody": "Avec le fuseau horaire de la famille, OSRA s’est arrêté pour {child}. Le propriétaire de la famille est invité à le vérifier."
+  "timeZoneCheckBody": "Avec le fuseau horaire de la famille, OSRA s’est arrêté pour {child}. Le propriétaire de la famille est invité à le vérifier.",
+  "afterRestoreTitle": "Veuillez vérifier les paramètres de votre famille",
+  "afterRestoreBody": "Nous avons dû restaurer OSRA à partir d’une sauvegarde. Les modifications effectuées entre {from} et {to} peuvent manquer. Veuillez vérifier ces éléments une fois :",
+  "afterRestoreRules": "Règles, limites de temps et sites bloqués : tout est-il réglé comme vous l’aviez défini ?",
+  "afterRestoreNotifications": "Notifications et vérifications des messages : les bonnes personnes et les bonnes alertes sont-elles activées ?",
+  "afterRestoreBirthDates": "Dates de naissance : sont-elles toujours exactes pour chaque enfant ?",
+  "afterRestoreDevices": "Appareils : si vous avez connecté un appareil pendant cette période, connectez-le à nouveau. Ouvrez la page de votre enfant et appuyez sur « Associer un appareil »."
 }

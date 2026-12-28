@@ -152,6 +152,12 @@ interface EmailCatalog {
   timeZoneCheckTitle: string;
   timeZoneCheckOwnerBody: string;
   timeZoneCheckBody: string;
+  afterRestoreTitle: string;
+  afterRestoreBody: string;
+  afterRestoreRules: string;
+  afterRestoreNotifications: string;
+  afterRestoreBirthDates: string;
+  afterRestoreDevices: string;
 }
 
 function loadCatalog(lang: EmailLanguage): EmailCatalog {
@@ -845,6 +851,33 @@ export function timeZoneProtectionEndedEmail(
     };
   }, locale);
   return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).protectionEndedTitle), html, text };
+}
+
+/** Once after a restore from a backup: what may be missing and what to look at. It names no reason and no child. */
+export function afterRestoreEmail(
+  to: string,
+  opts: { from: Date; to: Date; timeZone?: string | null; notifications: boolean; datesOfBirth: boolean },
+  locale: Locale = "both",
+): EmailMessage {
+  const timeZone = resolveValidTimeZone(opts.timeZone);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const zone = interpolateText(c.sosZoneSuffix, { timeZone });
+    // The Arabic sentence says "day" before each time, so the name of the day has to follow.
+    const day = (at: Date) => (lang === "ar" ? `${new Intl.DateTimeFormat("ar", { weekday: "long", timeZone }).format(at)} ` : "");
+    const when = (at: Date) => `${day(at)}${formatSosTimestamp(lang, at, timeZone)}${zone}`;
+    return {
+      title: c.afterRestoreTitle,
+      body: [
+        interpolateText(c.afterRestoreBody, { from: when(opts.from), to: when(opts.to) }),
+        c.afterRestoreRules,
+        ...(opts.notifications ? [c.afterRestoreNotifications] : []),
+        ...(opts.datesOfBirth ? [c.afterRestoreBirthDates] : []),
+        c.afterRestoreDevices,
+      ],
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).afterRestoreTitle), html, text };
 }
 
 /** The server filled the zone and nobody has confirmed it. Only the owner's email has `zone`, and asks. */
