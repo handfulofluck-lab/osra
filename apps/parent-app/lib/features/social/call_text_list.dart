@@ -10,6 +10,7 @@ import '../../providers/child_visit.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
+import '../../widgets/unsaved_child_notice.dart';
 import '../rules/rules_behind_banner.dart';
 import 'social_app_catalog.dart';
 
@@ -156,6 +157,7 @@ class _CallTextListSheetState extends ConsumerState<CallTextListSheet> with Chil
     final l10n = context.l10n;
     final visit = visitFor(widget.childId);
     final refresh = savedRulesRefresher(visit);
+    final unsaved = UnsavedChildNotice.of(context, childId: widget.childId);
     setState(() {
       _saving = true;
       _error = null;
@@ -171,6 +173,8 @@ class _CallTextListSheetState extends ConsumerState<CallTextListSheet> with Chil
           _saving = false;
           _error = saveErrorText(l10n, e);
         });
+      } else {
+        unsaved.show();
       }
     }
   }

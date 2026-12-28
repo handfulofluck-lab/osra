@@ -29,6 +29,7 @@ import '../content/snippet_vault_modal.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/fitting_text.dart';
+import '../../widgets/unsaved_child_notice.dart';
 import 'call_text_list.dart';
 import 'social_app_catalog.dart';
 import 'chat_identity_uncertainty.dart';
@@ -308,6 +309,7 @@ class _MonitoringTogglesSectionState
     final childId = widget.childId;
     final visit = visitFor(childId);
     final refreshSavedRules = savedRulesRefresher(visit);
+    final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'social');
     final edits = Map<String, bool>.from(_edits);
     setState(() => _saving = true);
     try {
@@ -315,7 +317,7 @@ class _MonitoringTogglesSectionState
         // Re-read the latest ruleset before writing so another guardian's opt-out is preserved
         // when this screen only edited a different key (#1856 / osra-security#157).
         final latestRuleSet = await _fetchLatestRuleSet(childId);
-        if (!isCurrentVisit(visit)) return;
+        if (!isCurrentVisit(visit)) return unsaved.show();
         final body = latestRuleSet.toJson();
         final mergedSocial = Map<String, bool>.from(latestRuleSet.socialMonitoring)
           ..remove('x');
@@ -343,7 +345,7 @@ class _MonitoringTogglesSectionState
           break;
         } on DioException catch (e) {
           if (e.response?.statusCode == 409 && attempt == 0) {
-            if (!isCurrentVisit(visit)) return;
+            if (!isCurrentVisit(visit)) return unsaved.show();
             continue;
           }
           rethrow;
@@ -357,7 +359,7 @@ class _MonitoringTogglesSectionState
       showVisitNotice(ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(l10n.monitoringSaved))));
     } on DioException catch (e) {
-      if (!isCurrentVisit(visit)) return;
+      if (!isCurrentVisit(visit)) return unsaved.show();
       showVisitNotice(showErrorSnackBar(
         context,
         saveErrorText(l10n, e),
@@ -1207,6 +1209,7 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection>
     var base = loaded.requireValue;
     final visit = visitFor(childId);
     final refreshSavedRules = savedRulesRefresher(visit);
+    final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'social');
     final edits = Map<String, bool>.of(_edits);
     setState(() => _saving = true);
     try {
@@ -1252,7 +1255,7 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection>
       showVisitNotice(ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(l10n.allowlistSaved))));
     } on DioException catch (e) {
-      if (!isCurrentVisit(visit)) return;
+      if (!isCurrentVisit(visit)) return unsaved.show();
       showVisitNotice(showErrorSnackBar(
         context,
         saveErrorText(l10n, e),

@@ -1985,6 +1985,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Değişiklikleriniz kaydedilemedi. Değişiklikleriniz hâlâ burada — tekrar deneyin.';
 
   @override
+  String unsavedChildChange(String child) {
+    return '$child için yaptığınız değişiklik kaydedilemedi.';
+  }
+
+  @override
+  String get unsavedChildChangeOpen => 'Aç';
+
+  @override
   String get saveMonitoring => 'İzlemeyi kaydet';
 
   @override
@@ -4611,6 +4619,27 @@ class AppLocalizationsTr extends AppLocalizations {
   String webCategoryNotBlockedOn(String device) {
     return '$device cihazında engellenmiyor';
   }
+
+  @override
+  String webFilterIphoneCan(String device) {
+    return '$device cihazında OSRA yalnızca yetişkin sitelerini ve eklediğiniz siteleri engelleyebilir.';
+  }
+
+  @override
+  String get webCategoryNotOnIphone => 'iPhone\'da yok';
+
+  @override
+  String webSitesFirstOnly(int count, String device) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$device cihazında bu listenin yalnızca ilk $countString sitesi geçerlidir.';
+  }
+
+  @override
+  String get webFilterIphoneBrowsers =>
+      'iPhone\'da bu, Safari ve diğer tarayıcılarda çalışır. Güvenli Arama ve YouTube Kısıtlı Mod henüz iPhone\'da kullanılamıyor.';
 
   @override
   String get p12NotBlockingYet => 'Henüz engellemiyor';

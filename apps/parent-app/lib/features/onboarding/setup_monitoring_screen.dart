@@ -7,6 +7,7 @@ import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../l10n/l10n.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/unsaved_child_notice.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/child_visit.dart';
 import '../../providers/family_provider.dart';
@@ -455,6 +456,9 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
     );
     final visit = visitFor(childId);
     final refreshSavedRules = savedRulesRefresher(visit);
+    var unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'social');
+    // The switch for calls and texts is on the child's Overview.
+    final unsavedCallTextList = UnsavedChildNotice.of(context, childId: childId);
     setState(() => _saving = true);
     try {
       // **PATCH, and only this screen's key.** A PUT of a locally-built `RuleSet` would replace fields this
@@ -475,7 +479,8 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
       if (showCallTextList != null) {
         // The next try needs the rules as they are after the save above.
         refreshSavedRules();
-        if (!_isCurrentSave(visit)) return;
+        unsaved = unsavedCallTextList;
+        if (!_isCurrentSave(visit)) return unsaved.show();
         await saveCallTextList(ref.read(apiClientProvider).raw, childId, show: showCallTextList);
       }
       refreshSavedRules();
@@ -483,7 +488,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
       ref.read(onboardingProvider.notifier).monitoringFinished();
       GoRouter.maybeOf(context)?.go('/setup/done');
     } catch (e) {
-      if (!_isCurrentSave(visit)) return;
+      if (!_isCurrentSave(visit)) return unsaved.show();
       if (e is DioException && e.response?.statusCode == 409) {
         _preInventoryRulesApplied = false;
         _xChoiceInitialized = false;
@@ -493,7 +498,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
         } catch (_) {
           // The recoverable error view keeps Continue disabled until a later reload succeeds.
         }
-        if (!_isCurrentSave(visit)) return;
+        if (!_isCurrentSave(visit)) return unsaved.show();
       }
       showVisitNotice(showErrorSnackBar(
         context,

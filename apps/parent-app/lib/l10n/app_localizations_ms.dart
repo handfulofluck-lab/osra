@@ -1989,6 +1989,14 @@ class AppLocalizationsMs extends AppLocalizations {
       'Tidak dapat menyimpan perubahan anda. Perubahan anda masih di sini — cuba lagi.';
 
   @override
+  String unsavedChildChange(String child) {
+    return 'Tidak dapat menyimpan perubahan anda untuk $child.';
+  }
+
+  @override
+  String get unsavedChildChangeOpen => 'Buka';
+
+  @override
   String get saveMonitoring => 'Simpan pemantauan';
 
   @override
@@ -4621,6 +4629,27 @@ class AppLocalizationsMs extends AppLocalizations {
   String webCategoryNotBlockedOn(String device) {
     return 'Tidak disekat pada $device';
   }
+
+  @override
+  String webFilterIphoneCan(String device) {
+    return 'Pada $device, OSRA hanya boleh menyekat laman dewasa dan laman yang anda tambah.';
+  }
+
+  @override
+  String get webCategoryNotOnIphone => 'Tidak pada iPhone';
+
+  @override
+  String webSitesFirstOnly(int count, String device) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Pada $device, hanya $countString laman pertama dalam senarai ini yang terpakai.';
+  }
+
+  @override
+  String get webFilterIphoneBrowsers =>
+      'Pada iPhone, ini berfungsi dalam Safari dan pelayar lain. SafeSearch dan Mod Sekatan YouTube belum tersedia pada iPhone.';
 
   @override
   String get p12NotBlockingYet => 'Belum menyekat lagi';

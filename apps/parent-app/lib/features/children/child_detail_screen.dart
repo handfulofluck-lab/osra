@@ -2342,6 +2342,14 @@ String removeDeviceErrorText(AppLocalizations l10n, Object error) {
     if (status == 429) {
       return l10n.deleteChildRateLimited;
     }
+    // The server answered, so the connection works and is not what the parent should check.
+    if (status != null) {
+      return friendlyErrorText(
+        l10n,
+        error,
+        () => status >= 500 ? l10n.errorServerUnavailable : l10n.errorSomethingWentWrong,
+      );
+    }
   }
   return friendlyErrorText(l10n, error, () => l10n.removeDeviceFailed);
 }

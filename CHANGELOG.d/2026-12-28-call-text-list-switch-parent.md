@@ -3,3 +3,5 @@
   an answer the list stays off. The answer can be changed on the child's Overview, "Phone calls & texts".
 - Social monitoring and the setup step have the row "Text messages" for the check of texts for signs of danger, where
   Chat Check is open. Families with the store edition see neither.
+- When the answer could not be saved because the parent had already left the page, the app says so and offers the way
+  back to that child.

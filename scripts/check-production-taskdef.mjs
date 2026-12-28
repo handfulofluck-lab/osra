@@ -170,6 +170,9 @@ const OPTIONAL = {
   LOAD_SHED_MAX_IN_FLIGHT: (v) => (Number.isInteger(Number(v)) && Number(v) >= 20 && Number(v) <= 2000 ? null : 'requests in flight per task before a fast 503: a whole number 20 to 2000 (0 = off is not allowed in production)'),
   // #2354: computers that wait for a command. A usage limit: Karim agrees the number, then its range goes here.
   COMMAND_WAIT_MAX_OPEN: (v) => (v === '0' ? null : 'waiting for commands stays off in production until its number is agreed (#2354): leave it out or set 0'),
+  // Where the acts go that a restore must not undo, and the word of the last restore. Both only with the restore steps.
+  RESTORE_RECORD_BUCKET: (v) => (/^osra-production-[a-z0-9-]{3,46}[a-z0-9]$/.test(v) ? null : "must be production's own bucket, osra-production-..."),
+  RESTORE_ID: (v) => (/^[A-Za-z0-9._:-]{1,64}$/.test(v) ? null : 'a new word for each restore: 1 to 64 letters, digits, dots, colons, dashes or underscores'),
   PUSH_MIN_SEVERITY: null,
   DEVICE_SILENT_MINUTES: null,
   DEVICE_SILENT_MINUTES_APPLE: null,
@@ -685,6 +688,8 @@ function selftest() {
     ['load shedding off', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '0'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
     ['load shedding too high', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '9999'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
     ['waiting for commands', (t) => setEnv(t, 'COMMAND_WAIT_MAX_OPEN', '500'), 'COMMAND_WAIT_MAX_OPEN: waiting for commands stays off'],
+    ['restore record in another bucket', (t) => setEnv(t, 'RESTORE_RECORD_BUCKET', 'osra-staging-restore-record'), "RESTORE_RECORD_BUCKET: must be production's own bucket"],
+    ['restore word with a space', (t) => setEnv(t, 'RESTORE_ID', 'two words'), 'RESTORE_ID: a new word'],
     ['TRUST_PROXY=true', (t) => setEnv(t, 'TRUST_PROXY', 'true'), 'TRUST_PROXY: must be exactly 1'],
     ['TRUST_PROXY=9', (t) => setEnv(t, 'TRUST_PROXY', '9'), 'TRUST_PROXY: must be exactly 1'],
     ['database TLS switch missing', (t) => dropEnv(t, 'DATABASE_TLS_VERIFY'), 'DATABASE_TLS_VERIFY: missing'],

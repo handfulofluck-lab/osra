@@ -8,6 +8,9 @@
 // - `monitoring[kTextMessagesKey] ?? true` -> "a missing value is off, as on the phone" fails.
 // - Leave out `unreadableSwitches` -> "never shown as off" fails.
 // - Leave out `mayChangeRules` -> the parent without the right can switch.
+// - Leave out `unsaved.show()` in the sheet, or between the two saves of the setup step -> "was left" fails.
+import 'dart:async';
+
 import 'package:familyshield_parent/features/onboarding/setup_monitoring_screen.dart';
 import 'package:familyshield_parent/features/social/call_text_list.dart';
 import 'package:familyshield_parent/features/social/social_screen.dart';
@@ -38,6 +41,7 @@ void main() {
     List<String>? guardianWith,
     int refusals = 0,
     Object? putAnswer,
+    Future<void>? holdPatch,
     String? smsState,
     Locale locale = const Locale('en'),
     double? narrowAtScale,
@@ -90,7 +94,9 @@ void main() {
       'GET /v1/family/me': (_) => {...family, 'devices': devices, 'parent': parent},
       'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(apps: [installedAppJson('com.whatsapp', 'WhatsApp')]),
       'GET /v1/rules/child-1': (_) => rules(),
-      'PATCH /v1/rules/child-1': (req) => save(req, put: false),
+      'PATCH /v1/rules/child-1': (req) => holdPatch == null
+          ? save(req, put: false)
+          : FakeDeferred(holdPatch.then((_) => save(req, put: false))),
       'PUT /v1/rules/child-1': (req) => save(req, put: true),
     });
     await tester.pumpWidget(ProviderScope(
@@ -166,6 +172,22 @@ void main() {
       expect(tester.widget<FilledButton>(key('setupMonitoringContinue')).onPressed, isNotNull);
     });
 
+    testWidgets('an answer that was not sent because the step was left says so', (tester) async {
+      final patch = Completer<void>();
+      final api = await pump(tester, const _Leaves(setup), holdPatch: patch.future);
+      await tap(tester, 'callTextListShow');
+      await tester.ensureVisible(key('setupMonitoringContinue'));
+      await tester.tap(key('setupMonitoringContinue'));
+      await tester.pump();
+      tester.state<_LeavesState>(find.byType(_Leaves)).leave();
+      await tester.pump();
+      patch.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(api.requests.where((r) => r.method == 'PUT'), isEmpty);
+      expect(key('unsavedChildNotice'), findsOneWidget);
+    });
+
     testWidgets('"Text messages" is the first row, as the server has it, and saved when touched', (tester) async {
       final api = await pump(tester, setup, social: {'whatsapp': true, 'sms': false});
       expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile).first).key, const ValueKey('setupMonitoring_sms'));
@@ -228,6 +250,23 @@ void main() {
       expect(key('callTextListError'), findsOneWidget);
       expect(stored, isNot(contains(kCallTextListKey)));
       expect(tester.widget<FilledButton>(key('callTextListSave')).onPressed, isNotNull);
+    });
+
+    testWidgets('a save that fails after the sheet was left says so', (tester) async {
+      final answer = Completer<Object?>();
+      await pump(tester, overview, putAnswer: FakeDeferred(answer.future));
+      await tap(tester, 'callTextListTile');
+      await tap(tester, 'callTextListShow');
+      await tester.tap(key('callTextListSave'));
+      await tester.pump();
+      Navigator.of(tester.element(key('callTextListSave'))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(key('callTextListSave'), findsNothing);
+      answer.complete(const FakeHttpError(500));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(key('unsavedChildNotice'), findsOneWidget);
     });
 
     testWidgets('an unreadable value is never shown as off', (tester) async {
@@ -302,4 +341,19 @@ void main() {
       await pump(tester, social, locale: locale, narrowAtScale: 2);
     }
   });
+}
+
+/// Shows [child] until the parent leaves it.
+class _Leaves extends StatefulWidget {
+  final Widget child;
+  const _Leaves(this.child);
+  @override
+  State<_Leaves> createState() => _LeavesState();
+}
+
+class _LeavesState extends State<_Leaves> {
+  bool _left = false;
+  void leave() => setState(() => _left = true);
+  @override
+  Widget build(BuildContext context) => _left ? const Scaffold(body: SizedBox()) : widget.child;
 }

@@ -2009,6 +2009,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible d’enregistrer vos modifications. Elles sont toujours là — réessayez.';
 
   @override
+  String unsavedChildChange(String child) {
+    return 'Impossible d’enregistrer votre modification pour $child.';
+  }
+
+  @override
+  String get unsavedChildChangeOpen => 'Ouvrir';
+
+  @override
   String get saveMonitoring => 'Enregistrer le suivi';
 
   @override
@@ -4663,6 +4671,27 @@ class AppLocalizationsFr extends AppLocalizations {
   String webCategoryNotBlockedOn(String device) {
     return 'Pas bloqué sur $device';
   }
+
+  @override
+  String webFilterIphoneCan(String device) {
+    return 'Sur $device, OSRA ne peut bloquer que les sites pour adultes et ceux que vous ajoutez.';
+  }
+
+  @override
+  String get webCategoryNotOnIphone => 'Pas sur iPhone';
+
+  @override
+  String webSitesFirstOnly(int count, String device) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Sur $device, seuls les $countString premiers sites de cette liste sont pris en compte.';
+  }
+
+  @override
+  String get webFilterIphoneBrowsers =>
+      'Sur iPhone, cela fonctionne dans Safari et d’autres navigateurs. SafeSearch et le mode restreint de YouTube ne sont pas encore disponibles sur iPhone.';
 
   @override
   String get p12NotBlockingYet => 'Blocage pas encore actif';
