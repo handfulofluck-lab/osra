@@ -279,7 +279,7 @@
     <string name="notification_content_filter_active">Penapis kandungan aktif</string>
     <string name="lock_locked_title">Peranti ini dikunci oleh ibu bapa anda</string>
     <string name="lock_locked_body">Ia akan dibuka kunci apabila ibu bapa anda membenarkannya.</string>
-    <string name="lock_paused_internet_title">Internet dihentikan sementara oleh ibu bapa anda</string>
+    <string name="lock_paused_internet_title">Internet dijeda ibu bapa anda</string>
     <string name="lock_paused_internet_body">Apl pembelajaran masih berfungsi.</string>
     <string name="miui_popup_confirm_hint">Telefon ini tidak melaporkan sama ada tetingkap timbul latar belakang dan skrin kunci dibenarkan. Buka Kebenaran lain, hidupkan \"Papar tetingkap timbul semasa berjalan di latar belakang\" dan \"Papar pada Skrin kunci\", kemudian sahkan di bawah.</string>
     <string name="miui_popup_confirm_button">Saya telah menghidupkan kedua-duanya</string>
@@ -299,7 +299,7 @@
     <string name="overlay_part2_title">Tetingkap timbul latar belakang dan skrin kunci</string>
     <string name="overlay_part2_why">Papar di atas apl lain sudah dihidupkan. Kini benarkan tetingkap timbul latar belakang dan Papar pada Skrin kunci supaya skrin OSRA dapat dipaparkan walaupun telefon dikunci.</string>
     <string name="overlay_part2_button">Benarkan tetingkap timbul dan skrin kunci</string>
-    <string name="notification_paused_internet_body">Apl luar talian masih berfungsi semasa internet dihentikan sementara.</string>
+    <string name="notification_paused_internet_body">Apl luar talian dan apl yang sentiasa dibenarkan oleh ibu bapa anda masih berfungsi.</string>
     <string name="lock_always_allowed_heading">Sentiasa dibenarkan</string>
     <string name="lock_emergency_call">Panggilan kecemasan</string>
     <string name="c02_paused_title">%1$s dihentikan sementara</string>
@@ -498,6 +498,8 @@
     <string name="pin_error_digits_only">PIN hanya boleh mengandungi digit.</string>
     <string name="pin_error_same_digit">Pilih PIN yang tidak semuanya digit yang sama.</string>
     <string name="pin_error_weak">Pilih PIN yang sukar diteka.</string>
+    <string name="battery_list_hint">Senarai apl akan dibuka. Pilih \"Semua apl\" di bahagian atas, ketik OSRA Kids, pilih \"Jangan optimumkan\", kemudian ketik \"Selesai\".</string>
+    <string name="battery_list_hint_samsung">Senarai apl akan dibuka. Pilih \"Semua\" di bahagian atas, cari OSRA Kids, kemudian matikan suis di sebelahnya.</string>
     <string name="oem_hint_samsung_battery">Samsung: Tetapan › Bateri › Had penggunaan latar belakang → tambah \"OSRA Kids\" ke senarai apl yang tidak pernah ditidurkan, dan matikan \"Tidurkan apl yang tidak diguna\".</string>
     <string name="oem_hint_samsung_accessibility">Samsung: Tetapan › Kebolehcapaian › Apl dipasang › \"OSRA Kids\" → Hidup. Jika dimatikan sendiri, tambah \"OSRA Kids\" ke senarai apl yang tidak pernah ditidurkan (Tetapan › Bateri › Had penggunaan latar belakang).</string>
     <string name="oem_hint_huawei_battery">Huawei: buka tetapan pelancaran apl dalam bateri bagi \"OSRA Kids\", matikan pengurusan automatik, dan benarkan pelancaran automatik, pelancaran sekunder serta berjalan di latar belakang.</string>
