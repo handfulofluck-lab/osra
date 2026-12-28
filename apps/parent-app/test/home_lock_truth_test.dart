@@ -232,7 +232,7 @@ void main() {
       expect(line('phone'), findsNothing);
       expect(inLine('tablet', 'tablet'), findsOneWidget);
       expect(inLine('tablet', "Lock · Couldn't run on device"), findsOneWidget);
-      expect(inLine('tablet', "The lock can't hold on your child's phone"), findsOneWidget);
+      expect(inLine('tablet', "The lock can't hold on your child's device"), findsOneWidget);
     });
 
     testWidgets('one device is not named, and an unlock that ran out is told too', (tester) async {
@@ -242,6 +242,19 @@ void main() {
       expect(inLine('phone', 'Latest: Unlock · Expired'), findsOneWidget);
       expect(inLine('phone', 'phone'), findsNothing);
       expect(state(tester), 'Paused');
+    });
+
+    testWidgets('is not told for an unlock that the parent PIN on the phone made needless', (tester) async {
+      await pumpCard(tester, [device('phone', 'android')], {
+        'phone': [
+          {
+            ...command('unlock', 'expired', 2),
+            'result': {'reason': 'superseded'},
+          },
+          command('lock', 'acked', 1),
+        ],
+      });
+      expect(line('phone'), findsNothing);
     });
 
     testWidgets('goes when a newer command is on its way, and after a day', (tester) async {
