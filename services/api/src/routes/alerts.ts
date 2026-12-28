@@ -52,6 +52,7 @@ import { alertsFetchedByParent } from "../lib/push/unread-critical.js";
 import { recordSeenLines, SeenLinesSchema, withoutSkippedSummaries } from "../lib/seenLines.js";
 import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
+import { callTextListOn, isCallOrTextContactAlert } from "../lib/callTextList.js";
 import { callAndTextListOpen } from "../lib/marketGate.js";
 
 /** Alert `metadata.type`: the first parent PIN was set on a phone that was connected before. Only the phone sends it. */
@@ -574,13 +575,16 @@ export async function alertsRoutes(app: FastifyInstance) {
       }
     }
 
-    const child = await prisma.child.findUnique({ where: { id: childId }, include: { family: { select: { region: true, timezone: true, timezoneSource: true } } } });
+    const child = await prisma.child.findUnique({ where: { id: childId }, include: { family: { select: { region: true, timezone: true, timezoneSource: true } }, ruleSet: { select: { socialMonitoring: true } } } });
     if (!child) return reply.code(404).send({ error: "child_not_found" });
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(childId, reply))) return;
     // This alert carries the other person's number, so it ends where the calls and texts list does.
     if (category === "unknown_contact" && !callAndTextListOpen(child.family)) {
       return reply.code(403).send({ error: "calls_and_texts_not_available" });
+    }
+    if (isCallOrTextContactAlert(category, parsed.data.body) && !callTextListOn(child.ruleSet?.socialMonitoring)) {
+      return reply.code(403).send({ error: "calls_and_texts_off" });
     }
     const reference = parsed.data.consentPeriod;
     if (reference && !NOT_BOUND_TO_PERIOD.has(category)) {

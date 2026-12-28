@@ -1602,7 +1602,7 @@ describe("activity ingest and reports", () => {
   it("ingests an activity batch with a device JWT (202) and persists via createMany", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     prismaMock.device.findUnique.mockResolvedValue({ id: "dev-1", childId: "child-1", child: { familyId: "fam-1" } });
-    prismaMock.child.findUnique.mockResolvedValue({ family: { region: "OTHER", timezone: "UTC", timezoneSource: "default" } });
+    prismaMock.child.findUnique.mockResolvedValue({ family: { region: "OTHER", timezone: "UTC", timezoneSource: "default" }, ruleSet: { socialMonitoring: { call_text_list: true } } });
     // #841: an unblocked url is kept only with the site-name flag on; with it off this batch would be
     // reduced to the call row, which `site-names.test.ts` asserts separately.
     vi.stubEnv("SITE_NAMES_ENABLED", "true");

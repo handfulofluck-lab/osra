@@ -7,6 +7,7 @@ import { requireParent, requireFamily, requirePermission } from "../middleware/r
 import { requireConsent } from "../middleware/requireConsent.js";
 import { assertDeviceReadAllowed } from "../lib/consent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
+import { CALL_TEXT_LIST_KEY } from "../lib/callTextList.js";
 import { DEFAULT_RULESET } from "../lib/defaultRules.js";
 import { nextPreviewRevisions, type PreviewRevisions } from "../lib/incomingPreviews.js";
 import { filterAgentRules, toApiRuleSet } from "../lib/ruleSync.js";
@@ -140,8 +141,10 @@ function rulesVersionConflict(expected: number | undefined, existing: { rulesVer
 }
 
 function sameSocialMonitoring(a: Record<string, boolean>, b: Record<string, boolean>): boolean {
-  const aKeys = Object.keys(a);
-  const bKeys = Object.keys(b);
+  // The answer about calls and texts says nothing about the choice of apps, which is what the origin is for.
+  const appKeys = (map: Record<string, boolean>) => Object.keys(map).filter((key) => key !== CALL_TEXT_LIST_KEY);
+  const aKeys = appKeys(a);
+  const bKeys = appKeys(b);
   return aKeys.length === bKeys.length && aKeys.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
 }
 
@@ -170,14 +173,18 @@ export const IN_APP_SEARCH_KEY = "in_app_search";
  * ([DEFAULT_IN_APP_SEARCH_ENABLED]). Callers apply this only when a ruleset row exists: with no row there is no
  * guardian's choice to protect, and the first save (which has no revision to send) must stick (lead, 14 Dec, after
  * Codex's no-row finding in osra-security#157).
+ *
+ * The switch for the list of calls and texts ([CALL_TEXT_LIST_KEY]) is protected in the same way.
  */
 export function withStoredInAppSearch(
   next: Record<string, boolean>,
   stored: Record<string, boolean>,
 ): Record<string, boolean> {
   const out = { ...next };
-  delete out[IN_APP_SEARCH_KEY];
-  if (typeof stored[IN_APP_SEARCH_KEY] === "boolean") out[IN_APP_SEARCH_KEY] = stored[IN_APP_SEARCH_KEY];
+  for (const key of [IN_APP_SEARCH_KEY, CALL_TEXT_LIST_KEY]) {
+    delete out[key];
+    if (typeof stored[key] === "boolean") out[key] = stored[key];
+  }
   return out;
 }
 

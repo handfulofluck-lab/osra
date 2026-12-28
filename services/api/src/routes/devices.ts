@@ -28,7 +28,8 @@ import {
 } from "../lib/deviceSetup.js";
 import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
 import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
-import { CALL_AND_TEXT_TYPES, callAndTextListOpenFor } from "../lib/marketGate.js";
+import { callTextListRefusalFor } from "../lib/callTextList.js";
+import { CALL_AND_TEXT_TYPES } from "../lib/marketGate.js";
 import { childAccountSinceUpdate, commandRefusal, parseCapabilities, resetPinRefusal, setupFor, withStoredAlwaysOpen, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
@@ -1850,16 +1851,18 @@ export async function deviceRoutes(app: FastifyInstance) {
     let refusedEnded = 0;
     let refusedCallsAndTexts = 0;
     const period = await loadConsentPeriod(device.childId);
-    const callsAndTextsOpen = !parsed.data.events.some((event) => CALL_AND_TEXT_TYPES.includes(event.type)) ||
-      await callAndTextListOpenFor(device.childId);
+    const callsAndTextsRefusal = parsed.data.events.some((event) => CALL_AND_TEXT_TYPES.includes(event.type))
+      ? await callTextListRefusalFor(device.childId)
+      : null;
     for (const event of parsed.data.events) {
       // An event from an earlier settings period is never stored or counted.
       if (fromEndedPeriod(period, { reference: event.consentPeriod, capturedAt: event.ts })) {
         refusedEnded++;
         continue;
       }
-      // No calls and no text messages for a family in the United States. Counted, never logged with content.
-      if (!callsAndTextsOpen && CALL_AND_TEXT_TYPES.includes(event.type)) {
+      // No calls and no text messages for a family in the United States, or without the parent's yes to the list.
+      // Counted, never logged with content.
+      if (callsAndTextsRefusal && CALL_AND_TEXT_TYPES.includes(event.type)) {
         refusedCallsAndTexts++;
         continue;
       }
@@ -1977,7 +1980,7 @@ export async function deviceRoutes(app: FastifyInstance) {
             refusedReasons: {
               ...(refusedStaleAppUsage > 0 ? { stale_app_usage_timestamp: refusedStaleAppUsage } : {}),
               ...(refusedEnded > 0 ? { [CONSENT_PERIOD_ENDED]: refusedEnded } : {}),
-              ...(refusedCallsAndTexts > 0 ? { calls_and_texts_not_available: refusedCallsAndTexts } : {}),
+              ...(callsAndTextsRefusal && refusedCallsAndTexts > 0 ? { [callsAndTextsRefusal]: refusedCallsAndTexts } : {}),
             },
           }
         : {}),
