@@ -233,6 +233,11 @@ export async function retireSupersededDevices(
             result: expiredResultPayload,
           },
         });
+        // #1108: these rows are about to move to the replacement device's history; a PIN hash must not travel.
+        await tx.deviceCommand.updateMany({
+          where: { deviceId: old.id, type: "reset_pin" },
+          data: { payload: {} },
+        });
         const sweepCount = typeof sweepRes?.count === "number" ? sweepRes.count : 0;
         const notDeliveredCount = expiredRows.length + sweepCount;
         const notDeliveredTypes = Array.from(new Set(expiredRows.map((c) => c.type).filter(Boolean)));
