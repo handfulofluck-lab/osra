@@ -341,7 +341,8 @@ internal static class Screen
         {
             EnumChildWindows(window, (part, _) =>
             {
-                if (done || !IsWindowVisible(part) || Read(part) != name) return true;
+                // Only a button: a PIN field with one digit in it has the same text as the key for that digit.
+                if (done || !IsWindowVisible(part) || !IsButton(part) || Read(part) != name) return true;
                 GetWindowRect(part, out var box);
                 on = IsWindowEnabled(part);
                 done = SetCursorPos((box.Left + box.Right) / 2, (box.Top + box.Bottom) / 2);
@@ -695,6 +696,13 @@ internal static class Screen
         thread.Join();
         CloseDesktop(desktop);
         return wrong is null ? answer! : throw wrong;
+    }
+
+    private static bool IsButton(IntPtr window)
+    {
+        var kind = new StringBuilder(256);
+        GetClassName(window, kind, 256);
+        return kind.ToString().Contains("BUTTON", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string Read(IntPtr window)
