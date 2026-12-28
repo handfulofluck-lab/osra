@@ -205,3 +205,47 @@ def test_the_loader_hands_its_eight_classes_to_the_part_reader(tmp_path, monkeyp
     loaded = svc.load_hf_cpu_model("v11", tmp_path, labels=svc.LABELS_WITH_GAMBLING)
     scores = loaded.scorer("one two " * 200 + "\nblackjack")
     assert tuple(scores) == svc.LABELS_WITH_GAMBLING and scores["gambling"] == 0.9
+
+
+def test_shared_serving_config_accepts_eight_class_default_and_refuses_unknown_labels(tmp_path):
+    # Mutant: comparing `raw["labels"]` only to the seven `LABELS` refuses an eight-class serving config;
+    # hardcoding `LABELS` when building thresholds or `ServingConfig` drops gambling for tags not in `labels_by_tag`;
+    # dropping `SUPPORTED_LABEL_SETS` admits unknown or reordered labels.
+    base = json.loads(svc.SWAP_PREP_V11_CONFIG_PATH.read_text(encoding="utf-8"))
+
+    all_eight = json.loads(json.dumps(base))
+    all_eight["labels"] = list(svc.LABELS_WITH_GAMBLING)
+    for lang in all_eight["thresholds"]:
+        all_eight["thresholds"][lang]["gambling"] = 0.7
+    all_eight_path = tmp_path / "all-eight.json"
+    all_eight_path.write_text(json.dumps(all_eight), encoding="utf-8")
+    cfg_eight = svc.load_serving_config(all_eight_path, expected_sha256=None)
+    assert cfg_eight.labels == svc.LABELS_WITH_GAMBLING
+    assert all(cfg_eight.labels_for_tag(tag) == svc.LABELS_WITH_GAMBLING for tag in cfg_eight.active_tags)
+
+    eight_default_mixed = json.loads(json.dumps(all_eight))
+    eight_default_mixed["labels_by_tag"] = {"v9": list(svc.LABELS)}
+    for lang, tag in eight_default_mixed["model_by_lang"].items():
+        if tag == "v9":
+            eight_default_mixed["thresholds"][lang].pop("gambling", None)
+    mixed_path = tmp_path / "eight-default-mixed.json"
+    mixed_path.write_text(json.dumps(eight_default_mixed), encoding="utf-8")
+    cfg_mixed = svc.load_serving_config(mixed_path, expected_sha256=None)
+    assert cfg_mixed.labels == svc.LABELS_WITH_GAMBLING
+    assert cfg_mixed.labels_for_tag("v11") == svc.LABELS_WITH_GAMBLING
+    assert cfg_mixed.labels_for_tag("v9b") == svc.LABELS_WITH_GAMBLING
+    assert cfg_mixed.labels_for_tag("v9") == svc.LABELS
+
+    for bad_labels in (
+        [*svc.LABELS, "scam"],
+        ["gambling", *svc.LABELS],
+        list(svc.LABELS[:-1]),
+        ["cyberbullying", 1],
+        "gambling",
+    ):
+        bad = json.loads(json.dumps(base))
+        bad["labels"] = bad_labels
+        bad_path = tmp_path / "bad.json"
+        bad_path.write_text(json.dumps(bad), encoding="utf-8")
+        with pytest.raises(svc.AdapterUnavailable):
+            svc.load_serving_config(bad_path, expected_sha256=None)

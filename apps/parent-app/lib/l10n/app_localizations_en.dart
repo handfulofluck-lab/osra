@@ -447,6 +447,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get internetRetryResume => 'Send resume to all devices again';
 
   @override
+  String get internetRetryPauseSentence => 'Send pause to all devices again.';
+
+  @override
+  String get internetRetryResumeSentence => 'Send resume to all devices again.';
+
+  @override
   String get resumeInternetBody => 'Saved app and website rules still apply.';
 
   @override
