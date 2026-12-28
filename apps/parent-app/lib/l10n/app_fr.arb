@@ -1108,6 +1108,8 @@
   "monitoringSaved": "Suivi enregistré",
   "saveFailed": "Impossible d’enregistrer les modifications. Vérifiez votre connexion et réessayez.",
   "saveFailedServer": "Impossible d’enregistrer vos modifications. Elles sont toujours là — réessayez.",
+  "unsavedChildChange": "Impossible d’enregistrer votre modification pour {child}.",
+  "unsavedChildChangeOpen": "Ouvrir",
   "saveMonitoring": "Enregistrer le suivi",
   "concerns": "Préoccupations",
   "flagVoteQuestion": "OSRA a-t-il eu raison de signaler cela ?",
@@ -2789,6 +2791,10 @@
     }
   },
   "webCategoryNotBlockedOn": "Pas bloqué sur {device}",
+  "webFilterIphoneCan": "Sur {device}, OSRA ne peut bloquer que les sites pour adultes et ceux que vous ajoutez.",
+  "webCategoryNotOnIphone": "Pas sur iPhone",
+  "webSitesFirstOnly": "Sur {device}, seuls les {count} premiers sites de cette liste sont pris en compte.",
+  "webFilterIphoneBrowsers": "Sur iPhone, cela fonctionne dans Safari et d’autres navigateurs. SafeSearch et le mode restreint de YouTube ne sont pas encore disponibles sur iPhone.",
   "p12NotBlockingYet": "Blocage pas encore actif",
   "@p12NotBlockingYet": {
     "description": "P-12: pill on the enforcement banner when the filter is not applied on a device (UI/UX Bureau 7204314039)."

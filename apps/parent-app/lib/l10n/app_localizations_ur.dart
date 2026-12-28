@@ -1992,6 +1992,14 @@ class AppLocalizationsUr extends AppLocalizations {
       'آپ کی تبدیلیاں محفوظ نہیں ہو سکیں۔ آپ کی تبدیلیاں اب بھی یہاں موجود ہیں — دوبارہ کوشش کریں۔';
 
   @override
+  String unsavedChildChange(String child) {
+    return '$child کے لیے آپ کی تبدیلی محفوظ نہیں ہو سکی۔';
+  }
+
+  @override
+  String get unsavedChildChangeOpen => 'کھولیں';
+
+  @override
   String get saveMonitoring => 'نگرانی محفوظ کریں';
 
   @override
@@ -4630,6 +4638,27 @@ class AppLocalizationsUr extends AppLocalizations {
   String webCategoryNotBlockedOn(String device) {
     return '$device پر بلاک نہیں ہوتا';
   }
+
+  @override
+  String webFilterIphoneCan(String device) {
+    return '$device پر OSRA صرف بالغوں کی ویب سائٹس اور آپ کی شامل کردہ سائٹس بلاک کر سکتا ہے۔';
+  }
+
+  @override
+  String get webCategoryNotOnIphone => 'iPhone پر نہیں';
+
+  @override
+  String webSitesFirstOnly(int count, String device) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$device پر اس فہرست کی صرف پہلی $countString سائٹس شمار ہوتی ہیں۔';
+  }
+
+  @override
+  String get webFilterIphoneBrowsers =>
+      'iPhone پر یہ Safari اور دیگر براؤزرز میں کام کرتا ہے۔ محفوظ تلاش اور YouTube محدود موڈ ابھی iPhone پر دستیاب نہیں ہیں۔';
 
   @override
   String get p12NotBlockingYet => 'ابھی بلاکنگ فعال نہیں';

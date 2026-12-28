@@ -466,6 +466,8 @@
     <string name="c01_transparency_safety">جب %1$s سیٹ کریں تو حفاظتی الرٹس</string>
     <string name="c01_open_device_setup">ڈیوائس سیٹ اپ اور صورتحال</string>
     <string name="c01_activity_empty">آج ابھی تک کسی ایپ کی سرگرمی ریکارڈ نہیں ہوئی۔</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">دیگر ایپس</string>
     <string name="c01_close">بند کریں</string>
     <string name="c01_request_failed">ابھی آپ کی درخواست بھیجی نہیں جا سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔</string>
     <plurals name="c01_hours">
