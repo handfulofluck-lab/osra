@@ -936,6 +936,18 @@ never grants again even if it expires in between or is first seen after its repl
 replacement is first seen when it has already ended. A replacement that was never paid replaces nothing. `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
 first is kept and logged as `billing.duplicate_family_plan`, nothing more.
 
+**Codes from YouTubers (#2484 part 9).** `CREATOR_CODES` lists the codes the team has given out, separated by commas.
+Empty (the default, and the only value production accepts for now): nothing is offered or saved. A code is 3 to 20 letters
+and digits; spaces, hyphens and small letters are accepted when a parent types it. The family keeps the first code and its
+date (`Family.creator_code`, `creator_code_at`), nothing else. It changes neither the plan nor the protection.
+
+```
+GET  /v1/consent-copy             + { creatorCodeOpen: true } while there are codes
+POST /v1/auth/register            + { creatorCode? }  → 400 unknown_code, before the address is looked up
+GET  /v1/family/entitlement       + { creator_code_open } for the owner, while there are codes
+POST /v1/family/creator-code      (owner JWT)  { code }  → 204 | 400 unknown_code | 409 code_already_used
+```
+
 ```
 POST /v1/billing/apple/verify         (owner JWT, verified email)  { signedTransaction }
   → 200 { state, source: "app_store", productId, expiresAt, autoRenews } | 400 | 403 | 503

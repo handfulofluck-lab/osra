@@ -90,6 +90,7 @@ import { encryptSecret, isEncryptedSecret } from "../lib/secretVault.js";
 import { verifyTotpFresh } from "../lib/mfaVerify.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
+import { knownCreatorCode } from "../lib/creatorCode.js";
 import { signupAllowed } from "../lib/signupList.js";
 
 const RegisterSchema = z.object({
@@ -102,6 +103,8 @@ const RegisterSchema = z.object({
   region: z.enum(["US", "EU", "UK", "OTHER"]),
   // ADR-0020: optional, additive; existing clients send nothing and nothing changes.
   timezone: z.string().max(64).optional(),
+  // #2484: a YouTuber's code. Only one the team gave out is accepted.
+  creatorCode: z.string().max(64).optional(),
   // ADR-0059 D3: the one required choice at sign-up, with the version of the wording that was shown. It is
   // required from here on: no account may exist without its acceptance row, so a client that sends nothing
   // is refused rather than quietly creating an unaccepted account.
@@ -381,6 +384,9 @@ export async function authRoutes(app: FastifyInstance) {
     const consent = consentEventFor(parsed.data.consents);
     if (!consent.ok) return reply.code(400).send({ error: consent.reason });
     const clientVersion = (req as unknown as { client?: { version?: string } }).client?.version ?? null;
+    // Before the lookup too: the answer about a code says nothing about the address.
+    const creatorCode = parsed.data.creatorCode?.trim() ? knownCreatorCode(parsed.data.creatorCode) : undefined;
+    if (creatorCode === null) return reply.code(400).send({ error: "unknown_code" });
 
     const existing = await prisma.parent.findUnique({ where: { email } });
     if (existing) {
@@ -396,7 +402,10 @@ export async function authRoutes(app: FastifyInstance) {
       registeredParent = await prisma.$transaction(async (tx) => {
         const zone = timezone && isValidTimeZone(timezone) ? timezone : null;
         const family = await tx.family.create({
-          data: { name: familyName, region, ...(zone ? { timezone: zone, timezoneSource: "device" } : {}) },
+          data: {
+            name: familyName, region, ...(zone ? { timezone: zone, timezoneSource: "device" } : {}),
+            ...(creatorCode ? { creatorCode, creatorCodeAt: new Date() } : {}),
+          },
         });
         const parent = await tx.parent.create({
           data: {

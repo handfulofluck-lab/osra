@@ -26,7 +26,7 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
       family_deleted: "id", time_zone_changed: "timezone timezoneSource",
       previews_off: "incomingPreviewsEnabled incomingPreviewsVersion incomingPreviewsChangedAt",
     },
-    notCovered: { "the family's name": "name" },
+    notCovered: { "the family's name": "name", "a YouTuber's code entered after the backup, which the parent can enter again": "creatorCode creatorCodeAt" },
     fact: "region createdAt storeAccountId incomingPreviewsChangedBy",
   },
   Parent: {
