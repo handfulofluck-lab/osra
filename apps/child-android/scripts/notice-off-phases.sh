@@ -75,6 +75,7 @@ adb shell pm revoke "$PKG" "$PERMISSION"
 phase phase3_offForTheWholeApp
 restart_phone
 phase phase4_restartKeepsTheLoss
+phase phase4b_allWorksAfterTheRestart
 adb shell pm grant "$PKG" "$PERMISSION"
 phase phase5_onAgain
 [ "$failed" = 0 ] || exit 1
