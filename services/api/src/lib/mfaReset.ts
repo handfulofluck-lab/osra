@@ -62,6 +62,13 @@ export const MFA_RESET_WINDOW_MS = 72 * 60 * 60 * 1000;
  */
 export const MFA_RESET_WINDOW_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** The last moment a request can still be finished, and so the end of its cancel links (#2397). */
+export const resetEndsAt = (windowEndsAt: Date) => new Date(windowEndsAt.getTime() + MFA_RESET_WINDOW_GRACE_MS);
+
+/** The same moment at the latest, for a request made now. The hour is for the job that ends the steps in between. */
+export const latestResetEnd = (now: Date = new Date()) =>
+  resetEndsAt(new Date(now.getTime() + MFA_RESET_MAILBOX_TTL_SECONDS * 1000 + MFA_RESET_WITNESS_DEADLINE_MS + MFA_RESET_WINDOW_MS + 60 * 60 * 1000));
+
 /** The device code's life (decision 2.3). */
 export const MFA_RESET_CODE_LENGTH = 8;
 export const MFA_RESET_CODE_TTL_SECONDS = 10 * 60;

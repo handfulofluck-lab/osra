@@ -101,6 +101,13 @@ public enum AgentIdentityStore {
     /// True when a pairing identity exists.
     public static func isPaired() -> Bool { load() != nil }
 
+    /// Whether the ids of a pairing are stored. With `load()` nil this tells "the Keychain can't be read right now"
+    /// from "this device belongs to no family" (#2032).
+    public static var holdsPairingIds: Bool {
+        let defaults = UserDefaults(suiteName: suiteName)
+        return defaults?.string(forKey: Keys.apiBaseURL) != nil || defaults?.string(forKey: Keys.childId) != nil
+    }
+
     /// Clears the identity, the rules synced for it and the record of the uploaded push token (re-pair flow).
     public static func clear() {
         RuleStore.clear()
@@ -151,9 +158,7 @@ public enum AgentIdentityStore {
     /// including one an older build paired with plaintext secrets, is never touched.
     @discardableResult
     public static func clearOrphanedSecrets() -> Bool {
-        let defaults = UserDefaults(suiteName: suiteName)
-        let hasIds = defaults?.string(forKey: Keys.apiBaseURL) != nil || defaults?.string(forKey: Keys.childId) != nil
-        guard !hasIds else { return false }
+        guard !holdsPairingIds else { return false }
         // ADR-0037: the parent PIN hash is in the same Keychain, so a reinstall would hand an old PIN to the next
         // pairing. It goes with the other orphans; the next pairing sets a new one.
         let orphaned = secrets.read(Keys.deviceToken) != nil || secrets.read(Keys.hmacSecret) != nil

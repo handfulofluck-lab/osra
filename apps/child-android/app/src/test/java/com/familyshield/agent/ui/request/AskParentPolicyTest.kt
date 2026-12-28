@@ -197,7 +197,7 @@ class AskParentPolicyTest {
             assertFalse("U84: AR strings must remove unused $removedKey", arStrings.contains("name=\"$removedKey\""))
         }
         assertTrue("U84: check icon drawable must exist", File(root, "res/drawable/ic_check_24.xml").isFile)
-        val tileFn = screen.substringAfter("private fun DurationTile(")
+        val tileFn = screen.substringAfter("internal fun DurationTile(")
         assertTrue("U84: DurationTile must use durationTilePresentation(selected)", tileFn.contains("durationTilePresentation(selected)"))
         assertTrue("U84: DurationTile must use Modifier.selectable for TalkBack", tileFn.contains(".selectable("))
         assertTrue("U84: DurationTile must show ic_check_24 when selected", tileFn.contains("R.drawable.ic_check_24"))

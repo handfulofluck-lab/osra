@@ -159,6 +159,7 @@ class SwitchOffNotStoredTest {
     }
 
     private suspend fun assertOnlyTheOldLineStays() {
+        now += 20 * 60_000L // the wait after a failed try is over
         online = true
         queue.flush()
         assertEquals(setOf("other app", "later"), delivered.toSet())
