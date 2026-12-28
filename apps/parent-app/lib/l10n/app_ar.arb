@@ -1165,6 +1165,16 @@
     }
   },
   "alertChildLabel": "الطفل: {name}",
+  "alertSosBannerToday": "الساعة {time}.",
+  "alertSosBannerTodayLate": "الساعة {time}. وصل متأخرًا.",
+  "alertSosBannerYesterday": "أمس الساعة {time}.",
+  "alertSosBannerYesterdayLate": "أمس الساعة {time}. وصل متأخرًا.",
+  "alertSosBannerDate": "يوم {date} الساعة {time}.",
+  "alertSosBannerDateLate": "يوم {date} الساعة {time}. وصل متأخرًا.",
+  "alertSosReceivedToday": "وصل الساعة {time}.",
+  "alertSosReceivedYesterday": "وصل أمس الساعة {time}.",
+  "alertSosReceivedDate": "وصل يوم {date} الساعة {time}.",
+  "alertSosReceivedWhen": "وصل تنبيه الاستغاثة {when}.",
   "alertSosLocationNoTime": "وقت تحديد هذا الموقع غير معروف. اضغط لعرضه.",
   "alertSosWhereNoTime": "آخر موقع: {coords}. وقت تحديد هذا الموقع غير معروف.",
   "@alertSosWhereNoTime": {
