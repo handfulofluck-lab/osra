@@ -39,8 +39,8 @@ import org.w3c.dom.Element
  */
 class ChildScreenStringsTest {
 
-    private val english = res("values/strings.xml")
-    private val arabic = res("values-ar/strings.xml")
+    private val english = res("values")
+    private val arabic = res("values-ar")
 
     /**
      * Only `app_name_ar` stays English-only (brand-name data string). As of #1697, `values-ar/strings.xml`
@@ -154,6 +154,7 @@ class ChildScreenStringsTest {
         OnboardingPolicy.Grant.DEVICE_ADMIN -> "onboarding_grant_device_admin_$part"
         OnboardingPolicy.Grant.WEB_FILTER -> "onboarding_grant_web_filter_$part"
         OnboardingPolicy.Grant.LOCATION -> "onboarding_grant_location_$part"
+        OnboardingPolicy.Grant.NOTIFICATIONS -> "c05_grant_notifications_$part"
         OnboardingPolicy.Grant.PRIVATE_DNS -> "onboarding_grant_private_dns_$part"
         OnboardingPolicy.Grant.BATTERY -> "onboarding_grant_battery_$part"
         OnboardingPolicy.Grant.USB_DEBUGGING -> "onboarding_grant_usb_$part"
@@ -165,6 +166,7 @@ class ChildScreenStringsTest {
         LocationStatus.MISSING_PERMISSION -> "location_status_missing_permission"
         LocationStatus.MISSING_BACKGROUND -> "location_status_missing_background"
         LocationStatus.SERVICE_STOPPED -> "location_status_service_stopped"
+        LocationStatus.APPROXIMATE -> "location_status_approximate"
         LocationStatus.ACTIVE -> "location_status_active"
     }
 
@@ -290,8 +292,16 @@ class ChildScreenStringsTest {
         fun value(key: String): String? = strings[key] ?: plurals[key]?.get("other")
     }
 
-    private fun res(relativeToRes: String): Resources {
-        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(locate("src/main/res/$relativeToRes"))
+    /** The texts of both editions together: the setup texts that only Full has stand in a file of their own (#2100). */
+    private fun res(folder: String): Resources {
+        val main = parse("src/main/res/$folder/strings.xml")
+        val full = parse("src/full/res/$folder/full_setup_strings.xml")
+        assertEquals("a text stands in one of the two files, not in both", emptySet<String>(), main.keys intersect full.keys)
+        return Resources(main.strings + full.strings, main.plurals + full.plurals)
+    }
+
+    private fun parse(relativeToModule: String): Resources {
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(locate(relativeToModule))
         val strings = document.getElementsByTagName("string")
         val plurals = document.getElementsByTagName("plurals")
         return Resources(

@@ -81,6 +81,16 @@ class LocationStatusPolicyTest {
     }
 
     @Test
+    fun `approximate location all the time is named and shows no tick`() {
+        val approximate = status(fine = false)
+
+        assertEquals(LocationStatus.APPROXIMATE, approximate)
+        assertFalse(LocationStatusPolicy.showsActiveTick(approximate))
+        assertNotNull(LocationStatusPolicy.actionLabel(approximate))
+        assertEquals(LocationStatus.SERVICE_STOPPED, status(fine = false, running = false))
+    }
+
+    @Test
     fun `a coarse-only grant is while-in-use, not missing`() {
         val coarseOnly = status(fine = false, coarse = true, background = false)
 
