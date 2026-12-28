@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
@@ -227,25 +228,10 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         val eventAtMs = inputData.getLong(KEY_EVENT_AT_MS, 0L)
         val windowStartMs = inputData.getLong(KEY_WINDOW_START_MS, 0L)
         val app = inputData.getString(KEY_APP).orEmpty()
-        val data = workDataOf(
-            KEY_TYPE to type,
-            KEY_DETAIL to inputData.getString(KEY_DETAIL).orEmpty(),
-            KEY_EVENT_AT_MS to eventAtMs,
-            KEY_WINDOW_START_MS to windowStartMs,
-            KEY_ATTEMPT_COUNT to inputData.getInt(KEY_ATTEMPT_COUNT, 0),
-            KEY_SCREENS to inputData.getString(KEY_SCREENS).orEmpty(),
-            KEY_APP to app,
-            KEY_LAYOUT to inputData.getString(KEY_LAYOUT).orEmpty(),
-            KEY_ACCESSIBILITY_STATE to inputData.getString(KEY_ACCESSIBILITY_STATE).orEmpty(),
-            KEY_RECOVERY_ROUTE to inputData.getString(KEY_RECOVERY_ROUTE).orEmpty(),
-            // A slow retry is already past any brief-unbind grace window; never re-suppress.
-            KEY_RECHECK_BEFORE_SEND to false,
-            KEY_TLS_SLOW_MODE to true,
-        )
         val request = OneTimeWorkRequestBuilder<TamperAlertWorker>()
             .setInitialDelay(TLS_SLOW_RETRY_DELAY_SECONDS, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_BACKOFF_SECONDS, TimeUnit.SECONDS)
-            .setInputData(data)
+            .setInputData(copyOfInput(inputData))
             .build()
         WorkManager.getInstance(applicationContext).enqueueUniqueWork(
             uniqueWorkName(type, workNameInstant(type, eventAtMs, windowStartMs), app),
@@ -627,6 +613,43 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 windowStartMs
             }
 
+        /** Everything a job knows about its alert. */
+        internal fun inputOf(
+            type: String,
+            detail: String,
+            eventAtMs: Long,
+            windowStartMs: Long,
+            attemptCount: Int,
+            screens: List<String>,
+            app: String,
+            layout: String,
+            accessibilityState: String,
+            recoveryRoute: String,
+            recheckBeforeSend: Boolean,
+            originDeviceId: String?,
+        ): Data = workDataOf(
+            KEY_TYPE to type,
+            KEY_DETAIL to detail,
+            KEY_EVENT_AT_MS to eventAtMs,
+            KEY_WINDOW_START_MS to windowStartMs,
+            KEY_ATTEMPT_COUNT to attemptCount,
+            KEY_SCREENS to GuardAttemptWindow.encodeScreens(screens),
+            KEY_APP to app,
+            KEY_LAYOUT to layout,
+            KEY_ACCESSIBILITY_STATE to accessibilityState,
+            KEY_RECOVERY_ROUTE to recoveryRoute,
+            KEY_RECHECK_BEFORE_SEND to recheckBeforeSend,
+            KEY_ORIGIN_DEVICE_ID to originDeviceId,
+        )
+
+        /** A copy of everything the job was given, so no value can be forgotten here. The two below change on purpose. */
+        internal fun copyOfInput(input: Data): Data = Data.Builder()
+            .putAll(input)
+            // Past any brief-unbind grace window; never re-suppress.
+            .putBoolean(KEY_RECHECK_BEFORE_SEND, false)
+            .putBoolean(KEY_TLS_SLOW_MODE, true)
+            .build()
+
         /**
          * Enqueues one expedited alert of [type]; a second enqueue of the same type replaces the
          * first. For [TYPE_GUARD_TRIGGERED], [windowStartMs] and [attemptCount] identify the
@@ -655,19 +678,19 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 // (osra-security#29).
                 .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_BACKOFF_SECONDS, TimeUnit.SECONDS)
                 .setInputData(
-                    workDataOf(
-                        KEY_TYPE to type,
-                        KEY_DETAIL to detail,
-                        KEY_EVENT_AT_MS to eventAtMs,
-                        KEY_WINDOW_START_MS to windowStartMs,
-                        KEY_ATTEMPT_COUNT to attemptCount,
-                        KEY_SCREENS to GuardAttemptWindow.encodeScreens(screens),
-                        KEY_APP to app,
-                        KEY_LAYOUT to layout,
-                        KEY_ACCESSIBILITY_STATE to accessibilityState,
-                        KEY_RECOVERY_ROUTE to recoveryRoute,
-                        KEY_RECHECK_BEFORE_SEND to recheckBeforeSend,
-                        KEY_ORIGIN_DEVICE_ID to runCatching {
+                    inputOf(
+                        type = type,
+                        detail = detail,
+                        eventAtMs = eventAtMs,
+                        windowStartMs = windowStartMs,
+                        attemptCount = attemptCount,
+                        screens = screens,
+                        app = app,
+                        layout = layout,
+                        accessibilityState = accessibilityState,
+                        recoveryRoute = recoveryRoute,
+                        recheckBeforeSend = recheckBeforeSend,
+                        originDeviceId = runCatching {
                             EntryPointAccessors.fromApplication(
                                 context.applicationContext,
                                 WorkerEntryPoint::class.java,
