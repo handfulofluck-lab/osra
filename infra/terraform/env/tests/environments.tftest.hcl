@@ -3914,3 +3914,192 @@ run "role_upper_limit_needs_a_policy_name" {
   }
   expect_failures = [var.permissions_boundary_arn]
 }
+
+run "restore_record_works_behind_the_closed_exit" {
+  command = apply
+
+  override_data {
+    target = data.terraform_remote_state.base
+    values = {
+      outputs = {
+        certificate_arn                = "arn:aws:acm:eu-central-1:000000000000:certificate/test"
+        domain_name                    = "api.example.test"
+        hosted_zone_id                 = "ZTEST"
+        execution_role_arn             = "arn:aws:iam::000000000000:role/test-execution"
+        api_task_role_arn              = "arn:aws:iam::000000000000:role/osra-production-api-task"
+        database_url_secret_arn        = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:db"
+        jwt_secret_arn                 = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:jwt"
+        vault_key_secret_arn           = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:vault"
+        demo_password_secret_arn       = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:demo"
+        fcm_service_account_secret_arn = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:fcm"
+        apns_key_p8_secret_arn         = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apns"
+        log_group_name                 = "/ecs/test-api"
+        internal_hmac_secret_arn       = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:hmac"
+        execution_role_name            = "test-execution"
+        api_db_password_secret_arn     = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apidb"
+        redis_url_secret_arn           = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:redisurl"
+        ai_engine_repository_url       = "000000000000.dkr.ecr.eu-central-1.amazonaws.com/osra-production/ai-engine"
+        ai_release_bucket              = "osra-production-ai-releases-000000000000"
+        restore_record_bucket          = "osra-production-restore-record-000000000000"
+      }
+    }
+  }
+
+  variables {
+    restore_record_enabled   = true
+    restore_id               = "2027-01-06-a"
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    closed_exit              = true
+    push_enabled             = true
+    test_plan_time           = "2027-01-05T08:00:00Z"
+    apns_enabled             = true
+    apns_key_id              = "KEY1234567"
+    apns_team_id             = "TEAM123456"
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  assert {
+    condition = { for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name => x.value if startswith(x.name, "RESTORE_") } == {
+      RESTORE_RECORD_BUCKET = "osra-production-restore-record-000000000000"
+      RESTORE_ID            = "2027-01-06-a"
+    }
+    error_message = "the API must be told the bucket and the word of the last restore"
+  }
+  assert {
+    condition     = contains(aws_route53_resolver_firewall_domain_list.allowed[0].domains, "osra-production-restore-record-000000000000.s3.eu-central-1.amazonaws.com.")
+    error_message = "the bucket's name must resolve"
+  }
+  assert {
+    condition = jsondecode(aws_vpc_endpoint.ai_engine_s3[0].policy).Statement[1] == {
+      Sid       = "RestoreRecord"
+      Effect    = "Allow"
+      Principal = "*"
+      Action    = ["s3:GetObject", "s3:PutObject", "s3:ListBucket"]
+      Resource  = ["arn:aws:s3:::osra-production-restore-record-000000000000", "arn:aws:s3:::osra-production-restore-record-000000000000/restore-record/*"]
+    }
+    error_message = "the private way to S3 must allow this one bucket, without delete"
+  }
+  assert {
+    condition = (
+      { for k, f in aws_cloudwatch_log_metric_filter.restore_record : k => f.pattern } == { "restore-record-late" = "restore_record_late", "restore-record-closed" = "\"restore record:\"" } &&
+      alltrue([for a in aws_cloudwatch_metric_alarm.restore_record : a.threshold == 0 && length(a.alarm_actions) > 0])
+    )
+    error_message = "a record that is late or does not fit must ring"
+  }
+}
+
+run "restore_record_needs_the_bucket_first" {
+  command = plan
+
+  variables {
+    restore_record_enabled   = true
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    closed_exit              = true
+    push_enabled             = true
+    test_plan_time           = "2027-01-05T08:00:00Z"
+    apns_enabled             = true
+    apns_key_id              = "KEY1234567"
+    apns_team_id             = "TEAM123456"
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  expect_failures = [terraform_data.production_guard]
+}
+
+run "restore_id_needs_the_record" {
+  command = plan
+
+  variables {
+    api_image  = "example/api:test"
+    restore_id = "2027-01-06-a"
+  }
+
+  expect_failures = [var.restore_id]
+}
+
+run "staging_has_no_restore_record" {
+  command = plan
+
+  variables {
+    api_image              = "example/api:test"
+    restore_record_enabled = true
+  }
+
+  expect_failures = [var.restore_record_enabled]
+}
