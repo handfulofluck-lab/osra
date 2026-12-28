@@ -451,6 +451,14 @@ class AppLocalizationsUr extends AppLocalizations {
       'بحالی کی درخواست تمام آلات کو دوبارہ بھیجیں';
 
   @override
+  String get internetRetryPauseSentence =>
+      'روکنے کی درخواست تمام آلات کو دوبارہ بھیجیں۔';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'بحالی کی درخواست تمام آلات کو دوبارہ بھیجیں۔';
+
+  @override
   String get resumeInternetBody =>
       'ایپس اور ویب سائٹس کے محفوظ کردہ اصول لاگو رہیں گے۔';
 
@@ -3116,7 +3124,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'اگر آپ توثیق کار اور یہ تمام کوڈز کھو دیں تو آپ صرف خاندانی گواہ کے ذریعے ہی واپس رسائی حاصل کر سکتے ہیں: کوئی جڑی ہوئی بچے کی ڈیوائس یا دوسرا مالک یا شریک والدین۔';
+      'اگر آپ سائن ان کا طریقہ اور یہ تمام کوڈز کھو دیں تو آپ صرف اپنے خاندان کی مدد سے واپس رسائی حاصل کر سکتے ہیں: بچے کے جڑے ہوئے فون پر کوڈ، یا دوسرے مالک یا شریک والدین کی منظوری۔';
 
   @override
   String get mfaResetWaitingTitle => 'ری سیٹ جاری ہے';
@@ -3738,6 +3746,13 @@ class AppLocalizationsUr extends AppLocalizations {
       'یہ فون OSRA Kids کی تازہ ترین اپ ڈیٹ کی جانچ نہیں کر سکا۔';
 
   @override
+  String get updateWindowsFirstTitle => 'پہلے Windows اپ ڈیٹ کریں';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'جب تک Windows کی تمام اپ ڈیٹس انسٹال نہ ہوں، اس کمپیوٹر پر OSRA Kids اپ ڈیٹ نہیں ہو سکتا۔';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'آپ کے تازہ ترین قواعد اس iPhone پر ابھی فعال نہیں ہیں۔ جب یہ آن لائن ہو تو اس پر OSRA Kids کھولیں، اور ایپ دوبارہ کوشش کرے گی۔';
 
@@ -3922,7 +3937,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'دو مرحلہ توثیق ری سیٹ ہو گئی تھی لیکن مکمل نہیں ہوئی۔ اگر سیٹ اپ اسکرین ابھی کھلی ہے تو \"تصدیقی ایپ گم ہو گئی؟\" کھولیں؛ ورنہ سپورٹ سے رابطہ کریں۔';
+      'آپ کی دو مرحلہ توثیق ری سیٹ ہو گئی ہے، لیکن نیا توثیق کار ابھی سیٹ نہیں ہوا۔ \"کیا توثیق کار کھو گیا؟\" پر ٹیپ کریں اور دوبارہ ری سیٹ کی درخواست کریں۔';
 
   @override
   String get familyInviteFailed =>
@@ -5294,6 +5309,11 @@ class AppLocalizationsUr extends AppLocalizations {
       'لنک بھیجا نہیں جا سکا۔ انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'ہم $email پر ای میل نہیں بھیج سکے۔ چند منٹ بعد دوبارہ کوشش کریں۔';
+  }
+
+  @override
   String get phoneSectionTitle => 'SMS کوڈز';
 
   @override
@@ -6288,6 +6308,14 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertBodyNotificationsOff =>
       'OSRA Kids آپ کے بچے کے فون پر اپنی اطلاع نہیں دکھا سکتی کیونکہ اس کی اطلاعات بند ہیں۔ اس فون پر OSRA Kids کھولیں اور اطلاعات آن کریں۔';
+
+  @override
+  String get alertTitlePreciseLocationOff => 'قطعی مقام بند کر دیا گیا';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return '$childName کا فون اب صرف تخمینی مقام شیئر کرتا ہے۔ جب $childName کہیں پہنچے یا وہاں سے نکلے تو ہو سکتا ہے آپ کو الرٹس نہ ملیں۔ اس فون پر OSRA Kids کے لیے قطعی مقام آن کریں۔';
+  }
 
   @override
   String get alertTitleBatteryExemptionLost =>
@@ -7477,6 +7505,39 @@ class AppLocalizationsUr extends AppLocalizations {
       'توثیقی ایپ سیٹ اپ کرنے کے 24 گھنٹے بعد آپ PIN ری سیٹ کر سکتے ہیں۔';
 
   @override
+  String get alertTitleAfterRestore =>
+      'براہِ کرم اپنے خاندان کی ترتیبات چیک کریں';
+
+  @override
+  String alertBodyAfterRestoreCheckSettings(String from, String to) {
+    return 'ہمیں OSRA کو بیک اپ سے بحال کرنا پڑا۔ $from اور $to کے درمیان کی گئی تبدیلیاں غائب ہو سکتی ہیں۔ براہِ کرم ایک بار ان چیزوں کو دیکھ لیں:';
+  }
+
+  @override
+  String get alertAfterRestoreRules =>
+      'قواعد، وقت کی حدیں اور بلاک کردہ سائٹس: کیا سب کچھ ویسا ہی ہے جیسا آپ نے سیٹ کیا تھا؟';
+
+  @override
+  String get alertAfterRestoreNotifications =>
+      'اطلاعات اور پیغامات کی جانچ: کیا درست افراد اور الرٹس آن ہیں؟';
+
+  @override
+  String get alertAfterRestoreBirthDates =>
+      'تاریخِ پیدائش: کیا ہر بچے کے لیے اب بھی درست ہے؟';
+
+  @override
+  String get alertAfterRestoreDevices =>
+      'ڈیوائسز: اگر آپ نے اس دوران کوئی ڈیوائس منسلک کی تھی تو اسے دوبارہ منسلک کریں۔ اپنے بچے کا صفحہ کھولیں اور «ڈیوائس جوڑیں» پر ٹیپ کریں۔';
+
+  @override
+  String alertAfterRestoreTime(String time, String zone) {
+    return '$time ($zone)';
+  }
+
+  @override
+  String get alertAfterRestoreButton => 'ترتیبات چیک کریں';
+
+  @override
   String trialSignupTitle(int days) {
     String _temp0 = intl.Intl.pluralLogic(
       days,
@@ -7548,4 +7609,9 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get pairNeedsPlan =>
       'پہلا آلہ جوڑنے کے لیے آپ کے خاندان کو سبسکرپشن درکار ہے۔';
+
+  @override
+  String planFinalPrice(String store) {
+    return 'ادائیگی سے پہلے $store آپ کو کسی بھی ٹیکس سمیت حتمی قیمت دکھاتا ہے۔';
+  }
 }

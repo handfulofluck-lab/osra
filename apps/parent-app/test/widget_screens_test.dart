@@ -16,6 +16,7 @@ import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
 import 'package:familyshield_parent/features/settings/permissions_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/controls_provider.dart' show ChildInternetStatus;
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
 import 'package:familyshield_parent/widgets/play_protect_update_card.dart' show debugFullChildHelp;
@@ -579,6 +580,38 @@ void main() {
         expect(find.descendant(of: dialog, matching: find.text(l10n.pause)).hitTestable(), findsOneWidget, reason: '$locale');
         expect(find.descendant(of: dialog, matching: find.text(l10n.cancel)).hitTestable(), findsOneWidget, reason: '$locale');
         expect(drainExceptions(tester), isEmpty, reason: '$locale');
+      }
+    });
+
+    // The same words stand on the button of the home page, and a button has no full stop.
+    testWidgets('the window about sending again speaks in whole sentences, in every language', (tester) async {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final l10n = lookupAppLocalizations(locale);
+        final stop = locale.languageCode == 'ur' ? '۔' : '.';
+        for (final pause in [true, false]) {
+          await tester.pumpWidget(ProviderScope(
+            key: ValueKey('$locale $pause'),
+            overrides: [apiClientProvider.overrideWithValue(pausedApi(startPaused: pause))],
+            child: localizedTestApp(
+              Consumer(
+                builder: (context, ref, _) => TextButton(
+                  onPressed: () => toggleInternetWithConfirm(
+                      context, ref, const Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex'), !pause,
+                      retry: ChildInternetStatus(action: pause ? 'pause' : 'resume')),
+                  child: const Text('open'),
+                ),
+              ),
+              locale: locale,
+            ),
+          ));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('open'));
+          await tester.pumpAndSettle();
+          final button = pause ? l10n.internetRetryPause : l10n.internetRetryResume;
+          expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('$button$stop')), findsOneWidget,
+              reason: '$locale, pause: $pause');
+          expect(button.endsWith(stop), isFalse, reason: '$locale, pause: $pause');
+        }
       }
     });
 

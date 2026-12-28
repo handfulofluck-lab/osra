@@ -11,6 +11,7 @@ import 'package:latlong2/latlong.dart' as ll;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/models.dart';
+import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/locale_provider.dart' show isRtlLanguageCode;
@@ -24,6 +25,10 @@ import 'map_engine.dart';
 /// The place name comes from the phone's own reverse geocoder (Apple's on iOS, Google's on Android) —
 /// no API key and nothing new on our servers. The map is Google's (see `map_engine.dart`).
 
+/// Above this accuracy, in metres, the street the geocoder names is one of many the child may be in. A phone that
+/// shares only an approximate location is about 2 km off.
+const double kNoStreetNameAboveM = 500;
+
 /// One reverse-geocoding lookup. Coordinates are rounded to ~11 m so a phone reporting the same spot
 /// with tiny jitter reuses the cached answer instead of asking the geocoder again.
 @immutable
@@ -32,16 +37,24 @@ class PlaceQuery {
   final double lng;
   final String languageCode;
 
-  PlaceQuery(double lat, double lng, this.languageCode)
-      : lat = (lat * 10000).roundToDouble() / 10000,
+  /// The position is too rough for a street name.
+  final bool rough;
+
+  PlaceQuery(double lat, double lng, this.languageCode, {double accuracyM = 0})
+      : rough = accuracyM > kNoStreetNameAboveM,
+        lat = (lat * 10000).roundToDouble() / 10000,
         lng = (lng * 10000).roundToDouble() / 10000;
 
   @override
   bool operator ==(Object other) =>
-      other is PlaceQuery && other.lat == lat && other.lng == lng && other.languageCode == languageCode;
+      other is PlaceQuery &&
+      other.lat == lat &&
+      other.lng == lng &&
+      other.languageCode == languageCode &&
+      other.rough == rough;
 
   @override
-  int get hashCode => Object.hash(lat, lng, languageCode);
+  int get hashCode => Object.hash(lat, lng, languageCode, rough);
 }
 
 /// Test seam: widget tests replace the platform geocoder (there is none in the test environment).
@@ -68,7 +81,7 @@ final placeNameProvider = FutureProvider.autoDispose.family<String?, PlaceQuery>
   try {
     final marks = await ref.read(placemarkLookupProvider)(q.lat, q.lng, Locale(q.languageCode));
     if (marks.isNotEmpty) {
-      name = formatPlacemark(marks.first, separator: isRtlLanguageCode(q.languageCode) ? '، ' : ', ');
+      name = formatPlacemark(marks.first, separator: isRtlLanguageCode(q.languageCode) ? '، ' : ', ', rough: q.rough);
     }
   } catch (_) {
     name = null;
@@ -84,17 +97,18 @@ final placeNameProvider = FutureProvider.autoDispose.family<String?, PlaceQuery>
   return name;
 });
 
-/// "Street, Neighbourhood, City" with empty and repeated parts dropped, at most three parts.
-String? formatPlacemark(Placemark p, {String separator = ', '}) {
+/// "Street, Neighbourhood, City" with empty and repeated parts dropped, at most three parts. A [rough]
+/// position gets no street, and no [Placemark.name] either: that can be a house or a shop.
+String? formatPlacemark(Placemark p, {String separator = ', ', bool rough = false}) {
   final parts = <String>[];
-  for (final part in [p.thoroughfare, p.subLocality, p.locality ?? p.subAdministrativeArea, p.administrativeArea]) {
+  for (final part in [if (!rough) p.thoroughfare, p.subLocality, p.locality ?? p.subAdministrativeArea, p.administrativeArea]) {
     final v = part?.trim() ?? '';
     if (v.isEmpty || parts.contains(v)) continue;
     parts.add(v);
     if (parts.length == 3) break;
   }
   if (parts.isEmpty) {
-    final name = p.name?.trim() ?? '';
+    final name = rough ? '' : p.name?.trim() ?? '';
     return name.isEmpty ? null : name;
   }
   return parts.join(separator);
@@ -135,6 +149,18 @@ Duration? untilFreshnessChanges(DateTime? timestamp, DateTime now) {
   return next - age + const Duration(milliseconds: 1);
 }
 
+/// The device a position came from, or null when it is no longer one of the child's devices.
+Device? deviceOfFix(LocationPing? fix, List<Device> devices) =>
+    fix == null ? null : devices.where((d) => d.id == fix.deviceId).firstOrNull;
+
+/// #2230: with more than one device a position says which one sent it, because a tablet at home is not the
+/// child. With one device there is nothing to tell apart.
+String? fixDeviceLabel(LocationPing? fix, List<Device> devices) {
+  if (devices.length < 2) return null;
+  final name = deviceOfFix(fix, devices)?.effectiveName;
+  return name == null ? null : isolateDeviceLabel(name);
+}
+
 /// The freshness line: plain when recent; warning colour with a clock icon when stale (Bureau #1004).
 ///
 /// It grows old by itself (#1357): when no new position arrives nothing else rebuilds an open screen, and
@@ -145,7 +171,10 @@ class FreshnessLine extends ConsumerStatefulWidget {
 
   /// Text appended after the freshness (the accuracy on the profile card), kept in the same line.
   final String? suffix;
-  const FreshnessLine({super.key, required this.timestamp, this.style, this.suffix});
+
+  /// The device that sent the position ([fixDeviceLabel]), said before its age.
+  final String? device;
+  const FreshnessLine({super.key, required this.timestamp, this.style, this.suffix, this.device});
 
   @override
   ConsumerState<FreshnessLine> createState() => _FreshnessLineState();
@@ -182,7 +211,11 @@ class _FreshnessLineState extends ConsumerState<FreshnessLine> {
     final stale = isStaleFix(timestamp, now);
     final theme = Theme.of(context);
     final color = stale ? context.tokens.severityWarningText : theme.colorScheme.onSurfaceVariant;
-    final text = [locationFreshness(context, timestamp, now), if (suffix != null) suffix].join(' · ');
+    final text = [
+      if (widget.device case final device?) device,
+      locationFreshness(context, timestamp, now),
+      if (suffix != null) suffix,
+    ].join(' · ');
     return Row(
       key: ValueKey(stale ? 'freshness-stale' : 'freshness-fresh'),
       mainAxisSize: MainAxisSize.min,
@@ -210,7 +243,7 @@ class PlaceNameText extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final lang = Localizations.localeOf(context).languageCode;
-    final place = ref.watch(placeNameProvider(PlaceQuery(ping.lat, ping.lng, lang)));
+    final place = ref.watch(placeNameProvider(PlaceQuery(ping.lat, ping.lng, lang, accuracyM: ping.accuracyM)));
     final unavailable = unavailableText ?? l10n.locationAddressUnavailable;
     final text = place.when(
       data: (name) => name ?? unavailable,
@@ -260,11 +293,15 @@ class ChildLocationCard extends ConsumerWidget {
 
   /// Incremented by the parent screen (e.g. "Locate now") to re-enable follow and re-centre the map.
   final int followRequest;
+
+  /// The child's devices, so the card can say which one the position is from ([fixDeviceLabel]).
+  final List<Device> devices;
   const ChildLocationCard({
     super.key,
     required this.ping,
     required this.childName,
     this.followRequest = 0,
+    this.devices = const [],
   });
 
   @override
@@ -297,6 +334,7 @@ class ChildLocationCard extends ConsumerWidget {
                 FreshnessLine(
                   timestamp: ping.timestamp,
                   style: theme.textTheme.bodyMedium,
+                  device: fixDeviceLabel(ping, devices),
                   suffix: accuracy != null ? l10n.accuracyShort(accuracy) : null,
                 ),
                 const SizedBox(height: AppSpace.md),

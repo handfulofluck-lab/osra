@@ -82,6 +82,12 @@ class _PlanBody extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final here = ref.watch(storeBillingProvider).store;
     final activity = ref.watch(planControllerProvider);
+    // The answer stands above the prices and "Restore" below them, so a tap down there has to lead back up.
+    ref.listen(planControllerProvider.select((activity) => activity.notice), (_, notice) {
+      final scroll = PrimaryScrollController.maybeOf(context);
+      if (notice == PlanNotice.none || scroll == null || !scroll.hasClients) return;
+      scroll.animateTo(0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+    });
     final notice = _noticeText(l10n, activity.notice, here);
     final manageOn = plan.manageOn;
     // Paid, or being paid: "no plan yet" and the prices would invite a second payment.
@@ -249,6 +255,9 @@ class _Offers extends ConsumerWidget {
                       const SizedBox(height: AppSpace.md),
                     ],
                     for (final offer in offers) _offer(context, ref, offer, blocked),
+                    Text(l10n.planFinalPrice(store),
+                        key: const ValueKey('planFinalPrice'), style: Theme.of(context).textTheme.bodySmall),
+                    const SizedBox(height: AppSpace.xs),
                     Text(l10n.planAutoRenewNote(store), style: Theme.of(context).textTheme.bodySmall),
                     Wrap(children: [
                       _link(l10n.planTermsLink, 'terms'),
@@ -277,6 +286,9 @@ class _Offers extends ConsumerWidget {
             Text(name, style: text.titleSmall),
             const SizedBox(height: AppSpace.xs),
             Text(line, style: text.titleMedium),
+            const SizedBox(height: AppSpace.xs),
+            Text(l10n.planRenewsOn(_planDate(context, offer.period.firstRenewal(DateTime.now()))),
+                key: ValueKey('planRenews-${offer.period.name}'), style: text.bodyMedium),
             const SizedBox(height: AppSpace.md),
             FilledButton(
               key: ValueKey('planBuy-${offer.period.name}'),

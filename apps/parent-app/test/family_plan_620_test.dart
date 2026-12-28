@@ -239,6 +239,53 @@ void main() {
     });
   });
 
+  // Mutants: count 30 days; let 31 January run into March; forget that a year can lose 29 February.
+  test('the first renewal is one month or one year later, never past the end of a shorter month', () {
+    for (final (period, day, renews) in [
+      (PlanPeriod.monthly, DateTime(2026, 12, 29), DateTime(2027, 1, 29)),
+      (PlanPeriod.monthly, DateTime(2027, 1, 31), DateTime(2027, 2, 28)),
+      (PlanPeriod.monthly, DateTime(2028, 1, 30), DateTime(2028, 2, 29)),
+      (PlanPeriod.monthly, DateTime(2027, 2, 28), DateTime(2027, 3, 28)),
+      (PlanPeriod.yearly, DateTime(2026, 12, 29, 23, 59), DateTime(2027, 12, 29)),
+      (PlanPeriod.yearly, DateTime(2028, 2, 29), DateTime(2029, 2, 28)),
+    ]) {
+      expect(period.firstRenewal(day), renews, reason: '$period $day');
+    }
+  });
+
+  testWidgets('each price names its first renewal, and the store is named for the final price with tax', (tester) async {
+    tester.view
+      ..physicalSize = const Size(390, 1600)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final plan in [_plan('none'), _trial(14), _trial(0), _plan('ended')]) {
+      await _Rig(plan: plan).pump(tester);
+      final t = _l10n(tester);
+      for (final period in PlanPeriod.values) {
+        final line = tester.widget<Text>(_key('planRenews-${period.name}')).data!;
+        final day = period.firstRenewal(DateTime.now());
+        expect(line, allOf(startsWith('Renews on '), contains('${day.day}'), contains('${day.year}')));
+      }
+      expect(find.text(t.planFinalPrice(planStoreName(t, PlanStore.googlePlay))), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+    await (_Rig(plan: _plan('none'))..billing.onSale = const []).pump(tester);
+    expect(_key('planRenews-monthly'), findsNothing);
+    expect(_key('planFinalPrice'), findsNothing);
+  });
+
+  // Mutant: leave the parent at the bottom, next to the button they tapped.
+  testWidgets('the answer to a tap at the bottom comes into view on a small phone', (tester) async {
+    tester.view
+      ..physicalSize = const Size(320, 568)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _Rig(plan: _plan('none')).pump(tester);
+    await _tap(tester, _key('planRestore'));
+    await tester.pumpAndSettle();
+    expect(_key('planNotice').hitTestable(), findsOneWidget);
+  });
+
   group('free trial (#2484)', () {
     // Mutants: leave the trial out of canBuy; drop the sentence about the lost days; count the days one short.
     testWidgets('on the first day an owner sees the days, the end, both prices and what a purchase ends',
