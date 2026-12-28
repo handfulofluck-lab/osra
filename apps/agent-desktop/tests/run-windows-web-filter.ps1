@@ -79,8 +79,19 @@ function Test-Blocked([string]$Name) {
     return ($answer -join ',') -eq '0.0.0.0'
 }
 
-# Every DNS list and browser policy, to compare before and after.
+# Every DNS list and browser policy, to compare before and after. A key that goes while it is read makes the list incomplete, so
+# all of it is read again. Everything else that goes wrong, such as a missing right, ends the check.
 function Get-Settings {
+    foreach ($again in 1..20) {
+        try { return Read-Settings }
+        catch {
+            $why = $_.Exception.GetBaseException()
+            if ($again -eq 20 -or -not ($why -is [IO.IOException] -or $why -is [Management.Automation.ItemNotFoundException])) { throw }
+            Start-Sleep -Milliseconds 100
+        }
+    }
+}
+function Read-Settings {
     $lines = foreach ($family in 'Tcpip', 'Tcpip6') {
         foreach ($key in Get-ChildItem "HKLM:\SYSTEM\CurrentControlSet\Services\$family\Parameters\Interfaces") {
             foreach ($name in 'NameServer', 'ProfileNameServer') {
@@ -91,7 +102,15 @@ function Get-Settings {
         }
     }
     $lines = @($lines) + @(foreach ($path in $policyPaths) {
-        if (Test-Path $path) { $key = Get-Item $path; foreach ($name in $key.GetValueNames()) { "$path $name=$($key.GetValue($name))" } }
+        $key = $null
+        try { $key = Get-Item -LiteralPath $path -ErrorAction Stop } catch [Management.Automation.ItemNotFoundException] { } # there is no such policy
+        if ($key) {
+            foreach ($name in $key.GetValueNames()) {
+                $value = $key.GetValue($name)
+                if ($null -eq $value) { throw [IO.IOException]::new("$path has changed while it was read") }
+                "$path $name=$value"
+            }
+        }
     })
     return (@($lines) | Sort-Object) -join "`n"
 }
@@ -775,6 +794,22 @@ try {
         Disconnect-Vpn $vpn
     }
 
+    # The comparison itself. Mutants: take a changed policy for the same; stop when a policy goes while it is read; take half a list for all of it.
+    & {
+        $policyPaths = @('HKLM:\SOFTWARE\OSRA-self-test'); $hive = [Microsoft.Win32.Registry]::LocalMachine; $none = Get-Settings
+        function Set-Policy([string]$Value) { $key = $hive.CreateSubKey('SOFTWARE\OSRA-self-test'); $key.SetValue('mode', $Value); $key.Dispose() }
+        Set-Policy 'one'; $one = Get-Settings; Set-Policy 'two'; $two = Get-Settings; Set-Policy 'one'; $back = Get-Settings
+        Assert-Ok 'the check itself: a policy that came, one that changed and one that is as before are told apart' ($one -ne $none -and $two -ne $one -and $two -ne $none -and $back -eq $one)
+        $script:reads = 0
+        function Get-Item {
+            [CmdletBinding()] param([string]$LiteralPath)
+            $script:reads++; $key = Microsoft.PowerShell.Management\Get-Item -LiteralPath $LiteralPath -ErrorAction Stop
+            if ($script:reads -eq 1) { $hive.DeleteSubKey('SOFTWARE\OSRA-self-test') }
+            return $key
+        }
+        $gone = Get-Settings
+        Assert-Ok "the check itself: a policy that goes while it is read makes it read again ($script:reads times)" ($gone -eq $none -and $script:reads -eq 2)
+    }
     $before = Get-Settings
     Write-Host "Settings before:`n$before"
 

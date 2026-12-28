@@ -115,6 +115,13 @@ public struct LocationClient {
         ]
     }
 
+    /// Sends a signed alert once and returns the status, 0 without a connection. It carries no device token, so its
+    /// answer never counts as a removal of this phone.
+    func sendAlert(_ request: URLRequest) async -> Int {
+        guard let (_, response) = try? await session.data(for: request) else { return 0 }
+        return (response as? HTTPURLResponse)?.statusCode ?? 0
+    }
+
     public func upload(_ identity: AgentIdentity, _ pings: [LocationPing]) async -> LocationUploadOutcome {
         var request = URLRequest(url: identity.apiBaseURL.appendingPathComponent("v1/location/ping"))
         request.httpMethod = "POST"
@@ -194,6 +201,8 @@ public struct LocationClient {
 /// Core Location. Called from the main-actor [LocationController].
 public protocol LocationSource: AnyObject {
     var authorizationStatus: CLAuthorizationStatus { get }
+    /// "Precise Location" for this app in the iPhone's settings. It means something only while location is allowed.
+    var isPrecise: Bool { get }
     /// The system's last fix, if any (`CLLocationManager.location`).
     var lastFix: CLLocation? { get }
     var onLocations: (([CLLocation]) -> Void)? { get set }
@@ -334,7 +343,10 @@ public final class LocationController {
     func record(_ locations: [CLLocation]) async {
         guard !locations.isEmpty, AgentIdentityStore.load() != nil else { return }
         LocationBuffer.append(locations.compactMap { LocationPing($0) })
-        await Self.backgroundTask("location-upload") { [weak self] in await self?.flush() }
+        await Self.backgroundTask("location-upload") { [weak self] in
+            await self?.flush()
+            await self?.reportPreciseLocationOff()
+        }
     }
 
     /// Follows the rule sync: a withdrawn consent stops collection, a successful sync (re)starts it.
@@ -369,7 +381,34 @@ public final class LocationController {
     @discardableResult
     public func reportGrant() async -> Int? {
         guard let identity = AgentIdentityStore.load() else { return nil }
-        return await client.reportGrant(identity, grant, capabilities: Self.capabilityReport?(grant))
+        var report = Self.capabilityReport?(grant)
+        report?.preciseLocation = grant == .noAccess ? nil : source.isPrecise
+        let status = await client.reportGrant(identity, grant, capabilities: report)
+        await reportPreciseLocationOff()
+        return status
+    }
+
+    private var isSendingPreciseOff = false
+
+    /// #2100: looks at "Precise Location" and tells the parent when it was switched off. iOS reports a change of
+    /// that switch with the same call as a change of the permission. An alert the server did not store waits for
+    /// the next look: an app open, a launch, a change or a new position.
+    func reportPreciseLocationOff(now: Date = Date()) async {
+        guard let identity = AgentIdentityStore.load(), !identity.deviceId.isEmpty else { return }
+        let old = PreciseLocation.load(deviceId: identity.deviceId)
+        let state = PreciseLocation.next(old, grant: grant, isPrecise: source.isPrecise, now: now)
+        if state != old { PreciseLocation.save(state) }
+        guard let since = state.unsentSince, !isSendingPreciseOff,
+              let request = PreciseLocation.request(identity, since: since) else { return }
+        isSendingPreciseOff = true
+        defer { isSendingPreciseOff = false }
+        let status = await client.sendAlert(request)
+        // 428: consent was withdrawn, so nothing about this phone is sent any more.
+        guard [200, 201, 428].contains(status) else { return }
+        var sent = PreciseLocation.load(deviceId: identity.deviceId) // the switch may have moved meanwhile
+        guard sent.unsentSince == since else { return }
+        sent.unsentSince = nil
+        PreciseLocation.save(sent)
     }
 
     /// `locate_now`: a fresh fix, else a cached one under five minutes old, uploaded before the ack.
@@ -424,6 +463,7 @@ public final class CoreLocationSource: NSObject, LocationSource, CLLocationManag
     }
 
     public var authorizationStatus: CLAuthorizationStatus { manager.authorizationStatus }
+    public var isPrecise: Bool { manager.accuracyAuthorization == .fullAccuracy }
     public var lastFix: CLLocation? { manager.location }
 
     public func startMonitoring() {
