@@ -122,7 +122,7 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
       try {
         if (await ref.read(externalMapLauncherProvider)(uri)) return;
       } catch (_) {
-        // Fall through to the in-app OpenStreetMap view if no native handler is installed.
+        // No map app on this phone: the map screen says what happened and opens the web page instead.
       }
       if (!context.mounted) return;
     }
@@ -200,7 +200,6 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
                     color: theme.colorScheme.primary,
                     fontWeight: FontWeight.w600,
                   ),
-                  overflow: TextOverflow.ellipsis,
                 ),
               )
             else
