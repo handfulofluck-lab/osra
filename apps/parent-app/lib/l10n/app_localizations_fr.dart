@@ -442,7 +442,8 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Les apps éducatives restent accessibles.';
+  String get pauseInternetBody =>
+      'Les sites web et les applications qui ont besoin d’Internet ne fonctionnent plus jusqu’à la reprise. Sur les téléphones et les tablettes, les applications de votre liste « Toujours autorisé » restent accessibles. Sur iPhone et iPad, toutes les autres applications, sauf Téléphone, se ferment aussi.';
 
   @override
   String get internetRetryPause =>
@@ -720,17 +721,17 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command n’a pas été envoyé à $device : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur le téléphone ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA Kids et de l’accorder.';
+    return '$command n’a pas été envoyé à $device : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur l’appareil ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA Kids et de l’accorder.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command n’a pas été envoyé à $device : le téléphone n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA Kids et d’accorder l’accès à la localisation.';
+    return '$command n’a pas été envoyé à $device : l’appareil n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA Kids et d’accorder l’accès à la localisation.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.';
+      'Le verrouillage ne peut pas rester actif sur l’appareil de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.';
 
   @override
   String get commandRefusedLockScreenIos =>
@@ -742,24 +743,24 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'Le filtre Web n’est pas configuré sur le téléphone de votre enfant ; l’accès à Internet n’a donc pas été suspendu.';
+      'Le filtre Web n’est pas configuré sur l’appareil de votre enfant ; l’accès à Internet n’a donc pas été suspendu.';
 
   @override
   String get commandRefusedWebFilterStart =>
-      'La suspension de l’accès à Internet n’a pas pu démarrer sur le téléphone de votre enfant. Ouvrez OSRA Kids sur cet appareil et réessayez.';
+      'La suspension de l’accès à Internet n’a pas pu démarrer sur l’appareil de votre enfant. Ouvrez OSRA Kids sur cet appareil et réessayez.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'Mettez à jour OSRA Kids sur le téléphone de votre enfant pour utiliser cette commande.';
+      'Mettez à jour OSRA Kids sur l’appareil de votre enfant pour utiliser cette commande.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '$command n’est pas disponible sur $device : ce téléphone ou cette version de l’application ne le prend pas en charge ; rien n’a donc été envoyé.';
+    return '$command n’est pas disponible sur $device : cet appareil ou cette version de l’application ne le prend pas en charge ; rien n’a donc été envoyé.';
   }
 
   @override
   String get commandRefusedInvalidPayload =>
-      'Le téléphone a rejeté les paramètres de cette commande.';
+      'L’appareil a rejeté les paramètres de cette commande.';
 
   @override
   String get rulesBehindHint =>
@@ -3562,6 +3563,20 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get alertSosLocationNoTime =>
+      'L’heure de cette position est inconnue. Touchez pour l’afficher sur la carte.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Dernière position : $coords. L’heure de cette position est inconnue.';
+  }
+
+  @override
+  String alertSosPressedWhen(String when) {
+    return 'SOS déclenché $when.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,
@@ -4659,6 +4674,11 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String webCategoryNotBlockedOn(String device) {
+    return 'Pas bloqué sur $device';
+  }
+
+  @override
   String get p12NotBlockingYet => 'Blocage pas encore actif';
 
   @override
@@ -5556,7 +5576,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return '$command n’a pas pu s’exécuter car la localisation est désactivée sur $device. Activez la localisation dans les paramètres du téléphone et réessayez.';
+    return '$command n’a pas pu s’exécuter car la localisation est désactivée sur $device. Activez la localisation dans les paramètres de l’appareil et réessayez.';
   }
 
   @override
@@ -5794,7 +5814,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA Kids a été mis à jour sur un téléphone';
 
   @override
-  String get alertTitleDeviceSilent => 'Un téléphone ne répond plus';
+  String get alertTitleDeviceSilent => 'Un appareil ne répond plus';
 
   @override
   String get alertTitleProtectionOff => 'La protection OSRA a été désactivée';
@@ -6967,6 +6987,161 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de charger le réglage de recherche actuel.';
 
   @override
+  String get planTitle => 'Forfait famille';
+
+  @override
+  String get planIntro =>
+      'Un seul forfait couvre tous les enfants et appareils de votre famille.';
+
+  @override
+  String get planActive => 'Votre forfait famille est actif.';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'Renouvellement le $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'Se termine le $date';
+  }
+
+  @override
+  String get planAppStoreName => 'l’App Store';
+
+  @override
+  String planGrace(String store) {
+    return 'Votre dernier paiement n’a pas abouti. Mettez rapidement à jour votre moyen de paiement dans $store, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.';
+  }
+
+  @override
+  String get planGraceCoParent =>
+      'Le dernier paiement de votre forfait famille n’a pas abouti. Demandez au propriétaire de la famille de mettre rapidement à jour le moyen de paiement, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.';
+
+  @override
+  String planOnHold(String store) {
+    return 'OSRA est suspendu, car votre paiement n’a pas abouti. Les appareils de vos enfants ne sont pas protégés. Mettez à jour votre moyen de paiement dans $store pour reprendre. Les appareils restent associés.';
+  }
+
+  @override
+  String get planOnHoldCoParent =>
+      'OSRA est suspendu, car un paiement n’a pas abouti. Les appareils de vos enfants ne sont pas protégés. Demandez au propriétaire de la famille de mettre à jour le moyen de paiement. Les appareils restent associés.';
+
+  @override
+  String planPaused(String store) {
+    return 'OSRA est suspendu, car l’abonnement est en pause. Les appareils de vos enfants ne sont pas protégés. Réactivez l’abonnement dans $store pour reprendre.';
+  }
+
+  @override
+  String get planPausedCoParent =>
+      'OSRA est suspendu, car l’abonnement est en pause. Les appareils de vos enfants ne sont pas protégés. Demandez au propriétaire de la famille de le réactiver.';
+
+  @override
+  String planPending(String store) {
+    return 'Votre paiement est toujours en cours de traitement par $store. Le forfait commencera dès qu’il sera validé.';
+  }
+
+  @override
+  String planEnding(String date) {
+    return 'Votre forfait famille se termine le $date. Ensuite, OSRA ne protégera plus les appareils de vos enfants.';
+  }
+
+  @override
+  String get planEnded =>
+      'Votre forfait famille est terminé. Les appareils de vos enfants ne sont pas protégés.';
+
+  @override
+  String get planNone => 'Votre famille n’a pas encore de forfait.';
+
+  @override
+  String get planUnknown =>
+      'Cette version de l’application ne peut pas afficher votre forfait. Mettez à jour l’application OSRA.';
+
+  @override
+  String get planMonthly => 'Mensuel';
+
+  @override
+  String get planYearly => 'Annuel';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price par mois';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price par an';
+  }
+
+  @override
+  String get planSubscribe => 'S’abonner';
+
+  @override
+  String get planResubscribe => 'Se réabonner';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'L’abonnement se renouvelle automatiquement jusqu’à son annulation. Vous pouvez l’annuler à tout moment dans $store.';
+  }
+
+  @override
+  String get planTermsLink => 'Conditions d’utilisation';
+
+  @override
+  String get planPrivacyLink => 'Politique de confidentialité';
+
+  @override
+  String get planRestore => 'Restaurer les achats';
+
+  @override
+  String get planRestoreNone =>
+      'Aucun achat trouvé pour ce compte sur la boutique.';
+
+  @override
+  String planManage(String store) {
+    return 'Gérer dans $store';
+  }
+
+  @override
+  String get planUpdatePayment => 'Mettre à jour le paiement';
+
+  @override
+  String planOtherStore(String store) {
+    return 'Ce forfait a été acheté sur $store et y est géré.';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'Seul le propriétaire de la famille peut s’abonner ou modifier le forfait.';
+
+  @override
+  String get planConfirmEmail =>
+      'Confirmez d’abord votre adresse e-mail, puis abonnez-vous. Aucun montant n’a été débité.';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return 'Impossible de joindre $store pour le moment. Réessayez plus tard.';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'L’opération a échoué. Si un paiement apparaît dans $store, appuyez sur « Restaurer les achats ».';
+  }
+
+  @override
+  String get planConfirming =>
+      'Votre paiement a été accepté et sa confirmation est toujours en cours. Ne payez pas une deuxième fois.';
+
+  @override
+  String get planCheckAgain => 'Vérifier à nouveau';
+
+  @override
+  String get planOtherFamily => 'Cet achat est lié à un autre compte famille.';
+
+  @override
+  String get planLoadFailed => 'Impossible de charger votre forfait.';
+
+  @override
   String get commandResetPin => 'Réinitialiser le code parental';
 
   @override
@@ -7020,6 +7195,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get resetPinChanged => 'Code parental modifié';
+
+  @override
+  String resetPinStillOpen(String name) {
+    return 'Le téléphone de $name a été ouvert avec l’ancien code et l’est peut-être encore. Vous pouvez le verrouiller maintenant.';
+  }
+
+  @override
+  String get resetPinLockNow => 'Verrouiller maintenant';
 
   @override
   String get resetPinNotDelivered => 'Non transmis';
@@ -7360,4 +7543,14 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.';
+
+  @override
+  String roughLocationNote(String child) {
+    return 'Le téléphone de $child ne partage qu’une position approximative. Vous risquez de ne pas recevoir d’alertes lorsque $child arrive ou part. Sur ce téléphone, activez la position exacte pour OSRA Kids.';
+  }
+
+  @override
+  String alertBodyGeofenceRoughBefore(String duration) {
+    return 'Position approximative uniquement pendant $duration avant cela.';
+  }
 }

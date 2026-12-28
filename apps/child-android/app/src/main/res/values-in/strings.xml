@@ -300,7 +300,7 @@
     <string name="overlay_part2_title">Pop-up latar belakang dan layar kunci</string>
     <string name="overlay_part2_why">Tampilkan di atas aplikasi lain sudah aktif. Sekarang izinkan pop-up latar belakang dan Tampilkan di Layar kunci agar layar OSRA tetap muncul meski ponsel terkunci.</string>
     <string name="overlay_part2_button">Izinkan pop-up dan layar kunci</string>
-    <string name="notification_paused_internet_body">Aplikasi offline tetap berfungsi saat internet dijeda.</string>
+    <string name="notification_paused_internet_body">Aplikasi offline dan aplikasi yang selalu diizinkan orang tuamu tetap berfungsi.</string>
     <string name="lock_always_allowed_heading">Selalu diizinkan</string>
     <string name="lock_emergency_call">Panggilan darurat</string>
     <string name="c02_paused_title">%1$s sedang dijeda</string>

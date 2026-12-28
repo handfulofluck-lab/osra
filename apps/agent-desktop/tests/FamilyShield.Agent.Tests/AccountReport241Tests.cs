@@ -24,7 +24,7 @@ public sealed class AccountReport241Tests
     }
 
     private static string StoredChildAccountAdmin(DesktopCapabilitiesStore store) =>
-        store.Current()!.Value.GetProperty("features").GetProperty("child_account_admin").GetString()!;
+        store.Current(filterRunning: false)!.Value.GetProperty("features").GetProperty("child_account_admin").GetString()!;
 
     private static System.Text.Json.JsonElement TrayReport(bool administrator) =>
         DesktopCapabilities.Create(new TestAccountIdentity(administrator),
@@ -91,8 +91,8 @@ public sealed class AccountReport241Tests
         Assert.Equal("degraded", StoredChildAccountAdmin(second));
 
         // Everything else in the report is kept as sent.
-        Assert.Equal("tray", second.Current()!.Value.GetProperty("source").GetString());
-        Assert.Equal("ready", second.Current()!.Value.GetProperty("features").GetProperty("lock_screen").GetString());
+        Assert.Equal("tray", second.Current(filterRunning: false)!.Value.GetProperty("source").GetString());
+        Assert.Equal("ready", second.Current(filterRunning: false)!.Value.GetProperty("features").GetProperty("lock_screen").GetString());
 
         // No state reader (old callers): the report is stored as given.
         second.Update(TrayReport(false));
@@ -139,30 +139,30 @@ public sealed class AccountReport241Tests
         // bit for a computer with no account named, or saying true when no account is named.
         var store = new DesktopCapabilitiesStore();
         store.Update(TrayReport(false), ChildSid, ChildSid, _ => AccountAdministratorState.Standard);
-        Assert.True(store.Current()!.Value.GetProperty("childAccountNamed").GetBoolean());
+        Assert.True(store.Current(filterRunning: false)!.Value.GetProperty("childAccountNamed").GetBoolean());
         Assert.Equal("ready", StoredChildAccountAdmin(store));
 
         store.Update(TrayReport(true), ChildSid, ChildSid, _ => AccountAdministratorState.Standard);
-        Assert.True(store.Current()!.Value.GetProperty("childAccountNamed").GetBoolean());
+        Assert.True(store.Current(filterRunning: false)!.Value.GetProperty("childAccountNamed").GetBoolean());
         Assert.Equal("degraded", StoredChildAccountAdmin(store));
 
         var unnamed = new DesktopCapabilitiesStore();
         unnamed.Update(TrayReport(false), ChildSid, childSid: null, _ => AccountAdministratorState.Standard);
-        Assert.False(unnamed.Current()!.Value.GetProperty("childAccountNamed").GetBoolean());
+        Assert.False(unnamed.Current(filterRunning: false)!.Value.GetProperty("childAccountNamed").GetBoolean());
         Assert.Equal("unavailable", StoredChildAccountAdmin(unnamed));
 
         var unreadable = new DesktopCapabilitiesStore();
         unreadable.Update(TrayReport(false), ChildSid, ChildSid, _ => AccountAdministratorState.Unknown);
-        Assert.True(unreadable.Current()!.Value.GetProperty("childAccountNamed").GetBoolean());
+        Assert.True(unreadable.Current(filterRunning: false)!.Value.GetProperty("childAccountNamed").GetBoolean());
         Assert.Equal("unavailable", StoredChildAccountAdmin(unreadable));
 
         foreach (var stored in new[] { store, unnamed, unreadable })
-            Assert.DoesNotContain(ChildSid, stored.Current()!.Value.GetRawText(), StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(ChildSid, stored.Current(filterRunning: false)!.Value.GetRawText(), StringComparison.OrdinalIgnoreCase);
 
         // An old caller (no state reader) stores the report as given, with no bit.
         var legacy = new DesktopCapabilitiesStore();
         legacy.Update(TrayReport(false));
-        Assert.False(legacy.Current()!.Value.TryGetProperty("childAccountNamed", out _));
+        Assert.False(legacy.Current(filterRunning: false)!.Value.TryGetProperty("childAccountNamed", out _));
     }
 
     [Fact]
