@@ -159,6 +159,7 @@ class ParentPinStore internal constructor(
      * If the marker write fails after the hash is confirmed, the next successful hash read repairs it
      * immediately (not deferred by the N3 repair cooldown).
      */
+    @Synchronized
     fun set(pin: String, deviceId: String? = null): Boolean {
         val hash = ParentPin.hash(pin)
         val committed = secureStore.putStringCommitted(SecureStore.KEY_PARENT_PIN, hash)
@@ -174,6 +175,20 @@ class ParentPinStore internal constructor(
     }
 
     /**
+     * The PIN from the page on the phone. That page can stay open for long, so the PIN is looked at again here, under the
+     * same lock as [setPrehashed]: one that a parent has set in the meantime stays.
+     */
+    @Synchronized
+    fun setFirst(pin: String, deviceId: String?, setupCompletedOnce: Boolean? = null): SetFirstResult =
+        when (resolveStatus(deviceId, setupCompletedOnce)) {
+            ParentPinStatus.SET -> SetFirstResult.ALREADY_SET
+            ParentPinStatus.UNVERIFIABLE -> SetFirstResult.UNREADABLE
+            ParentPinStatus.CONFIRMED_ABSENT -> if (set(pin, deviceId)) SetFirstResult.SAVED else SetFirstResult.WRITE_FAILED
+        }
+
+    enum class SetFirstResult { SAVED, ALREADY_SET, UNREADABLE, WRITE_FAILED }
+
+    /**
      * #1108: store a PIN reset from the parent app, which arrives as the API-derived hash.
      *
      * - The value must be exactly the shape [ParentPin.hash] writes ([ParentPin.isPrehashed]), or nothing changes
@@ -187,12 +202,19 @@ class ParentPinStore internal constructor(
      * - A store that cannot be read takes nothing: its last reset is unknown, and what it writes is discarded.
      * - The non-secret PIN marker follows [set]: written only after the hash is confirmed, and a failed marker write is
      *   repaired by the next successful read.
+     * - Nothing is stored once [stillPaired] is false: a removal ends the pairing first and then calls [clear].
      *
      * Synchronized because two pollers can hold the same command at once.
      */
     @Synchronized
-    fun setPrehashed(pinHash: String?, commandId: String, issuedAtMs: Long): SetPrehashedResult {
+    fun setPrehashed(
+        pinHash: String?,
+        commandId: String,
+        issuedAtMs: Long,
+        stillPaired: () -> Boolean = { true },
+    ): SetPrehashedResult {
         if (pinHash == null || !ParentPin.isPrehashed(pinHash)) return SetPrehashedResult.INVALID_SHAPE
+        if (!stillPaired()) return SetPrehashedResult.WRITE_FAILED
         val previous = PIN_AND_LAST_RESET.associateWith { secureStore.getString(it) }
         if (secureStore.unreadable) return SetPrehashedResult.WRITE_FAILED
         if (previous[SecureStore.KEY_PIN_RESET_ID] == commandId) return SetPrehashedResult.ALREADY_APPLIED
@@ -231,7 +253,14 @@ class ParentPinStore internal constructor(
         val stored = secureStore.getString(SecureStore.KEY_PARENT_PIN)
         if (secureStore.unreadable || stored.isNullOrBlank()) return false
         val match = ParentPin.verifyMatch(pin, stored)
-        if (match != ParentPin.Match.NONE) {
+        if (match != ParentPin.Match.NONE) afterMatch(match, pin, stored)
+        return match != ParentPin.Match.NONE
+    }
+
+    /** The comparison takes a moment: what was set or removed in between stays as it is. */
+    @Synchronized
+    private fun afterMatch(match: ParentPin.Match, pin: String, stored: String) {
+        if (secureStore.getString(SecureStore.KEY_PARENT_PIN) == stored) {
             val marker = markerStore.readMarker()
             if (!marker.readable || !marker.present) {
                 val identityKey = marker.deviceId.orEmpty()
@@ -248,11 +277,10 @@ class ParentPinStore internal constructor(
                     }
                 }
             }
+            ParentPin.upgradedStoredHashOnUse(match, pin)?.let { upgraded ->
+                runCatching { secureStore.putString(SecureStore.KEY_PARENT_PIN, upgraded) }
+            }
         }
-        ParentPin.upgradedStoredHashOnUse(match, pin)?.let { upgraded ->
-            runCatching { secureStore.putString(SecureStore.KEY_PARENT_PIN, upgraded) }
-        }
-        return match != ParentPin.Match.NONE
     }
 
     /**
@@ -263,6 +291,7 @@ class ParentPinStore internal constructor(
      * A store that cannot be read is deleted: the marker goes first, because it is what protects the file. Otherwise
      * the old PIN could come back with the store and lock the next parent out.
      */
+    @Synchronized
     fun clear(): Boolean {
         val markerGone = markerStore.clearCommitted()
         failedRepairAtMsByIdentity.clear()
