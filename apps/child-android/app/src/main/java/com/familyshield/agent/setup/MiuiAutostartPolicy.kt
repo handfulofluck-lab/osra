@@ -507,10 +507,9 @@ object MiuiAutostartPolicy {
                 miuiOemBatteryComponent = null,
             )
         }
-        val generic = Intent(
-            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-            Uri.parse("package:" + context.packageName),
-        )
+        // ADR-0098: without the permission Android closes the one-tap question at once, so that build opens the list.
+        val oneTap = BatterySwitchPolicy.mayAskOneTap(context)
+        val generic = if (oneTap) BatterySwitchPolicy.oneTapIntent(context) else BatterySwitchPolicy.listIntent()
         if (isXiaomiFamily(Build.MANUFACTURER)) {
             val oem = resolveMiuiOemBatteryIntent(context)
             if (oem != null) {
@@ -525,7 +524,11 @@ object MiuiAutostartPolicy {
         return BatteryLaunchPlan(
             evaluation = evaluation,
             primaryIntent = generic,
-            fallbackIntent = null,
+            fallbackIntent = if (oneTap) {
+                BatterySwitchPolicy.listIntent()
+            } else {
+                RestrictedSettingsPolicy.appInfoIntent(context.packageName)
+            },
             miuiOemBatteryComponent = null,
         )
     }
@@ -559,19 +562,9 @@ object MiuiAutostartPolicy {
         return securityCenterLaunch ?: RestrictedSettingsPolicy.appInfoIntent(context.packageName)
     }
 
-    /**
-     * Deep-link to an explicit MIUI OEM battery-saver screen when resolvable on Xiaomi,
-     * falling back to standard `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
-     */
-    fun batterySaverIntent(context: Context): Intent {
-        if (isXiaomiFamily(Build.MANUFACTURER)) {
-            resolveMiuiOemBatteryIntent(context)?.let { return it.first }
-        }
-        return Intent(
-            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-            Uri.parse("package:" + context.packageName),
-        )
-    }
+    /** True on a Xiaomi-family phone that has the maker's own battery-saver screen. */
+    fun hasBatterySaverScreen(context: Context): Boolean =
+        isXiaomiFamily(Build.MANUFACTURER) && resolveMiuiOemBatteryIntent(context) != null
 
     private fun resolveMiuiOemBatteryIntent(context: Context): Pair<Intent, String>? {
         val pkgUri = Uri.parse("package:" + context.packageName)

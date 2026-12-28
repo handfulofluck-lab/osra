@@ -32,8 +32,11 @@ const _allServerAlertBodyKeys = <String>[
   'alertBodySetupIncomplete',
   'alertBodyDataCleared',
   'alertBodyAppUninstalled',
+  'alertBodyLockScreenMissing',
   'alertBodyProtectionRemovedForUninstall',
   'alertBodyChildDeleted',
+  'alertBodyChildDeletedNoName',
+  'alertBodyProtectionEnded',
   'alertBodyRingChildDismissed',
   'alertBodyRingPinStopped',
   'alertBodyRingParentStopped',
@@ -52,6 +55,13 @@ const _allServerAlertBodyKeys = <String>[
   'alertBodyLocationDisabled',
   'alertBodyLocationRestored',
   'alertBodyDeviceReplaced',
+  'alertBodyPermissionMissing',
+  'alertBodyPhoneBlockedScreen',
+  'alertBodyComputerPartNotStarted',
+  'alertBodyComputerLocked',
+  'alertBodyRestrictionNotSaved',
+  'alertBodyComputerZone',
+  'alertBodyPinPaused',
   'alertBodyVpnDetected',
   'alertBodyAppFirstUsed',
   'alertBodyAppFirstUsedNoName',
@@ -60,6 +70,8 @@ const _allServerAlertBodyKeys = <String>[
   'alertBodyUnknownContact',
   'alertBodyRingGeneric',
   'alertBodyGeneric',
+  'alertBodyDevicePinReset',
+  'alertBodyDevicePinResetRefused',
 ];
 
 void main() {
@@ -92,7 +104,7 @@ void main() {
         },
       );
 
-  test('all 39 #1619 ALERT_BODY_KEYS exist in all 7 ARB catalogs', () {
+  test('all #1619 ALERT_BODY_KEYS and the #1108 pair exist in all 7 ARB catalogs', () {
     for (final code in kSupportedLanguageCodes) {
       final raw = File('lib/l10n/app_$code.arb').readAsStringSync();
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
@@ -101,6 +113,32 @@ void main() {
         expect((decoded[key] as String).trim(), isNotEmpty, reason: 'app_$code.arb empty $key');
       }
     }
+  });
+
+  // #2024. Mutant: drop the case or the title mapping -> a parent reads the English line or "tampering".
+  test('a phone opened with the parent PIN names the phone in every language', () {
+    final alert = keyedAlert(
+      category: 'tamper',
+      bodyKey: 'alertBodyUnlockedByParentPin',
+      bodyParams: const {'model': 'SM-F721B'},
+      extraMeta: const {'type': 'unlocked_by_parent_pin'},
+    );
+    final titles = <String>{};
+    final bodies = <String>{};
+    for (final code in kSupportedLanguageCodes) {
+      final l10n = catalogs[code]!;
+      final body = formatGeneralAlertBody(alert, l10n: l10n, localeName: code);
+      expect(body, contains('SM-F721B'), reason: code);
+      expect(body, isNot(contains('SERVER')), reason: code);
+      bodies.add(body);
+      final title = l10n.alertTitleFor('tamper', 'x', isEnglish: code == 'en', tamperType: 'unlocked_by_parent_pin');
+      expect(title, isNot(l10n.alertTitleTamper), reason: code);
+      titles.add(title);
+    }
+    expect(titles, hasLength(kSupportedLanguageCodes.length));
+    expect(bodies, hasLength(kSupportedLanguageCodes.length));
+    final unnamed = keyedAlert(category: 'tamper', bodyKey: 'alertBodyUnlockedByParentPin');
+    expect(formatGeneralAlertBody(unnamed, l10n: catalogs['ar']!, localeName: 'ar'), isEmpty);
   });
 
   test('formatGeneralAlertBody localizes every new #1619 parameterless key across all 7 locales with zero English leak', () {
@@ -178,7 +216,8 @@ void main() {
       final l10n = catalogs[code]!;
       final rOut = formatGeneralAlertBody(replaced, l10n: l10n, localeName: code);
       expect(rOut, contains('\u2066Pixel 9\u2069'), reason: '$code replaced newModel LRI');
-      expect(rOut, contains('\u2066Redmi Note 13\u2069'), reason: '$code replaced replacedModel LRI');
+      // #2167: the same phone paired again, so the older name would only make it look like two phones.
+      expect(rOut, isNot(contains('Redmi Note 13')), reason: '$code names one phone');
       expect(rOut, isNot('SERVER ENGLISH BODY'));
 
       final sOut = formatGeneralAlertBody(silent, l10n: l10n, localeName: code);
@@ -200,13 +239,74 @@ void main() {
     }
   });
 
+  // Mutant: drop the case or the title mapping -> a parent reads the English line or "tampering".
+  test('a first parent PIN on a connected phone names the child in every language', () {
+    final alert = keyedAlert(
+      category: 'tamper',
+      bodyKey: 'alertBodyParentPinSet',
+      bodyParams: const {'childName': 'Zayd'},
+      extraMeta: const {'type': 'parent_pin_set'},
+    );
+    final titles = <String>{};
+    final bodies = <String>{};
+    for (final code in kSupportedLanguageCodes) {
+      final l10n = catalogs[code]!;
+      final body = formatGeneralAlertBody(alert, l10n: l10n, localeName: code);
+      expect(body, contains('Zayd'), reason: code);
+      expect(body, contains(code == 'ar' ? 'أسرة للأطفال' : 'OSRA Kids'), reason: code);
+      expect(body, isNot(contains('SERVER')), reason: code);
+      bodies.add(body);
+      final title = l10n.alertTitleFor('tamper', 'x', isEnglish: code == 'en', tamperType: 'parent_pin_set');
+      expect(title, isNot(l10n.alertTitleTamper), reason: code);
+      titles.add(title);
+    }
+    expect(titles, hasLength(kSupportedLanguageCodes.length));
+    expect(bodies, hasLength(kSupportedLanguageCodes.length));
+    final unnamed = keyedAlert(category: 'tamper', bodyKey: 'alertBodyParentPinSet');
+    expect(formatGeneralAlertBody(unnamed, l10n: catalogs['ar']!, localeName: 'ar'), isEmpty);
+  });
+
+  test('#1108: both PIN reset alerts say who and which phone, in every language', () {
+    for (final code in kSupportedLanguageCodes) {
+      final l10n = catalogs[code]!;
+      final titles = <String>{};
+      for (final (type, key) in [
+        ('device_pin_reset', 'alertBodyDevicePinReset'),
+        ('device_pin_reset_refused', 'alertBodyDevicePinResetRefused'),
+      ]) {
+        final alert = keyedAlert(
+          category: 'device_pin_reset',
+          bodyKey: key,
+          bodyParams: {'who': 'Mona', 'device': 'Galaxy A55'},
+          extraMeta: {'type': type},
+        );
+        final body = formatGeneralAlertBody(alert, l10n: l10n, localeName: code);
+        expect(body, contains('\u2068Mona\u2069'), reason: '$code $key');
+        expect(body, contains('\u2066Galaxy A55\u2069'), reason: '$code $key');
+        expect(body, isNot('SERVER ENGLISH BODY'), reason: '$code $key');
+        titles.add(l10n.alertTitleFor('device_pin_reset', 'SERVER ENGLISH TITLE', isEnglish: code == 'en', tamperType: type));
+        // Each type has its own title, not only two titles between them: swapped ones would tell a parent the opposite.
+        expect(
+          l10n.alertTitleFor(alert.category, alert.title, isEnglish: code == 'en', tamperType: alert.metadata['type']?.toString()),
+          type == 'device_pin_reset_refused' ? l10n.alertTitleDevicePinResetRefused : l10n.alertTitleDevicePinReset,
+          reason: '$code $type',
+        );
+      }
+      expect(l10n.alertTitleDevicePinReset, isNot(l10n.alertTitleDevicePinResetRefused), reason: code);
+      expect(titles, {l10n.alertTitleDevicePinReset, l10n.alertTitleDevicePinResetRefused}, reason: code);
+    }
+  });
+
   test('missing required params on parameterized #1619 keys fail closed on non-English locales (zero English leak)', () {
     const missingCases = <(String, String)>[
       ('tamper', 'alertBodyDeviceReplaced'),
+      ('tamper', 'alertBodyPermissionMissing'),
       ('tamper', 'alertBodyDeviceSilent'),
       ('geofence', 'alertBodyGeofenceEnter'),
       ('geofence', 'alertBodyGeofenceExit'),
       ('social_concern', 'alertBodySocialConcern'),
+      ('device_pin_reset', 'alertBodyDevicePinReset'),
+      ('device_pin_reset', 'alertBodyDevicePinResetRefused'),
     ];
     for (final (category, key) in missingCases) {
       final alert = keyedAlert(category: category, bodyKey: key, bodyParams: const {});
