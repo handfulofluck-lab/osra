@@ -20,12 +20,13 @@ internal sealed class WebFilterController(
     private readonly object _gate = new();
     private volatile DnsFilterTable _table = DnsFilterTable.Open;
     private volatile IDnsServer? _server;
+    private bool _portFreed;
 
     public static WebFilterController ForWindows(ILogger log, Action<DnsDecision, string> observe)
     {
         var registry = new WindowsMachineRegistry();
         var backend = new WindowsAdapterBackend();
-        return new WebFilterController(new AdapterDns(registry, backend, log), new WfpFirewall(),
+        return new WebFilterController(new AdapterDns(registry, backend, log), new WfpFirewall(log),
             new BrowserPolicies(registry, log),
             (table, upstreams) => new DnsResolver(table, upstreams, observe, log), backend.FlushCache);
     }
@@ -45,6 +46,8 @@ internal sealed class WebFilterController(
             var starting = _server is null;
             if (starting)
             {
+                firewall.ReservePort();
+                _portFreed = false;
                 var server = createServer(() => _table, () => dns.Upstreams);
                 try
                 {
@@ -71,7 +74,7 @@ internal sealed class WebFilterController(
         }
     }
 
-    /// <summary>The service stops but the family keeps the filter: DNS goes back, the browser settings stay.</summary>
+    /// <summary>The service stops but the family keeps the filter: DNS goes back, the browser settings and the port stay.</summary>
     public void Suspend() => Stop(keepPolicies: true);
 
     /// <summary>Everything goes back to how it was before OSRA. Also cleans up after an earlier run that crashed.</summary>
@@ -95,9 +98,13 @@ internal sealed class WebFilterController(
             if (!keepPolicies) policies.Restore();
             var server = _server;
             _server = null;
-            if (server is null) return;
-            server.Dispose();
-            flushCache();
+            server?.Dispose();
+            if (!keepPolicies && !_portFreed)
+            {
+                firewall.FreePort();
+                _portFreed = true; // this runs at every check while the plan is paused
+            }
+            if (server is not null) flushCache();
         }
     }
 

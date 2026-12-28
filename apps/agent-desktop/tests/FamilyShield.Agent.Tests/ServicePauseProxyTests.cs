@@ -101,7 +101,7 @@ public sealed class ServicePauseProxyTests : IDisposable
         Assert.Equal(1, Assert.Single(_api.Alerts).AttemptCount);
     }
 
-    // #2024. Mutant: drop the ServicePaused return in PostTamper.
+    // #2024. Mutants: tell the parent although the pause has begun; count that untold alert as this hour's.
     [Fact]
     public void AFilterThatFailsWhileThePauseBeginsRaisesNoAlert()
     {
@@ -113,6 +113,13 @@ public sealed class ServicePauseProxyTests : IDisposable
         _service.Tick(Now);
         Assert.True(_store.ServicePaused);
         Assert.Empty(_api.Alerts);
+
+        _filter.Computer.Refuses = _ => true;
+        _service.Tick(Now.AddSeconds(30));
+        Assert.Empty(_api.Alerts);
+        _store.Sync(new RuleSetDto { Service = "running", ServiceVersion = 2 });
+        _service.Tick(Now.AddMinutes(1));
+        Assert.Equal("proxy_failed", Assert.Single(_api.Alerts).Metadata!["type"]);
     }
 
     // Mutant: try to start during a pause, which uses up the one alert an hour before anybody may hear it.
