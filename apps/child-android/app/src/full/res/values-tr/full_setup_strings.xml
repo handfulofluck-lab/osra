@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_call_sms_invite">İsteğe bağlı: OSRA\'nın güvenlik için aramaları ve SMS\'leri kontrol etmesine izin verin</string>
+    <string name="setup_grant_call_sms">Aramalara ve SMS\'lere izin ver</string>
+    <string name="setup_call_sms_done">✓ Aramalar ve SMS\'ler: açık</string>
+    <string name="restricted_settings_step_1">%1$s öğesine bir kez dokunun. Android \"Kısıtlanmış ayar\" diyecektir. Tamam\'a dokunun.</string>
+    <string name="restricted_settings_open_app_info">Uygulama bilgilerini aç</string>
+    <string name="restricted_settings_step_2">⋮ simgesine (sağ üst), ardından \"Kısıtlanmış ayarlara izin ver\" seçeneğine dokunun ve onaylayın.</string>
+    <string name="restricted_settings_step_3">Erişilebilirlik ekranına geri dönün ve %1$s seçeneğini açın.</string>
+    <string name="restricted_settings_waiting">%1$s hizmetinin açılması bekleniyor…</string>
+    <string name="c05_grant_notification_title">Bildirim erişimi</string>
+    <string name="c05_grant_notification_why">OSRA\'nın sohbet uygulamalarından gelen mesajları güvenlik için kontrol etmesini sağlar.</string>
+    <string name="c05_grant_notification_button">Bildirim erişimine izin ver</string>
+    <string name="onboarding_grant_notification_title">Bildirim erişimi</string>
+    <string name="onboarding_grant_notification_why">Güvenlik taraması için izlenen uygulamaların bildirimlerini okur.</string>
+    <string name="onboarding_grant_updates_title">OSRA\'nın güncellemelerini yüklemesine izin verin</string>
+    <string name="onboarding_grant_updates_why">Her sürümü kendiniz indirmeden bu çocuk uygulamasını güncel tutun.</string>
+    <string name="onboarding_grant_updates_button">Ayarları aç</string>
+</resources>

@@ -452,6 +452,14 @@ class AppLocalizationsMs extends AppLocalizations {
       'Hantar semula permintaan sambung semula ke semua peranti';
 
   @override
+  String get internetRetryPauseSentence =>
+      'Hantar semula permintaan henti sementara ke semua peranti.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Hantar semula permintaan sambung semula ke semua peranti.';
+
+  @override
   String get resumeInternetBody =>
       'Peraturan apl dan laman web yang disimpan masih berkuat kuasa.';
 
@@ -3730,6 +3738,13 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'Telefon ini tidak dapat menyemak kemas kini OSRA Kids terkini.';
+
+  @override
+  String get updateWindowsFirstTitle => 'Kemas kini Windows dahulu';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids tidak dapat dikemas kini pada komputer ini sehingga semua kemas kini Windows dipasang.';
 
   @override
   String get phoneSetupRulesNotActive =>
