@@ -74,7 +74,7 @@ public sealed class DesktopCompositionTests
             Assert.Same(sink, worker);
 
             var unpaired = new ServiceCollection().AddLogging();
-            ServiceHostComposition.ConfigureServices(unpaired, null);
+            ServiceHostComposition.ConfigureServices(unpaired);
             var storeRegistration = Assert.Single(unpaired.Where(descriptor => descriptor.ServiceType == typeof(IRestrictionStore)));
             unpaired.Remove(storeRegistration);
             unpaired.AddSingleton<IRestrictionStore>(new FileDesktopRestrictionStore(
@@ -117,7 +117,7 @@ public sealed class DesktopCompositionTests
                     ParentPin = "4821",
                 }, _ => host);
             var services = new ServiceCollection().AddLogging();
-            ServiceHostComposition.ConfigureServices(services, null, coordinator);
+            ServiceHostComposition.ConfigureServices(services, coordinator);
             services.Remove(services.Last(descriptor => descriptor.ServiceType == typeof(LocalRuleStore)));
             services.AddSingleton(store);
             services.AddSingleton<IRestrictionStore>(new FileDesktopRestrictionStore(
