@@ -28,7 +28,7 @@ import { appPublicUrl, getEmailSender } from "../lib/email/index.js";
 import { CODE_PATTERN, digitsSchema } from "../lib/digits.js";
 import { accountDeletedEmail, accountDeletionEmail, timeWithZone } from "../lib/email/templates.js";
 import {
-  FAMILY_WAIT_CANCEL_PURPOSE, cancelFamilyWait, checkFamilyWait, openFamilyWait, startFamilyWait, type SignFamilyWait,
+  FAMILY_WAIT_CANCEL_PURPOSE, cancelFamilyWait, checkFamilyWait, isKept, openFamilyWait, startFamilyWait, type SignFamilyWait,
 } from "../lib/familyDeletionWait.js";
 import { BUTTON, DANGER, INPUT, PRIMARY, err, esc, h, p, page, sendPage } from "../lib/htmlPage.js";
 import { safeMaskedPhone } from "../lib/phoneMfa.js";
@@ -418,8 +418,8 @@ function waitOfferPage(token: string, who: Who, error?: Copy): string {
     h("حذف العائلة بعد سبعة أيام") +
       err(error?.ar) +
       whatGoes(who, "ar") +
-      p("لا يوجد في هذا الحساب تطبيق مصادقة أو رقم هاتف أو رمز استرداد يمكننا التحقق منه. لذلك ننتظر سبعة أيام قبل حذف أي شيء. سنخبرك عبر البريد الإلكتروني وفي تطبيق أسرة، ويمكنك الإلغاء حتى اللحظة الأخيرة.") +
-      stepForm(token, "wait", passwordField("ar"), "حذف بعد سبعة أيام", DANGER),
+      p("لا يوجد في هذا الحساب تطبيق مصادقة أو رقم هاتف أو رمز استرداد يمكننا التحقق منه. لذلك ننتظر سبعة أيام قبل حذف أي شيء. سنبلغك عبر البريد الإلكتروني وفي تطبيق أسرة، ويمكنك إلغاء الحذف حتى اللحظة الأخيرة.") +
+      stepForm(token, "wait", passwordField("ar"), "الحذف بعد سبعة أيام", DANGER),
   );
 }
 
@@ -428,7 +428,7 @@ function waitTooEarlyPage(time: Copy): string {
     h(`You can ask for this after ${time.en}`) +
       p("Your password or a way to sign in changed less than seven days ago. To protect the family, nothing can be deleted yet."),
     h(`يمكنك طلب ذلك بعد ${time.ar}`) +
-      p("تغيّرت كلمة مرورك أو إحدى طرق تسجيل الدخول قبل أقل من سبعة أيام. لحماية العائلة، لا يمكن حذف أي شيء بعد."),
+      p("تغيّرت كلمة مرورك أو إحدى طرق تسجيل الدخول قبل أقل من سبعة أيام. لحماية العائلة، لا يمكن حذف أي شيء الآن."),
   );
 }
 
@@ -437,7 +437,7 @@ function waitRunningPage(time: Copy): string {
     h(`The family will be deleted on ${time.en}`) +
       p("We sent you an email with a link to cancel. You can also cancel in the OSRA app on a phone that is still signed in."),
     h(`ستُحذف العائلة يوم ${time.ar}`) +
-      p("أرسلنا إليك رسالة بريد إلكتروني فيها رابط للإلغاء. ويمكنك أيضًا الإلغاء في تطبيق أسرة على هاتف ما زال مسجّل الدخول."),
+      p("أرسلنا إليك رسالة بالبريد الإلكتروني فيها رابط لإلغاء الحذف. ويمكنك أيضًا إلغاؤه في تطبيق أسرة على أي هاتف لم يُسجَّل خروجك منه."),
   );
 }
 
@@ -451,7 +451,7 @@ function waitCancelPage(token: string, time: Copy): string {
       p(`The family and all its data will be deleted on ${time.en}. If you cancel, nothing is deleted.`) +
       form("Cancel the deletion"),
     h("هل تريد الإبقاء على العائلة؟") +
-      p(`ستُحذف العائلة وكل بياناتها يوم ${time.ar}. إذا ألغيت، فلن يُحذف شيء.`) +
+      p(`ستُحذف العائلة وكل بياناتها يوم ${time.ar}. إذا ألغيت الحذف، فلن يُحذف شيء.`) +
       form("إلغاء الحذف"),
   );
 }
@@ -459,13 +459,20 @@ function waitCancelPage(token: string, time: Copy): string {
 const waitCancelledPage = () =>
   page(
     h("The deletion is cancelled") + p("Nothing was deleted. If you didn't ask for it, somebody knows your password. Choose a new one now."),
-    h("أُلغي الحذف") + p("لم يُحذف شيء. إن لم تكن أنت من طلب ذلك، فهناك من يعرف كلمة مرورك. اختر كلمة مرور جديدة الآن."),
+    h("أُلغي الحذف") + p("لم يُحذف شيء. إن لم تكن أنت من طلب الحذف، فهناك من يعرف كلمة مرورك. اختر كلمة مرور جديدة الآن."),
+  );
+
+/** Another parent cancelled in the app: that explains it, so nothing about a password. */
+const waitCancelledByOtherPage = () =>
+  page(
+    h("The deletion was cancelled") + p("Another parent in your family cancelled the deletion. Nothing was deleted. To delete the family, ask for a new link."),
+    h("أُلغي الحذف") + p("ألغى ولي أمر آخر في عائلتك الحذف. لم يُحذف شيء. لحذف العائلة، اطلب رابطًا جديدًا."),
   );
 
 const waitTooLatePage = () =>
   page(
     h("This can't be cancelled any more") + p("The deletion has started or is already finished."),
-    h("لم يعد الإلغاء ممكنًا") + p("بدأ الحذف أو انتهى بالفعل."),
+    h("لم يعد إلغاء الحذف ممكنًا") + p("بدأ الحذف أو اكتمل بالفعل."),
   );
 
 /** The first email could not be sent, so nothing started. The words of the reset pages (linkPages.ts). */
@@ -630,7 +637,7 @@ export async function accountRoutes(app: FastifyInstance) {
     const where = waitOf(token);
     if (!where) return sendPage(reply, 404, waitTooLatePage());
     const request = await prisma.familyDeletionRequest.findFirst({ where });
-    if (request?.state === "cancelled" || request?.state === "ended") return sendPage(reply, 200, waitCancelledPage());
+    if (request && isKept(request.state)) return sendPage(reply, 200, request.state === "cancelled_by_other" ? waitCancelledByOtherPage() : waitCancelledPage());
     if (request?.state !== "waiting") return sendPage(reply, 409, waitTooLatePage());
     return sendPage(reply, 200, waitCancelPage(token, await pageTime(request.deleteAt, request.familyId)));
   });
@@ -639,7 +646,9 @@ export async function accountRoutes(app: FastifyInstance) {
     const where = waitOf(str((req.body as Record<string, unknown> | undefined)?.token) ?? "");
     if (!where) return sendPage(reply, 404, waitTooLatePage());
     const done = await cancelFamilyWait(where, signWait, req.log);
-    return done === "cancelled" ? sendPage(reply, 200, waitCancelledPage()) : sendPage(reply, 409, waitTooLatePage());
+    if (done !== "cancelled") return sendPage(reply, 409, waitTooLatePage());
+    const state = (await prisma.familyDeletionRequest.findFirst({ where }))?.state;
+    return sendPage(reply, 200, state === "cancelled_by_other" ? waitCancelledByOtherPage() : waitCancelledPage());
   });
 
   app.get("/delete", async (_req, reply) => sendPage(reply, 200, publicPage()));

@@ -6993,6 +6993,39 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String familyDeletionTitle(String time) {
+    return 'آپ کا خاندان $time کو حذف ہو جائے گا';
+  }
+
+  @override
+  String get familyDeletionMine =>
+      'آپ کا پاس ورڈ رکھنے والے کسی شخص نے ویب پر اس کی درخواست کی ہے۔ اگر آپ یہ نہیں چاہتے تو اسے یہاں منسوخ کریں۔';
+
+  @override
+  String get familyDeletionByOwner =>
+      'مالک نے ویب پر اس کی درخواست کی ہے۔ اگر یہ آپ کے لیے حیران کن ہے تو مالک سے بات کریں یا اسے یہاں منسوخ کریں۔';
+
+  @override
+  String get familyDeletionCancel => 'حذف کرنا منسوخ کریں';
+
+  @override
+  String get familyDeletionCancelled => 'حذف کرنا منسوخ ہو گیا';
+
+  @override
+  String get familyDeletionCancelledMine =>
+      'کچھ بھی حذف نہیں کیا گیا۔ اگر آپ نے اس کی درخواست نہیں کی تھی تو کوئی آپ کا پاس ورڈ جانتا ہے۔ ابھی نیا پاس ورڈ منتخب کریں۔';
+
+  @override
+  String get familyDeletionNothingDeleted => 'کچھ بھی حذف نہیں کیا گیا۔';
+
+  @override
+  String get familyDeletionTooLate => 'یہ اب منسوخ نہیں کیا جا سکتا';
+
+  @override
+  String get familyDeletionTooLateBody =>
+      'حذف کرنے کا عمل شروع ہو چکا ہے یا پہلے ہی مکمل ہو چکا ہے۔';
+
+  @override
   String resetPinRecentChange(String time) {
     return 'آپ کا پاس ورڈ یا سائن اِن کوڈز حال ہی میں تبدیل ہوئے ہیں۔ آپ کے خاندان کے تحفظ کے لیے، PIN $time کے بعد ری سیٹ کیا جا سکتا ہے۔';
   }

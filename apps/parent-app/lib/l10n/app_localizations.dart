@@ -11054,6 +11054,60 @@ abstract class AppLocalizations {
   /// **'Two-step verification was reset on your account. To protect your family, you can do this after {time}.'**
   String waitAfterReset(String time);
 
+  /// Home page, while a family waits seven days for its deletion (#2400).
+  ///
+  /// In en, this message translates to:
+  /// **'Your family will be deleted on {time}'**
+  String familyDeletionTitle(String time);
+
+  /// No description provided for @familyDeletionMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Somebody with your password asked for this on the web. If you don\'t want it, cancel it here.'**
+  String get familyDeletionMine;
+
+  /// No description provided for @familyDeletionByOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'The owner asked for this on the web. If it surprises you, talk to the owner or cancel it here.'**
+  String get familyDeletionByOwner;
+
+  /// No description provided for @familyDeletionCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the deletion'**
+  String get familyDeletionCancel;
+
+  /// No description provided for @familyDeletionCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'The deletion is cancelled'**
+  String get familyDeletionCancelled;
+
+  /// No description provided for @familyDeletionCancelledMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was deleted. If you didn\'t ask for it, somebody knows your password. Choose a new one now.'**
+  String get familyDeletionCancelledMine;
+
+  /// No description provided for @familyDeletionNothingDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was deleted.'**
+  String get familyDeletionNothingDeleted;
+
+  /// No description provided for @familyDeletionTooLate.
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be cancelled any more'**
+  String get familyDeletionTooLate;
+
+  /// No description provided for @familyDeletionTooLateBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The deletion has started or is already finished.'**
+  String get familyDeletionTooLateBody;
+
   /// No description provided for @resetPinRecentChange.
   ///
   /// In en, this message translates to:

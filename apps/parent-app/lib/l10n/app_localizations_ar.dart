@@ -7276,6 +7276,38 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String familyDeletionTitle(String time) {
+    return 'ستُحذف عائلتك يوم $time';
+  }
+
+  @override
+  String get familyDeletionMine =>
+      'طُلب ذلك عبر الويب باستخدام كلمة مرورك. إن كنت لا تريد الحذف، فألغِه هنا.';
+
+  @override
+  String get familyDeletionByOwner =>
+      'طلب مدير العائلة ذلك عبر الويب. إن لم تكن تتوقع ذلك، فتحدّث إلى مدير العائلة أو ألغِ الحذف هنا.';
+
+  @override
+  String get familyDeletionCancel => 'إلغاء الحذف';
+
+  @override
+  String get familyDeletionCancelled => 'أُلغي الحذف';
+
+  @override
+  String get familyDeletionCancelledMine =>
+      'لم يُحذف شيء. إن لم تكن أنت من طلب الحذف، فهناك من يعرف كلمة مرورك. اختر كلمة مرور جديدة الآن.';
+
+  @override
+  String get familyDeletionNothingDeleted => 'لم يُحذف شيء.';
+
+  @override
+  String get familyDeletionTooLate => 'لم يعد إلغاء الحذف ممكنًا';
+
+  @override
+  String get familyDeletionTooLateBody => 'بدأ الحذف أو اكتمل بالفعل.';
+
+  @override
   String resetPinRecentChange(String time) {
     return 'تغيّرت كلمة مرورك أو رموز تسجيل الدخول مؤخرًا. لحماية عائلتك، يمكنك إعادة تعيين رمز PIN بعد $time.';
   }

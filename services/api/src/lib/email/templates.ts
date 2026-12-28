@@ -136,6 +136,7 @@ interface EmailCatalog {
   familyWaitStoppedBody: string;
   familyWaitCancelledTitle: string;
   familyWaitCancelledBody: string;
+  familyWaitCancelledOtherBody: string;
   familyWaitMemberTitle: string;
   familyWaitMemberBody: string;
   familyWaitMemberStoppedTitle: string;
@@ -699,8 +700,11 @@ export function familyDeletedEmail(
   return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).familyDeletedTitle), html, text };
 }
 
-/** #2400: the wait goes on ("waiting"), it is the last day ("last"), the server ended it ("stopped"), or somebody cancelled it. */
-export type FamilyWaitStage = "waiting" | "last" | "stopped" | "cancelled";
+/**
+ * #2400: the wait goes on ("waiting"), it is the last day ("last"), the server ended it ("stopped"), the owner cancelled it
+ * or the cancel link was used ("cancelled"), or another parent cancelled it in the app ("cancelled_by_other").
+ */
+export type FamilyWaitStage = "waiting" | "last" | "stopped" | "cancelled" | "cancelled_by_other";
 
 /**
  * #2400: the family will be deleted at `deleteAt`, or not any more. `cancelLink` is only for the owner. The other
@@ -711,7 +715,7 @@ export function familyWaitEmail(
   opts: { stage: FamilyWaitStage; deleteAt: Date; timeZone?: string | null; cancelLink: string | null },
   locale: Locale = "both",
 ): EmailMessage {
-  const over = opts.stage === "stopped" || opts.stage === "cancelled";
+  const over = opts.stage !== "waiting" && opts.stage !== "last";
   const words = (lang: EmailLanguage): [title: string, body: string] => {
     const c = catalogFor(lang);
     if (opts.cancelLink === null) return over ? [c.familyWaitMemberStoppedTitle, c.familyWaitMemberStoppedBody] : [c.familyWaitMemberTitle, c.familyWaitMemberBody];
@@ -720,6 +724,7 @@ export function familyWaitEmail(
       last: [c.familyWaitLastTitle, c.familyWaitLastBody],
       stopped: [c.familyWaitStoppedTitle, c.familyWaitStoppedBody],
       cancelled: [c.familyWaitCancelledTitle, c.familyWaitCancelledBody],
+      cancelled_by_other: [c.familyWaitCancelledTitle, c.familyWaitCancelledOtherBody],
     } satisfies Record<FamilyWaitStage, [string, string]>)[opts.stage];
   };
   const titleFor = (lang: EmailLanguage) => interpolateText(words(lang)[0], { date: dateInZone(lang, opts.deleteAt, opts.timeZone) });

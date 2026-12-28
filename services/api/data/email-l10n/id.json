@@ -105,6 +105,7 @@
   "familyWaitStoppedBody": "Penghapusan yang direncanakan pada {when} telah berakhir. Tidak ada yang dihapus. Kini ada cara lain untuk membuktikan identitas Anda, atau kata sandi atau cara masuk Anda telah berubah. Untuk menghapus keluarga, minta tautan baru.",
   "familyWaitCancelledTitle": "Penghapusan dibatalkan",
   "familyWaitCancelledBody": "Tidak ada yang dihapus. Jika Anda tidak memintanya, seseorang mengetahui kata sandi Anda. Pilih kata sandi baru sekarang.",
+  "familyWaitCancelledOtherBody": "Orang tua lain dalam keluarga Anda membatalkan penghapusan. Tidak ada yang dihapus. Untuk menghapus keluarga, minta tautan baru.",
   "familyWaitMemberTitle": "Keluarga OSRA yang Anda ikuti akan dihapus",
   "familyWaitMemberBody": "Pemilik keluarga meminta OSRA menghapus keluarga dan semua datanya pada {when}. Akun OSRA Anda juga akan dihapus. Jika ini mengejutkan Anda, bicarakan dengan pemilik keluarga. Sampai saat itu, Anda berdua dapat membatalkannya di aplikasi OSRA.",
   "familyWaitMemberStoppedTitle": "Keluarga OSRA tidak akan dihapus",

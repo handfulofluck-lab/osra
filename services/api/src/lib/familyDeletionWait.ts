@@ -61,6 +61,9 @@ export async function checkFamilyWait(parent: Owner, now = new Date()): Promise<
   return { ok: true };
 }
 
+/** Nothing was deleted. "cancelled_by_other": another parent cancelled, so the owner reads that and nothing about a password. */
+const KEPT = ["cancelled", "cancelled_by_other", "ended"];
+export const isKept = (state: string | undefined): boolean => state !== undefined && KEPT.includes(state);
 const isOpen = (request: WaitRequest | null): request is WaitRequest => request?.state === "waiting" || request?.state === "deleting";
 
 /** The wait that runs for this family, if there is one. */
@@ -74,7 +77,7 @@ export async function startFamilyWait(owner: { id: string; familyId: string }, s
   let request: WaitRequest;
   try {
     [, request] = await prisma.$transaction([
-      prisma.familyDeletionRequest.deleteMany({ where: { familyId: owner.familyId, state: { in: ["cancelled", "ended"] } } }),
+      prisma.familyDeletionRequest.deleteMany({ where: { familyId: owner.familyId, state: { in: KEPT } } }),
       prisma.familyDeletionRequest.create({
         data: { familyId: owner.familyId, parentId: owner.id, createdAt: now, deleteAt: new Date(now.getTime() + FAMILY_WAIT_MS) },
       }),
@@ -96,17 +99,19 @@ export async function startFamilyWait(owner: { id: string; familyId: string }, s
 
 export type FamilyWaitCancel = "cancelled" | "too_late";
 
-/** Cancel. Asking twice gives the same answer. "too_late": it is being deleted, or there is no such request any more. */
-export async function cancelFamilyWait(where: { id: string; familyId: string } | { id: string; parentId: string }, sign: SignFamilyWait, log: Log, now = new Date()): Promise<FamilyWaitCancel> {
-  const { count } = await prisma.familyDeletionRequest.updateMany({ where: { ...where, state: "waiting" }, data: { state: "cancelled", outcomeAt: now } });
+/** Cancel. `by` is the signed-in parent, or missing for the link in the owner's email. Asking twice gives the same answer. "too_late": it is being deleted, or there is no such request any more. */
+export async function cancelFamilyWait(where: { id: string; familyId: string } | { id: string; parentId: string }, sign: SignFamilyWait, log: Log, by?: string, now = new Date()): Promise<FamilyWaitCancel> {
+  const before = await prisma.familyDeletionRequest.findFirst({ where });
+  const state = by !== undefined && before?.parentId !== by ? "cancelled_by_other" : "cancelled";
+  const { count } = await prisma.familyDeletionRequest.updateMany({ where: { ...where, state: "waiting" }, data: { state, outcomeAt: now } });
   const request = await prisma.familyDeletionRequest.findFirst({ where });
-  if (count === 1 && request) track(tell(request, "cancelled", sign, log), log);
+  if (count === 1 && request) track(tell(request, state, sign, log), log);
   // One the server ended itself isn't deleted either.
-  return request?.state === "cancelled" || request?.state === "ended" ? "cancelled" : "too_late";
+  return isKept(request?.state) ? "cancelled" : "too_late";
 }
 
-type Notice = "start" | "middle" | "last" | "stopped" | "cancelled";
-const STAGE: Record<Notice, FamilyWaitStage> = { start: "waiting", middle: "waiting", last: "last", stopped: "stopped", cancelled: "cancelled" };
+type Notice = "start" | "middle" | "last" | "stopped" | "cancelled" | "cancelled_by_other";
+const STAGE: Record<Notice, FamilyWaitStage> = { start: "waiting", middle: "waiting", last: "last", stopped: "stopped", cancelled: "cancelled", cancelled_by_other: "cancelled_by_other" };
 
 /** Do it once for this key, also with several servers. A failure that can be tried again frees the key. True when it is done, now or earlier. */
 async function once(key: string, work: () => Promise<"done" | "again" | "never">): Promise<boolean> {
@@ -141,7 +146,7 @@ async function tell(request: WaitRequest, notice: Notice, sign: SignFamilyWait, 
       return result.retryable ? "again" : "never";
     });
     if (mailed) emails += 1;
-    if (only || notice === "stopped" || notice === "cancelled") continue;
+    if (only || (notice !== "start" && notice !== "middle" && notice !== "last")) continue;
     await once(key("push", parent.id), async () => {
       const targets = await pushTargetsOf(prisma, parent.id);
       if (targets.length === 0) return "never";
@@ -224,14 +229,14 @@ export async function runFamilyWaits(sign: SignFamilyWait, now = new Date(), log
       OR: [
         { state: "waiting" },
         { state: "deleting", claimedAt: { lte: new Date(now.getTime() - CLAIM_MS) } },
-        { state: { in: ["cancelled", "ended"] }, outcomeAt: { gt: new Date(now.getTime() - DAY_MS) } },
+        { state: { in: KEPT }, outcomeAt: { gt: new Date(now.getTime() - DAY_MS) } },
       ],
     },
   });
   for (const request of requests) {
     try {
-      if (request.state === "cancelled" || request.state === "ended") {
-        await tell(request, request.state === "ended" ? "stopped" : "cancelled", sign, log);
+      if (isKept(request.state)) {
+        await tell(request, request.state === "cancelled" || request.state === "cancelled_by_other" ? request.state : "stopped", sign, log);
       } else if (request.state === "deleting" || (request.remindedAt && request.deleteAt <= now)) {
         const result = await finish(request, sign, log, now);
         if (result) run[result] += 1;

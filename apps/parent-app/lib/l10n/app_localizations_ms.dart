@@ -6994,6 +6994,39 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String familyDeletionTitle(String time) {
+    return 'Keluarga anda akan dipadam pada $time';
+  }
+
+  @override
+  String get familyDeletionMine =>
+      'Seseorang yang mengetahui kata laluan anda telah memintanya di web. Jika anda tidak mahukannya, batalkan di sini.';
+
+  @override
+  String get familyDeletionByOwner =>
+      'Pemilik keluarga telah memintanya di web. Jika ini mengejutkan anda, bincang dengan pemilik keluarga atau batalkan di sini.';
+
+  @override
+  String get familyDeletionCancel => 'Batalkan pemadaman';
+
+  @override
+  String get familyDeletionCancelled => 'Pemadaman telah dibatalkan';
+
+  @override
+  String get familyDeletionCancelledMine =>
+      'Tiada apa-apa dipadam. Jika anda tidak memintanya, seseorang mengetahui kata laluan anda. Pilih kata laluan baharu sekarang.';
+
+  @override
+  String get familyDeletionNothingDeleted => 'Tiada apa-apa dipadam.';
+
+  @override
+  String get familyDeletionTooLate => 'Ini tidak boleh dibatalkan lagi';
+
+  @override
+  String get familyDeletionTooLateBody =>
+      'Pemadaman telah bermula atau sudah selesai.';
+
+  @override
   String resetPinRecentChange(String time) {
     return 'Kata laluan atau kod log masuk anda baru sahaja berubah. Untuk melindungi keluarga anda, PIN boleh ditetapkan semula selepas $time.';
   }

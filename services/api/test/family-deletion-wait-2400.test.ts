@@ -194,7 +194,7 @@ const tick = async (at: number) => {
 const to = (email: string) => mails.filter((m) => m.to === email);
 const cancelToken = (mail: EmailMessage) => decodeURIComponent(/delete\/cancel\?token=([^\s"]+)/.exec(mail.text)![1]!);
 const deleted = () => prismaMock.family.delete.mock.calls.length > 0;
-const signedIn = (parentId: string, familyId = "fam-1") => authHeader(app, { sub: parentId, familyId, role: "parent" });
+const signedIn = (parentId: string, familyId = "fam-1") => authHeader(app, familyId, parentId);
 const inApp = (parentId: string) => app.inject({ method: "GET", url: "/v1/family/deletion", headers: signedIn(parentId) });
 const cancelInApp = (parentId: string, id: string) =>
   app.inject({ method: "POST", url: "/v1/family/deletion/cancel", headers: signedIn(parentId), payload: { id } });
@@ -249,6 +249,7 @@ describe("#2400 the family is deleted after seven days", () => {
       expect(deleted()).toBe(false);
     });
     it("a guardian deletes only their own account and is never offered this", async () => {
+      parents = [parents[1]!]; // no other parent who could count as a way
       expect((await step(await newLink(GUARDIAN.email), "wait")).body).not.toContain("will be deleted on");
       expect(rows).toHaveLength(0);
     });
@@ -314,7 +315,16 @@ describe("#2400 the family is deleted after seven days", () => {
       expect((await cancelInApp(id, rows[0]!.id)).statusCode).toBe(200);
       await settleFamilyWaits();
       expect((await inApp(id)).json()).toEqual({ deletion: null });
-      expect(to(OWNER.email).at(-1)!.subject).toContain("The deletion was cancelled");
+      const told = to(OWNER.email).at(-1)!;
+      expect(told.subject).toContain("The deletion was cancelled");
+      // The owner reads who it was, and nothing about a password when it was another parent (Ahmed, #2400).
+      const other = id !== OWNER.id;
+      const link = to(OWNER.email)[0]!.text.match(/\/v1\/account\/delete\/cancel\?token=[^\s"]+/)![0];
+      const page = (await app.inject({ method: "GET", url: link })).body;
+      for (const words of [told.text, page]) {
+        expect(words.includes("Another parent in your family cancelled")).toBe(other);
+        expect(words.includes("knows your password")).toBe(!other);
+      }
       for (const at of [6 * DAY, 7 * DAY, 9 * DAY]) await tick(at);
       expect(deleted()).toBe(false);
     });
@@ -478,7 +488,7 @@ describe("#2400 the family is deleted after seven days", () => {
     it("a server that stopped in the middle is followed by another, after half an hour", async () => {
       await start();
       await tick(6 * DAY);
-      prismaMock.family.delete.mockRejectedValueOnce(new Error("database gone"));
+      prismaMock.child.findMany.mockRejectedValueOnce(new Error("database gone"));
       expect(await tick(7 * DAY)).toEqual({ deleted: 0, ended: 0, failed: 1 });
       expect(rows[0]!.state).toBe("deleting");
       expect((await tick(7 * DAY + 29 * 60_000)).deleted).toBe(0);

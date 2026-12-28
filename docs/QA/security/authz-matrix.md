@@ -97,6 +97,8 @@ read. So the co-parent and guardian columns show the same codes unless a route n
 | `POST /v1/family/children/:id/consent` | family 199 | 201 | 403o | 403o | 403f | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
 | `GET /v1/family/children/:id/consent` | family 236 | 200 | 200 | 200 | 403f | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
 | `POST /v1/family/children/:id/consent/revoke` | family 270 | 200 | 403o | 403o | 403f | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
+| `GET /v1/family/deletion` (#2400) | family | 200 | 200 | 200 | own | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
+| `POST /v1/family/deletion/cancel` (#2400) | family | 200 | 200 | 200 | 409 | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
 | `GET /v1/family/export` | family 300 | 200 | 403o | 403o | own | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
 | `POST /v1/family/invites` | invites 33 | 201 | 403o | 403o | own | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
 | `GET /v1/family/invites` | invites 61 | 200 | 200 | 200 | own | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
@@ -196,6 +198,8 @@ The digest row is keyed by **family**, not by parent, so since #354 writing it a
 | `POST /v1/account/deletion-request` (#442 PR 3) | account 288 | 202 with one body for every well-formed address, known or not, answered before the lookup; 400 for a malformed one. `AUTH_RATE_LIMIT` |
 | `GET /v1/account/delete/confirm?token=` (#442 PR 3) | account 305 | 200 password page for a live token, and nothing is spent; 404 page for an unknown, expired or used one; 400 page for a malformed one |
 | `POST /v1/account/delete/confirm` (#442 PR 3) | account 323 | 200 for a live token **and** the right password (and MFA code): spends it and erases (owner: the family; anyone else: themselves); 401 page on a wrong password or code, the token not spent; 409 `consent_records_held`, not spent; 404/400 page for a dead or malformed token. With two steps and no authenticator (#2379): the password sends a code to the sign-in phone and deletes nothing; then `step=code` with that code, or `step=recovery` with the password and one unused recovery code. 409 page for no phone or one verified less than 24 hours ago; 429 page for too many wrong codes or a second code within a minute; 503 page if the message could not be sent. `AUTH_RATE_LIMIT` |
+| `GET /v1/account/delete/cancel?token=` (#2400) | account | 200 one-button page for a token of that purpose while the wait runs, and nothing changes; 409 page once the deletion has started or is done; 404 page for any other token |
+| `POST /v1/account/delete/cancel` (#2400) | account | Cancels the request the token names: 200 page, also the second time; 409 and 404 pages as above |
 | `GET /reset?token=` (#789) | linkPages | 200 new-password form for a token this API signed for `password_reset`, and nothing is spent; 404 page otherwise |
 | `POST /reset` (#789) | linkPages | Calls `POST /v1/auth/reset/confirm` in-process with the caller's address: 200 page once; 404 page for a spent, superseded or expired link; 400 page (link not spent) for a short password or two different ones; 503 page with the link still usable. The inner route's `AUTH_RATE_LIMIT` applies |
 | `GET /mfa/reset/confirm?token=`, `GET /mfa/reset/cancel?token=` (#789) | linkPages | 200 one-button page for a token of that purpose, and nothing changes; 404 page otherwise |

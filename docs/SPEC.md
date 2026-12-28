@@ -132,6 +132,16 @@ password sends a six-digit code to the phone the parent signs in with (`step=cod
 `way=recovery` the page takes the password and one unused recovery code instead (`step=recovery`). The code lives
 10 minutes, belongs to that one link, and a number verified less than 24 hours ago gets none. After any deletion
 on this page the account's address gets one mail with what was deleted and when.
+**Deleting the family after seven days (#2400, ADR-0052 amendment).** An owner who has no authenticator, no phone for a
+code, no recovery code, no paired child device and no other owner or co-parent gets this offer after the right password
+(`step=wait`, with the password again). A changed password, phone or second step in the last seven days gives a page with
+the time from which it works. The start needs a first email that was sent. Every parent of the family gets an email and a
+push at the start, after three and a half days, a day before and at the end; the stored phone number gets one text message
+at the start. `GET /v1/family/deletion` tells every signed-in parent about it, and `POST /v1/family/deletion/cancel {id}`
+and the link in the owner's emails (`/v1/account/delete/cancel?token=`, the button on that page) cancel it without a
+password. A five-minute job checks the conditions again at the end, then runs the same erase, or ends the request and says
+so. It never deletes less than 24 hours after the last reminder to the owner; `deleteAt` moves instead. No route starts,
+shortens or finishes it for somebody else (`lib/familyDeletionWait.ts`, table `FamilyDeletionRequest`).
 **When the owner deletes the family, every parent is told (#2401).** In the app and on the page alike: the owner gets
 the mail above, every other parent and guardian one that says the family and their account are gone and the
 children's devices are no longer protected. The addresses are read before the deletion, kept in memory only and used

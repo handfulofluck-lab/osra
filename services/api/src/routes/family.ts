@@ -602,7 +602,7 @@ export async function familyRoutes(app: FastifyInstance) {
     const user = req.user as AuthedUser;
     const parent = await prisma.parent.findUnique({ where: { id: user.sub }, select: { familyId: true } });
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
-    const done = await cancelFamilyWait({ id: parsed.data.id, familyId: parent.familyId }, (payload) => app.jwt.sign(payload), req.log);
+    const done = await cancelFamilyWait({ id: parsed.data.id, familyId: parent.familyId }, (payload) => app.jwt.sign(payload), req.log, user.sub);
     return done === "cancelled" ? { ok: true } : reply.code(409).send({ error: "deletion_not_waiting" });
   });
 
