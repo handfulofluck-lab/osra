@@ -6,7 +6,8 @@ import type { MfaResetRequest as MfaResetRequestRow } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { fillFamilyTimeZone } from "../lib/familyTimeZone.js";
-import { cancelResetLink, cancelTokenSigner, parentEmailLocale, startResetNotices } from "../lib/mfaResetNotices.js";
+import { cancelResetLink, cancelTokenSigner, parentEmailLocale, startOwnResetPush, startResetNotices } from "../lib/mfaResetNotices.js";
+import { pushTargetsOf, type PushTarget } from "../lib/mfaResetPush.js";
 import { appPublicUrl, emailConfigured, getEmailSender } from "../lib/email/index.js";
 import {
   emailVerificationEmail,
@@ -978,7 +979,11 @@ export async function authRoutes(app: FastifyInstance) {
     witness: { kind: "device" | "parent"; ref: string | null },
     req: FastifyRequest,
   ): Promise<Date | null> => {
-    await revokeAllRefreshTokens(request.parentId);
+    // Read in the step that signs the parent out and empties their push list, right before it does.
+    let ownPhones: PushTarget[] = [];
+    await revokeAllRefreshTokens(request.parentId, async (tx) => {
+      ownPhones = await pushTargetsOf(tx, request.parentId);
+    });
     const witnessAt = new Date();
     const windowEndsAt = resetWindowEndsAt(witnessAt);
     const claimed = await prisma.mfaResetRequest.updateMany({
@@ -986,6 +991,7 @@ export async function authRoutes(app: FastifyInstance) {
       data: { state: "witness_passed", witnessKind: witness.kind, witnessRef: witness.ref, witnessAt, windowEndsAt },
     });
     if (claimed.count !== 1) return null;
+    startOwnResetPush(request.parentId, ownPhones, req.log);
     startResetNotices(request.id, "started", signCancelToken, req.log);
     // The code has done its job; nothing in the command queue may keep it.
     await clearResetCodePayloads(request.id).catch((err) =>
