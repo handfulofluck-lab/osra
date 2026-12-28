@@ -151,12 +151,15 @@ class ScanOneWaitTest {
             at(14_000)
             fault = fails
             var before = tries.get()
-            queue.flush()
-            assertEquals(before + 1, tries.get())
+            // Codex's row in the real queue: ten at once, and one request. Without a wait there is only one call to make.
+            (1..if (waits > 0L) 10 else 1).map { launch(Dispatchers.IO) { queue.flush() } }.joinAll()
+            assertEquals("$waits", before + 1, tries.get())
             fault = null
             store(1) // a new, healthy line
             before = tries.get()
             if (waits > 0L) {
+                at(14_001)
+                queue.flush()
                 at(14_000 + waits - 1)
                 (1..10).map { launch(Dispatchers.IO) { queue.flush() } }.joinAll()
                 queue = queue() // a restart
