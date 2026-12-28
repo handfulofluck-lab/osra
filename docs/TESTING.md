@@ -1098,6 +1098,7 @@ account without a password; and a removal during a lock. Three programs try all 
 Windows' three programs and the desktop, also while the page and its helper start again after a crash and at a later lock: one
 of the same person with ordinary rights and one in a second standard account must get no right at all. The third runs as
 administrator and gets some. That is **not a pass but the known limit**: whoever is an administrator can switch OSRA off anyway.
+The resolution is changed while the page is on its own desktop: it covers the whole screen within two seconds, and what is typed stays.
 The same script has a second part (`-Part lock-help`, a job of its own): Windows doesn't let its three programs come to the
 page. The value `LockPageNotes` in `HKLM\SOFTWARE\OSRA`, which only an administrator can write, says how many of them still
 may, so every run has the refusal from the start and the one in the middle. The page then speaks by itself and has number keys;
@@ -2832,6 +2833,41 @@ Include the Full updater R8 fix (#1538) in the first combined build with this ch
 Run `node --test scripts/check-staging-update-manifest.mjs` for synthetic promotion receipts and
 failure cases. For the updater crash regression, inspect the minified Full candidate's Moshi adapter
 target, then record a signed-manifest parse and worker result on the approved pilot.
+
+### Self-update status in the capability report (#1684)
+
+The Full capability report carries an `update` block beside `pendingUpdate`: the actual `production`,
+`stable` or `test` channel, the terminal `lastCheckAt`, one of `up_to_date`, `downloaded`, `prompted`,
+`installed` or `failed`, and an enum-only `failureCode` when failed. Play omits the block; there is no
+Android `source` field. `downloaded` means verified, retained and installer-session committed, not
+installed. Only the Full package-replacement receiver reports `installed`, after the existing tamper
+alert and with the new build in `client.build`. A verified APK that cannot be retained stops before
+installer commit and reports `failed/storage`, never a false `downloaded`.
+
+The terminal check tuple is committed atomically and read from one preference snapshot under the same
+lock. A process death before commit leaves the previous result; a death after commit but before upload
+leaves the accepted fingerprint unchanged so a later worker retries. A failed worker-state commit retries
+with WorkManager backoff and never triggers an upload. A worker's `downloaded` write is skipped when an
+installer callback has already recorded a newer outcome. Installer broadcasts persist first, show their
+existing prompt/alert, then upload through `goAsync()` on IO, never by blocking the broadcast main thread.
+A missing manifest is `failed/bad_manifest`; only a verified `NOT_NEWER` is `up_to_date`.
+
+Changed channel/result/failure code triggers an immediate report; a `lastCheckAt`-only change waits for
+periodic telemetry. Run `testFullDebugUnitTest` for atomic recovery, commit failure, callback ordering,
+exact failure codes and the non-blocking broadcast row, and both `testFullDebugUnitTest` and
+`testPlayDebugUnitTest` for the report shapes and Retrofit enumeration that asserts every `ApiService`
+method sends the client header. Device proof remains the ADR-0060 over-the-air row on the Redmi and
+Flip4, not a claim from these JVM tests.
+
+### Update alerts that name the build (#1799)
+
+A refused update (`update_blocked` with `targetBuild`) names the waiting build and the child phone's own
+button, `full_update_guide_continue`; if that button's text changes, change the seven
+`alertBodyUpdateBlockedVersioned` and `alertBodyUpdateNotificationsBlockedVersioned` lines too. The
+`replaced` alert carries `metadata.build`. A missing or unusable number keeps the older wording. Run
+`flutter test test/update_blocked_1704_test.dart test/update_blocked_frames_1704_test.dart` in the parent
+app and `vitest run test/update-blocked-1704.test.ts` in the API; the API file also covers closing
+`update_blocked` and `update_overdue` alerts once the phone reports the build.
 
 ## Which build is a device on (ADR-0060, #1683)
 

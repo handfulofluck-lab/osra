@@ -100,6 +100,7 @@ internal static class Screen
         ["count"] => CountStarts(),
         ["counted"] => Counted(),
         ["small"] => OnInput(MakeSmall),
+        ["size", var width, var height] => OnInput(() => ChangeSize(uint.Parse(width), uint.Parse(height))),
         // Several at once, as near to each other as it goes.
         ["end", .. var pids] => End([.. pids.Select(int.Parse)]),
         _ => throw new ArgumentException($"unknown: {words[0]}"),
@@ -140,6 +141,36 @@ internal static class Screen
             return true;
         }
     }
+
+    /// <summary>Another resolution of the screen, on the desktop in front. 0 means that Windows has done it.</summary>
+    private static object ChangeSize(uint width, uint height)
+    {
+        var before = new[] { GetSystemMetrics(0), GetSystemMetrics(1) };
+        var mode = new Mode { Size = (ushort)Marshal.SizeOf<Mode>() };
+        if (!EnumDisplaySettings(null, -1, ref mode)) return new { result = -100, before, after = before };
+        (mode.Width, mode.Height, mode.Fields) = (width, height, 0x180000);
+        var result = ChangeDisplaySettings(ref mode, 0);
+        return new { result, before, after = new[] { GetSystemMetrics(0), GetSystemMetrics(1) } };
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct Mode
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+        public ushort Spec, Driver, Size, Extra;
+        public uint Fields;
+        public int X, Y;
+        public uint Orientation, FixedOutput;
+        public short Color, Duplex, YResolution, TTOption, Collate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Form;
+        public ushort LogPixels;
+        public uint Bits, Width, Height, Flags, Frequency, IcmMethod, IcmIntent, Media, Dither, Reserved1, Reserved2, PanningWidth, PanningHeight;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "EnumDisplaySettingsW")]
+    private static extern bool EnumDisplaySettings(string? device, int number, ref Mode mode);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "ChangeDisplaySettingsW")]
+    private static extern int ChangeDisplaySettings(ref Mode mode, uint flags);
 
     /// <summary>Asks Windows once to make the window in front small, if it is one of the frame for Windows' apps. Closes nothing.</summary>
     private static object MakeSmall()

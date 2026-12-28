@@ -39,9 +39,12 @@ public struct LocationPing: Codable, Equatable {
         self.timestamp = timestamp
     }
 
-    public init(_ location: CLLocation) {
+    /// Nil for a position Core Location itself calls invalid: a negative horizontal accuracy means that the
+    /// coordinate says nothing. Sent with accuracy 0 it looked like the most exact position of all.
+    public init?(_ location: CLLocation) {
+        guard location.horizontalAccuracy >= 0, CLLocationCoordinate2DIsValid(location.coordinate) else { return nil }
         self.init(lat: location.coordinate.latitude, lng: location.coordinate.longitude,
-                  accuracyM: max(0, location.horizontalAccuracy), timestamp: location.timestamp)
+                  accuracyM: location.horizontalAccuracy, timestamp: location.timestamp)
     }
 }
 
@@ -330,7 +333,7 @@ public final class LocationController {
 
     func record(_ locations: [CLLocation]) async {
         guard !locations.isEmpty, AgentIdentityStore.load() != nil else { return }
-        LocationBuffer.append(locations.map(LocationPing.init))
+        LocationBuffer.append(locations.compactMap { LocationPing($0) })
         await Self.backgroundTask("location-upload") { [weak self] in await self?.flush() }
     }
 
@@ -379,23 +382,23 @@ public final class LocationController {
         case .background: break
         }
         var fix = "fresh"
-        var location = await source.requestOneFix(timeout: Self.fixTimeout)
+        var point: LocationPing?
         // `requestLocation()` can answer with a recent fix Core Location already held (Claude on #390): over a
         // minute old it is reported `cached`, so the parent's "fresh" means fresh; over five minutes it is no answer.
-        if let got = location {
+        // An invalid position is no answer either, fresh or held.
+        if let got = await source.requestOneFix(timeout: Self.fixTimeout) {
             let age = now.timeIntervalSince(got.timestamp)
-            if age > Self.maxCachedAge {
-                location = nil
-            } else if age > Self.maxFreshAge {
-                fix = "cached"
+            if age <= Self.maxCachedAge {
+                point = LocationPing(got)
+                if age > Self.maxFreshAge { fix = "cached" }
             }
         }
-        if location == nil, let last = source.lastFix, now.timeIntervalSince(last.timestamp) < Self.maxCachedAge {
-            location = last
+        if point == nil, let last = source.lastFix, now.timeIntervalSince(last.timestamp) < Self.maxCachedAge {
+            point = LocationPing(last)
             fix = "cached"
         }
-        guard let location else { return .failed(reason: LocateAck.unavailable) }
-        LocationBuffer.append([LocationPing(location)])
+        guard let point else { return .failed(reason: LocateAck.unavailable) }
+        LocationBuffer.append([point])
         let outcome = await flush()
         guard outcome == .stored else {
             Self.logger.error("locate_now point not stored (\(String(describing: outcome), privacy: .public)); no ack")
