@@ -604,14 +604,30 @@ describe("authenticated email verification resend", () => {
     const app = await buildApp(meRoutes, "/v1/me");
     capture.failNext = true;
     const failed = await resend(app);
-    expect(failed.statusCode).toBe(202);
-    expect(failed.body).toBe(RESEND_BODY);
+    // #2251, mutant: answer 202; the app then says that a link is on its way.
+    expect(failed.statusCode).toBe(503);
+    expect(failed.json()).toEqual({ error: "verification_unavailable" });
     expect(fake.tokens).toEqual([]);
     const retry = await resend(app);
     expect(retry.statusCode).toBe(202);
     expect(retry.body).toBe(RESEND_BODY);
     expect(fake.tokens).toHaveLength(1);
     expect(capture.sent).toHaveLength(1);
+    await app.close();
+  });
+
+  it("R6b a link that could not be made, or a sender that throws, is not reported as sent (#2251)", async () => {
+    // Mutant: answer 202 for every caught error, not only for the cooldown and the cap.
+    const { fake, capture } = wireResendRoute();
+    const app = await buildApp(meRoutes, "/v1/me");
+    const send = vi.spyOn(capture, "send").mockRejectedValueOnce(new Error("synthetic"));
+    expect((await resend(app)).statusCode).toBe(503);
+    expect(fake.tokens).toEqual([]);
+    send.mockRestore();
+    prismaMock.$transaction.mockRejectedValueOnce(new Error("synthetic"));
+    expect((await resend(app)).statusCode).toBe(503);
+    expect(capture.sent).toEqual([]);
+    expect((await resend(app)).statusCode).toBe(202);
     await app.close();
   });
 
@@ -702,7 +718,7 @@ describe("authenticated email verification resend", () => {
     const replacementToken = capture.sent[0].text.match(/verify-email\?token=([a-f0-9]{64})/)?.[1];
     expect(replacementToken).toBeTruthy();
     finishFirstSend();
-    expect((await first).body).toBe(RESEND_BODY);
+    expect((await first).statusCode).toBe(503);
     send.mockRestore();
 
     const live = fake.tokens.filter((row) => row.usedAt === null);

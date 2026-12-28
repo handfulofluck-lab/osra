@@ -224,18 +224,27 @@ class PairingActivity : ComponentActivity() {
         awaitingExternalSetupReturn = true
         ownPromptResultPending = true
         disclosureAsked = topic
+        disclosureOpenedWithoutPairing = hasNoPairing()
         disclosureLauncher.launch(topic)
     }
 
     /** The topic on screen: Not now and Back return no topic, and only [DisclosureTopic.APP_INFO] keeps a no. */
     private var disclosureAsked: DisclosureTopic? = null
 
+    /** #442: the pairing can be removed while the question is on screen, see [AppInfoSharing.answerCounts]. */
+    private var disclosureOpenedWithoutPairing = false
+
     /** #442: app information stays on the phone until someone agrees. The setup list can ask again. */
     private fun declineAppInfo() {
-        AppInfoSharing.decline(this)
+        val noPairing = hasNoPairing()
+        if (!AppInfoSharing.answerCounts(disclosureOpenedWithoutPairing, noPairing)) return
+        AppInfoSharing.decline(this, beforePairing = noPairing)
         skippedPermissionSteps.add(OnboardingPolicy.Grant.USAGE_ACCESS)
         sendAppInfoState()
     }
+
+    /** Only a clear "no pairing" counts: an answer on a phone that can't tell is not carried into the next pairing. */
+    private fun hasNoPairing(): Boolean = PairingClassifier.canStartSave(settings.currentDecisionSnapshot())
 
     /** #442: tells the server now, and after Agree sends the first list, instead of at the next 15-minute tick. */
     private fun sendAppInfoState() {
@@ -341,6 +350,11 @@ class PairingActivity : ComponentActivity() {
         if (activeGuidedStage == GuidedStage.COMPLETE) showComplete()
     }
 
+    /** `elapsedRealtime` of the last question to Android about location or notifications. */
+    private var askedAndroidAtMs = 0L
+    private var askedForPreciseLocation = false
+    private var couldExplainPreciseLocation = false
+
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { permissions ->
@@ -348,6 +362,19 @@ class PairingActivity : ComponentActivity() {
         TamperState.endOwnPermissionPrompt()
         val granted = permissions[android.Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (ApproximateLocation.needsAppInfoPage(
+                wasOnlyApproximate = askedForPreciseLocation,
+                hasFineNow = grants.holds(android.Manifest.permission.ACCESS_FINE_LOCATION),
+                couldExplainBefore = couldExplainPreciseLocation,
+                couldExplainAfter = shouldShowRequestPermissionRationale(android.Manifest.permission.ACCESS_FINE_LOCATION),
+                answeredAfterMs = android.os.SystemClock.elapsedRealtime() - askedAndroidAtMs,
+            )
+        ) {
+            askedForPreciseLocation = false
+            awaitingExternalSetupReturn = true
+            runCatching { startActivity(grants.appInfoIntent()) }
+            return@registerForActivityResult
+        }
         lifecycleScope.launch {
             if (granted) {
                 // Short yield so the activity window is fully resumed before starting FGS
@@ -369,6 +396,45 @@ class PairingActivity : ComponentActivity() {
         closeParentSettingsIfReturnIsStale()
         TamperState.endOwnPermissionPrompt()
         onPermissionOrActionReturned()
+    }
+
+    private var notificationsAnsweredBefore = false
+    private var couldExplainNotifications = false
+
+    /** Yes, no, or no question at all: each is an answer, and the setup goes on. */
+    private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        closeParentSettingsIfReturnIsStale()
+        TamperState.endOwnPermissionPrompt()
+        val openSettings = NotificationQuestion.needsSettingsPage(
+            granted = granted,
+            answeredBefore = notificationsAnsweredBefore,
+            couldExplainBefore = couldExplainNotifications,
+            couldExplainAfter = shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS),
+            answeredAfterMs = android.os.SystemClock.elapsedRealtime() - askedAndroidAtMs,
+        )
+        NotificationQuestion.markAnswered(this)
+        skippedPermissionSteps.add(OnboardingPolicy.Grant.NOTIFICATIONS)
+        if (openSettings) openNotificationSettings() else onPermissionOrActionReturned()
+    }
+
+    private fun requestNotifications() {
+        notificationsAnsweredBefore = NotificationQuestion.isAnswered(this)
+        if (Build.VERSION.SDK_INT < 33 || grants.holds(android.Manifest.permission.POST_NOTIFICATIONS)) {
+            NotificationQuestion.markAnswered(this)
+            openNotificationSettings()
+            return
+        }
+        couldExplainNotifications = shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)
+        awaitingExternalSetupReturn = true
+        TamperState.beginOwnPermissionPrompt()
+        askedAndroidAtMs = android.os.SystemClock.elapsedRealtime()
+        runCatching { notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
+    }
+
+    private fun openNotificationSettings() {
+        awaitingExternalSetupReturn = true
+        runCatching { startActivity(NotificationQuestion.settingsIntent(this)) }
     }
 
     private fun launchBackgroundLocationPermission() {
@@ -413,6 +479,16 @@ class PairingActivity : ComponentActivity() {
     /** Plan 1.6: live grant state, asked of the OS on every render. */
     private val grants: GrantChecks by lazy { GrantChecks(this, deviceAdmin) }
 
+    private fun hasOnlyApproximateLocation(): Boolean = ApproximateLocation.isOnlyApproximate(
+        hasFine = grants.holds(android.Manifest.permission.ACCESS_FINE_LOCATION),
+        hasCoarse = grants.holds(android.Manifest.permission.ACCESS_COARSE_LOCATION),
+    )
+
+    /** The location step has nothing left to ask but "exact or approximate" (#2100). */
+    private fun asksForPreciseLocation(row: OnboardingPolicy.Row): Boolean =
+        row.grant == OnboardingPolicy.Grant.LOCATION && !row.granted &&
+            grants.isGranted(row.grant) && hasOnlyApproximateLocation()
+
     private fun currentOnboardingRows(): List<OnboardingPolicy.Row> {
         val rows = OnboardingPolicy.rows(
             BuildConfig.CAPTURE_NOTIFICATIONS,
@@ -420,6 +496,14 @@ class PairingActivity : ComponentActivity() {
             batterySwitchAvailable = grants.batterySwitchAvailable(),
         ) { grants.isGranted(it) }
             .let { OnboardingPolicy.withAppInfoChoice(it, AppInfoSharing.choice(this)) }
+            .let {
+                NotificationQuestion.withAnswer(
+                    it,
+                    open = !NotificationQuestion.isAnswered(this) &&
+                        !SetupCompletionStore.isCompletedForDevice(this, settings.deviceIdSync()),
+                )
+            }
+            .let { ApproximateLocation.withChoice(it, hasOnlyApproximateLocation(), ApproximateLocation.isKept(this)) }
         val update = ChildUpdateSchedule.reportState(this) ?: return rows
         return rows + OnboardingPolicy.Row(OnboardingPolicy.Grant.INSTALL_UPDATES, update.installPermission)
     }
@@ -495,6 +579,7 @@ class PairingActivity : ComponentActivity() {
         pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
             ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
         disclosureAsked = DisclosureTopic.fromName(savedInstanceState?.getString(KEY_DISCLOSURE_ASKED))
+        disclosureOpenedWithoutPairing = savedInstanceState?.getBoolean(KEY_DISCLOSURE_WITHOUT_PAIRING, false) ?: false
         savedInstanceState?.getStringArrayList(KEY_SKIPPED_GRANTS)?.forEach { name ->
             OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { skippedPermissionSteps.add(it) }
         }
@@ -857,6 +942,7 @@ class PairingActivity : ComponentActivity() {
             outState.putStringArrayList(KEY_SKIPPED_GRANTS, ArrayList(skippedPermissionSteps.map { it.name }))
         }
         disclosureAsked?.let { outState.putString(KEY_DISCLOSURE_ASKED, it.name) }
+        outState.putBoolean(KEY_DISCLOSURE_WITHOUT_PAIRING, disclosureOpenedWithoutPairing)
         val review = scanFlow.state as? PairingScanFlow.State.Review
         if (review != null) outState.putString(KEY_SCANNED_QR, review.payload.encode())
         (formServer?.text?.toString() ?: composeServer.takeIf { it.isNotEmpty() })?.let {
@@ -1894,11 +1980,11 @@ class PairingActivity : ComponentActivity() {
             // exist only where the capability does; the notice below says what this build cannot capture.
             if (BuildConfig.CAPTURE_CALL_SMS) {
                 addView(
-                    label(getString(R.string.setup_call_sms_invite)),
+                    label(getString(FullSetupTexts.callSmsInvite)),
                 )
                 addView(
                     Button(this@PairingActivity).apply {
-                        text = getString(R.string.setup_grant_call_sms)
+                        text = getString(FullSetupTexts.callSmsButton)
                         setOnClickListener { launchCommsPermissions() }
                     },
                 )
@@ -1949,6 +2035,7 @@ class PairingActivity : ComponentActivity() {
                 val overlayPart2 = g == OnboardingPolicy.Grant.OVERLAY &&
                     !row.granted &&
                     MiuiBackgroundPopupPolicy.isPart2BackgroundPopup(this)
+                val precise = asksForPreciseLocation(row)
                 ChecklistRowUi(
                     title = when {
                         overlayPart2 -> getString(R.string.overlay_part2_title)
@@ -1957,6 +2044,7 @@ class PairingActivity : ComponentActivity() {
                     },
                     whyOneSentence = when {
                         overlayPart2 -> getString(R.string.overlay_part2_why)
+                        precise -> getString(R.string.location_approximate_why)
                         c05 -> getString(g.c05WhyRes)
                         else -> getString(g.whyRes)
                     },
@@ -1971,10 +2059,12 @@ class PairingActivity : ComponentActivity() {
                     oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) },
                     grantLabel = when {
                         overlayPart2 -> getString(R.string.overlay_part2_button)
+                        precise -> getString(R.string.location_action_precise)
                         c05 -> getString(g.c05ButtonRes)
                         else -> getString(R.string.setup_grant_button, getString(g.titleRes))
                     },
-                    onGrant = { requestGrant(g) },
+                    // Only the step has "Keep approximate location", so the list leads there.
+                    onGrant = { if (precise) showPermissionStep(rows, row, firstRun) else requestGrant(g) },
                 )
             },
             footerLabel = when {
@@ -2031,12 +2121,12 @@ class PairingActivity : ComponentActivity() {
             )
             RestrictedSettingsGuideCopy(
                 steps = listOf(
-                    getString(R.string.restricted_settings_step_1, serviceLabel),
-                    getString(R.string.restricted_settings_step_2),
-                    getString(R.string.restricted_settings_step_3, serviceLabel),
+                    getString(FullSetupTexts.restrictedStep1, serviceLabel),
+                    getString(FullSetupTexts.restrictedStep2),
+                    getString(FullSetupTexts.restrictedStep3, serviceLabel),
                 ),
-                openAppInfoButton = getString(R.string.restricted_settings_open_app_info),
-                waitingLine = getString(R.string.restricted_settings_waiting, serviceLabel),
+                openAppInfoButton = getString(FullSetupTexts.restrictedOpenAppInfo),
+                waitingLine = getString(FullSetupTexts.restrictedWaiting, serviceLabel),
             )
         } else {
             null
@@ -2045,6 +2135,7 @@ class PairingActivity : ComponentActivity() {
         val overlayPart2 = g == OnboardingPolicy.Grant.OVERLAY &&
             !row.granted &&
             MiuiBackgroundPopupPolicy.isPart2BackgroundPopup(this)
+        val precise = asksForPreciseLocation(row)
         val showMiuiConfirm = g == OnboardingPolicy.Grant.OVERLAY &&
             !row.granted &&
             MiuiBackgroundPopupPolicy.needsParentConfirmation(this)
@@ -2084,6 +2175,7 @@ class PairingActivity : ComponentActivity() {
                     getString(R.string.miui_battery_saver_why)
                 miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
                     getString(R.string.miui_battery_confirm_why)
+                precise -> getString(R.string.location_approximate_why)
                 c05 -> getString(g.c05WhyRes)
                 else -> getString(g.whyRes)
             },
@@ -2093,6 +2185,7 @@ class PairingActivity : ComponentActivity() {
                     getString(R.string.miui_battery_saver_button)
                 miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
                     getString(R.string.miui_battery_reopen_button)
+                precise -> getString(R.string.location_action_precise)
                 c05 -> getString(g.c05ButtonRes)
                 else -> getString(R.string.setup_grant_button, getString(g.titleRes))
             },
@@ -2118,7 +2211,12 @@ class PairingActivity : ComponentActivity() {
             },
             confirmAsPrimary = promoteMiuiBatteryConfirm,
             stillOffWarning = if (miuiStillOff) getString(R.string.miui_popup_off) else null,
-            skipLabel = if (!row.required) getString(R.string.setup_skip) else null,
+            skipLabel = when {
+                precise -> getString(R.string.location_approximate_keep)
+                g == OnboardingPolicy.Grant.NOTIFICATIONS -> getString(R.string.disclosure_not_now)
+                !row.required -> getString(R.string.setup_skip)
+                else -> null
+            },
             checklistLabel = getString(R.string.setup_checklist_button),
         )
         replaceWithCompose {
@@ -2152,7 +2250,19 @@ class PairingActivity : ComponentActivity() {
                     }
                     else -> null
                 },
-                onSkip = if (!row.required) {
+                onSkip = if (precise) {
+                    {
+                        ApproximateLocation.keep(this@PairingActivity)
+                        onPermissionOrActionReturned()
+                    }
+                } else if (g == OnboardingPolicy.Grant.NOTIFICATIONS) {
+                    {
+                        NotificationQuestion.markAnswered(this@PairingActivity)
+                        // Later, from the list, the row is no longer required and would come up again as the next step.
+                        skippedPermissionSteps.add(g)
+                        onPermissionOrActionReturned()
+                    }
+                } else if (!row.required) {
                     {
                         skippedPermissionSteps.add(g)
                         val remaining = nextUngrantedPermissionStep(rows)
@@ -2213,7 +2323,12 @@ class PairingActivity : ComponentActivity() {
             DisclosureTopic.ACCESSIBILITY ->
                 grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)
             DisclosureTopic.APP_INFO -> {
-                AppInfoSharing.agree(this, minutesToday = rules.totalMinutesUsedToday())
+                val noPairing = hasNoPairing()
+                if (!AppInfoSharing.answerCounts(disclosureOpenedWithoutPairing, noPairing)) {
+                    onPermissionOrActionReturned()
+                    return
+                }
+                AppInfoSharing.agree(this, minutesToday = rules.totalMinutesUsedToday(), beforePairing = noPairing)
                 sendAppInfoState()
                 if (grants.isGranted(OnboardingPolicy.Grant.USAGE_ACCESS)) {
                     onPermissionOrActionReturned()
@@ -2227,7 +2342,7 @@ class PairingActivity : ComponentActivity() {
             DisclosureTopic.LOCATION -> {
                 val hasAny = ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                     ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                if (hasAny && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) launchBackgroundLocationPermission()
+                if (hasAny && !grants.isGranted(OnboardingPolicy.Grant.LOCATION)) launchBackgroundLocationPermission()
                 else requestLocationPermission()
             }
             DisclosureTopic.WEB_FILTER -> {
@@ -2252,6 +2367,7 @@ class PairingActivity : ComponentActivity() {
         }
         when (g) {
             OnboardingPolicy.Grant.DEVICE_ADMIN -> launchAdminSheet()
+            OnboardingPolicy.Grant.NOTIFICATIONS -> requestNotifications()
             OnboardingPolicy.Grant.BATTERY -> {
                 awaitingExternalSetupReturn = true
                 val plan = grants.planBatteryLaunch()
@@ -2780,20 +2896,15 @@ class PairingActivity : ComponentActivity() {
     }
 
     private fun requestLocationPermission() {
-        val perms = if (Build.VERSION.SDK_INT >= 33) {
-            arrayOf(
-                android.Manifest.permission.ACCESS_FINE_LOCATION,
-                android.Manifest.permission.ACCESS_COARSE_LOCATION,
-                android.Manifest.permission.POST_NOTIFICATIONS,
-            )
-        } else {
-            arrayOf(
-                android.Manifest.permission.ACCESS_FINE_LOCATION,
-                android.Manifest.permission.ACCESS_COARSE_LOCATION,
-            )
-        }
+        askedForPreciseLocation = hasOnlyApproximateLocation()
+        couldExplainPreciseLocation = shouldShowRequestPermissionRationale(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        val perms = arrayOf(
+            android.Manifest.permission.ACCESS_FINE_LOCATION,
+            android.Manifest.permission.ACCESS_COARSE_LOCATION,
+        )
         awaitingExternalSetupReturn = true
         TamperState.beginOwnPermissionPrompt()
+        askedAndroidAtMs = android.os.SystemClock.elapsedRealtime()
         runCatching { locationPermissionLauncher.launch(perms) }
             .onFailure { TamperState.endOwnPermissionPrompt() }
     }
@@ -2834,7 +2945,7 @@ class PairingActivity : ComponentActivity() {
      */
     private fun onLocationStatusAction(status: LocationStatus) {
         when (status) {
-            LocationStatus.MISSING_PERMISSION, LocationStatus.MISSING_BACKGROUND ->
+            LocationStatus.MISSING_PERMISSION, LocationStatus.MISSING_BACKGROUND, LocationStatus.APPROXIMATE ->
                 requestDisclosure(DisclosureTopic.LOCATION)
             LocationStatus.SERVICE_STOPPED -> {
                 if (!startLocationServiceIfPermitted()) {
@@ -3142,19 +3253,21 @@ class PairingActivity : ComponentActivity() {
             )
         }
 
-        val activityItems = usageSnapshot.entries
-            .filter { it.value > 0 }
-            .sortedByDescending { it.value }
-            .take(10)
-            .map { (pkg, mins) ->
-                val resolved = runCatching {
-                    packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-                }.getOrNull()?.takeIf { it.isNotBlank() } ?: pkg
-                com.familyshield.agent.ui.home.ChildActivityItemUi(
-                    appName = com.familyshield.agent.ui.home.AdultsNameFormatter.firstStrongIsolate(resolved),
-                    durationText = formatChildHomeDuration(mins),
-                )
+        val activityItems = com.familyshield.agent.ui.home.ChildActivityPolicy.lines(usageSnapshot) { pkg ->
+            runCatching {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+            }.getOrNull()
+        }.map { line ->
+            val name = when (line) {
+                is com.familyshield.agent.ui.home.ChildActivityLine.OwnApp -> getString(R.string.c01_activity_own_app)
+                is com.familyshield.agent.ui.home.ChildActivityLine.App -> line.label
+                is com.familyshield.agent.ui.home.ChildActivityLine.OtherApps -> getString(R.string.c01_activity_other_apps)
             }
+            com.familyshield.agent.ui.home.ChildActivityItemUi(
+                appName = com.familyshield.agent.ui.home.AdultsNameFormatter.firstStrongIsolate(name),
+                durationText = formatChildHomeDuration(line.minutes),
+            )
+        }
 
         val hasLimit = budget.effectiveLimitMinutes != null && budget.remainingMinutes != null
         val ringNumber = com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(budget.remainingMinutes ?: 0)
@@ -3390,9 +3503,9 @@ class PairingActivity : ComponentActivity() {
             progressLine = progressLine(rows),
             rulesCard = buildFamilyRulesCard(ruleSet),
             captureNotice = noticeRes?.let { getString(it) },
-            optionalCallSmsPrompt = if (offerCallSms) getString(R.string.setup_call_sms_invite) else null,
-            optionalCallSmsButton = if (offerCallSms) getString(R.string.setup_grant_call_sms) else null,
-            optionalCallSmsDone = if (callSmsDone) getString(R.string.setup_call_sms_done) else null,
+            optionalCallSmsPrompt = if (offerCallSms) getString(FullSetupTexts.callSmsInvite) else null,
+            optionalCallSmsButton = if (offerCallSms) getString(FullSetupTexts.callSmsButton) else null,
+            optionalCallSmsDone = if (callSmsDone) getString(FullSetupTexts.callSmsDone) else null,
             finishButton = getString(R.string.c05_agreement_finish),
         )
         replaceWithCompose {
@@ -3541,6 +3654,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_TYPED_SERVER = "typed_pair_server"
         private const val KEY_TYPED_CODE = "typed_pair_code"
         private const val KEY_DISCLOSURE_ASKED = "disclosure_asked"
+        private const val KEY_DISCLOSURE_WITHOUT_PAIRING = "disclosure_without_pairing"
         private const val KEY_TYPED_NAME = "typed_pair_name"
         private const val KEY_WELCOME_COMPLETED = "welcome_completed"
         private const val KEY_GUIDED_STAGE = "guided_stage"
