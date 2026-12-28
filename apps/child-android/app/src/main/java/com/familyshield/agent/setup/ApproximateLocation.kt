@@ -26,14 +26,20 @@ object ApproximateLocation {
     /**
      * Android stops showing its question after two refusals and answers "no" at once. Then only the app's page in
      * Settings has the switch. [couldExplainBefore] and [couldExplainAfter] are `shouldShowRequestPermissionRationale`:
-     * false on both sides of a "no" means that no question was on the screen.
+     * false on both sides of a "no" means that no question was on the screen, or that somebody went back without an
+     * answer. Only the time tells the two apart ([noQuestionWasShown]).
      */
     fun needsAppInfoPage(
         wasOnlyApproximate: Boolean,
         hasFineNow: Boolean,
         couldExplainBefore: Boolean,
         couldExplainAfter: Boolean,
-    ): Boolean = wasOnlyApproximate && !hasFineNow && !couldExplainBefore && !couldExplainAfter
+        answeredAfterMs: Long,
+    ): Boolean = wasOnlyApproximate && !hasFineNow && !couldExplainBefore && !couldExplainAfter &&
+        noQuestionWasShown(answeredAfterMs)
+
+    /** Android's own "no" comes back at once; a person needs longer to read the question and go back. */
+    fun noQuestionWasShown(answeredAfterMs: Long): Boolean = answeredAfterMs < 1_000L
 
     /** "Keep approximate location" was chosen, and the exact location was not switched off since. */
     fun isKept(context: Context): Boolean =

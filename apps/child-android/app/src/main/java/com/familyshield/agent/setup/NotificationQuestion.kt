@@ -17,8 +17,14 @@ object NotificationQuestion {
     }
 
     /** Android answers "no" without showing anything once it stops asking; then only the settings page helps. */
-    fun needsSettingsPage(granted: Boolean, answeredBefore: Boolean, couldExplainBefore: Boolean, couldExplainAfter: Boolean): Boolean =
-        !granted && answeredBefore && !couldExplainBefore && !couldExplainAfter
+    fun needsSettingsPage(
+        granted: Boolean,
+        answeredBefore: Boolean,
+        couldExplainBefore: Boolean,
+        couldExplainAfter: Boolean,
+        answeredAfterMs: Long,
+    ): Boolean = !granted && answeredBefore && !couldExplainBefore && !couldExplainAfter &&
+        ApproximateLocation.noQuestionWasShown(answeredAfterMs)
 
     fun areOn(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
 

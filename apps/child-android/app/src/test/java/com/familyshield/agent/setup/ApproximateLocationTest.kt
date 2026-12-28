@@ -25,7 +25,7 @@ import java.io.File
  * - `watch` ignores `KEY_PARENT_TOLD` -> `the parent is told once each time it is switched off` fails.
  * - `watch` takes `nowMs` instead of the stored time -> `a stop before the mark repeats the same time` fails.
  * - `isKept` ignores `isSwitchedOff` -> `the step stays open until the exact location is back` fails.
- * - `needsAppInfoPage` drops one of its four conditions -> the row that names it fails.
+ * - `needsAppInfoPage` drops one of its five conditions -> the row that names it fails.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -161,12 +161,13 @@ class ApproximateLocationTest {
 
     @Test
     fun `Settings opens only when Android showed no question`() {
-        fun page(was: Boolean = true, fine: Boolean = false, before: Boolean = false, after: Boolean = false) =
-            ApproximateLocation.needsAppInfoPage(was, fine, before, after)
+        fun page(was: Boolean = true, fine: Boolean = false, before: Boolean = false, after: Boolean = false, ms: Long = 200) =
+            ApproximateLocation.needsAppInfoPage(was, fine, before, after, ms)
         assertTrue("Android answered no by itself", page())
         assertFalse("the first location question", page(was = false))
         assertFalse("the exact location was allowed", page(fine = true))
         assertFalse("the second refusal: the question was on the screen", page(before = true))
         assertFalse("the first refusal: the question was on the screen", page(after = true))
+        assertFalse("somebody went back without an answer", page(ms = 1_000))
     }
 }
