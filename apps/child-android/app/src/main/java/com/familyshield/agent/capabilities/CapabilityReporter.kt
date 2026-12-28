@@ -49,6 +49,7 @@ class CapabilityReporter @Inject constructor(
     deviceAdmin: DeviceAdminManager,
     private val blocklist: BlocklistStore,
     private val rules: RuleRepository,
+    private val secureStore: com.familyshield.agent.security.SecureStore,
 ) {
 
     private val grants = GrantChecks(context, deviceAdmin)
@@ -79,8 +80,7 @@ class CapabilityReporter @Inject constructor(
             versionName = ClientHeader.wireVersionName(BuildConfig.VERSION_NAME),
             versionCode = BuildConfig.VERSION_CODE,
             fullBuild = full,
-            applicableGrants = CapabilitiesPolicy.GRANT_WIRE
-                .filterTo(LinkedHashSet()) { it != "notification_listener" || full },
+            applicableGrants = CapabilitiesPolicy.applicableGrants(full, grants.batterySwitchAvailable()),
             grantedGrants = OnboardingPolicy.Grant.entries
                 .filter { grants.isGranted(it) }
                 .map { GrantWire.name(it) }
@@ -110,6 +110,7 @@ class CapabilityReporter @Inject constructor(
             } else {
                 null
             },
+            pinStoreWritable = !secureStore.unreadable,
         )
     }
 
