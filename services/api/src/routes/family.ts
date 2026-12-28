@@ -20,9 +20,11 @@ import { getRedis } from "../redis.js";
 import { dayKey, eraseChildData, familyUsageCalendar, screenTimeTodayFromDb, usageDay } from "../lib/usageModel.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
 import { isValidTimeZone, utcOffsetMinutes } from "../lib/digestSchedule.js";
+import { confirmedOutside } from "../lib/restoreRecord.js";
 import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseFamilyData } from "../lib/accountDeletion.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { getEmailSender } from "../lib/email/index.js";
+import { emailVerificationSent } from "../lib/emailVerification.js";
 import { childDeletedEmail } from "../lib/email/templates.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
@@ -139,7 +141,10 @@ export async function familyRoutes(app: FastifyInstance) {
     const caller = parents.find((p) => p.id === user.sub);
     if (caller && caller.emailVerificationRequired && !caller.emailVerified) {
       const { parents: _p, storeAccountId: _s, children: _c, ...familyBare } = family;
-      return { family: { ...familyBare, children: [] }, parent, parents, children: [], devices: [], childDataWithheld: true };
+      // #2251: registration answers the same for every address, so the signed-in parent learns here that the
+      // confirmation email did not go out. Older apps ignore the field.
+      const waiting = { ...caller, emailVerificationSent: await emailVerificationSent(user.sub) };
+      return { family: { ...familyBare, children: [] }, parent: waiting, parents, children: [], devices: [], childDataWithheld: true };
     }
     // Strip internal secrets and push tokens from parent-facing payloads, and include screenTimeTodayMinutes (FLT-02)
     const redis = getRedis();
@@ -417,7 +422,7 @@ export async function familyRoutes(app: FastifyInstance) {
       }
     }
 
-    return reply.code(200).send(erased);
+    return reply.code(200).send({ ...erased, ...(await confirmedOutside(id)) });
   });
 
   /** Record a parental-consent event (VPC) for an existing child. */
@@ -534,6 +539,7 @@ export async function familyRoutes(app: FastifyInstance) {
       count: updated.count,
       devicesNotified: devices.length,
       revokedAt: now.toISOString(),
+      ...(await confirmedOutside(id)),
     });
   });
 
@@ -605,6 +611,6 @@ export async function familyRoutes(app: FastifyInstance) {
     if ((await consentHeldElsewhere(parentIds, parent.familyId)) > 0) {
       return reply.code(409).send({ error: "consent_records_held" });
     }
-    return reply.code(200).send(await eraseFamilyData(parent.familyId));
+    return reply.code(200).send({ ...(await eraseFamilyData(parent.familyId)), ...(await confirmedOutside(parent.familyId)) });
   });
 }
