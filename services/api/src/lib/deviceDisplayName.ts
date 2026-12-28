@@ -54,6 +54,13 @@ export function validateDeviceDisplayName(
   return { ok: true, value: trimmed };
 }
 
+/** For a sentence about a computer: the parent's own name for it, otherwise "Mac" and not "Mac (Mac14,2)" (#628). */
+export function computerNameInSentence(
+  device: { displayName?: string | null; model?: string | null } | null | undefined,
+): string {
+  return device?.displayName?.trim() || (device?.model ?? "").replace(/\s*\([^()]*\)\s*$/, "").trim();
+}
+
 /** Single server-side source of truth for a device's parent-facing display label. */
 export function deviceDisplayName(
   device: { displayName?: string | null; model?: string | null } | null | undefined,
