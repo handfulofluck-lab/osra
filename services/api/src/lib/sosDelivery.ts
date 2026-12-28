@@ -27,12 +27,20 @@ export const SOS_RESERVED_METADATA_FIELDS = [
   "sosDeliverySeq",
   "sosLastRemindedAt",
   "sosRemindedCount",
+  "sosPlan",
 ] as const;
+
+/**
+ * Marks an SOS raised since the 24-hour repeats of #2027. One without it was raised by an older server and keeps
+ * the old, short repeats, so an SOS from yesterday never starts ringing again because of a deploy.
+ */
+export const SOS_LONG_PLAN = 2;
 
 const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DEFAULT_SOS_SMS_HOURLY_CAP = 10;
 const MIN_SOS_SMS_HOURLY_CAP = 1;
-const MAX_SOS_SMS_HOURLY_CAP = 50;
+/** Approved by Karim, 23 Dec 2026 (#2027): at most 10 texts per family an hour. A setting may only lower it. */
+const MAX_SOS_SMS_HOURLY_CAP = 10;
 const SMS_CAP_WINDOW_SECONDS = 3600;
 
 export interface SosAlertLike {
@@ -121,6 +129,7 @@ export function initialSosMetadata(
     sosDeliverySeq: 1,
     sosLastRemindedAt: nowIso,
     sosRemindedCount: 0,
+    sosPlan: SOS_LONG_PLAN,
   };
 }
 
@@ -143,6 +152,10 @@ export function readSosDeliveryMetadata(metadata: unknown): {
       ? raw.sosRemindedCount
       : seq - 1;
   return { deliveryId, seq, lastRemindedAt, remindedCount };
+}
+
+export function hasLongSosPlan(metadata: unknown): boolean {
+  return typeof metadata === "object" && metadata !== null && (metadata as Record<string, unknown>).sosPlan === SOS_LONG_PLAN;
 }
 
 /** Advances SOS delivery metadata with a fresh opaque v4 UUID for the next unacknowledged reminder push. */
@@ -235,7 +248,7 @@ export const FALLBACK_MAX_ENTRIES = 1000;
  * - Reminder sweeps (`jobs/sosReminder.ts`) fail closed when Redis is unavailable so multiple
  *   replicas never amplify reminder pushes during a Redis outage.
  * - When `SmsSender` returns `temporarily_failed` (or throws), the SOS alert row, push, and email
- *   are already dispatched; SMS is single-shot (no automatic retry loop), and `outcome.smsAccepted`
+ *   are already dispatched; the only later try is the scheduled second text, and `outcome.smsAccepted`
  *   stays 0 while `outcome.smsTemporarilyFailed` increments so dispatched SOS vs provider-accepted
  *   SMS are always distinguishable.
  */
@@ -285,8 +298,7 @@ function consumeFallbackSmsBudget(familyId: string, cap: number, nowMs: number =
   return 1 <= cap;
 }
 
-function claimFallbackSmsIdempotency(alertId: string, parentId: string, nowMs: number = Date.now()): boolean {
-  const key = `${alertId}:${parentId}`;
+function claimFallbackSmsIdempotency(key: string, nowMs: number = Date.now()): boolean {
   const ttlMs = SMS_IDEMPOTENCY_TTL_SECONDS * 1000;
   const existingExpiry = fallbackSmsSentKeys.get(key);
   if (existingExpiry !== undefined) {
@@ -320,10 +332,11 @@ async function consumeSosSmsBudget(familyId: string, env: NodeJS.ProcessEnv): Pr
   }
 }
 
-async function claimSosSmsIdempotency(alertId: string, parentId: string): Promise<boolean> {
+async function claimSosSmsIdempotency(alertId: string, parentId: string, attempt: number): Promise<boolean> {
+  const sendId = `${alertId}:${parentId}${attemptSuffix(attempt)}`;
   try {
     const res = await getRedis().set(
-      `sos:sms:sent:${alertId}:${parentId}`,
+      `sos:sms:sent:${sendId}`,
       "1",
       "EX",
       SMS_IDEMPOTENCY_TTL_SECONDS,
@@ -331,7 +344,7 @@ async function claimSosSmsIdempotency(alertId: string, parentId: string): Promis
     );
     return res === "OK";
   } catch {
-    return claimFallbackSmsIdempotency(alertId, parentId);
+    return claimFallbackSmsIdempotency(sendId);
   }
 }
 
@@ -373,8 +386,19 @@ export function applySosRealtimeEvent(
   return { activeAlertIds: active, dismissedAlertIds: dismissed };
 }
 
+/** One later email or text for an SOS nobody has dismissed (`jobs/sosReminder.ts`). */
+export interface SosFollowUp {
+  channel: "email" | "sms";
+  /** 2 for the second message on that channel, 3 for the third. */
+  attempt: number;
+}
+
+function attemptSuffix(attempt: number): string {
+  return attempt > 1 ? `:${attempt}` : "";
+}
+
 /**
- * Fans an SOS out to eligible family parents over email and SMS. Never throws: the alert row is
+ * Fans an SOS out to eligible family parents over email and SMS, or sends one follow-up on one of them. Never throws: the alert row is
  * already committed and push/realtime run independently.
  */
 export async function dispatchSosOutOfBandChannels(
@@ -382,7 +406,9 @@ export async function dispatchSosOutOfBandChannels(
   alert: SosAlertLike,
   childName?: string,
   env: NodeJS.ProcessEnv = process.env,
+  followUp?: SosFollowUp,
 ): Promise<SosOutOfBandOutcome> {
+  const attempt = followUp?.attempt ?? 1;
   const outcome: SosOutOfBandOutcome = {
     eligibleParents: 0,
     emailSent: 0,
@@ -455,7 +481,7 @@ export async function dispatchSosOutOfBandChannels(
         const locale = normalizeEmailLocale(parent.language);
 
         // 1. SOS Email (urgent — bypasses DigestPrefs daily/weekly toggles)
-        if (typeof parent.email === "string" && parent.email.trim()) {
+        if (followUp?.channel !== "sms" && typeof parent.email === "string" && parent.email.trim()) {
           try {
             const msg = sosAlertEmail(parent.email.trim(), {
               childName: shownName ?? "",
@@ -464,7 +490,7 @@ export async function dispatchSosOutOfBandChannels(
               location: scopedLocation,
               link: dashboardLink,
             }, locale);
-            msg.idempotencyKey = `sos-email:${alert.id}:${parent.id}`;
+            msg.idempotencyKey = `sos-email:${alert.id}:${parent.id}${attemptSuffix(attempt)}`;
             const res = await emailSender.send(msg);
             if (!res.ok) outcome.emailFailed += 1;
             else if (emailSender.name === "console" || res.delivered === false) outcome.emailUnconfigured += 1;
@@ -475,6 +501,7 @@ export async function dispatchSosOutOfBandChannels(
         }
 
         // 2. SOS SMS (verified E.164 phone only; caller owns idempotency & per-family hourly cap)
+        if (followUp?.channel === "email") return;
         if (!sosSmsEnabled(env)) {
           outcome.smsDisabled += 1;
           return;
@@ -490,7 +517,7 @@ export async function dispatchSosOutOfBandChannels(
           outcome.smsSkippedNoPhone += 1;
           return;
         }
-        const claimed = await claimSosSmsIdempotency(alert.id, parent.id);
+        const claimed = await claimSosSmsIdempotency(alert.id, parent.id, attempt);
         if (!claimed) {
           outcome.smsDeduplicated += 1;
           return;
@@ -503,6 +530,7 @@ export async function dispatchSosOutOfBandChannels(
         try {
           const smsRes: SmsResult = await smsSender.send({
             to: verifiedPhone,
+            purpose: "sos",
             body: buildSosSmsBody(
               {
                 childName: shownName,
