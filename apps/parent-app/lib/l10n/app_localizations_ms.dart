@@ -452,6 +452,14 @@ class AppLocalizationsMs extends AppLocalizations {
       'Hantar semula permintaan sambung semula ke semua peranti';
 
   @override
+  String get internetRetryPauseSentence =>
+      'Hantar semula permintaan henti sementara ke semua peranti.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Hantar semula permintaan sambung semula ke semua peranti.';
+
+  @override
   String get resumeInternetBody =>
       'Peraturan apl dan laman web yang disimpan masih berkuat kuasa.';
 
@@ -3110,7 +3118,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'Jika anda kehilangan apl pengesah dan setiap kod ini, anda hanya boleh masuk semula dengan saksi keluarga: peranti anak yang digandingkan atau pemilik lain atau ibu bapa bersama.';
+      'Jika anda kehilangan cara log masuk dan semua kod ini, anda hanya boleh masuk semula dengan bantuan keluarga: kod pada telefon anak yang digandingkan, atau kelulusan pemilik lain atau ibu bapa bersama.';
 
   @override
   String get mfaResetWaitingTitle => 'Penetapan semula sedang berjalan';
@@ -3732,6 +3740,13 @@ class AppLocalizationsMs extends AppLocalizations {
       'Telefon ini tidak dapat menyemak kemas kini OSRA Kids terkini.';
 
   @override
+  String get updateWindowsFirstTitle => 'Kemas kini Windows dahulu';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids tidak dapat dikemas kini pada komputer ini sehingga semua kemas kini Windows dipasang.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'Peraturan terbaharu anda belum aktif pada iPhone ini. Buka OSRA Kids pada iPhone itu semasa ia dalam talian, dan apl akan mencuba lagi.';
 
@@ -3917,7 +3932,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'Pengesahan dua langkah telah ditetapkan semula tetapi belum selesai. Buka \"Hilang apl pengesah anda?\" jika skrin persediaan masih dibuka; jika tidak, hubungi sokongan.';
+      'Pengesahan dua langkah anda telah ditetapkan semula, tetapi apl pengesah baharu belum disediakan. Ketik \"Hilang pengesah anda?\" dan minta penetapan semula sekali lagi.';
 
   @override
   String get familyInviteFailed =>
@@ -5279,6 +5294,11 @@ class AppLocalizationsMs extends AppLocalizations {
       'Tidak dapat menghantarnya. Semak sambungan anda dan cuba lagi.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'Kami tidak dapat menghantar e-mel ke $email. Cuba lagi dalam beberapa minit.';
+  }
+
+  @override
   String get phoneSectionTitle => 'Kod mesej teks';
 
   @override
@@ -6278,6 +6298,14 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get alertBodyNotificationsOff =>
       'OSRA Kids tidak dapat memaparkan notisnya pada telefon anak anda kerana pemberitahuannya dimatikan. Pada telefon itu, buka OSRA Kids dan hidupkannya.';
+
+  @override
+  String get alertTitlePreciseLocationOff => 'Lokasi tepat dimatikan';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return 'Telefon $childName kini hanya berkongsi lokasi anggaran. Anda mungkin tidak menerima amaran apabila $childName tiba atau keluar. Pada telefon itu, hidupkan lokasi tepat untuk OSRA Kids.';
+  }
 
   @override
   String get alertTitleBatteryExemptionLost =>
@@ -7475,4 +7503,36 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'Anda boleh menetapkan semula PIN 24 jam selepas pengesah disediakan.';
+
+  @override
+  String get alertTitleAfterRestore => 'Sila semak tetapan keluarga anda';
+
+  @override
+  String alertBodyAfterRestoreCheckSettings(String from, String to) {
+    return 'Kami terpaksa memulihkan OSRA daripada sandaran. Perubahan yang dibuat antara $from hingga $to mungkin hilang. Sila semak perkara berikut sekali:';
+  }
+
+  @override
+  String get alertAfterRestoreRules =>
+      'Peraturan, had masa dan laman disekat: adakah semuanya seperti yang anda tetapkan?';
+
+  @override
+  String get alertAfterRestoreNotifications =>
+      'Pemberitahuan dan semakan mesej: adakah orang dan amaran yang betul dihidupkan?';
+
+  @override
+  String get alertAfterRestoreBirthDates =>
+      'Tarikh lahir: adakah masih betul untuk setiap anak?';
+
+  @override
+  String get alertAfterRestoreDevices =>
+      'Peranti: jika anda menyambungkan peranti dalam tempoh tersebut, sambungkannya semula. Buka halaman anak anda dan ketik Gandingkan peranti.';
+
+  @override
+  String alertAfterRestoreTime(String time, String zone) {
+    return '$time ($zone)';
+  }
+
+  @override
+  String get alertAfterRestoreButton => 'Semak tetapan';
 }

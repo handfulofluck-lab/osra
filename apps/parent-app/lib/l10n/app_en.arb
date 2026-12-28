@@ -242,6 +242,8 @@
   "pauseInternetBody": "Websites and apps that need the internet stop working until you resume. On phones and tablets, apps on your “Always allowed” list keep working. On iPhone and iPad, all other apps except Phone close too.",
   "internetRetryPause": "Send pause to all devices again",
   "internetRetryResume": "Send resume to all devices again",
+  "internetRetryPauseSentence": "Send pause to all devices again.",
+  "internetRetryResumeSentence": "Send resume to all devices again.",
   "resumeInternetBody": "Saved app and website rules still apply.",
   "pause": "Pause",
   "resume": "Resume",
@@ -1784,7 +1786,7 @@
   "mfaResetLinkExpired": "That link has expired or was already used.",
   "mfaResetEntry": "No recovery code left? Request a reset",
   "mfaResetSettingsEntry": "Lost your authenticator and recovery codes?",
-  "mfaResetSetupNote": "If you lose the authenticator and every one of these codes, you can only get back in with a family witness: a paired child device or another owner or co-parent.",
+  "mfaResetSetupNote": "If you lose your sign-in method and all of these codes, you can only get back in with the help of your family: a code on a paired child's phone, or another owner or co-parent who approves it.",
   "mfaResetWaitingTitle": "Reset in progress",
   "mfaResetStageMailboxTitle": "Check your email",
   "mfaResetStageMailboxBody": "Open the reset link sent to this account's email within 30 minutes. Opening the link puts an 8-digit code on your child's phone. If another parent is going to approve instead, they must do it from their app.",
@@ -2125,6 +2127,8 @@
   "grantUsbDebugging": "USB debugging off",
   "grantInstallUpdates": "Allow OSRA Kids to install its updates",
   "phoneSetupUpdateStale": "This phone could not check for the latest OSRA Kids update.",
+  "updateWindowsFirstTitle": "Update Windows first",
+  "updateWindowsFirstBody": "OSRA Kids can't update on this computer until Windows has all its updates.",
   "phoneSetupRulesNotActive": "Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.",
   "grantNotificationListener": "Notification access",
   "grantNotifications": "OSRA Kids notifications",
@@ -2237,7 +2241,7 @@
   "errorServerUnavailable": "OSRA is not responding right now. Try again in a few minutes.",
   "errorSomethingWentWrong": "Something went wrong. Try again.",
   "authSignInFailed": "Something went wrong. Try again.",
-  "authMfaReenrollRequired": "Two-step verification was reset but not finished. Open \"Lost your authenticator?\" if you still have the setup screen open; otherwise contact support.",
+  "authMfaReenrollRequired": "Your two-step verification was reset, but the new authenticator isn't set up yet. Tap \"Lost your authenticator?\" and request a reset again.",
   "familyInviteFailed": "Couldn't send invite. Check the email and try again.",
   "digestPrefsTimezonePickerTitle": "Choose time zone",
   "digestPrefsTimezoneSearchHint": "Search city or offset (for example Dubai, +4)",
@@ -3523,6 +3527,15 @@
   "@verifyEmailResendFailed": {
     "description": "#1305 item 12: the resend request itself failed (network)."
   },
+  "verifyEmailSendFailed": "We couldn't send the email to {email}. Try again in a few minutes.",
+  "@verifyEmailSendFailed": {
+    "description": "#2251: our server could not send the confirmation email. The address stands in the sentence.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "phoneSectionTitle": "Text-message codes",
   "phoneSectionBody": "Get a 6-digit sign-in code by text message. If you also set up an authenticator app, OSRA asks for its code instead.",
   "phoneStatusNone": "No phone number added",
@@ -4337,6 +4350,16 @@
   "aboutDeviceAppKids": "OSRA Kids",
   "alertTitleNotificationsOff": "OSRA Kids notifications are off",
   "alertBodyNotificationsOff": "OSRA Kids can't show its notice on your child's phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.",
+  "alertTitlePreciseLocationOff": "Precise location was switched off",
+  "alertBodyPreciseLocationOff": "{childName}'s phone now shares only a rough location. You may not get alerts when {childName} arrives or leaves. On that phone, turn on precise location for OSRA Kids.",
+  "@alertBodyPreciseLocationOff": {
+    "description": "Alert body when the exact location was switched off on the child's phone after the setup.",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
   "alertTitleBatteryExemptionLost": "Battery setting needs attention",
   "alertBodyBatteryExemptionLost": "This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".",
   "alertTitlePermissionMissing": "A permission is missing",
@@ -5308,5 +5331,17 @@
   "resetPinAfterAuthenticator": "You can reset a PIN 24 hours after you set up the authenticator app.",
   "@resetPinAfterAuthenticator": {
     "description": "Only on Reset PIN, below authenticatorNeeded: a new authenticator starts a 24-hour wait."
-  }
+  },
+  "alertTitleAfterRestore": "Please check your family's settings",
+  "@alertTitleAfterRestore": {"description": "An alert to every parent, once after a restore from a backup. The words are the email's (services/api/data/email-l10n)."},
+  "alertBodyAfterRestoreCheckSettings": "We had to restore OSRA from a backup. Changes made between {from} and {to} may be missing. Please look at these once:",
+  "@alertBodyAfterRestoreCheckSettings": {"description": "Then the lines alertAfterRestoreRules, …Notifications, …BirthDates and …Devices.", "placeholders": {"from": {"type": "String"}, "to": {"type": "String"}}},
+  "alertAfterRestoreRules": "Rules, time limits and blocked sites: is everything as you set it?",
+  "alertAfterRestoreNotifications": "Notifications and message checks: are the right people and alerts switched on?",
+  "alertAfterRestoreBirthDates": "Dates of birth: are they still right for each child?",
+  "alertAfterRestoreDevices": "Devices: if you connected a device in that time, connect it again. Open your child's page and tap Pair a device.",
+  "alertAfterRestoreTime": "{time} ({zone})",
+  "@alertAfterRestoreTime": {"description": "{from} and {to} of alertBodyAfterRestoreCheckSettings: date and time, then the family's time zone, like the email.", "placeholders": {"time": {"type": "String"}, "zone": {"type": "String"}}},
+  "alertAfterRestoreButton": "Check settings",
+  "@alertAfterRestoreButton": {"description": "Below the alert. Opens Settings."}
 }
