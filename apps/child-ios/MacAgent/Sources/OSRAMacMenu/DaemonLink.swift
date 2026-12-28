@@ -1,0 +1,48 @@
+import Foundation
+import OSRAMacMenuLink
+
+/// The menu's end of the line to the daemon. `.privileged` looks the name up only among the system's own services,
+/// so a program of the child's account cannot stand in for the daemon.
+public final class DaemonLink: @unchecked Sendable {
+    private static let patience: TimeInterval = 5
+
+    public init() {}
+
+    public func ask(_ question: SosModel.Question) async -> SosStatus? {
+        let connection = NSXPCConnection(machServiceName: SosLink.machService, options: .privileged)
+        connection.remoteObjectInterface = SosLink.interface()
+        connection.resume()
+        defer { connection.invalidate() }
+        return await withCheckedContinuation { continuation in
+            let once = Once(continuation)
+            let answer: (String, Int) -> Void = { phase, seconds in
+                once.resume(SosStatus.Phase(rawValue: phase).map { SosStatus($0, secondsLeft: seconds) })
+            }
+            guard let daemon = connection.remoteObjectProxyWithErrorHandler({ _ in once.resume(nil) }) as? SosService
+            else { return once.resume(nil) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + Self.patience) { once.resume(nil) }
+            switch question {
+            case .press: daemon.press(reply: answer)
+            case .cancel: daemon.cancel(reply: answer)
+            case .status: daemon.status(reply: answer)
+            case .close: daemon.close(reply: answer)
+            }
+        }
+    }
+
+    /// The first of answer, error and time limit counts; a continuation may be resumed only once.
+    private final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<SosStatus?, Never>?
+
+        init(_ continuation: CheckedContinuation<SosStatus?, Never>) { self.continuation = continuation }
+
+        func resume(_ status: SosStatus?) {
+            lock.lock()
+            let waiting = continuation
+            continuation = nil
+            lock.unlock()
+            waiting?.resume(returning: status)
+        }
+    }
+}
