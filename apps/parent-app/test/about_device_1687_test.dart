@@ -159,6 +159,10 @@ void main() {
       expect(aboutDeviceSystem(_device(const {}, platform: 'ios', osVersion: '18.1')), 'iOS 18.1');
       expect(aboutDeviceSystem(_device(const {}, platform: 'macos', osVersion: '15.2')), 'macOS 15.2');
       expect(aboutDeviceSystem(_device(const {}, platform: 'windows', osVersion: '')), 'Windows');
+      expect(aboutDeviceSystem(_device(const {}, platform: 'windows', osVersion: 'Microsoft Windows NT 10.0.19045.0')),
+          'Windows 10 (10.0.19045)');
+      expect(aboutDeviceSystem(_device(const {}, platform: 'windows', osVersion: 'Microsoft Windows NT 10.0.26200.0')),
+          'Windows 11 (10.0.26200)');
       expect(aboutDeviceSystem(_device(const {}, platform: '', osVersion: '')), isNull);
       expect(aboutDeviceEdition(l10n, _device({'clientFlavour': 'full'})), 'Full');
       expect(aboutDeviceEdition(l10n, _device({'clientFlavour': 'play'})), 'Store');
