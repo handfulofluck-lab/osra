@@ -1,11 +1,9 @@
 package com.familyshield.agent.social
 
 import android.app.Application
-import androidx.room.Room
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
-import com.familyshield.agent.data.db.FamilyShieldDatabase
 import com.familyshield.agent.data.db.PendingScanEntity
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.SocialScanBatchDto
@@ -37,7 +35,9 @@ import retrofit2.Response
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SendingPaceTest {
-    private var db = open()
+    /** A database file, so that a test can really close it and open it again. */
+    private val file = QueueDatabase("pace.db")
+    private val db get() = file.db
     private val delivered = CopyOnWriteArrayList<String>()
 
     private val requests = CopyOnWriteArrayList<List<String>>()
@@ -47,17 +47,11 @@ class SendingPaceTest {
     @Volatile private var reconnected: () -> Unit = {}
     @Volatile private var failsOn: String? = null
     @Volatile private var clock: () -> Long = { 1_000_000L }
+    @Volatile private var aheadMs = 0L
     private val start = System.currentTimeMillis()
 
-    /** A database file, so that a test can really close it and open it again. */
-    private fun open() = Room.databaseBuilder(RuntimeEnvironment.getApplication(), FamilyShieldDatabase::class.java, "pace.db")
-        .allowMainThreadQueries().build()
-
     @After
-    fun close() {
-        db.close()
-        RuntimeEnvironment.getApplication().deleteDatabase("pace.db")
-    }
+    fun close() = file.delete()
 
     @Test
     fun `45 messages in one minute all arrive, in order`() = runBlocking {
@@ -158,7 +152,7 @@ class SendingPaceTest {
         val queue = queue()
         failsOn = "message 98"
         // Three server faults set the request aside. Mutant: forgetting that, because its rows aren't among the oldest.
-        repeat(8) { queue.flush() }
+        repeat(8) { queue.flushAfterTheWait() }
         assertEquals(99, delivered.size)
         assertEquals(texts(98..98), db.pendingScanDao().oldestForScope(SCOPE, 500).map { it.text })
     }
@@ -168,11 +162,11 @@ class SendingPaceTest {
         waitingFromOffline(100)
         val queue = queue()
         failsOn = "message 98"
-        repeat(3) { queue.flush() }
+        repeat(3) { queue.flushAfterTheWait() }
         (101..103).forEach { queue.notification(it) }
         waitFor { stored() == 103 }
         requests.clear()
-        queue.flush()
+        queue.flushAfterTheWait()
         // Mutant: reading only six of the newest rows. Three of them are set aside, the other three are forgotten.
         assertEquals(texts(92..94) + texts(101..103), requests[0])
     }
@@ -196,7 +190,7 @@ class SendingPaceTest {
         repeat(30) { queue.screen("new$it") }
         queue.flush()
         // Mutant: holding everything back while the minute is full.
-        assertTrue(queue.enqueueDurable("whatsapp", "Peer", "old", nowMs = start - 61_000L, occurrenceId = "old"))
+        assertTrue(queue.enqueueDurable("whatsapp", "Peer", "old", occurrenceId = "old", readAtMs = start - 61_000L))
         queue.screen("newest")
         val from = System.nanoTime() / 1_000_000L
         clock = { 1_059_500L + System.nanoTime() / 1_000_000L - from }
@@ -227,6 +221,12 @@ class SendingPaceTest {
         assertEquals(texts(1..200), db.pendingScanDao().oldestForScope(SCOPE, 500).map { it.text })
     }
 
+    /** The next try, once the wait after a failed one is over. */
+    private suspend fun SocialScanQueue.flushAfterTheWait() {
+        aheadMs += ScanRetryState.MAX_WAIT_MS
+        flush()
+    }
+
     private fun texts(range: IntRange) = range.map { "message $it" }
 
     private fun SocialScanQueue.notification(i: Int, at: Long = start + i) = enqueue(
@@ -248,8 +248,7 @@ class SendingPaceTest {
     }
 
     private fun reopen() {
-        db.close()
-        db = open()
+        file.reopen()
     }
 
     private suspend fun stored() = db.pendingScanDao().count()
@@ -292,9 +291,11 @@ class SendingPaceTest {
         Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
         val context = RuntimeEnvironment.getApplication()
         return SocialScanQueue(api, settings, rules, db.pendingScanDao(), context, Mockito.mock(ConsentState::class.java)).also {
+            file.uses(it)
             it.retryScheduler = {}
             it.reconnectWatcher = { callback -> reconnected = callback }
             it.elapsedClock = { clock() }
+            it.waitingClock = { System.currentTimeMillis() + aheadMs }
         }
     }
 

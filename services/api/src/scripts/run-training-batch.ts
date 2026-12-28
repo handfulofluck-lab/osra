@@ -1,4 +1,5 @@
 import { runMonthlyTrainingBatch } from "../jobs/trainingFeedbackBatch.js";
+import { requireOpenRestoreRecord } from "../lib/restoreRecord.js";
 
 /**
  * One-shot CLI entrypoint for the monthly real-user feedback training batch (#1305 item 8).
@@ -34,6 +35,7 @@ async function main(): Promise<void> {
     return;
   }
   const { monthKey, dryRun } = parseArgs(args);
+  await requireOpenRestoreRecord(); // after a restore, withdrawn consents must be withdrawn again first
   const result = await runMonthlyTrainingBatch({ monthKey, dryRun });
   console.log(JSON.stringify(result));
 }
