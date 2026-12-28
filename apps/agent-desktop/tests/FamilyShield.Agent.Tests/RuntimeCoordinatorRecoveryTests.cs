@@ -16,7 +16,8 @@ namespace FamilyShield.Agent.Tests;
 /// </summary>
 public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
 {
-    private static readonly TimeSpan TestWatchdog = TimeSpan.FromSeconds(2);
+    // Hang guard for deterministic fake-clock waits; not a wall-clock measurement.
+    private static readonly TimeSpan TestWatchdog = TimeSpan.FromSeconds(30);
     private readonly string _dir;
     private readonly LocalRuleStore _store;
     private readonly ConcurrentQueue<string> _steps = new();
