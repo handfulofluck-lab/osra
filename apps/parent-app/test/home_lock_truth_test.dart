@@ -148,6 +148,55 @@ void main() {
     expect(onLock('Unlock'), findsOneWidget);
   });
 
+  /// The phone had fetched the Unlock but not confirmed it, so the server can't tell what the PIN ended (#2248).
+  group('a phone opened with the parent PIN', () {
+    Map<String, dynamic> opened({int? until, int? lockedAgain}) => {
+          ...device('phone', 'android'),
+          'pinOpening': {
+            'openedAt': DateTime.utc(2026, 12, 25, 6, 50).toIso8601String(),
+            'openUntil': until == null ? null : DateTime.utc(2026, 12, 25, 6, until).toIso8601String(),
+            'lockedAgainAt': lockedAgain == null ? null : DateTime.utc(2026, 12, 25, 6, lockedAgain).toIso8601String(),
+          },
+        };
+    final before = [
+      {
+        ...command('unlock', 'expired', 40),
+        'result': {'reason': 'superseded'},
+      },
+      command('lock', 'acked', 1),
+    ];
+
+    /// Mutant: read the whole history -> "Paused" and "Open until" on one card.
+    testWidgets('is not "Paused" while it is open, and can be locked', (tester) async {
+      for (final until in [65, 51, null]) {
+        await pumpCard(tester, [opened(until: until)], {'phone': before});
+        expect(state(tester), isNot('Paused'), reason: '$until');
+        expect(onLock('Lock'), findsOneWidget, reason: '$until');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('is "Paused" once it locked again', (tester) async {
+      await pumpCard(tester, [opened(until: 55, lockedAgain: 55)], {'phone': before});
+      expect(state(tester), 'Paused');
+      expect(onLock('Unlock'), findsOneWidget);
+    });
+
+    testWidgets('a Lock sent after the PIN counts', (tester) async {
+      await pumpCard(tester, [opened(until: 65)], {
+        'phone': [command('lock', 'pending', 55), ...before],
+      });
+      expect(state(tester), isNot('Paused'));
+      expect(onLock('Unlock'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+
+      await pumpCard(tester, [opened(until: 65)], {
+        'phone': [command('lock', 'acked', 55), ...before],
+      });
+      expect(state(tester), 'Paused');
+    });
+  });
+
   testWidgets('one device locks and one refuses: not "Paused", but Unlock is offered', (tester) async {
     await pumpCard(tester, [device('phone', 'android'), device('tablet', 'android')], {
       'phone': [command('lock', 'acked', 1)],
