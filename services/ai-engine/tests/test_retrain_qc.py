@@ -173,3 +173,15 @@ def test_two_judge_filter_drops_unanimous_direct_head_contradiction_and_orphan_p
     assert admitted_ids == ["h-good", "s-good", "s-plain"]
     assert reasons["unanimous_direct_head_contradiction"] == 1
     assert reasons["orphan_pair_partner_dropped"] == 1
+
+
+def test_manifest_category_list_is_brief_v3_with_or_without_gambling():
+    # Mutant: comparing with the 12 categories only breaks the frozen v12 manifest; accepting any subset
+    # would let a gambling round drop another category unseen.
+    data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    brief_v3 = list(data["qc_gates"]["allowed_categories"])
+    data["qc_gates"]["allowed_categories"] = [*brief_v3, "gambling"]
+    assert validate_manifest(data) == []
+    for wrong in ([*brief_v3, "gambling", "spam"], [*brief_v3[1:], "gambling"], brief_v3[1:]):
+        data["qc_gates"]["allowed_categories"] = wrong
+        assert any("allowed_categories" in error for error in validate_manifest(data))
