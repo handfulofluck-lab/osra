@@ -58,15 +58,17 @@ async function* waitingParents(restore: Restore) {
   }
 }
 
-/** The same words in the app. An app that doesn't know the key yet shows this English text. */
+/**
+ * The same words in the app. An app that doesn't know the category yet shows this English text, under "Alert" in the other
+ * languages. As `tamper` it would say "Protection tampered with" there.
+ */
 async function raiseNotice(restore: Restore, from: Date, family: { id: string; timezone: string }, lines: { notifications: boolean; datesOfBirth: boolean }) {
   const { subject, text } = afterRestoreEmail("", { from, to: restore.to, timeZone: family.timezone, ...lines }, "en");
   await raiseAlertOnce({
-    childId: null, familyId: family.id, severity: "warning", category: "tamper", title: subject,
+    childId: null, familyId: family.id, severity: "warning", category: KIND, title: subject,
     body: text.slice(text.indexOf(subject) + subject.length).trim(),
     bodyKey: "alertBodyAfterRestoreCheckSettings",
     params: { from: from.toISOString(), to: restore.to.toISOString(), timeZone: family.timezone, ...lines },
-    metadata: { type: "after_restore_check_settings" },
     dedupeKey: `${KIND}:${period(restore, family.id)}`,
   });
 }
