@@ -454,6 +454,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Renvoyer la demande de reprise à tous les appareils';
 
   @override
+  String get internetRetryPauseSentence =>
+      'Renvoyer la demande de pause à tous les appareils.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Renvoyer la demande de reprise à tous les appareils.';
+
+  @override
   String get resumeInternetBody =>
       'Les règles définies pour les applications et les sites restent en vigueur.';
 

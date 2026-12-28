@@ -449,6 +449,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Yeniden açmayı tüm cihazlara tekrar gönder';
 
   @override
+  String get internetRetryPauseSentence =>
+      'Duraklatmayı tüm cihazlara tekrar gönder.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Yeniden açmayı tüm cihazlara tekrar gönder.';
+
+  @override
   String get resumeInternetBody =>
       'Kayıtlı uygulama ve site kuralları geçerli kalır.';
 
