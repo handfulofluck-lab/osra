@@ -2264,7 +2264,7 @@ class PairingActivity : ComponentActivity() {
         val isOn = {
             if (g == OnboardingPolicy.Grant.OVERLAY) Settings.canDrawOverlays(this) else grants.isGranted(g)
         }
-        if (!SettingsReturnPolicy.shouldWatch(g, paired = settings.isPairedSync(), alreadyGranted = isOn())) return
+        if (!SettingsReturnPolicy.shouldWatch(g, paired = settings.isManagedWhenAlreadyActiveSync(), alreadyGranted = isOn())) return
         settingsReturnWatch = lifecycleScope.launch {
             val until = SystemClock.elapsedRealtime() + SettingsReturnPolicy.WATCH_MS
             while (SystemClock.elapsedRealtime() < until) {
