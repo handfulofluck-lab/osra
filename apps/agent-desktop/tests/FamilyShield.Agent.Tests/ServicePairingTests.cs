@@ -254,6 +254,7 @@ public sealed class ServicePairingTests : IDisposable
             var actions = new TrayUserActions(link, NullLogger<TrayUserActions>.Instance)
             {
                 ShowOverlay = (title, _) => shown.TrySetResult(title),
+                HideOverlay = () => { },
             };
             return (link, shown, new TrayPipeClientWorker(new TrayPipeClient(new AcceptingVerifier()), actions,
                 NullLogger<TrayPipeClientWorker>.Instance, link: link));
@@ -464,6 +465,7 @@ public sealed class ServicePairingTests : IDisposable
         var actions = new TrayUserActions(link, NullLogger<TrayUserActions>.Instance);
         var shown = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         actions.ShowOverlay = (title, _) => shown.TrySetResult(title);
+        actions.HideOverlay = () => { };
         var pairing = Service((_, _, _, onWaiting, _) => { onWaiting(); return Task.FromResult<AgentConfig?>(Config()); });
         var limit = TimeSpan.FromSeconds(15);
         try
@@ -500,6 +502,7 @@ public sealed class ServicePairingTests : IDisposable
             var newLink = new ServiceLink(pairingFileExists: true);
             var newActions = new TrayUserActions(newLink, NullLogger<TrayUserActions>.Instance);
             newActions.ShowOverlay = (title, _) => shown.TrySetResult(title);
+            newActions.HideOverlay = () => { };
             using var newClient = new TrayPipeClientWorker(new TrayPipeClient(new AcceptingVerifier()), newActions,
                 NullLogger<TrayPipeClientWorker>.Instance, link: newLink);
             using var newServer = Server(restrictions, pairing, store, process);
@@ -524,7 +527,7 @@ public sealed class ServicePairingTests : IDisposable
         using var process = Process.GetCurrentProcess();
         var link = new ServiceLink(pairingFileExists: false);
         var shown = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var actions = new TrayUserActions(link, store, NullLogger<TrayUserActions>.Instance) { ShowOverlay = (title, _) => shown.TrySetResult(title) };
+        var actions = new TrayUserActions(link, NullLogger<TrayUserActions>.Instance) { ShowOverlay = (title, _) => shown.TrySetResult(title), HideOverlay = () => { } };
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var limit = TimeSpan.FromSeconds(15);
         TrayServerWorker? server = null;
@@ -582,7 +585,7 @@ public sealed class ServicePairingTests : IDisposable
         try
         {
             using var client = new TrayPipeClientWorker(new TrayPipeClient(new AcceptingVerifier()),
-                new TrayUserActions(link, store, NullLogger<TrayUserActions>.Instance), NullLogger<TrayPipeClientWorker>.Instance, link: link);
+                new TrayUserActions(link, NullLogger<TrayUserActions>.Instance), NullLogger<TrayPipeClientWorker>.Instance, link: link);
             using var server = Server(new DesktopRestrictionState(), pairing, store, process, new ThrowingLog<TrayServerWorker>());
             await client.StartAsync(CancellationToken.None);
             await server.StartAsync(CancellationToken.None);
