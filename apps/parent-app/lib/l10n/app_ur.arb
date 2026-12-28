@@ -947,6 +947,7 @@
   "alertSosLocationNoTime": "اس مقام کا وقت معلوم نہیں۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔",
   "alertSosWhereNoTime": "آخری مقام: {coords}۔ اس مقام کا وقت معلوم نہیں۔",
   "alertSosPressedWhen": "SOS {when} دبایا گیا۔",
+  "alertSosPressedLate": "SOS {when} دبایا گیا۔ الرٹ دیر سے پہنچا۔",
   "alertSosLocationMinutes": "{n, plural, =1{1 منٹ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔} other{{n} منٹ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔}}",
   "alertSosLocationHours": "{n, plural, =1{1 گھنٹے سے زیادہ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔} other{{n} گھنٹوں سے زیادہ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔}}",
   "alertLocationAccuracy": "تقریباً {m} میٹر تک درست",

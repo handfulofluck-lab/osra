@@ -88,6 +88,7 @@
   "sosBodyPressedNamed": "{childName} a appuyé sur le bouton SOS dans OSRA le {when}.",
   "sosBodyPressedGeneric": "Votre enfant a appuyé sur le bouton SOS dans OSRA le {when}.",
   "sosMapLinkLabel": "Voir la position sur la carte",
+  "sosArrivedLate": "L’alerte est arrivée en retard.",
   "sosPositionTime": "Position relevée le {when}.",
   "sosPositionTimeUnknown": "L’heure de cette position est inconnue.",
   "sosBodyAction": "Ouvrez immédiatement OSRA pour consulter l’alerte et la fermer une fois que vous vous êtes assuré que tout va bien.",

@@ -88,6 +88,7 @@
   "sosBodyPressedNamed": "{childName}, {when} tarihinde OSRA’daki SOS düğmesine bastı.",
   "sosBodyPressedGeneric": "Çocuğunuz {when} tarihinde OSRA’daki SOS düğmesine bastı.",
   "sosMapLinkLabel": "Konumu haritada gör",
+  "sosArrivedLate": "Uyarı geç ulaştı.",
   "sosPositionTime": "Konumun alındığı zaman: {when}.",
   "sosPositionTimeUnknown": "Bu konumun alındığı zaman bilinmiyor.",
   "sosBodyAction": "Uyarıyı görmek ve çocuğunuzu kontrol ettikten sonra kapatmak için OSRA’yı hemen açın.",

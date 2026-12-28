@@ -88,6 +88,7 @@
   "sosBodyPressedNamed": "{childName} menekan tombol SOS di OSRA pada {when}.",
   "sosBodyPressedGeneric": "Anak Anda menekan tombol SOS di OSRA pada {when}.",
   "sosMapLinkLabel": "Lihat lokasi di peta",
+  "sosArrivedLate": "Peringatan tiba terlambat.",
   "sosPositionTime": "Posisi diambil pada {when}.",
   "sosPositionTimeUnknown": "Waktu posisi ini tidak diketahui.",
   "sosBodyAction": "Segera buka OSRA untuk melihat peringatan dan tutup setelah Anda memastikan keadaan anak.",
