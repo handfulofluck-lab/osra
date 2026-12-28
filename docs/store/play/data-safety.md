@@ -176,7 +176,7 @@ Karim's answers (2026-11-11) to the eight open items of the first version:
 | 6 | Message monitoring on by default | **The parent picks the apps during setup, all ticked** (decision 14) | The step isn't built (#562 D). Until it is, the form says what the app does: all are on, and the parent can switch each one off |
 | 7 | Alert retention | **12 months** (decision 10 B); the sender's or chat's name in a message alert only **90 days** (2026-12-26) | The 12 months are in the code (§5). Deleting the name, #2380: on the live server |
 | 8 | Model, OS version and the capability report under "Diagnostics" | **Diagnostics** (card, 2026-11-11), §3.1 | — |
-| 9 | OSRA Parent: is the child's position "shared" with Google? | **Proposed: Yes, location only**, for App functionality (§1, §4). The store page then says that the app may share location with other companies | Karim's yes. Until then nothing is entered in the form |
+| 9 | OSRA Parent: is the child's position "shared" with Google? | **Proposed: Yes, location only**, for App functionality (§1, §4). The store page then says that the app may share location with other companies | Karim's yes; until then nothing is entered in the form. The next version of the privacy policy names this position and that it goes to Google by itself. It must be signed and online before the first Parent upload |
 
 Other decisions that touch this form: the support address is `support@osratech.com`, the privacy policy is at
 `https://osratech.com/privacy` (decision 5), and email goes through AWS SES instead of Resend (decision 11,
