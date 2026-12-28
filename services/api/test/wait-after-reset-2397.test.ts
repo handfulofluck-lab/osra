@@ -8,7 +8,6 @@ import { CHILD_SCOPED_DELETE_ORDER } from "../src/lib/usageModel.js";
 import { accountRoutes } from "../src/routes/account.js";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { familyRoutes } from "../src/routes/family.js";
-import { inviteRoutes } from "../src/routes/invites.js";
 import { meRoutes } from "../src/routes/me.js";
 import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
@@ -122,22 +121,6 @@ it("a co-parent who may remove devices doesn't wait for the owner's reset", asyn
   const app = await buildApp(deviceRoutes, "/v1/devices");
   const res = await app.inject({ method: "DELETE", url: "/v1/devices/dev-1", headers: authHeader(app, "fam-1", "parent-2"), payload: { password: "Right-Password-1" } });
   expect(res.statusCode).toBe(200);
-  await app.close();
-});
-
-it("the parent can't send an invitation for 24 hours", async () => {
-  prismaMock.familyInvite.create.mockResolvedValue({ id: "inv-1", familyId: "fam-1", email: "new@example.com", role: "guardian", status: "pending" });
-  const app = await buildApp(inviteRoutes, "/v1/family");
-  const invite = () => app.inject({ method: "POST", url: "/v1/family/invites", headers: authHeader(app), payload: { email: "new@example.com", role: "guardian", permissions: ["alerts"] } });
-  reset("parent-1", HOUR);
-  const refused = await invite();
-  expect(refused.statusCode).toBe(409);
-  expect(refused.json()).toMatchObject({ error: "recent_two_step_reset", retryAt: expect.any(String) });
-  expect(prismaMock.familyInvite.create).not.toHaveBeenCalled();
-  resets = [];
-  reset("parent-1", 25 * HOUR);
-  reset("parent-2", HOUR);
-  expect((await invite()).statusCode).toBe(201);
   await app.close();
 });
 

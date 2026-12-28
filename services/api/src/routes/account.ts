@@ -402,7 +402,7 @@ function waitPage(time: Copy): string {
       p("Two-step verification was reset on this account less than 24 hours ago. To protect the family, nothing can be deleted yet.") +
       p('<a href="/v1/account/delete">Ask for a new link</a> after that time.'),
     h(`يمكنك الحذف بعد ${time.ar}`) +
-      p("أُعيد تعيين التحقق بخطوتين لهذا الحساب قبل أقل من 24 ساعة. لحماية العائلة، لا يمكن حذف أي شيء بعد.") +
+      p("أُعيد تعيين التحقق بخطوتين لهذا الحساب قبل أقل من 24 ساعة. لحماية العائلة، لا يمكن حذف أي شيء الآن.") +
       p('<a href="/v1/account/delete">اطلب رابطًا جديدًا</a> بعد ذلك الوقت.'),
   );
 }
