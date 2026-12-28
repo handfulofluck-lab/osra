@@ -57,6 +57,9 @@ class LockPageLayoutTest {
     private fun everyPage(check: (language: String, mode: String) -> Unit) =
         languages.forEach { language -> headlines.keys.forEach { mode -> check(language, mode) } }
 
+    /** Here the headline and the reason alone fill a 320 dp screen at the largest text, also without both pictures. */
+    private val headlineTooLong = setOf("tr", "ur", "in", "ms")
+
     @Test fun `normal phone`() = everyPage { language, mode -> check("normal", "$language-w360dp-h780dp-xhdpi", 1f, mode) }
 
     @Test fun `small screen with the largest text`() = everyPage { language, mode -> check("small-200", "$language-w320dp-h568dp-xhdpi", 2f, mode) }
@@ -154,6 +157,12 @@ class LockPageLayoutTest {
         val lines = ArrayList<TextLayoutResult>().also { reason.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(it) }.single()
         val second = reason.positionInRoot.y + lines.getLineBottom(minOf(1, lines.lineCount - 1))
         if (picture72 || picture56) assertTrue("$where: the reason's second line ends at $second, the clear part at $lowest", second <= lowest + 1)
+        // With allowed apps the child sees their heading without scrolling, if the headline and the reason leave room for it.
+        nodes.singleOrNull { it.words() == activity.getString(R.string.lock_always_allowed_heading) }?.let { heading ->
+            val seen = heading.boundsInRoot.height >= heading.size.height - 1 && heading.boundsInRoot.bottom <= lowest + 1
+            val tooLong = name == "apps-2" && qualifiers.substringBefore('-') in headlineTooLong
+            assertEquals("$where: the apps' heading ${heading.boundsInRoot}, the clear part ends at $lowest", !tooLong, seen)
+        }
         if (name == "normal") assertTrue("$where: both pictures stay", picture72 && picture56)
         if (name == "normal") assertEquals("$where: nothing to scroll", 0f, range.maxValue())
         val line = picture.getPixel(decor.width / 2, (top - 8.5f * density).toInt())

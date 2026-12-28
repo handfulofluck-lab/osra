@@ -575,9 +575,9 @@ internal fun OverlayScreen(
                     twoLinesOfReason = { width ->
                         measurer.measure(reason, reasonStyle, maxLines = 2, constraints = Constraints(maxWidth = width)).size.height
                     },
-                    rest = {
-                        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (alwaysAllowedApps.isNotEmpty()) {
+                    appsHeading = {
+                        if (alwaysAllowedApps.isNotEmpty()) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Spacer(modifier = Modifier.height(spaces.xl))
                                 Text(
                                     text = stringResource(R.string.lock_always_allowed_heading),
@@ -587,6 +587,12 @@ internal fun OverlayScreen(
                                     color = palette.muted,
                                     textAlign = TextAlign.Center,
                                 )
+                            }
+                        }
+                    },
+                    rest = {
+                        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (alwaysAllowedApps.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(spaces.md))
                                 alwaysAllowedApps.chunked(3).forEach { rowApps ->
                                     Row(

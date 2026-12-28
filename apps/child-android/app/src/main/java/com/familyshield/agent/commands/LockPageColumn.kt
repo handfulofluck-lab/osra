@@ -1,5 +1,6 @@
 package com.familyshield.agent.commands
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -14,19 +15,25 @@ internal object LockPageFit {
     /** [spaces] = 1 for the usual spaces, 0 for the smallest. */
     data class Fit(val spaces: Float, val logo: Boolean, val badge: Boolean)
 
-    /** The height with the smallest spaces: [whole] page, and from its top to the end of the reason's second line. */
-    data class Smallest(val whole: Int, val reason: Int)
+    /**
+     * The height with the smallest spaces: [whole] page, from its top to the end of the reason's second line, and to the
+     * end of the heading above the allowed apps ([reason] again when there are none).
+     */
+    data class Smallest(val whole: Int, val reason: Int, val appsHeading: Int = reason)
 
     /**
      * [extraSpaces] = what the usual spaces take more than the smallest; [fade] = the lower edge that fades while there
      * is more below; [smallest] measures the page with or without the two pictures.
      */
     fun choose(room: Int, extraSpaces: Int, fade: Int, smallest: (logo: Boolean, badge: Boolean) -> Smallest): Fit {
-        for ((logo, badge) in listOf(true to true, false to true, false to false)) {
-            val size = smallest(logo, badge)
-            val spare = room - size.whole
-            if (spare >= 0) return Fit(if (extraSpaces <= 0) 1f else (spare.toFloat() / extraSpaces).coerceAtMost(1f), logo, badge)
-            if (size.reason <= room - fade) return Fit(0f, logo, badge)
+        // With allowed apps the child has to see that they are there. Only if their heading fits in no way, it doesn't count.
+        for (lowest in listOf(Smallest::appsHeading, Smallest::reason)) {
+            for ((logo, badge) in listOf(true to true, false to true, false to false)) {
+                val size = smallest(logo, badge)
+                val spare = room - size.whole
+                if (spare >= 0) return Fit(if (extraSpaces <= 0) 1f else (spare.toFloat() / extraSpaces).coerceAtMost(1f), logo, badge)
+                if (lowest(size) <= room - fade) return Fit(0f, logo, badge)
+            }
         }
         return Fit(0f, logo = false, badge = false)
     }
@@ -34,7 +41,7 @@ internal object LockPageFit {
 
 /**
  * The part of Lock's page that scrolls. At least [room] high: what is left over stands above the badge and the footer.
- * [twoLinesOfReason] = the height of the first two lines of [reason] at a width.
+ * [twoLinesOfReason] = the height of the first two lines of [reason] at a width. [appsHeading] is empty without allowed apps.
  */
 @Composable
 internal fun LockPageColumn(
@@ -47,13 +54,14 @@ internal fun LockPageColumn(
     headline: @Composable () -> Unit,
     reason: @Composable () -> Unit,
     twoLinesOfReason: (width: Int) -> Int,
+    appsHeading: @Composable () -> Unit,
     rest: @Composable () -> Unit,
     footer: @Composable () -> Unit,
 ) {
-    Layout(contents = listOf(logo, name, badge, headline, rest, footer, reason), modifier = modifier) { slots, constraints ->
+    Layout(contents = listOf(logo, name, badge, headline, rest, footer, reason, { Box { appsHeading() } }), modifier = modifier) { slots, constraints ->
         val parts = slots.map { it.single().measure(constraints.copy(minWidth = 0, minHeight = 0)) }
         val (logoPart, namePart, badgePart, headlinePart, restPart) = parts
-        val (footerPart, reasonPart) = parts.drop(5)
+        val (footerPart, reasonPart, appsHeadingPart) = parts.drop(5)
         val twoLines = twoLinesOfReason(constraints.maxWidth)
         // Below the logo, the name, the badge, the headline, the rest. The reason stands right above the rest.
         val usual = listOf(10.dp, 24.dp, 16.dp, 8.dp, 24.dp).map { it.roundToPx() }
@@ -63,8 +71,9 @@ internal fun LockPageColumn(
             val top = (if (withLogo) logoPart.height + least[0] else 0) + namePart.height + least[1] +
                 (if (withBadge) badgePart.height + least[2] else 0) + headlinePart.height
             LockPageFit.Smallest(
-                whole = top + least[3] + reasonPart.height + restPart.height + least[4] + footerPart.height,
+                whole = top + least[3] + reasonPart.height + appsHeadingPart.height + restPart.height + least[4] + footerPart.height,
                 reason = top + least[3] + twoLines,
+                appsHeading = top + least[3] + if (appsHeadingPart.height > 0) reasonPart.height + appsHeadingPart.height else twoLines,
             )
         }
         val shown = listOfNotNull(
@@ -73,6 +82,7 @@ internal fun LockPageColumn(
             (badgePart to 2).takeIf { fit.badge },
             headlinePart to 3,
             reasonPart to -1,
+            appsHeadingPart to -1,
             restPart to 4,
             footerPart to -1,
         )
