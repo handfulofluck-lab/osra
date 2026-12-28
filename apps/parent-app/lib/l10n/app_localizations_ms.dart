@@ -6973,6 +6973,14 @@ class AppLocalizationsMs extends AppLocalizations {
   String get resetPinChanged => 'PIN telah ditukar';
 
   @override
+  String resetPinStillOpen(String name) {
+    return 'Telefon $name dibuka dengan PIN lama dan mungkin masih terbuka. Anda boleh menguncinya sekarang.';
+  }
+
+  @override
+  String get resetPinLockNow => 'Kunci sekarang';
+
+  @override
   String get resetPinNotDelivered => 'Tidak sampai ke telefon';
 
   @override
