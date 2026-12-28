@@ -179,6 +179,23 @@ final _home = [
             'POST /v1/devices/dev-1/command': (_) => {'status': 'failed', 'reason': 'lock_screen_unavailable'},
           },
       open: (d) => d.tap('homeActionLock-child-1')),
+  // Home pauses at once; the question comes when a pause that did not reach every device is tried again.
+  ScreenCase('home.pause-again-dialog',
+      route: '/',
+      routes: (f) => {
+            ...f.routes(alerts: []),
+            'GET /v1/controls/children/child-2/status': (_) => {
+                  'paused': true,
+                  'internetRequest': {
+                    'id': 'request-1',
+                    'action': 'pause',
+                    'devices': [
+                      {'deviceId': 'dev-2', 'commandId': 'c1', 'status': 'acked'},
+                    ],
+                  },
+                },
+          },
+      open: (d) => d.tap('retryInternet-child-2')),
   ScreenCase('home.lock-refused-later',
       route: '/',
       routes: (f) => {

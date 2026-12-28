@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using FamilyShield.Agent.Services;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -17,6 +19,8 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
     private static readonly TimeSpan TestWatchdog = TimeSpan.FromSeconds(2);
     private readonly string _dir;
     private readonly LocalRuleStore _store;
+    private readonly ConcurrentQueue<string> _steps = new();
+    private readonly long _began = Stopwatch.GetTimestamp();
 
     public RuntimeCoordinatorRecoveryTests()
     {
@@ -165,9 +169,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
 
         var backoff = await retryDelays.WaitForNextDelayAsync(TestWatchdog);
         Assert.Equal(TimeSpan.FromSeconds(2), backoff.Delay);
-        backoff.Release();
-
-        await bStarted.Task.WaitAsync(TestWatchdog);
+        await StartsAfter(backoff, bStarted.Task);
         await activity.WaitForResumeAsync(TestWatchdog);
 
         Assert.Equal(2, hosts.Count);
@@ -234,9 +236,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
 
         var backoff = await retryDelays.WaitForNextDelayAsync(TestWatchdog);
         Assert.Equal(TimeSpan.FromSeconds(2), backoff.Delay);
-        backoff.Release();
-
-        await bStarted.Task.WaitAsync(TestWatchdog);
+        await StartsAfter(backoff, bStarted.Task);
         await activity.WaitForResumeAsync(TestWatchdog);
 
         Assert.Equal(2, hosts.Count);
@@ -774,8 +774,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         Assert.Equal(1, hosts[0].StopCalls);
 
         // Retry #2 now sees shutdown confirmed -> commits and starts exactly one host B.
-        retry2.Release();
-        await bStarted.Task.WaitAsync(TestWatchdog);
+        await StartsAfter(retry2, bStarted.Task);
         await activity.WaitForResumeAsync(TestWatchdog);
 
         Assert.Equal(2, hosts.Count);
@@ -856,8 +855,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         Assert.Equal(1, hosts[0].DisposeCalls);
         Assert.Equal(1, hosts[0].StopCalls);
 
-        retry1.Release();
-        await bStarted.Task.WaitAsync(TestWatchdog);
+        await StartsAfter(retry1, bStarted.Task);
         await activity.WaitForResumeAsync(TestWatchdog);
 
         Assert.Equal(2, hosts.Count);
@@ -929,8 +927,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         Assert.Equal(1, hosts[0].StopCalls);
         Assert.Contains(logger.Entries, e => e.Exception is IOException && e.Exception.Message == "late stop fault");
 
-        retry1.Release();
-        await bStarted.Task.WaitAsync(TestWatchdog);
+        await StartsAfter(retry1, bStarted.Task);
         await activity.WaitForResumeAsync(TestWatchdog);
 
         Assert.Equal(2, hosts.Count);
@@ -1438,6 +1435,30 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         await coordinator.StopAsync(CancellationToken.None).WaitAsync(TestWatchdog);
     }
 
+    private void Note(string step) => _steps.Enqueue($"{Stopwatch.GetElapsedTime(_began).TotalMilliseconds:0} ms: {step}");
+
+    /// <summary>
+    /// Lets the retry go on and waits for the host after it, as long as before. On 26 Dec 2026 this wait ran out once on main
+    /// (job 160621609440) and nothing said why. So a wait that runs out is still a red row, and now it says how far the retry came,
+    /// how busy .NET's threads were, and whether the host came later or not at all.
+    /// </summary>
+    private async Task StartsAfter(DelayHandle retry, Task started)
+    {
+        Note("the retry is let go");
+        retry.Release();
+        try
+        {
+            await started.WaitAsync(TestWatchdog);
+        }
+        catch (TimeoutException)
+        {
+            Note($"the wait is over; threads: {ThreadPool.ThreadCount}, work that waits for one: {ThreadPool.PendingWorkItemCount}");
+            var later = await Task.WhenAny(started, Task.Delay(TimeSpan.FromSeconds(10))) == started;
+            Note(later ? "the host has started now, too late" : "the host has not started in ten more seconds either");
+            Assert.Fail($"The host did not start within {TestWatchdog.TotalSeconds:0} s after the retry.{Environment.NewLine}{string.Join(Environment.NewLine, _steps)}");
+        }
+    }
+
     private RuntimeCoordinator CreateCoordinator(
         Func<AgentConfig?> load,
         List<FakeHost> hosts,
@@ -1454,16 +1475,26 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
             _store,
             new FakeSink(),
             new DesktopCapabilitiesStore(),
-            load,
+            () =>
+            {
+                Note("a round reads the pairing");
+                return load();
+            },
             config =>
             {
+                Note($"a host for {config.LocalEnrollmentId} is made");
                 var host = new FakeHost(config);
                 hostFactoryHook?.Invoke(host);
                 hosts.Add(host);
                 return host;
             },
             activity,
-            commit,
+            (config, carry) =>
+            {
+                var result = commit(config, carry);
+                Note($"the store answers {result.Kind} for {config.LocalEnrollmentId}");
+                return result;
+            },
             delay,
             cleanupStopTimeout,
             logger);
