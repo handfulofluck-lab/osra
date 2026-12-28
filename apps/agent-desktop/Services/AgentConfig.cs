@@ -6,7 +6,7 @@ namespace FamilyShield.Agent.Services;
 /// <summary>
 /// Persistent agent identity (§14.3), stored as JSON beside the executable. The file is a source of
 /// identity claims, not trusted endpoint, rule or enforcement configuration. Only Debug permits
-/// environment overrides. A stored parent PIN remains local to the interactive tray until W1b.
+/// environment overrides. <see cref="ParentPin"/> is stored only as a salted PBKDF2-HMAC-SHA256 hash.
 /// </summary>
 public sealed class AgentConfig
 {
@@ -42,24 +42,25 @@ public sealed class AgentConfig
     public string? HmacSecret { get; set; }
 
     /// <summary>
-    /// Per-install parent PIN, established at pairing and stored in this file for the tray. Lock,
-    /// bedtime and screen-time refuse to arm while this is null. Debug-only
-    /// <c>DESKTOP_PARENT_PIN</c> adoption preserves the legacy migration; W1b hashes this field.
+    /// Per-install parent PIN hash (<c>pbkdf2$120000$&lt;salt&gt;$&lt;hash&gt;</c>), established at
+    /// pairing and stored in this file for the tray. Lock, bedtime and screen-time refuse to arm
+    /// without a valid stored hash. Any legacy plaintext PIN in the file is hashed and rewritten
+    /// on first run; Debug-only <c>DESKTOP_PARENT_PIN</c> adoption also stores only the hash.
     /// </summary>
     public string? ParentPin { get; set; }
 
     /// <summary>
-    /// Whether the legacy WinINET proxy is configured. Release always enables it; a child-writable
-    /// file cannot disable enforcement. Only Debug reads FS_SET_SYSTEM_PROXY.
+    /// Whether the service filters websites for the whole computer (#624). Release always does; a child-writable
+    /// file cannot disable enforcement. Only Debug reads FS_WEB_FILTER.
     /// </summary>
-    public bool SetSystemProxy { get; set; } = true;
+    public bool EnforceWebFilter { get; set; } = true;
 
     /// <summary>
     /// Creates an unpaired transport configuration for the service host before pairing completes.
     /// Release (<paramref name="allowEnvironmentOverrides"/> = false) stays pinned to
-    /// <see cref="ProductionApiBase"/> with <see cref="SetSystemProxy"/> enabled.
+    /// <see cref="ProductionApiBase"/> with <see cref="EnforceWebFilter"/> enabled.
     /// Debug (<paramref name="allowEnvironmentOverrides"/> = true) honors <c>API_BASE</c> and
-    /// <c>FS_SET_SYSTEM_PROXY</c> from the environment so the first paired session uses the
+    /// <c>FS_WEB_FILTER</c> from the environment so the first paired session uses the
     /// configured test endpoint without a service restart (#1782).
     /// </summary>
     public static AgentConfig CreateUnpairedTransport(bool allowEnvironmentOverrides)
@@ -68,7 +69,7 @@ public sealed class AgentConfig
         {
             AllowEnvironmentOverrides = allowEnvironmentOverrides,
             ApiBase = ProductionApiBase,
-            SetSystemProxy = true,
+            EnforceWebFilter = true,
         };
         if (allowEnvironmentOverrides)
         {
@@ -81,18 +82,18 @@ public sealed class AgentConfig
     {
         var apiBaseEnv = Environment.GetEnvironmentVariable("API_BASE");
         config.ApiBase = string.IsNullOrWhiteSpace(apiBaseEnv) ? ProductionApiBase : apiBaseEnv;
-        var setProxyEnv = Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY") ??
-                          Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY", EnvironmentVariableTarget.User);
-        if (!string.IsNullOrWhiteSpace(setProxyEnv))
+        var filterEnv = Environment.GetEnvironmentVariable("FS_WEB_FILTER") ??
+                          Environment.GetEnvironmentVariable("FS_WEB_FILTER", EnvironmentVariableTarget.User);
+        if (!string.IsNullOrWhiteSpace(filterEnv))
         {
-            config.SetSystemProxy = !string.Equals(setProxyEnv, "0", StringComparison.OrdinalIgnoreCase) &&
-                                    !string.Equals(setProxyEnv, "false", StringComparison.OrdinalIgnoreCase);
+            config.EnforceWebFilter = !string.Equals(filterEnv, "0", StringComparison.OrdinalIgnoreCase) &&
+                                    !string.Equals(filterEnv, "false", StringComparison.OrdinalIgnoreCase);
         }
     }
 
     /// <summary>
     /// Reads identity claims from <paramref name="exeDir"/>/<see cref="FileName"/>. Endpoint and
-    /// proxy configuration never come from that file. Environment overrides are considered only
+    /// filter configuration never come from that file. Environment overrides are considered only
     /// when <paramref name="allowEnvironmentOverrides"/> is explicitly true (the Debug host).
     /// Returns null for a corrupt file or when no device token is available.
     /// </summary>
@@ -115,36 +116,40 @@ public sealed class AgentConfig
         config ??= new AgentConfig();
         config.AllowEnvironmentOverrides = allowEnvironmentOverrides;
         config.ApiBase = ProductionApiBase;
-        config.SetSystemProxy = true;
+        config.EnforceWebFilter = true;
+        var fileHadIdentity = !string.IsNullOrWhiteSpace(config.DeviceJwt);
+
+        // W1b migration (#1115): hash any legacy plaintext PIN in the config file on first run in
+        // both Release and Debug, and remove invalid / legacy 0000 values from disk.
+        var migratedPin = ParentPinPolicy.MigrateToStoredHash(config.ParentPin, out var pinMigrated);
+        if (pinMigrated)
+        {
+            config.ParentPin = migratedPin;
+            if (fileHadIdentity)
+            {
+                TryPersistMigratedPin(config, exeDir);
+            }
+        }
         if (!allowEnvironmentOverrides)
         {
             return string.IsNullOrWhiteSpace(config.DeviceJwt) ? null : config;
         }
 
-        var fileHadIdentity = !string.IsNullOrWhiteSpace(config.DeviceJwt);
         ApplyEnvironmentTransportOverrides(config);
         config.DeviceJwt = Environment.GetEnvironmentVariable("DEVICE_JWT") ?? config.DeviceJwt;
         config.DeviceId = Environment.GetEnvironmentVariable("DEVICE_ID") ?? config.DeviceId;
         config.ChildId = Environment.GetEnvironmentVariable("CHILD_ID") ?? config.ChildId;
         config.HmacSecret = Environment.GetEnvironmentVariable("INTERNAL_HMAC_SECRET") ?? config.HmacSecret;
 
-        // Legacy Debug migration: adopt the PIN once, never create an env-only identity file.
-        var resolvedPin = ParentPinPolicy.Resolve(
-            config.ParentPin, Environment.GetEnvironmentVariable(ParentPinPolicy.EnvVar));
-        if (!string.Equals(config.ParentPin, resolvedPin, StringComparison.Ordinal))
+        // Legacy Debug migration: adopt the PIN once as a PBKDF2 hash, never create an env-only identity file.
+        var resolvedPin = ParentPinPolicy.ResolveToStoredHash(
+            config.ParentPin, Environment.GetEnvironmentVariable(ParentPinPolicy.EnvVar), out var envPinChanged);
+        if (envPinChanged)
         {
             config.ParentPin = resolvedPin;
             if (fileHadIdentity)
             {
-                try
-                {
-                    config.Save(exeDir);
-                }
-                catch (Exception ex)
-                {
-                    Console.Error.WriteLine(
-                        $"OSRA: could not persist the parent PIN to {Path.Combine(exeDir, FileName)}: {ex.Message}");
-                }
+                TryPersistMigratedPin(config, exeDir);
             }
         }
 
@@ -164,7 +169,7 @@ public sealed class AgentConfig
         ChildId = ChildId,
         HmacSecret = HmacSecret,
         ParentPin = null,
-        SetSystemProxy = AllowEnvironmentOverrides ? SetSystemProxy : true,
+        EnforceWebFilter = AllowEnvironmentOverrides ? EnforceWebFilter : true,
         AllowEnvironmentOverrides = AllowEnvironmentOverrides,
     };
 
@@ -180,12 +185,18 @@ public sealed class AgentConfig
 
     /// <summary>
     /// Writes indented JSON to <paramref name="exeDir"/>/<see cref="FileName"/>; skips the write
-    /// when the content is unchanged (avoids rewrite churn). Returns true when the file was written.
+    /// when the content is unchanged (avoids rewrite churn). Any plaintext <see cref="ParentPin"/>
+    /// is hashed in place before serialization so a plaintext PIN is never written to disk.
+    /// Returns true when the file was written.
     /// </summary>
     public bool Save(string exeDir) => Save(exeDir, static (temp, path) => File.Move(temp, path, overwrite: true));
 
     internal bool Save(string exeDir, Action<string, string> replace)
     {
+        if (ParentPin is not null && !ParentPinPolicy.IsStoredHash(ParentPin))
+        {
+            ParentPin = ParentPinPolicy.MigrateToStoredHash(ParentPin, out _);
+        }
         var path = Path.Combine(exeDir, FileName);
         var json = JsonSerializer.Serialize(this, SaveOptions);
         if (File.Exists(path) && string.Equals(File.ReadAllText(path), json, StringComparison.Ordinal))
@@ -208,5 +219,18 @@ public sealed class AgentConfig
             if (File.Exists(temp)) File.Delete(temp);
         }
         return true;
+    }
+
+    private static void TryPersistMigratedPin(AgentConfig config, string exeDir)
+    {
+        try
+        {
+            config.Save(exeDir);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(
+                $"OSRA: could not persist the parent PIN hash to {Path.Combine(exeDir, FileName)}: {ex.Message}");
+        }
     }
 }

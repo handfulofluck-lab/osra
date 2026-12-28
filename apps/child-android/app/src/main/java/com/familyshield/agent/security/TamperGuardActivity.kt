@@ -101,6 +101,7 @@ open class TamperGuardActivity : ComponentActivity() {
                     REASON_REMOVE -> R.string.pin_gate_reason_remove
                     REASON_RING -> R.string.pin_gate_reason_ring
                     REASON_PARENT_SETTINGS -> R.string.pin_gate_reason_parent_settings
+                    REASON_ALREADY_SET -> R.string.pin_gate_reason_already_set
                     else -> R.string.pin_gate_reason_settings
                 },
             )
@@ -498,6 +499,7 @@ open class TamperGuardActivity : ComponentActivity() {
         const val EXTRA_MANAGE_SPACE = "manage_space"
         const val REASON_SETTINGS = "settings"
         const val REASON_PARENT_SETTINGS = "parent_settings"
+        const val REASON_ALREADY_SET = "already_set"
         const val REASON_REPAIR = "repair"
         const val REASON_REMOVE = "remove"
         const val REASON_RING = "ring"
