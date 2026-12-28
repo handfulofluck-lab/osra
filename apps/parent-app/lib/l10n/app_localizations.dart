@@ -11306,6 +11306,18 @@ abstract class AppLocalizations {
   /// **'PIN changed'**
   String get resetPinChanged;
 
+  /// On the page after a PIN reset, only while the phone is still open from an unlock with the parent PIN. {name} is the child.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}\'s phone was opened with the old PIN and may still be open. You can lock it now.'**
+  String resetPinStillOpen(String name);
+
+  /// No description provided for @resetPinLockNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock now'**
+  String get resetPinLockNow;
+
   /// No description provided for @resetPinNotDelivered.
   ///
   /// In en, this message translates to:
