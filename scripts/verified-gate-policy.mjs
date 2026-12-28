@@ -101,8 +101,12 @@ const R3_PATHS = [
   /(^|\/)schema\.prisma$/,
   /^services\/api\/src\/middleware\//,
   // Workflows that build, publish, deploy or guard, including the gate and the lint that runs this self-test.
-  /^\.github\/workflows\/(verified-gate|workflow-lint|main-guard|ci|api-image|api-publish|play-upload|terraform|deploy[^/]*|release[^/]*)\.ya?ml$/,
-  /^scripts\/(verified-gate|check-verified-gate|check-workflows|check-no-pins|check-no-service-account-keys|check-pr-diff-scope|play-upload)/,
+  /^\.github\/workflows\/(verified-gate|workflow-lint|main-guard|ci|api-image|api-publish|ai-engine-publish|child-android|play-upload|terraform|deploy[^/]*|release[^/]*)\.ya?ml$/,
+  /^scripts\/(verified-gate|check-verified-gate|check-workflows|check-no-pins|check-no-service-account-keys|check-pr-diff-scope|check-production-taskdef|check-ai-approval|play-upload)/,
+  // The file that holds the child app's publication: removing it ends the hold.
+  /^\.github\/child-android-publish-hold$/,
+  // Which AI models serve families, with which limits, and the code that refuses an unapproved or changed one.
+  /^services\/ai-engine\/(releases\/|(production_scoring|own_model_service)\.py$)/,
   /^AGENTS\.md$/,
   // Keywords anywhere in the path (also in docs: a doc named for one of these is usually policy, not prose).
   // (".entitlements" files are covered by "entitlement".)
@@ -160,8 +164,8 @@ const UIUX_PATHS = [
   /^apps\/child-ios\/(App|Extensions)\//, // app shell, icons, shield screens, extension strings
   /^apps\/child-ios\/Sources\/[^/]+\/(Resources\/|L10n\.swift$|Shield[^/]*\.swift$)/,
   /Views?\.swift$/,
-  // Desktop agents: the lock overlay, dialogs, the SOS prompt and the web block page the proxy serves.
-  /^apps\/agent-(desktop|macos)\/(?!tests\/).*(Overlay|Dialog|Alert|Window|Form|View|Tray|Notification|Sos|WebFilterProxy)[^/]*\.cs$/,
+  // Desktop agents: the lock overlay, dialogs, the SOS prompt and the web filter's alert texts.
+  /^apps\/agent-(desktop|macos)\/(?!tests\/).*(Overlay|Dialog|Alert|Window|Form|View|Tray|Notification|Sos|WebFilterService)[^/]*\.cs$/,
   /^apps\/agent-(desktop|macos)\/(?!tests\/)(.*\/)?Resources\//, // strings, icons
   /\.xaml$/,
   /(^|\/)Assets\.xcassets\//,
@@ -492,6 +496,14 @@ function selftest() {
     '.github/workflows/terraform.yml',
     '.github/workflows/play-upload.yml',
     '.github/workflows/api-publish.yml',
+    '.github/workflows/ai-engine-publish.yml',
+    'scripts/check-production-taskdef.mjs',
+    'scripts/check-ai-approval.mjs',
+    '.github/child-android-publish-hold',
+    '.github/workflows/child-android.yml',
+    'services/ai-engine/releases/release-2026-12-23.json',
+    'services/ai-engine/production_scoring.py',
+    'services/ai-engine/own_model_service.py',
     '.github/workflows/main-guard.yml',
     '.github/workflows/workflow-lint.yml',
     '.github/workflows/ci.yml',
@@ -522,9 +534,8 @@ function selftest() {
     'apps/parent-app/ios/Runner/Base.lproj/LaunchScreen.storyboard',
     'apps/agent-desktop/Services/LockOverlay.cs',
     'apps/agent-desktop/Services/PairingDialog.cs',
-    'apps/agent-desktop/Services/ProxyStartupAlert.cs',
     'apps/agent-desktop/Services/SosHotkey.cs',
-    'apps/agent-desktop/Services/WebFilterProxy.cs',
+    'apps/agent-desktop/Services/WebFilter/WebFilterService.cs',
     'apps/child-android/app/src/main/java/com/familyshield/agent/enforcement/BlockWindowCopy.kt',
     'apps/child-android/app/src/main/java/com/familyshield/agent/sos/SosTileService.kt',
     'apps/child-android/app/src/full/res/values/ic_app_colors.xml',

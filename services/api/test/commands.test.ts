@@ -193,7 +193,7 @@ describe("peek and single-command claim (#760 device row)", () => {
     expect(out.map((c) => c.id)).toEqual(["a", "b"]);
     expect(prismaMock.deviceCommand.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { deviceId: "dev-1", status: "pending", expiresAt: { gt: expect.any(Date) } },
+        where: { deviceId: "dev-1", status: "pending", supersededAt: null, expiresAt: { gt: expect.any(Date) } },
         orderBy: { createdAt: "asc" },
       }),
     );
@@ -211,7 +211,7 @@ describe("peek and single-command claim (#760 device row)", () => {
     expect(out).not.toBeNull();
     expect(out?.id).toBe("c1");
     expect(prismaMock.deviceCommand.updateMany).toHaveBeenCalledWith({
-      where: { id: "c1", deviceId: "dev-1", status: "pending", expiresAt: { gt: expect.any(Date) } },
+      where: { id: "c1", deviceId: "dev-1", status: "pending", supersededAt: null, expiresAt: { gt: expect.any(Date) } },
       data: { status: "delivered", deliveredAt: expect.any(Date), attempts: { increment: 1 } },
     });
   });
@@ -428,7 +428,7 @@ describe("command routes (Phase 2b)", () => {
     expect(peek.statusCode).toBe(200);
     expect(peek.json()).toEqual([expect.objectContaining({ id: "c1", type: "ring" })]);
     expect(prismaMock.deviceCommand.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { deviceId: "dev-1", status: "pending", expiresAt: { gt: expect.any(Date) } } }),
+      expect.objectContaining({ where: { deviceId: "dev-1", status: "pending", supersededAt: null, expiresAt: { gt: expect.any(Date) } } }),
     );
     expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
     expect(prismaMock.$executeRaw).not.toHaveBeenCalled();
@@ -448,7 +448,7 @@ describe("command routes (Phase 2b)", () => {
     expect(ok.statusCode).toBe(200);
     expect(ok.json().command).toMatchObject({ id: "c1", type: "ring" });
     expect(prismaMock.deviceCommand.updateMany).toHaveBeenCalledWith({
-      where: { id: "c1", deviceId: "dev-1", status: "pending", expiresAt: { gt: expect.any(Date) } },
+      where: { id: "c1", deviceId: "dev-1", status: "pending", supersededAt: null, expiresAt: { gt: expect.any(Date) } },
       data: { status: "delivered", deliveredAt: expect.any(Date), attempts: { increment: 1 } },
     });
 
