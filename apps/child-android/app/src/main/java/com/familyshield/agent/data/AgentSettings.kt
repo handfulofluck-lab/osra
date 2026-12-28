@@ -983,6 +983,7 @@ class AgentSettings internal constructor(
                 TamperState.clearProtectionRemovedForRepair(context)
                 runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
                 com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
+                com.familyshield.agent.enforcement.PinOpenStore.clear(context)
                 com.familyshield.agent.enforcement.AttemptCounter.clear(context)
                 com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
                 com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)

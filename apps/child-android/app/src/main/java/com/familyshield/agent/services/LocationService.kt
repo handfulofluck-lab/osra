@@ -283,6 +283,7 @@ class LocationService : Service() {
                 var lastPollAtMs: Long? = null
                 while (isActive) {
                     val now = SystemClock.elapsedRealtime()
+                    runCatching { dispatcher.pinOpening.lockIfOver() } // osra#2248: also offline and without the service
                     val restricted = LockState.isActive(this@LocationService)
                     val revocationPending = commandPoller.revocationPending()
                     if (IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted, revocationPending)) {

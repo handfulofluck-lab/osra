@@ -44,10 +44,14 @@ class CommandPoller @Inject constructor(
     private val unlinker: DeviceUnlinker,
     private val consent: ConsentState,
     private val rules: RuleRepository,
+    private val pinReports: PinReports,
 ) {
     private val updateChannelPoll = Mutex()
 
     internal suspend fun fetchCommands(deviceId: String): Response<List<DeviceCommandDto>> {
+        // osra#2248: a push at the end of the time wakes a sleeping phone. The server hears of the PIN before it answers.
+        dispatcher.pinOpening.lockIfOver()
+        pinReports.flush(deviceId)
         if (!BuildConfig.STAGING_UPDATE_ROUTING) return api.getCommandsWithCadence(deviceId)
         return updateChannelPoll.withLock {
             pollWithUpdateChannel({ api.getCommandsWithCadence(deviceId) }) { useTest ->
@@ -91,7 +95,8 @@ class CommandPoller @Inject constructor(
      */
     suspend fun runnable(commands: List<DeviceCommandDto>): List<DeviceCommandDto> {
         if (consent.isPaused()) rules.refresh()
-        return if (consent.isPaused()) commands.filter { it.type in ProtectionEnd.SAFE_COMMANDS } else commands
+        val allowed = if (consent.isPaused()) commands.filter { it.type in ProtectionEnd.SAFE_COMMANDS } else commands
+        return allowed.filterNot { pinReports.holds(it.type) }
     }
 
     private suspend fun dispatchAll(commands: List<DeviceCommandDto>, serverClock: ServerClock?) {

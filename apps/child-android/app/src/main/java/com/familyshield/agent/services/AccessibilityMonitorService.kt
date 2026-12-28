@@ -94,6 +94,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     @Inject lateinit var searches: com.familyshield.agent.social.SearchCapture
     @Inject lateinit var urlGuard: com.familyshield.agent.vpn.UrlCategoryGuard
     @Inject lateinit var settings: AgentSettings
+    @Inject lateinit var commands: com.familyshield.agent.commands.CommandDispatcher
     @Inject lateinit var consentState: ConsentState
     @Inject lateinit var pinStore: ParentPinStore
     @Inject lateinit var deviceAdmin: com.familyshield.agent.security.DeviceAdminManager
@@ -377,14 +378,16 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** osra-security#186: numbers our own Home decisions in the block trace. */
     private var homeSeq = 0
 
-    private fun effectiveLockMode(): String =
-        BedtimeLockOverrideStore.resolveEffectiveMode(
+    private fun effectiveLockMode(): String {
+        commands.pinOpening.lockIfOver() // osra#2248: before anything asks whether the phone is locked
+        return BedtimeLockOverrideStore.resolveEffectiveMode(
             context = this,
             rules = rules,
             settings = settings,
             consent = consentState,
             setupIncompleteOverride = requiredGrantsIncompleteForPairedDevice(),
         )
+    }
 
     private fun isEffectiveLockActive(): Boolean =
         LockEnforcementPolicy.isLockingMode(effectiveLockMode())
@@ -474,10 +477,12 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     private fun scheduleBedtimeBoundaryTick() {
         main.removeCallbacks(bedtimeBoundaryTick)
-        val delayMs = BedtimeLockPolicy.millisUntilNextBoundary(
-            rules.cachedRules(),
-            java.time.ZonedDateTime.now(),
-        ) ?: return
+        val delayMs = listOfNotNull(
+            BedtimeLockPolicy.millisUntilNextBoundary(rules.cachedRules(), java.time.ZonedDateTime.now()),
+            // osra#2248: the end of the time after the parent PIN. While the phone sleeps this clock stands still, and
+            // the screen turning on asks again.
+            commands.pinOpening.remainingMs()?.plus(PIN_TIME_SLACK_MS),
+        ).minOrNull() ?: return
         main.postDelayed(bedtimeBoundaryTick, delayMs)
     }
 
@@ -3529,6 +3534,12 @@ class AccessibilityMonitorService : AccessibilityService() {
          */
         internal fun requestSettingsTaskTeardownOnDismiss(): Boolean =
             activeInstance?.startSettingsTaskTeardownOnDismiss() ?: false
+
+        private const val PIN_TIME_SLACK_MS = 50L
+
+        /** osra#2248: Lock is on again; shows it unless SOS, a call or a ring goes first. False when not bound. */
+        internal fun checkLockSoon(): Boolean =
+            activeInstance?.let { service -> service.main.post { service.onUserPresentLockCheck() } } ?: false
 
         private val bindCount = java.util.concurrent.atomic.AtomicInteger(0)
         @Volatile private var firstBindElapsedMs: Long? = null

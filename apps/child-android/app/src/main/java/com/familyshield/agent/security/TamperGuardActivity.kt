@@ -88,7 +88,7 @@ open class TamperGuardActivity : ComponentActivity() {
             textDirection = View.TEXT_DIRECTION_LOCALE
         }
         val titleView = TextView(this).apply {
-            text = getString(R.string.pin_gate_title)
+            text = getString(titleRes)
             setTextColor(0xFFFFFFFF.toInt())
             textSize = 26f
             gravity = Gravity.CENTER
@@ -161,9 +161,9 @@ open class TamperGuardActivity : ComponentActivity() {
             gatePinStatus = status
             val unverifiable = status == ParentPinStatus.UNVERIFIABLE
             titleView.text = getString(
-                if (unverifiable) R.string.pin_gate_unverifiable_title else R.string.pin_gate_title,
+                if (unverifiable) R.string.pin_gate_unverifiable_title else titleRes,
             )
-            reasonView.visibility = if (unverifiable) View.GONE else View.VISIBLE
+            reasonView.visibility = if (unverifiable || lockGate) View.GONE else View.VISIBLE
             pin.isEnabled = !unverifiable
             pin.visibility = if (unverifiable) View.GONE else View.VISIBLE
             unlock.visibility = if (unverifiable) View.GONE else View.VISIBLE
@@ -228,6 +228,7 @@ open class TamperGuardActivity : ComponentActivity() {
             if (pinStore.verify(entered)) {
                 // The only thing that resets the count.
                 attemptStore.clear()
+                if (onPinVerified()) return@setOnClickListener
                 TamperState.grantGrace(this, now + TamperScreenPolicy.GRACE_MS)
                 if (intent.getBooleanExtra(EXTRA_MANAGE_SPACE, false)) {
                     openManagementScreen(this)
@@ -449,6 +450,11 @@ open class TamperGuardActivity : ComponentActivity() {
         com.familyshield.agent.setup.DeviceSetupHandoffGate.clear()
         if (guardGate) GuardGateState.lastDismissedHomeMs = System.currentTimeMillis()
         setResult(RESULT_CANCELED)
+        if (lockGate) {
+            // The closed screen is right underneath, in the same task.
+            finish()
+            return
+        }
         if (guardGate && com.familyshield.agent.services.AccessibilityMonitorService.requestSettingsTaskTeardownOnDismiss()) {
             // #1717: the accessibility service raised an opaque cover and will pop the stale
             // protected Settings/MIUI page underneath with BACK before sending the phone Home,
@@ -482,6 +488,14 @@ open class TamperGuardActivity : ComponentActivity() {
      * result its caller waits for.
      */
     protected open val guardGate: Boolean = false
+
+    /** osra#2024: true only for the gate the closed screen opens. It closes onto that screen and never goes Home. */
+    protected open val lockGate: Boolean = false
+
+    private val titleRes: Int get() = if (lockGate) R.string.pin_gate_hint else R.string.pin_gate_title
+
+    /** The PIN is right. True when the gate goes on by itself: no grace, and it stays open. */
+    protected open fun onPinVerified(): Boolean = false
 
     /**
      * osra-security#7: the guard's gate sharing the screen covers nothing (the protection screen stays usable in

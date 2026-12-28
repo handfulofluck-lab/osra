@@ -531,4 +531,10 @@
     <string name="pin_gate_unverifiable_title">OSRA Kids ne peut pas vérifier le code parental pour le moment</string>
     <string name="pin_gate_unverifiable_message">Vous ne pouvez pas continuer pour le moment. Réessayez ou appelez un parent.</string>
     <string name="setup_retry_temporarily_unavailable">OSRA Kids ne peut pas continuer sur ce téléphone pour le moment. Réessayez dans un instant. Si le problème persiste, écrivez à support@osratech.com.</string>
+    <string name="pin_unlock">Déverrouiller avec le code parental</string>
+    <string name="pin_open_title">Combien de temps ce téléphone doit-il rester ouvert ?</string>
+    <string name="pin_open_note">Une fois le temps écoulé, il se verrouille de nouveau tout seul.</string>
+    <string name="pin_open_15_minutes">15 minutes</string>
+    <string name="pin_open_1_hour">1 heure</string>
+    <string name="pin_open_until_locked">Jusqu’à ce qu’un parent le reverrouille</string>
 </resources>

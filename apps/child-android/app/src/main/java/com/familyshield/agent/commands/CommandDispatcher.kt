@@ -55,6 +55,19 @@ class CommandDispatcher @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var windDownJob: Job? = null
+
+    /** osra#2248: how long the phone stays open after the parent PIN. */
+    val pinOpening = PinOpening(
+        context, rules,
+        object : PinOpening.Phone {
+            override fun endLock() { clearManualOverlay() }
+            override fun showLock() = showLockAgain()
+            override fun checkScreens() = rules.recheckOpenScreens()
+            override fun pauseInternet() { scope.launch { this@CommandDispatcher.pauseInternet() } }
+            override fun resumeInternet() = this@CommandDispatcher.resumeInternet()
+            override fun reportSoon() { runCatching { CommandPollWorker.requestFetchNow(context) } }
+        },
+    )
     private val ackSender = CommandAckSender(
         send = { commandId, ack ->
             settings.deviceId()?.let { deviceId ->
@@ -127,7 +140,7 @@ class CommandDispatcher @Inject constructor(
             return CommandOutcome.Applied()
         }
         return CommandAckPolicy.outcomeOf(
-            { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
+            { pinOpening.onCommand(type); runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
             onFailure = { Log.w(TAG, "command '$type' failed", it) },
         )
     }
@@ -555,6 +568,26 @@ class CommandDispatcher @Inject constructor(
         return clearManualOverlay()
     }
 
+    /**
+     * osra#2248: the time after the PIN is over and [com.familyshield.agent.enforcement.LockState] is locked again. No
+     * `lockNow()`: it would also cut into an SOS or a call. The service shows Lock once nothing goes before it.
+     */
+    private fun showLockAgain() {
+        reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.start(context, LockActivity.MODE_LOCKED))
+        if (AccessibilityMonitorService.checkLockSoon()) return
+        val inCall = runCatching {
+            context.getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
+        }.getOrDefault(false)
+        if (inCall || Ringer.isRinging || SosActivity.isShowing) return
+        runCatching {
+            context.startActivity(
+                Intent(context, LockActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
+            )
+        }.onFailure { Log.w(TAG, "lock screen not shown again", it) }
+    }
+
     /** #1445 (Claude 7370842551): ends a manual Pause without suppressing an active bedtime lock. */
     private fun resume(): CommandOutcome = clearManualOverlay()
 
@@ -582,6 +615,7 @@ class CommandDispatcher @Inject constructor(
      * Safe to run again on a phone that already let go.
      */
     fun releaseForProtectionEnd(kind: ProtectionEnd.Kind) {
+        runCatching { pinOpening.forget() }.onFailure { Log.w(TAG, "PIN time not ended", it) }
         runCatching { clearManualOverlay() }.onFailure { Log.w(TAG, "lock not released", it) }
         runCatching {
             if (rules.isInternetPaused() ||
@@ -701,6 +735,7 @@ class CommandDispatcher @Inject constructor(
         windDownJob?.cancel()
         windDownJob = scope.launch {
             delay(minutes.toLong() * 60_000L)
+            pinOpening.lockIfOver(early = true)
             lock()
         }
     }
