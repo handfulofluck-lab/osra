@@ -458,7 +458,8 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'تظل التطبيقات التعليمية تعمل.';
+  String get pauseInternetBody =>
+      'تتوقف المواقع والتطبيقات التي تحتاج إلى الإنترنت عن العمل حتى تستأنفه. على الهواتف والأجهزة اللوحية، تظل التطبيقات المدرجة في قائمة «مسموح دائمًا» تعمل. وعلى آيفون وآيباد، تُغلق أيضًا جميع التطبيقات الأخرى ما عدا تطبيق «الهاتف».';
 
   @override
   String get internetRetryPause => 'إعادة إرسال الإيقاف إلى جميع الأجهزة';
@@ -1515,7 +1516,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get enforceSafeSearch => 'تفعيل البحث الآمن';
 
   @override
-  String get youtubeRestrictedMode => 'الوضع المحظور في يوتيوب';
+  String get youtubeRestrictedMode => 'وضع تقييد المحتوى في يوتيوب';
 
   @override
   String get youtubeRestrictedDesc =>
@@ -4899,6 +4900,27 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String webFilterIphoneCan(String device) {
+    return 'على $device، يمكن لتطبيق أسرة حظر المواقع الإباحية والمواقع التي تضيفها فقط.';
+  }
+
+  @override
+  String get webCategoryNotOnIphone => 'غير متاح على آيفون';
+
+  @override
+  String webSitesFirstOnly(int count, String device) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'على $device، تُحتسب أول $countString من مواقع هذه القائمة فقط.';
+  }
+
+  @override
+  String get webFilterIphoneBrowsers =>
+      'على آيفون، يعمل ذلك في Safari والمتصفحات الأخرى. أما البحث الآمن ووضع تقييد المحتوى في يوتيوب فلا يتوفران بعد على آيفون.';
+
+  @override
   String get p12NotBlockingYet => 'لم يبدأ الحظر بعد';
 
   @override
@@ -6063,7 +6085,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف';
 
   @override
-  String get alertTitleDeviceSilent => 'توقّف أحد الهواتف عن إرسال حالته';
+  String get alertTitleDeviceSilent => 'توقّف أحد الأجهزة عن إرسال حالته';
 
   @override
   String get alertTitleProtectionOff => 'تم إيقاف حماية تطبيق أسرة للأطفال';

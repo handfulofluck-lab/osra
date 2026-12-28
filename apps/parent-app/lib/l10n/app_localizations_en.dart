@@ -437,7 +437,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Educational apps keep working.';
+  String get pauseInternetBody =>
+      'Websites and apps that need the internet stop working until you resume. On phones and tablets, apps on your “Always allowed” list keep working. On iPhone and iPad, all other apps except Phone close too.';
 
   @override
   String get internetRetryPause => 'Send pause to all devices again';
@@ -4589,6 +4590,27 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String webFilterIphoneCan(String device) {
+    return 'On $device, OSRA can only block adult websites and the sites you add.';
+  }
+
+  @override
+  String get webCategoryNotOnIphone => 'Not on iPhone';
+
+  @override
+  String webSitesFirstOnly(int count, String device) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'On $device, only the first $countString sites in this list count.';
+  }
+
+  @override
+  String get webFilterIphoneBrowsers =>
+      'On iPhone, this works in Safari and other browsers. SafeSearch and YouTube Restricted Mode aren\'t available on iPhone yet.';
+
+  @override
   String get p12NotBlockingYet => 'Not blocking yet';
 
   @override
@@ -5709,7 +5731,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleAgentUpdated => 'OSRA Kids was updated on a phone';
 
   @override
-  String get alertTitleDeviceSilent => 'A phone stopped reporting';
+  String get alertTitleDeviceSilent => 'A device stopped reporting';
 
   @override
   String get alertTitleProtectionOff => 'OSRA\'s protection was turned off';
