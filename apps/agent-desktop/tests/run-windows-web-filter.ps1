@@ -626,10 +626,16 @@ try {
     # A stop that is cut off, as Windows may do when the computer shuts down: the process ends when only one of the two DNS lists
     # is back. The next start and a normal stop put both right. IPv4 and IPv6 are looked at separately.
     function Get-DnsPart { return @((Get-Settings) -split "`n" | Where-Object { $_ -match '^Tcpip6? ' }) -join "`n" }
-    $ownLists = @($before -split "`n" | Where-Object { $_ -match '^Tcpip6? ' }) -join "`n"
+    # GitHub's machine has no DNS server for IPv6, and then the filter has no list to move. So the family types one in.
+    Stop-Service $serviceName
+    Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses 'fd00:624::53'
+    $ownLists = Get-DnsPart
+    Assert-Ok "the check itself: this connection has its own list for IPv4 and for IPv6 ($($ownLists -replace "`n", '; '))" ($ownLists -match 'Tcpip .*=9\.9\.9\.9,1\.1\.1\.1' -and $ownLists -match 'Tcpip6 .*=fd00:624::53')
+    Start-Service $serviceName
     $card = (Get-NetAdapter -InterfaceIndex $connection).InterfaceGuid
     $places = @(foreach ($family in 'Tcpip', 'Tcpip6') { "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\$family\Parameters\Interfaces\$card" })
     function Test-Ours([int]$Place, [string]$First) { return ([string][Microsoft.Win32.Registry]::GetValue($places[$Place], 'NameServer', '')).StartsWith($First) }
+    [Diagnostics.Process]::EnterDebugMode() # an administrator may end a service's process only with this right
     $between = 0; $wrong = @()
     foreach ($round in 1..5) {
         if ((Wait-Until 20 { (Test-Ours 0 '127.0.0.1') -and (Test-Ours 1 '::1') }) -le 0) { throw 'Our two lists are not there' }
@@ -656,6 +662,10 @@ try {
     }
     Assert-Ok "the check itself: the service was ended between the two lists ($between of 5)" ($between -gt 0)
     Assert-Ok "a stop that is cut off: the next start and stop bring back every DNS list, IPv4 and IPv6 ($($wrong -join ' | '))" ($wrong.Count -eq 0)
+    Stop-Service $serviceName
+    & netsh.exe interface ipv6 set dnsservers name=$connection source=dhcp | Out-Null
+    Start-Service $serviceName
+    Assert-Ok 'after the stops that were cut off: the filter is on' ((Wait-Until 60 { Test-Blocked $blocked }) -gt 0)
     Stop-Service $serviceName
     Assert-Ok 'stopped before the removal: the rule for port 53 is there' ((Get-PortRules) -eq 2)
     Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', "$LogDir\web-uninstall-2.log")
