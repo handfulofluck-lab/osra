@@ -60,11 +60,12 @@ jobs:
     # and inherits the workflow's path filter + weekly Monday 02:11 cron (#613 guardrails).
     if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         api: [34]
+        part: [pics, mutants, unit]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -92,10 +93,10 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: bash shots.sh
+          script: PART=${{ matrix.part }} bash shots.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shots-${{ matrix.api }}
+          name: shots-${{ matrix.part }}
           path: apps/child-android/shots
           retention-days: 7
