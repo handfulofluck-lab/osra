@@ -6,6 +6,7 @@ import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
 import '../reports/insights_v2_view.dart' show isFiniteDailyLimit;
+import 'optional_categories.dart';
 import 'screen_time_today.dart';
 
 /// The rules a parent can open from the Edit rules list, in the order they are shown.
@@ -40,6 +41,9 @@ String ruleDaysText(BuildContext context, List<int> days) {
 class RulesOverviewList extends StatelessWidget {
   final RuleSet draft;
 
+  /// The child's devices: a category that none of them blocks isn't counted as blocked (#2288).
+  final List<Device> devices;
+
   /// Shows a stored `HH:mm` in the phone's own clock (#1613).
   final String Function(String stored) displayTime;
   final ValueChanged<RulesSection> onOpen;
@@ -49,6 +53,7 @@ class RulesOverviewList extends StatelessWidget {
   const RulesOverviewList({
     super.key,
     required this.draft,
+    required this.devices,
     required this.displayTime,
     required this.onOpen,
     required this.onBedtimeChanged,
@@ -152,7 +157,7 @@ class RulesOverviewList extends StatelessWidget {
           onSwitch: onSchoolHoursChanged,
         ),
         row(RulesSection.webFilter, Icons.public, [
-          l10n.rulesCategoriesBlocked(wf.blockedCategories.length),
+          l10n.rulesCategoriesBlocked(wf.blockedCategories.where((c) => !notCalledBlocked(c, devices)).length),
           wf.safeSearchEnforced ? l10n.rulesSafeSearchOn : l10n.rulesSafeSearchOff,
         ]),
         row(RulesSection.apps, Icons.apps, _appLines(l10n)),
