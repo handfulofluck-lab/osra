@@ -897,12 +897,14 @@ without the closed exit. If the roles have an upper limit (`permissions_boundary
       that renames, replaces or deletes the database.
    4. Write `schema` to `env/production.tfplan.phase` and apply with `up.sh`. It takes a backup of the new database and
       runs the migrations there.
-   5. `production-secrets.sh --database-url` writes the new address. **Never `--rotate-all` here.**
+   5. `production-secrets.sh --database-url` writes the new address and reads it back. It must name the new database.
+      **Never `--rotate-all` here.**
    6. Take a fresh copy of this database.
 5. Run `node dist/scripts/restore-replay.js check --lost-at <time>` as a one-off task from the **API's** task definition,
    in its subnets and security group. The db-admin task has neither Redis nor the role.
 6. A person compares the numbers of each kind and says go.
-7. The same task with `replay --lost-at <time> --acts <number from check> --by <who>`. The script's own text explains
+7. Right before it, look twice more: the API has 0 running tasks, and the database it was read back for in step 4 is still
+   the new one. Then the same task with `replay --lost-at <time> --acts <number from check> --by <who>`. The script's own text explains
    when it asks for `--everybody`.
 8. A full plan and apply: scaling is back, alarms and daily backups follow the new database. Set the API to 2 tasks if
    scaling has not done it. A deleted test family stays deleted, one phone checks in, and an SOS from a made-up

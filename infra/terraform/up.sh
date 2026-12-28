@@ -35,6 +35,7 @@ staging_profile=osra-staging
 export AWS_PROFILE AWS_REGION
 
 command -v terraform >/dev/null 2>&1 || { echo "terraform is not on PATH" >&2; exit 1; }
+[ "$OSRA_ENV" != production ] || command -v node >/dev/null 2>&1 || { echo "node is not on PATH" >&2; exit 1; }
 command -v aws >/dev/null 2>&1 || { echo "aws CLI is not on PATH" >&2; exit 1; }
 
 # Each stack's backend comes from a file (#714). -reconfigure because the same directory serves both
@@ -91,18 +92,48 @@ EOC
     aws secretsmanager list-secrets --query 'SecretList[].[Name,LastChangedDate]' --output text | check_secret_dates
   )
 
-  # The live database is never renamed, replaced or deleted by a plan. A changed db_restored_as does one of these
-  # when the restored database was not imported first (README, "After a restore").
+  # A state that can't be read is not an empty one: planned as a first installation, a running service would go.
+  read_env_state() {
+    env_state=$(terraform -chdir="$HERE/env" state list 2>&1) && return 0
+    case "${OSRA_PROD_FIRST:-}:$env_state" in
+      yes:*"No state file was found"*) env_state="" ;;
+      *) printf '%s\n' "$env_state" "refusing: env's state can't be read. Only for the very first installation: OSRA_PROD_FIRST=yes." >&2; return 1 ;;
+    esac
+  }
+
+  # What the saved plan does to the database, in one line: "keeps", "creates <name>" or "breaks". Nothing else is printed.
+  database_in_plan() {
+    terraform -chdir="$HERE/env" show -json production.tfplan | node -e '
+      const { resource_changes: all, errored } = JSON.parse(require("fs").readFileSync(0, "utf8"));
+      if (!Array.isArray(all) || errored) throw new Error("not a usable plan");
+      const mine = all.filter((r) => r.type === "aws_db_instance" && (r.address === "aws_db_instance.main" || r.previous_address === "aws_db_instance.main"));
+      const word = ({ address, change: { actions, before, after } }) => {
+        const did = actions.join();
+        if (address !== "aws_db_instance.main") return "breaks";
+        if (did === "create") return `creates ${after.identifier}`;
+        const same = before?.identifier && before.identifier === after?.identifier;
+        return ["no-op", "read", "update"].includes(did) && same ? "keeps" : "breaks";
+      };
+      console.log(mine.length === 0 ? "keeps" : mine.length === 1 ? word(mine[0]) : "breaks");'
+  }
+
+  # The live database is never renamed, replaced or deleted by a plan. Only the very first installation creates it: the
+  # caller says so and no service is in the state. After a restore a plan that creates it has lost the import
+  # (README, "After a restore").
   check_database_stays() {
-    local text part
-    text=$(terraform -chdir="$HERE/env" show -no-color production.tfplan) || return 1
-    part=$(printf '%s\n' "$text" | awk '/^  # /{on=/^  # aws_db_instance\.main[ :]/} on')
-    if printf '%s\n' "$part" | grep -Eq '^  # aws_db_instance\.main .*(destroyed|replaced)|^ +[-+~]+ identifier +='; then
-      # Only the very first apply creates it. A restored one exists already, so a plan that creates it lost the import.
-      printf '%s\n' "$part" | grep -q '^  # aws_db_instance\.main will be created' &&
-        printf '%s\n' "$part" | grep -Eq '^ +\+ identifier +=.*-postgres"$'
-      return
-    fi
+    local does
+    does=$(database_in_plan) || { echo "refusing: the saved plan can't be read." >&2; return 1; }
+    case "$does" in
+      keeps) return 0 ;;
+      "creates "*-postgres)
+        if [ "${OSRA_PROD_FIRST:-}" = yes ]; then
+          read_env_state || return 1
+          case "$env_state" in *aws_ecs_service.api*|*aws_db_instance.main*) ;; *) return 0 ;; esac
+        fi
+        echo "refusing: this plan creates a new database, and this is not a first installation (OSRA_PROD_FIRST=yes, no service in the state)." >&2 ;;
+      *) echo "refusing: this plan renames, replaces, deletes or newly creates the database." >&2 ;;
+    esac
+    return 1
   }
 
   if [ "${OSRA_PROD_APPLY:-}" != yes ]; then
@@ -120,13 +151,7 @@ EOC
     echo "==> production env: plan ($phase) -> env/production.tfplan"
     init_stack env
     if [ "$phase" = schema ]; then
-      # A state that can't be read is not an empty one: planned as a first installation, a running service would go.
-      if ! env_state=$(terraform -chdir="$HERE/env" state list 2>&1); then
-        case "${OSRA_PROD_FIRST:-}:$env_state" in
-          yes:*"No state file was found"*) env_state="" ;;
-          *) printf '%s\n' "$env_state" "refusing: env's state can't be read. Only for the very first installation: OSRA_PROD_FIRST=yes." >&2; exit 1 ;;
-        esac
-      fi
+      read_env_state || exit 1
       case "$env_state" in
         # Both: the db-admin task runs the migrations, so with the old image it would find nothing to do.
         *aws_ecs_service.api*) set -- -target=aws_ecs_task_definition.api -target=aws_ecs_task_definition.db_admin ;;
@@ -139,7 +164,7 @@ EOC
       check_stored_values || { echo "refusing: write the values above again before a start (README, step 6b)." >&2; exit 1; }
     fi
     terraform -chdir="$HERE/env" plan -input=false -var-file=production.tfvars -var environment=production "$@" -out=production.tfplan
-    check_database_stays || { rm -f "$HERE/env/production.tfplan"; echo "refusing: this plan renames, replaces or deletes the database." >&2; exit 1; }
+    check_database_stays || { rm -f "$HERE/env/production.tfplan"; exit 1; }
     printf '%s\n' "$phase" >"$HERE/env/production.tfplan.phase"
     echo
     echo "Saved env/production.tfplan ($phase). Read it (terraform -chdir=infra/terraform/env show production.tfplan),"
@@ -163,7 +188,7 @@ EOC
   if [ "$saved_phase" = service ]; then
     check_stored_values || { echo "refusing: write the values above again before a start (README, step 6b)." >&2; exit 1; }
   fi
-  check_database_stays || { echo "refusing: this plan renames, replaces or deletes the database." >&2; exit 1; }
+  check_database_stays || exit 1
   terraform -chdir="$HERE/env" apply -input=false production.tfplan
   rm -f "$HERE/env/production.tfplan" "$HERE/env/production.tfplan.phase"
   if [ "$saved_phase" = service ]; then

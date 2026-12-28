@@ -33,6 +33,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/secret-gen.sh
 . "$HERE/lib/secret-gen.sh"
 
+# Two options at once would do the opposite of one of them, so nothing is even read.
+[ $# -le 1 ] || { echo "usage: $0 [--rotate-all | --database-url]" >&2; exit 2; }
 rotate_all=false
 only_dburl=false
 case "${1:-}" in
@@ -52,6 +54,7 @@ want_account=$(out env allowed_account_id)
 redis_group=$(out env redis_replication_group_id)
 redis_host=$(out env redis_primary_endpoint)
 db_host=$(out env rds_endpoint | cut -d: -f1)
+db_id=$(out env rds_identifier)
 jwt_arn=$(out base jwt_secret_arn)
 vault_arn=$(out base vault_key_secret_arn)
 hmac_arn=$(out base internal_hmac_secret_arn)
@@ -63,6 +66,11 @@ dburl_arn=$(out base database_url_secret_arn)
 for v in apidb_arn token_arn redis_url_arn hmac_arn; do
   case "${!v}" in ""|null) echo "base has no $v: secrets_out_of_band must be true" >&2; exit 1 ;; esac
 done
+
+case "$dburl_arn" in
+  ""|null|"$apidb_arn"|"$vault_arn"|"$jwt_arn"|"$hmac_arn"|"$token_arn"|"$redis_url_arn")
+    echo "refusing: base's address of the database-url secret is missing or belongs to another value." >&2; exit 1 ;;
+esac
 
 # Act as the production role, and prove the account, exactly as up.sh does.
 creds=$(aws sts assume-role --role-arn "$role" --role-session-name osra-production-secrets \
@@ -129,12 +137,22 @@ if keep "$redis_url_arn"; then echo "    redis-url: exists, unchanged"; else
   put "$redis_url_arn" "$tmp/redis_url" redis-url; fi
 
 if keep "$dburl_arn"; then echo "    database-url: exists, unchanged"; else
-  fetch "$apidb_arn" >"$tmp/apidb2"
+  # The address must be that of the database Terraform knows, as AWS reports it now, and that one must be up.
+  live=$(aws rds describe-db-instances --db-instance-identifier "$db_id" \
+    --query 'DBInstances[0].[DBInstanceStatus,Endpoint.Address]' --output text | tr -s '[:space:]' ' ' | sed 's/ $//')
+  case "$db_host" in "$db_id".?*) ;; *) live="" ;; esac
+  if [ -z "$db_id" ] || [ "$live" != "available $db_host" ]; then
+    echo "refusing: env's database address is not the one of an available $db_id." >&2; exit 1
+  fi
+  fetch "$apidb_arn" | tr -d '\r\n' >"$tmp/apidb2"
+  [[ "$(cat "$tmp/apidb2")" =~ ^[A-Za-z0-9]{40}$ ]] || { echo "refusing: there is no usable api-db-password." >&2; exit 1; }
   # Prisma 5 verifies chain and host name only in this form (#777), and loads only the first PEM block of
   # sslcert (#919), so sslcert points at the single eu-central-1 rds-ca-rsa2048-g1 root; the host is the RDS name.
   printf 'postgresql://osra_api:%s@%s:5432/osra?schema=public&sslmode=require&sslaccept=strict&sslcert=/app/certs/rds-eu-central-1-rsa2048-g1.pem&connection_limit=10' \
     "$(cat "$tmp/apidb2")" "$db_host" >"$tmp/dburl"
-  put "$dburl_arn" "$tmp/dburl" database-url; fi
+  put "$dburl_arn" "$tmp/dburl" database-url
+  [ "$(fetch "$dburl_arn" | tr -d '\r\n')" = "$(cat "$tmp/dburl")" ] || { echo "the stored database-url is not the one just written; start nothing." >&2; exit 1; }
+  echo "    database-url: read back, it points at $db_id"; fi
 
 if $only_dburl; then echo "Done. The servers read it when they start."; exit 0; fi
 
