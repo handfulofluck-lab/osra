@@ -28,7 +28,14 @@ export const SOS_RESERVED_METADATA_FIELDS = [
   "sosLastRemindedAt",
   "sosRemindedCount",
   "sosPlan",
+  "sosPressedAt",
+  "sosArrivedLate",
 ] as const;
+
+/** An SOS that arrives this long after the press is shown as late (#2027). */
+export const SOS_LATE_AFTER_MS = 2 * 60_000;
+/** The phones stop sending a queued SOS after 24 hours, so a longer wait can't be right. */
+export const SOS_MAX_WAIT_MS = 24 * 60 * 60_000;
 
 /**
  * Marks an SOS raised since the 24-hour repeats of #2027. One without it was raised by an older server and keeps
@@ -117,6 +124,30 @@ export function stripReservedSosMetadata(
   return out;
 }
 
+/**
+ * When the child pressed: the arrival minus `waitedMs`, how long the SOS waited on the phone. The phone measures it
+ * with a clock that counts sleep and ignores changes of the time of day, and leaves it out after a restart. Without a
+ * usable value the arrival counts and nothing says "late": an SOS never looks older than we know it is, because a
+ * parent might hurry less. `tappedAt` is the phone's own time of day, which can be wrong, so it is not used here.
+ */
+function pressedFields(metadata: Record<string, unknown> | undefined, arrivedIso: string): Record<string, unknown> {
+  const raw = metadata?.waitedMs;
+  // Android sends its details as text, the iPhone may send a number.
+  const waitedMs = typeof raw === "number" ? raw : typeof raw === "string" && /^\d{1,9}$/.test(raw) ? Number(raw) : NaN;
+  if (!(waitedMs >= 0 && waitedMs <= SOS_MAX_WAIT_MS)) return {};
+  return {
+    sosPressedAt: new Date(Date.parse(arrivedIso) - waitedMs).toISOString(),
+    ...(waitedMs >= SOS_LATE_AFTER_MS ? { sosArrivedLate: true } : {}),
+  };
+}
+
+/** What {@link initialSosMetadata} stored about the press; `at` is null when only the arrival is known. */
+export function readSosPressed(metadata: unknown): { at: string | null; late: boolean } {
+  const raw = typeof metadata === "object" && metadata !== null ? (metadata as Record<string, unknown>) : {};
+  const at = typeof raw.sosPressedAt === "string" && !Number.isNaN(Date.parse(raw.sosPressedAt)) ? raw.sosPressedAt : null;
+  return { at, late: at !== null && raw.sosArrivedLate === true };
+}
+
 /** Stamps initial server-owned SOS delivery fields onto a new SOS alert's metadata. */
 export function initialSosMetadata(
   metadata: Record<string, unknown> | undefined,
@@ -130,6 +161,7 @@ export function initialSosMetadata(
     sosLastRemindedAt: nowIso,
     sosRemindedCount: 0,
     sosPlan: SOS_LONG_PLAN,
+    ...pressedFields(metadata, nowIso),
   };
 }
 
@@ -451,12 +483,14 @@ export async function dispatchSosOutOfBandChannels(
     const familyTimeZone = familyRow?.timezone ?? null;
 
     const alertLocation = readAlertLocation(alert.metadata);
+    const pressed = readSosPressed(alert.metadata);
     const triggeredAtIso =
-      alert.createdAt instanceof Date
+      pressed.at ??
+      (alert.createdAt instanceof Date
         ? alert.createdAt.toISOString()
         : typeof alert.createdAt === "string" && alert.createdAt.trim()
           ? alert.createdAt
-          : new Date().toISOString();
+          : new Date().toISOString());
     const position: SosPosition | null = alertLocation
       ? {
           lat: alertLocation.lat,
@@ -486,6 +520,7 @@ export async function dispatchSosOutOfBandChannels(
             const msg = sosAlertEmail(parent.email.trim(), {
               childName: shownName ?? "",
               triggeredAtIso,
+              arrivedLate: pressed.late,
               timeZone: familyTimeZone,
               location: scopedLocation,
               link: dashboardLink,
