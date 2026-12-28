@@ -113,6 +113,31 @@ function Invoke-AsChild([string]$Command, [string]$Name) {
     return [string](Get-Content "$LogDir\$Name.out.txt" -Raw)
 }
 
+# Whether a program in the child's account may listen on port 53, for UDP and TCP.
+function Get-PortTry([string]$Address, [string]$Name) {
+    $process = Start-AsChild "$share\probe\WebFilterProbe.exe" @('listen', $Address, '0') $Name
+    if (-not $process.WaitForExit(60000)) { throw "$Name did not finish" }
+    return ([string](Get-Content "$LogDir\$Name.out.txt" -Raw)).Trim()
+}
+function Assert-PortKept([string]$When, [string]$Name) {
+    foreach ($address in '127.0.0.1', '0.0.0.0', '::1', '::') {
+        $try = Get-PortTry $address "$Name-$($address.Replace(':', 'x'))"
+        Assert-Ok "${When}, child: a program cannot take port 53 on $address ($try)" ($try -match '^udp=(?!taken)\w+ tcp=(?!taken)\w+$')
+    }
+}
+function Assert-PortFree([string]$When, [string]$Name) {
+    $try = Get-PortTry '127.0.0.1' $Name
+    Assert-Ok "${When}, child: port 53 is free ($try)" ($try -eq 'udp=taken tcp=taken')
+}
+
+# How many of the lasting rules for port 53 Windows has: one for IPv4 and one for IPv6, or none.
+function Get-PortRules {
+    $file = "$LogDir\filters.xml"
+    Remove-Item $file -ErrorAction SilentlyContinue
+    & netsh.exe wfp show filters "file=$file" | Out-Null
+    return [regex]::Matches((Get-Content $file -Raw), 'OSRA: port 53 on this computer is for the web filter').Count
+}
+
 # Keeps the filter busy from the child's account for a minute and returns the counts.
 function Invoke-Flood([string]$Kind) {
     $process = Start-AsChild "$share\probe\WebFilterProbe.exe" @('flood', $Kind, '60', $blocked, $outside) "flood-$Kind"
@@ -188,8 +213,18 @@ function Close-Browser($Browser) {
 function Get-Page($Browser, [string]$Site) {
     try {
         Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "http://$Site/" } | Out-Null
-        return [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
+        $page = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
                 script = 'return location.hostname + "|" + document.title;'; args = @() })
+        if ($page -notlike 'chromewebdata|*') { return $page }
+        # The browser's own error page, and its driver said nothing. The page names the reason, sometimes a moment later.
+        $null = Wait-Until 10 {
+            $script:text = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
+                    script = 'const e = document.querySelector(".error-code"); return (e && e.textContent.trim()) || document.body.innerText;'; args = @() })
+            $script:text -cmatch '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b'
+        }
+        $code = [regex]::Match($script:text, '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b').Value
+        if ($code) { return "error page: $code" }
+        return "error page without a code: $($script:text.Substring(0, [math]::Min(300, $script:text.Length)))"
     } catch {
         return 'error: ' + (Get-Reason $_ 300)
     }
@@ -197,6 +232,34 @@ function Get-Page($Browser, [string]$Site) {
 function Get-Reason($Failure, [int]$Length) {
     $message = if ($Failure.ErrorDetails) { $Failure.ErrorDetails.Message } else { $Failure.Exception.Message }
     return $message.Substring(0, [math]::Min($Length, $message.Length))
+}
+# Three kinds of answer: "site|title" for an open page, "error page: CODE" read from the browser's own error page, and
+# "error: ..." from its driver. Only the last two can say that the name was not found, each in its own way.
+# On its page Chrome writes DNS_PROBE_FINISHED_NXDOMAIN for ERR_NAME_NOT_RESOLVED, once it has asked again itself.
+function Test-NameNotFound([string]$Page) {
+    return $Page -cmatch '\Aerror page: (ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|DNS_PROBE_FINISHED_NXDOMAIN)\z' -or
+        ($Page.StartsWith('error: ', [StringComparison]::Ordinal) -and $Page -cmatch '\b(net::ERR_NAME_NOT_RESOLVED|net::ERR_ADDRESS_INVALID|neterror\?e=dnsNotFound)\b')
+}
+# Mutants: look for the code anywhere in the answer; accept the beginning of a longer code; accept any error page.
+function Invoke-NameNotFoundSelfTest {
+    $driver = "error: {`n  `"value`": {`n    `"error`": `"unknown error`",`n    `"message`": `"unknown error: "
+    foreach ($case in @(
+            @{ Name = 'the driver of Chrome or Edge names the reason'; Page = $driver + 'net::ERR_NAME_NOT_RESOLVED\n  (Session info: chrome=1)"'; Expected = $true },
+            @{ Name = 'the driver of Firefox names the reason'; Page = $driver + 'Reached error page: about:neterror?e=dnsNotFound\u0026u=http%3A//test.example/"'; Expected = $true },
+            @{ Name = 'an error page says ERR_NAME_NOT_RESOLVED'; Page = 'error page: ERR_NAME_NOT_RESOLVED'; Expected = $true },
+            @{ Name = 'an error page says DNS_PROBE_FINISHED_NXDOMAIN'; Page = 'error page: DNS_PROBE_FINISHED_NXDOMAIN'; Expected = $true },
+            @{ Name = 'an open page whose title looks like the error'; Page = 'test.example|error page: DNS_PROBE_FINISHED_NXDOMAIN'; Expected = $false },
+            @{ Name = 'an open page whose title has the code of a driver'; Page = 'test.example|error: net::ERR_NAME_NOT_RESOLVED'; Expected = $false },
+            @{ Name = 'an open page'; Page = 'test.example|Test'; Expected = $false },
+            @{ Name = 'a longer code on the page'; Page = 'error page: ERR_NAME_NOT_RESOLVED_EXTRA'; Expected = $false },
+            @{ Name = 'a longer code from the driver'; Page = $driver + 'net::ERR_NAME_NOT_RESOLVED_EXTRA"'; Expected = $false },
+            @{ Name = 'no internet, on the page'; Page = 'error page: DNS_PROBE_FINISHED_NO_INTERNET'; Expected = $false },
+            @{ Name = 'a refused connection, on the page'; Page = 'error page: ERR_CONNECTION_REFUSED'; Expected = $false },
+            @{ Name = 'a timeout from the driver'; Page = $driver + 'net::ERR_CONNECTION_TIMED_OUT"'; Expected = $false },
+            @{ Name = 'an error page without a code'; Page = 'error page without a code: '; Expected = $false },
+            @{ Name = 'no answer'; Page = ''; Expected = $false })) {
+        Assert-Ok "self-test, name not found = $($case.Expected): $($case.Name)" ((Test-NameNotFound $case.Page) -eq $case.Expected)
+    }
 }
 function Test-Page($Browser, [string]$Site) { return (Get-Page $Browser $Site) -eq "$Site|$($titles[$Site])" }
 
@@ -207,8 +270,15 @@ function Write-Rules([string]$Blocked, [string[]]$Plan = @()) {
     if ($LASTEXITCODE -ne 0) { throw "The rules were not written ($LASTEXITCODE)" }
 }
 
+function Write-Pairing {
+    New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+    @{ deviceJwt = 'ci-made-up'; deviceId = 'ci-device'; childId = 'ci-child'; hmacSecret = 'ci-made-up'; localEnrollmentId = $enrollment } |
+        ConvertTo-Json | Set-Content (Join-Path $installDir 'agent.config.json') -Encoding utf8
+}
+
 $hostsBefore = [IO.File]::ReadAllBytes($hostsFile)
 $connection = $null
+$certificate = $null
 $titles = @{}
 try {
     # The service must never reach the real server from here.
@@ -218,6 +288,8 @@ try {
     New-LocalUser -Name $childName -Password $childPassword | Out-Null
     Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $childName -ErrorAction SilentlyContinue
     $childSid = (Get-LocalUser $childName).SID.Value
+
+    Invoke-NameNotFoundSelfTest
 
     # --- 0. Before OSRA ----------------------------------------------------------------------
     Assert-Ok 'before: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
@@ -231,6 +303,22 @@ try {
     $doh = @([regex]::Matches($admx, '(?s)<policy .*?</policy>') | ForEach-Object Value | Where-Object { $_ -match 'DoH' }) -join "`n"
     Write-Host "Windows' own definition of the encrypted DNS policy:`n$doh"
     Assert-Ok 'Windows knows the policy value DoHPolicy' ($doh -match 'DoHPolicy')
+
+    # The firewall rule by itself: it lets one program through, and that only in the account that made the rule.
+    Copy-Item (Split-Path $probe) "$share\probe" -Recurse
+    $own = "$share\probe\WebFilterProbe.exe"
+    Write-Host "Port 53 before OSRA: $(@(Get-NetUDPEndpoint -LocalPort 53 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LocalAddress) $((Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName)" }) -join ', ')"
+    Assert-PortFree 'before' 'port-before'
+    Assert-Ok 'before: Windows has no rule of OSRA for port 53' ((Get-PortRules) -eq 0)
+    $rule = Start-Process $own @('rule', '300') -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\rule.out.txt" -RedirectStandardError "$LogDir\rule.err.txt"
+    $started.Add($rule)
+    Assert-Ok 'the firewall rule alone is in place' ((Wait-Until 30 { [string](Get-Content "$LogDir\rule.out.txt" -Raw) -match 'rule=True' }) -gt 0)
+    Assert-Ok 'rule: the same program in the same account reaches a DNS server' ((& $own ask $outside $open) -eq 'answer=True')
+    Assert-Ok 'rule: another program does not' ((& $probe ask $outside $open) -eq 'answer=False')
+    $ask = Start-AsChild $own @('ask', $outside, $open) 'ask-rule'
+    Assert-Ok "rule: the same program in the child's account does not" ($ask.WaitForExit(60000) -and (Get-Content "$LogDir\ask-rule.out.txt" -Raw) -match 'answer=False')
+    & taskkill.exe /F /PID $rule.Id | Out-Null
+    Assert-Ok 'rule: it ends with the program that made it' ((Wait-Until 10 { (& $probe ask $outside $open) -eq 'answer=True' }) -gt 0)
 
     # Settings of the family's own, which must survive everything. The child still has the old filter's proxy.
     New-Item -Force -Path $chromePolicy | Out-Null
@@ -251,9 +339,7 @@ try {
 
     # --- 1. Install an older version for a paired computer, then update it --------------------
     Write-Rules $blocked
-    New-Item -ItemType Directory -Force -Path $installDir | Out-Null
-    @{ deviceJwt = 'ci-made-up'; deviceId = 'ci-device'; childId = 'ci-child'; hmacSecret = 'ci-made-up'; localEnrollmentId = $enrollment } |
-        ConvertTo-Json | Set-Content (Join-Path $installDir 'agent.config.json') -Encoding utf8
+    Write-Pairing
     Invoke-Msi @('/i', $oldMsi, '/qn', '/norestart', '/l*v', "$LogDir\web-old.log")
     $took = Wait-Until 60 { Test-Blocked $blocked }
     Assert-Ok "the filter is on after the install ($took s)" ($took -gt 0)
@@ -272,6 +358,8 @@ try {
     Assert-Ok 'child: encrypted DNS on port 853 is closed too' ((Invoke-AsChild $tcp.Replace('PORT', '853') 'direct-dot') -match 'refused')
     Assert-Ok 'child: an ordinary connection still works' ((Invoke-AsChild $tcp.Replace('PORT', '443') 'direct-https') -match 'connected')
     Assert-Ok 'SafeSearch: Google answers from its SafeSearch host' (@(Resolve-DnsName www.google.com -Type A -DnsOnly | ForEach-Object { $_.PSObject.Properties['NameHost'] } | Where-Object { $_ } | ForEach-Object Value) -contains 'forcesafesearch.google.com')
+    Assert-PortKept 'filter on' 'port-on'
+    Assert-Ok 'filter on: Windows has one rule for port 53 for IPv4 and one for IPv6' ((Get-PortRules) -eq 2)
     $took = Wait-Until 90 { (Get-ChildProxy) -eq 0 }
     Assert-Ok "the old filter's proxy is gone from the child's account ($took s)" ($took -gt 0)
     Assert-Ok "a proxy that is not OSRA's stays" ((Get-ItemProperty "HKCU:\$internet").ProxyServer -eq 'proxy.school.example:8080')
@@ -279,7 +367,6 @@ try {
     # The clean-up of the first filter's certificate reads entries that the child can write.
     $roots = 'Software\Microsoft\SystemCertificates\Root\Certificates'
     $target = 'HKEY_LOCAL_MACHINE\SOFTWARE\OsraLinkTarget'
-    Copy-Item (Split-Path $probe) "$share\probe" -Recurse
     [Microsoft.Win32.Registry]::SetValue($target, 'Blob', (New-StoredCertificate), [Microsoft.Win32.RegistryValueKind]::Binary)
     $link = Start-AsChild "$share\probe\WebFilterProbe.exe" @('link', "$roots\AA01", '\Registry\Machine\SOFTWARE\OsraLinkTarget') 'link'
     if (-not $link.WaitForExit(60000)) { throw 'The link was not made in time' }
@@ -296,7 +383,7 @@ try {
         Assert-Ok "child: $($browser.Name) opens the allowed site" $opened
         if (-not $opened) { continue } # its other rows would prove nothing
         $page = Get-Page $browser $blocked
-        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($page)" ($page -match 'ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|dnsNotFound')
+        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($page)" (Test-NameNotFound $page)
     }
 
     # --- 3. A change is repaired --------------------------------------------------------------
@@ -319,6 +406,8 @@ try {
     Assert-Ok 'child: questions without a pause do not open the blocked site' ($counts.sent -gt 100000 -and $counts.leaks -eq 0 -and $counts.wrong -eq 0 -and $counts.checks -ge 20)
     $counts = Invoke-Flood 'names'
     Assert-Ok 'child: names far longer than DNS allows do not open the blocked site' ($counts.sent -gt 10000 -and $counts.leaks -eq 0 -and $counts.wrong -eq 0 -and $counts.checks -ge 20)
+    $counts = Invoke-Flood 'busy'
+    Assert-Ok 'child: a program that takes the whole processor does not open the blocked site' ($counts.leaks -eq 0 -and $counts.wrong -eq 0 -and $counts.checks -ge 10)
     Assert-Ok 'the filter answers at once afterwards' ((Wait-Until 10 { Test-Blocked $blocked }) -gt 0)
     Assert-Ok 'the service kept running' ((Get-Service4).ProcessId -eq $serviceBefore)
     $gaveUp = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $floodStart } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'The web filter cannot run' })
@@ -334,6 +423,7 @@ try {
     Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses '9.9.9.9', '1.1.1.1'
     Assert-Ok 'stopped: a program can ask an outside DNS server again' ((Invoke-AsChild $direct 'direct-stopped') -match '\d+\.\d+\.\d+\.\d+')
     Assert-Ok 'stopped: browsers still use the computer''s DNS' ((Get-ItemProperty $chromePolicy).DnsOverHttpsMode -eq 'off')
+    Assert-PortKept 'stopped' 'port-stopped'
     Write-Rules 'blocked.example'
     Start-Service $serviceName
     Assert-Ok 'the filter is on again' ((Wait-Until 60 { Test-Blocked 'blocked.example' }) -gt 0)
@@ -343,6 +433,20 @@ try {
         Assert-Ok "child: $($browser.Name) opens the same site once the parent allows it ($took s)" ($took -gt 0)
         Close-Browser $browser
     }
+
+    # --- 4b. A program that may take port 53, such as another DNS server, was there first ------------------------
+    Stop-Service $serviceName
+    $holdStart = Get-Date
+    $holder = Start-Process $probe @('listen', '127.0.0.1', '300') -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\holder.out.txt" -RedirectStandardError "$LogDir\holder.err.txt"
+    $started.Add($holder)
+    Assert-Ok "port taken: an administrator's program holds it" ((Wait-Until 30 { [string](Get-Content "$LogDir\holder.out.txt" -Raw) -match 'udp=taken tcp=taken' }) -gt 0)
+    Start-Service $serviceName
+    $took = Wait-Until 30 { @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $holdStart } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'Port 53 is already in use by: .*WebFilterProbe' }).Count -gt 0 }
+    Assert-Ok "port taken: the service's log names that program ($took s)" ($took -gt 0)
+    Assert-Ok 'port taken: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
+    & taskkill.exe /F /PID $holder.Id | Out-Null
+    $took = Wait-Until 90 { Test-Blocked 'blocked.example' }
+    Assert-Ok "port free again: the filter comes on by itself ($took s)" ($took -gt 0)
 
     # --- 5. A crash. Nothing of OSRA runs, and Windows is not told anything ----------------------
     Stop-Service $serviceName
@@ -360,6 +464,7 @@ try {
     $firstAnswer = [math]::Round($watch.Elapsed.TotalSeconds, 1)
     Assert-Ok "plan running, process killed: the first name resolves at once ($firstAnswer s)" ($opened -and $firstAnswer -lt 5)
     Assert-Ok 'and OSRA was not running yet' ((Get-Service4).State -ne 'Running')
+    Assert-PortKept 'after a crash' 'port-crash'
     $took = Wait-Until 60 { Test-Blocked $blocked }
     Assert-Ok "Windows starts OSRA again and the filter is back, before any clean-up ($took s)" ($took -gt 0 -and $took -lt 40)
 
@@ -375,6 +480,8 @@ try {
     Assert-Ok 'plan paused: both sites resolve while OSRA runs' ((Test-Unfiltered) -and (Get-Service4).State -eq 'Running')
     Assert-Ok 'plan paused: Google is not sent to SafeSearch' (@(Resolve-DnsName www.google.com -Type A -DnsOnly | ForEach-Object { $_.PSObject.Properties['NameHost'] } | Where-Object { $_ } | ForEach-Object Value) -notcontains 'forcesafesearch.google.com')
     Assert-Ok 'plan paused, child: a program can ask an outside DNS server itself' ((Invoke-AsChild $direct 'direct-paused') -match '\d+\.\d+\.\d+\.\d+')
+    Assert-PortFree 'plan paused' 'port-paused'
+    Assert-Ok 'plan paused: the rule for port 53 is gone' ((Get-PortRules) -eq 0)
     Stop-Service $serviceName
     Assert-Ok 'plan paused, service stopped: both sites resolve' (Test-Unfiltered)
     Start-Service $serviceName
@@ -398,16 +505,118 @@ try {
     $took = Wait-Until 60 { Test-Blocked $blocked }
     Assert-Ok "the plan runs again and so does the filter ($took s)" ($took -gt 0)
 
-    # --- 6. Removal right after a crash ---------------------------------------------------------
-    & taskkill.exe /F /PID (Get-Service4).ProcessId | Out-Null
+    # --- 5c. Windows' own connection sharing, where this machine has a second connection for it ----------------
+    # It has a DNS service of its own. When Windows refuses here, it stays a hand check.
+    $sharing = @()
+    try {
+        $manager = New-Object -ComObject HNetCfg.HNetShare
+        $outer = (Get-NetAdapter -InterfaceIndex $connection).InterfaceGuid
+        $inner = Get-NetAdapter -IncludeHidden | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceGuid -ne $outer -and $_.Name -like 'vEthernet*' } | Select-Object -First 1
+        if (-not $inner) { throw 'no second connection' }
+        foreach ($entry in @(@($outer, 0), @($inner.InterfaceGuid, 1))) {
+            $found = @($manager.EnumEveryConnection) | Where-Object { $manager.NetConnectionProps.Invoke($_).Guid -eq $entry[0] } | Select-Object -First 1
+            if (-not $found) { throw 'Windows does not list the connection' }
+            $configuration = $manager.INetSharingConfigurationForINetConnection.Invoke($found)
+            $configuration.EnableSharing($entry[1])
+            $sharing += $configuration
+        }
+        Start-Sleep -Seconds 15
+        Write-Host "Port 53 with sharing on: $(@(Get-NetUDPEndpoint -LocalPort 53 | ForEach-Object { "$($_.LocalAddress) $((Get-Process -Id $_.OwningProcess).ProcessName)" }) -join ', ')"
+        Assert-Ok 'connection sharing: the filter stays on' (Test-Blocked $blocked)
+        Restart-Service $serviceName
+        Assert-Ok 'connection sharing: the filter also starts with it on' ((Wait-Until 90 { Test-Blocked $blocked }) -gt 0)
+    } catch {
+        Write-Host "NOT TESTED: connection sharing ($($_.Exception.Message))"
+    } finally {
+        foreach ($configuration in $sharing) { $configuration.DisableSharing() }
+    }
+
+    # --- 5d. Ten crashes, and then the service stays dead. Only the rule for port 53 is left -----------------------
+    $back = 0
+    foreach ($i in 1..10) {
+        if ($i -eq 10) { [void](Test-Blocked $blocked) } # so that Windows has just remembered the answer "blocked"
+        & taskkill.exe /F /PID (Get-Service4).ProcessId | Out-Null
+        if ((Wait-Until 20 { (Get-Service4).State -eq 'Stopped' }) -eq 0) { throw "Windows did not notice crash $i" }
+        if ($i -eq 10) { $dead = [Diagnostics.Stopwatch]::StartNew(); break }
+        Start-Service $serviceName
+        if ((Wait-Until 60 { Test-Blocked $blocked }) -gt 0) { $back++ }
+    }
+    # Windows remembers the filter's answers as long as they say, 5 seconds for a blocked site, and nobody is there to clear
+    # that memory. So it is not cleared here either: the row measures how long a family would wait.
+    Write-Host "What Windows remembers: $(@(Get-DnsClientCache -ErrorAction SilentlyContinue | Where-Object { $_.Entry -eq $blocked } | ForEach-Object { "$($_.Entry) '$($_.Data)' for $($_.TimeToLive) s" }) -join ', ')"
+    function Test-ChildPage([string]$Site) {
+        $page = Invoke-AsChild "try { (Invoke-WebRequest 'http://$Site/' -UseBasicParsing -TimeoutSec 30).Content } catch { `$_.Exception.Message }" "page-$Site"
+        if ($page.Contains("<title>$($titles[$Site])</title>")) { return $true }
+        Write-Host "  $Site after $([math]::Round($dead.Elapsed.TotalSeconds, 1)) s: $($page.Substring(0, [math]::Min(200, $page.Length)).Trim())"
+        return $false
+    }
+    Assert-Ok "OSRA dead, child: $open resolves and opens at once" (Test-ChildPage $open)
+    $took = Wait-Until 30 { Test-ChildPage $blocked }
+    $after = [math]::Round($dead.Elapsed.TotalSeconds, 1)
+    Assert-Ok "OSRA dead, child: $blocked, blocked until the crash, opens within 10 s ($after s)" ($took -gt 0 -and $after -le 10)
+    Assert-Ok "ten crashes: the filter came back after each start ($back of 9)" ($back -eq 9)
+    Assert-Ok 'ten crashes: still one rule for IPv4 and one for IPv6' ((Get-PortRules) -eq 2)
+    Assert-PortKept 'OSRA dead' 'port-dead'
+    Assert-Ok 'and OSRA was dead all that time' ((Get-Service4).State -eq 'Stopped')
+
+    # --- 6. Removal while the service is dead -----------------------------------------------------
     Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', "$LogDir\web-uninstall.log")
     Assert-Ok 'removed: the service is gone' ($null -eq (Get-Service4))
     Assert-Ok 'removed: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
     Assert-Ok 'removed: a program can ask an outside DNS server again' ((Invoke-AsChild $direct 'direct-removed') -match '\d+\.\d+\.\d+\.\d+')
+    Assert-PortFree 'removed' 'port-removed'
+    Assert-Ok 'removed after a crash: the rule for port 53 is gone' ((Get-PortRules) -eq 0)
     $after = Get-Settings
     Assert-Ok 'removed: every DNS and browser setting is as it was' ($after -eq $before)
     if ($after -ne $before) { Write-Host "Settings after:`n$after" }
     Assert-Ok 'removed: nothing of the filter stays in the registry' (-not (Test-Path 'HKLM:\SOFTWARE\OSRA\WebFilter'))
+
+    # --- 7. A new installation while a program of the child has the port. OSRA's server cannot be reached at first ---
+    $holder = Start-AsChild "$share\probe\WebFilterProbe.exe" @('listen', '127.0.0.1', '900') 'holder-child'
+    Assert-Ok 'first installation: a program of the child has port 53' ((Wait-Until 30 { [string](Get-Content "$LogDir\holder-child.out.txt" -Raw) -match 'udp=taken tcp=taken' }) -gt 0)
+    $holdStart = Get-Date
+    Write-Rules $blocked
+    Write-Pairing
+    Invoke-Msi @('/i', $msi, '/qn', '/norestart', '/l*v', "$LogDir\web-second.log")
+    $took = Wait-Until 60 { @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $holdStart } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'Port 53 is already in use by: .*WebFilterProbe' }).Count -gt 0 }
+    Assert-Ok "first installation, port taken: the service's log names the program ($took s)" ($took -gt 0)
+    Assert-Ok 'first installation, port taken: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
+    # From here on this runner answers for OSRA's server, with a certificate that only this runner trusts.
+    $certificate = New-SelfSignedCertificate -DnsName 'api.osratech.com' -CertStoreLocation 'Cert:\LocalMachine\My' -NotAfter (Get-Date).AddDays(1)
+    $trusted = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+    $trusted.Open('ReadWrite')
+    $trusted.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($certificate.RawData))
+    $trusted.Close()
+    $api = Start-Process $probe @('api', $certificate.Thumbprint) -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\api.out.txt" -RedirectStandardError "$LogDir\api.err.txt"
+    $started.Add($api)
+    $took = Wait-Until 150 { [string](Get-Content "$LogDir\api.out.txt" -Raw) -match 'alert=.*"proxy_failed"' }
+    Assert-Ok "first installation, port taken: the parent is told that the filter is off, once the server can be reached ($took s)" ($took -gt 0)
+    Write-Host "What OSRA's server got:`n$(Get-Content "$LogDir\api.out.txt" -Raw)"
+    & taskkill.exe /F /PID $holder.Id | Out-Null
+    $took = Wait-Until 90 { Test-Blocked $blocked }
+    Assert-Ok "first installation, port free: the filter comes on by itself ($took s)" ($took -gt 0)
+    Assert-PortKept 'first installation, port free' 'port-second'
+
+    # --- 8. The end of protection, a new pairing, and a removal while the service is stopped -------------------------
+    Stop-Service $serviceName
+    Write-Rules $blocked @('ended', '0')
+    Start-Service $serviceName
+    $took = Wait-Until 60 { (Get-PortRules) -eq 0 }
+    Assert-Ok "protection ended: the rule for port 53 is gone ($took s)" ($took -gt 0)
+    Assert-PortFree 'protection ended' 'port-ended'
+    Assert-Ok 'protection ended: both sites resolve' (Test-Unfiltered)
+    Stop-Service $serviceName
+    $enrollment = 'ci-web-filter-2'
+    Write-Rules $blocked
+    Write-Pairing
+    Start-Service $serviceName
+    Assert-Ok 'paired again: the filter is on' ((Wait-Until 60 { Test-Blocked $blocked }) -gt 0)
+    Stop-Service $serviceName
+    Assert-Ok 'stopped before the removal: the rule for port 53 is there' ((Get-PortRules) -eq 2)
+    Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', "$LogDir\web-uninstall-2.log")
+    Assert-Ok 'removed while stopped: the rule for port 53 is gone' ((Get-PortRules) -eq 0)
+    Assert-PortFree 'removed while stopped' 'port-removed-2'
+    Assert-Ok 'removed while stopped: both sites resolve and every setting is as it was' ((Test-Unfiltered) -and (Get-Settings) -eq $before)
 }
 finally {
     if ($failures.Count -gt 0 -or $Error.Count -gt 0) {
@@ -419,6 +628,7 @@ finally {
     foreach ($process in $started) { if (-not $process.HasExited) { & taskkill.exe /F /T /PID $process.Id 2>&1 | Out-Null } }
     if ($connection) { Set-DnsClientServerAddress -InterfaceIndex $connection -ResetServerAddresses }
     [IO.File]::WriteAllBytes($hostsFile, $hostsBefore)
+    if ($certificate) { foreach ($place in 'My', 'Root') { Remove-Item "Cert:\LocalMachine\$place\$($certificate.Thumbprint)" -ErrorAction SilentlyContinue } }
     Remove-Item 'HKLM:\SOFTWARE\OsraLinkTarget' -Recurse -ErrorAction SilentlyContinue
     Remove-LocalUser $childName -ErrorAction SilentlyContinue
 }
