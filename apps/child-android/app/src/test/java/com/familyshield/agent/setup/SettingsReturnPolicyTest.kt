@@ -66,6 +66,15 @@ class SettingsReturnPolicyTest {
         assertTrue(watch.contains("return@launch"))
     }
 
+    /** #442 moved Usage access behind its information page. Mutant: open the plain list there, or drop the watch. */
+    @Test
+    fun `usage access is watched and opened at OSRA Kids from its information page`() {
+        val source = locate("src/main/java/com/familyshield/agent/setup/PairingActivity.kt").readText()
+        val agreed = source.substringAfter("DisclosureTopic.APP_INFO -> {").substringBefore("DisclosureTopic.LOCATION -> {")
+        assertTrue(agreed.contains("watchForReturn(OnboardingPolicy.Grant.USAGE_ACCESS)"))
+        assertTrue(agreed.contains("launchUsageAccessSettings(intent)"))
+    }
+
     private fun locate(relativeToModule: String): File {
         val working = File(System.getProperty("user.dir") ?: ".").absoluteFile
         return listOf(File(working, relativeToModule), File(working, "app/$relativeToModule"))
