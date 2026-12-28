@@ -2,7 +2,7 @@
 //
 //   k6 run -e BASE_URL=http://<loadtest ALB> -e JWT_SECRET=... -e FAMILIES=10000 -e SCENARIO=steady k6/family-mix.js
 //
-// SCENARIO: smoke | steady | push_outage | storm | parent_rush | signup | sockets | same_phone
+// SCENARIO: smoke | steady | push_outage | storm | parent_rush | signup | sockets | same_phone | waiting
 // FAMILIES: how many seeded families to spread the load over (the seed must have written at least this many).
 // HEADROOM: multiplier on the expected peak (default 1.5 = the plan's test target of 0.15 req/s per family).
 // DURATION: steady phase length (default 20m); RAMP: ramp-up length (default 5m).
@@ -11,7 +11,7 @@ import ws from "k6/ws";
 import { check, sleep } from "k6";
 import { Counter, Trend } from "k6/metrics";
 import exec from "k6/execution";
-import { ltDevices, ltParent } from "./lib/ids.js";
+import { ltComputer, ltDevices, ltParent } from "./lib/ids.js";
 import { deviceCalls, parentReads, parentActions, MIX_PER_FAMILY } from "./lib/calls.js";
 import { deviceToken, parentToken, deviceSignature } from "./lib/auth.js";
 
@@ -31,6 +31,16 @@ const CLIENT = "loadtest/1.0.0 (1; android; loadtest)";
 const actionLatency = new Trend("parent_action_to_ws_frame_ms", true);
 const wsFrames = new Counter("ws_frames");
 const sameUploadAnswers = new Counter("same_upload_answers");
+const waitAnswers = new Counter("wait_answers");
+const lockToComputer = new Trend("lock_to_computer_ms", true);
+// `waiting`: WAITERS computers wait at the same time. They belong to the families from FAMILIES up to WAIT_FAMILIES,
+// so that the ordinary mix never fetches their commands. Seed at least WAIT_FAMILIES; four times WAITERS or more
+// keeps two generators from often picking the same computer.
+const WAITERS = Number(__ENV.WAITERS || 0);
+const WAIT_FAMILIES = Number(__ENV.WAIT_FAMILIES || 0);
+if (SCENARIO === "waiting" && !(WAITERS > 0 && WAIT_FAMILIES >= FAMILIES + 4 * WAITERS)) {
+  throw new Error("waiting needs WAITERS, and WAIT_FAMILIES of at least FAMILIES + 4 x WAITERS");
+}
 
 // --- request plumbing ----------------------------------------------------------------------------------------
 function send(call, who) {
@@ -74,6 +84,9 @@ function steadyScenarios(pollMult = 1) {
   };
 }
 
+/** `rate` a minute over all generators, once the ramp is over. */
+const probe = (exec, rate) => ({ executor: "constant-arrival-rate", exec, rate: Math.max(1, Math.round(rate * SHARE)), timeUnit: "1m", duration: DURATION, startTime: RAMP, preAllocatedVUs: 5, maxVUs: 100 });
+
 const scenarios = {
   smoke: { smoke: { executor: "constant-arrival-rate", exec: "smokeAll", rate: 2, timeUnit: "1s", duration: __ENV.DURATION || "5m", preAllocatedVUs: 5, maxVUs: 20 } },
   steady: steadyScenarios(),
@@ -94,6 +107,15 @@ const scenarios = {
   same_phone: Object.assign(steadyScenarios(), {
     same_upload: { executor: "constant-arrival-rate", exec: "sameUpload", rate: Math.max(1, Math.round(6 * SHARE)), timeUnit: "1m", duration: DURATION, startTime: RAMP, preAllocatedVUs: 2, maxVUs: 10 },
   }),
+  // Computers wait up to 50 s for a command (#2354) while the other families use the app. Measured: what an SOS, a
+  // parent's Lock and a sign-in take meanwhile, and how soon the Lock is at the computer. WAITERS=0 is refused; the
+  // run to compare with has WAIT_WORD=0: the same computers ask without the word, once a minute.
+  waiting: Object.assign(steadyScenarios(), {
+    computers: { executor: "ramping-vus", exec: "computerWaits", startVUs: 0, gracefulStop: "65s", stages: [{ target: Math.ceil(WAITERS * SHARE), duration: RAMP }, { target: Math.ceil(WAITERS * SHARE), duration: DURATION }] },
+    lock: probe("lockComputer", 300), sos: probe("sos", 300),
+    // 20 sign-ins a minute is what one address may do, and all generators share one.
+    sign_in: probe("signIn", 12),
+  }),
   // 10% of parents with the app open: one WebSocket each for SOCKET_SECONDS.
   sockets: { sockets: { executor: "constant-vus", exec: "socket", vus: Math.ceil(FAMILIES * 1.5 * 0.1 * SHARE), duration: DURATION } },
 };
@@ -112,11 +134,28 @@ const samePhoneThresholds = {
   "same_upload_answers{kind:other}": ["count==0"],
 };
 
+// Numbers to read, with the lines nobody may cross: an error, and an SOS, Lock or sign-in that takes too long.
+const waitingThresholds = {
+  http_req_failed: ["rate<0.001"],
+  "http_req_duration{name:sos}": ["p(95)<500"],
+  "http_req_duration{name:lock_computer}": ["p(95)<500"],
+  "http_req_duration{name:sign_in}": ["p(95)<1000"],
+  "http_req_duration{who:device}": ["p(95)<500"], // the AI stand-in alone takes 300 ms
+  "http_req_duration{who:parent}": ["p(95)<500"],
+  lock_to_computer_ms: __ENV.WAIT_WORD === "0" ? ["p(95)>=0"] : ["p(95)<2000"],
+  // Nobody waited (the API has no places): then this run measured nothing.
+  "wait_answers{kind:again}": __ENV.WAIT_WORD === "0" ? ["count==0"] : ["count>0"],
+  "wait_answers{kind:off}": ["count>=0"], // always true: puts the number into the summary
+  "wait_answers{kind:none}": ["count>=0"],
+  "wait_answers{kind:failed}": ["count==0"],
+  "http_req_duration{name:computer_question}": ["avg>=0"], // for the number that really waited (loadtest/README.md)
+};
+
 export const options = {
   scenarios: scenarios[SCENARIO],
   discardResponseBodies: true,
   batch: 30, batchPerHost: 30, // the 30 equal uploads really go out together
-  thresholds: SCENARIO === "same_phone" ? samePhoneThresholds : {
+  thresholds: SCENARIO === "same_phone" ? samePhoneThresholds : SCENARIO === "waiting" ? waitingThresholds : {
     http_req_failed: ["rate<0.001"],
     "http_req_duration{who:device}": ["p(95)<300", "p(99)<1000"],
     "http_req_duration{who:parent}": ["p(95)<500"],
@@ -149,6 +188,47 @@ export function sameUpload() {
     sameUploadAnswers.add(1, { upload, kind: res.status >= 200 && res.status < 300 ? "stored" : res.status === 503 ? "try_again" : "other" });
     if (res.status !== 503) check(res, { "same_upload 2xx or 503": (r) => r.status >= 200 && r.status < 300 });
   }
+}
+
+const randomWaitingFamily = () => FAMILIES + (FAMILIES % 2) + 2 * Math.floor(Math.random() * Math.floor((WAIT_FAMILIES - FAMILIES - 1) / 2));
+
+/** One computer: asks, waits, and asks again as the Windows program will (contract in #2354). */
+export function computerWaits() {
+  const word = __ENV.WAIT_WORD === "0" ? "" : "&wait=1";
+  const d = ltComputer(randomWaitingFamily());
+  for (let first = true; exec.scenario.progress < 1; first = false) {
+    const res = http.get(`${BASE}/v1/devices/${d.deviceId}/commands?ack=bonus_time&release=1${word}`, {
+      headers: { authorization: `Bearer ${deviceToken(d)}`, "x-osra-client": CLIENT }, tags: { name: "computer_question", who: "computer" }, responseType: "text", timeout: "60s",
+    });
+    const answer = res.headers["X-Command-Wait"];
+    waitAnswers.add(1, { kind: res.status !== 200 ? "failed" : answer || "none" });
+    for (const c of res.status === 200 ? res.json() : []) {
+      // With the first question come Locks from before this computer asked.
+      if (c.type === "lock" && !first) lockToComputer.add(Date.now() - Date.parse(c.ts));
+    }
+    if (answer === "again") continue;
+    sleep(54 + Math.random() * 12);
+    if (answer === "off") return; // no place, or two chose this computer: go on as another one
+  }
+}
+
+export function lockComputer() {
+  const f = randomWaitingFamily();
+  const p = ltParent(f, 0);
+  send({ name: "lock_computer", method: "POST", path: `/v1/devices/${ltComputer(f).deviceId}/command`, auth: "parent", body: { command: "lock" } }, p);
+}
+
+export function sos() {
+  const d = randomDevice();
+  send({ name: "sos", method: "POST", path: "/v1/alerts/internal", auth: "device-hmac", body: { childId: d.childId, deviceId: d.deviceId, severity: "critical", category: "sos", title: `LT SOS ${__VU}-${__ITER}`, body: "load test" } }, d);
+}
+
+/** Nobody knows a seeded password: the 401 comes after the same password check as a right one. */
+export function signIn() {
+  const res = http.post(`${BASE}/v1/auth/login`, JSON.stringify({ email: `lt-${randomFamily()}-0@loadtest.invalid`, password: "not-the-password" }), {
+    headers: { "content-type": "application/json", "x-osra-client": CLIENT }, tags: { name: "sign_in", who: "sign_in" }, responseCallback: http.expectedStatuses(401),
+  });
+  check(res, { "sign_in 401": (r) => r.status === 401 });
 }
 
 const READS = Object.values(parentReads);

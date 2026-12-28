@@ -342,6 +342,7 @@ export function resetPrismaMock(): void {
   // Child-scoped fan-outs (rules_updated, consent_revoked) iterate the child's devices.
   prismaMock.device.findMany.mockResolvedValue([]);
   prismaMock.childInternetOperation.findUnique.mockResolvedValue(null);
+  prismaMock.locationPing.findMany.mockResolvedValue([]);
   // An upload writes its positions in one statement and gets the rows back.
   // Nothing of this upload is stored yet, so no item counts as sent again.
   prismaMock.locationPing.findMany.mockResolvedValue([]);
