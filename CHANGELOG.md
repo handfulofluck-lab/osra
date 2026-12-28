@@ -11,6 +11,9 @@ environment where it was written — see `docs/QA/` for the verification state.
 
 ## [Unreleased]
 
+### Parent app — Mark as reviewed can be undone for 4 seconds (#1562, #1515)
+- Tapping Mark as reviewed (Home safety card, alert detail, child Alerts tab) shows the alert as Reviewed at once with a "Reviewed · Undo" snackbar; the server ack is sent only when the 4-second window ends without Undo. Undo restores the alert; a failed ack restores it and shows an error.
+
 ### Parent app — a push wake now becomes a notification (#360, roadmap 3.9)
 - The pushed payload is data-only (`{ "w": "1" }`): it says an alert exists, never what it says, because an OS
   service sees the payload. So the wake reads `GET /v1/alerts?ack=false` and decides what the parent has not seen.

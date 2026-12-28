@@ -1,0 +1,1 @@
+- Missing permissions reported by an already-set-up Android phone now raise the existing setup notice for the whole family, including when the system turns accessibility off without running the child app's alert worker. The phone notice and the capability report still share one alert and delivery. (#1305 M5)

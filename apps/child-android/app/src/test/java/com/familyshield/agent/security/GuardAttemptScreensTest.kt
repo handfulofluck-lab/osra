@@ -69,8 +69,11 @@ class GuardAttemptScreensTest {
     fun `the screen travels from the guard to the alert body`() {
         val service = sourceFile("app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
         assertTrue(service.contains("GuardAttemptWindow.record(TamperState.guardAttemptWindow(this), now, screen.name.lowercase())"))
-        assertTrue(service.contains("screens = attempt.state.screens,"))
+        // 1499 fail 5: the guard hands the whole window to the enqueue-and-post-now helper, which queues its screens.
+        assertTrue(service.contains("window = attempt.state,"))
         val worker = sourceFile("app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt")
+        val immediate = worker.substringAfter("fun enqueueAndPostGuardTriggeredImmediately(").substringBefore("directAlertScope.launch")
+        assertTrue(immediate.contains("screens = window.screens,"))
         assertTrue(worker.contains("KEY_SCREENS to GuardAttemptWindow.encodeScreens(screens)"))
         assertTrue(worker.contains("GuardAttemptWindow.decodeScreens(inputData.getString(KEY_SCREENS))"))
         assertTrue(worker.contains("GuardAttemptWindow.body(window.count, window.screens, detail)"))

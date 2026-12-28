@@ -99,6 +99,11 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color ok;
   final Color onDanger;
   final Color onOk;
+
+  /// Background tints for the Urgent and Check soon / waiting levels (brand
+  /// #FBE9ED and #FFF0D2 in light). The level word on top keeps >= 4.5:1.
+  final Color urgentTint;
+  final Color waitingTint;
   final Color severityCritical;
   final Color severityWarning;
   final Color severityInfo;
@@ -114,6 +119,17 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color wellbeingLow;
   final Color wellbeingMid;
   final Color wellbeingHigh;
+
+  /// Usage category palette mirrored from `docs/design/tokens.json` (`usageCategory`).
+  /// Red stays reserved for over-limit / danger roles; social uses purple.
+  final Color usageCategoryVideo;
+  final Color usageCategoryGames;
+  final Color usageCategorySocial;
+  final Color usageCategoryLearning;
+  final Color usageCategoryBrowsing;
+  final Color usageCategoryCommunication;
+  final Color usageCategoryOther;
+
   final double elevationCard;
   final double elevationDialog;
 
@@ -133,6 +149,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.ok,
     required this.onDanger,
     required this.onOk,
+    required this.urgentTint,
+    required this.waitingTint,
     required this.severityCritical,
     required this.severityWarning,
     required this.severityInfo,
@@ -142,26 +160,38 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.wellbeingLow,
     required this.wellbeingMid,
     required this.wellbeingHigh,
+    this.usageCategoryVideo = const Color(0xFF096A62),
+    this.usageCategoryGames = const Color(0xFFC96A12),
+    this.usageCategorySocial = const Color(0xFF7A3E8E),
+    this.usageCategoryLearning = const Color(0xFF1F4E9A),
+    this.usageCategoryBrowsing = const Color(0xFF3D5A2A),
+    this.usageCategoryCommunication = const Color(0xFF8A4B00),
+    this.usageCategoryOther = const Color(0xFF6B7775),
     this.elevationCard = AppElevation.card,
     this.elevationDialog = AppElevation.dialog,
   });
 
+  // Light values follow the brand in the approved UX final (OSRA-UX-Final-Decisions, p. ii,
+  // 25 Nov 2026): Primary #096A62, Ink #153B36, Surface #F4F8F6 with white cards,
+  // Check soon / waiting #FFF0D2, Urgent #FBE9ED. Karim, 28 Nov 2026: every screen uses them.
   static const AppTokens light = AppTokens(
-    surface: Color(0xFFFFFFFF),
-    surfaceVariant: Color(0xFFEFEDF4),
-    surfaceContainer: Color(0xFFF7F5FA),
-    primary: Color(0xFF3F51B5),
+    surface: Color(0xFFF4F8F6),
+    surfaceVariant: Color(0xFFFFFFFF),
+    surfaceContainer: Color(0xFFFFFFFF),
+    primary: Color(0xFF096A62),
     onPrimary: Color(0xFFFFFFFF),
-    primaryContainer: Color(0xFFDDE1FF),
-    onPrimaryContainer: Color(0xFF111C6B),
-    onSurface: Color(0xFF1B1B1F),
-    onSurfaceVariant: Color(0xFF46464F),
-    border: Color(0xFFC7C5D0),
+    primaryContainer: Color(0xFFD3EBE6),
+    onPrimaryContainer: Color(0xFF053F3A),
+    onSurface: Color(0xFF153B36),
+    onSurfaceVariant: Color(0xFF4A6360),
+    border: Color(0xFFC9D6D3),
     danger: Color(0xFFB3261E),
     warn: Color(0xFF7A5900),
     ok: Color(0xFF1B5E20),
     onDanger: Color(0xFFFFFFFF),
     onOk: Color(0xFFFFFFFF),
+    urgentTint: Color(0xFFFBE9ED),
+    waitingTint: Color(0xFFFFF0D2),
     severityCritical: Colors.red, // pinned by the alert test (runtime type included)
     severityWarning: Colors.amber, // pinned by the alert test
     severityInfo: Colors.blue, // pinned by the alert test
@@ -171,24 +201,34 @@ class AppTokens extends ThemeExtension<AppTokens> {
     wellbeingLow: Colors.red, // pinned by the wellbeing ring test
     wellbeingMid: Colors.amber, // pinned by the wellbeing ring test
     wellbeingHigh: Colors.green, // pinned by the wellbeing ring test
+    usageCategoryVideo: Color(0xFF096A62),
+    usageCategoryGames: Color(0xFFC96A12),
+    usageCategorySocial: Color(0xFF7A3E8E),
+    usageCategoryLearning: Color(0xFF1F4E9A),
+    usageCategoryBrowsing: Color(0xFF3D5A2A),
+    usageCategoryCommunication: Color(0xFF8A4B00),
+    usageCategoryOther: Color(0xFF6B7775),
   );
 
+  // Dark values: the same teal family, lightened for a dark page.
   static const AppTokens dark = AppTokens(
-    surface: Color(0xFF141218),
-    surfaceVariant: Color(0xFF2B2930),
-    surfaceContainer: Color(0xFF1D1B20),
-    primary: Color(0xFFBAC3FF),
-    onPrimary: Color(0xFF1B1B5E),
-    primaryContainer: Color(0xFF2E3A7A),
-    onPrimaryContainer: Color(0xFFDDE1FF),
-    onSurface: Color(0xFFE6E1E9),
-    onSurfaceVariant: Color(0xFFCAC4D0),
-    border: Color(0xFF49454F),
+    surface: Color(0xFF0F1514),
+    surfaceVariant: Color(0xFF1E2826),
+    surfaceContainer: Color(0xFF172020),
+    primary: Color(0xFF7FD6CB),
+    onPrimary: Color(0xFF003732),
+    primaryContainer: Color(0xFF0B4F49),
+    onPrimaryContainer: Color(0xFFBDEFE8),
+    onSurface: Color(0xFFDDE6E3),
+    onSurfaceVariant: Color(0xFFB5C7C3),
+    border: Color(0xFF3F4E4B),
     danger: Color(0xFFFFB4AB),
     warn: Color(0xFFFFD37A),
     ok: Color(0xFF7CDB9E),
     onDanger: Color(0xFF690005),
     onOk: Color(0xFF00391B),
+    urgentTint: Color(0xFF4A2026),
+    waitingTint: Color(0xFF3F3216),
     severityCritical: Color(0xFFFF8A80),
     severityWarning: Color(0xFFFFD54F),
     severityInfo: Color(0xFF82B1FF),
@@ -198,6 +238,13 @@ class AppTokens extends ThemeExtension<AppTokens> {
     wellbeingLow: Color(0xFFFF8A80),
     wellbeingMid: Color(0xFFFFD54F),
     wellbeingHigh: Color(0xFF7CDB9E),
+    usageCategoryVideo: Color(0xFF7DB4FF),
+    usageCategoryGames: Color(0xFFFFB454),
+    usageCategorySocial: Color(0xFFE6A8D0),
+    usageCategoryLearning: Color(0xFFB7D48A),
+    usageCategoryBrowsing: Color(0xFF86D4BE),
+    usageCategoryCommunication: Color(0xFFFFD9A0),
+    usageCategoryOther: Color(0xFF8A9BA3),
   );
 
   @override
@@ -217,6 +264,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? ok,
     Color? onDanger,
     Color? onOk,
+    Color? urgentTint,
+    Color? waitingTint,
     Color? severityCritical,
     Color? severityWarning,
     Color? severityInfo,
@@ -226,6 +275,13 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? wellbeingLow,
     Color? wellbeingMid,
     Color? wellbeingHigh,
+    Color? usageCategoryVideo,
+    Color? usageCategoryGames,
+    Color? usageCategorySocial,
+    Color? usageCategoryLearning,
+    Color? usageCategoryBrowsing,
+    Color? usageCategoryCommunication,
+    Color? usageCategoryOther,
     double? elevationCard,
     double? elevationDialog,
   }) {
@@ -245,6 +301,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
       ok: ok ?? this.ok,
       onDanger: onDanger ?? this.onDanger,
       onOk: onOk ?? this.onOk,
+      urgentTint: urgentTint ?? this.urgentTint,
+      waitingTint: waitingTint ?? this.waitingTint,
       severityCritical: severityCritical ?? this.severityCritical,
       severityWarning: severityWarning ?? this.severityWarning,
       severityInfo: severityInfo ?? this.severityInfo,
@@ -254,6 +312,14 @@ class AppTokens extends ThemeExtension<AppTokens> {
       wellbeingLow: wellbeingLow ?? this.wellbeingLow,
       wellbeingMid: wellbeingMid ?? this.wellbeingMid,
       wellbeingHigh: wellbeingHigh ?? this.wellbeingHigh,
+      usageCategoryVideo: usageCategoryVideo ?? this.usageCategoryVideo,
+      usageCategoryGames: usageCategoryGames ?? this.usageCategoryGames,
+      usageCategorySocial: usageCategorySocial ?? this.usageCategorySocial,
+      usageCategoryLearning: usageCategoryLearning ?? this.usageCategoryLearning,
+      usageCategoryBrowsing: usageCategoryBrowsing ?? this.usageCategoryBrowsing,
+      usageCategoryCommunication:
+          usageCategoryCommunication ?? this.usageCategoryCommunication,
+      usageCategoryOther: usageCategoryOther ?? this.usageCategoryOther,
       elevationCard: elevationCard ?? this.elevationCard,
       elevationDialog: elevationDialog ?? this.elevationDialog,
     );
@@ -280,6 +346,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
       ok: fade(ok, other.ok),
       onDanger: fade(onDanger, other.onDanger),
       onOk: fade(onOk, other.onOk),
+      urgentTint: fade(urgentTint, other.urgentTint),
+      waitingTint: fade(waitingTint, other.waitingTint),
       severityCritical: fade(severityCritical, other.severityCritical),
       severityWarning: fade(severityWarning, other.severityWarning),
       severityInfo: fade(severityInfo, other.severityInfo),
@@ -289,6 +357,14 @@ class AppTokens extends ThemeExtension<AppTokens> {
       wellbeingLow: fade(wellbeingLow, other.wellbeingLow),
       wellbeingMid: fade(wellbeingMid, other.wellbeingMid),
       wellbeingHigh: fade(wellbeingHigh, other.wellbeingHigh),
+      usageCategoryVideo: fade(usageCategoryVideo, other.usageCategoryVideo),
+      usageCategoryGames: fade(usageCategoryGames, other.usageCategoryGames),
+      usageCategorySocial: fade(usageCategorySocial, other.usageCategorySocial),
+      usageCategoryLearning: fade(usageCategoryLearning, other.usageCategoryLearning),
+      usageCategoryBrowsing: fade(usageCategoryBrowsing, other.usageCategoryBrowsing),
+      usageCategoryCommunication:
+          fade(usageCategoryCommunication, other.usageCategoryCommunication),
+      usageCategoryOther: fade(usageCategoryOther, other.usageCategoryOther),
       elevationCard: mix(elevationCard, other.elevationCard),
       elevationDialog: mix(elevationDialog, other.elevationDialog),
     );
@@ -317,5 +393,16 @@ extension AppSeverityTokens on AppTokens {
         'critical' => severityCriticalText,
         'warning' => severityWarningText,
         _ => severityInfoText,
+      };
+
+  /// Category colour lookup mirrored from `docs/design/tokens.json` (`usageCategory`).
+  Color usageCategoryColor(String category) => switch (category) {
+        'video' => usageCategoryVideo,
+        'games' => usageCategoryGames,
+        'social' => usageCategorySocial,
+        'learning' => usageCategoryLearning,
+        'browsing' => usageCategoryBrowsing,
+        'communication' => usageCategoryCommunication,
+        _ => usageCategoryOther,
       };
 }

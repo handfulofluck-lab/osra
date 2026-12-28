@@ -77,6 +77,8 @@ read. So the co-parent and guardian columns show the same codes unless a route n
 | `GET /v1/devices/:id/commands` | 458 | 403d | 403d | 403d | 403f | 200 | 403f (`:462`) | 401dr | 401s | 401 | 401 | 401 | 428 (`:465`) |
 | `POST /v1/devices/:id/commands/:commandId/ack` | 471 | 403f (`:474`) | 403f | 403f | 403f | 200, or 404 `no_delivered_command` | 403f | 401dr | 401s | 401 | 401 | 401 | — |
 | `GET /v1/devices/:id/commands/history` | 483 | 200 | 200 | 200 | 403f | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
+| `GET /v1/devices/:id/commands/:commandId` | #1108 | 200, status and times only; 404 for another device's command | 200 | 200 | 403f | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | — |
+| `POST /v1/devices/:id/reset-pin` | child reset, #1108 | 202 after password (and code); 401 `reauth_failed` | 403p:devices | 403p:devices | 403f | 403r | 403r | 401dr | 401s | 401 | 401 | 401 | 428 |
 | `POST /v1/devices/:id/push-token` | 512 | 403d | 403d | 403d | 403f | 204 | 403f | 401dr | 401s | 401 | 401 | 401 | none, by decision (`:507`) |
 | `POST /v1/devices/:id/telemetry` | 531 | 403d (F2) | 403d (F2) | 403d (F2) | 403f | 202 | 403f | 401dr | 401s | 401 | 401 | 401 | 428 (`:537`) |
 | `POST /v1/devices/:id/activity` | 577 | 403d (F2) | 403d (F2) | 403d (F2) | 403f | 202 | 403f | 401dr | 401s | 401 | 401 | 401 | 428 (`:583`) |
@@ -194,6 +196,13 @@ The digest row is keyed by **family**, not by parent, so since #354 writing it a
 | `POST /v1/account/deletion-request` (#442 PR 3) | account 288 | 202 with one body for every well-formed address, known or not, answered before the lookup; 400 for a malformed one. `AUTH_RATE_LIMIT` |
 | `GET /v1/account/delete/confirm?token=` (#442 PR 3) | account 305 | 200 password page for a live token, and nothing is spent; 404 page for an unknown, expired or used one; 400 page for a malformed one |
 | `POST /v1/account/delete/confirm` (#442 PR 3) | account 323 | 200 for a live token **and** the right password (and MFA code): spends it and erases (owner: the family; anyone else: themselves); 401 page on a wrong password or code, the token not spent; 409 `consent_records_held`, not spent; 404/400 page for a dead or malformed token. `AUTH_RATE_LIMIT` |
+| `GET /reset?token=` (#789) | linkPages | 200 new-password form for a token this API signed for `password_reset`, and nothing is spent; 404 page otherwise |
+| `POST /reset` (#789) | linkPages | Calls `POST /v1/auth/reset/confirm` in-process with the caller's address: 200 page once; 404 page for a spent, superseded or expired link; 400 page (link not spent) for a short password or two different ones; 503 page with the link still usable. The inner route's `AUTH_RATE_LIMIT` applies |
+| `GET /mfa/reset/confirm?token=`, `GET /mfa/reset/cancel?token=` (#789) | linkPages | 200 one-button page for a token of that purpose, and nothing changes; 404 page otherwise |
+| `POST /mfa/reset/confirm`, `POST /mfa/reset/cancel` (#789) | linkPages | Call the `/v1/auth/mfa/reset/...` route of the same name in-process: its outcome as a page. Cancel reports "cancelled" only for a cancelled state. The inner route's `AUTH_RATE_LIMIT` applies |
+| `GET /invite/accept?token=` (#789) | linkPages | The token is the mail's own secret (64 hex), not `invite.id`. 200 password form for a live invitation, byte-identical whether or not the invited address has an account or MFA; reads no account and changes nothing; 404 page for an unknown, used, revoked or malformed link, and for an invite id |
+| `POST /invite/accept` (#789) | linkPages | 200 for a live invitation **and** the invited account's password (and MFA code): moves the account, ends its sessions, spends the invitation; 401 with one identical page for every refusal (no account, wrong password, wrong or missing code, no authenticator bound), nothing changed; 404 page for a dead link. `AUTH_RATE_LIMIT` |
+| `GET /dashboard` (#789) | linkPages | 200 page ("open the app"); reads nothing |
 
 The two confirmation routes (#354) take no session: the token in the mailed link is the credential, and
 the answers say nothing about which addresses are on a list. Covered by t:digests-abuse.test.ts:497 (GET
@@ -417,7 +426,7 @@ which credential the route accepts and what it must refuse.
 | `POST /v1/auth/login` | 218 | email and password, plus a TOTP code when MFA is on | wrong password and unknown email with the same `401 invalid_credentials`; MFA on with no code: `401 mfa_required`; MFA on with no bound secret: `401 mfa_reenroll_required`, with no token minted (`:234-239`) |
 | `POST /v1/auth/mfa/enroll` | 405 | a live parent session, or an `mfa_recovery` token whose `jti` is live in Redis (`:372-396`) | other purposes; a replacement without the password or a current code (#139) |
 | `POST /v1/auth/mfa/verify` | 444 | same as enroll | same |
-| `POST /v1/auth/mfa/recovery-codes` | 489 | a live parent session (`requireJwt`, `:293-310`) | every purpose token |
+| `POST /v1/auth/mfa/recovery-codes` | 489 | a live parent session (`requireJwt`, `:293-310`) **and** the account password or a current authenticator code, for every batch (hardening, osra-security#150; `test/mfa-recovery.test.ts`) | every purpose token; a session alone |
 | `POST /v1/auth/mfa/recover` | 524 | password plus an unused recovery code | a used code; a wrong password |
 | `POST /v1/auth/mfa/reset/request` | 665 | email and password | the same `401` as `/login` for an unknown email or wrong password; `409 mfa_not_enabled`, `409 no_witness`, `409 reset_already_pending`, `429 reset_limit_reached` |
 | `POST /v1/auth/mfa/reset/confirm` | 765 | an `mfa_reset_confirm` token with a live `jti` | any other purpose; a reused or expired link |
@@ -431,6 +440,7 @@ which credential the route accepts and what it must refuse.
 | `POST /v1/auth/reset/confirm` | 1286 | a `password_reset` token, once | reuse; any other purpose |
 | `POST /v1/auth/token/refresh` | 1370 | a refresh token whose rotation record is current | a rotated (reused) refresh token: theft response, every session revoked |
 | `POST /v1/auth/logout` | 1426 | anything (best-effort revocation) | — |
+| `POST /v1/auth/password` (#716) | 1818 | a live parent session + the current password + (MFA on) a current TOTP or an unused recovery code; when the second step is a text message only (no authenticator bound), an unused recovery code and nothing else, because no text is sent here | every purpose token; a wrong current password `401 invalid_credentials`; MFA on without a valid code `401 mfa_required`, or `401 mfa_recovery_code_required` when no authenticator is bound (given only after the password matched); on success every session (the caller's included) is revoked and a fresh pair is returned |
 | `POST /v1/auth/logout-all` | 1449 | a live parent session | every purpose token |
 
 The MFA reset rows follow ADR-0031 (`docs/adr/0031-mfa-reset-family-witness.md`). The probe already walks

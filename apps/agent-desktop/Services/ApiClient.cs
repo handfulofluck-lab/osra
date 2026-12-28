@@ -22,6 +22,11 @@ public class ApiClient
         _config = config;
         if (!string.IsNullOrEmpty(config.DeviceJwt))
             _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", config.DeviceJwt);
+        if (DesktopClientIdentity.Header is { } clientHeader)
+        {
+            _http.DefaultRequestHeaders.Remove("X-OSRA-Client");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("X-OSRA-Client", clientHeader);
+        }
     }
 
     /// <summary>POSTs a telemetry batch to /v1/devices/{deviceId}/telemetry; true on 2xx.</summary>
@@ -54,18 +59,22 @@ public class ApiClient
         }
     }
 
-    /// <summary>GETs the rule set for a child from /v1/rules/{childId}; null when unavailable.</summary>
-    public async Task<RuleSetDto?> GetRules(string childId, CancellationToken ct = default)
+    /// <summary>GETs the rule set for a child from /v1/rules/{childId}. A 428 is an answer too.</summary>
+    public Task<DeviceRead<RuleSetDto>> GetRules(string childId, CancellationToken ct = default) =>
+        Read<RuleSetDto>($"/v1/rules/{Uri.EscapeDataString(childId)}", ct);
+
+    private async Task<DeviceRead<T>> Read<T>(string path, CancellationToken ct) where T : class
     {
         try
         {
-            using var res = await _http.GetAsync($"/v1/rules/{Uri.EscapeDataString(childId)}", ct);
-            if (!res.IsSuccessStatusCode) return null;
-            return await res.Content.ReadFromJsonAsync<RuleSetDto>(JsonOptions, ct);
+            using var res = await _http.GetAsync(path, ct);
+            if (res.IsSuccessStatusCode) return new(await res.Content.ReadFromJsonAsync<T>(JsonOptions, ct), null);
+            var status = (int)res.StatusCode;
+            return new(null, PausedAnswer.Parse(status, status == 428 ? await res.Content.ReadAsStringAsync(ct) : null));
         }
         catch (Exception)
         {
-            return null;
+            return new(null, null);
         }
     }
 
@@ -96,7 +105,8 @@ public class ApiClient
             // nonce + HMAC over "ts.nonce.body". Signed with the paired per-device secret (BUG-001);
             // the INTERNAL_HMAC_SECRET env override is a dev-only fallback — the server will reject
             // it without a service caller header, by design.
-            var secret = _config.HmacSecret ?? Environment.GetEnvironmentVariable("INTERNAL_HMAC_SECRET");
+            var secret = _config.HmacSecret ??
+                (_config.AllowEnvironmentOverrides ? Environment.GetEnvironmentVariable("INTERNAL_HMAC_SECRET") : null);
             if (!string.IsNullOrEmpty(secret))
             {
                 var (signature, timestamp, nonce) = InternalSigner.Sign(secret, body);
@@ -113,18 +123,25 @@ public class ApiClient
         }
     }
 
-    /// <summary>GETs pending commands from /v1/devices/{deviceId}/commands; empty when unavailable.</summary>
-    public async Task<IReadOnlyList<DeviceCommandDto>> GetCommands(string deviceId, CancellationToken ct = default)
+    /// <summary>
+    /// GETs pending commands from /v1/devices/{deviceId}/commands. <c>release=1</c> says that this build runs the safe
+    /// commands inside a 428; without it the server keeps them waiting.
+    /// </summary>
+    public Task<DeviceRead<List<DeviceCommandDto>>> GetCommands(string deviceId, CancellationToken ct = default) =>
+        Read<List<DeviceCommandDto>>($"/v1/devices/{Uri.EscapeDataString(deviceId)}/commands?ack=bonus_time&release=1", ct);
+
+    internal async Task<bool> PostBonusReceipt(string deviceId, string commandId, bool applied, CancellationToken ct)
     {
         try
         {
-            using var res = await _http.GetAsync($"/v1/devices/{Uri.EscapeDataString(deviceId)}/commands", ct);
-            if (!res.IsSuccessStatusCode) return [];
-            return await res.Content.ReadFromJsonAsync<List<DeviceCommandDto>>(JsonOptions, ct) ?? [];
+            using var response = await _http.PostAsJsonAsync(
+                $"/v1/devices/{Uri.EscapeDataString(deviceId)}/commands/{Uri.EscapeDataString(commandId)}/ack",
+                new { status = applied ? "ok" : "failed" }, JsonOptions, ct);
+            return response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.NotFound;
         }
-        catch (Exception)
+        catch (Exception) when (!ct.IsCancellationRequested)
         {
-            return [];
+            return false;
         }
     }
 }

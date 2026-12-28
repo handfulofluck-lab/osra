@@ -76,9 +76,27 @@ class AdminReceiverContractTest {
             .flatMap { it.children("action") }
             .mapNotNull { it.attr("android:name") }
             .toSet()
-        assertTrue(
-            "the receiver must handle DEVICE_ADMIN_ENABLED, found $actions",
-            "android.app.action.DEVICE_ADMIN_ENABLED" in actions,
+        assertEquals(
+            "the receiver must declare enabled, disable-requested, and disabled actions (osra-security#78)",
+            setOf(
+                "android.app.action.DEVICE_ADMIN_ENABLED",
+                "android.app.action.DEVICE_ADMIN_DISABLE_REQUESTED",
+                "android.app.action.DEVICE_ADMIN_DISABLED",
+            ),
+            actions,
+        )
+
+        val revival = (0 until manifest.getElementsByTagName("receiver").length)
+            .map { manifest.getElementsByTagName("receiver").item(it) as Element }
+            .firstOrNull { it.attr("android:name") == ".recovery.ServiceRevivalReceiver" }
+        assertNotNull("ServiceRevivalReceiver must be registered in AndroidManifest.xml", revival)
+        assertEquals("ServiceRevivalReceiver must stay internal (not exported)", "false", revival!!.attr("android:exported"))
+
+        val application = manifest.children("application").single()
+        assertEquals(
+            "OSRA's App Info Manage-space callback must route to TamperGuardTaskActivity",
+            ".security.TamperGuardTaskActivity",
+            application.attr("android:manageSpaceActivity"),
         )
     }
 
@@ -90,12 +108,12 @@ class AdminReceiverContractTest {
         assertEquals("device_admin.xml must declare one <uses-policies> block", 1, blocks.size)
         val declared = blocks.single().children().map { it.tagName }.toSet()
 
-        // ADR-0010: force-lock is what DeviceAdminManager.lockNow() needs; watch-login is the reviewed
-        // pairing of the receiver's callbacks. Equality, not containment, so a dropped or added policy
-        // changes what the activation sheet grants and fails here.
+        // ADR-0010: force-lock is what DeviceAdminManager.lockNow() needs, and the receiver reads no
+        // unlock attempts, so watch-login may not come back. Equality, not containment, so a dropped or
+        // added policy changes what the activation sheet grants and fails here.
         assertEquals(
             "device_admin.xml no longer matches ADR-0010's reviewed policy set",
-            setOf("force-lock", "watch-login"),
+            setOf("force-lock"),
             declared,
         )
     }

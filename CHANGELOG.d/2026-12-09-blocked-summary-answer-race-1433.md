@@ -1,0 +1,3 @@
+### API — an answer that lands during the blocked-attempt sweep is respected (#1433)
+- The summary job's `alert.updateMany` now re-checks `accessRequestResolution: { is: null }` in its own condition, not only in the read that feeds it. A parent who answers an access request **between the sweep's read and its write** previously had the alert reset to unread and a summary pushed about a decision already taken; the write now loses that race and skips the row.
+- Regression: `blocked-attempt-grouping-1222.test.ts` answers the request after the read and before the write, and expects no push, no un-acknowledge and the summary left pending. Removing the new condition fails exactly that row (24 passed, 1 failed), which is Codex's reproduction.

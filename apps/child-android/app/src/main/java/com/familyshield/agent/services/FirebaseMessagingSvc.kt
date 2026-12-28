@@ -8,6 +8,7 @@ import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.PushTokenDto
 import com.familyshield.agent.push.PushTokenUploadPolicy
+import com.familyshield.agent.data.WorkScheduler
 import com.familyshield.agent.push.PushWakeHandler
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -15,12 +16,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 @AndroidEntryPoint
 class FirebaseMessagingSvc : FirebaseMessagingService() {
     @Inject lateinit var poller: CommandPoller
     @Inject lateinit var api: ApiService
     @Inject lateinit var settings: AgentSettings
+    @Inject lateinit var positions: PositionUploads
 
     private val scope = CoroutineScope(Dispatchers.IO)
 
@@ -47,12 +50,35 @@ class FirebaseMessagingSvc : FirebaseMessagingService() {
      */
     override fun onMessageReceived(msg: RemoteMessage) {
         // Blocks FCM's worker thread (never the main thread) so the poll runs inside the handler window.
+        var reachedServer = false
         runBlocking {
             PushWakeHandler.onPushReceived(
                 data = msg.data,
-                poll = { poller.pollOnce() },
+                poll = {
+                    poller.pollOnce()
+                    reachedServer = true
+                },
                 fallback = { CommandPollWorker.requestFetchNow(applicationContext) },
             )
+        }
+        // Issue #864: a rules change reaches the child as a push, but nothing here asked for the new rules —
+        // `RulesSyncWorker` is a six-hour periodic job and `syncNow()` was only ever called right after pairing,
+        // so a domain rule added from the parent applied at the next tick or at the next restart. That is B6 on
+        // the Flip4. `syncNow` is unique (`KEEP`) and network-constrained, so a burst of pushes collapses into
+        // one fetch rather than one per message.
+        //
+        // Deliberately unconditional rather than keyed on a payload field: `PushWakeHandler` does not inspect
+        // `data` (by design), and a key that only the server knows today would fail silently the day it changes.
+        // The cost is a deduped rules fetch per push, and pushes are rare.
+        WorkScheduler.syncNow(applicationContext)
+        // #2335: positions wait while the phone sleeps, and this push has it awake. Last, with its own short budget
+        // inside FCM's window, so no command and no rule waits for it. What does not arrive is saved and goes next time.
+        if (reachedServer) {
+            runBlocking {
+                withTimeoutOrNull(UPLOAD_BUDGET_MS) {
+                    PositionUploads.afterContact(positions, UPLOAD_LIMIT_MS) { settings.recordLocationFix(System.currentTimeMillis()) }
+                }
+            }
         }
     }
 
@@ -73,5 +99,13 @@ class FirebaseMessagingSvc : FirebaseMessagingService() {
                 settings.recordUploadedPushToken(token)
             }
         }
+    }
+
+    private companion object {
+        /** With [PushWakeHandler.WAKE_BUDGET_MS] well inside FCM's window of about 20 s. */
+        const val UPLOAD_BUDGET_MS = 8_000L
+
+        /** One second less, so that the upload ends by itself and saves what did not arrive. */
+        const val UPLOAD_LIMIT_MS = 7_000L
     }
 }

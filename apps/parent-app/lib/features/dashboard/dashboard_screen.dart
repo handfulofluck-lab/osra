@@ -1,6 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
+import '../children/awaiting_restart_notice.dart';
+import '../children/pin_opening_notice.dart';
+import '../../core/ltr_isolate.dart';
 import '../../api/permission_errors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,16 +11,33 @@ import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
+import '../../widgets/field_question.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../push/notification_permission_service.dart';
+import '../../widgets/alerts_off_banner.dart';
+import '../settings/timezone_question.dart';
+import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
+import '../auth/sign_out.dart';
+import '../children/add_child_p04_screen.dart';
+import '../children/child_apps_list.dart' show formatAppLimit;
+import '../children/child_platform.dart';
 import '../children/consent_step.dart';
+import '../children/internet_state.dart';
+import '../settings/settings_screen.dart' show p22SettingsEnabledProvider;
+import 'home_p07_screen.dart';
+import 'child_location_row.dart';
+import '../children/birth_date_field.dart';
+import '../../core/date_formatting.dart';
 
 /// Parent dashboard: grid of child cards with live status, pull-to-refresh
 /// and a consent-first "Add child" flow.
@@ -26,13 +46,19 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(p07HomeEnabledProvider)) {
+      return const HomeP07Screen();
+    }
     final family = ref.watch(familyProvider);
-    final unread = ref.watch(unacknowledgedCountProvider);
+    final unread = ref.watch(alertsBadgeCountProvider);
     // ADR-0031 step 3b: a signed-in owner/co-parent is told on open that
     // someone needs a witness. A guardian's 403 becomes an empty list in the
     // provider, so this is absent rather than an error.
     final pendingResets = ref.watch(mfaResetPendingProvider).valueOrNull ?? const <MfaResetPendingRequest>[];
     final l10n = context.l10n;
+    // P-22: read once in build. Watching inside `itemBuilder` happens outside the build phase, which is why
+    // the flag-on menu still rendered the four old links.
+    final p22Settings = ref.watch(p22SettingsEnabledProvider);
     // Keep the live WS channel subscribed so the activity chips update (#29).
     ref.watch(wsProvider);
     return Scaffold(
@@ -43,47 +69,98 @@ class DashboardScreen extends ConsumerWidget {
           IconButton(
             tooltip: l10n.alertsTooltip,
             onPressed: () => context.push('/alerts'),
-            icon: Badge(
-              isLabelVisible: unread.hasValue && (unread.value ?? 0) > 0,
-              label: Text('${unread.value ?? 0}'),
-              child: const Icon(Icons.notifications_outlined),
+            // B3: count badge follows accessibility text scale up to 1.3x so
+            // digits stay legible without overlapping the bell or neighbouring AppBar icons.
+            icon: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+              ),
+              child: Badge(
+                isLabelVisible: unread.hasValue && (unread.value ?? 0) > 0,
+                label: Text('${unread.value ?? 0}'),
+                child: const Icon(Icons.notifications_outlined),
+              ),
             ),
           ),
           PopupMenuButton<String>(
+            // P-22: when the grouped Settings screen is on, one entry replaces the four links it now holds —
+            // otherwise the screen exists but nothing reaches it (Claude, 10:12 UAE: the flag gated nothing).
             onSelected: (v) => context.push(switch (v) {
               'family' => '/family',
+              'settings' => '/settings',
+              'permissions' => '/settings/permissions',
               'appearance' => '/settings/appearance',
               'mfa' => '/settings/mfa',
+              'privacy' => '/settings/privacy',
+              'password' => '/settings/password',
               'delete-account' => '/settings/delete-account',
               _ => '/settings/digests',
             }),
             itemBuilder: (_) => [
               PopupMenuItem(value: 'family', child: Text(l10n.familyMembersMenu)),
-              PopupMenuItem(value: 'appearance', child: Text(l10n.appearanceMenu)),
-              PopupMenuItem(value: 'digests', child: Text(l10n.digestPreferencesMenu)),
-              PopupMenuItem(value: 'mfa', child: Text(l10n.mfaMenu)),
-              PopupMenuItem(value: 'delete-account', child: Text(l10n.deleteAccountTitle)),
+              if (p22Settings)
+                PopupMenuItem(
+                  key: const ValueKey('dashboardMenu-settings'),
+                  value: 'settings',
+                  child: Text(l10n.settingsTitle),
+                )
+              else ...[
+                PopupMenuItem(
+                  key: const ValueKey('dashboardMenu-permissions'),
+                  value: 'permissions',
+                  child: Text(l10n.familyPermissions),
+                ),
+                PopupMenuItem(value: 'appearance', child: Text(l10n.appearanceMenu)),
+                PopupMenuItem(value: 'digests', child: Text(l10n.digestPreferencesMenu)),
+                PopupMenuItem(value: 'mfa', child: Text(l10n.mfaMenu)),
+                PopupMenuItem(value: 'password', child: Text(l10n.changePasswordMenu)),
+              ],
+              // P-22 replaces the links that now live inside Settings, and only those. "Privacy and data"
+              // arrived on main while this branch was open and has no row in P-22's approved list, so it
+              // stays reachable in both states rather than disappearing when the switch is on.
+              PopupMenuItem(value: 'privacy', child: Text(l10n.privacyMenu)),
+              if (!p22Settings)
+                PopupMenuItem(value: 'delete-account', child: Text(l10n.deleteAccountTitle)),
             ],
           ),
           IconButton(
             icon: const Icon(Icons.logout),
             tooltip: l10n.signOutTooltip,
             onPressed: () async {
-              await ref.read(authProvider.notifier).logout();
-              if (context.mounted) context.go('/login');
+              if (await signOutOrExplain(context, ref) && context.mounted) context.go('/login');
             },
           ),
         ],
       ),
       body: family.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text(l10n.familyLoadFailed('$e'))),
+        error: (e, _) => ErrorRetryView(
+          message: friendlyErrorText(l10n, e, () => l10n.familyLoadFailed),
+          onRetry: () => ref.invalidate(familyProvider),
+        ),
         data: (overview) {
+          final showAlertsOff = ref.watch(
+            notificationPermissionControllerProvider.select((s) => s.showAlertsOffBanner),
+          );
           final setupBanner = _finishSetupBanner(context, ref, overview);
           final banners = <Widget>[
+            if (overview.family.timezoneQuestion != null)
+              TimeZoneQuestionCard(
+                family: overview.family,
+                margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.md, AppSpace.md, 0),
+              ),
+            if (showAlertsOff) const AlertsOffBanner(),
             if (pendingResets.isNotEmpty) _pendingApprovalBanner(context, pendingResets),
             if (setupBanner != null) setupBanner,
           ];
+          final isWide = MediaQuery.sizeOf(context).width >= 600;
+          const listPadding = EdgeInsetsDirectional.only(
+            start: AppSpace.md,
+            end: AppSpace.md,
+            top: AppSpace.md,
+            bottom: AppSpace.xxl * 3, // 96 dp clearance for floating "add child" button
+          );
+
           final content = overview.children.isEmpty
               ? ListView(
                   children: [
@@ -91,19 +168,46 @@ class DashboardScreen extends ConsumerWidget {
                     Center(child: Text(l10n.noChildrenYet)),
                   ],
                 )
-              : GridView.count(
-                  // NOTE: one column under 400px — two 110px-wide cards made
-                  // the card content overflow on 320px-wide screens.
-                  crossAxisCount: MediaQuery.sizeOf(context).width < 400 ? 1 : 2,
-                  padding: const EdgeInsets.all(AppSpace.md),
-                  mainAxisSpacing: AppSpace.md,
-                  crossAxisSpacing: AppSpace.md,
-                  children: [for (final child in overview.children) ChildCard(child: child)],
-                );
+              : !isWide
+                  ? ListView.separated(
+                      key: const ValueKey('dashboardCardsList'),
+                      padding: listPadding,
+                      itemCount: overview.children.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: AppSpace.md),
+                      itemBuilder: (_, i) => ChildCard(child: overview.children[i]),
+                    )
+                  : ListView.separated(
+                      key: const ValueKey('dashboardCardsList'),
+                      padding: listPadding,
+                      itemCount: (overview.children.length + 1) ~/ 2,
+                      separatorBuilder: (_, __) => const SizedBox(height: AppSpace.md),
+                      itemBuilder: (_, rowIndex) {
+                        final children = overview.children;
+                        final first = children[rowIndex * 2];
+                        final secondIndex = rowIndex * 2 + 1;
+                        final second = secondIndex < children.length ? children[secondIndex] : null;
+                        return IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: ChildCard(child: first)),
+                              const SizedBox(width: AppSpace.md),
+                              Expanded(
+                                child: second != null
+                                    ? ChildCard(child: second)
+                                    : const SizedBox.shrink(),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    );
           return RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(familyProvider);
               ref.invalidate(mfaResetPendingProvider);
+              ref.invalidate(childInternetStatusProvider);
+              ref.invalidate(wellbeingProvider);
             },
             child: banners.isEmpty
                 ? content
@@ -117,7 +221,7 @@ class DashboardScreen extends ConsumerWidget {
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showDialog(context: context, builder: (_) => const AddChildDialog()),
+        onPressed: () => openAddChildFlow(context, ref),
         icon: const Icon(Icons.person_add),
         label: Text(l10n.addChild),
       ),
@@ -134,7 +238,7 @@ class DashboardScreen extends ConsumerWidget {
     final name = first.requesterName.trim().isEmpty ? l10n.mfaResetRoleFamilyMember : first.requesterName;
     final role = mfaResetRoleName(l10n, first.requesterRole);
     return Card(
-      margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.md, AppSpace.md, 0),
+      margin: const EdgeInsetsDirectional.fromSTEB(AppSpace.md, AppSpace.md, AppSpace.md, 0),
       child: ListTile(
         key: const ValueKey('mfaResetPendingBanner'),
         leading: const Icon(Icons.lock_reset),
@@ -183,7 +287,7 @@ class DashboardScreen extends ConsumerWidget {
       margin: const EdgeInsetsDirectional.fromSTEB(AppSpace.md, AppSpace.md, AppSpace.md, 0),
       color: tokens.surfaceVariant,
       child: Padding(
-        padding: const EdgeInsets.all(AppSpace.md),
+        padding: const EdgeInsetsDirectional.all(AppSpace.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -233,106 +337,216 @@ class ChildCard extends ConsumerWidget {
         _ => tokens.onSurfaceVariant,
       };
 
-  /// Online when the device checked in within [kDeviceOnlineWindow].
-  static String _effectiveStatus(Device d) => isDeviceOnline(d.lastSeen) ? 'online' : 'offline';
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final overview = ref.watch(familyProvider).valueOrNull;
-    final device = overview?.devicesFor(child.id).firstOrNull;
+    final devices = overview?.devicesFor(child.id) ?? const <Device>[];
+    final device = devices.firstOrNull;
+    final iphoneOnly = isIphoneOnlyChild(devices);
     final locationValue = ref.watch(locationProvider(child.id));
     final location = locationValue.valueOrNull;
     // #406: a refused location read is not "no location yet" — the child card says so (Claude's ruling).
     final locationRefused = locationValue.hasError && ReadPermissionRequired.isRefusal(locationValue.error!);
+    final places = location != null && !locationRefused
+        ? ref.watch(geofencesProvider(child.id)).valueOrNull ?? const <Geofence>[]
+        : const <Geofence>[];
     final rules = ref.watch(rulesProvider(child.id)).valueOrNull;
-    final dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
-    final progress = dailyLimit > 0 ? (child.screenTimeTodayMinutes / dailyLimit).clamp(0.0, 1.0) : 0.0;
+    var dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
+    var usedMinutes = child.screenTimeTodayMinutes;
+    if (child.screenTimeUsageDay != null) {
+      final primary = selectPrimaryHomeDevice(devices);
+      final history = primary == null
+          ? const <DeviceCommand>[]
+          : ref.watch(deviceCommandHistoryProvider(primary.id)).valueOrNull ??
+              const <DeviceCommand>[];
+      final time = computeHomeTimeSummary(
+        usedMinutes: usedMinutes,
+        usageDay: child.screenTimeUsageDay,
+        rules: rules,
+        now: ref.watch(clockProvider)(),
+        utcOffsetMinutes: overview?.family.utcOffsetMinutes,
+        primaryDeviceHistory: history,
+      );
+      dailyLimit = time.effectiveLimitMinutes;
+      usedMinutes = time.usedMinutes;
+    }
+    final progress = dailyLimit > 0 ? (usedMinutes / dailyLimit).clamp(0.0, 1.0) : 0.0;
     final live = ref.watch(liveActivityProvider)[child.id];
-    final wellbeing = ref.watch(wellbeingProvider(child.id)).valueOrNull;
+    final wellbeing = ref.watch(wellbeingProvider(child.id)).asData?.value;
 
     final tokens = context.tokens;
-    final status = device == null ? null : _effectiveStatus(device);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => context.push('/child/${child.id}'),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
+          padding: const EdgeInsetsDirectional.all(AppSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  CircleAvatar(child: Text(child.initials)),
-                  const SizedBox(width: AppSpace.sm),
-                  Expanded(child: Text(child.displayName, style: Theme.of(context).textTheme.titleMedium, overflow: TextOverflow.ellipsis)),
-                ],
-              ),
-              if (live != null && live.isFresh()) ...[
-                const SizedBox(height: AppSpace.xs),
-                LiveActivityChip(childId: child.id, activity: live),
-              ],
-              const SizedBox(height: AppSpace.sm),
-              Wrap(
-                spacing: AppSpace.sm,
-                runSpacing: AppSpace.xs,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (device != null && status != null)
-                    Chip(
-                      visualDensity: VisualDensity.compact,
-                      avatar: Icon(Icons.circle, size: 10, color: _statusColor(tokens, status)),
-                      label: Text(status == 'online' ? l10n.statusOnline : l10n.statusOffline),
-                    ),
-                  if (device != null && device.batteryPct > 0)
-                    Chip(
-                      visualDensity: VisualDensity.compact,
-                      avatar: Icon(device.batteryPct <= 20 ? Icons.battery_alert : Icons.battery_std, size: 14),
-                      label: Text('${device.batteryPct}%'),
-                    ),
-                  InternetPill(child: child),
-                ],
-              ),
-              const SizedBox(height: AppSpace.sm),
-              Row(
-                children: [
-                  const Icon(Icons.location_on_outlined, size: 14),
-                  const SizedBox(width: AppSpace.xs),
-                  Expanded(
-                    child: Text(
-                      // #406: a refusal names the owner; "no location yet" would read as a normal state.
-                      locationRefused
-                          ? l10n.readPermissionRequired
-                          : location == null
-                              ? l10n.noLocationYet
-                              : '${location.lat.toStringAsFixed(4)}, ${location.lng.toStringAsFixed(4)}',
-                      style: Theme.of(context).textTheme.bodySmall,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                  Row(
+                    children: [
+                      CircleAvatar(child: Text(child.initials)),
+                      const SizedBox(width: AppSpace.sm),
+                      // B2: no line limit on dashboard card child names so cards expand cleanly.
+                      Expanded(
+                        child: Text(
+                          child.displayName,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const Spacer(),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(l10n.screenTime, style: Theme.of(context).textTheme.bodySmall),
-                  // NOTE: flexible + ellipsis — narrow cards overflowed this row.
-                  Flexible(
-                    child: Text(l10n.screenTimeValue(child.screenTimeTodayMinutes, dailyLimit > 0 ? dailyLimit : 0),
-                        style: Theme.of(context).textTheme.bodySmall,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.end),
+                  if (live != null && live.isFresh()) ...[
+                    const SizedBox(height: AppSpace.xs),
+                    LiveActivityChip(childId: child.id, activity: live),
+                  ],
+                  for (final d in devices.where((d) => d.awaitingRestart))
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpace.sm),
+                      child: AwaitingRestartNotice(device: d, deviceName: d.effectiveName),
+                    ),
+                  for (final d in devices)
+                    PinOpeningNotice(
+                      device: d,
+                      deviceName: d.effectiveName,
+                      padding: const EdgeInsets.only(top: AppSpace.sm),
+                    ),
+                  const SizedBox(height: AppSpace.sm),
+                  Wrap(
+                    spacing: AppSpace.sm,
+                    runSpacing: AppSpace.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (device != null && !device.awaitingRestart)
+                        Chip(
+                          visualDensity: VisualDensity.compact,
+                          avatar: Icon(Icons.circle, size: 10, color: _statusColor(tokens, device.status)),
+                          // #601: the server's word, not a local clock rule. There is no string for
+                          // `locked`/`sos` (nothing in the API writes them today), so a value that is not
+                          // `online` reads as `offline`.
+                          label: Text(device.isOnline ? l10n.statusOnline : l10n.statusOffline),
+                        ),
+                      if (device != null && device.batteryPct > 0)
+                        Chip(
+                          visualDensity: VisualDensity.compact,
+                          avatar: Icon(device.batteryPct <= 20 ? Icons.battery_alert : Icons.battery_std, size: 14),
+                          label: Text('${device.batteryPct}%'),
+                        ),
+                      InternetPill(child: child, devices: devices),
+                    ],
                   ),
+                  const SizedBox(height: AppSpace.sm),
+                  ChildLocationRow(child: child, fix: location, places: places, refused: locationRefused),
                 ],
               ),
-              const SizedBox(height: AppSpace.xs),
-              LinearProgressIndicator(value: dailyLimit > 0 ? progress : null),
-              if (wellbeing != null) ...[
-                const SizedBox(height: AppSpace.sm),
-                WellbeingRow(score: wellbeing),
-              ],
+              const SizedBox(height: AppSpace.md),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (iphoneOnly) ...[
+                    // #1046 (UI/UX Bureau 7120870405): Apple keeps per-app minutes on the child's
+                    // iPhone. Replace the "0 / 120 min" bar with the plain iPhone line while keeping
+                    // the daily limit visible.
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.phone_iphone,
+                          size: 16,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: AppSpace.xs),
+                        Expanded(
+                          child: Text(
+                            l10n.screenTimeShownOnIphone(firstStrongIsolate(child.displayName)),
+                            key: ValueKey('iphoneScreenTime-${child.id}'),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (dailyLimit > 0) ...[
+                      const SizedBox(height: AppSpace.xxs),
+                      Text(
+                        l10n.appStateLimit(formatAppLimit(l10n, dailyLimit)),
+                        key: ValueKey('iphoneDailyLimit-${child.id}'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ],
+                  ] else ...[
+                    Builder(
+                      builder: (context) {
+                        final style = Theme.of(context).textTheme.bodySmall;
+                        final valueText = dailyLimit > 0
+                            ? l10n.screenTimeValue(usedMinutes, dailyLimit)
+                            : l10n.minutesShort(usedMinutes);
+                        final screenWidth = MediaQuery.sizeOf(context).width;
+                        final isWide = screenWidth >= 600;
+                        // ListView horizontal padding (AppSpace.md * 2, plus AppSpace.md col gap on wide) + Card default margin (8) + Card padding (AppSpace.md * 2).
+                        final maxContentWidth = isWide
+                            ? (screenWidth - AppSpace.md * 3) / 2 - AppSpace.md * 2 - 8
+                            : screenWidth - AppSpace.md * 4 - 8;
+                        final scaler = MediaQuery.textScalerOf(context);
+                        final direction = Directionality.of(context);
+                        final labelPainter = TextPainter(
+                          text: TextSpan(text: l10n.screenTime, style: style),
+                          maxLines: 1,
+                          textDirection: direction,
+                          textScaler: scaler,
+                        )..layout();
+                        final labelWidth = labelPainter.width;
+                        labelPainter.dispose();
+                        final valuePainter = TextPainter(
+                          text: TextSpan(text: valueText, style: style),
+                          maxLines: 1,
+                          textDirection: direction,
+                          textScaler: scaler,
+                        )..layout();
+                        final valueWidth = valuePainter.width;
+                        valuePainter.dispose();
+                        if (labelWidth + AppSpace.sm + valueWidth <= maxContentWidth) {
+                          return Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(l10n.screenTime, style: style),
+                              const SizedBox(width: AppSpace.sm),
+                              Flexible(child: Text(valueText, style: style, textAlign: TextAlign.end)),
+                            ],
+                          );
+                        }
+                        // NOTE: stack end-aligned when tight so neither label nor value truncates with ellipsis at high scale.
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(l10n.screenTime, style: style),
+                            const SizedBox(height: AppSpace.xs),
+                            Text(valueText, style: style, textAlign: TextAlign.end),
+                          ],
+                        );
+                      },
+                    ),
+                    if (dailyLimit > 0) ...[
+                      const SizedBox(height: AppSpace.xs),
+                      LinearProgressIndicator(value: progress),
+                    ],
+                  ],
+                  if (wellbeing != null) ...[
+                    const SizedBox(height: AppSpace.sm),
+                    WellbeingRow(score: wellbeing),
+                  ],
+                ],
+              ),
             ],
           ),
         ),
@@ -360,7 +574,6 @@ class LiveActivityChip extends StatelessWidget {
           '● ${context.l10n.liveActivityToday(activity.app, activity.minutesToday)}',
           key: ValueKey('liveChip-$childId'),
           style: Theme.of(context).textTheme.labelMedium?.copyWith(color: tokens.ok),
-          overflow: TextOverflow.ellipsis,
         ),
       ),
     );
@@ -416,29 +629,111 @@ class WellbeingRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpace.sm),
-          // NOTE: flexible — the row overflowed 320px-wide cards.
-          Flexible(child: Text(l10n.wellbeingScore(score.score), style: Theme.of(context).textTheme.bodySmall, overflow: TextOverflow.ellipsis)),
+          // NOTE: flexible without ellipsis — wraps cleanly on 320px cards at 2.0 scale.
+          Flexible(child: Text(l10n.wellbeingScore(score.score), style: Theme.of(context).textTheme.bodySmall)),
         ],
       ),
     );
   }
 }
 
-/// One-tap "pause the internet" pill (Feature #11): red "Paused" when the
-/// child's internet is sinkholed, green "Internet" otherwise. Tapping toggles
-/// via a confirm dialog; the flip is optimistic and reverts on error.
+String? childInternetReceiptLabel(AppLocalizations l10n, ChildInternetStatus status) => switch (status.state) {
+      InternetState.inactive => null,
+      InternetState.waiting => status.paused ? l10n.internetPausing : l10n.internetResuming,
+      InternetState.confirmed => status.paused ? l10n.internetPauseConfirmed : l10n.internetResumeConfirmed,
+      InternetState.partial => status.hasAcknowledgedDevice
+          ? (status.paused ? l10n.internetPausePartial : l10n.internetResumePartial)
+          : (status.paused ? l10n.internetPauseUnconfirmed : l10n.internetResumeUnconfirmed),
+    };
+
+/// Only currently paired devices count. A missing command and a command
+/// whose receipt is unavailable are different states on the server.
+class InternetReceiptDetails extends StatelessWidget {
+  final ChildInternetStatus status;
+  final Iterable<Device> devices;
+
+  const InternetReceiptDetails({super.key, required this.status, required this.devices});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    if (!status.hasServerRequest || status.receipts.isEmpty) return const SizedBox.shrink();
+    final done = status.receipts.values.where((value) => value == 'acked').length;
+    final lines = <String>[];
+    if (done == status.receipts.length) {
+      lines.add(l10n.internetConfirmAll);
+    } else {
+      if (done > 0) lines.add(l10n.internetConfirmCount(done, status.receipts.length));
+      for (final device in devices) {
+        final receipt = status.receipts[device.id];
+        if (receipt == 'acked' || receipt == null) continue;
+        final name = firstStrongIsolate(device.effectiveName);
+        lines.add(switch (receipt) {
+          'pending' || 'delivered' => l10n.internetWaitingOn(name),
+          'failed' || 'expired' || 'unconfirmed' => l10n.internetNotConfirmed(name),
+          _ when status.excludedDevices.contains(device.id) => l10n.internetExcluded(name),
+          _ => l10n.internetUnavailable(name),
+        });
+      }
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final line in lines)
+          Text(line, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant)),
+      ],
+    );
+  }
+}
+
+/// Retry the original action across the child’s devices. An acknowledgement
+/// for an old request must never become a retry for the opposite action.
+Widget internetRetryButton(
+  BuildContext context,
+  WidgetRef ref,
+  Child child,
+  ChildInternetStatus status,
+  Iterable<Device> devices,
+) {
+  if (status.state != InternetState.partial ||
+      (status.requestId ?? '').isEmpty ||
+      !devices.any((d) => deviceRunsControl(d, 'pause_internet'))) {
+    return const SizedBox.shrink();
+  }
+  final l10n = context.l10n;
+  return TextButton(
+    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+    key: ValueKey('retryInternet-${child.id}'),
+    onPressed: () => toggleInternetWithConfirm(context, ref, child, !status.paused, retry: status),
+    child: Text(status.paused ? l10n.internetRetryPause : l10n.internetRetryResume),
+  );
+}
+
+/// Shows the outcome of the latest child-wide pause or resume request.
 class InternetPill extends ConsumerWidget {
   final Child child;
-  const InternetPill({super.key, required this.child});
+  final Iterable<Device> devices;
+  const InternetPill({super.key, required this.child, required this.devices});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final paused = ref.watch(internetPausedProvider(child.id)).valueOrNull ?? false;
+    final status = (ref.watch(childInternetStatusProvider(child.id)).valueOrNull ??
+        const ChildInternetStatus()).forDevices(devices.map((d) => d.id));
+    final l10n = context.l10n;
     final tokens = context.tokens;
-    final color = paused ? tokens.danger : tokens.ok;
-    return InkWell(
+    final label = childInternetReceiptLabel(l10n, status) ?? l10n.internet;
+    final (color, icon) = switch (status.state) {
+      InternetState.inactive => (tokens.ok, Icons.wifi),
+      InternetState.waiting => (tokens.onSurfaceVariant, Icons.hourglass_empty),
+      InternetState.confirmed => status.paused ? (tokens.danger, Icons.wifi_off) : (tokens.ok, Icons.wifi),
+      InternetState.partial => (tokens.severityWarningText, Icons.warning_amber),
+    };
+    final pill = InkWell(
       borderRadius: BorderRadius.circular(AppRadius.md),
-      onTap: () => toggleInternetWithConfirm(context, ref, child, paused),
+      onTap: ref.watch(internetPostingProvider(child.id))
+          ? null
+          : () => toggleInternetWithConfirm(context, ref, child, status.paused),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: AppSpace.xs),
         decoration: BoxDecoration(
@@ -449,33 +744,76 @@ class InternetPill extends ConsumerWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(paused ? Icons.wifi_off : Icons.wifi, size: 14, color: color),
+            Icon(icon, size: 14, color: color),
             const SizedBox(width: AppSpace.xs),
-            Text(paused ? context.l10n.paused : context.l10n.internet, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color)),
+            Flexible(
+              child: Semantics(
+                liveRegion: status.state != InternetState.inactive,
+                child: Text(label, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color)),
+              ),
+            ),
           ],
         ),
       ),
+    );
+    if (!status.hasServerRequest) return pill;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        pill,
+        InternetReceiptDetails(status: status, devices: devices),
+        internetRetryButton(context, ref, child, status, devices),
+        if (status.state == InternetState.partial)
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: () => context.push('/child/${child.id}/commands'),
+            child: Text(l10n.commandDeliveryTitle),
+          ),
+      ],
     );
   }
 }
 
 /// Family Link style confirm dialog for the internet pill; POSTs the toggle
 /// only on confirm.
-Future<void> toggleInternetWithConfirm(BuildContext context, WidgetRef ref, Child child, bool paused) async {
+Future<void> toggleInternetWithConfirm(
+  BuildContext context, WidgetRef ref, Child child, bool paused, {ChildInternetStatus? retry}
+) async {
   final l10n = context.l10n;
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       title: Text(paused ? l10n.resumeInternetTitle(child.displayName) : l10n.pauseInternetTitle(child.displayName)),
-      content: Text(paused ? l10n.resumeInternetBody : l10n.pauseInternetBody),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (retry != null) Text(retry.paused ? l10n.internetRetryPause : l10n.internetRetryResume),
+          Text(paused ? l10n.resumeInternetBody : l10n.pauseInternetBody),
+        ],
+      ),
       actions: [
         TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(l10n.cancel)),
         FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(paused ? l10n.resume : l10n.pause)),
       ],
     ),
   );
-  if (confirmed != true || !context.mounted) return;
+  if (confirmed != true || !context.mounted || ref.read(internetPostingProvider(child.id))) return;
   try {
+    if (retry != null) {
+      // Join an active read or check again even if no live update arrived.
+      final provider = childInternetStatusProvider(child.id);
+      final current = await (ref.read(provider).isLoading
+          ? ref.read(provider.future)
+          : ref.refresh(provider.future));
+      if (!context.mounted || ref.read(internetPostingProvider(child.id))) return;
+      final family = ref.exists(familyProvider) ? ref.read(familyProvider) : null;
+      if (family != null && (family.isLoading || !family.hasValue || family.hasError)) return;
+      final paired = family?.requireValue.devicesFor(child.id).map((device) => device.id).toSet();
+      if (!retry.canRepeatOn(current, paired ?? retry.receipts.keys.toSet())) return;
+    }
     if (paused) {
       await resumeInternet(ref, child.id);
     } else {
@@ -485,19 +823,35 @@ Future<void> toggleInternetWithConfirm(BuildContext context, WidgetRef ref, Chil
     // #441 review: the pill is the main entry to pause/resume, so it needs the same sentence as the
     // device card — and it must not print `ControlsRefusal(428)`, which is what '$e' became.
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(readErrorText(l10n, r.error, () => l10n.internetChangeFailed('${r.error}'))),
-      ));
+      showErrorSnackBar(
+        context,
+        friendlyErrorText(l10n, r.error, () => l10n.internetChangeFailed),
+      );
     }
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.internetChangeFailed('$e'))));
+      showErrorSnackBar(
+        context,
+        friendlyErrorText(l10n, e, () => l10n.internetChangeFailed),
+      );
     }
   }
 }
 
-/// Two-step add-child dialog: parental consent first (method + jurisdiction
-/// matching the family region), then the child's details.
+void openAddChildFlow(BuildContext context, WidgetRef ref) {
+  if (ref.read(p04AddChildEnabledProvider)) {
+    final jurisdiction = ref.read(authProvider).family?.region;
+    if (jurisdiction == null) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => AddChildP04Screen(jurisdiction: jurisdiction),
+    ));
+    return;
+  }
+  showDialog(context: context, builder: (_) => const AddChildDialog());
+}
+
+/// Two-step add-child dialog: parental consent first (the parent's declaration tick-box, #1291, and the
+/// jurisdiction matching the family region), then the child's details.
 /// Issue #437 review: the one consent refusal a *creation* dialog can act on. The child does not exist
 /// yet, so "open Parental consent on the child's page" would point at a page that is not there — the
 /// fix is the dialog's own region dropdown, and the sentence names the region the server expected.
@@ -515,8 +869,9 @@ class AddChildDialog extends ConsumerStatefulWidget {
 
 class _AddChildDialogState extends ConsumerState<AddChildDialog> {
   final _name = TextEditingController();
-  final _birthYear = TextEditingController();
-  String _method = kConsentMethods.first;
+  DateTime? _birthDate;
+  String? _birthDateError;
+  bool _affirmed = false;
   late String _jurisdiction;
   bool _consentDone = false;
   bool _busy = false;
@@ -531,7 +886,6 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
   @override
   void dispose() {
     _name.dispose();
-    _birthYear.dispose();
     super.dispose();
   }
 
@@ -540,6 +894,12 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
   void _recordConsent() => setState(() => _consentDone = true);
 
   Future<void> _createChild() async {
+    // #1372: every age rule reads this date, so without one say so and send nothing.
+    final birthDate = _birthDate;
+    if (birthDate == null) {
+      setState(() => _birthDateError = context.l10n.birthDateRequired);
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -547,8 +907,8 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
     try {
       await ref.read(apiClientProvider).raw.post('/v1/family/children', data: {
         'displayName': _name.text.trim(),
-        'birthYear': int.tryParse(_birthYear.text.trim()) ?? DateTime.now().year,
-        'consent': {'method': _method, 'jurisdiction': _jurisdiction},
+        'birthDate': dayKey(birthDate),
+        'consent': {'method': kConsentDeclarationMethod, 'jurisdiction': _jurisdiction},
       });
       ref.invalidate(familyProvider);
       if (mounted) Navigator.of(context).pop();
@@ -557,9 +917,8 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
       // exist yet — the generic consent sentences would point at a page that is not there. The one case
       // worth a sentence is the region mismatch, because the dialog has a region dropdown and the fix
       // is to pick the family's.
-      final data = e.response?.data;
       setState(() => _error = addChildConsentRegionError(context.l10n, e) ??
-          (data is Map ? '${data['error'] ?? data['message'] ?? e.message}' : (e.message ?? '')));
+          friendlyErrorText(context.l10n, e, () => context.l10n.onboardingChildFailed));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -570,30 +929,51 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
     final tokens = context.tokens;
     final l10n = context.l10n;
     return AlertDialog(
+      scrollable: true,
       title: Text(_consentDone ? l10n.childDetails : l10n.parentalConsent),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
             if (!_consentDone) ...[
-              // The notice and the method picker are shared with the consent
-              // screen's "give consent again" action (#437 part B), so the
-              // wording cannot drift between the two places a parent consents.
-              ConsentStep(
-                method: _method,
-                onMethodChanged: (m) => setState(() => _method = m),
+              // The notice and the declaration tick-box are shared with the consent screen's "give
+              // consent again" action (#437 part B, #1291), so the wording cannot drift between the
+              // places a parent consents.
+              GuardianDeclaration(
+                affirmed: _affirmed,
+                onChanged: (v) => setState(() => _affirmed = v),
+                notice: l10n.consentNotice,
               ),
               const SizedBox(height: AppSpace.md),
-              DropdownButtonFormField<String>(
+              FieldQuestion(
+                text: l10n.jurisdictionLabel,
+                child: DropdownButtonFormField<String>(
+                key: const ValueKey('addChildJurisdiction'),
                 initialValue: _jurisdiction,
-                decoration: InputDecoration(labelText: l10n.jurisdictionLabel, border: const OutlineInputBorder()),
+                // #874 B6 (UI/UX Bureau): `isExpanded` false sized the button to its widest item, so at
+                // 200 % text the field overflowed by 27 px (82 px at 320 px / 200 %). Expanded, the label
+                // is laid out inside the field; the `selectedItemBuilder` below lets it wrap there instead
+                // of being cut, which is what «رسالة نصية مع تأكيد» needed on the consent-method field.
+                isExpanded: true,
+                // #874: the default `isDense: true` caps the field at 48 px and clips the wrapped
+                // selected value at AR 320 / 200 % (Arabic Language Bureau's frame).
+                isDense: false,
+                decoration: const InputDecoration(border: OutlineInputBorder()),
                 items: [
                   DropdownMenuItem(value: 'US', child: Text(l10n.regionUS)),
                   DropdownMenuItem(value: 'EU', child: Text(l10n.regionEU)),
                   DropdownMenuItem(value: 'UK', child: Text(l10n.regionUK)),
                   DropdownMenuItem(value: 'OTHER', child: Text(l10n.regionOther)),
                 ],
+                // Same order as `items`: the family region is a place name, so the selected value may take
+                // two lines rather than one line with an ellipsis.
+                selectedItemBuilder: (context) => [
+                  Text(l10n.regionUS),
+                  Text(l10n.regionEU),
+                  Text(l10n.regionUK),
+                  Text(l10n.regionOther),
+                ],
                 onChanged: (v) => setState(() => _jurisdiction = v ?? 'US'),
+                ),
               ),
             ] else ...[
               TextField(
@@ -601,30 +981,35 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
                 decoration: InputDecoration(labelText: l10n.childNameLabel, border: const OutlineInputBorder()),
               ),
               const SizedBox(height: AppSpace.md),
-              TextField(
-                controller: _birthYear,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: l10n.birthYearLabel,
-                  border: const OutlineInputBorder(),
-                  hintText: '${DateTime.now().year}',
-                ),
+              BirthDateField(
+                key: const ValueKey('addChildBirthDate'),
+                width: FittingLabel.dialogFieldWidth(context),
+                value: _birthDate,
+                enabled: !_busy,
+                errorText: _birthDateError,
+                onChanged: (date) => setState(() {
+                  _birthDate = date;
+                  _birthDateError = null;
+                }),
               ),
             ],
-            if (_error != null) ...[
-              const SizedBox(height: AppSpace.md),
-              Text(_error!, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.danger)),
-            ],
+          if (_error != null) ...[
+            const SizedBox(height: AppSpace.md),
+            Text(_error!, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.danger)),
           ],
-        ),
+        ],
       ),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
-        FilledButton(
-          onPressed: _busy ? null : (_consentDone ? _createChild : _recordConsent),
-          child: _busy
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text(_consentDone ? l10n.addChild : l10n.continueLabel),
+        // #1291: Continue stays off until the declaration is ticked; a screen reader is told why.
+        Semantics(
+          hint: _affirmed ? null : l10n.p04GuardianRequired,
+          child: FilledButton(
+            onPressed: _busy || !_affirmed ? null : (_consentDone ? _createChild : _recordConsent),
+            child: _busy
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : Text(_consentDone ? l10n.addChild : l10n.continueLabel),
+          ),
         ),
       ],
     );
@@ -635,15 +1020,3 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
 String formatLastSeen(BuildContext context, DateTime? lastSeen) => lastSeen == null
     ? context.l10n.never
     : DateFormat.yMMMd(context.localeName).add_Hm().format(lastSeen.toLocal());
-
-/// How long after its last check-in a device still shows as online (roadmap 5.8, #353).
-///
-/// An idle phone that the server can wake by push polls every 10 minutes, and each poll refreshes
-/// `lastSeen` once it is 5 minutes old, so a healthy idle phone is at most about 10 minutes behind.
-/// The old 3 minutes turned such a phone grey most of the time. 15 minutes keeps one late poll
-/// green; a phone that really stopped is reported by the silent-device alert (30 minutes).
-const Duration kDeviceOnlineWindow = Duration(minutes: 15);
-
-/// True when [lastSeen] is within [kDeviceOnlineWindow] of [now] (the current time by default).
-bool isDeviceOnline(DateTime? lastSeen, {DateTime? now}) =>
-    lastSeen != null && (now ?? DateTime.now()).difference(lastSeen) < kDeviceOnlineWindow;

@@ -9,6 +9,8 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../api/permission_errors.dart';
+import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import '../auth/mfa_reset_messages.dart';
 
 /// The four grantable permission scopes for an invited member (#13).
@@ -34,10 +36,13 @@ class FamilyScreen extends ConsumerWidget {
     final family = ref.watch(familyProvider);
     final invites = ref.watch(familyInvitesProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n.familyMembersTitle)),
+      appBar: fittingAppBar(context, title: context.l10n.familyMembersTitle),
       body: family.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text(readErrorText(context.l10n, e, () => context.l10n.familyLoadFailed('$e')))),
+        error: (e, _) => ErrorRetryView(
+          message: friendlyErrorText(context.l10n, e, () => context.l10n.familyLoadFailed),
+          onRetry: () => ref.invalidate(familyProvider),
+        ),
         data: (overview) {
           final parents = overview.parents.isEmpty && overview.parent.id.isNotEmpty
               // NOTE: older servers omit the parents array — fall back to the
@@ -53,14 +58,7 @@ class FamilyScreen extends ConsumerWidget {
                 Card(child: ListTile(leading: const Icon(Icons.person_outline), title: Text(context.l10n.familyNoParents)))
               else
                 for (final p in parents)
-                  Card(
-                    child: ListTile(
-                      leading: CircleAvatar(child: Text(p.email.isEmpty ? '?' : p.email[0].toUpperCase())),
-                      title: Text(p.displayName.isEmpty ? p.email : p.displayName),
-                      subtitle: Text(p.email),
-                      trailing: Chip(visualDensity: VisualDensity.compact, label: Text(mfaResetRoleName(context.l10n, p.role))),
-                    ),
-                  ),
+                  _ParentCard(p),
               const SizedBox(height: AppSpace.lg),
               Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -78,7 +76,10 @@ class FamilyScreen extends ConsumerWidget {
                   padding: EdgeInsets.all(AppSpace.lg),
                   child: Center(child: CircularProgressIndicator()),
                 ),
-                error: (e, _) => Text(readErrorText(context.l10n, e, () => context.l10n.familyInvitesLoadFailed('$e'))),
+                error: (e, _) => ErrorRetryView(
+                  message: friendlyErrorText(context.l10n, e, () => context.l10n.familyInvitesLoadFailed),
+                  onRetry: () => ref.invalidate(familyInvitesProvider),
+                ),
                 data: (items) {
                   final pending = items.where((i) => i.status == 'pending').toList();
                   if (pending.isEmpty) {
@@ -92,7 +93,7 @@ class FamilyScreen extends ConsumerWidget {
                       for (final invite in pending)
                         Card(
                           child: ListTile(
-                            leading: const Icon(Icons.mail_outline),
+                            leading: isLargeText(context) ? null : const Icon(Icons.mail_outline),
                             title: Text(invite.email),
                             subtitle: Text('${mfaResetRoleName(context.l10n, invite.role)} · ${invite.permissions.map((p) => familyPermissionName(context.l10n, p)).join(context.l10n.listSeparator)}'),
                             trailing: IconButton(
@@ -130,7 +131,11 @@ class FamilyScreen extends ConsumerWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.familyRevokeFailed('$e'))));
+        showErrorSnackBar(
+          context,
+          friendlyErrorText(context.l10n, e, () => context.l10n.familyRevokeFailed),
+          onRetry: () => _revokeInvite(context, ref, invite),
+        );
       }
     }
   }
@@ -191,10 +196,9 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
       });
     } on DioException catch (e) {
       if (!mounted) return;
-      final body = e.response?.data;
       setState(() {
         _sending = false;
-        _error = body is Map ? '${body['error'] ?? e.message}' : e.message;
+        _error = friendlyErrorText(context.l10n, e, () => context.l10n.familyInviteFailed);
       });
     }
   }
@@ -213,71 +217,70 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
     final tokens = context.tokens;
     final token = _acceptToken;
     return AlertDialog(
+      scrollable: true,
       title: Text(token == null ? context.l10n.familyInviteMember : context.l10n.familyInviteSent),
-      content: SingleChildScrollView(
-        child: token == null
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
+      content: token == null
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FittingLabel(
+                  label: context.l10n.familyEmailLabel,
+                  width: FittingLabel.dialogFieldWidth(context),
+                  builder: (context, label) => TextField(
                     controller: _email,
                     keyboardType: TextInputType.emailAddress,
                     decoration: InputDecoration(
-                      labelText: context.l10n.familyEmailLabel,
+                      labelText: label,
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                     ),
                   ),
-                  const SizedBox(height: AppSpace.md),
-                  DropdownButtonFormField<String>(
-                    initialValue: _role,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: context.l10n.familyRoleLabel,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                    ),
-                    items: [
-                      DropdownMenuItem(value: 'co-parent', child: Text(context.l10n.familyRoleCoParent)),
-                      DropdownMenuItem(value: 'guardian', child: Text(context.l10n.familyRoleGuardian)),
-                    ],
-                    onChanged: (v) => setState(() => _role = v ?? 'co-parent'),
-                  ),
-                  const SizedBox(height: AppSpace.sm),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(context.l10n.familyPermissions, style: Theme.of(context).textTheme.titleSmall),
-                  ),
-                  for (final p in kInvitePermissions)
-                    CheckboxListTile(
-                      dense: true,
-                      title: Text(familyPermissionName(context.l10n, p)),
-                      value: _permissions[p] ?? true,
-                      onChanged: (v) => setState(() => _permissions[p] = v ?? false),
-                    ),
-                  if (_error != null) ...[
-                    const SizedBox(height: AppSpace.sm),
-                    Text(_error!,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.danger)),
+                ),
+                const SizedBox(height: AppSpace.md),
+                FittingDropdown<String>(
+                  label: context.l10n.familyRoleLabel,
+                  value: _role,
+                  items: [
+                    DropdownMenuItem(value: 'co-parent', child: Text(context.l10n.familyRoleCoParent)),
+                    DropdownMenuItem(value: 'guardian', child: Text(context.l10n.familyRoleGuardian)),
                   ],
-                ],
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(context.l10n.familyInviteSentTo(_invitedEmail ?? '')),
-                  const SizedBox(height: AppSpace.md),
-                  SelectableText(
-                    token,
-                    // Deliberate: the accept token keeps its literal monospace
-                    // style; AppType.recoveryCode is 16 px with 0.4 tracking
-                    // and would change this dialog's 320 px layout.
-                    style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.bold),
+                  onChanged: (v) => setState(() => _role = v ?? 'co-parent'),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(context.l10n.familyPermissions, style: Theme.of(context).textTheme.titleSmall),
+                ),
+                for (final p in kInvitePermissions)
+                  CheckboxListTile(
+                    dense: true,
+                    title: Text(familyPermissionName(context.l10n, p)),
+                    value: _permissions[p] ?? true,
+                    onChanged: (v) => setState(() => _permissions[p] = v ?? false),
                   ),
+                if (_error != null) ...[
                   const SizedBox(height: AppSpace.sm),
-                  Text(context.l10n.familyTokenExplanation),
+                  Text(_error!,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.danger)),
                 ],
-              ),
-      ),
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(context.l10n.familyInviteSentTo(_invitedEmail ?? '')),
+                const SizedBox(height: AppSpace.md),
+                SelectableText(
+                  token,
+                  // Deliberate: the accept token keeps its literal monospace
+                  // style; AppType.recoveryCode is 16 px with 0.4 tracking
+                  // and would change this dialog's 320 px layout.
+                  style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Text(context.l10n.familyTokenExplanation),
+              ],
+            ),
       actions: token == null
           ? [
               TextButton(onPressed: _sending ? null : () => Navigator.of(context).pop(false), child: Text(context.l10n.cancel)),
@@ -292,6 +295,31 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
               TextButton.icon(onPressed: _copyToken, icon: const Icon(Icons.copy), label: Text(context.l10n.familyCopyToken)),
               FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(context.l10n.familyDone)),
             ],
+    );
+  }
+}
+
+class _ParentCard extends StatelessWidget {
+  const _ParentCard(this.parent);
+
+  final Parent parent;
+
+  @override
+  Widget build(BuildContext context) {
+    final email = Text(parent.email);
+    final role = Chip(
+      visualDensity: VisualDensity.compact,
+      label: Text(mfaResetRoleName(context.l10n, parent.role)),
+    );
+    final large = isLargeText(context);
+    return Card(
+      child: ListTile(
+        leading: CircleAvatar(child: Text(parent.email.isEmpty ? '?' : parent.email[0].toUpperCase())),
+        title: Text(parent.displayName.isEmpty ? parent.email : parent.displayName),
+        // Beside a large role the name had one letter a line, so there the role stands below it.
+        subtitle: large ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [email, role]) : email,
+        trailing: large ? null : role,
+      ),
     );
   }
 }

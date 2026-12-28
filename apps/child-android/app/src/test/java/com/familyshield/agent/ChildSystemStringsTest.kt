@@ -14,8 +14,8 @@ import org.w3c.dom.Element
  * (`arabic-review/2026-10-31-child-system-strings`, Q1–Q5; the block screen's window line, Q10, 15:30Z). Each line is pinned as a literal, so a
  * changed or missing translation turns this red.
  *
- * `app_name`, `app_name_ar` and `sos_tile_label` are brand names: they keep no Arabic override on
- * purpose, and the last row holds that.
+ * `app_name_ar` keeps no Arabic override on purpose. #1697 aligned Android's launcher name with iPhone:
+ * `values/strings.xml` sets `app_name` = `OSRA Kids` and `values-ar/strings.xml` overrides `app_name` = `أسرة للأطفال`.
  *
  * As in `PairingStringsTest`, the resource merger is not on the JVM test classpath, so this reads the
  * two source files. How the sheets render on a phone needs a device.
@@ -25,15 +25,16 @@ class ChildSystemStringsTest {
     private val english = strings("values/strings.xml")
     private val arabic = strings("values-ar/strings.xml")
 
-    /** Karim's approved Arabic, line for line. */
+    /** Approved Arabic system labels, line for line (#480, #1758, #1697). */
     private val approvedArabic = linkedMapOf(
-        "accessibility_service_label" to "إمكانية الوصول في OSRA",
-        "accessibility_description" to "يراقب OSRA استخدام التطبيقات لتطبيق قواعد وقت الشاشة التي وضعها والدك أو والدتك.",
-        "device_admin_label" to "الرقابة الأبوية من OSRA",
-        "device_admin_description" to "يتيح لـ OSRA قفل الجهاز، ويمنع إزالة التطبيق دون رمز PIN للوالدين.",
-        "wipe_detected_notice" to "مُسحت بيانات OSRA على هذا الهاتف، لذلك لم يعد محميًا. اطلب من والدك أو والدتك إقرانه مرة أخرى.",
+        "app_name" to "أسرة للأطفال",
+        "accessibility_service_label" to "أسرة للأطفال",
+        "accessibility_description" to "يستخدم تطبيق أسرة للأطفال خدمة إمكانية الوصول لحظر التطبيقات وصفحات الويب، وتطبيق حدود وقت الشاشة، وحماية إعداداته، وفحص عمليات البحث، وفحص النصوص الظاهرة على الشاشة في تطبيقات المحادثة والتواصل والفيديو، ما لم يوقف أهلك هذا الفحص أو ذاك.",
+        "device_admin_label" to "الرقابة الأبوية من تطبيق أسرة للأطفال",
+        "device_admin_description" to "يتيح لتطبيق أسرة للأطفال قفل الجهاز، ويمنع إزالة التطبيق دون رمز PIN للوالدين.",
+        "wipe_detected_notice" to "مُسحت بيانات تطبيق أسرة للأطفال على هذا الهاتف، لذلك لم يعد محميًا. اطلب من والدك أو والدتك إقرانه مرة أخرى.",
         // #473/#496, Q10 (Karim 2026-10-31 15:30Z): the block screen's window line.
-        "block_window_line" to "محجوب بسبب %1\$s حتى %2\$s",
+        "block_window_line" to "محجوب بواسطة %1\$s حتى %2\$s",
         "block_window_bedtime" to "وقت النوم",
         "block_window_school" to "الساعات المدرسية",
     )
@@ -63,9 +64,51 @@ class ChildSystemStringsTest {
     }
 
     @Test
-    fun `the brand names keep the default value`() {
-        listOf("app_name", "app_name_ar", "sos_tile_label").forEach { key ->
-            assertFalse("'$key' is a brand name and should not be overridden in Arabic", arabic.containsKey(key))
+    fun `the launcher and system labels match the OSRA Kids rulings (#1697)`() {
+        assertEquals("OSRA Kids", english.getValue("app_name"))
+        assertEquals("OSRA Kids accessibility", english.getValue("accessibility_service_label"))
+        assertEquals("OSRA Kids parental controls", english.getValue("device_admin_label"))
+        assertEquals("أسرة للأطفال", arabic.getValue("app_name"))
+        assertFalse("'app_name_ar' is a brand-name data string and should not be overridden in Arabic", arabic.containsKey("app_name_ar"))
+        val fullEn = stringsFrom("src/full/res/values/full_update_strings.xml")
+        val fullAr = stringsFrom("src/full/res/values-ar/full_update_strings.xml")
+        assertEquals("OSRA Kids app updates", fullEn.getValue("full_update_channel"))
+        assertEquals("تحديثات تطبيق أسرة للأطفال", fullAr.getValue("full_update_channel"))
+        // #1697 + #1767 carry-over: Arabic maker hints and accessibility fallback name «أسرة للأطفال».
+        listOf(
+            "oem_hint_xiaomi_battery",
+            "oem_hint_xiaomi_overlay",
+            "oem_hint_xiaomi_accessibility",
+            "oem_hint_samsung_battery",
+            "oem_hint_samsung_accessibility",
+            "oem_hint_huawei_battery",
+            "oem_hint_coloros_battery",
+            "battery_list_hint",
+            "battery_list_hint_samsung",
+        ).forEach { key ->
+            val v = arabic.getValue(key)
+            assertTrue("Arabic '$key' must name «أسرة للأطفال»: $v", v.contains("«أسرة للأطفال»"))
+            assertFalse("Arabic '$key' must not still say «OSRA»: $v", v.contains("«OSRA»"))
+        }
+        val a11yFallback = arabic.getValue("setup_accessibility_settings_unavailable")
+        assertTrue(a11yFallback.contains("«أسرة للأطفال»") && a11yFallback.contains("«OSRA Kids»"))
+    }
+
+    /** ADR-0098. Android's own words in its Settings, android10-release to android14-release: All apps, Don't optimize, Done. */
+    @Test
+    fun `the battery list hint quotes the words that Android shows in that language`() {
+        val words = mapOf(
+            "" to listOf("All apps", "Don't optimize", "Done"),
+            "-ar" to listOf("جميع التطبيقات", "أسرة للأطفال", "عدم تحسين", "تم"),
+            "-fr" to listOf("Toutes les applis", "Ne pas optimiser", "Terminé"),
+            "-tr" to listOf("Tüm uygulamalar", "Optimize etme", "Bitti"),
+            "-ur" to listOf("سبھی ایپس", "بہترین مت بنائیں", "ہوگیا"),
+            "-in" to listOf("Semua aplikasi", "Jangan optimalkan", "Selesai"),
+            "-ms" to listOf("Semua apl", "Jangan optimumkan", "Selesai"),
+        )
+        words.forEach { (language, expected) ->
+            val hint = stringsFrom("src/main/res/values$language/strings.xml").getValue("battery_list_hint").replace("\\", "")
+            assertEquals(language, expected, Regex("[\"«](.+?)[\"»]").findAll(hint).map { it.groupValues[1].trim() }.toList())
         }
     }
 
@@ -125,8 +168,11 @@ class ChildSystemStringsTest {
         }
     }
 
-    private fun strings(relativeToRes: String): Map<String, String> {
-        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(locate("src/main/res/$relativeToRes"))
+    private fun strings(relativeToRes: String): Map<String, String> =
+        stringsFrom("src/main/res/$relativeToRes")
+
+    private fun stringsFrom(relativeToModule: String): Map<String, String> {
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(locate(relativeToModule))
         val nodes = document.getElementsByTagName("string")
         return (0 until nodes.length)
             .map { nodes.item(it) as Element }

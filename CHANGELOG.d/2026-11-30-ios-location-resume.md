@@ -1,0 +1,1 @@
+- Refresh the latest child location and reconnect live updates when iOS Parent returns to the foreground (#1305).

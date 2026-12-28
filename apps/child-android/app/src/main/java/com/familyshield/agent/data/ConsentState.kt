@@ -1,6 +1,9 @@
 package com.familyshield.agent.data
 
+import android.content.Context
 import android.util.Log
+import com.familyshield.agent.vpn.VpnState
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +53,7 @@ object ConsentPolicy {
 @Singleton
 class ConsentState @Inject constructor(
     private val settings: AgentSettings,
+    @ApplicationContext private val context: Context,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -71,9 +75,63 @@ class ConsentState @Inject constructor(
      */
     @Volatile private var pauseEpoch: Long = settings.consentPauseEpochSync()
     @Volatile private var resumedAtMs: Long = settings.consentResumedAtSync()
+    @Volatile private var ended: ProtectionEnd.Kind? = settings.protectionEndSync()?.let { stored ->
+        ProtectionEnd.Kind.entries.firstOrNull { it.name == stored } ?: ProtectionEnd.Kind.UNKNOWN
+    }
+    private val endListeners = java.util.concurrent.CopyOnWriteArrayList<(ProtectionEnd.Kind) -> Unit>()
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<(Boolean) -> Unit>()
+
+    init {
+        // A new pairing starts protected. [AgentSettings] forgets the stored end with the old pairing; this is the copy
+        // in memory. The pause stays: collection waits until the server says yes for the new pairing.
+        settings.addPairingListener { _, _ -> ended = null }
+    }
+
+    fun addListener(listener: (Boolean) -> Unit) {
+        listeners += listener
+    }
 
     /** True while the parent has withdrawn consent; collection and enforcement must stop. */
     fun isPaused(): Boolean = paused
+
+    /** How protection ended, or null while it runs or is only paused. */
+    fun protectionEnd(): ProtectionEnd.Kind? = ended
+
+    /**
+     * True only after a final end. A phone that is merely paused keeps its removal protection: a payment pause, expired
+     * consent or an unknown answer must not let a child remove the app.
+     */
+    fun removalReleased(): Boolean = ended == ProtectionEnd.Kind.FINAL
+
+    fun addEndListener(listener: (ProtectionEnd.Kind) -> Unit) {
+        endListeners += listener
+    }
+
+    /**
+     * The signed-in read of the rules or commands was refused. Every 428 pauses. One with the server's mark is stored
+     * first and released after, so a phone that dies in between finishes at its next start. A marked answer releases
+     * every time, because it is a state and the release changes nothing on a phone that already let go.
+     */
+    suspend fun onReadRefused(httpStatus: Int, body: String?): ProtectionEnd.Answer? {
+        val answer = ProtectionEnd.parse(httpStatus, body) ?: return null
+        val kind = answer.kind
+        if (kind != null) {
+            settings.saveProtectionEnd(kind.name)
+            ended = kind
+        }
+        onPollStatus(httpStatus)
+        if (kind != null) endListeners.forEach { it(kind) }
+        return answer
+    }
+
+    /** The rules were read. Only this means that protection is back; a good read of the commands does not. */
+    suspend fun onRulesRead() {
+        if (ended != null) {
+            settings.clearProtectionEnd()
+            ended = null
+        }
+        onPollStatus(200)
+    }
 
     /** Counts observed withdrawals; unchanged since the last one is what tells a harvest to reset. */
     fun pauseEpoch(): Long = pauseEpoch
@@ -119,11 +177,14 @@ class ConsentState @Inject constructor(
         if (next) {
             paused = true
             pauseEpoch += 1 // after the flag: a harvest seeing the new epoch also sees paused == true
+            VpnState.clearFilterLoss(context)
         } else {
             resumedAtMs = System.currentTimeMillis()
             paused = false // after the time: a harvest seeing paused == false also sees the new resumedAtMs
         }
+        runCatching { com.familyshield.agent.vpn.FilterVpnService.onConsentChanged(next) }
         Log.i(TAG, if (next) "consent withdrawn — monitoring paused ($reason)" else "consent active — monitoring resumed ($reason)")
+        listeners.forEach { it(next) }
         scope.launch { runCatching { settings.saveConsentState(next, pauseEpoch, resumedAtMs) } }
     }
 

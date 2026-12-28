@@ -2,11 +2,9 @@ package com.familyshield.agent.social
 
 import android.content.Context
 import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -23,26 +21,33 @@ import java.util.concurrent.TimeUnit
 class ScanFlushWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
-        val queue = entry.socialScanQueue()
-        runCatching { queue.flush() }
-        return if (queue.pendingCount() > 0 && runAttemptCount < 5) Result.retry() else Result.success()
+        return try {
+            val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            val queue = entry.socialScanQueue()
+            runCatching { queue.flush() }
+            if (queue.pendingCount() > 0 && runAttemptCount < 5) Result.retry() else Result.success()
+        } finally {
+            com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
+        }
     }
 
     companion object {
         const val WORK_NAME: String = "scan_flush"
-        private const val RETRY_NAME: String = "scan_flush_retry"
+        // #1658: renamed from "scan_flush_retry", whose old network-constrained work WorkScheduler cancels.
+        private const val RETRY_NAME: String = "scan_flush_retry_v2"
+        /** #1453: minimum WorkManager backoff so transient open-chat upload hiccups recover in seconds instead of minutes. */
+        const val INITIAL_RETRY_BACKOFF_SECONDS: Long = 10L
 
-        private fun network() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-
-        /** One retry pass once the network is back; a second request while one is queued is a no-op. */
+        /**
+         * One retry pass with backoff; a second request while one is queued is a no-op. No network constraint
+         * (#1658): the pass tries the upload and backs off on failure.
+         */
         fun scheduleRetry(context: Context) {
             WorkManager.getInstance(context).enqueueUniqueWork(
                 RETRY_NAME,
                 ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<ScanFlushWorker>()
-                    .setConstraints(network())
-                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, INITIAL_RETRY_BACKOFF_SECONDS, TimeUnit.SECONDS)
                     .build(),
             )
         }
@@ -51,8 +56,9 @@ class ScanFlushWorker(context: Context, params: WorkerParameters) : CoroutineWor
         fun schedulePeriodic(context: Context) {
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<ScanFlushWorker>(15, TimeUnit.MINUTES).setConstraints(network()).build(),
+                // UPDATE, not KEEP (#1658): replaces the network constraint on work an older build enqueued.
+                ExistingPeriodicWorkPolicy.UPDATE,
+                PeriodicWorkRequestBuilder<ScanFlushWorker>(15, TimeUnit.MINUTES).build(),
             )
         }
     }

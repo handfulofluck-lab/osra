@@ -19,9 +19,11 @@ import 'fake_api_client.dart';
 import 'test_app.dart';
 
 void main() {
+  installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    installNoopLocalNotifications();
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
   });
@@ -50,14 +52,14 @@ void main() {
             {
               'id': 'par-1',
               'familyId': 'fam-1',
-              'email': 'qa@familyshield.dev',
+              'email': 'qa@osratech.com',
               'displayName': 'QA Parent',
               'role': 'owner',
             },
             {
               'id': 'par-2',
               'familyId': 'fam-1',
-              'email': 'co@familyshield.dev',
+              'email': 'co@osratech.com',
               'displayName': 'Co Parent',
               'role': 'co-parent',
             },
@@ -100,7 +102,7 @@ void main() {
       // Open the invite dialog.
       await tester.tap(find.text('Invite member'));
       await tester.pumpAndSettle();
-      await tester.enterText(fieldByLabel('Email'), 'guardian@familyshield.dev');
+      await tester.enterText(fieldByLabel('Email'), 'guardian@osratech.com');
 
       // Switch the role dropdown from co-parent to guardian.
       await tester.tap(find.byType(DropdownButtonFormField<String>));
@@ -118,7 +120,7 @@ void main() {
 
       final posts = api.calls('POST', '/v1/family/invites');
       expect(posts, hasLength(1));
-      expect(posts.single.body['email'], 'guardian@familyshield.dev');
+      expect(posts.single.body['email'], 'guardian@osratech.com');
       expect(posts.single.body['role'], 'guardian');
       expect(posts.single.body['permissions'], ['rules', 'location', 'alerts']);
 
@@ -133,7 +135,7 @@ void main() {
       await tester.tap(find.text('Done'));
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
-      expect(find.text('guardian@familyshield.dev'), findsOneWidget);
+      expect(find.text('guardian@osratech.com'), findsOneWidget);
       expect(find.text('No pending invites'), findsNothing);
 
       // Revoke issues the owner DELETE and empties the list.
@@ -141,7 +143,7 @@ void main() {
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
       expect(api.calls('DELETE', '/v1/family/invites/inv-1'), hasLength(1));
-      expect(find.text('guardian@familyshield.dev'), findsNothing);
+      expect(find.text('guardian@osratech.com'), findsNothing);
       expect(find.text('No pending invites'), findsOneWidget);
     });
   });
@@ -160,7 +162,7 @@ void main() {
 
       // Sign in against the fake server (existing login flow).
       await tester.enterText(fieldByLabel('Server'), 'http://testserver');
-      await tester.enterText(fieldByLabel('Email'), 'qa@familyshield.dev');
+      await tester.enterText(fieldByLabel('Email'), 'qa@osratech.com');
       await tester.enterText(fieldByLabel('Password'), 'good-password');
       await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
@@ -220,7 +222,7 @@ void main() {
               builder: (context) => TextButton(
                 onPressed: () => showGeofenceCreateDialog(
                   context,
-                  children: const [Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2013)],
+                  children: const [Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex')],
                   initialCenter: const LatLng(30.0444, 31.2357),
                 ),
                 child: const Text('open'),
@@ -282,7 +284,7 @@ void main() {
       await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
 
       expect(
-        find.text('Snippets are encrypted with your family key before leaving the device and stored encrypted on your server.'),
+        find.text('Excerpts travel over an encrypted connection and are stored encrypted on OSRA\'s servers.'),
         findsOneWidget,
       );
     });

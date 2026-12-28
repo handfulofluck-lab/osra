@@ -31,7 +31,7 @@ void main() {
 
   const secret = 'JBSWY3DPEHPK3PXP';
   const otpauthUrl =
-      'otpauth://totp/OSRA:qa%40familyshield.dev?secret=JBSWY3DPEHPK3PXP&issuer=OSRA';
+      'otpauth://totp/OSRA:qa%40osratech.com?secret=JBSWY3DPEHPK3PXP&issuer=OSRA';
 
   const recoveryCodes = [
     'ABCD-EFGH-JKMN-PQRS',
@@ -217,6 +217,78 @@ void main() {
       expect(find.byKey(const ValueKey('mfaSettingsError')), findsOneWidget);
       expect(find.text('That password or code was not accepted.'), findsOneWidget);
       expect(find.byType(RecoveryCodesScreen), findsNothing);
+    });
+
+    // Hardening (osra-security#150): the API now asks every parent for proof before new codes. A parent
+    // with no authenticator app can only use the password, so the dialog asks for that alone.
+    // Mutant: ignore `totpEnabled` (always both fields) → the code-field and wording rows fail.
+    Map<String, FakeRoute> textOnlyRoutes({FakeRoute? regenerate}) => {
+          ...mfaRoutes(regenerate: regenerate),
+          'GET /v1/auth/mfa/status': (_) => {
+                'mfaEnabled': true,
+                'totpEnabled': false,
+                'mfaSmsEnabled': true,
+                'phoneVerified': true,
+                'maskedPhone': '+971 •• ••• 12',
+                'otpChannel': 'sms',
+              },
+        };
+
+    testWidgets('no authenticator: the dialog asks for the password only and sends only it', (tester) async {
+      final api = FakeApiClient(textOnlyRoutes());
+      await pumpScreen(tester, const MfaSettingsScreen(mfaEnabledOverride: true), api);
+
+      await tester.tap(find.byKey(const ValueKey('mfaRegenerateButton')));
+      await flush(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter your account password to create new recovery codes.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('reauthCode')), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('reauthConfirm')));
+      await tester.pump();
+      expect(find.text('Enter your password.'), findsOneWidget);
+      expect(api.calls('POST', '/v1/auth/mfa/recovery-codes'), isEmpty);
+
+      await tester.enterText(find.byKey(const ValueKey('reauthPassword')), 'good-password');
+      await tester.tap(find.byKey(const ValueKey('reauthConfirm')));
+      await flush(tester);
+      await tester.pumpAndSettle();
+      final call = api.calls('POST', '/v1/auth/mfa/recovery-codes').single;
+      expect(call.body, {'password': 'good-password'});
+      expect(find.byType(RecoveryCodesScreen), findsOneWidget);
+    });
+
+    testWidgets('no authenticator: a refused password says the password, not "password or code"', (tester) async {
+      final api = FakeApiClient(textOnlyRoutes(
+        regenerate: (_) => const FakeHttpError(401, {'error': 'reauth_required'}),
+      ));
+      await pumpScreen(tester, const MfaSettingsScreen(mfaEnabledOverride: true), api);
+
+      await tester.tap(find.byKey(const ValueKey('mfaRegenerateButton')));
+      await flush(tester);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('reauthPassword')), 'wrong-password');
+      await tester.tap(find.byKey(const ValueKey('reauthConfirm')));
+      await flush(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text('That password was not accepted.'), findsOneWidget);
+      expect(find.text('That password or code was not accepted.'), findsNothing);
+      expect(find.byType(RecoveryCodesScreen), findsNothing);
+    });
+
+    testWidgets('with an authenticator the dialog still offers the code field', (tester) async {
+      final api = FakeApiClient({
+        ...mfaRoutes(),
+        'GET /v1/auth/mfa/status': (_) => {'mfaEnabled': true, 'totpEnabled': true, 'otpChannel': 'sms'},
+      });
+      await pumpScreen(tester, const MfaSettingsScreen(mfaEnabledOverride: true), api);
+
+      await tester.tap(find.byKey(const ValueKey('mfaRegenerateButton')));
+      await flush(tester);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('reauthCode')), findsOneWidget);
+      expect(find.text('Enter your password or a current authenticator code.'), findsOneWidget);
     });
 
     testWidgets('a rate-limited regeneration says so', (tester) async {
@@ -406,6 +478,9 @@ void main() {
       await pumpScreen(tester, const LoginScreen(), api);
 
       expect(find.text('Lost your authenticator?'), findsOneWidget);
+      // #1443: "Forgot password?" sits above it, so it can be below the 800x600 test fold.
+      await tester.ensureVisible(find.byKey(const ValueKey('lostAuthenticator')));
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('lostAuthenticator')));
       await tester.pumpAndSettle();
       expect(find.byType(MfaRecoveryScreen), findsOneWidget);
@@ -422,7 +497,7 @@ void main() {
       ));
       await pumpScreen(tester, const MfaRecoveryScreen(), api);
 
-      await tester.enterText(find.byKey(const ValueKey('mfaRecoveryEmail')), 'qa@familyshield.dev');
+      await tester.enterText(find.byKey(const ValueKey('mfaRecoveryEmail')), 'qa@osratech.com');
       await tester.enterText(find.byKey(const ValueKey('mfaRecoveryPassword')), 'good-password');
       await tester.enterText(find.byKey(const ValueKey('mfaRecoveryCode')), recoveryCodes.first);
       await tester.tap(find.byKey(const ValueKey('mfaRecoverySubmit')));
@@ -430,7 +505,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final recover = api.calls('POST', '/v1/auth/mfa/recover').single;
-      expect(recover.body['email'], 'qa@familyshield.dev');
+      expect(recover.body['email'], 'qa@osratech.com');
       expect(recover.body['code'], recoveryCodes.first);
 
       expect(find.byType(MfaEnrollScreen), findsOneWidget);
@@ -564,5 +639,31 @@ void main() {
         );
       }
     });
+  });
+
+  testWidgets('an Arabic-digit enrolment code is verified as Western digits (#771)', (tester) async {
+    final api = FakeApiClient(mfaRoutes());
+    await pumpScreen(tester, const MfaEnrollScreen(), api);
+
+    await tester.enterText(find.byKey(const ValueKey('mfaEnrollCode')), '١٢٣٤٥٦');
+    await tester.tap(find.byKey(const ValueKey('mfaVerifyButton')));
+    await flush(tester);
+    await tester.pumpAndSettle();
+
+    expect(api.calls('POST', '/v1/auth/mfa/verify').single.body['code'], '123456');
+  });
+
+  testWidgets('an Arabic-digit recovery code is sent as Western digits (#771)', (tester) async {
+    final api = FakeApiClient(mfaRoutes());
+    await pumpScreen(tester, const MfaRecoveryScreen(), api);
+
+    await tester.enterText(find.byKey(const ValueKey('mfaRecoveryEmail')), 'qa@osratech.com');
+    await tester.enterText(find.byKey(const ValueKey('mfaRecoveryPassword')), 'good-password');
+    await tester.enterText(find.byKey(const ValueKey('mfaRecoveryCode')), '١٢٣٤ABCD');
+    await tester.tap(find.byKey(const ValueKey('mfaRecoverySubmit')));
+    await flush(tester);
+    await tester.pumpAndSettle();
+
+    expect(api.calls('POST', '/v1/auth/mfa/recover').single.body['code'], '1234ABCD');
   });
 }

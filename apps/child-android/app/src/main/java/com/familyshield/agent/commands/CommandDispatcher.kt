@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.familyshield.agent.R
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.security.EnforceabilityPolicy
@@ -39,7 +40,7 @@ import kotlinx.coroutines.launch
  * Dispatches parent commands delivered over FCM: lock, unlock, ring, sos_clear,
  * rules_updated (forces a rule refresh), locate_now (immediate location ping),
  * pause_internet/resume_internet (Feature #11), bonus_time (Feature #10),
- * wind_down (Feature #22) and show_reset_code (ADR-0031's family witness).
+ * wind_down (Feature #22), show_reset_code (ADR-0031's family witness) and reset_pin (#1108).
  */
 @Singleton
 class CommandDispatcher @Inject constructor(
@@ -50,6 +51,7 @@ class CommandDispatcher @Inject constructor(
     private val deviceAdmin: com.familyshield.agent.security.DeviceAdminManager,
     private val api: ApiService,
     private val settings: AgentSettings,
+    private val parentPin: com.familyshield.agent.security.ParentPinStore,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var windDownJob: Job? = null
@@ -59,7 +61,9 @@ class CommandDispatcher @Inject constructor(
                 api.ackCommand(deviceId = deviceId, commandId = commandId, body = ack)
             }
         },
-        log = { message, error -> Log.w(TAG, message, error) },
+        log = { message, _ -> Log.w(TAG, message) },
+        infoLog = { message -> Log.i(TAG, message) },
+        maxAttempts = 2,
     )
 
     /**
@@ -76,7 +80,42 @@ class CommandDispatcher @Inject constructor(
      * [EnforceabilityPolicy] finds a path that can actually show the screen. `unlock`/`resume` are
      * always `ok` and carry `detail.screen = dismissed|not_showing` instead (issue #233 review).
      */
-    fun dispatch(type: String, data: Map<String, String>, commandId: String? = null) {
+    fun dispatch(type: String, data: Map<String, String>, commandId: String? = null, issuedAtIso: String? = null, expiresAtIso: String? = null) {
+        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso, serverClock = null)
+        reportOutcome(commandId, outcome)
+    }
+
+    /**
+     * #1305 Item 27: executes the command and awaits its ack inline so background pollers
+     * (`CommandPoller`, `CommandPollWorker`, `PushWakeHandler`, `LocationService`) never finish
+     * and yield their wake-lock before the HTTP `POST /ack` completes.
+     */
+    suspend fun dispatchAndAck(
+        type: String,
+        data: Map<String, String>,
+        commandId: String? = null,
+        issuedAtIso: String? = null,
+        expiresAtIso: String? = null,
+        serverClock: ServerClock? = null,
+    ) {
+        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso, serverClock)
+        val id = commandId?.takeIf { it.isNotBlank() } ?: return
+        val ack = CommandAckPolicy.ackFor(id, outcome) ?: return
+        ackSender.sendOnce(id, ack)
+    }
+
+    private fun executeCommand(
+        type: String,
+        data: Map<String, String>,
+        commandId: String?,
+        issuedAtIso: String?,
+        expiresAtIso: String?,
+        serverClock: ServerClock?,
+    ): CommandOutcome {
+        // An old Lock, ring or pause that arrives after the end must not act on a phone that has let go.
+        if (!ProtectionEnd.mayRun(ended = consent.protectionEnd() != null, type = type)) {
+            return CommandOutcome.Refused(REASON_PROTECTION_ENDED)
+        }
         // ADR-0008 §3: consent lifecycle commands pause/resume the whole agent.
         if (consent.onCommand(type)) {
             if (consent.isPaused()) {
@@ -85,46 +124,179 @@ class CommandDispatcher @Inject constructor(
             } else {
                 rules.refreshAsync()
             }
-            reportOutcome(commandId, CommandOutcome.Applied())
-            return
+            return CommandOutcome.Applied()
         }
-        val outcome = CommandAckPolicy.outcomeOf(
-            { runHandler(type, data, commandId) },
+        return CommandAckPolicy.outcomeOf(
+            { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
             onFailure = { Log.w(TAG, "command '$type' failed", it) },
         )
-        reportOutcome(commandId, outcome)
     }
 
     /** Runs one handler and says what the ack should claim. Every outcome is acked or deferred. */
-    private fun runHandler(type: String, data: Map<String, String>, commandId: String?): CommandOutcome =
+    private fun runHandler(
+        type: String,
+        data: Map<String, String>,
+        commandId: String?,
+        issuedAtIso: String?,
+        expiresAtIso: String?,
+        serverClock: ServerClock?,
+    ): CommandOutcome =
         when (type) {
             "lock" -> lock()
-            "unlock" -> unlock()
-            // NOTE: pause/resume reuse the overlay mechanics with paused messaging —
-            // a paused device shows the full-screen overlay until resumed.
-            "pause" -> pause()
-            "resume" -> unlock()
+            "unlock" -> unlock(issuedAtIso = issuedAtIso)
+            // #1445 (Claude 7370842551): legacy `resume` clears any leftover manual overlay ONLY
+            // and never lifts an active scheduled bedtime lock; only an explicit parent `unlock`
+            // issued during tonight's bedtime window suppresses it. Full-screen `pause` was retired
+            // by Bureau decision (#1454 item 5).
+            "resume" -> resume()
             "ring" -> { ring(); CommandOutcome.Applied() }
             "sos_clear" -> { sosClear(); CommandOutcome.Applied() }
             "stop_ring" -> { Ringer.stop(context, RingPolicy.StopSource.PARENT_COMMAND); CommandOutcome.Applied() }
             // Issue #231: the refresh is accepted here, not awaited. refresh() has no failure signal
             // (it falls back to the cached set), so "ok" claims the request was taken up, not that
             // new rules arrived.
-            "rules_updated" -> { scope.launch { rules.refresh() }; CommandOutcome.Applied() }
+            // Issue #826: refreshing the store is not enough — the running filter keeps its old config
+            // until it reloads, so a parent's new blocked list took 10+ minutes to land. The reload is
+            // best-effort and comes after the refresh, so the filter reads the new set; a failed
+            // refresh still reloads from whatever is cached.
+            "rules_updated" -> {
+                val actor = data["byName"]?.trim()?.takeIf { it.isNotEmpty() }
+                com.familyshield.agent.ui.home.ChildHomeStore.clearPendingRequest(context)
+                com.familyshield.agent.ui.home.ChildHomeStore.recordDecision(
+                    context,
+                    com.familyshield.agent.ui.home.ChildDecisionRecord(
+                        kind = "rules_updated",
+                        byName = actor,
+                        timestampMs = System.currentTimeMillis(),
+                        todayOnly = false,
+                    ),
+                )
+                scope.launch {
+                    val beforeRules = runCatching { rules.currentRules() }.getOrNull()
+                    val beforeWebFilter = beforeRules?.webFilter
+                    val beforeAppRules = beforeRules?.appRules.orEmpty()
+                    var afterWebFilter: com.familyshield.agent.network.dto.WebFilterRuleDto? = null
+                    var afterAppRules: List<com.familyshield.agent.network.dto.AppRuleDto> = emptyList()
+                    val failed = refreshThenReload(
+                        refresh = {
+                            val refreshed = rules.refresh()
+                            afterWebFilter = refreshed?.webFilter
+                            afterAppRules = refreshed?.appRules.orEmpty()
+                        },
+                        // #848 (Kimi): a rule edit must not revive a filter that is not running — that
+                        // would also undo a paused state or a consent the child has not given yet. The
+                        // refresh still lands; the next start applies it.
+                        reload = { com.familyshield.agent.vpn.FilterVpnService.reload(context, startIfStopped = false) },
+                    )
+                    // #826 happened because the parent's change was live nowhere and nothing said so.
+                    // A failed step is logged rather than swallowed.
+                    for (stage in failed) Log.w(TAG, "rules_updated: $stage failed; the change may not be live yet")
+                    // #1224 + #1439: briefly switch an active MODE_DNS tunnel through MODE_SINKHOLE_ALL (~1 s)
+                    // when a domain, category, or app-derived domain is newly blocked so open TCP/QUIC tabs drop;
+                    // when an app or domain is unblocked without a new block, re-establish MODE_DNS in place so
+                    // OS/browser resolvers drop cached 0.0.0.0 sinkhole entries immediately.
+                    if ("refresh" !in failed) {
+                        val resetTriggered = runCatching {
+                            com.familyshield.agent.vpn.WebFilterConnectionReset.resetIfNeeded(
+                                context = context,
+                                rules = rules,
+                                consent = consent,
+                                before = beforeWebFilter,
+                                after = afterWebFilter,
+                                beforeAppRules = beforeAppRules,
+                                afterAppRules = afterAppRules,
+                            )
+                        }.onFailure { Log.w(TAG, "rules_updated: brief tunnel reset failed", it) }.getOrDefault(false)
+                        if (!resetTriggered &&
+                            com.familyshield.agent.vpn.WebFilterConnectionReset.hasRemovedBlockedDomains(
+                                before = beforeWebFilter,
+                                after = afterWebFilter,
+                                beforeAppRules = beforeAppRules,
+                                afterAppRules = afterAppRules,
+                            )
+                        ) {
+                            com.familyshield.agent.vpn.FilterVpnService.flushDnsCache(context)
+                        }
+                    }
+                }
+                CommandOutcome.Applied()
+            }
             // Issue #231: starting the service is not a fix — LocationService acks once it has one.
             "locate_now" -> locateNow(commandId)
             // Feature #11: pause the internet — block everything except alwaysAllowedApps and
             // keep the overlay up until resume_internet arrives.
-            "pause_internet" -> pauseInternet()
-            "resume_internet" -> { resumeInternet(); CommandOutcome.Applied() }
+            "pause_internet" -> {
+                val actor = data["byName"]?.trim()?.takeIf { it.isNotEmpty() }
+                com.familyshield.agent.ui.home.ChildHomeStore.recordDecision(
+                    context,
+                    com.familyshield.agent.ui.home.ChildDecisionRecord(
+                        kind = "pause_internet",
+                        byName = actor,
+                        timestampMs = System.currentTimeMillis(),
+                        todayOnly = true,
+                    ),
+                )
+                pauseInternet()
+            }
+            "resume_internet" -> {
+                val actor = data["byName"]?.trim()?.takeIf { it.isNotEmpty() }
+                com.familyshield.agent.ui.home.ChildHomeStore.recordDecision(
+                    context,
+                    com.familyshield.agent.ui.home.ChildDecisionRecord(
+                        kind = "resume_internet",
+                        byName = actor,
+                        timestampMs = System.currentTimeMillis(),
+                        todayOnly = true,
+                    ),
+                )
+                resumeInternet()
+                CommandOutcome.Applied()
+            }
             // Feature #10: grant N extra screen-time minutes for today only.
-            "bonus_time" -> dispatchMinutes(data) { rules.addBonusMinutes(it) }
+            // #1305 Item 27 (F2): POST /controls/children/:id/bonus bumps `rulesVersion`, so trigger
+            // an immediate rules refresh alongside the local grant so `appliedRulesVersion` catches up
+            // and the parent's "The phone hasn't picked this change up yet" banner clears right away.
+            "bonus_time" -> dispatchMinutes(data) { mins ->
+                rules.addBonusMinutes(mins)
+                rules.refreshAsync()
+                val actor = data["byName"]?.trim()?.takeIf { it.isNotEmpty() }
+                com.familyshield.agent.ui.home.ChildHomeStore.clearPendingRequest(context)
+                com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
+                com.familyshield.agent.enforcement.RequestDecisionNotifier.notifyTimeGranted(mins)
+                com.familyshield.agent.ui.home.ChildHomeStore.recordDecision(
+                    context,
+                    com.familyshield.agent.ui.home.ChildDecisionRecord(
+                        kind = "bonus_time",
+                        minutes = mins,
+                        byName = actor,
+                        timestampMs = System.currentTimeMillis(),
+                        todayOnly = true,
+                    ),
+                )
+            }
             // Feature #22: warn, then lock after N minutes. Issue #231: the ack claims the warning
             // is posted and the timer armed, not that the lock has fired — the parent asked for the
             // warning, and waiting minutes for the timer would leave the row `delivered` meanwhile.
-            "wind_down" -> dispatchMinutes(data) { windDown(it) }
+            "wind_down" -> dispatchMinutes(data) { mins ->
+                com.familyshield.agent.ui.home.ChildHomeStore.setWindDownUntil(
+                    context,
+                    System.currentTimeMillis() + mins.toLong() * 60_000L,
+                )
+                windDown(mins)
+            }
             // ADR-0031: the family witness. Deferred, not acked at display: see [showResetCode].
             "show_reset_code" -> showResetCode(data, commandId)
+            // #1108: the parent reset the PIN from the parent app. The payload is the API-derived hash and is
+            // never logged; see [ResetPinCommand].
+            ResetPinCommand.TYPE -> ResetPinCommand.apply(
+                data = data,
+                commandId = commandId,
+                issuedAtIso = issuedAtIso,
+                expiresAtIso = expiresAtIso,
+                now = serverClock?.now() ?: Instant.now(),
+                store = parentPin::setPrehashed,
+                onStored = ::postPinResetNotification,
+            )
             // Issue #231 review: a type this agent does not know must not stay `delivered` forever.
             // `unsupported_command` lets the parent say "update OSRA on the child's phone".
             else -> {
@@ -209,7 +381,11 @@ class CommandDispatcher @Inject constructor(
         runCatching {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return@runCatching
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_COMMANDS, "Parent commands", NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(
+                    CHANNEL_COMMANDS,
+                    context.getString(R.string.notification_channel_commands),
+                    NotificationManager.IMPORTANCE_HIGH,
+                ),
             )
             val open = PendingIntent.getActivity(
                 context,
@@ -218,7 +394,7 @@ class CommandDispatcher @Inject constructor(
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.reset_code_title))
                 .setContentText(context.getString(R.string.reset_code_notification_text))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -230,6 +406,28 @@ class CommandDispatcher @Inject constructor(
                 .build()
             nm.notify(RESET_CODE_NOTIFICATION_ID, notification)
         }
+    }
+
+    /** #1108: tells the child, openly, that the PIN changed. It names no PIN and offers no way to choose one. */
+    private fun postPinResetNotification() {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_COMMANDS,
+                context.getString(R.string.notification_channel_commands),
+                NotificationManager.IMPORTANCE_HIGH,
+            ),
+        )
+        nm.notify(
+            PIN_RESET_NOTIFICATION_ID,
+            NotificationCompat.Builder(context, CHANNEL_COMMANDS)
+                .setSmallIcon(R.drawable.ic_stat_osra)
+                .setContentTitle(context.getString(R.string.pin_reset_notice))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setAutoCancel(true)
+                .build(),
+        )
     }
 
     private fun cancelResetCodeNotification() {
@@ -249,9 +447,14 @@ class CommandDispatcher @Inject constructor(
      * was asked to start". [uploaded] is [LocationService.flushPings]'s result: a fix that only sits
      * in the phone's buffer is not observable, so no ack is sent and the row is re-offered at 120 s.
      */
-    fun ackLocateNow(commandId: String?, fix: LocateFix?, uploaded: Boolean) {
+    fun ackLocateNow(
+        commandId: String?,
+        fix: LocateFix?,
+        uploaded: Boolean,
+        locationServicesEnabled: Boolean = true,
+    ) {
         val id = commandId?.takeIf { it.isNotBlank() } ?: return
-        val ack = CommandAckPolicy.locateAck(id, fix, uploaded) ?: return
+        val ack = CommandAckPolicy.locateAck(id, fix, uploaded, locationServicesEnabled) ?: return
         scope.launch { ackSender.sendOnce(id, ack) }
     }
 
@@ -274,10 +477,34 @@ class CommandDispatcher @Inject constructor(
      * lock lands the moment the parent turns the accessibility service on, which is what makes the
      * screen hold (#389 review).
      */
+    /**
+     * #830: posts one `lock_period` activity row (start, end, attempts, mode). A period left open by a
+     * process death is posted with no end time rather than dropped. Failures are best effort: the lock
+     * itself must never depend on reporting.
+     */
+    private fun reportLockPeriod(period: com.familyshield.agent.enforcement.LockPeriodTracker.Period?) {
+        if (period == null) return
+        val payload = com.familyshield.agent.enforcement.LockPeriodTracker.payload(period)
+        scope.launch {
+            val deviceId = settings.deviceId() ?: return@launch
+            runCatching {
+                api.postActivityEvents(
+                    deviceId,
+                    com.familyshield.agent.network.dto.ActivityEventBatchDto(
+                        events = listOf(
+                            com.familyshield.agent.network.dto.ActivityEventDto(type = "lock_period", payload = payload),
+                        ),
+                    ),
+                )
+            }
+        }
+    }
+
     private fun lock(): CommandOutcome {
         // ADR-0010: a real screen lock when admin/owner permits it; the overlay stays up either way
         // so the child sees the "locked by your parent" screen and cannot swipe back to their apps.
         com.familyshield.agent.enforcement.LockState.set(context, LockActivity.MODE_LOCKED)
+        reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.start(context, LockActivity.MODE_LOCKED))
         val adminLocked = deviceAdmin.lockNow()
         val outcome = EnforceabilityPolicy.lockOutcome(
             canOverlay = Settings.canDrawOverlays(context),
@@ -291,31 +518,19 @@ class CommandDispatcher @Inject constructor(
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
         )
-        return outcome
-    }
-
-    /**
-     * Shows the paused overlay (never device-owner lockNow — pause must be resumable via "resume").
-     * Same D1 rule as [lock], plus #389: `Applied` only while the accessibility service can re-raise the
-     * screen. An overlay alone shows the pause once and Home ends it.
-     */
-    private fun pause(): CommandOutcome {
-        com.familyshield.agent.enforcement.LockState.set(context, LockActivity.MODE_PAUSED)
-        val outcome = EnforceabilityPolicy.pauseOutcome(
-            canOverlay = Settings.canDrawOverlays(context),
-            accessibilityRunning = AccessibilityMonitorService.isRunning,
+        // Issue #1183 after-test follow-up (gated behind LockForceCloseFlags.enabled, Lock only):
+        // best-effort background process cleanup + honest ack detail after LockActivity takes foreground.
+        val closeDetail = com.familyshield.agent.enforcement.LockAppCloser.closeForLock(
+            context = context,
+            rules = rules,
+            devicePolicyManager = devicePolicyManager,
         )
-        context.startActivity(
-            Intent(context, LockActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_PAUSED),
-        )
-        return outcome
+        return com.familyshield.agent.enforcement.LockForceClosePolicy.mergeAckDetail(outcome, closeDetail)
     }
 
     /**
      * Dismisses the overlay via [LockActivity] and cancels any pending wind-down. `resume` shares
-     * this call: a paused device shows the same overlay, so it is dismissed the same way.
+     * this call so any leftover lock overlay is dismissed cleanly.
      *
      * Issue #233 review (F1/F2): `LockState` is cleared first, then the outcome depends on whether
      * [LockActivity] is on screen. When it is, our own visible window is what lets Android start the
@@ -326,10 +541,29 @@ class CommandDispatcher @Inject constructor(
      * with `detail.screen = dismissed|not_showing`: a refusal here fired exactly when the unlock had
      * worked, telling the parent the phone was still covered.
      */
-    private fun unlock(): CommandOutcome {
+    private fun unlock(issuedAtIso: String? = null): CommandOutcome {
+        // #1445 + osra-security#118: suppress tonight's bedtime lock ONLY for an explicit `unlock`
+        // whose server issue timestamp (`ts`) falls inside the same active bedtime window.
+        com.familyshield.agent.enforcement.BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(
+            ruleSet = rules.cachedRules(),
+            commandType = "unlock",
+            issuedAtIso = issuedAtIso,
+            handledAt = java.time.ZonedDateTime.now(),
+        )?.let { windowId ->
+            com.familyshield.agent.enforcement.BedtimeLockOverrideStore.suppress(context, windowId)
+        }
+        return clearManualOverlay()
+    }
+
+    /** #1445 (Claude 7370842551): ends a manual Pause without suppressing an active bedtime lock. */
+    private fun resume(): CommandOutcome = clearManualOverlay()
+
+    private fun clearManualOverlay(): CommandOutcome {
         windDownJob?.cancel()
         windDownJob = null
+        com.familyshield.agent.ui.home.ChildHomeStore.clearWindDown(context)
         com.familyshield.agent.enforcement.LockState.clear(context)
+        reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.end(context))
         val showing = LockActivity.isShowing
         if (showing) {
             context.startActivity(
@@ -342,17 +576,41 @@ class CommandDispatcher @Inject constructor(
     }
 
     /**
-     * Enables pause-the-internet (Feature #11): RuleRepository blocks every app except
-     * alwaysAllowedApps and the overlay stays up until resume_internet.
-     * Plan 1.4: when the parent granted the VPN consent, the sinkhole also takes the default
-     * route and drops every packet that is not from an always-allowed app, so "paused" holds
-     * even for an app the accessibility monitor never sees (background sync, a game's own
-     * network stack).
+     * The server said that protection has ended: let go of everything this phone holds. Bedtime, limits, blocked apps
+     * and the web filter are already off through [ConsentState.isPaused]. What stays on without this is the parent's
+     * own Lock, the paused internet and a running ring. After a final end the app gives up its removal protection too.
+     * Safe to run again on a phone that already let go.
+     */
+    fun releaseForProtectionEnd(kind: ProtectionEnd.Kind) {
+        runCatching { clearManualOverlay() }.onFailure { Log.w(TAG, "lock not released", it) }
+        runCatching {
+            if (rules.isInternetPaused() ||
+                com.familyshield.agent.vpn.FilterVpnService.tunnelMode == com.familyshield.agent.vpn.FilterVpnService.MODE_SINKHOLE_ALL
+            ) {
+                resumeInternet()
+            }
+        }.onFailure { Log.w(TAG, "internet not released", it) }
+        runCatching { if (Ringer.isRinging) Ringer.stop(context, RingPolicy.StopSource.PARENT_COMMAND) }
+            .onFailure { Log.w(TAG, "ring not stopped", it) }
+        runCatching { rules.recheckOpenScreens() }.onFailure { Log.w(TAG, "open screens not rechecked", it) }
+        if (kind == ProtectionEnd.Kind.FINAL) {
+            runCatching { if (deviceAdmin.isAdminActive()) deviceAdmin.removeAdmin() }
+                .onFailure { Log.w(TAG, "removal protection not released", it) }
+        }
+    }
+
+    /**
+     * Enables pause-the-internet (Feature #11, updated for #1183): network-only pause.
      *
-     * Issue #231 review D2: without the consent the overlay and app blocking do not stop packets,
-     * so `ok` would be false (measured: `ping 8.8.8.8` still answered after an acked pause). The
-     * refusal is [EnforceabilityPolicy.REASON_WEB_FILTER_NOT_SET_UP]; the paused state is persisted
-     * anyway so the pause applies once the filter is set up.
+     * The VPN sinkhole (`MODE_SINKHOLE_ALL`) takes the default route and drops every packet that
+     * is not from an always-allowed app, while offline apps stay open and usable (no app block in
+     * [RuleEngine] and no full-screen [LockActivity] overlay). A non-blocking ongoing notification
+     * informs the child that internet is paused until [resumeInternet] clears it.
+     *
+     * Issue #231 review D2: without the consent the sinkhole cannot stop packets, so `ok` would be
+     * false (measured: `ping 8.8.8.8` still answered after an acked pause). The refusal is
+     * [EnforceabilityPolicy.REASON_WEB_FILTER_NOT_SET_UP]; the paused state is persisted anyway so
+     * the pause applies once the filter is set up.
      *
      * "Set up" is the stored consent **and** the OS still allowing the tunnel
      * ([com.familyshield.agent.vpn.FilterVpnService.isPrepared]): `VpnState.isEnabled` is only ever
@@ -361,7 +619,7 @@ class CommandDispatcher @Inject constructor(
      */
     private fun pauseInternet(): CommandOutcome {
         rules.setPausedInternet(true)
-        com.familyshield.agent.enforcement.LockState.set(context, LockActivity.MODE_PAUSED_INTERNET)
+        reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.start(context, LockActivity.MODE_PAUSED_INTERNET))
         val webFilterSetUp = com.familyshield.agent.vpn.VpnState.isEnabled(context) &&
             com.familyshield.agent.vpn.FilterVpnService.isPrepared(context)
         if (webFilterSetUp) {
@@ -379,26 +637,56 @@ class CommandDispatcher @Inject constructor(
                     )
                 },
             )
-        context.startActivity(
-            Intent(context, LockActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_PAUSED_INTERNET),
-        )
+        postPausedInternetNotification()
         return EnforceabilityPolicy.pauseInternetOutcome(webFilterSetUp, tunnelRunning)
     }
 
-    /** Clears pause-the-internet and dismisses the paused-internet overlay (single-task onNewIntent). */
+    /** Clears network-only pause-the-internet (#1183), restores DNS mode, and cancels the notice. */
     private fun resumeInternet() {
         rules.setPausedInternet(false)
-        com.familyshield.agent.enforcement.LockState.clear(context)
+        cancelPausedInternetNotification(context)
+        // Hydrogen's #836 blocker: `unlock()` closes the lock period, but this path (resume_internet)
+        // cleared the state and never reported it, leaving a `paused_internet` period open until the
+        // next lock command. Close and report it here too.
+        reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.end(context))
         if (com.familyshield.agent.vpn.VpnState.isEnabled(context)) {
             runCatching { com.familyshield.agent.vpn.FilterVpnService.start(context, com.familyshield.agent.vpn.FilterVpnService.MODE_DNS) }
         }
-        context.startActivity(
-            Intent(context, LockActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_DISMISS),
-        )
+        // #1183 / #1240 B2: if an upgraded build still held retired MODE_PAUSED_INTERNET in
+        // LockState, clear and dismiss it — without ever touching an independent MODE_LOCKED/PAUSED lock.
+        if (com.familyshield.agent.enforcement.LockState.clearLegacyPausedOverlay(context)) {
+            context.startActivity(
+                Intent(context, LockActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_DISMISS),
+            )
+        }
+    }
+
+    /** Issue #1183: non-blocking ongoing notice while internet is paused (replaces full-screen overlay). */
+    private fun postPausedInternetNotification() {
+        runCatching {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_COMMANDS,
+                    context.getString(R.string.notification_channel_commands),
+                    NotificationManager.IMPORTANCE_HIGH,
+                ),
+            )
+            val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
+                .setSmallIcon(R.drawable.ic_stat_osra)
+                .setContentTitle(context.getString(R.string.lock_paused_internet_title))
+                .setContentText(context.getString(R.string.notification_paused_internet_body))
+                // Closed, the notice cuts the sentence after one line; opened, it shows all of it.
+                .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.notification_paused_internet_body)))
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .build()
+            nm.notify(PAUSED_INTERNET_NOTIFICATION_ID, notification)
+        }
     }
 
     /**
@@ -422,12 +710,18 @@ class CommandDispatcher @Inject constructor(
         runCatching {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_COMMANDS, "Parent commands", NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(
+                    CHANNEL_COMMANDS,
+                    context.getString(R.string.notification_channel_commands),
+                    NotificationManager.IMPORTANCE_HIGH,
+                ),
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("Screen time ending")
-                .setContentText("Screen will lock in $minutes minutes")
+                .setSmallIcon(R.drawable.ic_stat_osra)
+                .setContentTitle(context.getString(R.string.notification_wind_down_title))
+                .setContentText(
+                    context.resources.getQuantityString(R.plurals.notification_wind_down_text, minutes, minutes),
+                )
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setAutoCancel(true)
@@ -470,7 +764,7 @@ class CommandDispatcher @Inject constructor(
      */
     private fun locateNow(commandId: String?): CommandOutcome {
         val decision = locateNowDecision(
-            isPaired = settings.isPairedSync(),
+            isPaired = settings.isSignAndUploadAllowedSync(),
             hasFineLocation = granted(Manifest.permission.ACCESS_FINE_LOCATION),
             hasCoarseLocation = granted(Manifest.permission.ACCESS_COARSE_LOCATION),
             hasBackgroundLocation = granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
@@ -484,6 +778,10 @@ class CommandDispatcher @Inject constructor(
                     "needs fine or coarse location and, on Android 10+, \"Location (allow all the time)\"",
             )
             return CommandOutcome.Refused(reason)
+        }
+        if (!LocationService.isSystemLocationEnabled(context)) {
+            Log.w(TAG, "locate_now refused: ${CommandAckPolicy.REASON_LOCATION_SERVICES_DISABLED} — system Location is off")
+            return CommandOutcome.Refused(CommandAckPolicy.REASON_LOCATION_SERVICES_DISABLED)
         }
         return try {
             // NOTE: must be startForegroundService — LocationService calls startForeground() in
@@ -509,13 +807,42 @@ class CommandDispatcher @Inject constructor(
 
     companion object {
         private const val TAG = "CommandDispatcher"
-        private const val CHANNEL_COMMANDS = "commands"
+
+        /** A restricting command that arrived after protection had ended. */
+        internal const val REASON_PROTECTION_ENDED = "protection_ended"
+        internal const val CHANNEL_COMMANDS = "commands"
         private const val WIND_DOWN_NOTIFICATION_ID = 42
 
         /** The ADR-0031 notice's notification; [ResetCodeActivity] cancels it when the notice ends. */
         internal const val RESET_CODE_NOTIFICATION_ID = 43
+
+        /** #1108: "Your parent reset the PIN". */
+        internal const val PIN_RESET_NOTIFICATION_ID = 45
+
+        /** Issue #1183: non-blocking ongoing notice while internet is paused (network-only). */
+        internal const val PAUSED_INTERNET_NOTIFICATION_ID = 44
+
+        internal fun cancelPausedInternetNotification(context: Context) {
+            runCatching {
+                context.getSystemService(NotificationManager::class.java)?.cancel(PAUSED_INTERNET_NOTIFICATION_ID)
+            }
+        }
         private const val MIN_MINUTES = 1
         private const val MAX_MINUTES = 240
+
+        /**
+         * Issue #826: a rule refresh must reach the running filter, in that order. Kept here as a pure
+         * suspend function so the JVM suite can hold the ordering and the best-effort behaviour without
+         * a tunnel: a refresh that throws still reloads (from the cached set), and a reload that throws
+         * does not undo the refresh. Returns the steps that failed so the caller can say so (#848) —
+         * the silence is what made #826 last 10+ minutes.
+         */
+        internal suspend fun refreshThenReload(refresh: suspend () -> Unit, reload: suspend () -> Unit): List<String> {
+            val failed = mutableListOf<String>()
+            runCatching { refresh() }.onFailure { failed += "refresh" }
+            runCatching { reload() }.onFailure { failed += "reload" }
+            return failed
+        }
 
         /**
          * Issue #132: the `locate_now` pre-start gate, pure so the JVM suite holds it. A refused

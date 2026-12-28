@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../api/models.dart';
+import '../../api/permission_errors.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider, authProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import 'authenticator_needed.dart';
 import 'reauth_dialog.dart';
 
 /// What the two deletions mean, so the sentence the parent reads is the sentence that happens.
@@ -42,6 +44,9 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   final _confirm = TextEditingController();
   bool _busy = false;
   String? _error;
+
+  /// The server said there is no authenticator, although the status had not told us.
+  bool _reenroll = false;
 
   @override
   void dispose() {
@@ -98,15 +103,18 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       }
     } on DioException catch (e) {
       if (!mounted) return;
+      logParentError(e);
       setState(() {
         _busy = false;
-        _error = deleteAccountError(l10n, e);
+        _reenroll = isMfaReenrollRequired(e);
+        _error = _reenroll ? null : deleteAccountError(l10n, e);
       });
     } catch (e) {
       if (!mounted) return;
+      logParentError(e);
       setState(() {
         _busy = false;
-        _error = l10n.deleteAccountFailed('$e');
+        _error = isNetworkOrPlainFailure(l10n, e);
       });
     }
   }
@@ -119,14 +127,21 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     final parent = overview?.parent;
     final scope = parent == null ? null : deleteScopeFor(parent);
     final isOwner = scope == DeleteScope.family;
+    final noAuthenticator = _reenroll || hasNoAuthenticator(ref, mfaEnabled: parent?.mfaEnabled == true);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.deleteAccountTitle)),
       body: OverviewNotLoaded(
         overview: overview,
-        error: family.hasError ? '${family.error}' : null,
+        error: family.hasError ? friendlyErrorText(l10n, family.error!, () => l10n.familyLoadFailed) : null,
         onRetry: () => ref.invalidate(familyProvider),
         child: ListView(
-        padding: const EdgeInsets.all(AppSpace.lg),
+        // #1427: keep destructive delete/cancel buttons above Android's 3-button nav bar.
+        padding: EdgeInsetsDirectional.fromSTEB(
+          AppSpace.lg,
+          AppSpace.lg,
+          AppSpace.lg,
+          AppSpace.lg + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Card(
             color: context.tokens.surfaceVariant,
@@ -151,38 +166,44 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
           _SectionTitle(isOwner ? l10n.deleteAccountFamilyStopsTitle : l10n.deleteAccountSelfStopsTitle),
           for (final line in isOwner ? _familyStops(l10n) : _selfStops(l10n)) _Bullet(line),
           const SizedBox(height: AppSpace.lg),
-          TextField(
-            key: const ValueKey('deleteAccountConfirm'),
-            controller: _confirm,
-            enabled: !_busy,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              labelText: l10n.deleteAccountTypeEmail(_email),
-              helperText: l10n.deleteAccountTypeHint,
-              border: const OutlineInputBorder(),
+          if (noAuthenticator) ...[
+            const AuthenticatorNeededText(),
+            const SizedBox(height: AppSpace.lg),
+            SetUpAuthenticatorButton(onReturn: () => setState(() => _reenroll = false)),
+          ] else ...[
+            TextField(
+              key: const ValueKey('deleteAccountConfirm'),
+              controller: _confirm,
+              enabled: !_busy,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                labelText: l10n.deleteAccountTypeEmail(_email),
+                helperText: l10n.deleteAccountTypeHint,
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (_) => setState(() {}),
             ),
-            onChanged: (_) => setState(() {}),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: AppSpace.sm),
-            Text(
-              _error!,
-              key: const ValueKey('deleteAccountError'),
-              style: TextStyle(color: context.tokens.danger),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                _error!,
+                key: const ValueKey('deleteAccountError'),
+                style: TextStyle(color: context.tokens.danger),
+              ),
+            ],
+            const SizedBox(height: AppSpace.lg),
+            FilledButton(
+              key: const ValueKey('deleteAccountSubmit'),
+              style: FilledButton.styleFrom(
+                backgroundColor: context.tokens.danger,
+                foregroundColor: context.tokens.onDanger,
+                minimumSize: const Size.fromHeight(52),
+              ),
+              onPressed: (_busy || !_matches || scope == null) ? null : () => _submit(scope),
+              child: Text(_busy ? l10n.deleteAccountBusy : l10n.deleteAccountSubmit),
             ),
           ],
-          const SizedBox(height: AppSpace.lg),
-          FilledButton(
-            key: const ValueKey('deleteAccountSubmit'),
-            style: FilledButton.styleFrom(
-              backgroundColor: context.tokens.danger,
-              foregroundColor: context.tokens.onDanger,
-              minimumSize: const Size.fromHeight(48),
-            ),
-            onPressed: (_busy || !_matches || scope == null) ? null : () => _submit(scope),
-            child: Text(_busy ? l10n.deleteAccountBusy : l10n.deleteAccountSubmit),
-          ),
           const SizedBox(height: AppSpace.xs),
           TextButton(
             key: const ValueKey('deleteAccountCancel'),
@@ -208,18 +229,20 @@ List<String> _selfStops(AppLocalizations l10n) => [
 
 /// The one sentence for a refusal, so a `409` or a `428` never reaches the parent as a code.
 String deleteAccountError(AppLocalizations l10n, DioException e) {
-  final status = e.response?.statusCode;
   final body = e.response?.data;
   final code = body is Map ? body['error'] : null;
   return switch (code) {
     'reauth_failed' => l10n.deleteAccountReauthFailed,
-    'mfa_reenroll_required' => l10n.deleteAccountMfaReenroll,
+    'mfa_reenroll_required' => l10n.authenticatorNeeded,
     'consent_records_held' => l10n.deleteAccountConsentHeld,
     'owner_role_required' => l10n.deleteAccountOnlyOwner,
     'owner_must_delete_family' => l10n.deleteAccountOwnerMustUseFamily,
-    _ => l10n.deleteAccountFailed('${status ?? '?'}: ${code ?? e.message ?? ''}'),
+    _ => friendlyErrorText(l10n, e, () => l10n.deleteAccountFailed),
   };
 }
+
+String isNetworkOrPlainFailure(AppLocalizations l10n, Object error) =>
+    friendlyErrorText(l10n, error, () => l10n.deleteAccountFailed);
 
 /// A `null` overview is "not loaded yet", not "no account": showing either copy while the role is
 /// unknown would offer the wrong deletion, so this never falls back to one.

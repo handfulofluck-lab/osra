@@ -21,29 +21,32 @@ public enum ParentPin {
 
     /// Nil when acceptable, else the refusal Android shows, word for word.
     public static func validationError(_ pin: String) -> String? {
-        if pin.count < minLength { return "PIN must be at least \(minLength) digits." }
-        if pin.count > maxLength { return "PIN must be at most \(maxLength) digits." }
-        if !pin.allSatisfy({ ("0"..."9").contains($0) }) { return "PIN must be digits only." }
-        if Set(pin).count == 1 { return "Choose a PIN that is not all the same digit." }
-        if weakPins.contains(pin) { return "Choose a less predictable PIN." }
+        let normalized = SupportedDigits.normalize(pin)
+        if normalized.count < minLength { return L10n.tr("pin_too_short") }
+        if normalized.count > maxLength { return L10n.tr("pin_too_long") }
+        if !normalized.unicodeScalars.allSatisfy({ 48...57 ~= $0.value }) { return L10n.tr("pin_not_digits") }
+        if Set(normalized).count == 1 { return L10n.tr("pin_same_digit") }
+        if weakPins.contains(normalized) { return L10n.tr("pin_weak") }
         return nil
     }
 
     /// Hashes `pin` with a fresh random salt into the storable string.
     public static func hash(_ pin: String) -> String? {
+        let normalized = SupportedDigits.normalize(pin)
         var salt = [UInt8](repeating: 0, count: saltBytes)
         guard SecRandomCopyBytes(kSecRandomDefault, saltBytes, &salt) == errSecSuccess,
-              let derived = pbkdf2(pin, salt: salt, iterations: iterations) else { return nil }
+              let derived = pbkdf2(normalized, salt: salt, iterations: iterations) else { return nil }
         return "pbkdf2$\(iterations)$\(Data(salt).base64EncodedString())$\(Data(derived).base64EncodedString())"
     }
 
     /// Constant-time check of `pin` against `stored`; false on any malformed or missing value.
     public static func verify(_ pin: String, stored: String?) -> Bool {
         guard let stored, !stored.isEmpty else { return false }
+        let normalized = SupportedDigits.normalize(pin)
         let parts = stored.split(separator: "$", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 4, parts[0] == "pbkdf2", let rounds = UInt32(parts[1]), rounds > 0,
               let salt = Data(base64Encoded: parts[2]), let expected = Data(base64Encoded: parts[3]),
-              let actual = pbkdf2(pin, salt: [UInt8](salt), iterations: rounds) else { return false }
+              let actual = pbkdf2(normalized, salt: [UInt8](salt), iterations: rounds) else { return false }
         return constantTimeEquals([UInt8](expected), actual)
     }
 
@@ -160,8 +163,8 @@ public enum PinGateMessage {
     public static func text(for result: ParentPinStore.Check) -> String? {
         switch result {
         case .ok: return nil
-        case .wrong(let left): return "Wrong PIN. \(left) \(left == 1 ? "try" : "tries") left before a pause."
-        case .locked(let seconds): return "Too many wrong PINs. Try again in \(seconds) s."
+        case .wrong(let left): return L10n.tr("pin_wrong", left)
+        case .locked(let seconds): return L10n.tr("pin_locked", seconds)
         }
     }
 }

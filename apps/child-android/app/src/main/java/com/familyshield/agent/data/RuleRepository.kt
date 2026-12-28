@@ -1,10 +1,12 @@
 package com.familyshield.agent.data
 
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.db.UsageEventDao
 import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.PackageFacts
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.RuleSetDto
+import com.familyshield.agent.social.SwitchOffMarks
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.google.firebase.messaging.FirebaseMessaging
@@ -19,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -41,6 +44,7 @@ class RuleRepository @Inject constructor(
     private val consent: ConsentState,
     /** The OS view of a package (issue #165): the essential gate consults the HOME role, not just names. */
     private val packageFacts: PackageFacts,
+    private val switchOffMarks: SwitchOffMarks? = null,
 ) {
     /** Outcome of evaluating a package against the active rule set. */
     enum class Decision { ALLOW, BLOCK, TIME_LIMIT_REACHED }
@@ -57,7 +61,19 @@ class RuleRepository @Inject constructor(
      */
     private val startupDone = CompletableDeferred<Unit>()
 
+    private val diskLoadLock = Any()
     @Volatile private var cached: RuleSetDto? = null
+    @Volatile private var diskLoadAttempted: Boolean = false
+
+    private val rulesAppliedListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    fun addRulesAppliedListener(listener: () -> Unit) {
+        rulesAppliedListeners += listener
+    }
+
+    fun removeRulesAppliedListener(listener: () -> Unit) {
+        rulesAppliedListeners -= listener
+    }
 
     /** Issue #444 C4: told after each successful rule sync, so a newly blocked app that is playing is paused. */
     private val rulesChangedListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
@@ -86,9 +102,43 @@ class RuleRepository @Inject constructor(
             // A DataStore read error must not kill this coroutine before the counters are rebuilt (#287
             // review R1): the persist gate would stay shut for the life of the process, nothing would be
             // saved, and the next restart would lose the day — the bypass this file now closes.
-            cached = runCatching { loadFromDisk() }.getOrNull()
+            ensureDiskLoadedSync()
             rebuildCounters()
             refresh()
+        }
+    }
+
+    /**
+     * Synchronously loads the persisted rule set from DataStore once per process before the first
+     * verdict. Prevents a cold-start race where an accessibility event arrives before [init]'s IO
+     * coroutine finishes reading disk and mistakenly hits the paired-empty fail-closed path for an
+     * allowed app.
+     *
+     * Invariants preserved:
+     * - A paired device that genuinely has no rules on disk (`loadFromDisk()` succeeds and returns
+     *   `null`) still fails closed (`Decision.BLOCK`, AND-03), and records [diskLoadAttempted] so
+     *   the hot path does not re-read DataStore on every event.
+     * - A transient DataStore IO exception leaves [cached] null (fail-closed) and leaves
+     *   [diskLoadAttempted] false so a later call can self-heal.
+     * - Once [refresh] has persisted and cached a fresh rule set, a slower disk read cannot clobber it.
+     */
+    private fun ensureDiskLoadedSync(): RuleSetDto? {
+        cached?.let { return it }
+        if (diskLoadAttempted) return cached
+        synchronized(diskLoadLock) {
+            cached?.let { return it }
+            if (!diskLoadAttempted) {
+                val read = runCatching { runBlocking { loadFromDisk() } }
+                if (read.isSuccess) {
+                    if (cached == null) {
+                        // Before anybody can use these rules, and before newer ones can replace them.
+                        read.getOrNull()?.switchOffMarks?.let { kept -> switchOffMarks?.takeBack(kept) }
+                        cached = read.getOrNull()
+                    }
+                    diskLoadAttempted = true
+                }
+            }
+            return cached
         }
     }
 
@@ -100,22 +150,26 @@ class RuleRepository @Inject constructor(
      * and a rules sync in between could name a different one.
      */
     fun verdict(packageId: String): Verdict {
-        val ruleSet = cached
+        val ruleSet = ensureDiskLoadedSync()
+        val paired = settings.isManagedWhenAlreadyActiveSync()
         return decideWithReason(
             packageId = packageId,
             ruleSet = ruleSet,
-            paired = settings.isPairedSync(),
+            paired = paired,
             consentPaused = consent.isPaused(),
             essential = { EssentialPackages.isEssential(it, packageFacts) },
         ) { rules ->
+            val nowMs = System.currentTimeMillis()
             engine.evaluateWithReason(
                 rules,
                 packageId,
                 ZonedDateTime.now(),
-                counters.snapshot(System.currentTimeMillis()),
+                counters.snapshot(nowMs),
                 blocklist.apps(),
                 pausedInternet = pausedInternet,
                 bonusMinutes = bonusMinutes(),
+                declaresVpnService = { paired && packageFacts.declaresVpnService(packageId) },
+                totalMinutesUsedToday = counters.totalMinutes(nowMs),
             )
         }
     }
@@ -123,7 +177,7 @@ class RuleRepository @Inject constructor(
     /** Returns the decision for [packageId]; [verdict] is the same walk with the reason attached. */
     fun evaluate(packageId: String): Decision = verdict(packageId).decision
 
-    /** Enables or clears pause-the-internet (Feature #11); while paused every app except alwaysAllowedApps is blocked. */
+    /** Enables or clears network-only pause-the-internet (Feature #11, #1183); VPN sinkhole blocks traffic while offline apps stay open. */
     fun setPausedInternet(paused: Boolean) {
         pausedInternet = paused
     }
@@ -131,8 +185,16 @@ class RuleRepository @Inject constructor(
     /** Returns true while the internet is paused by the parent (Feature #11). */
     fun isInternetPaused(): Boolean = pausedInternet
 
-    /** Feature #2: true unless the cached rule set explicitly disables social monitoring for [appKey] (absent key = enabled). */
-    fun socialMonitoringEnabled(appKey: String): Boolean = cached?.socialMonitoring?.get(appKey) ?: true
+    /** Feature #2: true unless the cached rule set explicitly disables social monitoring for [appKey] (absent key = enabled).
+     *  Issue #1036: legacy parent builds wrote `"x"` instead of `"twitter"`; honour `"x"` when `"twitter"` is absent. */
+    fun socialMonitoringEnabled(appKey: String): Boolean =
+        socialMonitoringEnabled(cached?.socialMonitoring, appKey)
+
+    /** #830 gating: true only after the server flag went on and the phone synced that rule set. */
+    fun siteNamesEnabled(): Boolean = cached?.siteNames == true
+
+    fun suggestiveSiteAlertsEnabled(): Boolean =
+        cached?.let { it.siteNames && it.suggestiveSiteAlerts } == true
 
     /** Feature #27: the parent-curated contact allowlist; empty means unknown-contact alerting is disabled. */
     fun contactAllowlist(): List<String> = cached?.contactAllowlist ?: emptyList()
@@ -144,6 +206,9 @@ class RuleRepository @Inject constructor(
             resetBonusIfNewDayLocked(LocalDate.now())
             bonusMinutesToday += minutes
         }
+        // #1295: wake live observers (C-02 BlockActivity / C-03 AskParentActivity) immediately so a
+        // +15/+30 min grant clears "Waiting for a reply" and lifts an active daily-limit block live.
+        notifyRulesChanged()
     }
 
     /** Returns the bonus minutes granted today (0 after local midnight). */
@@ -151,6 +216,16 @@ class RuleRepository @Inject constructor(
         resetBonusIfNewDayLocked(LocalDate.now())
         bonusMinutesToday
     }
+
+    /** Public read-only snapshot of today's bonus minutes for UI surfaces (C-01 / C-02). */
+    fun bonusMinutesTodaySnapshot(): Int = bonusMinutes()
+
+    /** Public read-only snapshot of the merged category blocklist for C-02 block explanation. */
+    fun blocklistSnapshot(): Map<String, String> = blocklist.apps()
+
+    /** Public read-only VPN-app classification matching [verdict] for C-02 block explanation. */
+    fun declaresVpnServiceSnapshot(packageId: String): Boolean =
+        settings.isManagedWhenAlreadyActiveSync() && packageFacts.declaresVpnService(packageId)
 
     private fun resetBonusIfNewDayLocked(today: LocalDate) {
         if (bonusDay != today) {
@@ -234,6 +309,9 @@ class RuleRepository @Inject constructor(
     /** Feature #29: today's per-app minute counters for the live-activity feed. */
     fun minutesSnapshot(): Map<String, Int> = counters.snapshot(System.currentTimeMillis())
 
+    /** #1442 (Codex #1467): combined whole screen-on minutes across all countable packages today. */
+    fun totalMinutesUsedToday(nowMs: Long = System.currentTimeMillis()): Int = counters.totalMinutes(nowMs)
+
     /**
      * Fetches the latest rule set from GET /v1/rules/<childId>, caches it, persists it as JSON in
      * DataStore and (re)subscribes to the FCM rules topic. Returns the cached set on failure.
@@ -241,24 +319,50 @@ class RuleRepository @Inject constructor(
     suspend fun refresh(): RuleSetDto? {
         val childId = settings.childId() ?: return cached
         return refreshMutex.withLock {
-            val updated = try {
-                api.getRules(childId)
+            val fetched = try {
+                OptionalWebCategories.forBuild(api.getRules(childId), fullBuild = BuildConfig.CAPTURE_CALL_SMS)
             } catch (e: CancellationException) {
                 throw e // NOTE: never swallow coroutine cancellation
             } catch (e: Exception) {
                 // ADR-0008 §3: a 428 here means consent was withdrawn — pause, keep the cached rules dormant.
-                consent.onPollFailure(e)
+                val refused = e as? retrofit2.HttpException
+                if (refused != null) {
+                    consent.onReadRefused(refused.code(), runCatching { refused.response()?.errorBody()?.string() }.getOrNull())
+                }
                 return@withLock cached
             }
-            consent.onPollStatus(200)
-            cached = updated
-            // Issue #475: the applied version moves only when the rules were actually PERSISTED. A failed
-            // write with the version advanced would tell the parent the phone has rules it will lose on the
-            // next process start — the same class of lie the feature exists to prevent.
+            consent.onRulesRead()
+            // ADR-0094 §5: before anything uses or stores these rules, so a switch that goes off and on again still counts.
+            if (!consent.isPaused()) runCatching { switchOffMarks?.rulesArrived(fetched.socialMonitoring) }
+            // Rules that can't be read may carry a mark. They are not replaced before that is known, as with a failed write below.
+            if (storedRulesUnreadable()) return@withLock cached
+            val marks = switchOffMarks?.toDelete()?.ifEmpty { null }
+            val updated = if (fetched.switchOffMarks == marks) fetched else fetched.copy(switchOffMarks = marks)
+            // Issue #475 & #1151 review: persist before advancing the in-memory cache or applied version.
+            // An unpersisted fetch is not a successful refresh and must not replace the last durable cache;
+            // the paired-empty case returns null so RulesSyncWorker retries.
             val persisted = runCatching {
                 settings.saveRulesJson(moshi.adapter(RuleSetDto::class.java).toJson(updated))
             }.isSuccess
-            if (persisted) runCatching { settings.saveAppliedRulesVersion(updated.rulesVersion) }
+            if (!persisted) return@withLock cached
+            cached = updated
+            synchronized(diskLoadLock) {
+                cached = updated
+                diskLoadAttempted = true
+            }
+            // #1486 review (Ahmed): never copy ruleSet.bonusMinutesToday into today's local bonus. The server
+            // field is cumulative and never resets, so earlier days' grants would be re-applied every day.
+            // Today's bonus arrives only through bonus_time commands (addBonusMinutes).
+            rulesAppliedListeners.forEach { runCatching { it() } }
+            // #864/#922 (Antigravity's review): the category pack is a store of its own, and it feeds BOTH
+            // `blocklist.domains()` (the DNS sinkhole) and `blocklist.apps()` (`verdict`, RuleRepository.kt:116).
+            // Refreshing it here — under `refreshMutex`, after caching `updated`, before the #444 C4 listeners
+            // run — makes a category change live on every path (command, worker, consent re-grant) whether or
+            // not the VPN tunnel is up, serializes the fetch instead of duplicating it, and keeps the listeners
+            // from observing a stale pack. `BlocklistStore.refresh` already rethrows CancellationException and
+            // swallows ordinary failures itself, so it is called directly rather than inside `runCatching`.
+            blocklist.refresh(updated.webFilter.blockedCategories)
+            runCatching { settings.saveAppliedRulesVersion(updated.rulesVersion) }
             runCatching { FirebaseMessaging.getInstance().subscribeToTopic("child:$childId:rules") }
             rulesChangedListeners.forEach { runCatching { it() } }
             updated
@@ -270,6 +374,15 @@ class RuleRepository @Inject constructor(
         appScope.launch { refresh() }
     }
 
+    /** Open block, limit and bedtime screens check themselves again: the rules stayed, but whether they apply changed. */
+    fun recheckOpenScreens() = notifyRulesChanged()
+
+    private fun notifyRulesChanged() {
+        for (listener in rulesChangedListeners) {
+            runCatching { listener() }
+        }
+    }
+
     /** The cached rule set without touching disk (null before the first load); for services on the hot path. */
     fun cachedRules(): RuleSetDto? = cached
 
@@ -279,14 +392,20 @@ class RuleRepository @Inject constructor(
      * an unlinked phone should do: nothing to enforce, nothing to block.
      */
     suspend fun forgetRules() {
-        cached = null
         settings.forgetRules()
+        synchronized(diskLoadLock) {
+            cached = null
+            diskLoadAttempted = true
+        }
     }
 
     /** Returns the most recently known rule set, loading it from disk if necessary. */
-    suspend fun currentRules(): RuleSetDto? {
-        cached?.let { return it }
-        return loadFromDisk().also { cached = it }
+    suspend fun currentRules(): RuleSetDto? = ensureDiskLoadedSync()
+
+    /** True while reading the stored rules fails. Having none is not that. Each call tries again. */
+    fun storedRulesUnreadable(): Boolean {
+        ensureDiskLoadedSync()
+        return !diskLoadAttempted
     }
 
     private suspend fun loadFromDisk(): RuleSetDto? {
@@ -304,6 +423,37 @@ class RuleRepository @Inject constructor(
          * decision path and the overlay guard cannot drift apart.
          */
         fun isEssentialApp(packageId: String): Boolean = EssentialPackages.isEssential(packageId)
+
+        /**
+         * #1856: Dedicated switch for generic in-app search capture (`Target.GenericInApp` -> `in_app`).
+         * Single constant so flipping the default for existing/new families is one line across the agent.
+         */
+        const val IN_APP_SEARCH_KEY: String = "in_app_search"
+        const val DEFAULT_IN_APP_SEARCH_ENABLED: Boolean = false
+
+        /**
+         * Issue #1035: for existing social apps, a missing `socialMonitoring` key means the parent never
+         * turned that app off (default ON, only an explicit `false` disables it; canonical `twitter` wins
+         * over legacy `x`).
+         *
+         * osra-security#113 (#1435): `sms` fails CLOSED on the child to match the server scan boundary —
+         * SMS scan capture is active ONLY when synced rules explicitly contain `"sms": true`. Missing key
+         * or unsynced rules (`flags == null`) returns `false`.
+         *
+         * #1856: `in_app_search` uses [DEFAULT_IN_APP_SEARCH_ENABLED] when absent or unsynced so legacy
+         * profiles with only `web_search` never opt in silently.
+         */
+        fun socialMonitoringEnabled(flags: Map<String, Boolean>?, appKey: String): Boolean {
+            if (appKey == "sms") return flags?.get("sms") == true
+            if (appKey == IN_APP_SEARCH_KEY) {
+                flags ?: return DEFAULT_IN_APP_SEARCH_ENABLED
+                return flags[IN_APP_SEARCH_KEY] ?: DEFAULT_IN_APP_SEARCH_ENABLED
+            }
+            flags ?: return true
+            flags[appKey]?.let { return it }
+            if (appKey == "twitter") flags["x"]?.let { return it }
+            return true
+        }
 
         /**
          * #276: the persisted snapshot is milliseconds now, but a build before it wrote whole

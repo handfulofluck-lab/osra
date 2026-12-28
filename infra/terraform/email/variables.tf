@@ -15,3 +15,14 @@ variable "domain" {
   type        = string
   default     = "osratech.com"
 }
+
+variable "permissions_boundary_arn" {
+  description = "Upper limit of the role, as in base/ and env/. Set it once the role carries one; a plan without it would take it off."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.permissions_boundary_arn == null || can(regex("^arn:aws:iam::[0-9]{12}:policy/([A-Za-z0-9+=,.@_-]+/)*[A-Za-z0-9+=,.@_-]+$", var.permissions_boundary_arn))
+    error_message = "Give the full ARN of a policy in the account that this stack is applied to, or leave it out."
+  }
+}

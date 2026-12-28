@@ -82,12 +82,31 @@ class MfaApi {
   /// only time the plaintext recovery codes exist; a failed call returns no
   /// codes and leaves MFA unchanged.
   Future<RecoveryCodeBatch> verify(String code, {String? bearerToken}) async {
+    final generation = _client.sessionTokenStore.generation;
     final data = await _post(
       '/v1/auth/mfa/verify',
       {'code': code},
       bearerToken: bearerToken,
     );
-    return RecoveryCodeBatch.fromJson(data);
+    final batch = RecoveryCodeBatch.fromJson(data);
+    // #1443: a signed-in phone gets its session back (the server revoked every
+    // older one, this phone's included). A recovery token never gets one, and
+    // it must never be written over the stored session.
+    final token = data['token'];
+    if (bearerToken == null && token is String && token.isNotEmpty) {
+      final refresh = data['refreshToken'];
+      try {
+        await _client.storeSession(
+          token,
+          refresh is String ? refresh : null,
+          generation: generation,
+        );
+        return batch.withSessionKept();
+      } catch (_) {
+        // Storage failed: fall back to the sign-in-again path; the codes still show.
+      }
+    }
+    return batch;
   }
 
   /// Issues a replacement batch (generation and regeneration are the same

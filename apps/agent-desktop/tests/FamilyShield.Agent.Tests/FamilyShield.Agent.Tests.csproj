@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
@@ -16,6 +16,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\FamilyShield.Agent.csproj" />
+    <ProjectReference Include="..\..\src\OSRA.Service\OSRA.Service.csproj" />
+    <ProjectReference Include="..\..\src\OSRA\OSRA.csproj" />
   </ItemGroup>
 
 </Project>

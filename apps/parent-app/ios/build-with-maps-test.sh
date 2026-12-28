@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/osra-ios-maps-test.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/bin" "$work/tmp"
+export PATH="$work/bin:$PATH" TMPDIR="$work/tmp"
+build_script="$(dirname "$0")/build-with-maps.sh"
+printf 'CODE_SIGN_STYLE = Manual\n' > "$work/signing.xcconfig"
+export EXPECTED_XCCONFIG="$work/signing.xcconfig"
+
+cat > "$work/bin/flutter" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ -n "${EXPECT_IPA:-}" ]]; then
+  [[ "$#" == 4 && "$1 $2 $3" == "build ipa --release" ]]
+  grep -Fxq '{"MAPS_API_KEY":"fake-ios-maps-key"}' "${4#*=}"
+  exit 0
+fi
+[[ "$1 $2 $3" == "build ios --release" ]]
+[[ ! ${MAPS_IOS_API_KEY+x} ]]
+if [[ -n "${EXPECT_MAPS:-}" ]]; then
+  [[ "$4 $5" == "--no-codesign --dart-define=OSRA_TEST=true" ]]
+  [[ "$6" == --dart-define-from-file=* ]]
+  grep -Fxq '{"MAPS_API_KEY":"fake-ios-maps-key"}' "${6#*=}"
+  grep -Fxq "#include \"$EXPECTED_XCCONFIG\"" "$XCODE_XCCONFIG_FILE"
+  grep -Fxq 'MAPS_API_KEY = fake-ios-maps-key' "$XCODE_XCCONFIG_FILE"
+else
+  [[ "$#" == 4 && "$4" == "--no-codesign" ]]
+  [[ "$XCODE_XCCONFIG_FILE" == "$EXPECTED_XCCONFIG" ]]
+fi
+exit "${FLUTTER_EXIT:-0}"
+EOF
+chmod +x "$work/bin/flutter"
+
+export XCODE_XCCONFIG_FILE="$EXPECTED_XCCONFIG"
+# Removing the missing-key notice must fail this assertion.
+no_maps_notice='iOS build has no Maps key. The Family map will be unavailable in this build.'
+MAPS_IOS_API_KEY= bash "$build_script" ios --release --no-codesign 2> "$work/no-maps.log"
+grep -Fxq "$no_maps_notice" "$work/no-maps.log"
+# A notice outside the missing-key branch would also fail the keyed case.
+EXPECT_MAPS=1 MAPS_IOS_API_KEY=fake-ios-maps-key \
+  bash "$build_script" ios --release --no-codesign --dart-define=OSRA_TEST=true 2> "$work/maps.log"
+if grep -Fxq "$no_maps_notice" "$work/maps.log"; then
+  echo "The iOS build reported a missing Maps key with a key supplied" >&2
+  exit 1
+fi
+status=0
+EXPECT_MAPS=1 FLUTTER_EXIT=17 MAPS_IOS_API_KEY=fake-ios-maps-key \
+  bash "$build_script" ios --release --no-codesign --dart-define=OSRA_TEST=true || status=$?
+[[ "$status" == 17 ]]
+[[ -z "$(find "$TMPDIR" -mindepth 1 -print -quit)" ]]
+if MAPS_IOS_API_KEY=fake-ios-maps-key bash "$build_script" ios --release \
+    --no-codesign --dart-define=MAPS_API_KEY=other-key >/dev/null 2>&1; then
+  echo "A second Maps Dart define unexpectedly succeeded" >&2
+  exit 1
+fi
+
+# A store build (.ipa) stops without Google's key, and with a switch of the test builds.
+printf '{"OSRA_TEST_OSM_MAPS":"true"}\n' > "$work/osm.json"
+printf '{"OSRA_FULL_CHILD_HELP":"true"}\n' > "$work/full-help.json"
+refused() {
+  local expected=$1; shift
+  if bash "$build_script" ipa --release "$@" > /dev/null 2> "$work/refused.log"; then
+    echo "A store build unexpectedly started: $*" >&2
+    exit 1
+  fi
+  grep -Fq "$expected" "$work/refused.log"
+}
+MAPS_IOS_API_KEY= refused 'needs MAPS_IOS_API_KEY'
+export MAPS_IOS_API_KEY=fake-ios-maps-key
+refused 'test builds only' --dart-define=OSRA_TEST_OSM_MAPS=true
+refused 'test builds only' --dart-define OSRA_TEST_OSM_MAPS=true
+refused 'test builds only' --dart-define-from-file="$work/osm.json"
+refused 'test builds only' --dart-define-from-file "$work/osm.json"
+refused 'OSRA_FULL_CHILD_HELP is for test builds only' --dart-define=OSRA_FULL_CHILD_HELP=true
+refused 'OSRA_FULL_CHILD_HELP is for test builds only' --dart-define-from-file="$work/full-help.json"
+EXPECT_IPA=1 bash "$build_script" ipa --release
+unset MAPS_IOS_API_KEY
+echo "iOS Maps build wrapper passed: missing key, both build inputs, signing settings, store refusals, and cleanup"

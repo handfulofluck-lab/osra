@@ -4,7 +4,7 @@ output "identity_arn" {
 }
 
 output "api_task_role_arn" {
-  description = "Runtime role for the API task; env/ sets it as task_role_arn when email_enabled = true."
+  description = "Runtime role for the staging API task; env/ looks it up by name (staging_sms.tf)."
   value       = aws_iam_role.api_task.arn
 }
 

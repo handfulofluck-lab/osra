@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -27,6 +28,7 @@ import 'package:familyshield_parent/providers/locale_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 
 void main() {
@@ -179,15 +181,22 @@ void main() {
 
     testWidgets('rules editor', (tester) async {
       await pumpArabic(tester, const RulesEditorScreen(childId: 'child-1'), arabicApi());
-      expect(find.text('وقت الشاشة'), findsWidgets);
-      expect(find.text('الحد اليومي: 120 دقيقة'), findsOneWidget);
+      expect(find.text('الحد اليومي'), findsOneWidget);
+      expectRtlAndNoOverflow(tester);
+      await openRule(tester, RulesSection.limits);
+      expect(find.text('الحد اليومي: ساعتان'), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
 
     testWidgets('reports', (tester) async {
       await pumpArabic(tester, const ReportsScreen(childId: 'child-1'), arabicApi());
       expect(find.text('التقارير'), findsOneWidget);
-      expect(find.text('الإجمالي: 300 دقيقة · المتوسط: 43 دقيقة يوميًا'), findsOneWidget);
+      // #841 (Arabic Language Bureau, 22:22Z): at 320 px the total and the average do not share a line, so
+      // they are drawn as two lines with **no** separator — a «·» left at the end of an RTL line reads as a
+      // stray mark. Both halves are asserted, so a regression that drops one cannot pass as "split".
+      expect(find.text('الإجمالي: 300 دقيقة'), findsOneWidget);
+      expect(find.text('المتوسط: 43 دقيقة يوميًا'), findsOneWidget);
+      expect(find.textContaining('·'), findsNothing);
       expectRtlAndNoOverflow(tester);
     });
 
@@ -196,7 +205,8 @@ void main() {
       // the first time its Arabic has been rendered at all.
       await pumpArabic(tester, const FamilyScreen(), arabicApi());
       expect(find.text('أفراد العائلة'), findsOneWidget);
-      expect(find.text('الدعوات المعلّقة'), findsOneWidget);
+      // Longer role and permission labels (Bureau sweep, 16 Nov) push this heading below the 320x568 fold.
+      expect(find.text('الدعوات المعلّقة', skipOffstage: false), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
 
@@ -280,6 +290,23 @@ void main() {
     Set<String> messageKeys(Map<String, dynamic> arb) =>
         {for (final k in arb.keys) if (!k.startsWith('@')) k};
 
+    // Arabic Bureau ruling on #1758 (12 Dec): the role is «مدير العائلة» everywhere; «مالك العائلة» must not
+    // come back in any line, and Latin "OSRA" stays out of running Arabic text.
+    test('the Arabic catalogue never says «مالك العائلة» and keeps Latin OSRA to its two ruled places', () {
+      final ar = readArb('app_ar.arb');
+      final owner = [
+        for (final key in messageKeys(ar))
+          if ((ar[key] as String).contains('مالك العائلة')) key,
+      ];
+      expect(owner, isEmpty, reason: 'use «مدير العائلة»');
+      final latin = [
+        for (final key in messageKeys(ar))
+          if ((ar[key] as String).contains('OSRA')) key,
+      ];
+      expect(latin, unorderedEquals(['appName', 'mfaLoginStepBody']));
+      expect(ar['mfaLoginStepBody'], contains('«OSRA»'));
+    });
+
     test('every English message has a non-empty Arabic translation', () {
       final en = readArb('app_en.arb');
       final ar = readArb('app_ar.arb');
@@ -329,6 +356,25 @@ void main() {
       }
     });
 
+    test('ring dismissal count uses locale-aware decimal formatting', () {
+      final en = readArb('app_en.arb');
+      final enMeta = en['@alertBodyRingChildDismissed'] as Map<String, dynamic>;
+      final enPlaceholders = enMeta['placeholders'] as Map<String, dynamic>;
+      expect(
+        enPlaceholders['count']?['format'],
+        'decimalPattern',
+        reason: 'alertBodyRingChildDismissed count must use decimalPattern so rows never mix digit sets',
+      );
+      final ar = readArb('app_ar.arb');
+      final arMeta = ar['@alertBodyRingChildDismissed'] as Map<String, dynamic>?;
+      final arPlaceholders = arMeta?['placeholders'] as Map<String, dynamic>?;
+      expect(
+        arPlaceholders?['count']?['format'],
+        'decimalPattern',
+        reason: 'Arabic ring dismissal count must also use decimalPattern',
+      );
+    });
+
     test('the four alert-title keys are present and non-empty in both locales', () {
       final en = readArb('app_en.arb');
       final ar = readArb('app_ar.arb');
@@ -369,13 +415,31 @@ void main() {
           // them into a single column and every tile is laid out.
           alerts: [
             for (var i = 0; i < serverAlertCategories.length; i++)
-              alertJson(
-                'all-$i',
-                serverAlertCategories[i] == 'sos' ? 'critical' : 'warning',
-                serverAlertCategories[i],
-                'SERVER TITLE ${serverAlertCategories[i]}',
-                now.subtract(Duration(minutes: 5 * i)),
-              ),
+              if (serverAlertCategories[i] == 'ring')
+                {
+                  ...alertJson(
+                    'all-$i',
+                    'warning',
+                    'ring',
+                    'SERVER TITLE ring',
+                    now.subtract(Duration(minutes: 5 * i)),
+                  ),
+                  'body': 'The ring ended by itself after 5 minutes.',
+                  'metadata': {
+                    'state': 'timed_out',
+                    'ringId': 'ring-1',
+                    'bodyKey': 'alertBodyRingTimedOut',
+                    'bodyParams': {'ringId': 'ring-1'},
+                  },
+                }
+              else
+                alertJson(
+                  'all-$i',
+                  serverAlertCategories[i] == 'sos' ? 'critical' : 'warning',
+                  serverAlertCategories[i],
+                  'SERVER TITLE ${serverAlertCategories[i]}',
+                  now.subtract(Duration(minutes: 5 * i)),
+                ),
           ],
           unacked: serverAlertCategories.length,
         ),
@@ -394,13 +458,31 @@ void main() {
         expect(title, isNot(ar.alertTitleGeneric), reason: '"$category" fell through to the generic title');
         // The line under the title is the short label, through the same mapping
         // as the dialog -- render 03's finding was these 11 raw keys.
+        // UI/UX Bureau (#760): ring alerts show their localized body sentence in
+        // the subtitle instead of the category label.
         final label = ar.alertCategory(category);
         expect(label, isNot(category), reason: '"$category" still renders the raw key');
-        expect(
-          find.textContaining(RegExp('^${RegExp.escape(label)} · ')),
-          findsWidgets,
-          reason: '"$category" shows no "$label" label under its title',
-        );
+        if (category == 'ring') {
+          expect(
+            find.textContaining(ar.alertBodyRingTimedOut),
+            findsWidgets,
+            reason: '"$category" shows no localized body sentence under its title',
+          );
+        } else if (category == 'install_request') {
+          // UI/UX Bureau (#2168): the label repeated the title, so the child's name stands there.
+          expect(label, ar.alertTitleInstallRequest);
+          expect(
+            find.textContaining(RegExp('^\u2068[^\u2069]+\u2069 · ')),
+            findsWidgets,
+            reason: '"$category" shows no name under its title',
+          );
+        } else {
+          expect(
+            find.textContaining(RegExp('^${RegExp.escape(label)} · ')),
+            findsWidgets,
+            reason: '"$category" shows no "$label" label under its title',
+          );
+        }
         // Every tile is laid out in the feed's single day column, so the finder
         // sees all 13; a frame of 568 px holds only the first five, hence the
         // scroll before the geometry check. That is what makes this the render
@@ -490,14 +572,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('تفضيلات الملخّص'), findsOneWidget);
-      expect(find.text('ملخّص بريدي يومي'), findsOneWidget);
+      expect(find.text('ملخّص يومي بالبريد الإلكتروني'), findsOneWidget);
       expect(find.text('الإشعارات الفورية'), findsOneWidget);
       // The buttons sit below the fold at 320x568 and a ListView builds lazily, so they are reached by
       // scrolling -- an assertion that fails without it is testing the viewport, not the copy.
-      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await tester.scrollUntilVisible(find.text('حفظ التفضيلات'), 150, scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       expect(find.text('حفظ التفضيلات'), findsOneWidget);
       // The send hour and timezone are separate fields, not one run-on line.
+      await tester.scrollUntilVisible(find.text('ساعة الإرسال'), -150, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
       expect(find.text('ساعة الإرسال'), findsOneWidget);
       expect(find.text('18:00'), findsOneWidget);
       expectRtlAndNoOverflow(tester);
@@ -527,9 +611,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // The rows sit under the switches and the email field, and a ListView builds lazily at 320x568.
-      await tester.drag(find.byType(ListView), const Offset(0, -200));
+      await tester.scrollUntilVisible(
+        find.text('أرسلنا رابط التأكيد. لن يصل الملخّص إلى هذا العنوان قبل تأكيده.'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
-      expect(find.text('تم إرسال رابط التأكيد — لن يستلم هذا العنوان أي ملخّص قبل التأكيد'), findsOneWidget);
+      expect(find.text('أرسلنا رابط التأكيد. لن يصل الملخّص إلى هذا العنوان قبل تأكيده.'), findsOneWidget);
       expect(find.byKey(const ValueKey('digestRecipient-grandma@example.com')), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
@@ -556,14 +644,106 @@ void main() {
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(ListView), const Offset(0, -200));
+      // The Bureau's longer switch titles (#857) push the row further down at 320x568, so scroll to it
+      // instead of dragging a fixed distance; the ListView builds lazily.
+      await tester.scrollUntilVisible(
+        find.text('لم يُرسَل بعد: هناك تأكيدات كثيرة بانتظار الردّ. حاول مرة أخرى غدًا.'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       expect(
         find.text('لم يُرسَل بعد: هناك تأكيدات كثيرة بانتظار الردّ. حاول مرة أخرى غدًا.'),
         findsOneWidget,
       );
-      expect(find.textContaining('تم إرسال رابط التأكيد'), findsNothing);
+      expect(find.textContaining('أرسلنا رابط التأكيد'), findsNothing);
       expectRtlAndNoOverflow(tester);
+    });
+  });
+
+  group('Arabic wording approved in #604', () {
+    final ar = lookupAppLocalizations(const Locale('ar'));
+
+    test('appName stays OSRA', () {
+      expect(ar.appName, 'OSRA');
+    });
+
+    test('commandRefusedBackgroundLocation', () {
+      expect(
+        ar.commandRefusedBackgroundLocation('رن', 'Pixel 7'),
+        'لم يُرسل «رن» إلى Pixel 7: لم يمنح الجهاز إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.',
+      );
+    });
+
+    test('commandRefusedLocationPermission', () {
+      expect(
+        ar.commandRefusedLocationPermission('رن', 'Pixel 7'),
+        'لم يُرسل «رن» إلى Pixel 7: لا يوجد إذن موقع على الجهاز. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح إذن الموقع.',
+      );
+    });
+
+    test('commandRefusedLockScreen', () {
+      expect(
+        ar.commandRefusedLockScreen,
+        'لا يمكن تثبيت القفل على جهاز طفلك: فعّل خدمة إمكانية الوصول لتطبيق أسرة للأطفال على ذلك الجهاز.',
+      );
+    });
+
+    test('commandRefusedWebFilterStart', () {
+      expect(
+        ar.commandRefusedWebFilterStart,
+        'تعذّر بدء إيقاف الإنترنت على جهاز طفلك. افتح تطبيق أسرة للأطفال على ذلك الجهاز وحاول مرة أخرى.',
+      );
+    });
+
+    test('commandRefusedWebFilter', () {
+      expect(ar.commandRefusedWebFilter, 'تصفية الويب غير مُعدّة على جهاز طفلك، لذا لم يتوقف الإنترنت.');
+    });
+
+    test('commandRefusedUnsupportedCommand', () {
+      expect(ar.commandRefusedUnsupportedCommand, 'يحتاج هذا الأمر إلى إصدار أحدث من تطبيق أسرة للأطفال على جهاز طفلك.');
+    });
+
+    test('scanQr', () {
+      expect(ar.scanQr, 'امسح رمز QR باستخدام تطبيق أسرة للأطفال على جهاز الطفل.');
+    });
+
+    test('pairClaimDataCleared', () {
+      expect(
+        ar.pairClaimDataCleared,
+        'مُسحت بيانات تطبيق أسرة للأطفال على هذا الهاتف، لذلك فقد حمايته. اسمح به فقط إذا كنت تتوقع ذلك.',
+      );
+    });
+
+    test('appearanceDesc', () {
+      expect(ar.appearanceDesc, 'يتبع هذا الجهاز إعدادات النظام. يُطبَّق الوضع الفاتح أو الداكن على تطبيق أسرة فقط.');
+    });
+
+    test('languageDesc', () {
+      expect(ar.languageDesc, 'يتبع هذا الجهاز إعدادات النظام. تُطبَّق اللغة الإنجليزية أو العربية على تطبيق أسرة فقط.');
+    });
+
+    test('onboardingWelcomeTitle', () {
+      expect(ar.onboardingWelcomeTitle, 'مرحبًا بك في تطبيق أسرة');
+    });
+
+    test('onboardingPairIntro', () {
+      expect(ar.onboardingPairIntro('Alex'), 'افتح تطبيق أسرة للأطفال على هاتف Alex واختر الإقران برمز.');
+    });
+
+    test('alertCallBypassNote', () {
+      expect(
+        ar.alertCallBypassNote,
+        'تم حظر تطبيق المكالمات، لكن المكالمة استمرت خلف شاشة الحظر. لا يستطيع تطبيق أسرة للأطفال إنهاء مكالمة تطبيق آخر، لذا تبقى الشاشة محظورة حتى تنتهي المكالمة.',
+      );
+    });
+
+    test('alertTitleDataCleared', () {
+      expect(ar.alertTitleDataCleared, 'مُسحت بيانات تطبيق أسرة للأطفال على أحد الهواتف');
+    });
+
+    test('phoneSetupOtherSpaceOther', () {
+      expect(ar.phoneSetupOtherSpaceOther, 'في هذا الهاتف مساحة أخرى، وقد لا يصل تطبيق أسرة للأطفال إلى التطبيقات داخلها.');
     });
   });
 
@@ -578,6 +758,16 @@ void main() {
       expect(ar.serverLabel, 'الخادم (السيرفر)');
       expect(ar.totalAverage(300, 43), 'الإجمالي: 300 دقيقة · المتوسط: 43 دقيقة يوميًا');
       expect(ar.digestPrefsPushBody, 'إرسال التنبيهات الحرجة كإشعارات فورية');
+      // #570: Karim's clone-space sentence (2026-11-11), pinned in both locales.
+      expect(
+        ar.phoneSetupOtherSpaceClone,
+        'هذا الهاتف يحتوي على مساحة أخرى مؤمنة، ربما تتيح هذه المساحة تشغيل أكثر من نسخة من نفس التطبيق، وقد لا يتمكن هذا التطبيق من مراقبتها طالما لم يتم إلغاء هذه الخاصية من قسم الإعدادات الخاصة بالهاتف.',
+      );
+      final en = await AppLocalizations.delegate.load(const Locale('en'));
+      expect(
+        en.phoneSetupOtherSpaceClone,
+        'This phone has another secure space that may run cloned apps (more than one copy of the same app). OSRA may not be able to monitor it until it is turned off in the phone\'s Settings.',
+      );
     });
 
     test('the screen-time value reads used-then-limit', () async {
@@ -599,7 +789,8 @@ void main() {
       final ar = await arabic();
       final en = await AppLocalizations.delegate.load(const Locale('en'));
       expect(ar.digestPrefsEmailsLabel, 'عناوين البريد الإلكتروني');
-      expect(ar.digestPrefsEmailsHelper, 'لتلقي الملخّص (افصل بينها بفواصل)');
+      expect(ar.digestPrefsEmailsHelper, 'يُرسَل الملخّص إلى هذه العناوين.');
+      expect(ar.digestPrefsAddEmail, 'إضافة عنوان بريد إلكتروني');
       expect(en.digestPrefsEmailsLabel, 'Digest emails');
       expect(en.digestPrefsEmailsHelper, isNotEmpty);
     });
@@ -638,7 +829,7 @@ void main() {
       final ar = await arabic();
       final en = await AppLocalizations.delegate.load(const Locale('en'));
       expect(ar.alertTitleFor('sos', 'SOS pressed', isEnglish: false), 'تم الضغط على زر الاستغاثة');
-      expect(ar.alertTitleFor('web_threat', 'Blocked site attempted', isEnglish: false), 'تمت محاولة زيارة موقع محظور');
+      expect(ar.alertTitleFor('web_threat', 'Blocked site', isEnglish: false), 'موقع محظور');
       expect(ar.alertTitleFor('screen_time_exceeded', 'Daily limit reached', isEnglish: false), 'تم بلوغ الحد اليومي');
       // An unknown category: English keeps the server's own title (it is already
       // English and says more than "Alert"), any other locale shows the generic one.
@@ -651,13 +842,82 @@ void main() {
       final ar = await arabic();
       final en = await AppLocalizations.delegate.load(const Locale('en'));
       expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'block_bypass'), 'An app got around the block');
-      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'agent_data_cleared'), "OSRA's data was cleared on a phone");
-      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'protection_screen_opened'), en.alertTitleTamper);
+      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'agent_data_cleared'), "OSRA Kids' data was cleared on a phone");
+      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'protection_screen_opened'), en.alertTitleRemovalAttempt);
+      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'some_future_type'), en.alertTitleTamper);
       expect(en.alertTitleFor('tamper', 'x', isEnglish: true), en.alertTitleTamper);
       expect(ar.alertTitleFor('tamper', 'x', isEnglish: false, tamperType: 'block_bypass'), ar.alertTitleBlockBypass);
       expect(ar.alertTitleBlockBypass, isNot(en.alertTitleBlockBypass));
       // The type only refines a tamper alert; another category ignores it.
       expect(en.alertTitleFor('sos', 'x', isEnglish: true, tamperType: 'block_bypass'), en.alertTitleSos);
+    });
+
+    // Karim, 23 Nov (#1010): every tamper type an agent or the server sends has its own title in all 7 locales.
+    test('every tamper type the agents and the server send has its own title in EN and AR', () async {
+      final ar = await arabic();
+      final en = await AppLocalizations.delegate.load(const Locale('en'));
+      const types = <String>[
+        'block_bypass',
+        'agent_data_cleared',
+        'app_uninstalled',
+        'lock_screen_missing',
+        'protection_removed_for_uninstall',
+        'protection_ended',
+        'setup_complete',
+        'setup_incomplete',
+        'setup_incomplete_permissions',
+        'permission_missing',
+        'miui_launch_blocked',
+        'device_replaced',
+        'tray_pipe_create_failed',
+        'tray_offline_fallback',
+        'restriction_store_write_failed',
+        'computer_zone_changed',
+        'location_disabled',
+        'location_restored',
+        'accessibility_restored',
+        'battery_exemption_lost',
+        'notifications_off',
+        'replaced',
+        'device_silent',
+        'accessibility',
+        'accessibility_off',
+        'device_admin_removed',
+        'protection_screen_opened',
+        'parent_pin_locked',
+        'parent_pin_set',
+        'parent_pin_count_reset',
+        'unlocked_by_parent_pin',
+        'content_filter_disconnected',
+        'proxy_failed',
+        'private_dns_bypass',
+        'proxy_disabled',
+        'overlay_revoked',
+      ];
+      for (final t in types) {
+        expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: t), isNot(en.alertTitleTamper), reason: t);
+        expect(ar.alertTitleFor('tamper', 'x', isEnglish: false, tamperType: t), isNot(ar.alertTitleTamper), reason: t);
+      }
+      // #2167: a parent who was finishing the setup read "Protection tampered with". Mutant: the type without a title.
+      for (final l10n in [en, ar]) {
+        expect(
+          l10n.alertTitleFor('tamper', 'x', isEnglish: l10n == en, tamperType: 'setup_incomplete_permissions'),
+          l10n.alertTitleSetupIncomplete,
+        );
+      }
+      expect(en.alertTitleFor('tamper', 'Agent updated', isEnglish: true, tamperType: 'replaced'), 'OSRA Kids was updated on a phone');
+      expect(ar.alertTitleFor('tamper', 'Agent updated', isEnglish: false, tamperType: 'replaced'), 'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف');
+      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'device_silent'), 'A device stopped reporting');
+    });
+
+    // Mutants: rename the list in one language and leave the old name in this sentence; bring back a promise about
+    // "educational apps", which no device keeps.
+    test('the pause question names the "Always allowed" list as the app does, in every language', () {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final l10n = lookupAppLocalizations(locale);
+        expect(l10n.pauseInternetBody, contains(l10n.alwaysAllowed), reason: locale.languageCode);
+      }
+      expect(lookupAppLocalizations(const Locale('en')).pauseInternetBody, isNot(contains('Educational')));
     });
 
     /// The drift guard for the blocking finding: the fixture, the mapping and
@@ -676,7 +936,9 @@ void main() {
         expect(arTitle, isNot(ar.alertTitleGeneric), reason: 'ar "$category" fell through to the generic title');
         expect(arTitle, isNot('SERVER TITLE'), reason: 'ar "$category" leaked the server English title');
       }
-      expect(serverAlertCategories, hasLength(13));
+      // #1066 parts B+E: app_first_used joins the server enum, so the count moves with it; so do
+      // #1646's update_declined and #1811's helpline_visit.
+      expect(serverAlertCategories, hasLength(17));
     });
 
     /// `serverAlertCategories` is a copy of the server's enum, so it is checked
@@ -714,16 +976,45 @@ void main() {
       // reads as itself instead of an empty label.
       expect(en.alertCategory('not_a_category'), 'not_a_category');
       expect(ar.alertCategory('not_a_category'), 'not_a_category');
+
+      // #889: device_restarted is emitted by the telemetry route rather than InternalAlertSchema,
+      // and must still translate both its chip label and alert title cleanly in EN & AR.
+      expect(en.alertCategory('device_restarted'), en.alertCategoryDeviceRestarted);
+      expect(ar.alertCategory('device_restarted'), ar.alertCategoryDeviceRestarted);
+      expect(ar.alertCategory('device_restarted'), isNot('device_restarted'));
+      expect(en.alertTitleFor('device_restarted', 'SERVER', isEnglish: true), en.alertDeviceRestartedTitle);
+      expect(ar.alertTitleFor('device_restarted', 'SERVER', isEnglish: false), ar.alertDeviceRestartedTitle);
+      expect(ar.alertTitleFor('device_restarted', 'SERVER', isEnglish: false), isNot('SERVER'));
     });
 
     test('search risk tags are localized, with the raw key only as a fallback', () async {
       final ar = await arabic();
       final en = await AppLocalizations.delegate.load(const Locale('en'));
-      expect(ar.searchRiskCategory('substance_use'), 'تعاطي المواد');
+      expect(ar.searchRiskCategory('substance_use'), 'تعاطي المواد المخدّرة');
       expect(ar.searchRiskCategory('self_harm'), 'إيذاء النفس');
       expect(ar.searchRiskCategory('grooming_risk'), 'استدراج');
+      expect(ar.searchRiskCategory('late_night'), 'في وقت متأخر ليلًا');
       expect(en.searchRiskCategory('substance_use'), 'Substance use');
-      expect(en.searchRiskCategory('late_night'), 'late_night');
+      expect(en.searchRiskCategory('late_night'), 'Late at night');
+      expect(en.searchRiskCategory('future_tag'), 'future_tag');
+      expect(ar.searchRiskCategory('future_tag'), 'future_tag');
+    });
+
+    test('#1637 gambling search risk tag is localized across all 7 OSRA locales', () async {
+      final expected = <String, String>{
+        'en': 'Gambling',
+        'ar': 'المقامرة',
+        'fr': 'Jeux d’argent',
+        'id': 'Perjudian',
+        'ms': 'Perjudian',
+        'tr': 'Kumar',
+        'ur': 'جوا',
+      };
+      for (final entry in expected.entries) {
+        final loc = await AppLocalizations.delegate.load(Locale(entry.key));
+        expect(loc.searchRiskCategory('gambling'), entry.value, reason: 'locale=${entry.key}');
+        expect(loc.searchRiskCategory(' GAMBLING '), entry.value, reason: 'trimmed locale=${entry.key}');
+      }
     });
   });
 
@@ -771,29 +1062,23 @@ void main() {
       expect(rect.width, greaterThan(0));
     }
 
-    testWidgets('320x568: the action is a tooltipped icon and still opens the rules editor', (tester) async {
-      await pumpChildDetail(tester, 320);
-      final action = find.byKey(const ValueKey('editRulesButton'));
-      expect(action, findsOneWidget);
-      // The compact shape: an icon with the label as its tooltip, not a text
-      // button that runs out of room.
-      expect(tester.widget<IconButton>(action).tooltip, 'تعديل القواعد');
-      expect(find.widgetWithText(TextButton, 'تعديل القواعد'), findsNothing);
-      expectInsideAppBar(tester, action);
-      expect(drainExceptions(tester), isEmpty);
-
-      await tester.tap(action);
-      await tester.pumpAndSettle();
-      expect(find.byType(RulesEditorScreen), findsOneWidget);
-    });
-
-    for (final width in <double>[360, 375, 411]) {
-      testWidgets('${width.toInt()}px: the label shows in full and opens the rules editor', (tester) async {
+    for (final width in <double>[320, 360, 375, 411]) {
+      testWidgets('${width.toInt()}px: the rules button shows its name and opens the rules editor', (tester) async {
         await pumpChildDetail(tester, width);
-        final action = find.byKey(const ValueKey('editRulesButton'));
+        // The test font's square letters are wider than real ones, so narrow widths get the menu form here.
+        final menu = find.byKey(const ValueKey('childActionsMenu'));
+        final compact = menu.evaluate().isNotEmpty;
+        if (compact) {
+          expectInsideAppBar(tester, menu);
+          await tester.tap(menu);
+          await tester.pumpAndSettle();
+        }
+        final action = compact
+            ? find.byWidgetPredicate((w) => w is PopupMenuItem<String> && w.value == 'rules')
+            : find.byKey(const ValueKey('editRulesButton'));
         expect(action, findsOneWidget);
-        expect(find.widgetWithText(TextButton, 'تعديل القواعد'), findsOneWidget);
-        expectInsideAppBar(tester, action);
+        expect(find.descendant(of: action, matching: find.text('تعديل القواعد')), findsOneWidget);
+        if (!compact) expectInsideAppBar(tester, action);
         expect(drainExceptions(tester), isEmpty);
 
         await tester.tap(action);

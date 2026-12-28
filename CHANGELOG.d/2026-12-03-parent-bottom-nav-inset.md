@@ -1,0 +1,1 @@
+- The Remove child button on the child Overview tab (plus sibling scrolled destructive-action screens: Consent, Withdraw consent, Delete account, and the Apps/Location child tabs) now adds the bottom system inset (`MediaQuery.paddingOf(context).bottom`) to its scroll padding so trailing buttons stay above Android's 3-button navigation bar (`apps/parent-app`, #1427).

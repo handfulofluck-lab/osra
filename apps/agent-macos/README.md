@@ -15,8 +15,10 @@
 | Path | Purpose |
 |---|---|
 | `FamilyShield.Agent.MacOS.csproj` | `net8.0-macos` (Microsoft.NET.Sdk, nullable + implicit usings). References **Microsoft.Data.Sqlite 8.0.6** and **System.Reactive 6.0.1** only — deliberately **no Titanium.Web.Proxy**: macOS traffic filtering is entitlement-bound via NetworkExtension, not a user-space WinINET proxy. |
-| `Services/PortableStatus.cs` | The one working service: writes `~/Library/Application Support/FamilyShield/status.json` every 60 s with `state` / `paused` / `updatedAt` placeholders. Proves the folder compiles, runs, and persists state on macOS. |
-| `Program.cs` | Entry point that starts `PortableStatus`. |
+| `Services/PortableStatus.cs` | The one working service: writes `~/Library/Application Support/OSRA/status.json` every 60 s with `state` / `paused` / `updatedAt` placeholders. Proves the folder compiles, runs, and persists state on macOS. |
+| `Services/DataFolderMigration.cs` | One-time migration of the legacy `~/Library/Application Support/FamilyShield` folder to `~/Library/Application Support/OSRA` (issue #608). Renames the legacy folder when the new folder is absent; leaves both intact when both exist. A failed rename is reported (not thrown) and always leaves the legacy folder untouched. |
+| `tests/FamilyShield.Agent.MacOS.Tests/` | Pure `net8.0` xunit target (Windows/Linux-runnable, linked sources) covering the migration's old-only, both-present, neither/idempotent, move-failure, and active-path cases. |
+| `Program.cs` | Entry point that starts `PortableStatus` and returns its exit code (non-zero when the migration fails). |
 | `scripts/build-macos.sh` | `dotnet publish -c Release -r osx-arm64` (default) or `osx-x64`, self-contained, to `dist/<rid>/`. |
 | `scripts/run-macos.sh` | `dotnet run` for dev (framework-dependent). |
 
@@ -29,15 +31,15 @@ is exactly what survives the port and what must be replaced.
 |---|---|
 | `Services/LocalRuleStore.cs` | **Portable as-is.** SQLite via Microsoft.Data.Sqlite + `System.Text.Json`; zero Win32/WinINET/WinForms usage. Copy the file verbatim. |
 | `Services/TelemetryUploader.cs` | **Portable minus one block.** The 5-minute batch upload core (URL log, app-usage rows, activity events) is pure. The trailing `BatteryStatus` class P/Invokes `kernel32.dll!GetSystemPowerStatus` — replace with an `IOPSCopyPowerInfo` P/Invoke or delete the field. Any WinForms pause overlay must be re-created (see `LockOverlay`); this service itself does not reference WinForms. |
-| `Services/RuleSyncService.cs` | **Portable minus Win32 seams.** The 60 s poll loop, command dispatch (`pause_internet`, `bonus_time`, `wind_down`, …) and rule merging are pure. It currently wires Windows-specific test/production seams that need macOS equivalents: `TamperChecks.RegistryReader` (registry) → NESettings/`SCDynamicStoreCopyValue` proxy readback; `AgentStatus.ProxyRunning` → `NEInternetFilterManager` status; `SosHotkey` (`RegisterHotKey`, Shift+F11) → `NSEvent.addGlobalMonitorForEvents` (requires Accessibility permission) or a menu-bar SOS button. |
-| `Services/ApiClient.cs`, `AgentConfig.cs`, `Dtos.cs`, `TimeWindows.cs`, `PauseGate.cs` | **Portable pending review** — no Windows-only APIs observed; expected to copy with namespace changes. `PauseGate` logic (pause vs bedtime vs always-allowed precedence) is pure. |
-| `Services/WebFilterProxy.cs` | **Not portable.** Titanium.Web.Proxy + WinINET system-proxy pinning (`InternetSetOption`). Replace with a NetworkExtension **content-filter provider** (see entitlements below) or drop web filtering in favour of Screen Time web shields. |
+| `Services/RuleSyncService.cs` | **Portable minus Win32 seams.** The 60 s poll loop, command dispatch (`pause_internet`, `bonus_time`, `wind_down`, …) and rule merging are pure. It currently wires Windows-specific test/production seams that need macOS equivalents: `TamperChecks.RegistryReader` (registry) → NESettings/`SCDynamicStoreCopyValue` proxy readback; the web filter's status → `NEInternetFilterManager` status; `SosHotkey` (`RegisterHotKey`, Shift+F11) → `NSEvent.addGlobalMonitorForEvents` (requires Accessibility permission) or a menu-bar SOS button. |
+| `Services/ApiClient.cs`, `AgentConfig.cs`, `Dtos.cs`, `TimeWindows.cs` | **Portable pending review** — no Windows-only APIs observed; expected to copy with namespace changes. |
+| `Services/WebFilter/` | **Decisions portable** (`DnsFilterTable`, `DnsMessage`); the Windows DNS, firewall and policy parts are not. Replace those with a NetworkExtension **content-filter provider** (see entitlements below) or drop web filtering in favour of Screen Time web shields. |
 | `Services/HttpsInterception.cs` | **Not portable** (cert injection into Windows user store). macOS equivalent: install a root CA into the System keychain (user-consented, documented risk — same policy as Windows `FS_HTTPS_INSPECT=1`). |
 | `Services/ScreenTimeEnforcer.cs` | **Replace — but NOT with Apple's Screen Time frameworks.** Corrected 2026-11-11 by ADR-0036: Apple lists `FamilyControls` authorisation for iOS and iPadOS only, so a Mac app cannot use `ManagedSettings` shields. Use the frontmost-app overlay (Tier 1) and, if Apple grants it, an Endpoint Security client (Tier 2). |
 | `Services/ProcessMonitor.cs` | **Partial.** App-usage counters need a process enumerator — replace WMI/registry paths with `libproc` (`proc_listpids`) or `ps` parsing; VPN-interface detection via `SystemConfiguration.SCNetworkInterfaceCopyAll`. |
 | `Services/LockOverlay.cs`, `PairingDialog.cs` | **Rewrite UI.** Avalonia (cross-platform, pairs with the ported services) or AppKit/NSWindow. WinForms does not exist on macOS. |
 | `Services/SafeSearch.cs` | **Portable** (URL rewriting rules) once the filter pipeline it plugs into is re-platformed. |
-| `Services/TamperChecks.cs` | **Rewrite.** Registry proxy readback → NESettings/proxy plist readback; keep known-VPN process-name matching. |
+| `Services/TamperChecks.cs` | Keep the known-VPN name matching; read the interfaces the macOS way. |
 
 ## Entitlement requirements (why this can't be "just compile it")
 
@@ -62,11 +64,16 @@ this phase ships scaffolding + scripts instead of a compiled agent:
 
 1. On a Mac with the .NET 8 SDK: `bash scripts/build-macos.sh` (or `osx-x64`) publishes a
    self-contained `FamilyShield.Agent.MacOS` binary; `bash scripts/run-macos.sh` starts it
-   and creates/updates `~/Library/Application Support/FamilyShield/status.json` every 60 s.
+   and creates/updates `~/Library/Application Support/OSRA/status.json` every 60 s.
 2. That is the entire verified scope: **status file I/O only**. No pairing, no rule sync,
    no filtering, no telemetry — those arrive service-by-service per the porting map.
 3. csproj XML inspected on Windows; `net8.0-macos` compilation is Mac-only by definition
    (Apple SDK bindings). Do not attempt to build this folder on Windows.
+4. The one-time FamilyShield→OSRA migration (`Services/DataFolderMigration.cs`) is pure .NET
+   and is covered by the Windows/Linux-runnable `tests/FamilyShield.Agent.MacOS.Tests/` project
+   (`dotnet test`), which `.github/workflows/agent-macos.yml` runs on `ubuntu-latest` when
+   `apps/agent-macos/**` changes. On a migration I/O failure the app prints a clear message to
+   stderr and exits non-zero rather than crashing.
 
 ## Next steps (in order)
 

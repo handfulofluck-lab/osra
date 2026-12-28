@@ -67,6 +67,12 @@ public sealed class ScreenTimeEnforcer : BackgroundService
     /// </summary>
     internal void Evaluate(DateTime now)
     {
+        if (_store.ServicePaused)
+        {
+            HideOverlay(); // #2024
+            return;
+        }
+
         if (!TryGetParentPin(out var pin))
         {
             // Audit finding 1: with no PIN there is nothing that only a parent can dismiss, so a
@@ -87,24 +93,22 @@ public sealed class ScreenTimeEnforcer : BackgroundService
             _log.LogInformation("Bedtime window active ({Start}-{End}); locking workstation and asserting PIN overlay",
                 rules.BedtimeStart, rules.BedtimeEnd);
             LockWorkstationAction();
-            ShowOverlay(pin, "OSRA",
-                "Bedtime active. Ask a parent to enter the PIN to unlock.");
+            ShowOverlay(pin, AgentStrings.AppName(), AgentStrings.OverlayBedtimeMessage());
             return;
         }
 
-        var limit = EffectiveLimit(rules, now.DayOfWeek);
-        if (limit <= 0)
+        var limit = EffectiveLimit(rules, now.DayOfWeek, _store.BonusMinutesOn(now));
+        if (limit <= 0 || limit >= RuleSetSnapshot.NoDailyLimitMinutes)
         {
             HideOverlay();
-            return; // NOTE: limit <= 0 means "no daily cap configured".
+            return; // NOTE: <= 0 or >= 1440 (#1577) means no daily cap for today (bedtime above still applies).
         }
 
         var used = _store.MinutesUsedToday();
         if (used >= limit)
         {
             _log.LogInformation("Screen-time limit reached: {Used}/{Limit} minutes; showing PIN overlay", used, limit);
-            ShowOverlay(pin, "OSRA",
-                "Screen time limit reached. Ask a parent to enter the PIN.");
+            ShowOverlay(pin, AgentStrings.AppName(), AgentStrings.OverlayScreenTimeMessage());
         }
         else
         {
@@ -116,38 +120,39 @@ public sealed class ScreenTimeEnforcer : BackgroundService
     /// Resolves the per-install parent PIN; a missing PIN refuses to arm and is logged once per
     /// run (not once per 60 s tick) so the reason is visible without flooding the console.
     /// </summary>
-    private bool TryGetParentPin(out string pin)
+    private bool TryGetParentPin(out string pinHash)
     {
-        var configured = ParentPinPolicy.Normalize(_config.ParentPin);
+        var configured = ParentPinPolicy.NormalizeConfiguredHash(_config.ParentPin);
         if (configured is not null)
         {
-            pin = configured;
+            pinHash = configured;
             LastArmRefusal = null;
             _pinRefusalLogged = false;
             return true;
         }
 
-        pin = string.Empty;
+        pinHash = string.Empty;
         LastArmRefusal = "screen_time";
         if (!_pinRefusalLogged)
         {
             _pinRefusalLogged = true;
             _log.LogError(
-                "Refusing to arm bedtime/screen-time: no parent PIN is configured. Set parentPin in {Config} " +
-                "to a {Min}-{Max} digit PIN, or set DESKTOP_PARENT_PIN and restart once; OSRA does not use a default PIN.",
+                "Refusing to arm bedtime/screen-time: no valid parent PIN hash is configured in {Config}; " +
+                "pair the device to establish a {Min}-{Max} digit parent PIN.",
                 AgentConfig.FileName, ParentPinPolicy.MinLength, ParentPinPolicy.MaxLength);
         }
         return false;
     }
 
     /// <summary>
-    /// Effective daily cap for <paramref name="day"/>: the weekday/weekend base limit plus the
-    /// bonus minutes granted today (Feature #10). The API republishes the rules payload with
-    /// the running bonusMinutesToday total on every grant, so the 60 s rule poll picks grants
-    /// up within one cycle. internal so the limit math is unit-testable.
+    /// Effective cap for <paramref name="day"/>, including grants recorded for that day.
     /// </summary>
-    internal static int EffectiveLimit(RuleSetSnapshot rules, DayOfWeek day) =>
-        rules.EffectiveDailyLimit(day) + Math.Max(0, rules.BonusMinutesToday);
+    internal static int EffectiveLimit(RuleSetSnapshot rules, DayOfWeek day, int bonusMinutes)
+    {
+        var baseline = rules.EffectiveDailyLimit(day);
+        if (baseline <= 0) return 0;
+        return (int)Math.Min(RuleSetSnapshot.NoDailyLimitMinutes, (long)baseline + Math.Max(0, bonusMinutes));
+    }
 
     [DllImport("user32.dll")]
     private static extern bool LockWorkStation();

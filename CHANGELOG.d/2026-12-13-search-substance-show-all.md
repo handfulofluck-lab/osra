@@ -1,0 +1,3 @@
+### Searches: every web search shows on the Social tab, and substance terms alert (Karim's live test, 13 Dec)
+- Before: a Google/Bing/other-engine search that was not a concern was dropped (only YouTube searches showed as "Searched: …"), and the search keyword rules had no substance terms, so "vape" or "smoking" searched on the Flip4 showed nothing.
+- After: every web search is stored encrypted at `info` and shows on the child's Social tab like YouTube (no alert for a safe one). A whole-word substance term (vape, vaping, e-cig, cigarettes, smoking, weed, cannabis, nicotine, alcohol, vodka, cocaine, …) flags the search as `substance_use` at warning and raises the existing search alert. `services/api/src/routes/content.ts`; tests in `services/api/test/content.test.ts`.

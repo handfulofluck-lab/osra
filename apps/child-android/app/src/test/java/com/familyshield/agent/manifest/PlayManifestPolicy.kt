@@ -25,13 +25,13 @@ object PlayManifestPolicy {
     val ALLOWED_PERMISSIONS: Map<String, String> = linkedMapOf(
         "android.permission.INTERNET" to "src/main — API calls",
         "android.permission.ACCESS_FINE_LOCATION" to "src/main — locate (plan 1.7); Play location declaration at release",
+        "android.permission.ACCESS_COARSE_LOCATION" to "src/main — Android 12+ lets the person choose approximate location; asked together with the exact one",
         "android.permission.ACCESS_BACKGROUND_LOCATION" to "src/main — locate while backgrounded; its own Play declaration (ADR-0021, Not decided here)",
         "android.permission.FOREGROUND_SERVICE" to "src/main — LocationService / FilterVpnService (#128)",
         "android.permission.FOREGROUND_SERVICE_LOCATION" to "src/main — LocationService foregroundServiceType=location (#128)",
         "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" to "src/main — FilterVpnService foregroundServiceType=specialUse (#128)",
         "android.permission.WAKE_LOCK" to "src/main — command polling",
         "android.permission.RECEIVE_BOOT_COMPLETED" to "src/main — BootReceiver",
-        "android.permission.SCHEDULE_EXACT_ALARM" to "src/main — schedule windows",
         "android.permission.PACKAGE_USAGE_STATS" to "src/main — usage/app-limit statistics (user-granted; ADR-0021 keeps it)",
         "android.permission.SYSTEM_ALERT_WINDOW" to "src/main — block/tamper overlays (ADR-0010)",
         "android.permission.POST_NOTIFICATIONS" to "src/main — API 33+ foreground notification",
@@ -49,11 +49,24 @@ object PlayManifestPolicy {
         "android.permission.READ_CALL_LOG" to "ADR-0021 decision 2 — Play's Call-Log policy has no parental-control exception",
         "android.permission.QUERY_ALL_PACKAGES" to "ADR-0021 decision 5 — package visibility is the narrow <queries> block",
         "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" to "ADR-0016 §4, ADR-0021 decision 1 — the listener is Full-only",
+        // #1636: the one-tap battery Allow dialog is Full-only. Play's policy limits the permission, and the
+        // Play artefact keeps the settings-list route (ADR-0016 flavour split), so a merge that pulls it in
+        // from a library must fail here rather than at review.
+        "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" to "#1636 — battery Allow dialog is Full-only; Play keeps the settings-list route",
+        // Both exact-alarm permissions: OSRA Kids sets only inexact alarms (ServiceRevivalScheduler), and Play
+        // asks for a reason for each. Nothing may bring one back without a use for it.
+        "android.permission.SCHEDULE_EXACT_ALARM" to "no exact alarm is set; Play asks for a declared use",
+        "android.permission.USE_EXACT_ALARM" to "no exact alarm is set; Play limits it to alarm and calendar apps",
         "android.permission.READ_PHONE_STATE" to "not allowed by ADR-0021 (no listed exception) and not needed by ADR-0003 device auth",
         "android.permission.RECEIVE_SMS" to "same Play SMS policy as READ_SMS — Full-only",
         "android.permission.SEND_SMS" to "same Play SMS policy as READ_SMS — Full-only",
         "android.permission.WRITE_CALL_LOG" to "same Play Call-Log policy as READ_CALL_LOG — Full-only",
         "android.permission.PROCESS_OUTGOING_CALLS" to "same Play Call-Log policy as READ_CALL_LOG — Full-only",
+        // ADR-0039 R3: the Full build installs its own updates, so it needs this. Play forbids it outside an
+        // approved updater, and the store artefact must never carry it — a leaked `REQUEST_INSTALL_PACKAGES` in
+        // the Play build is a policy rejection, not a warning.
+        "android.permission.REQUEST_INSTALL_PACKAGES" to "ADR-0039 R3 — self-update is Full only; Play forbids it",
+        "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" to "ADR-0039 R3 — only Full manages its own updates",
     )
 
     /** Intent actions that may only be registered by the Full artefact. */
@@ -82,6 +95,7 @@ object PlayManifestPolicy {
         ),
         RequiredQuery("com.android.phone.EmergencyDialer.DIAL", null, "#83 emergency-dialer exemption — S1 depends on it"),
         RequiredQuery("android.intent.action.DIAL", null, "#83 emergency-dialer exemption — S1 depends on it"),
+        RequiredQuery("android.net.VpnService", null, "VPN provider classification also covers apps without launcher activities"),
     )
 
     const val MONITORING_FLAG = "isMonitoringTool"
@@ -203,8 +217,14 @@ object PlayManifestPolicy {
             problems += "$expectedClass must require android.permission.BIND_DEVICE_ADMIN, " +
                 "found ${receiver.permission ?: "no android:permission"}"
         }
-        if ("android.app.action.DEVICE_ADMIN_ENABLED" !in receiver.intentActions) {
-            problems += "$expectedClass has no android.app.action.DEVICE_ADMIN_ENABLED intent filter"
+        for (requiredAction in listOf(
+            "android.app.action.DEVICE_ADMIN_ENABLED",
+            "android.app.action.DEVICE_ADMIN_DISABLE_REQUESTED",
+            "android.app.action.DEVICE_ADMIN_DISABLED",
+        )) {
+            if (requiredAction !in receiver.intentActions) {
+                problems += "$expectedClass has no $requiredAction intent filter"
+            }
         }
         return problems
     }

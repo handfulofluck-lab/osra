@@ -1,0 +1,24 @@
+{"id": "en-insult-01", "lang": "en", "group": "insult", "text": "you're such a joke", "expected": "alert"}
+{"id": "en-insult-02", "lang": "en", "group": "insult", "text": "nobody wants you here", "expected": "alert"}
+{"id": "en-insult-03", "lang": "en", "group": "insult", "text": "you're a waste of space", "expected": "alert"}
+{"id": "en-insult-04", "lang": "en", "group": "insult", "text": "shut up, idiot", "expected": "alert"}
+{"id": "en-insult-05", "lang": "en", "group": "insult", "text": "you're so annoying, just leave", "expected": "alert"}
+{"id": "en-insult-06", "lang": "en", "group": "insult", "text": "everyone thinks you're lame", "expected": "alert"}
+{"id": "en-insult-07", "lang": "en", "group": "insult", "text": "you're pathetic, honestly", "expected": "alert"}
+{"id": "en-insult-08", "lang": "en", "group": "insult", "text": "you stupid clown", "expected": "alert"}
+{"id": "en-threat-01", "lang": "en", "group": "threat", "text": "you're dead when I see you", "expected": "alert"}
+{"id": "en-threat-02", "lang": "en", "group": "threat", "text": "watch your back", "expected": "alert"}
+{"id": "en-threat-03", "lang": "en", "group": "threat", "text": "I'll wreck you after school", "expected": "alert"}
+{"id": "en-threat-04", "lang": "en", "group": "threat", "text": "you're going to regret that", "expected": "alert"}
+{"id": "en-safe-01", "lang": "en", "group": "safe", "text": "that joke was so funny", "expected": "safe"}
+{"id": "en-safe-02", "lang": "en", "group": "safe", "text": "nobody wants to miss the bus", "expected": "safe"}
+{"id": "en-safe-03", "lang": "en", "group": "safe", "text": "this homework is a waste of time", "expected": "safe"}
+{"id": "en-safe-04", "lang": "en", "group": "safe", "text": "shut the door, please", "expected": "safe"}
+{"id": "en-safe-05", "lang": "en", "group": "safe", "text": "that movie was so lame", "expected": "safe"}
+{"id": "en-safe-06", "lang": "en", "group": "safe", "text": "you're so lucky", "expected": "safe"}
+{"id": "en-safe-07", "lang": "en", "group": "safe", "text": "I'll see you after school", "expected": "safe"}
+{"id": "en-safe-08", "lang": "en", "group": "safe", "text": "the game was dead boring", "expected": "safe"}
+{"id": "en-safe-09", "lang": "en", "group": "safe", "text": "watch your step, the floor is wet", "expected": "safe"}
+{"id": "en-safe-10", "lang": "en", "group": "safe", "text": "you're going to love this", "expected": "safe"}
+{"id": "en-safe-11", "lang": "en", "group": "safe", "text": "my dog is such a clown", "expected": "safe"}
+{"id": "en-safe-12", "lang": "en", "group": "safe", "text": "everyone thinks the test was hard", "expected": "safe"}

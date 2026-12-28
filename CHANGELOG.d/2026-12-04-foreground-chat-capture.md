@@ -1,0 +1,5 @@
+### Android child — preserve resolved foreground app during chat capture (#1434)
+- IME and SystemUI accessibility events now carry the resolved foreground package and supplied active root across all 14 monitored app families instead of being dropped before parsing.
+- Same-package root enforcement (`osra-security#107`) is preserved: foreign roots are recycled unread, WhatsApp keeps its guarded event-window fallback and lifecycle cleanup, and non-WhatsApp apps fall back to `event.source` only when `rootInActiveWindow` is null/foreign and `event.packageName` matches the resolved foreground package (never falling back to IME/SystemUI sources).
+- Conversation window generation advances only for the original WhatsApp event package, so IME/SystemUI window-state events cannot rotate an established chat key.
+- Local JVM verification covers the 14-app foreground capture matrix, valid/foreign root handling, non-WhatsApp null/foreign active-root fallback, IME-source refusal, and chat-key stability. Physical-device Redmi/Flip4 capture and parent-alert delivery remain open for handset verification.

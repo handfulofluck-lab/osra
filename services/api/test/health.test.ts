@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { healthRoutes } from "../src/routes/health.js";
+import { READY_TIMEOUT_MS, healthRoutes } from "../src/routes/health.js";
 import { MockRedis, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
@@ -56,6 +56,49 @@ describe("health routes", () => {
     expect(res.statusCode).toBe(503);
     expect(res.json().db).toBe("up");
     expect(res.json().redis).toBe("down");
+    await app.close();
+  });
+  it("/health/ready answers 200 when this task can query the database", async () => {
+    const app = await buildApp(healthRoutes, "");
+    const res = await app.inject({ method: "GET", url: "/health/ready" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ ok: true, version: "0.1.0", db: "up" });
+    expect(prismaMock.$queryRaw).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+
+  it("/health/ready answers 503 when the query fails (dead pool after a failover)", async () => {
+    const app = await buildApp(healthRoutes, "");
+    prismaMock.$queryRaw.mockRejectedValue(Object.assign(new Error("Timed out fetching a new connection from the connection pool"), { code: "P2024" }));
+    const res = await app.inject({ method: "GET", url: "/health/ready" });
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({ ok: false, version: "0.1.0", db: "down" });
+    await app.close();
+  });
+
+  it("/health/ready answers 503 within its own timeout when the query hangs", async () => {
+    vi.useFakeTimers();
+    try {
+      const app = await buildApp(healthRoutes, "");
+      prismaMock.$queryRaw.mockReturnValue(new Promise(() => undefined) as never);
+      const pending = app.inject({ method: "GET", url: "/health/ready" });
+      await vi.advanceTimersByTimeAsync(READY_TIMEOUT_MS + 1);
+      const res = await pending;
+      expect(res.statusCode).toBe(503);
+      expect(res.json().db).toBe("down");
+      await app.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("/health/ready ignores Redis, so a cache blip does not cycle tasks", async () => {
+    const app = await buildApp(healthRoutes, "");
+    await app.inject({ method: "GET", url: "/health/deep" });
+    const redis = MockRedis.instances[MockRedis.instances.length - 1];
+    redis.ping.mockRejectedValue(new Error("Connection refused"));
+    const res = await app.inject({ method: "GET", url: "/health/ready" });
+    expect(res.statusCode).toBe(200);
     await app.close();
   });
 });

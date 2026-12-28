@@ -1,7 +1,70 @@
 import 'package:dio/dio.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
+import 'package:flutter/material.dart';
 
+import '../../api/models.dart';
 import '../../api/permission_errors.dart';
+import '../../theme/app_tokens.dart';
+
+const resetPinCommand = 'reset_pin';
+
+/// #1108: what a parent can be told about one PIN reset.
+enum ResetPinState { waiting, changed, failed, notDelivered, unconfirmed, replaced }
+
+/// A replaced request says so whatever happened to it: a late confirmation belongs to that request alone and must
+/// never read as the newer one having worked.
+ResetPinState resetPinStateOf(DeviceCommand command) => command.supersededAt != null
+    ? ResetPinState.replaced
+    : switch (command.status) {
+        'acked' => ResetPinState.changed,
+        'failed' => ResetPinState.failed,
+        'expired' => ResetPinState.notDelivered,
+        'unconfirmed' => ResetPinState.unconfirmed,
+        _ => ResetPinState.waiting,
+      };
+
+/// The state of one command in the parent's words. A PIN reset has its own: "delivered" would not say whether the
+/// PIN changed, which is the only thing the parent wants to know.
+String commandStatusText(AppLocalizations l10n, DeviceCommand command) {
+  if (command.type != resetPinCommand) return l10n.commandStatus(command.status);
+  return switch (resetPinStateOf(command)) {
+    ResetPinState.waiting => l10n.resetPinWaiting,
+    ResetPinState.changed => l10n.resetPinChanged,
+    ResetPinState.failed => l10n.statusFailed,
+    ResetPinState.notDelivered => l10n.resetPinNotDelivered,
+    ResetPinState.unconfirmed => l10n.resetPinUnconfirmed,
+    ResetPinState.replaced => l10n.resetPinReplaced,
+  };
+}
+
+IconData commandStatusIcon(String status) => switch (status) {
+      'acked' => Icons.check_circle,
+      'delivered' => Icons.cloud_done,
+      'failed' => Icons.error,
+      'expired' => Icons.history_toggle_off,
+      'unconfirmed' => Icons.help_outline,
+      _ => Icons.schedule,
+    };
+
+/// #935 / UI/UX Bureau contrast fix: use [AppTokens] text-safe semantic foregrounds
+/// (>= 4.5:1 WCAG AA against light/dark card surfaces) instead of raw Material shades.
+Color commandStatusColor(BuildContext context, String status) {
+  final tokens = context.tokens;
+  return switch (status) {
+    'acked' => tokens.ok,
+    'delivered' => tokens.severityInfoText,
+    'failed' => tokens.danger,
+    'expired' => tokens.onSurfaceVariant,
+    _ => tokens.warn,
+  };
+}
+
+/// [commandStatusIcon] for one command: a replaced reset never wears the tick of its own late confirmation.
+IconData commandIcon(DeviceCommand command) =>
+    command.supersededAt != null ? Icons.sync_alt : commandStatusIcon(command.status);
+
+Color commandColor(BuildContext context, DeviceCommand command) =>
+    command.supersededAt != null ? context.tokens.onSurfaceVariant : commandStatusColor(context, command.status);
 
 /// Issue #231: the parent-facing text for a refused command, in one place.
 ///
@@ -19,13 +82,19 @@ String commandRefusalText(
   AppLocalizations l10n,
   String commandType,
   String deviceModel,
-  Object? reason,
-) {
+  Object? reason, {
+  String? devicePlatform,
+}) {
   final type = l10n.commandType(commandType);
   return switch (reason) {
     'background_location_missing' => l10n.commandRefusedBackgroundLocation(type, deviceModel),
     'location_permission_missing' => l10n.commandRefusedLocationPermission(type, deviceModel),
-    'lock_screen_unavailable' => l10n.commandRefusedLockScreen,
+    'location_services_disabled' => l10n.commandRefusedLocationServicesDisabled(type, deviceModel),
+    'lock_screen_unavailable' => switch (devicePlatform) {
+        'ios' => l10n.commandRefusedLockScreenIos,
+        'android' => l10n.commandRefusedLockScreen,
+        _ => l10n.commandRefusedLockScreenUnknownDevice,
+      },
     'web_filter_not_set_up' => l10n.commandRefusedWebFilter,
     // #234: the filter is consented and prepared but the sinkhole never came up, which is a different
     // instruction for the parent ("open the app there") from "consent is missing".
@@ -37,8 +106,17 @@ String commandRefusalText(
     // detail and history already render here; the server-side up-front refusal arrives with
     // ADR-0034 PRs 2–3, and the map branch below is ready for it.
     'not_supported' => l10n.commandRefusedNotSupported(type, deviceModel),
+    'unsupported_os' => l10n.commandRefusedRingUnsupportedOs,
+    'alarm_permission_denied' => l10n.commandRefusedRingAlarmPermission(deviceModel),
     'invalid_payload' => l10n.commandRefusedInvalidPayload,
-    _ => l10n.commandFailed('${reason ?? 'unknown'}'),
+    // #1108: each of these leaves the PIN on the phone as it was.
+    'command_expired' => l10n.commandRefusedPinExpired,
+    'command_outdated' ||
+    'invalid_command' ||
+    'invalid_pin_hash' ||
+    'pin_write_failed' =>
+      l10n.commandRefusedPinNotChanged,
+    _ => l10n.commandFailed,
   };
 }
 
@@ -58,8 +136,9 @@ String commandErrorText(
   AppLocalizations l10n,
   String commandType,
   String deviceModel,
-  Object error,
-) {
+  Object error, {
+  String? devicePlatform,
+}) {
   final type = l10n.commandType(commandType);
   if (error is DioException) {
     // The permission is deliberately not named: a guardian does not know the invite vocabulary, and
@@ -79,9 +158,12 @@ String commandErrorText(
     }
   }
   final body = error is DioException ? error.response?.data : null;
-  final code = body is Map ? (body['error'] ?? (error as DioException).message) : (error is DioException ? error.message : error);
-  final raw = '${code ?? 'unknown'}';
-  final mapped = commandRefusalText(l10n, commandType, deviceModel, code);
-  if (mapped != l10n.commandFailed(raw)) return mapped;
-  return l10n.commandFailed(raw);
+  final code = body is Map ? body['error'] : (error is DioException ? null : error);
+  if (code != null) {
+    final mapped = commandRefusalText(
+      l10n, commandType, deviceModel, code, devicePlatform: devicePlatform,
+    );
+    if (mapped != l10n.commandFailed) return mapped;
+  }
+  return friendlyErrorText(l10n, error, () => l10n.commandFailed);
 }

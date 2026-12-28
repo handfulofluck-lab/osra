@@ -6,12 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../core/digits.dart';
 import '../../api/mfa_api.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/mfa_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import 'mfa_messages.dart';
 import 'reauth_dialog.dart';
 import 'recovery_codes_screen.dart';
@@ -112,7 +114,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
   }
 
   Future<void> _verify() async {
-    final code = _code.text.trim();
+    final code = normalizeDigits(_code.text.trim());
     if (!RegExp(r'^\d{6}$').hasMatch(code)) {
       setState(() => _verifyError = MfaFailureKind.invalidCode);
       return;
@@ -141,7 +143,11 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
       await Navigator.of(context).push<void>(MaterialPageRoute(
         builder: (_) => RecoveryCodesScreen(
           batch: batch,
-          onExit: _recoveryFlow ? _finishRecoveryFlow : _finishSessionFlow,
+          onExit: _recoveryFlow
+              ? _finishRecoveryFlow
+              : batch.sessionKept
+                  ? _finishKeptSessionFlow
+                  : _finishSessionFlow,
         ),
       ));
     } on MfaFailure catch (failure) {
@@ -153,7 +159,23 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
     }
   }
 
-  /// `/mfa/verify` revokes every session. Signing out locally and telling the
+  /// #1443: the server re-issued this phone's session, so the parent stays
+  /// signed in. Back to Settings, tell them the other devices were signed out,
+  /// and re-read the account so the two-step status shows as on.
+  void _finishKeptSessionFlow() {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final text = context.l10n.mfaEnabledOtherDevicesSignedOut;
+    final auth = ref.read(authProvider.notifier);
+    final nav = Navigator.of(context);
+    // The codes screen, then this screen: back to two-step settings, which now reads "on".
+    nav.pop();
+    if (nav.canPop()) nav.pop();
+    unawaited(auth.refreshVerification());
+    messenger?.showSnackBar(SnackBar(content: Text(text, key: const ValueKey('mfaKeptSessionNotice'))));
+  }
+
+  /// Fallback when no session came back (an older server, or storage failed):
+  /// `/mfa/verify` revoked every session, so signing out locally and telling the
   /// login screen why is the honest state, not a silent 401 on the next tap.
   void _finishSessionFlow() {
     unawaited(_signOutForMfa());
@@ -176,7 +198,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.mfaEnrollTitle)),
+      appBar: fittingAppBar(context, title: l10n.mfaEnrollTitle),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.lg),
@@ -263,18 +285,21 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
         ],
       ),
       const SizedBox(height: AppSpace.xl),
-      TextField(
-        key: const ValueKey('mfaEnrollCode'),
-        controller: _code,
-        keyboardType: TextInputType.number,
-        autofillHints: const [AutofillHints.oneTimeCode],
-        decoration: InputDecoration(
-          labelText: l10n.mfaCodeFieldLabel,
-          border: const OutlineInputBorder(),
+      FittingLabel(
+        label: l10n.mfaCodeFieldLabel,
+        builder: (context, label) => TextField(
+          key: const ValueKey('mfaEnrollCode'),
+          controller: _code,
+          keyboardType: TextInputType.number,
+          autofillHints: const [AutofillHints.oneTimeCode],
+          decoration: InputDecoration(
+            labelText: label,
+            border: const OutlineInputBorder(),
+          ),
+          onSubmitted: (_) {
+            if (!_verifying) _verify();
+          },
         ),
-        onSubmitted: (_) {
-          if (!_verifying) _verify();
-        },
       ),
       if (_noCodes) ...[
         const SizedBox(height: AppSpace.md),

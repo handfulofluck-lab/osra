@@ -427,7 +427,7 @@ W ("apk " + $Apk + " sha256 " + (Get-FileHash -Algorithm SHA256 $Apk).Hash.ToLow
 if ((Sh "dumpsys window") -match "isKeyguardShowing=true") { W "ABORT: keyguard showing"; exit 2 }
 if (-not (Test-Path $Apk)) { W "ABORT: apk missing"; exit 2 }
 
-$login = Api POST "/v1/auth/login" @{ email = "demo@familyshield.dev"; password = "CorrectHorseBatteryStaple!" } $null
+$login = Api POST "/v1/auth/login" @{ email = "demo@osratech.com"; password = "CorrectHorseBatteryStaple!" } $null
 if (-not $login.token) { W "ABORT: login failed"; exit 2 }
 $TOKEN = $login.token
 W "login ok"
@@ -436,7 +436,7 @@ $me = Api GET "/v1/family/me" $null $TOKEN
 $child = @($me.children | Where-Object { $_.displayName -eq $ChildName }) | Select-Object -First 1
 if (-not $child) {
   $region = $me.family.region
-  $created = Api POST "/v1/family/children" @{ displayName = $ChildName; birthYear = 2011; consent = @{ method = "sms_plus"; jurisdiction = $region } } $TOKEN
+  $created = Api POST "/v1/family/children" @{ displayName = $ChildName; birthDate = "2011-06-15"; consent = @{ method = "sms_plus"; jurisdiction = $region } } $TOKEN
   if (-not $created.child.id) { W ("ABORT: child create failed: " + ($created | ConvertTo-Json -Depth 6)); exit 2 }
   $childId = $created.child.id
   W "created measurement child $ChildName ($childId)"
@@ -691,7 +691,7 @@ for ($run = 1; $run -le $Runs; $run++) {
       os_activate_to_paired   = [math]::Round(($marks["t12_paired"] - $marks["t11_activate_tap"]) / 1000.0, 1)
     }
   }
-  if ($devId) { $del = Api DELETE ("/v1/devices/" + $devId) $null $TOKEN; W "unpaired device row" }
+  if ($devId) { $del = Api DELETE ("/v1/devices/" + $devId) @{ password = "CorrectHorseBatteryStaple!" } $TOKEN; W "unpaired device row" }
   RemoveApp
   $results | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $Out "pairing-time-runs.json") -Encoding utf8
   if ($DryRun -and $run -ge 1) { W "dry run: stopping after run 1"; break }
@@ -710,7 +710,7 @@ if ($sorted.Count -ge 1) {
 }
 $results | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $Out "pairing-time-runs.json") -Encoding utf8
 if (-not $KeepChild) {
-  $d = Api DELETE ("/v1/family/children/" + $childId) $null $TOKEN
+  $d = Api DELETE ("/v1/family/children/" + $childId) @{ password = "CorrectHorseBatteryStaple!" } $TOKEN
   W ("deleted measurement child " + $ChildName + ": " + (($d | ConvertTo-Json -Depth 4 -Compress)))
 }
 (& $adb -s $S reverse --remove-all 2>&1) | Out-Null

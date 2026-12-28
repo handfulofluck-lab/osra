@@ -34,10 +34,12 @@ export const SEND_NOW_WINDOW_SECONDS = 60 * 60;
 
 type AuthedUser = { sub: string; familyId: string };
 
+const withoutInternal = <T extends { recipientsUnknown?: boolean }>({ recipientsUnknown: _internal, ...prefs }: T) => prefs;
+
 /** Default prefs when no DigestPrefs row exists: everything on, delivered to the parent's email. */
 async function prefsOrDefault(familyId: string, parentId: string) {
   const row = await prisma.digestPrefs.findUnique({ where: { familyId } });
-  if (row) return row;
+  if (row) return withoutInternal(row);
   const parent = await prisma.parent.findUnique({ where: { id: parentId } });
   return {
     familyId,
@@ -126,7 +128,7 @@ function resultPage(confirmed: boolean): string {
     ? "Confirmed. This address will now receive the family's OSRA digest."
     : "This link has expired or was already used.";
   const ar = confirmed
-    ? "تمّ التأكيد. سيصل ملخّص العائلة من أسرة إلى هذا العنوان."
+    ? "تم التأكيد. سيصل ملخّص العائلة من تطبيق أسرة إلى هذا العنوان."
     : "انتهت صلاحية هذا الرابط أو سبق استخدامه.";
   return `<!doctype html>
 <html>
@@ -182,14 +184,14 @@ export async function digestRoutes(app: FastifyInstance) {
     const { statuses, confirmations } = await stageRecipients(user.familyId, parsed.data.emails, parents);
     const prefs = await prisma.digestPrefs.upsert({
       where: { familyId: user.familyId },
-      update: parsed.data,
+      update: { ...parsed.data, recipientsUnknown: false },
       create: { familyId: user.familyId, ...parsed.data },
     });
     const failed = await mailConfirmations(user.familyId, confirmations, req.log);
     const recipients = statuses.map((status) =>
       failed.has(status.email) ? { email: status.email, status: "unsent" as const } : status,
     );
-    return reply.code(200).send({ ...prefs, recipients });
+    return reply.code(200).send({ ...withoutInternal(prefs), recipients });
   });
 
   /**
@@ -218,8 +220,8 @@ export async function digestRoutes(app: FastifyInstance) {
       <form method="post" action="${action}"><button type="submit" ${button}>Confirm this address</button></form>
     </div>
     <div dir="rtl" style="background:#fff;border-radius:8px;padding:24px;margin-top:16px">
-      <h2 style="margin:0 0 12px;font-size:20px">تأكيد ملخّص عائلة في أسرة</h2>
-      <p style="margin:0 0 16px;line-height:1.5">اضغط الزر لتأكيد هذا العنوان. لن يُرسَل إليه شيء قبل ذلك.</p>
+      <h2 style="margin:0 0 12px;font-size:20px">تأكيد استلام ملخّص عائلة من تطبيق أسرة</h2>
+      <p style="margin:0 0 16px;line-height:1.5">اضغط على الزر لتأكيد هذا العنوان. لن يُرسَل إليه شيء قبل ذلك.</p>
       <form method="post" action="${action}"><button type="submit" ${button}>تأكيد هذا العنوان</button></form>
     </div>
   </div>

@@ -1,6 +1,7 @@
 import { createSign } from "node:crypto";
 import { connect, type ClientHttp2Session } from "node:http2";
 import type { PushMessage, PushProvider, PushResult } from "./types.js";
+import { withBackoff } from "./retry.js";
 
 /**
  * Apple Push Notification service over HTTP/2 with token-based (p8) authentication — no SDK.
@@ -111,7 +112,13 @@ export function http2Transport(): ApnsTransport {
       });
       req.on("data", (c: Buffer) => chunks.push(c));
       req.on("end", () => resolve({ status, body: Buffer.concat(chunks).toString("utf8") }));
-      req.on("error", reject);
+      req.on("error", (err) => {
+        if (session && !session.closed && !session.destroyed) {
+          session.destroy();
+        }
+        session = null;
+        reject(err);
+      });
       req.end(body);
     });
 }
@@ -124,6 +131,7 @@ export class ApnsProvider implements PushProvider {
     private readonly cfg: ApnsConfig,
     private readonly transport: ApnsTransport = http2Transport(),
     private readonly now: () => number = () => Date.now(),
+    private readonly sleep?: (ms: number) => Promise<void>,
   ) {}
 
   private providerToken(): string {
@@ -145,9 +153,19 @@ export class ApnsProvider implements PushProvider {
         alert: message.locKeys
           ? { "title-loc-key": message.locKeys.titleKey, "loc-key": message.locKeys.bodyKey }
           : { title: message.title, body: message.body },
-        sound: message.priority === "high" ? "default" : undefined,
+        sound:
+          message.interruptionLevel === "critical"
+            ? { critical: 1, name: "default", volume: 1.0 }
+            : message.interruptionLevel === "passive"
+              ? undefined
+              : message.sound ?? (message.priority === "high" ? "default" : undefined),
         ...(message.threadId ? { "thread-id": message.threadId } : {}),
         "mutable-content": 1,
+        // #1512 and #750: carry the interruption level for quiet, critical and ring alerts.
+        ...(message.interruptionLevel ? { "interruption-level": message.interruptionLevel } : {}),
+        // #760 redesign: the ring alert also wakes the app in the background/locked state so the
+        // full AlarmKit ring can start as soon as possible, without waiting for the user to open it.
+        ...(message.deviceTarget === true ? { "content-available": 1 } : {}),
       },
       ...message.data,
     };
@@ -159,22 +177,36 @@ export class ApnsProvider implements PushProvider {
   }
 
   async send(token: string, message: PushMessage): Promise<PushResult> {
-    // A data-only message is the child device's wake (`content-available`, no alert). Apple requires a
-    // background push to say so and to go at priority 5; marked `alert` at 10 with nothing to show, it can
-    // be throttled or dropped (5.5 PR D). It goes to the child agent's topic, never the parent app's.
-    if (message.dataOnly && !this.cfg.deviceBundleId) {
-      return { ok: false, invalidToken: false, reason: "APNS_DEVICE_BUNDLE_ID unset: device wake not sent" };
+    // A data-only message is the child device's wake (`content-available`, no alert); a
+    // `deviceTarget` message is its alert-shaped sibling, the iOS ring (#750). Both go to the child
+    // agent's topic, never the parent app's, and neither is sent without APNS_DEVICE_BUNDLE_ID —
+    // under the parent topic Apple would answer DeviceTokenNotForTopic and the token would be
+    // cleared. Apple also requires a background push to say so and to go at priority 5; marked
+    // `alert` at 10 with nothing to show, it can be throttled or dropped (5.5 PR D).
+    const toDevice = message.dataOnly || message.deviceTarget === true;
+    if (toDevice && !this.cfg.deviceBundleId) {
+      return {
+        ok: false,
+        invalidToken: false,
+        reason: `APNS_DEVICE_BUNDLE_ID unset: device ${message.dataOnly ? "wake" : "ring"} not sent`,
+      };
     }
+    const collapse = message.apnsCollapseId ?? message.threadId;
     const headers = {
       authorization: `bearer ${this.providerToken()}`,
-      "apns-topic": message.dataOnly ? (this.cfg.deviceBundleId as string) : this.cfg.bundleId,
+      "apns-topic": toDevice ? (this.cfg.deviceBundleId as string) : this.cfg.bundleId,
       "apns-push-type": message.dataOnly ? "background" : "alert",
       "apns-priority": message.dataOnly ? "5" : message.priority === "high" ? "10" : "5",
-      ...(message.threadId ? { "apns-collapse-id": message.threadId.slice(0, 64) } : {}),
+      ...(collapse ? { "apns-collapse-id": collapse.slice(0, 64) } : {}),
     };
+    // #842: one bounded, capped backoff for the connection-level failures (#843 retried once); the
+    // transport still disposes a dead HTTP/2 session on error, so the retry dials a fresh one.
     let res: { status: number; body: string };
     try {
-      res = await this.transport(this.cfg.host, `/3/device/${token}`, headers, JSON.stringify(ApnsProvider.buildPayload(message)));
+      res = await withBackoff(
+        () => this.transport(this.cfg.host, `/3/device/${token}`, headers, JSON.stringify(ApnsProvider.buildPayload(message))),
+        this.sleep ? { sleep: this.sleep } : {},
+      );
     } catch (err) {
       return { ok: false, invalidToken: false, reason: (err as Error).message };
     }

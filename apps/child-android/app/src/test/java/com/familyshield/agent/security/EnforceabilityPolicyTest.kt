@@ -126,45 +126,6 @@ class EnforceabilityPolicyTest {
         )
     }
 
-    // ---- pause --------------------------------------------------------------------------------
-
-    @Test
-    fun `pause is applied via the overlay when the service is running and the overlay is granted`() {
-        val outcome = EnforceabilityPolicy.pauseOutcome(canOverlay = true, accessibilityRunning = true)
-
-        assertEquals("overlay", via(outcome))
-    }
-
-    /** Same rule as `lock`: with the service off the pause screen is shown once and Home ends it. */
-    @Test
-    fun `a pause with only the overlay granted is refused`() {
-        val outcome = EnforceabilityPolicy.pauseOutcome(canOverlay = true, accessibilityRunning = false)
-
-        assertEquals("lock_screen_unavailable", refusal(outcome))
-    }
-
-    @Test
-    fun `pause is applied via accessibility when the service is bound and the overlay is off`() {
-        val outcome = EnforceabilityPolicy.pauseOutcome(canOverlay = false, accessibilityRunning = true)
-
-        assertEquals("accessibility", via(outcome))
-    }
-
-    @Test
-    fun `pause is refused when neither the overlay nor accessibility can show it`() {
-        val outcome = EnforceabilityPolicy.pauseOutcome(canOverlay = false, accessibilityRunning = false)
-
-        assertEquals("lock_screen_unavailable", refusal(outcome))
-    }
-
-    @Test
-    fun `pause prefers the overlay over the event-driven re-raise`() {
-        assertEquals(
-            "overlay",
-            via(EnforceabilityPolicy.pauseOutcome(canOverlay = true, accessibilityRunning = true)),
-        )
-    }
-
     // ---- unlock -------------------------------------------------------------------------------
 
     @Test
@@ -299,10 +260,6 @@ class EnforceabilityPolicyTest {
         )!!
         assertEquals("failed", lock.status)
         assertEquals(mapOf("reason" to "lock_screen_unavailable"), lock.detail)
-
-        val pause = CommandAckPolicy.ackFor("c2", EnforceabilityPolicy.pauseOutcome(false, false))!!
-        assertEquals("failed", pause.status)
-        assertEquals(mapOf("reason" to "lock_screen_unavailable"), pause.detail)
 
         val internet = CommandAckPolicy.ackFor("c3", EnforceabilityPolicy.pauseInternetOutcome(webFilterSetUp = false, tunnelRunning = false))!!
         assertEquals("failed", internet.status)

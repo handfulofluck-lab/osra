@@ -16,7 +16,14 @@ import type { CapabilityApp, CapabilityFlavour, FeatureKey } from "@familyshield
  * matters most on iOS, where telemetry has no timer (A6).
  */
 
-/** What a build cannot do, by (app, flavour). A missing pair means "the build can do everything". */
+/**
+ * What a build cannot do, by (app, flavour). A missing pair means "the build can do everything".
+ *
+ * `child_account_admin` is in no row on purpose: no desktop build is named yet, and a phone row for it
+ * would be unreachable, because `parseCapabilities` refuses the key from any app but the two computers.
+ * A desktop that claims `not_supported` for it is therefore shown as `unavailable` — a fault, not a grey
+ * row — so a modified agent cannot silence the administrator warning by claiming its build cannot ask.
+ */
 const NOT_SUPPORTED: Record<CapabilityApp, Partial<Record<CapabilityFlavour, readonly FeatureKey[]>>> = {
   // ADR-0016 §4: the Play artefact declares neither READ_CALL_LOG nor READ_SMS and has no
   // NotificationListenerService, so two features do not exist in it. Advertising them on Play would also
@@ -27,9 +34,9 @@ const NOT_SUPPORTED: Record<CapabilityApp, Partial<Record<CapabilityFlavour, rea
   // A6: no public iOS API for any of these. `notification_scan` and `call_sms_log` are Android words here
   // too — iOS has silent push, so notification access is not a grant it asks for.
   "child-ios": {
-    dev: ["lock_screen", "pause_screen", "pause_internet", "uninstall_guard", "notification_scan", "call_sms_log"],
-    testflight: ["lock_screen", "pause_screen", "pause_internet", "uninstall_guard", "notification_scan", "call_sms_log"],
-    appstore: ["lock_screen", "pause_screen", "pause_internet", "uninstall_guard", "notification_scan", "call_sms_log"],
+    dev: ["uninstall_guard", "notification_scan", "call_sms_log"],
+    testflight: ["uninstall_guard", "notification_scan", "call_sms_log"],
+    appstore: ["uninstall_guard", "notification_scan", "call_sms_log"],
   },
   // The desktop agent runs the Windows web filter proxy; it cannot lock a phone's screen, and it has no
   // call or SMS log at all. Filled in when roadmap 5.4 has a build to name; an empty row is the honest
@@ -39,13 +46,10 @@ const NOT_SUPPORTED: Record<CapabilityApp, Partial<Record<CapabilityFlavour, rea
 };
 
 /**
- * A6: commands no feature describes that a build still cannot run. `lock`, `unlock`, `ring` and
- * `pause_internet` to an iPhone are recorded failed at once; `lock` and `pause_internet` come through
- * their features above, and these two have no feature to carry them.
+ * A6: no command is statically refused outside the feature table. On iOS #1089 implements lock,
+ * unlock, pause, resume and the internet commands, while #750 implements ring.
  */
-const NOT_SUPPORTED_COMMANDS: Partial<Record<CapabilityApp, readonly string[]>> = {
-  "child-ios": ["unlock", "ring"],
-};
+const NOT_SUPPORTED_COMMANDS: Partial<Record<CapabilityApp, readonly string[]>> = {};
 
 /** True when this app cannot run [command] at all, whatever its features say (A6). */
 export function isCommandNotSupported(app: string | null | undefined, command: string): boolean {

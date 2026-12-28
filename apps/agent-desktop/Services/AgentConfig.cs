@@ -1,22 +1,29 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace FamilyShield.Agent.Services;
 
 /// <summary>
-/// Persistent agent identity (§14.3): stored as JSON in <see cref="FileName"/> beside the exe.
-/// Values from the file are overridden by API_BASE / DEVICE_JWT / DEVICE_ID / CHILD_ID env vars.
-/// DESKTOP_PARENT_PIN is adopted once when no <see cref="ParentPin"/> is stored (see
-/// <see cref="ParentPinPolicy"/>).
+/// Persistent agent identity (§14.3), stored as JSON beside the executable. The file is a source of
+/// identity claims, not trusted endpoint, rule or enforcement configuration. Only Debug permits
+/// environment overrides. <see cref="ParentPin"/> is stored only as a salted PBKDF2-HMAC-SHA256 hash.
 /// </summary>
 public sealed class AgentConfig
 {
     /// <summary>Config file name, written next to the exe (AppContext.BaseDirectory).</summary>
     public const string FileName = "agent.config.json";
 
+    /// <summary>The only API address a Release build may use.</summary>
+    public const string ProductionApiBase = "https://api.osratech.com";
+
+    /// <summary>Whether this loaded configuration may use legacy environment overrides.</summary>
+    [JsonIgnore]
+    public bool AllowEnvironmentOverrides { get; private set; }
+
     private static readonly JsonSerializerOptions LoadOptions = new(JsonSerializerDefaults.Web);
     private static readonly JsonSerializerOptions SaveOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    /// <summary>Base URL of the FamilyShield backend.</summary>
+    /// <summary>API address selected by the explicit Debug override or the compiled production constant.</summary>
     public string? ApiBase { get; set; }
 
     /// <summary>Device JWT issued by POST /v1/devices/pair/claim.</summary>
@@ -25,32 +32,72 @@ public sealed class AgentConfig
     /// <summary>This device's server-side id.</summary>
     public string? DeviceId { get; set; }
 
+    /// <summary>Opaque local pairing generation used to fence persisted state and late replies.</summary>
+    public string? LocalEnrollmentId { get; set; }
+
     /// <summary>The child this device enforces rules for.</summary>
     public string? ChildId { get; set; }
 
-    /// <summary>Shared HMAC secret returned by pair/claim; signs /internal calls (alerts). Env INTERNAL_HMAC_SECRET overrides.</summary>
+    /// <summary>Shared HMAC secret returned by pair/claim; signs /internal calls (alerts).</summary>
     public string? HmacSecret { get; set; }
 
     /// <summary>
-    /// Per-install parent PIN, established at pairing and stored in this file (same store and
-    /// permissions as <see cref="DeviceJwt"/>/<see cref="HmacSecret"/>). Lock, bedtime and
-    /// screen-time refuse to arm while this is null. <c>DESKTOP_PARENT_PIN</c> is adopted once
-    /// during migration by <see cref="Load"/>.
+    /// Per-install parent PIN hash (<c>pbkdf2$120000$&lt;salt&gt;$&lt;hash&gt;</c>), established at
+    /// pairing and stored in this file for the tray. Lock, bedtime and screen-time refuse to arm
+    /// without a valid stored hash. Any legacy plaintext PIN in the file is hashed and rewritten
+    /// on first run; Debug-only <c>DESKTOP_PARENT_PIN</c> adoption also stores only the hash.
     /// </summary>
     public string? ParentPin { get; set; }
 
     /// <summary>
-    /// When false, the desktop agent does not configure or enforce the system-wide WinINET proxy.
-    /// Default true. Environment variable FS_SET_SYSTEM_PROXY=0 overrides to false.
+    /// Whether the service filters websites for the whole computer (#624). Release always does; a child-writable
+    /// file cannot disable enforcement. Only Debug reads FS_WEB_FILTER.
     /// </summary>
-    public bool SetSystemProxy { get; set; } = true;
+    public bool EnforceWebFilter { get; set; } = true;
 
     /// <summary>
-    /// Reads <paramref name="exeDir"/>/<see cref="FileName"/> and applies env overrides.
-    /// Returns null when the file is corrupt, and when there is no usable identity — i.e. the
-    /// missing-file first run, unless the env vars supply a complete identity themselves.
+    /// Creates an unpaired transport configuration for the service host before pairing completes.
+    /// Release (<paramref name="allowEnvironmentOverrides"/> = false) stays pinned to
+    /// <see cref="ProductionApiBase"/> with <see cref="EnforceWebFilter"/> enabled.
+    /// Debug (<paramref name="allowEnvironmentOverrides"/> = true) honors <c>API_BASE</c> and
+    /// <c>FS_WEB_FILTER</c> from the environment so the first paired session uses the
+    /// configured test endpoint without a service restart (#1782).
     /// </summary>
-    public static AgentConfig? Load(string exeDir)
+    public static AgentConfig CreateUnpairedTransport(bool allowEnvironmentOverrides)
+    {
+        var config = new AgentConfig
+        {
+            AllowEnvironmentOverrides = allowEnvironmentOverrides,
+            ApiBase = ProductionApiBase,
+            EnforceWebFilter = true,
+        };
+        if (allowEnvironmentOverrides)
+        {
+            ApplyEnvironmentTransportOverrides(config);
+        }
+        return config;
+    }
+
+    private static void ApplyEnvironmentTransportOverrides(AgentConfig config)
+    {
+        var apiBaseEnv = Environment.GetEnvironmentVariable("API_BASE");
+        config.ApiBase = string.IsNullOrWhiteSpace(apiBaseEnv) ? ProductionApiBase : apiBaseEnv;
+        var filterEnv = Environment.GetEnvironmentVariable("FS_WEB_FILTER") ??
+                          Environment.GetEnvironmentVariable("FS_WEB_FILTER", EnvironmentVariableTarget.User);
+        if (!string.IsNullOrWhiteSpace(filterEnv))
+        {
+            config.EnforceWebFilter = !string.Equals(filterEnv, "0", StringComparison.OrdinalIgnoreCase) &&
+                                    !string.Equals(filterEnv, "false", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>
+    /// Reads identity claims from <paramref name="exeDir"/>/<see cref="FileName"/>. Endpoint and
+    /// filter configuration never come from that file. Environment overrides are considered only
+    /// when <paramref name="allowEnvironmentOverrides"/> is explicitly true (the Debug host).
+    /// Returns null for a corrupt file or when no device token is available.
+    /// </summary>
+    public static AgentConfig? Load(string exeDir, bool allowEnvironmentOverrides)
     {
         var path = Path.Combine(exeDir, FileName);
         AgentConfig? config = null;
@@ -62,69 +109,128 @@ public sealed class AgentConfig
             }
             catch (Exception)
             {
-                return null; // corrupt or unreadable file — treat as unconfigured so pairing can rewrite it
+                return null;
             }
         }
 
         config ??= new AgentConfig();
-        // NOTE: capture whether a paired identity came from the file before the env overrides, so
-        // the PIN migration below never creates/rewrites a config file for an env-only identity.
+        config.AllowEnvironmentOverrides = allowEnvironmentOverrides;
+        config.ApiBase = ProductionApiBase;
+        config.EnforceWebFilter = true;
         var fileHadIdentity = !string.IsNullOrWhiteSpace(config.DeviceJwt);
-        config.ApiBase = Environment.GetEnvironmentVariable("API_BASE") ?? config.ApiBase;
+
+        // W1b migration (#1115): hash any legacy plaintext PIN in the config file on first run in
+        // both Release and Debug, and remove invalid / legacy 0000 values from disk.
+        var migratedPin = ParentPinPolicy.MigrateToStoredHash(config.ParentPin, out var pinMigrated);
+        if (pinMigrated)
+        {
+            config.ParentPin = migratedPin;
+            if (fileHadIdentity)
+            {
+                TryPersistMigratedPin(config, exeDir);
+            }
+        }
+        if (!allowEnvironmentOverrides)
+        {
+            return string.IsNullOrWhiteSpace(config.DeviceJwt) ? null : config;
+        }
+
+        ApplyEnvironmentTransportOverrides(config);
         config.DeviceJwt = Environment.GetEnvironmentVariable("DEVICE_JWT") ?? config.DeviceJwt;
         config.DeviceId = Environment.GetEnvironmentVariable("DEVICE_ID") ?? config.DeviceId;
         config.ChildId = Environment.GetEnvironmentVariable("CHILD_ID") ?? config.ChildId;
         config.HmacSecret = Environment.GetEnvironmentVariable("INTERNAL_HMAC_SECRET") ?? config.HmacSecret;
 
-        // Desktop audit finding 1: no default parent PIN. A stored PIN wins; an install that only
-        // has DESKTOP_PARENT_PIN adopts it once into this file (the legacy literal 0000 is not
-        // adopted). Adoption is persisted so removing the env var later cannot silently disarm
-        // the lock — and so "no PIN" is a visible state, not a fallback. Only an existing paired
-        // config is rewritten here; the unpaired first run goes through the pairing dialog, and an
-        // identity supplied purely by env vars is not copied to disk by this migration.
-        var resolvedPin = ParentPinPolicy.Resolve(
-            config.ParentPin, Environment.GetEnvironmentVariable(ParentPinPolicy.EnvVar));
-        if (!string.Equals(config.ParentPin, resolvedPin, StringComparison.Ordinal))
+        // Legacy Debug migration: adopt the PIN once as a PBKDF2 hash, never create an env-only identity file.
+        var resolvedPin = ParentPinPolicy.ResolveToStoredHash(
+            config.ParentPin, Environment.GetEnvironmentVariable(ParentPinPolicy.EnvVar), out var envPinChanged);
+        if (envPinChanged)
         {
             config.ParentPin = resolvedPin;
             if (fileHadIdentity)
             {
-                try
-                {
-                    config.Save(exeDir);
-                }
-                catch (Exception ex)
-                {
-                    Console.Error.WriteLine(
-                        $"OSRA: could not persist the parent PIN to {Path.Combine(exeDir, FileName)}: {ex.Message}");
-                }
+                TryPersistMigratedPin(config, exeDir);
             }
         }
 
-        var setProxyEnv = Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY") ??
-                          Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY", EnvironmentVariableTarget.User);
-        if (!string.IsNullOrWhiteSpace(setProxyEnv))
-        {
-            config.SetSystemProxy = !string.Equals(setProxyEnv, "0", StringComparison.OrdinalIgnoreCase) &&
-                                    !string.Equals(setProxyEnv, "false", StringComparison.OrdinalIgnoreCase);
-        }
-
-        // NOTE: "no device token" means "not paired" — that covers the missing-file first run while
-        // still letting a fully env-provided identity (legacy deployments) run without any file.
         return string.IsNullOrWhiteSpace(config.DeviceJwt) ? null : config;
     }
 
     /// <summary>
-    /// Writes indented JSON to <paramref name="exeDir"/>/<see cref="FileName"/>; skips the write
-    /// when the content is unchanged (avoids rewrite churn). Returns true when the file was written.
+    /// Copies the identity claims once for the privileged service. PIN, rules and other UI or
+    /// enforcement configuration are not carried across this boundary.
     /// </summary>
-    public bool Save(string exeDir)
+    public AgentConfig ForService() => new()
     {
+        ApiBase = AllowEnvironmentOverrides ? ApiBase : ProductionApiBase,
+        DeviceJwt = DeviceJwt,
+        DeviceId = DeviceId,
+        LocalEnrollmentId = LocalEnrollmentId,
+        ChildId = ChildId,
+        HmacSecret = HmacSecret,
+        ParentPin = null,
+        EnforceWebFilter = AllowEnvironmentOverrides ? EnforceWebFilter : true,
+        AllowEnvironmentOverrides = AllowEnvironmentOverrides,
+    };
+
+    /// <summary>Copies only the paired identity claims, never endpoint, rule or PIN configuration.</summary>
+    public void UpdateIdentityFrom(AgentConfig source)
+    {
+        DeviceJwt = source.DeviceJwt;
+        DeviceId = source.DeviceId;
+        LocalEnrollmentId = source.LocalEnrollmentId;
+        ChildId = source.ChildId;
+        HmacSecret = source.HmacSecret;
+    }
+
+    /// <summary>
+    /// Writes indented JSON to <paramref name="exeDir"/>/<see cref="FileName"/>; skips the write
+    /// when the content is unchanged (avoids rewrite churn). Any plaintext <see cref="ParentPin"/>
+    /// is hashed in place before serialization so a plaintext PIN is never written to disk.
+    /// Returns true when the file was written.
+    /// </summary>
+    public bool Save(string exeDir) => Save(exeDir, static (temp, path) => File.Move(temp, path, overwrite: true));
+
+    internal bool Save(string exeDir, Action<string, string> replace)
+    {
+        if (ParentPin is not null && !ParentPinPolicy.IsStoredHash(ParentPin))
+        {
+            ParentPin = ParentPinPolicy.MigrateToStoredHash(ParentPin, out _);
+        }
         var path = Path.Combine(exeDir, FileName);
         var json = JsonSerializer.Serialize(this, SaveOptions);
         if (File.Exists(path) && string.Equals(File.ReadAllText(path), json, StringComparison.Ordinal))
             return false;
-        File.WriteAllText(path, json);
+        Directory.CreateDirectory(exeDir);
+        var temp = path + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false));
+                writer.Write(json);
+                writer.Flush();
+                stream.Flush(flushToDisk: true);
+            }
+            replace(temp, path);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
         return true;
+    }
+
+    private static void TryPersistMigratedPin(AgentConfig config, string exeDir)
+    {
+        try
+        {
+            config.Save(exeDir);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(
+                $"OSRA: could not persist the parent PIN hash to {Path.Combine(exeDir, FileName)}: {ex.Message}");
+        }
     }
 }

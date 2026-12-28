@@ -1,0 +1,3 @@
+### Fixed
+- Main CI: since #1441, the debug-APK signer check failed on child-android and parent-app with "could not read the debug APK certificate". The runner image's Build Tools 37 apksigner prints `V2 Signer: certificate SHA-256 digest:` where 35 printed `Signer #1 certificate SHA-256 digest:` (reproduced by Codex).
+- The CI helper and both staging APK helpers now match the exact digest under the V2, legacy and SDK-range headings. They still reject a wrong fingerprint and now fail when apksigner itself rejects the APK. The CI helper also finds apksigner under ANDROID_SDK_ROOT or PATH when ANDROID_HOME is empty, and prints apksigner's output on failure.

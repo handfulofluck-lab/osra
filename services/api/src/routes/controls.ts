@@ -1,22 +1,27 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { getRedis, getJson, publishJson, setJson } from "../redis.js";
+import { getJson, publishJson } from "../redis.js";
 import { requireParent, requireFamily, requirePermission } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
+import { latestChildInternet, parseRetryOf, requestChildInternet } from "../lib/childInternet.js";
 import { defaultRuleSetRow } from "../lib/defaultRules.js";
-import { toApiRuleSet } from "./rules.js";
+import { filterAgentRules, toApiRuleSet } from "../lib/ruleSync.js";
+import { actingAdultName, withByName } from "../lib/actingAdult.js";
+
+/** #1577: one full day (1440 min) is the upper bound per grant and implements "Rest of today". */
+export const MAX_BONUS_MINUTES = 1440;
 
 const BonusSchema = z.object({
-  minutes: z.number().int().min(1),
+  minutes: z.number().int().min(1).max(MAX_BONUS_MINUTES),
 });
 
 const WindDownSchema = z.object({
   minutes: z.number().int().min(1),
 });
 
-/** Redis key holding the child's internet-paused state (set by pause, cleared by resume). */
+/** Requested state from revisions that did not record device acknowledgements. */
 function pausedKey(childId: string): string {
   return `child:${childId}:internet-paused`;
 }
@@ -30,14 +35,36 @@ async function fanOutToDevices(childId: string, type: string, payload: Record<st
 }
 
 export async function controlsRoutes(app: FastifyInstance) {
-  /** Sinkhole all of the child's internet traffic except always-allowed apps (Feature #11). */
-  const pauseInternet = async (req: unknown) => {
-    const { childId } = (req as { params: { childId: string } }).params;
-    await fanOutToDevices(childId, "pause_internet");
-    // Server-side paused flag so the parent app can show a live chip; agents confirm via status.
-    await setJson(pausedKey(childId), { pausedAt: new Date().toISOString() });
-    return { childId, paused: true };
+  const changeInternet = (paused: boolean) => async (req: FastifyRequest, reply: FastifyReply) => {
+    const { childId } = req.params as { childId: string };
+    const parsedRetry = parseRetryOf(req.body);
+    if (!parsedRetry.ok) return reply.code(400).send({ error: "invalid_retry_of" });
+    const result = await requestChildInternet(
+      childId,
+      paused,
+      await actingAdultName(req),
+      parsedRetry.retryOf ? { retryOf: parsedRetry.retryOf } : undefined,
+    );
+    if (result.kind === "child_not_found") {
+      return reply.code(404).send({ error: "child_not_found" });
+    }
+    if (result.kind === "stale") {
+      return reply.code(409).send({ error: "retry_stale" });
+    }
+    if (parsedRetry.retryOf) {
+      return {
+        childId,
+        paused,
+        retryChecked: true,
+        requestId: result.operationId,
+        generation: result.generation,
+      };
+    }
+    return { childId, paused };
   };
+
+  /** Sinkhole all of the child's internet traffic except always-allowed apps (Feature #11). */
+  const pauseInternet = changeInternet(true);
   app.post(
     "/children/:childId/pause-internet",
     { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" })] },
@@ -51,12 +78,7 @@ export async function controlsRoutes(app: FastifyInstance) {
   );
 
   /** Lift the internet pause on all of the child's devices (Feature #11). */
-  const resumeInternet = async (req: unknown) => {
-    const { childId } = (req as { params: { childId: string } }).params;
-    await fanOutToDevices(childId, "resume_internet");
-    await getRedis().del(pausedKey(childId));
-    return { childId, paused: false };
-  };
+  const resumeInternet = changeInternet(false);
   app.post(
     "/children/:childId/resume-internet",
     { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" })] },
@@ -88,9 +110,9 @@ export async function controlsRoutes(app: FastifyInstance) {
         update: { bonusMinutesToday: { increment: minutes }, rulesVersion: { increment: 1 } },
       });
       const api = toApiRuleSet(row as unknown as Record<string, unknown>);
-      await fanOutToDevices(childId, "bonus_time", { minutes });
+      await fanOutToDevices(childId, "bonus_time", withByName({ minutes }, await actingAdultName(req)), (req.user as { sub?: string }).sub);
       // Agents read the extra minutes from the rules payload, so republish it on every grant.
-      await publishJson(`child:${childId}:rules`, api);
+      await publishJson(`child:${childId}:rules`, await filterAgentRules(childId, api));
       return api;
     },
   );
@@ -104,17 +126,19 @@ export async function controlsRoutes(app: FastifyInstance) {
       if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
       const { childId } = req.params as { childId: string };
       const { minutes } = parsed.data;
-      await fanOutToDevices(childId, "wind_down", { minutes });
+      await fanOutToDevices(childId, "wind_down", withByName({ minutes }, await actingAdultName(req)), (req.user as { sub?: string }).sub);
       return { childId, minutes };
     },
   );
 
-  /** Return whether the child's internet is currently paused (Feature #11). */
+  /** Return the last requested internet setting and any exact device receipts. */
   app.get(
     "/children/:childId/status",
     { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" })] },
     async (req) => {
       const { childId } = req.params as { childId: string };
+      const operation = await latestChildInternet(childId);
+      if (operation) return operation;
       const paused = await getJson<{ pausedAt: string }>(pausedKey(childId));
       return { paused: paused !== null };
     },

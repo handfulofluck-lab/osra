@@ -6,4 +6,8 @@ data class DeviceCommandDto(
     val id: String = "",
     val type: String = "",
     val payload: Map<String, Any>? = null,
+    /** Server-stamped ISO-8601 issue time (`DeviceCommand.createdAt`, osra-security#118). */
+    val ts: String? = null,
+    /** Server-stamped ISO-8601 end of life (`DeviceCommand.expiresAt`); `reset_pin` is refused without it (#1108). */
+    val expiresAt: String? = null,
 )

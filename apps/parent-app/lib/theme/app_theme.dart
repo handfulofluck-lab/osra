@@ -35,6 +35,10 @@ abstract final class AppTheme {
       outlineVariant: tokens.border,
     );
 
+    const buttonMinSizeStyle = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll(Size(kMinInteractiveDimension, 52)),
+    );
+
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
@@ -61,7 +65,15 @@ abstract final class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
       ),
       dividerTheme: DividerThemeData(color: tokens.border),
+      filledButtonTheme: const FilledButtonThemeData(style: buttonMinSizeStyle),
+      elevatedButtonTheme: const ElevatedButtonThemeData(style: buttonMinSizeStyle),
+      outlinedButtonTheme: const OutlinedButtonThemeData(style: buttonMinSizeStyle),
       inputDecorationTheme: InputDecorationTheme(
+        // The example in a field and the sentence under it go on to the next line; Flutter's default ends
+        // them with "…" after one.
+        helperMaxLines: 6,
+        errorMaxLines: 6,
+        hintMaxLines: 3,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),

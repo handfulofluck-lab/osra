@@ -3,7 +3,14 @@ name: iOS CI
 on:
   # The three server files are the iOS agent's contract with the API (pairing, alerts, request signing):
   # a server change that breaks the iPhone agent turns red on its own PR (5.5 PR A2, #372).
+  #
+  # `apps/parent-app/ios/**` stays in this list for one reason only: the Linux `identifiers` job below
+  # checks the parent app's Runner.xcodeproj and its bundle ids too (`check-identifiers.py` rules 4 and 5),
+  # and that check must still run when only the parent's iOS tree changes. The *macOS* jobs are the ones
+  # that cost 42 minutes on a two-line parent `Info.plist` edit, so they gate on the `scope` job instead:
+  # they run only when something the child agent actually builds has changed (#1620, Codex 07:00).
   push:
+    branches: [main]
     paths:
       - 'apps/child-ios/**'
       - 'apps/parent-app/ios/**'
@@ -19,10 +26,20 @@ on:
       - 'services/api/src/routes/devices.ts'
       - 'services/api/src/routes/alerts.ts'
       - 'services/api/src/lib/internalAuth.ts'
-  # Nightly on main, whatever changed: the contract can also break through a dependency or an image.
+  # Weekly on main, whatever changed: the contract can also break through a dependency or an image.
   schedule:
-    - cron: '23 1 * * *'
+    - cron: '23 1 * * 1'
   workflow_dispatch:
+    inputs:
+      swift_test_filter:
+        description: 'Optional Swift test class filter for red/green development evidence'
+        required: false
+        type: string
+      ring_screenshots:
+        description: 'Capture hosted ring-view screenshots after the standard iOS jobs pass'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: ios-ci-${{ github.ref }}
@@ -50,11 +67,272 @@ jobs:
       - name: Check bundle ids, app group and Keychain group
         run: python3 apps/child-ios/scripts/check-identifiers.py
 
+  # #1620 (Codex 07:00): which changes actually need a Mac. A parent-only iOS edit must still run the
+  # `identifiers` job above — it checks the parent's Runner.xcodeproj — but it must not spend 42 macOS
+  # minutes building and testing an agent it cannot affect. When the diff cannot be read, this says yes.
+  scope:
+    name: Does this change need the Mac?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      macos: ${{ steps.scope.outputs.macos }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) BASE=HEAD^1 ;;
+            push) BASE=$BEFORE ;;
+            *)
+              echo "macos=true" >> "$GITHUB_OUTPUT"
+              echo "$EVENT run: the Mac jobs always run"
+              exit 0 ;;
+          esac
+          if ! git diff --name-only "$BASE" HEAD > "$RUNNER_TEMP/changed.txt"; then
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+            echo "cannot diff against $BASE: running the Mac jobs rather than skipping them"
+            exit 0
+          fi
+          if grep -E '^apps/child-ios/|^services/api/src/(routes/devices|routes/alerts|lib/internalAuth)\.ts$|^[.]github/workflows/ios-ci[.]yml$' \
+              "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/macos-inputs.txt"; then
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+            echo "agent inputs changed ($(wc -l < "$RUNNER_TEMP/macos-inputs.txt")), the first 20:"
+            head -20 "$RUNNER_TEMP/macos-inputs.txt"
+          else
+            echo "macos=false" >> "$GITHUB_OUTPUT"
+            echo "no agent input among $(wc -l < "$RUNNER_TEMP/changed.txt") changed file(s); the identifier check still ran"
+          fi
+
+  macos-core:
+    name: Shared Swift package (macOS)
+    needs: scope
+    if: needs.scope.outputs.macos == 'true'
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select the newest Xcode on the image
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -V | tail -1)"
+          echo "Selecting $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          swift --version
+
+      - name: Build the shared package for macOS
+        working-directory: apps/child-ios
+        run: swift build
+
+      - name: Check portable tests remain discoverable on macOS
+        working-directory: apps/child-ios
+        run: |
+          swift test list > "$RUNNER_TEMP/macos-test-list.txt"
+          python3 - "$RUNNER_TEMP/macos-test-list.txt" <<'PY'
+          import pathlib
+          import sys
+
+          tests = {
+              line.strip()
+              for line in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+              if "/test" in line
+          }
+          required = {
+              "FamilyShieldAgentTests.PairingTests/testNormalizeAddsSchemeAndTrimsSlashes",
+              "FamilyShieldAgentTests.InternalSignerTests/testSignatureMatchesServerReferenceVector",
+              "FamilyShieldAgentTests.RuleSyncTests/testDecodesTheServerShapeAndPicksTheBlockedApps",
+              # A different replacement test must not hide a missing startup capability case.
+              "FamilyShieldAgentTests.CapabilityReportTests/testColdUndeterminedScreenTimeLeavesTheLastReportInPlace",
+              "FamilyShieldAgentTests.CapabilityReportTests/testLockedScreenTimeReadDoesNotBecomeAConfirmedReport",
+              "FamilyShieldAgentTests.CapabilityReportTests/testOnlyTrustedForegroundReadCanDowngradeAnApproval",
+              "FamilyShieldAgentTests.CapabilityReportTests/testTrustedFirstDenialCanBeReported",
+              "FamilyShieldAgentTests.DailyScreenTimeTests/testOldThresholdCannotReshieldAfterGrant",
+              "FamilyShieldAgentTests.DailyScreenTimeTests/testDailyLimitFollowsExplicitSchoolWeekWithSchoolHoursOff",
+              "FamilyShieldAgentTests.DailyScreenTimeTests/testDailyLimitUsesLegacySchoolHoursDaysWhenExplicitDaysAreMissingOrInvalid",
+              "FamilyShieldAgentTests.DailyScreenTimeTests/testDailyLimitDefaultsToSaturdaySundayWithNoValidDaysAndReadsOldSavedState",
+              "FamilyShieldAgentTests.L10nTests/testEnglishAndArabicHaveTheSameKeysAndNoEmptyLine",
+              "FamilyShieldAgentTests.L10nTests/testScreenTimeFootersNameTheButtonExactly",
+              "FamilyShieldAgentTests.L10nTests/testAllSupportedLanguagesHaveCompleteKeyPlaceholderAndPluralParity",
+              "FamilyShieldAgentTests.L10nTests/testNoSwiftUIViewOrExtensionHardcodesUserVisibleLiterals",
+              "FamilyShieldAgentTests.L10nTests/testUrduMixedLatinAndNumericStringsUseBidiIsolation",
+              "FamilyShieldAgentTests.ShieldTextTests/testBedtimeAndARoutineEachNameTheirWindowAndEnd",
+              "FamilyShieldAgentTests.ShieldTextTests/testArabicDailyLimitKeepsLatinDigitsAndIsolatesTheTime",
+              "FamilyShieldAgentTests.ShieldTextTests/testBedtimeOverExhaustedLimitNamesTheWindowAndSendsTheAccessRequest",
+              "FamilyShieldAgentTests.ShieldTextTests/testEveryShieldKeyResolvesAcrossAllSupportedLanguagesWithIsolationAndWesternDigits",
+              "FamilyShieldAgentTests.ShieldTextTests/testSharedLanguageAndShieldResolveEverySupportedLocale",
+              "FamilyShieldAgentTests.RequestAccessWordingTests/testNoEnglishFooterStillNamesTheOldButton",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testTwoShieldsKeepTheirOwnCauseEvenWhenOneIsDrawnAfterTheOther",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testTheConfirmationIsRecordedOnlyWhenTheServerAccepts",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testACategoryKeyNeverCarriesTheDailyLimit",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAnExplicitlyBlockedAppKeepsItsBlockedScreenWhenTheLimitIsSpent",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testTheRequestKeyNamesItsOwnWindow",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAnAnswerWithoutAStatusIsNotAcceptance",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testOneSituationDrivesBothTheTextAndTheRecordedCause",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAConsentResetInvalidatesADeferredAnswer",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testARecordWrittenUnderAnOlderGenerationIsRejected",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAConfirmationBelongsToThePairingThatAsked",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testALateAcceptedAnswerFromTheOldPairingDoesNotConfirmTheNewOne",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testUnpairingDropsTheConfirmationAndTheRecordedCauses",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testANewerConfirmationSurvivesALateAnswerFromTheOlderPairing",
+              "FamilyShieldAgentTests.DeviceCommandsTests/testALockKeepsOSRAAndPhoneOpenable",
+              "FamilyShieldAgentTests.DeviceCommandsTests/testCommandShieldOnlyLooksUpTokensForExplicitExemptions",
+              "FamilyShieldAgentTests.DeviceCommandsTests/testALockAndAPauseInternetAckTheStoresOutcome",
+              "FamilyShieldAgentTests.DeviceCommandsTests/testALockWithoutThePhoneExemptionAcksOkWithANote",
+              "FamilyShieldAgentTests.ShieldTapPolicyTests/testOpenOSRAIsAvailableOnlyForACommandLockOnSupportedSystems",
+              "FamilyShieldAgentTests.ShieldTapPolicyTests/testTheOpenOSRAActionUsesLocalizedButtonCopy",
+              "FamilyShieldAgentTests.ShieldTapPolicyTests/testCommandLockTakesPrecedenceOnDailyLimitShields",
+              "FamilyShieldAgentTests.ShieldTapPolicyTests/testCommandLockTakesPrecedenceOnBedtimeShields",
+              "FamilyShieldAgentTests.ShieldTapPolicyTests/testCommandLockTakesPrecedenceOnRoutineShields",
+              "FamilyShieldAgentTests.ShieldTapPolicyTests/testCommandLockTakesPrecedenceOnGenericShields",
+              "FamilyShieldAgentTests.SelfProtectionTests/testBothOSRAAppsAreOwn",
+              "FamilyShieldAgentTests.SelfProtectionTests/testALookAlikeIdentifierIsNotOwn",
+              "FamilyShieldAgentTests.RuleSyncTests/testEveryAllExceptPolicyCarriesBothOSRAApps",
+              "FamilyShieldAgentTests.RuleSyncTests/testTheExemptionListIsTheOneEveryStoreShouldWrite",
+              "FamilyShieldAgentTests.RuleSyncTests/testABlockListRoutineNeverShieldsAnOSRAApp",
+              "FamilyShieldAgentTests.RuleSyncTests/testABlockListRoutineOfOnlyOSRAAppsShieldsNothing",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testConfigurationsDrawnAtOnceAllKeepTheirRow",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testTheCauseIsReadBackFromTheSharedFile",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAStoreThatCannotBeWrittenSaysSoAndNeverInventsATimeRequest",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testClearRemovesTheLegacyDefaultsMap",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testACategoryTapWithNoRowAsksForTimeWhenOnlyTheDailyLimitHolds",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testARecordedRowWinsOverTheDerivation",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testNothingButTheDailyLimitAloneDerivesATimeRequest",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAnyWindowActiveSeesBedtimeAcrossMidnightAndNothingOutsideIt",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testExcludingHelplinesStripsExactAndSubdomainMatches",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testPauseInternetExceptionsCapsAtFiftyAndDeduplicates",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testBlocklistHelplinePackDecodesOnlyHelplines",
+              # Renaming a rule-sync test still fails discovery if a replacement keeps the total at 476.
+              "FamilyShieldAgentTests.RuleSyncTests/testFetchesHelplineExclusionsBeforeApplyingRules",
+              "FamilyShieldAgentTests.RuleSyncTests/testBlocklistFailureKeepsLastHelplinesAndStillAppliesRules",
+              "FamilyShieldAgentTests.RuleSyncTests/testEmptyOrMissingListKeepsPreviousExclusions",
+              "FamilyShieldAgentTests.RuleSyncTests/testOptingOutOfHelplineRefreshOnlyFetchesRules",
+              "FamilyShieldAgentTests.RuleSyncTests/testBlocklistConsentWithdrawalClearsHelplinesAndSkipsApply",
+              "FamilyShieldAgentTests.RuleSyncTests/testBlocklistRevocationAloneKeepsPairingRulesAndHelplines",
+              "FamilyShieldAgentTests.RuleSyncTests/testOldPairingCannotWriteHelplinesAfterRePair",
+              "FamilyShieldAgentTests.RingCommandTests/testDeviceRevocationStopsWithoutAlert",
+              "FamilyShieldAgentTests.RingCommandTests/testDeviceRevocationWaitsForDelayedStopWithoutAlert",
+              # #771 adds decimal-normalisation, pin-hash and pairing-code input cases (480 -> 492).
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPinValidationAcceptsSupportedDecimalForms",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPinValidationRejectsUnsupportedNumericSymbols",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testExistingAsciiPinVerifiesWithEverySupportedForm",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPinSetFromEachFormIsStoredCanonicalAndMatchesOtherForms",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testLeadingZeroAndWeakValidationArePreserved",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingClaimNormalizesSupportedDecimalForms",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testNormalizerLeavesUnsupportedNumericSymbolsUnchanged",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingCodeAcceptsTypedPartialDigitsAndDeletion",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingCodeAcceptsLeadingZeroAndMixedSupportedForms",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingCodeRejectsInvalidMixedPasteAsAWhole",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingCodeRejectsOverlengthPasteAsAWhole",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingSubmitRequiresSixNormalizedAsciiDigits",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testKeycapDigitEmojiIsRefusedAsNotAnAsciiDigit",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testKeycapPinIsRefusedAsNotDigitsInThePinRule",
+              "FamilyShieldAgentTests.SosTests/testOnlyTheServersStoredAlertCountsAsDelivered",
+              "FamilyShieldAgentTests.SosTests/testNoPositionNeverDelaysTheAlert",
+              "FamilyShieldAgentTests.SosTests/testOfflineItWaitsAndGoesWhenTheConnectionReturns",
+              "FamilyShieldAgentTests.SosTests/testAWaitingSosNeverGoesToAnotherFamily",
+          }
+          missing = sorted(required - tests)
+          if missing:
+              print("Portable tests missing on macOS:", *missing, sep="\n", file=sys.stderr)
+          # #1694 adds three school-week limit cases (434 -> 437); #1607 adds six daily-shield cases (437 -> 443)
+          # and three threshold-marker cases (443 -> 446). #1744 adds one ring deadline case (446 -> 447). #1124 adds two ring-permission isolation cases (447 -> 449).
+          # #857 adds one Arabic Screen Time footer case (449 -> 450). #1787 adds four shield-cause file-store cases (450 -> 454) and four tap-side cases (454 -> 458).
+          # #1089 adds one command-shield exemption case (458 -> 459).
+          # #1320 adds six native shield action, localized-copy, and lock-precedence cases (459 -> 465).
+          # #1811 adds three helpline exclusion and 50-domain-cap cases (465 -> 468).
+          # #1828 adds seven helpline rule-sync cases (468 -> 475).
+          # #1839 adds one deterministic delayed-stop revocation case (475 -> 476).
+          # #1805 adds four Screen Time capability reporting cases (476 -> 480).
+          # #771 adds fourteen decimal-digit, PIN, pairing-code and keycap input cases (480 -> 494).
+          # #690 adds eight cases for a removal that is confirmed twice (494 -> 502).
+          # #2030 adds 23 SOS cases (502 -> 525).
+          # #990 adds one case for a shield nobody confirmed (525 -> 526).
+          # #2030 adds 14 cases for an SOS that iOS froze (526 -> 540).
+          # #2030 adds five cases for an SOS answer after a relaunch (540 -> 545).
+          # The exact count catches a suite that silently stops being discovered.
+          if len(tests) != 545:
+              print(f"macOS test count changed: expected 545, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 545:
+              print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
+              sys.exit(1)
+          print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
+          PY
+
+      - name: Test the shared package on macOS
+        working-directory: apps/child-ios
+        env:
+          SWIFT_TEST_FILTER: ${{ inputs.swift_test_filter }}
+        run: |
+          if [ -n "$SWIFT_TEST_FILTER" ]; then
+            swift test --filter "$SWIFT_TEST_FILTER"
+          else
+            swift test
+          fi
+
+      # Mac step (ii), #775: the OSRA Agent daemon, its own package inside this folder (`MacAgent/`). Same job,
+      # same path lists (`apps/child-ios/**` covers it), same concurrency group: no new runner and no new trigger.
+      - name: Check the launchd job description
+        run: plutil -lint apps/child-ios/MacAgent/launchd/com.osratech.agent.plist
+
+      # Mac step (iii), #988: the filter's bundle description and entitlements are linted here for the same reason
+      # the launchd plist is — a typo in either is invisible until a signed Mac refuses to load the extension.
+      - name: Check the filter extension's bundle description and entitlements
+        run: |
+          plutil -lint apps/child-ios/MacAgent/FilterExtension/Info.plist
+          plutil -lint apps/child-ios/MacAgent/FilterExtension/OSRAFilter.entitlements
+          plutil -lint apps/child-ios/MacAgent/Host/Info.plist
+          plutil -lint apps/child-ios/MacAgent/Host/OSRAMacHost.entitlements
+
+      - name: Build the Mac agent
+        working-directory: apps/child-ios/MacAgent
+        run: swift build
+
+      - name: Test the Mac agent
+        working-directory: apps/child-ios/MacAgent
+        run: swift test
+
+      # Mac step (iii), #988: the signed route is a system extension inside a host app, which SwiftPM cannot
+      # produce. This compiles that layout — the host's activation delegate, the extension's entry point, the
+      # generated project and the embedded-bundle shape — with code signing disabled, so a mistake in any of them
+      # is caught here rather than on the test Mac. Signing and activation stay a device row.
+      - name: Install XcodeGen ${{ env.XCODEGEN_VERSION }} for the Mac host
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Build the Mac host and its system extension (unsigned)
+        working-directory: apps/child-ios/MacAgent
+        run: |
+          xcodegen --version
+          xcodegen generate --spec project.yml
+          xcodebuild \
+            -project OSRAMacAgent.xcodeproj \
+            -scheme OSRAMacHost \
+            -configuration Release \
+            -derivedDataPath .build/hostDerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          # XcodeGen once emptied these files; the checked-in ones are what the bundles must be built from.
+          git diff --exit-code -- Host FilterExtension
+          ./scripts/check-filter-bundle.sh .build/hostDerivedData/Build/Products/Release/OSRAMacHost.app
+
   test-ios:
     name: Build & Test iOS Agent (Simulator + SwiftPM + app with extensions)
+    # #1620: only when something the agent builds has changed (see `scope`).
+    needs: scope
+    if: needs.scope.outputs.macos == 'true'
     # The newest image: App Store uploads reject apps built with an old SDK.
     runs-on: macos-26
-    timeout-minutes: 30
+    # #1582 ring tests pushed this job past 30 minutes on main (c35cf75e: every step ran, the final bundle check was cut).
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -123,6 +401,20 @@ jobs:
             echo "::endgroup::"
           done
 
+      # #739, Ahmed's condition 3: the UI-test seed exists only in Debug. A Release binary that carries either the
+      # argument or the type is a CI failure, not a review note — the command is named in the PR body for him.
+      - name: Check the Release build carries no UI-test seed
+        working-directory: apps/child-ios
+        run: |
+          BIN=.build/appDerivedData/Build/Products/Release-iphonesimulator/OSRAAgent.app/OSRAAgent
+          if [ ! -f "$BIN" ]; then echo "::error::the Release simulator binary is missing"; exit 1; fi
+          # `grep -q` inside an `if` keeps its exit status out of the step, so nothing here swallows a failure.
+          if strings -a "$BIN" | grep -qE 'OSRAUITestSeed|uitest-seed'; then
+            echo "::error::the Release binary carries the UI-test seed"
+            exit 1
+          fi
+          echo "Release binary carries no UI-test seed"
+
       # The real Keychain, inside the simulator app: ad-hoc signed ("-", project.yml), so it carries its
       # entitlements and the shared access group (5.5 PR B). Debug, as tests run.
       - name: Run the Keychain tests inside the simulator app
@@ -136,7 +428,156 @@ jobs:
             -destination "id=$DEVICE_ID" \
             -derivedDataPath .build/hostedDerivedData
 
-      - name: Check the built app holds its three extensions and the entitlements
+      # #739: the escape rows that need no Family Controls. KP01's xcui half drives the real screens; the
+      # shield rows stay on the device. Same runner, same simulator, same triggers and concurrency group as
+      # the rest of this job: no new job, no new schedule, no new path filter.
+      # The launch timeout is the one failure this runner produces by itself; it cost two runs already (#932 at
+      # a fold, #949 before any app code ran). But a blanket retry also forgives a real app assertion that
+      # happens to pass on a second launch, so this classifies the FIRST result before deciding: a failure whose
+      # log shows the app never launched is retried once, and anything else exits red on its first result.
+      - name: Run the launch smoke case, retrying only a simulator start failure
+        working-directory: apps/child-ios
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
+          echo "Simulator: $DEVICE_ID"
+          mkdir -p .build/uiResults
+          RESULTS=.build/uiResults
+          run_launch() {
+            xcodebuild test \
+              -project OSRAAgent.xcodeproj \
+              -scheme OSRAAgentUI \
+              -destination "id=$DEVICE_ID" \
+              -derivedDataPath .build/uiDerivedData \
+              -only-testing:OSRAAgentUITests/AgentLaunchTests \
+              -resultBundlePath "$RESULTS/$1.xcresult" \
+              2>&1 | tee "$RESULTS/$1.log"
+          }
+
+          # pipefail so tee cannot turn a failed run green; `set +e` only long enough to read the exit status,
+          # because the whole point of this step is to look at the failure before acting on it.
+          set -o pipefail
+          set +e
+          run_launch launch-1
+          first=$?
+          set -e
+          status() { printf '%s\n' "$1" > "$RESULTS/launch.status"; }
+          if [ "$first" -eq 0 ]; then
+            echo "the launch case passed on its first run; nothing was retried"
+            status pass
+            exit 0
+          fi
+
+          # The classification is a SCRIPT, not inline shell: three review rounds found three defects here
+          # (a `printf` with two backslashes, the generic `Failing tests:` footer read as an assertion, and the
+          # retry's own failure never classified), and a script is the part that can be tested. Its fixtures run
+          # in the workflow-lint job (apps/child-ios/scripts/test-classify-launch-failure.sh).
+          verdict="$(bash scripts/classify-launch-failure.sh "$RESULTS/launch-1.log")"
+          case "$verdict" in
+            ambiguous)
+              echo "::error::the first run shows both an assertion and a launch failure. Ambiguous, so it stays red on the first result."
+              status fail-ambiguous
+              exit "$first" ;;
+            assertion)
+              echo "::error::the launch case failed on its own assertions. Not retrying: this is the regression the retry must never hide."
+              status fail-assertion
+              exit "$first" ;;
+            runner)
+              # Same class as a launch timeout: the simulator never drove the app. Falls through to the retry.
+              echo "::warning title=Simulator stall::the first run died on a simulator failure (background assertion or boot), so that case is retried once like a launch failure. Both bundles are kept." ;;
+            other)
+              echo "::error::the first run failed for a reason that is neither an assertion nor a simulator failure; not retrying."
+              status fail-other
+              exit "$first" ;;
+          esac
+
+          if [ "$verdict" = "launch" ]; then
+            echo "::warning title=Simulator launch flake::the first run failed while launching the app on the simulator, so that case is retried once. Both result bundles are kept; read launch-1 before believing the green."
+          fi
+          first_kind="$verdict"
+          set +e
+          run_launch launch-2
+          second=$?
+          set -e
+          if [ "$second" -ne 0 ]; then
+            # Classify the SECOND log too: a retry that dies on an assertion is not "launch failed twice".
+            second_verdict="$(bash scripts/classify-launch-failure.sh "$RESULTS/launch-2.log")"
+            case "$second_verdict" in
+              assertion)
+                echo "::error::the retry failed on its own assertions after a launch failure. Red, and the summary will say assertion, not launch."
+                status fail-assertion-on-retry ;;
+              ambiguous)
+                echo "::error::the retry shows both an assertion and a launch failure. Red, and the summary will say so rather than blaming the simulator."
+                status fail-ambiguous-on-retry ;;
+              launch|runner)
+                status "fail-$second_verdict-twice" ;;
+              *)
+                echo "::error::the retry failed for a reason that is neither an assertion nor a launch failure. Red."
+                status fail-other-on-retry ;;
+            esac
+            exit "$second"
+          fi
+          status "fail-$first_kind-then-pass"
+
+      # A green job must not hide which of the two things happened, so say it on the run instead of only in a log.
+      - name: Say what the launch case did
+        if: always()
+        working-directory: apps/child-ios
+        run: |
+          RESULTS=.build/uiResults
+          # Read the recorded outcome defensively: strip any trailing whitespace, so a stray newline cannot
+          # make `pass` miss its own branch in the case statement (Codex, 7061220000).
+          if [ -f "$RESULTS/launch.status" ]; then
+            outcome="$(tr -d '\r\n' < "$RESULTS/launch.status")"
+          else
+            outcome=did-not-run
+          fi
+          case "$outcome" in
+            pass) text="Passed on its first run; no retry was used." ;;
+            fail-launch-then-pass) text="First run failed **while launching the app on the simulator**; the case was retried once and passed. Both bundles are kept." ;;
+            fail-launch-twice) text="**Failed twice**, both times while launching the app on the simulator. Red, as it should be." ;;
+            fail-runner-twice) text="**Failed twice** on simulator failures (background assertion or boot). Red." ;;
+
+            fail-runner-then-pass) text="First run died on a **simulator failure**; retried once and passed. Both bundles are kept." ;;
+            fail-assertion) text="**Failed on its own assertions** and was not retried. Red, as it should be." ;;
+            fail-ambiguous) text="**Both an assertion and a launch failure** in the first log; kept red on the first result rather than guessing." ;;
+            fail-assertion-on-retry) text="Retried once after a launch failure, then **failed on its own assertions**. Both bundles kept." ;;
+            fail-ambiguous-on-retry) text="Retried once after a launch failure, then showed **both an assertion and a launch failure**. Red, and not attributed to the simulator." ;;
+            fail-other-on-retry) text="Retried once after a launch failure, then failed for **neither an assertion nor a launch reason**. Red." ;;
+            fail-other) text="**Failed for neither an assertion nor a launch reason** and was not retried. Read \`launch-1.log\`." ;;
+            *) text="Did not run (no outcome recorded)." ;;
+          esac
+          {
+            echo "### Launch smoke case"
+            echo ""
+            echo "$text"
+            echo ""
+            echo "Recorded outcome: \`$outcome\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the escape rows (KP01's screens) inside the simulator, with no retry
+        working-directory: apps/child-ios
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
+          echo "Simulator: $DEVICE_ID"
+          xcodebuild test \
+            -project OSRAAgent.xcodeproj \
+            -scheme OSRAAgentUI \
+            -destination "id=$DEVICE_ID" \
+            -derivedDataPath .build/uiDerivedData \
+            -skip-testing:OSRAAgentUITests/AgentLaunchTests \
+            -resultBundlePath .build/uiResults/escape-rows.xcresult
+
+      # The first attempt has to outlive the log, or "preserve the first result" is only a promise.
+      - name: Keep the UI-test result bundles and the launch log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ui-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: apps/child-ios/.build/uiResults/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Check the built app holds its four extensions and the entitlements
         working-directory: apps/child-ios
         run: |
           python3 scripts/check-app-bundle.py \
@@ -148,6 +589,9 @@ jobs:
   # shared or deployed. The simulator reaches the runner's 127.0.0.1.
   live-api:
     name: iOS agent against the real API (macOS runner)
+    # #1620: same gate as the other Mac jobs; a parent-only iOS change never reaches this API run.
+    needs: scope
+    if: needs.scope.outputs.macos == 'true'
     runs-on: macos-26
     timeout-minutes: 30
     env:
@@ -182,7 +626,7 @@ jobs:
       - uses: pnpm/action-setup@v4   # version from package.json "packageManager", as in api.yml
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: pnpm
 
       - name: Install the API
@@ -262,6 +706,10 @@ jobs:
           # Plan 2.7: case 1's claim waits for the parent's Allow, so the parent side runs alongside it.
           node scripts/live-api.mjs approve > "$RUNNER_TEMP/approve.log" 2>&1 &
           APPROVER=$!
+          # #1749: however this step ends, show what the parent side did and stop it. Before, approve.log was
+          # printed only after the tests passed, so a run where the parent never allowed the iPhone (main
+          # 7268e848, job 150443793736) did not say why.
+          trap 'bash scripts/show-live-api-logs.sh approve "$RUNNER_TEMP/approve.log" "$APPROVER"' EXIT
           xcodebuild test-without-building \
             -project OSRAAgent.xcodeproj \
             -scheme OSRAAgentIntegration \
@@ -273,7 +721,7 @@ jobs:
           PASSED="$(awk -v word=passed "$COUNT" "$RUNNER_TEMP/live-tests.log")"
           SKIPPED="$(awk -v word=skipped "$COUNT" "$RUNNER_TEMP/live-tests.log")"
           echo "live API cases passed: $PASSED, skipped: $SKIPPED"
-          cat "$RUNNER_TEMP/approve.log"
+          # approve.log is printed by the trap above, on success and on failure alike.
           wait "$APPROVER"
           test "$PASSED" -eq 11 && test "$SKIPPED" -eq 0
 
@@ -282,4 +730,60 @@ jobs:
 
       - name: API log on failure
         if: failure()
-        run: tail -n 200 "$RUNNER_TEMP/api.log"
+        # #1749: the iPhone polls its claim every two seconds, and those 202 lines used to fill the whole
+        # 200-line tail and push the cause out of it. The script prints the warnings and errors first, then
+        # the log without those polls, then how many there were. The pairing code is masked by setup.
+        run: bash apps/child-ios/scripts/show-live-api-logs.sh api "$RUNNER_TEMP/api.log"
+
+  ring-screenshots:
+    name: Capture the ring view for the UI Bureau (manual only)
+    needs: test-ios
+    if: inputs.ring_screenshots
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Select the newest Xcode on the image
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -V | tail -1)"
+          echo "Selecting $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          swift --version
+      - name: Install XcodeGen ${{ env.XCODEGEN_VERSION }}
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Generate the Xcode project
+        working-directory: apps/child-ios
+        run: xcodegen generate --spec project.yml
+      - name: Capture the ring view in English and Arabic, light and dark, and large text
+        working-directory: apps/child-ios
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
+          echo "Simulator: $DEVICE_ID"
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          for LANGUAGE in en ar; do
+            TEST_RUNNER_OSRA_RING_SCREENSHOT_DIR="$RUNNER_TEMP/ring-screenshots" \
+            TEST_RUNNER_OSRA_RING_SCREENSHOT_LANGUAGE="$LANGUAGE" \
+              xcodebuild test \
+                -project OSRAAgent.xcodeproj \
+                -scheme OSRAAgent \
+                -destination "id=$DEVICE_ID" \
+                -derivedDataPath .build/ringScreenshotData \
+                -testLanguage "$LANGUAGE" \
+                -only-testing:OSRAAgentHostedTests/RingScreenshotsTests \
+                -only-testing:OSRAAgentHostedTests/SosScreenshotsTests
+          done
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'ring-*.png' | wc -l)" -eq 8
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 26
+      - name: Upload the hosted screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: ring-view-screenshots-${{ github.run_id }}
+          path: ${{ runner.temp }}/ring-screenshots
+          retention-days: 7

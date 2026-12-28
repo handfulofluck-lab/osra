@@ -14,8 +14,9 @@ data "aws_iam_policy_document" "ecs_tasks_assume_role" {
 
 # Pulls the image and writes container logs; the inline policy below adds the four API secrets.
 resource "aws_iam_role" "execution" {
-  name               = "${local.name_prefix}-ecs-execution"
-  assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume_role.json
+  name                 = "${local.name_prefix}-ecs-execution"
+  permissions_boundary = var.permissions_boundary_arn
+  assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_assume_role.json
 
   tags = {
     Name = "${local.name_prefix}-ecs-execution"
@@ -31,16 +32,18 @@ data "aws_iam_policy_document" "execution_secrets" {
   statement {
     sid     = "ReadApiSecrets"
     actions = ["secretsmanager:GetSecretValue"]
-    resources = [
+    resources = concat([
       aws_secretsmanager_secret.database_url.arn,
       aws_secretsmanager_secret.jwt_secret.arn,
       aws_secretsmanager_secret.vault_key.arn,
-      aws_secretsmanager_secret.demo_password.arn,
       # Unconditional: read access to a container that holds no value grants nothing, and the task needs
       # this the moment push_enabled maps it. Without it ECS fails at start with
       # ResourceInitializationError (AccessDenied on the secret) (#318 review).
       aws_secretsmanager_secret.fcm_service_account.arn,
-    ]
+      # Same reasoning for the APNs key and apns_enabled (#695).
+      aws_secretsmanager_secret.apns_key_p8.arn,
+      ], aws_secretsmanager_secret.demo_password[*].arn, aws_secretsmanager_secret.internal_hmac_secret[*].arn,
+    aws_secretsmanager_secret.redis_url[*].arn)
   }
 }
 

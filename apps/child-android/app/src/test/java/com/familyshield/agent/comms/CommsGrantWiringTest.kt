@@ -42,9 +42,17 @@ class CommsGrantWiringTest {
 
     @Test
     fun `onPermissionsChanged is called from the grant result, onResume and the flush loop`() {
+        // #1301 review (Codex): bind to the real callback, not a brace shape, so the guard survives an edit that
+        // legitimately adds a statement — and keep the mutant: removing this one line from onCommsPermissionsResult
+        // leaves the grant result doing nothing, which is the defect the row exists for.
         assertTrue(
             "the permission result must retry the registration that failed at start",
-            pairing.contains(") { commsCapture.onPermissionsChanged() }"),
+            pairing.contains(") { onCommsPermissionsResult() }"),
+        )
+        val resultHandler = pairing.substringAfter("private fun onCommsPermissionsResult()", "")
+        assertTrue(
+            "the launcher callback reaches onPermissionsChanged",
+            resultHandler.substringBefore("\n    }").contains("commsCapture.onPermissionsChanged()"),
         )
         val resume = pairing.substringAfter("override fun onResume()")
         assertTrue(
@@ -307,14 +315,18 @@ class CommsGrantWiringTest {
     @Test
     fun `a 428 on the command poll does not log a stack every minute`() {
         val service = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationService.kt")
-        val failure = service.substringAfter("consentState.onPollFailure(it)")
+        val failure = service.substringAfter("consentState.onPollFailure(e)")
         assertTrue(
             "a withdrawal is the expected answer, not a warning",
-            failure.substringBefore("Log.w(TAG, \"command poll failed\"").contains("ConsentPolicy.httpStatusOf(it) == 428"),
+            failure.substringBefore("Log.w(TAG, \"command poll failed").contains("ConsentPolicy.httpStatusOf(e) == 428"),
         )
         assertTrue(
-            "every other failure still logs with its stack",
-            failure.contains("Log.w(TAG, \"command poll failed\", it)"),
+            "every other failure logs a closed status-only diagnostic",
+            failure.contains("Log.w(TAG, \"command poll failed \$detail\")"),
+        )
+        assertTrue(
+            "poll failure warning must not pass a raw throwable",
+            !failure.substringBefore("private suspend fun tamperChecksOnce()").contains("Log.w(TAG, \"command poll failed\","),
         )
     }
 

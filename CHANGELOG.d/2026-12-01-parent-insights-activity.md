@@ -1,0 +1,1 @@
+- Insights has a Calls & texts section near the date picker and brings Activity timeline ahead of the detailed charts. Tapping a call or text in the timeline opens its section in Insights. The Social tab keeps monitoring, concerns and trusted contacts (#1349). Signed-device verification is pending.

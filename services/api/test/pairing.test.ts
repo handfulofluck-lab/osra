@@ -8,6 +8,7 @@ import { locationRoutes } from "../src/routes/location.js";
 import { getRedis } from "../src/redis.js";
 import { MAX_POLL_MISSES, PAIR_SCRIPTS } from "../src/lib/pairApproval.js";
 import { PAIR_POLL_RATE_LIMIT } from "../src/lib/rateLimits.js";
+import { decryptSecret } from "../src/lib/secretVault.js";
 import { MockRedis, authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
@@ -251,10 +252,22 @@ describe("device pairing (spec §14.1)", () => {
     expect(body.familyId).toBe("fam-1");
     expect(body.device.id).toBe("dev-9");
     expect(body.device.childId).toBe("child-1");
-    expect(body.device.status).toBe("online");
+    // Issue #790: the poll creates a PENDING device — offline (it has not proved itself, so it is not
+    // online in either sense) and with `pairedAt` null, which is what keeps it out of the parent's
+    // list until its first accepted request. Was "online" before #790; mutated back, this row fails.
+    expect(body.device.status).toBe("offline");
+    expect(prismaMock.device.create.mock.calls[0][0].data.pairedAt).toBeNull();
     expect(body.device.model).toBe("Alex's Phone"); // deviceName wins over model
     expect(body.device.pushToken).toBe("tok-1");
     expect(body.device).not.toHaveProperty("familyId");
+    // osra-security#14: the phone gets its raw key once; the database row holds it only under VAULT_KEY,
+    // and the stored value is not echoed back.
+    expect(body.hmacSecret).toMatch(/^[0-9a-f]{64}$/);
+    const stored = prismaMock.device.create.mock.calls[0][0].data.internalSecret as string;
+    expect(stored.startsWith("enc1:")).toBe(true);
+    expect(stored).not.toContain(body.hmacSecret);
+    expect(decryptSecret(stored)).toBe(body.hmacSecret);
+    expect(body.device).not.toHaveProperty("internalSecret");
 
     const decoded = app.jwt.verify<{ sub: string; deviceId: string; childId: string; familyId: string; role: string; exp?: number }>(
       body.token,
@@ -268,6 +281,78 @@ describe("device pairing (spec §14.1)", () => {
 
     // The code is burned once the device exists.
     expect(store.has("pair:123456")).toBe(false);
+    await app.close();
+  });
+
+  // Issue #790 (R2), the reporting half of the bug: the Mac seat paired, its first secret-proof was
+  // refused, and the parent app still showed the computer as a working phone. The row the poll creates
+  // is pending, so neither the device list nor the family envelope may contain it. Mutants: drop
+  // `pairedAt: { not: null }` from either query -> the row is drawn as a phone that never worked.
+  it("the device the poll created is absent from the parent's device list and from the family envelope", async () => {
+    const app = await buildFullApp();
+    store.set("pair:232323", JSON.stringify({ childId: "child-1", familyId: "fam-1" }));
+    prismaMock.device.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "dev-pending", ...data }));
+    prismaMock.family.findUnique.mockResolvedValue({
+      id: "fam-1",
+      name: "Demo Family",
+      region: "US",
+      timezone: "UTC",
+      timezoneSource: "default",
+      parents: [],
+      children: [],
+    });
+
+    const { poll } = await pairThrough(app, { code: "232323", platform: "windows", model: "Surface", osVersion: "11" });
+    expect(poll.statusCode).toBe(201);
+    expect(poll.json().device.status).toBe("offline");
+
+    const list = await app.inject({ method: "GET", url: "/v1/devices", headers: authHeader(app) });
+    expect(list.statusCode).toBe(200);
+    expect(list.json().devices).toEqual([]);
+    expect(prismaMock.device.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { child: { familyId: "fam-1" }, pairedAt: { not: null } } }),
+    );
+
+    // The family envelope is what the parent app's device cards and its flat device list are built
+    // from, so the filter has to be on the include rather than on the response.
+    const me = await app.inject({ method: "GET", url: "/v1/family/me", headers: authHeader(app) });
+    expect(me.statusCode).toBe(200);
+    expect(me.json().devices).toEqual([]);
+    const include = prismaMock.family.findUnique.mock.calls.at(-1)?.[0]?.include as {
+      children: { include: { devices: unknown } };
+    };
+    expect(include.children.include.devices).toEqual({ where: { pairedAt: { not: null } }, include: { pinOpening: true, computerZone: true } });
+    await app.close();
+  });
+
+  it("the GDPR export carries the same pending filter as the family list", async () => {
+    // B2 (Antigravity's review of #888): mutant M9 — replacing the filter with `devices: true` in
+    // `GET /v1/family/export` — survived the whole suite. An export is the parent's record; a phone that
+    // never proved itself was never part of it, and a data-subject answer must not invent a device.
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", name: "F", region: "OTHER", parents: [], children: [] });
+
+    const res = await app.inject({ method: "GET", url: "/v1/family/export", headers: authHeader(app) });
+    expect(res.statusCode).toBe(200);
+    const query = prismaMock.family.findUnique.mock.calls.at(-1)?.[0] as {
+      include: { children: { include: { devices: unknown } } };
+    };
+    expect(query.include.children.include.devices).toEqual({ where: { pairedAt: { not: null } } });
+    await app.close();
+  });
+
+  // #602: the child's phone names the child on its status screen. Mutant: drop childName from the 201 body.
+  it("the poll answers with the child's name for the phone's status screen", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    store.set("pair:123456", JSON.stringify({ childId: "child-1", familyId: "fam-1" }));
+    prismaMock.device.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "dev-9", ...data }));
+    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1", displayName: "Alex" });
+    const { poll } = await pairThrough(app, { code: "123456", platform: "ios", model: "iPhone", osVersion: "18" });
+    expect(poll.statusCode).toBe(201);
+    expect(poll.json().childName).toBe("Alex");
+    const lookups = prismaMock.child.findUnique.mock.calls.map((c: unknown[]) => (c[0] as { where: { id: string } }).where.id);
+    expect(lookups).toContain("child-1");
+    expect(lookups).not.toContain("evil-child");
     await app.close();
   });
 
@@ -310,6 +395,60 @@ describe("device pairing (spec §14.1)", () => {
     expect(data.capabilities).toEqual(report);
     expect(data.capabilitiesReportedAt).toBeInstanceOf(Date);
     expect((data.capabilitiesReportedAt as Date).getTime()).toBeGreaterThanOrEqual(before - 1000);
+    await app.close();
+  });
+
+  // Mutant: leave the time out at pairing -> a computer that never gets an answer starts its day a report late.
+  it("a Windows claim that says whether an account is chosen starts that state's time at the claim, and keeps it on the server", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    store.set("pair:123456", JSON.stringify({ childId: "child-1", familyId: "fam-1" }));
+    prismaMock.device.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "dev-9", ...data }));
+    const report = {
+      client: { app: "agent-desktop", version: "0.1.0", build: 1, flavour: "dev" },
+      grants: {},
+      features: { child_account_admin: "unavailable" },
+      source: "tray",
+      childAccountNamed: false,
+    };
+    const { poll } = await pairThrough(app, { code: "123456", platform: "windows", model: "PC", osVersion: "11", capabilities: report });
+    expect(poll.statusCode).toBe(201);
+    const data = prismaMock.device.create.mock.calls.at(-1)?.[0]?.data ?? {};
+    expect(data.childAccountSince).toBeInstanceOf(Date);
+    expect(data.childAccountSince).toEqual(data.capabilitiesReportedAt);
+    expect(poll.json().device).not.toHaveProperty("childAccountSince");
+    await app.close();
+  });
+
+  // ADR-0060 decision 2 (#1683): a freshly paired device is never "unknown". Mutant: drop the nested history
+  // create or the four client fields at pairing -> this row fails; a claim with no report must still pair.
+  it("ADR-0060: the claim's reported build becomes the device's build and its first history row", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    store.set("pair:123456", JSON.stringify({ childId: "child-1", familyId: "fam-1" }));
+    prismaMock.device.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "dev-9", ...data }));
+    const report = {
+      client: { app: "child-android", version: "0.2.0", build: 1788, flavour: "full" },
+      grants: { overlay: "missing" },
+      features: { lock_screen: "degraded" },
+    };
+    const { poll } = await pairThrough(app, { code: "123456", platform: "android", model: "Pixel 7a", osVersion: "14", capabilities: report });
+    expect(poll.statusCode).toBe(201);
+    const data = prismaMock.device.create.mock.calls.at(-1)?.[0]?.data ?? {};
+    expect([data.clientApp, data.clientVersion, data.clientBuild, data.clientFlavour]).toEqual(["child-android", "0.2.0", 1788, "full"]);
+    expect(data.clientBuilds).toEqual({
+      create: { app: "child-android", version: "0.2.0", build: 1788, flavour: "full", osVersion: "14" },
+    });
+    await app.close();
+  });
+
+  it("ADR-0060: a claim without a report pairs as before, with no build and no history row", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    store.set("pair:123456", JSON.stringify({ childId: "child-1", familyId: "fam-1" }));
+    prismaMock.device.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "dev-9", ...data }));
+    const { poll } = await pairThrough(app, { code: "123456", platform: "android", model: "Pixel 7a", osVersion: "14" });
+    expect(poll.statusCode).toBe(201);
+    const data = prismaMock.device.create.mock.calls.at(-1)?.[0]?.data ?? {};
+    expect(data.clientBuild).toBeUndefined();
+    expect(data.clientBuilds).toBeUndefined();
     await app.close();
   });
 
@@ -687,7 +826,7 @@ describe("device JWT compatibility (spec §14.1)", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: deviceHeader(app),
-      payload: { displayName: "Alex", birthYear: 2013 },
+      payload: { displayName: "Alex", birthDate: "2013-06-15" },
     });
     expect(res.statusCode).toBe(403);
     expect(res.json().error).toBe("parent_role_required");
@@ -743,7 +882,6 @@ describe("device JWT compatibility (spec §14.1)", () => {
     const app = await buildFullApp();
     prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1" });
     prismaMock.geofence.findMany.mockResolvedValue([]);
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-1" });
 
     const res = await app.inject({
       method: "POST",

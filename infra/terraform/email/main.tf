@@ -4,7 +4,7 @@
 # - A custom MAIL FROM subdomain (bounce.<domain>) so SPF aligns with the From domain, plus its MX and SPF.
 # - A DMARC record in monitor mode (p=none): it reports nothing anywhere, it only tells receivers the
 #   domain has a policy. Tightening it is a later step once mail has flowed for a while.
-# - The API task role, allowed to send only as this identity. env/ attaches it when email_enabled = true.
+# - The API task role, allowed to send only as this identity. env/ looks it up by name and adds its own policies.
 #
 # A new SES account starts in the sandbox (only verified recipients, 200 a day). Leaving it is an AWS
 # request, not Terraform; see README.md.
@@ -95,6 +95,11 @@ data "aws_iam_policy_document" "ecs_tasks_assume" {
       variable = "aws:SourceAccount"
       values   = [data.aws_caller_identity.current.account_id]
     }
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:ecs:${var.region}:${data.aws_caller_identity.current.account_id}:*"]
+    }
   }
 }
 
@@ -102,6 +107,8 @@ resource "aws_iam_role" "api_task" {
   name               = "osra-${var.environment}-api-task"
   description        = "Runtime role of the OSRA API task: send email as ${var.domain} through SES."
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
+
+  permissions_boundary = var.permissions_boundary_arn
 }
 
 data "aws_iam_policy_document" "send" {

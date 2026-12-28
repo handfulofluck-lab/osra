@@ -2,12 +2,18 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
+import { publishFamilyEvent } from "../realtime/gateway.js";
 import { requireParent, requireFamily, requirePermission } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
-import { assertProcessingAllowed } from "../lib/consent.js";
+import { assertDeviceReadAllowed } from "../lib/consent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { DEFAULT_RULESET } from "../lib/defaultRules.js";
-import { toApiRuleSet } from "../lib/ruleSync.js";
+import { nextPreviewRevisions, type PreviewRevisions } from "../lib/incomingPreviews.js";
+import { filterAgentRules, toApiRuleSet } from "../lib/ruleSync.js";
+import { computerZoneForRules } from "../lib/computerZone.js";
+import { actingAdultName, withByName } from "../lib/actingAdult.js";
+import { reconcileAccessRequests } from "../lib/accessRequests.js";
+import { touchAgentLastSeen } from "../lib/pollCadence.js";
 import { APP_GROUPS_MAX } from "@familyshield/shared-types";
 
 // Kept as a re-export so existing importers (controls.ts) keep working while the
@@ -24,6 +30,12 @@ const ScreenTimeSchema = z.object({
   weekendLimitMinutes: z.number().int().min(0).max(MINUTES_PER_DAY),
   bedtimeStart: z.string().regex(HHMM),
   bedtimeEnd: z.string().regex(HHMM),
+  // #1172: optional so an older parent app that sends a full ruleset without it leaves the stored value alone.
+  bedtimeEnabled: z.boolean().optional(),
+  // #1172: same for School hours. Off means no school-hours blocking; the days stay for the limits editor.
+  schoolHoursEnabled: z.boolean().optional(),
+  // #1627: the parent's yes to school hours on an iPhone. Absent keeps the stored answer, as above.
+  schoolHoursOnIphone: z.boolean().optional(),
   schoolHours: z.object({
     start: z.string().regex(HHMM),
     end: z.string().regex(HHMM),
@@ -70,7 +82,21 @@ const RoutineSchema = z.object({
   days: z.array(z.number().int().min(1).max(7)),
   blockedApps: z.array(z.string()),
   allowedApps: z.array(z.string()),
+  // #1627: true blocks the whole iPhone during the routine, false nothing. Absent: the parent was not asked yet.
+  blocksIphone: z.boolean().optional(),
 });
+type RoutineInput = z.infer<typeof RoutineSchema>;
+
+/** #1627: an older parent app saves its routines without the iPhone answer. It must not take the answer away. */
+function keepIphoneAnswers(next: RoutineInput[], stored: unknown): RoutineInput[] {
+  const answers = new Map(
+    ((stored as RoutineInput[] | null) ?? []).map((r) => [r.id, r.blocksIphone] as const),
+  );
+  return next.map((r) => {
+    const answer = r.id === undefined ? undefined : answers.get(r.id);
+    return r.blocksIphone === undefined && answer !== undefined ? { ...r, blocksIphone: answer } : r;
+  });
+}
 
 const RuleSetInputSchema = z.object({
   screenTime: ScreenTimeSchema,
@@ -85,6 +111,10 @@ const RuleSetInputSchema = z.object({
   // contactAllowlist holds normalized phone numbers that bypass social scanning (#27).
   socialMonitoring: z.record(z.boolean()).default({}),
   contactAllowlist: z.array(z.string()).default([]),
+  // ADR-0066: only an explicit, revision-checked selection advances server-owned provenance.
+  socialMonitoringSelection: z.boolean().optional(),
+  // Zero means "no row expected" for the first selection; positive values match the stored version.
+  expectedRulesVersion: z.number().int().min(0).optional(),
 });
 
 const RuleSetPatchSchema = z.object({
@@ -97,7 +127,59 @@ const RuleSetPatchSchema = z.object({
   allowOverlap: z.boolean().optional(),
   socialMonitoring: z.record(z.boolean()).optional(),
   contactAllowlist: z.array(z.string()).optional(),
+  socialMonitoringSelection: z.boolean().optional(),
+  expectedRulesVersion: z.number().int().min(0).optional(),
 });
+
+type SocialMonitoringOrigin = "seeded" | "submitted" | "unknown";
+
+function rulesVersionConflict(expected: number | undefined, existing: { rulesVersion?: unknown } | null) {
+  if (expected === undefined) return null;
+  const currentRulesVersion = existing ? ((existing.rulesVersion as number | undefined) ?? 1) : 0;
+  return expected === currentRulesVersion ? null : { error: "rules_version_conflict" as const, currentRulesVersion };
+}
+
+function sameSocialMonitoring(a: Record<string, boolean>, b: Record<string, boolean>): boolean {
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  return aKeys.length === bKeys.length && aKeys.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
+}
+
+function nextSocialMonitoringOrigin(
+  storedOrigin: string,
+  next: Record<string, boolean>,
+  stored: Record<string, boolean>,
+  explicitSelection: boolean,
+): SocialMonitoringOrigin {
+  const knownOrigin: SocialMonitoringOrigin = storedOrigin === "seeded" || storedOrigin === "submitted"
+    ? storedOrigin
+    : "unknown";
+  if (explicitSelection) return "submitted";
+  if (sameSocialMonitoring(next, stored)) return knownOrigin;
+  return knownOrigin === "submitted" ? "submitted" : "unknown";
+}
+
+/** The parent switch for searches in other apps (#1856); see [withStoredInAppSearch]. */
+export const IN_APP_SEARCH_KEY = "in_app_search";
+
+/**
+ * #1863 / osra-security#157 (lead decision 7682011421): a write that is not revision-checked (an unversioned full
+ * `PUT`, which every Parent build before #1856 sends, or the section `PATCH`) keeps the stored `in_app_search`
+ * exactly as it is: it cannot turn it on, turn it off or create it. Only the guarded `PUT` with
+ * `expectedRulesVersion` changes it. An absent stored key stays absent and still reads as off
+ * ([DEFAULT_IN_APP_SEARCH_ENABLED]). Callers apply this only when a ruleset row exists: with no row there is no
+ * guardian's choice to protect, and the first save (which has no revision to send) must stick (lead, 14 Dec, after
+ * Codex's no-row finding in osra-security#157).
+ */
+export function withStoredInAppSearch(
+  next: Record<string, boolean>,
+  stored: Record<string, boolean>,
+): Record<string, boolean> {
+  const out = { ...next };
+  delete out[IN_APP_SEARCH_KEY];
+  if (typeof stored[IN_APP_SEARCH_KEY] === "boolean") out[IN_APP_SEARCH_KEY] = stored[IN_APP_SEARCH_KEY];
+  return out;
+}
 
 /** Convert "HH:MM" to minutes since midnight. */
 export function toMinutes(hhmm: string): number {
@@ -120,21 +202,39 @@ export function windowsOverlap(start1: string, end1: string, start2: string, end
 }
 
 /** Push a rules_updated command to every device of the child so HTTP-polling agents refresh. */
-async function notifyDevices(childId: string): Promise<void> {
+async function notifyDevices(childId: string, byName?: string, rulesVersion?: unknown): Promise<void> {
+  // Codex (#1237 [Sat] 1): the committed version travels with the notice, so an older overlapping edit that
+  // finishes last cannot replace the newer adult on the coalesced row.
+  const base: Record<string, unknown> = { reason: "rules_changed" };
+  if (typeof rulesVersion === "number" && Number.isSafeInteger(rulesVersion)) base.rulesVersion = rulesVersion;
   const devices = await prisma.device.findMany({ where: { childId }, select: { id: true } });
   for (const { id } of devices) {
-    await enqueueDeviceCommand(id, "rules_updated", { reason: "rules_changed" });
+    await enqueueDeviceCommand(id, "rules_updated", withByName(base, byName));
+  }
+}
+
+async function publishResolvedAlerts(familyId: string, alerts: unknown[]): Promise<void> {
+  for (const alert of alerts) {
+    await publishFamilyEvent(familyId, { type: "alert", payload: alert, ts: new Date().toISOString() });
   }
 }
 
 /** Map the nested API shape back to flat Prisma RuleSet columns. */
-function toRow(data: z.infer<typeof RuleSetInputSchema>, childId: string) {
+function toRow(
+  data: z.infer<typeof RuleSetInputSchema>,
+  childId: string,
+  socialMonitoringOrigin: SocialMonitoringOrigin,
+  incomingPreviewRevisions: PreviewRevisions,
+) {
   return {
     childId,
     dailyLimitMinutes: data.screenTime.dailyLimitMinutes,
     weekendLimitMinutes: data.screenTime.weekendLimitMinutes,
     bedtimeStart: data.screenTime.bedtimeStart,
     bedtimeEnd: data.screenTime.bedtimeEnd,
+    ...(data.screenTime.bedtimeEnabled === undefined ? {} : { bedtimeEnabled: data.screenTime.bedtimeEnabled }),
+    ...(data.screenTime.schoolHoursEnabled === undefined ? {} : { schoolHoursEnabled: data.screenTime.schoolHoursEnabled }),
+    ...(data.screenTime.schoolHoursOnIphone === undefined ? {} : { schoolHoursOnIphone: data.screenTime.schoolHoursOnIphone }),
     schoolHoursStart: data.screenTime.schoolHours.start,
     schoolHoursEnd: data.screenTime.schoolHours.end,
     schoolDays: data.screenTime.schoolHours.days,
@@ -149,18 +249,56 @@ function toRow(data: z.infer<typeof RuleSetInputSchema>, childId: string) {
     ...(data.appGroupRules !== undefined && { appGroupRules: data.appGroupRules }),
     alwaysAllowedApps: data.alwaysAllowedApps,
     socialMonitoring: data.socialMonitoring,
+    socialMonitoringOrigin,
+    incomingPreviewRevisions,
     contactAllowlist: data.contactAllowlist,
   };
 }
 
-/** Reject overlapping bedtime/school windows unless the payload opts out with allowOverlap. */
-function overlapError(data: z.infer<typeof RuleSetInputSchema>): string | null {
+type ScheduleOverlapError = {
+  error: "schedule_overlap";
+  windows: {
+    bedtime: { start: string; end: string };
+    schoolHours: { start: string; end: string; days: number[] };
+  };
+};
+
+/** Empty school days cannot collide; an explicit legacy allowOverlap still opts out. */
+function overlapError(data: z.infer<typeof RuleSetInputSchema>): ScheduleOverlapError | null {
   if (data.allowOverlap) return null;
   const { bedtimeStart, bedtimeEnd, schoolHours } = data.screenTime;
-  if (windowsOverlap(bedtimeStart, bedtimeEnd, schoolHours.start, schoolHours.end)) {
-    return `bedtime window ${bedtimeStart}-${bedtimeEnd} overlaps school hours ${schoolHours.start}-${schoolHours.end}; set allowOverlap: true to permit this`;
-  }
-  return null;
+  if (schoolHours.days.length === 0) return null;
+  // #1172: a Bedtime that is switched off cannot collide with anything.
+  if (data.screenTime.bedtimeEnabled === false) return null;
+  // #1172: nor can School hours that are switched off, whatever days they keep.
+  if (data.screenTime.schoolHoursEnabled === false) return null;
+  if (!windowsOverlap(bedtimeStart, bedtimeEnd, schoolHours.start, schoolHours.end)) return null;
+  return {
+    error: "schedule_overlap",
+    windows: {
+      bedtime: { start: bedtimeStart, end: bedtimeEnd },
+      schoolHours,
+    },
+  };
+}
+
+/**
+ * #1172 review (Codex, 7533423647): the switches a full save leaves in force. An older parent app sends a full
+ * ruleset without them, so each one is the request's value, else the stored row's, else (no row yet) the same
+ * off default the read path shows for a new child. Overlap is checked against these, and an insert writes them.
+ */
+function withEffectiveSwitches(
+  data: z.infer<typeof RuleSetInputSchema>,
+  stored: { bedtimeEnabled: boolean; schoolHoursEnabled: boolean },
+): z.infer<typeof RuleSetInputSchema> {
+  return {
+    ...data,
+    screenTime: {
+      ...data.screenTime,
+      bedtimeEnabled: data.screenTime.bedtimeEnabled ?? stored.bedtimeEnabled,
+      schoolHoursEnabled: data.screenTime.schoolHoursEnabled ?? stored.schoolHoursEnabled,
+    },
+  };
 }
 
 export async function rulesRoutes(app: FastifyInstance) {
@@ -169,72 +307,164 @@ export async function rulesRoutes(app: FastifyInstance) {
     const { childId } = req.params as { childId: string };
     // ADR-0008 §2b: a device must not keep enforcing or collecting once consent is withdrawn;
     // parents may still read the (dormant) ruleset.
-    const user = req.user as { role?: string } | undefined;
-    if (user?.role === "device" && !(await assertProcessingAllowed(childId, reply))) return;
+    const user = req.user as { role?: string; deviceId?: string; sub?: string } | undefined;
+    if (user?.role === "device" && !(await assertDeviceReadAllowed(childId, reply))) return;
+    // Issue #601: this is the read an iOS agent makes every time it wakes, so it is the call that proves
+    // the phone is alive — `lastSeen` moves here too, not only on the heartbeat. Parent reads are skipped.
+    await touchAgentLastSeen(user);
     const row = await prisma.ruleSet.findUnique({ where: { childId } });
-    return row ? toApiRuleSet(row as unknown as Record<string, unknown>) : { childId, ...DEFAULT_RULESET };
+    const rules = row
+      ? toApiRuleSet(row as unknown as Record<string, unknown>)
+      : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
+    if (user?.role !== "device") return rules;
+    // #1133: a computer also gets the time zone a parent chose for it. A failed look-up leaves it out: it keeps its own.
+    const zone = await computerZoneForRules(user.deviceId ?? user.sub).catch(() => ({}));
+    return { ...(await filterAgentRules(childId, rules)), ...zone };
   });
 
   /** Full validated upsert of a child's ruleset; publishes the ruleset to Redis. */
   app.put("/:childId", { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" })] }, async (req, reply) => {
     const parsed = RuleSetInputSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const overlap = overlapError(parsed.data);
-    if (overlap) return reply.code(400).send({ error: overlap });
+    if (parsed.data.socialMonitoringSelection === true && parsed.data.expectedRulesVersion === undefined) {
+      return reply.code(400).send({ error: "rules_version_required" });
+    }
     const { childId } = req.params as { childId: string };
+    const { sub: parentId, familyId } = req.user as { sub: string; familyId: string };
     // Issue #475: the bump is part of the write statement, so a saved ruleset and its version cannot
-    // disagree even if two parents write at once.
-    const row = await prisma.ruleSet.upsert({
-      where: { childId },
-      create: toRow(parsed.data, childId),
-      update: { ...toRow(parsed.data, childId), rulesVersion: { increment: 1 } },
+    // disagree even if two parents write at once. Lock the Child row so social-monitoring opt-outs
+    // serialize with child-scoped context writes inside the same transaction boundary.
+    const outcome = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${childId} FOR UPDATE`;
+      const existing = await tx.ruleSet.findUnique({ where: { childId } });
+      const previous = existing
+        ? toApiRuleSet(existing as unknown as Record<string, unknown>)
+        : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
+      const conflict = rulesVersionConflict(parsed.data.expectedRulesVersion, existing);
+      if (conflict) return { ok: false as const, status: 409 as const, body: conflict };
+      const data = { ...parsed.data, routines: keepIphoneAnswers(parsed.data.routines, previous.routines) };
+      // #1863 / osra-security#157: an unversioned PUT (every Parent build before #1856) keeps the stored
+      // in_app_search; only the revision-checked PUT above may change it. With no row yet there is nothing to keep.
+      const input =
+        parsed.data.expectedRulesVersion === undefined && existing
+          ? {
+              ...data,
+              socialMonitoring: withStoredInAppSearch(
+                parsed.data.socialMonitoring,
+                previous.socialMonitoring as Record<string, boolean>,
+              ),
+            }
+          : data;
+      // #1172: read the stored switches under the lock before checking overlap, so a legacy save that omits
+      // them is checked against the routines actually in force.
+      const effective = withEffectiveSwitches(input, previous.screenTime);
+      const overlap = overlapError(effective);
+      if (overlap) return { ok: false as const, status: 400 as const, body: overlap };
+      const origin = nextSocialMonitoringOrigin(
+        previous.socialMonitoringOrigin,
+        input.socialMonitoring,
+        previous.socialMonitoring as Record<string, boolean>,
+        parsed.data.socialMonitoringSelection === true,
+      );
+      const revisions = nextPreviewRevisions(existing, input.socialMonitoring);
+      const row = await tx.ruleSet.upsert({
+        where: { childId },
+        // A new row gets the effective switches (the request's, else off as the no-row read shows); an update
+        // writes only the switches the request sent, so an omitted one keeps its stored value.
+        create: toRow(effective, childId, origin, revisions),
+        update: { ...toRow(input, childId, origin, revisions), rulesVersion: { increment: 1 } },
+      });
+      const resolvedAlerts = await reconcileAccessRequests(tx, { childId, parentId, previous, next: input });
+      return { ok: true as const, row, resolvedAlerts };
     });
-    const api = toApiRuleSet(row as unknown as Record<string, unknown>);
-    await publishJson(`child:${childId}:rules`, api);
-    await notifyDevices(childId);
+    if (!outcome.ok) return reply.code(outcome.status).send(outcome.body);
+    const api = toApiRuleSet(outcome.row as unknown as Record<string, unknown>);
+    await publishJson(`child:${childId}:rules`, await filterAgentRules(childId, api));
+    await notifyDevices(childId, await actingAdultName(req), (outcome.row as { rulesVersion?: unknown }).rulesVersion);
+    await publishResolvedAlerts(familyId, outcome.resolvedAlerts);
     return api;
   });
 
   /** Deep-merge a partial ruleset update onto the existing ruleset; publishes to Redis. */
   app.patch("/:childId", { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" })] }, async (req, reply) => {
     const { childId } = req.params as { childId: string };
+    const { sub: parentId, familyId } = req.user as { sub: string; familyId: string };
     const parsed = RuleSetPatchSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const existing = await prisma.ruleSet.findUnique({ where: { childId } });
-    const current = existing
-      ? toApiRuleSet(existing as unknown as Record<string, unknown>)
-      : ({ childId, ...DEFAULT_RULESET } as Record<string, unknown>);
-    const patch = parsed.data as Record<string, unknown>;
-    const merged = {
-      screenTime: { ...(current.screenTime as object), ...(patch.screenTime as object) },
-      webFilter: { ...(current.webFilter as object), ...(patch.webFilter as object) },
-      appRules: patch.appRules ?? current.appRules,
-      routines: patch.routines ?? current.routines,
-      appGroupRules: patch.appGroupRules ?? current.appGroupRules ?? [],
-      alwaysAllowedApps: patch.alwaysAllowedApps ?? current.alwaysAllowedApps ?? [],
-      socialMonitoring: patch.socialMonitoring ?? current.socialMonitoring,
-      contactAllowlist: patch.contactAllowlist ?? current.contactAllowlist,
-    };
-    const validated = RuleSetInputSchema.safeParse({ ...merged, allowOverlap: patch.allowOverlap });
-    if (!validated.success) return reply.code(400).send({ error: validated.error.flatten() });
-    // allowOverlap is an input-only flag (not persisted), so re-checking overlap on every
-    // patch would reject unrelated updates to a ruleset created with allowOverlap: true.
-    // Only validate when the patch actually changes a bedtime/school window.
-    const sp = parsed.data.screenTime;
-    const windowsTouched =
-      sp?.bedtimeStart !== undefined || sp?.bedtimeEnd !== undefined || sp?.schoolHours !== undefined;
-    if (windowsTouched) {
-      const overlap = overlapError(validated.data);
-      if (overlap) return reply.code(400).send({ error: overlap });
+    if (parsed.data.socialMonitoringSelection === true && parsed.data.expectedRulesVersion === undefined) {
+      return reply.code(400).send({ error: "rules_version_required" });
     }
-    const row = await prisma.ruleSet.upsert({
-      where: { childId },
-      create: toRow(validated.data, childId),
-      update: { ...toRow(validated.data, childId), rulesVersion: { increment: 1 } },
+    const outcome = await prisma.$transaction(async (tx) => {
+      // Serialize ruleset updates (including social-monitoring app opt-outs) with child-scoped
+      // collection writes on the same Child row lock.
+      await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${childId} FOR UPDATE`;
+      const existing = await tx.ruleSet.findUnique({ where: { childId } });
+      const current = existing
+        ? toApiRuleSet(existing as unknown as Record<string, unknown>)
+        : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
+      const conflict = rulesVersionConflict(parsed.data.expectedRulesVersion, existing);
+      if (conflict) return { ok: false as const, status: 409 as const, body: conflict };
+      const patch = parsed.data as Record<string, unknown>;
+      const merged = {
+        screenTime: { ...(current.screenTime as object), ...(patch.screenTime as object) },
+        webFilter: { ...(current.webFilter as object), ...(patch.webFilter as object) },
+        appRules: patch.appRules ?? current.appRules,
+        routines: patch.routines ? keepIphoneAnswers(patch.routines as RoutineInput[], current.routines) : current.routines,
+        appGroupRules: patch.appGroupRules ?? current.appGroupRules ?? [],
+        alwaysAllowedApps: patch.alwaysAllowedApps ?? current.alwaysAllowedApps ?? [],
+        // PATCH preserves the stored in_app_search even for an explicit selection; only a versioned PUT changes it.
+        socialMonitoring:
+          patch.socialMonitoring !== undefined
+            ? existing
+              ? withStoredInAppSearch(
+                  {
+                    ...(current.socialMonitoring as Record<string, boolean>),
+                    ...(patch.socialMonitoring as Record<string, boolean>),
+                  },
+                  current.socialMonitoring as Record<string, boolean>,
+                )
+              : patch.socialMonitoring
+            : current.socialMonitoring,
+        contactAllowlist: patch.contactAllowlist ?? current.contactAllowlist,
+      };
+      const validated = RuleSetInputSchema.safeParse({ ...merged, allowOverlap: patch.allowOverlap });
+      if (!validated.success) return { ok: false as const, status: 400 as const, body: { error: validated.error.flatten() } };
+      // allowOverlap is an input-only flag (not persisted), so re-checking overlap on every
+      // patch would reject unrelated updates to a ruleset created with allowOverlap: true.
+      // Only validate when the patch actually changes a bedtime/school window.
+      const sp = parsed.data.screenTime;
+      const windowsTouched =
+        sp?.bedtimeStart !== undefined || sp?.bedtimeEnd !== undefined || sp?.schoolHours !== undefined ||
+        sp?.bedtimeEnabled !== undefined || sp?.schoolHoursEnabled !== undefined;
+      if (windowsTouched) {
+        const overlap = overlapError(validated.data);
+        if (overlap) return { ok: false as const, status: 400 as const, body: overlap };
+      }
+      const origin = nextSocialMonitoringOrigin(
+        current.socialMonitoringOrigin,
+        validated.data.socialMonitoring,
+        current.socialMonitoring as Record<string, boolean>,
+        parsed.data.socialMonitoringSelection === true,
+      );
+      const revisions = nextPreviewRevisions(existing, validated.data.socialMonitoring);
+      const row = await tx.ruleSet.upsert({
+        where: { childId },
+        create: toRow(validated.data, childId, origin, revisions),
+        update: { ...toRow(validated.data, childId, origin, revisions), rulesVersion: { increment: 1 } },
+      });
+      const resolvedAlerts = await reconcileAccessRequests(tx, {
+        childId,
+        parentId,
+        previous: current,
+        next: validated.data,
+      });
+      return { ok: true as const, row, resolvedAlerts };
     });
-    const api = toApiRuleSet(row as unknown as Record<string, unknown>);
-    await publishJson(`child:${childId}:rules`, api);
-    await notifyDevices(childId);
+    if (!outcome.ok) return reply.code(outcome.status).send(outcome.body);
+    const api = toApiRuleSet(outcome.row as unknown as Record<string, unknown>);
+    await publishJson(`child:${childId}:rules`, await filterAgentRules(childId, api));
+    await notifyDevices(childId, await actingAdultName(req), (outcome.row as { rulesVersion?: unknown }).rulesVersion);
+    await publishResolvedAlerts(familyId, outcome.resolvedAlerts);
     return api;
   });
 }

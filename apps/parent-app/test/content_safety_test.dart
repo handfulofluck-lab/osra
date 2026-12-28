@@ -16,7 +16,9 @@ import 'package:familyshield_parent/l10n/app_localizations_ar.dart';
 import 'package:familyshield_parent/features/onboarding/onboarding_messages.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
+import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
+import 'rules_editor_dirty.dart';
 import 'test_app.dart';
 
 void main() {
@@ -302,38 +304,38 @@ void main() {
         arLocalizations.onboardingConsentRequired);
   });
 
-  // #437 part B: the add-child dialog asks for consent through the shared `ConsentStep`, so the
-  // notice cannot drift from the consent screen's copy. Claude's fault 4: reverting to an inline
-  // text block with the notice removed must turn this red (`find.byType(ConsentStep)` finds nothing),
-  // which is what makes the row evidence that the shared widget is the one on screen.
-  testWidgets('the add-child dialog asks for consent through the shared ConsentStep',
+  // #437 part B, #1291: the add-child dialog asks for consent through the shared `GuardianDeclaration`
+  // tick-box, so the wording cannot drift from the consent screen's. Reverting to an inline text
+  // block must turn this red (`find.byType(GuardianDeclaration)` finds nothing), which is what makes
+  // the row evidence that the shared widget is the one on screen.
+  testWidgets('the add-child dialog asks for consent through the shared declaration tick-box',
       (tester) async {
     final api = FakeApiClient({...standardRoutes()});
     await pumpScreen(tester, const Scaffold(body: AddChildDialog()), api);
 
-    expect(find.byType(ConsentStep), findsOneWidget);
+    expect(find.byType(GuardianDeclaration), findsOneWidget);
     expect(
         find.text(
             'Before you add a child, we need to confirm that you are their parent or guardian.'),
         findsOneWidget);
 
-    // The method chosen through the shared widget is the one that gets posted, so the extraction
-    // did not sever the wiring between the step and the dialog's own state.
-    await tester.tap(find.byKey(const ValueKey('consentMethod')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Face match').last);
+    // #1291: no method picker. Continue is off until the box is ticked (mutant: leave it enabled),
+    // and what is posted is the parent's declaration.
+    expect(find.byKey(const ValueKey('consentMethod')), findsNothing);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Continue')).onPressed, isNull);
+    await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Child name'), 'Alex');
-    await tester.enterText(find.widgetWithText(TextField, 'Birth year'), '2014');
+    await pickBirthDate(tester, const ValueKey('addChildBirthDate'), DateTime(2014, 5, 20));
     await tester.tap(find.widgetWithText(FilledButton, 'Add child'));
     await flushFakeHttp(tester);
 
     expect(
       api.calls('POST', '/v1/family/children').single.body['consent'],
-      {'method': 'face_match', 'jurisdiction': 'US'},
+      {'method': 'checkbox_attestation', 'jurisdiction': 'US'},
     );
   });
 
@@ -347,10 +349,12 @@ void main() {
     });
     await pumpScreen(tester, const Scaffold(body: AddChildDialog()), api);
 
+    await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Child name'), 'Alex');
-    await tester.enterText(find.widgetWithText(TextField, 'Birth year'), '2014');
+    await pickBirthDate(tester, const ValueKey('addChildBirthDate'), DateTime(2014, 5, 20));
     await tester.tap(find.widgetWithText(FilledButton, 'Add child'));
     await flushFakeHttp(tester);
 
@@ -366,20 +370,21 @@ void main() {
   testWidgets('a 428 on a rule save says why in the banner, not the raw code', (tester) async {
     final api = FakeApiClient({
       ...standardRoutes(),
-      'PUT /v1/rules/child-1': (_) => const FakeHttpError(428, {'error': 'parental_consent_required'}),
+      'PATCH /v1/rules/child-1': (_) => const FakeHttpError(428, {'error': 'parental_consent_required'}),
     });
     await pumpScreen(tester, const RulesEditorScreen(childId: 'child-1'), api);
     await flushFakeHttp(tester);
     await tester.pumpAndSettle();
 
+    await dirtyRulesDraft(tester); // #1221: Save needs a changed form
     await tester.tap(find.text('Save'));
     await flushFakeHttp(tester);
     await tester.pumpAndSettle();
 
-    expect(api.calls('PUT', '/v1/rules/child-1'), hasLength(1));
+    expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(1));
     expect(
       find.descendant(
-        of: find.byType(MaterialBanner),
+        of: find.byKey(const ValueKey('rules-save-error-banner')),
         matching: find.text(
             "This change was not saved: this child has no active consent, so monitoring is paused. Open Parental consent on the child's page to see why."),
       ),
@@ -399,7 +404,7 @@ void main() {
           'safeSearchEnforced': true,
           'youtubeRestrictedMode': 'strict',
         }),
-        'PUT /v1/rules/child-1': (req) => req.body,
+        'PATCH /v1/rules/child-1': (req) => req.body,
       });
 
       await pumpScreen(tester, const RulesEditorScreen(childId: 'child-1'), api);
@@ -432,10 +437,12 @@ void main() {
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
 
-      final puts = api.calls('PUT', '/v1/rules/child-1');
-      expect(puts, hasLength(1));
-      final webFilter = Map<String, dynamic>.from(puts.single.body['webFilter'] as Map);
-      expect(webFilter['youtubeRestrictedMode'], 'moderate');
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      // Sending the entire web filter would overwrite settings edited elsewhere.
+      expect(patches.single.body, {
+        'webFilter': {'youtubeRestrictedMode': 'moderate'},
+      });
     });
 
     testWidgets('renders off selected when API returns off on reload', (tester) async {
