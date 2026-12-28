@@ -438,7 +438,8 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Eğitim uygulamaları çalışmaya devam eder.';
+  String get pauseInternetBody =>
+      'İnternet gerektiren siteler ve uygulamalar, siz devam ettirene kadar çalışmaz. Telefon ve tabletlerde “Her zaman izinli” listenizdeki uygulamalar çalışmaya devam eder. iPhone ve iPad\'de, Telefon dışındaki diğer tüm uygulamalar da kapanır.';
 
   @override
   String get internetRetryPause => 'Duraklatmayı tüm cihazlara tekrar gönder';
@@ -713,17 +714,17 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$device cihazına \"$command\" gönderilemedi: telefonda \"Her zaman izin ver\" konum izni verilmemiş; bu nedenle Konum Bul ve güvenli bölge uyarıları ulaşamıyor. Çocuğunuzdan OSRA Kids uygulamasını açıp izin vermesini isteyin.';
+    return '$device cihazına \"$command\" gönderilemedi: cihazda \"Her zaman izin ver\" konum izni verilmemiş; bu nedenle Konum Bul ve güvenli bölge uyarıları ulaşamıyor. Çocuğunuzdan OSRA Kids uygulamasını açıp izin vermesini isteyin.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$device cihazına \"$command\" gönderilemedi: telefonda konum izni yok. Çocuğunuzdan OSRA Kids uygulamasını açıp konum izni vermesini isteyin.';
+    return '$device cihazına \"$command\" gönderilemedi: cihazda konum izni yok. Çocuğunuzdan OSRA Kids uygulamasını açıp konum izni vermesini isteyin.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'Çocuğunuzun telefonunda kilit etkin tutulamıyor: o telefonda OSRA Kids erişilebilirlik hizmetini açın.';
+      'Çocuğunuzun cihazında kilit etkin tutulamıyor: o cihazda OSRA Kids erişilebilirlik hizmetini açın.';
 
   @override
   String get commandRefusedLockScreenIos =>
@@ -735,24 +736,24 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'Çocuğunuzun telefonunda web filtresi kurulu olmadığından internet duraklatılmadı.';
+      'Çocuğunuzun cihazında web filtresi kurulu olmadığından internet duraklatılmadı.';
 
   @override
   String get commandRefusedWebFilterStart =>
-      'Çocuğunuzun telefonunda internet duraklatma başlatılamadı. O telefonda OSRA Kids uygulamasını açıp tekrar deneyin.';
+      'Çocuğunuzun cihazında internet duraklatma başlatılamadı. O cihazda OSRA Kids uygulamasını açıp tekrar deneyin.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'Bu komut için çocuğunuzun telefonunda daha yeni bir OSRA Kids sürümü gerekiyor.';
+      'Bu komut için çocuğunuzun cihazında daha yeni bir OSRA Kids sürümü gerekiyor.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '$device cihazında \"$command\" kullanılamıyor: bu telefon veya uygulama sürümü bunu desteklemediğinden hiçbir şey gönderilmedi.';
+    return '$device cihazında \"$command\" kullanılamıyor: bu cihaz veya uygulama sürümü bunu desteklemediğinden hiçbir şey gönderilmedi.';
   }
 
   @override
   String get commandRefusedInvalidPayload =>
-      'Telefon bu komutun ayarlarını reddetti.';
+      'Cihaz bu komutun ayarlarını reddetti.';
 
   @override
   String get rulesBehindHint => 'Telefon bu değişikliği henüz almadı.';
@@ -4607,6 +4608,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String webCategoryNotBlockedOn(String device) {
+    return '$device cihazında engellenmiyor';
+  }
+
+  @override
   String get p12NotBlockingYet => 'Henüz engellemiyor';
 
   @override
@@ -5498,7 +5504,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return '$device cihazında Konum kapalı olduğu için $command çalıştırılamadı. Telefonun ayarlarından Konum\'u açıp tekrar deneyin.';
+    return '$device cihazında Konum kapalı olduğu için $command çalıştırılamadı. Cihazın ayarlarından Konum\'u açıp tekrar deneyin.';
   }
 
   @override
@@ -5731,8 +5737,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleAgentUpdated => 'OSRA Kids bir telefonda güncellendi';
 
   @override
-  String get alertTitleDeviceSilent =>
-      'Bir telefon bildirim göndermeyi durdurdu';
+  String get alertTitleDeviceSilent => 'Bir cihaz bildirim göndermeyi durdurdu';
 
   @override
   String get alertTitleProtectionOff => 'OSRA koruması kapatıldı';
