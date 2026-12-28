@@ -16,6 +16,7 @@ import 'package:familyshield_parent/features/coach/coach_content.dart';
 import 'package:familyshield_parent/features/content/snippet_vault_modal.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
+import 'package:familyshield_parent/features/pairing/pair_p05_screen.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
@@ -312,12 +313,33 @@ final _alerts = [
         }),
 ];
 
+// A computer whose Windows is too old for the waiting update (#2287).
+Map<String, FakeRoute> _oldWindows(GalleryFamily f) => f.routes(
+        me: f.me(devices: [
+      {
+        ...f.mayaPhone,
+        'platform': 'windows',
+        'model': 'Windows 10',
+        'displayName': 'Maya’s laptop',
+        'osVersion': '10.0.19045',
+        'clientApp': 'agent-desktop',
+        'clientFlavour': null,
+        'setup': {...f.mayaPhone['setup'] as Map<String, dynamic>, 'updateStatus': 'windows_too_old'},
+      },
+    ]));
+
 Map<String, FakeRoute> _iphoneOnly(GalleryFamily f) => f.routes(me: f.me(devices: [f.mayaPhone, f.omarIphone]));
 
 const _notConfirmed = [
   ('unlock-closed', OwnerPresence.cancelled),
   ('no-screen-lock', OwnerPresence.unavailable),
 ];
+
+/// The pairing page asks the server about the code every two seconds.
+Future<void> _nextClaimRead(ScreenDriver d) async {
+  await d.tester.pump(const Duration(seconds: 2));
+  await d.settle();
+}
 
 Future<void> _deviceMenu(ScreenDriver d, String item) async {
   await d.tap('deviceActionsMenu-dev-1');
@@ -381,6 +403,7 @@ final _child = [
       route: '/child/child-1', open: (d) => d.tapOn(find.widgetWithText(OutlinedButton, d.l10n.windDown))),
   ScreenCase('child.apps-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabApps)),
   ScreenCase('child.apps-tab-iphone', route: '/child/child-2', open: (d) => d.tapText(d.l10n.tabApps)),
+  const ScreenCase('child.computer-update-windows', route: '/child/child-1', routes: _oldWindows),
   const ScreenCase('child.iphone-only', route: '/child/child-2', routes: _iphoneOnly),
   ScreenCase('child.iphone-how-it-works-sheet', route: '/child/child-2', routes: _iphoneOnly, open: (d) async {
     await d.tapText(d.l10n.tabApps);
@@ -410,6 +433,20 @@ final _child = [
     ScreenCase('child-pair.$status',
         route: '/child/child-1/pair',
         routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)}),
+  // The pairing page of a build without the new one (OSRA_UX_P05 off), from a child and in the first setup.
+  for (final status in ['pending', 'paired']) ...[
+    ScreenCase('child-pair.first-page-$status',
+        route: '/child/child-1/pair',
+        overrides: [p05PairEnabledProvider.overrideWithValue(false)],
+        routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)},
+        open: _nextClaimRead),
+    ScreenCase('setup-pair.first-page-$status',
+        route: '/setup/pair',
+        prefs: const {'onboarding_child_id': 'child-1'},
+        overrides: [p05PairEnabledProvider.overrideWithValue(false)],
+        routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)},
+        open: _nextClaimRead),
+  ],
   const ScreenCase('child-commands', route: '/child/child-1/commands'),
   const ScreenCase('child-consent', route: '/child/child-1/consent'),
   for (final reason in ['revoked', 'expired'])
