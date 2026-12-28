@@ -58,7 +58,7 @@ import com.familyshield.agent.ui.pairing.RestrictedSettingsGuideCopy
 import com.familyshield.agent.ui.pairing.RoadmapCardCopy
 import com.familyshield.agent.ui.pairing.ScannedPairingReviewCopy
 import com.familyshield.agent.ui.pairing.TransparencyCardCopy
-import com.familyshield.agent.ui.pairing.TransparencyItemCopy
+import com.familyshield.agent.ui.pairing.transparencyCardCopy
 import com.familyshield.agent.ui.pairing.WelcomeCopy
 import com.familyshield.agent.ui.theme.ChildUxFlags
 import com.familyshield.agent.ui.theme.OsraTheme
@@ -88,6 +88,9 @@ import com.familyshield.agent.security.ParentPinStore
 import com.familyshield.agent.security.ProtectionStatusNote
 import com.familyshield.agent.security.ProtectionTier
 import com.familyshield.agent.security.TamperGuardActivity
+import com.familyshield.agent.monitoring.MonitoringNotice
+import com.familyshield.agent.monitoring.MonitoringNoticeWatch
+import com.familyshield.agent.monitoring.NotificationsOffActivity
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.services.LocationStartPolicy
@@ -223,18 +226,27 @@ class PairingActivity : ComponentActivity() {
         awaitingExternalSetupReturn = true
         ownPromptResultPending = true
         disclosureAsked = topic
+        disclosureOpenedWithoutPairing = hasNoPairing()
         disclosureLauncher.launch(topic)
     }
 
     /** The topic on screen: Not now and Back return no topic, and only [DisclosureTopic.APP_INFO] keeps a no. */
     private var disclosureAsked: DisclosureTopic? = null
 
+    /** #442: the pairing can be removed while the question is on screen, see [AppInfoSharing.answerCounts]. */
+    private var disclosureOpenedWithoutPairing = false
+
     /** #442: app information stays on the phone until someone agrees. The setup list can ask again. */
     private fun declineAppInfo() {
-        AppInfoSharing.decline(this)
+        val noPairing = hasNoPairing()
+        if (!AppInfoSharing.answerCounts(disclosureOpenedWithoutPairing, noPairing)) return
+        AppInfoSharing.decline(this, beforePairing = noPairing)
         skippedPermissionSteps.add(OnboardingPolicy.Grant.USAGE_ACCESS)
         sendAppInfoState()
     }
+
+    /** Only a clear "no pairing" counts: an answer on a phone that can't tell is not carried into the next pairing. */
+    private fun hasNoPairing(): Boolean = PairingClassifier.canStartSave(settings.currentDecisionSnapshot())
 
     /** #442: tells the server now, and after Agree sends the first list, instead of at the next 15-minute tick. */
     private fun sendAppInfoState() {
@@ -424,7 +436,7 @@ class PairingActivity : ComponentActivity() {
 
     private fun openNotificationSettings() {
         awaitingExternalSetupReturn = true
-        runCatching { startActivity(NotificationQuestion.settingsIntent(this)) }
+        runCatching { startActivity(MonitoringNotice.settingsIntent(this)) }
     }
 
     private fun launchBackgroundLocationPermission() {
@@ -547,6 +559,10 @@ class PairingActivity : ComponentActivity() {
         }
         setContentView(root)
         showLoading()
+        // Opened by hand while the notifications are off: ask again, once per opening.
+        if (savedInstanceState == null && MonitoringNoticeWatch.shouldAsk(this)) {
+            startActivity(NotificationsOffActivity.intent(this))
+        }
         // Roadmap 3.2: a rotation must not lose a scanned review; the encoded payload is re-validated
         // through the same state machine, so a tampered bundle cannot smuggle a different code in.
         val restoredScan = savedInstanceState?.getString(KEY_SCANNED_QR)
@@ -568,6 +584,7 @@ class PairingActivity : ComponentActivity() {
         pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
             ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
         disclosureAsked = DisclosureTopic.fromName(savedInstanceState?.getString(KEY_DISCLOSURE_ASKED))
+        disclosureOpenedWithoutPairing = savedInstanceState?.getBoolean(KEY_DISCLOSURE_WITHOUT_PAIRING, false) ?: false
         savedInstanceState?.getStringArrayList(KEY_SKIPPED_GRANTS)?.forEach { name ->
             OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { skippedPermissionSteps.add(it) }
         }
@@ -925,6 +942,7 @@ class PairingActivity : ComponentActivity() {
             outState.putStringArrayList(KEY_SKIPPED_GRANTS, ArrayList(skippedPermissionSteps.map { it.name }))
         }
         disclosureAsked?.let { outState.putString(KEY_DISCLOSURE_ASKED, it.name) }
+        outState.putBoolean(KEY_DISCLOSURE_WITHOUT_PAIRING, disclosureOpenedWithoutPairing)
         val review = scanFlow.state as? PairingScanFlow.State.Review
         if (review != null) outState.putString(KEY_SCANNED_QR, review.payload.encode())
         (formServer?.text?.toString() ?: composeServer.takeIf { it.isNotEmpty() })?.let {
@@ -1155,28 +1173,7 @@ class PairingActivity : ComponentActivity() {
 
     // ---- states ----
 
-    private fun buildTransparencyCard(): TransparencyCardCopy = TransparencyCardCopy(
-        title = getString(R.string.c05_checks_title),
-        badge = getString(R.string.c05_checks_badge),
-        items = listOf(
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_screen_time_title),
-                subtitle = getString(R.string.c05_checks_screen_time_subtitle),
-            ),
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_location_title),
-                subtitle = getString(R.string.c05_checks_location_subtitle),
-            ),
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_messages_title),
-                subtitle = getString(R.string.c05_checks_messages_subtitle),
-            ),
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_searches_title),
-                subtitle = getString(R.string.c05_checks_searches_subtitle),
-            ),
-        ),
-    )
+    private fun buildTransparencyCard(): TransparencyCardCopy = transparencyCardCopy(this)
 
     private fun showWelcome(
         prefillServer: String = "",
@@ -1951,7 +1948,7 @@ class PairingActivity : ComponentActivity() {
                     },
                 )
             }
-            OnboardingPolicy.captureNoticeRes(BuildConfig.CAPTURE_NOTIFICATIONS, BuildConfig.CAPTURE_CALL_SMS)?.let {
+            OnboardingPolicy.captureNoticeRes(BuildConfig.CAPTURE_CALL_SMS)?.let {
                 addView(label(getString(it)).apply { setTextColor(0xFF616161.toInt()) })
             }
             addView(
@@ -2285,7 +2282,12 @@ class PairingActivity : ComponentActivity() {
             DisclosureTopic.ACCESSIBILITY ->
                 grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)
             DisclosureTopic.APP_INFO -> {
-                AppInfoSharing.agree(this, minutesToday = rules.totalMinutesUsedToday())
+                val noPairing = hasNoPairing()
+                if (!AppInfoSharing.answerCounts(disclosureOpenedWithoutPairing, noPairing)) {
+                    onPermissionOrActionReturned()
+                    return
+                }
+                AppInfoSharing.agree(this, minutesToday = rules.totalMinutesUsedToday(), beforePairing = noPairing)
                 sendAppInfoState()
                 if (grants.isGranted(OnboardingPolicy.Grant.USAGE_ACCESS)) {
                     onPermissionOrActionReturned()
@@ -2656,7 +2658,7 @@ class PairingActivity : ComponentActivity() {
                         setTextColor(if (missing.isEmpty()) 0xFF2E7D32.toInt() else 0xFFB00020.toInt())
                     },
                 )
-                OnboardingPolicy.captureNoticeRes(BuildConfig.CAPTURE_NOTIFICATIONS, BuildConfig.CAPTURE_CALL_SMS)?.let {
+                OnboardingPolicy.captureNoticeRes(BuildConfig.CAPTURE_CALL_SMS)?.let {
                     addView(label(getString(it)).apply { setTextColor(0xFF616161.toInt()) })
                 }
                 addView(
@@ -3439,10 +3441,7 @@ class PairingActivity : ComponentActivity() {
 
     private fun renderC05Agreement(rows: List<OnboardingPolicy.Row>, ruleSet: RuleSetDto?) {
         val brand = getString(R.string.brand_header)
-        val noticeRes = OnboardingPolicy.captureNoticeRes(
-            BuildConfig.CAPTURE_NOTIFICATIONS,
-            BuildConfig.CAPTURE_CALL_SMS,
-        )
+        val noticeRes = OnboardingPolicy.captureNoticeRes(BuildConfig.CAPTURE_CALL_SMS)
         // #1287 finding 5: the optional grant is offered only while it is missing, and once both
         // permissions are held the section says so with the Bureau's done line instead of disappearing.
         val callSmsGranted = COMMS_PERMISSIONS.all {
@@ -3609,6 +3608,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_TYPED_SERVER = "typed_pair_server"
         private const val KEY_TYPED_CODE = "typed_pair_code"
         private const val KEY_DISCLOSURE_ASKED = "disclosure_asked"
+        private const val KEY_DISCLOSURE_WITHOUT_PAIRING = "disclosure_without_pairing"
         private const val KEY_TYPED_NAME = "typed_pair_name"
         private const val KEY_WELCOME_COMPLETED = "welcome_completed"
         private const val KEY_GUIDED_STAGE = "guided_stage"

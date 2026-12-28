@@ -85,12 +85,16 @@
     <string name="c05_checks_badge">Tidak pernah tersembunyi</string>
     <string name="c05_checks_screen_time_title">Durasi layar dan rutinitasmu</string>
     <string name="c05_checks_screen_time_subtitle">Seperti batas harian dan waktu tidurmu</string>
+    <string name="c05_checks_apps_title">Aplikasi di ponsel ini</string>
+    <string name="c05_checks_apps_subtitle">Aplikasi apa saja yang terpasang, mana yang kamu gunakan dan berapa lama, serta saat aplikasi baru ditambahkan</string>
     <string name="c05_checks_location_title">Di mana ponselmu berada</string>
     <string name="c05_checks_location_subtitle">Supaya orang tuamu bisa menemukanmu</string>
     <string name="c05_checks_messages_title">Teks di aplikasi obrolan, media sosial, dan video</string>
     <string name="c05_checks_messages_subtitle">OSRA memeriksa pesan baru dan teks lain di layar, kecuali jika orang tuamu menonaktifkannya. Jika ada yang tampak berisiko, orang tuamu bisa melihat bagian awal teks tersebut.</string>
     <string name="c05_checks_searches_title">Pencarian</string>
     <string name="c05_checks_searches_subtitle">Di browser dan beberapa aplikasi, serta di aplikasi lain jika aktif di pengaturan orang tuamu. Tidak pernah di peta, perbankan, kesehatan, atau saluran bantuan.</string>
+    <string name="c05_checks_websites_title">Situs web</string>
+    <string name="c05_checks_websites_subtitle">OSRA memeriksa nama situs web untuk memblokir situs yang tidak aman. OSRA dapat memberi tahu orang tuamu saat ponsel ini mencoba terhubung ke situs yang diblokir maupun ke layanan bantuan atau krisis. Hal ini dapat terjadi di latar belakang, meskipun tidak ada yang membuka halaman tersebut.</string>
     <string name="c05_roadmap_heading">Berikutnya</string>
     <string name="c05_roadmap_step_1">1 · Izinkan beberapa hal satu per satu. Semuanya disertai penjelasannya.</string>
     <string name="c05_roadmap_step_2">2 · Hubungkan ponselmu dengan kode dari orang tuamu.</string>
@@ -141,7 +145,8 @@
     <string name="c05_grant_location_why">Memungkinkan orang tuamu melihat lokasi ponsel ini, bahkan saat OSRA ditutup.</string>
     <string name="c05_grant_location_button">Izinkan lokasi sepanjang waktu</string>
     <string name="c05_grant_notifications_title">Notifikasi</string>
-    <string name="c05_grant_notifications_why">OSRA Kids bisa menampilkan saat berbagi lokasi atau filter web sedang aktif. OSRA Kids juga bisa memberi tahumu saat orang tuamu memulai hitung mundur penguncian layar, menjawab permintaan tambahan waktumu, atau mengubah PIN orang tua.</string>
+    <string name="c05_grant_notifications_why">Memungkinkan ponsel ini menampilkan pemberitahuan saat OSRA Kids bekerja. OSRA Kids juga bisa memberi tahumu saat orang tuamu memulai hitung mundur penguncian layar, menjawab permintaan tambahan waktumu, atau mengubah PIN orang tua.</string>
+    <string name="c05_grant_notifications_button">Izinkan notifikasi</string>
     <string name="c05_grant_private_dns_title">DNS Pribadi</string>
     <string name="c05_grant_private_dns_why">Penyedia DNS Pribadi bisa melewati filter web. Atur ke Otomatis atau Nonaktif.</string>
     <string name="c05_grant_private_dns_button">Buka pengaturan DNS Pribadi</string>
@@ -150,6 +155,10 @@
     <string name="c05_grant_battery_button">Izinkan penggunaan latar belakang</string>
     <string name="c05_grant_usb_title">Debugging USB</string>
     <string name="c05_grant_usb_button">Buka Opsi pengembang</string>
+    <string name="notifications_off_title">Aktifkan kembali notifikasi</string>
+    <string name="notifications_off_body">OSRA Kids harus menampilkan pemberitahuan di ponsel ini saat bekerja. Notifikasi saat ini nonaktif. Mohon aktifkan kembali. Orang tuamu bisa melihat bahwa notifikasi sedang nonaktif.</string>
+    <string name="monitoring_notice_title">OSRA Kids aktif</string>
+    <string name="monitoring_notice_text">Ketuk untuk melihat apa yang diperiksa di ponsel ini.</string>
     <string name="setup_protect_title">Lindungi perangkat ini</string>
     <string name="setup_protect_body">Di layar berikutnya, ketuk \"Aktifkan\" untuk memberi OSRA hak admin perangkat. Dengan ini, aplikasi tidak bisa dicopot tanpa PIN orang tua dan orang tua dapat mengunci perangkat dari jarak jauh. Tanpanya, perlindungan hanya berupa peringatan.</string>
     <string name="setup_activate_admin">Aktifkan admin perangkat</string>
@@ -207,7 +216,7 @@
     <string name="onboarding_grant_usb_why">Jika debugging USB aktif, siapa pun yang memiliki komputer dapat menghapus data OSRA di ponsel ini. Nonaktifkan di Opsi pengembang.</string>
     <string name="onboarding_progress">%1$s dari %2$s langkah selesai</string>
     <string name="onboarding_progress_complete">Semua selesai. Ponselmu sudah terlindungi.</string>
-    <string name="onboarding_capture_screen_only">Versi ini hanya menangkap pesan dari layar.</string>
+    <string name="onboarding_no_call_sms">OSRA Kids tidak membaca panggilan atau pesan teks (SMS).</string>
     <string name="admin_parent_removal_note">Perlindungan dihapus dengan PIN orang tua. Ketuk Aktifkan admin perangkat untuk menyalakannya kembali.</string>
     <string name="admin_stale_title">Perlindungan tidak dapat diaktifkan</string>
     <string name="admin_stale_body">Layar sistem tertutup tanpa mengaktifkan apa pun. Lapisan Samsung Knox masih mencatat OSRA sebagai administrator, sehingga sistem menolak aktivasi dengan pesan \"Admin is already added\".</string>
@@ -292,7 +301,7 @@
     <string name="overlay_part2_title">Pop-up latar belakang dan layar kunci</string>
     <string name="overlay_part2_why">Tampilkan di atas aplikasi lain sudah aktif. Sekarang izinkan pop-up latar belakang dan Tampilkan di Layar kunci agar layar OSRA tetap muncul meski ponsel terkunci.</string>
     <string name="overlay_part2_button">Izinkan pop-up dan layar kunci</string>
-    <string name="notification_paused_internet_body">Aplikasi offline tetap berfungsi saat internet dijeda.</string>
+    <string name="notification_paused_internet_body">Aplikasi offline dan aplikasi yang selalu diizinkan orang tuamu tetap berfungsi.</string>
     <string name="lock_always_allowed_heading">Selalu diizinkan</string>
     <string name="lock_emergency_call">Panggilan darurat</string>
     <string name="c02_paused_title">%1$s sedang dijeda</string>
@@ -511,7 +520,7 @@
     <string name="disclosure_accessibility_intro">OSRA Kids menggunakan layanan Aksesibilitas Android untuk menerapkan aturan yang ditetapkan orang tuamu. Layanan ini memungkinkan OSRA Kids untuk:</string>
     <string name="disclosure_accessibility_point_apps">melihat aplikasi apa yang sedang terbuka, untuk memblokir aplikasi serta menjaga batas waktu dan waktu tidur. Aplikasi yang digunakan dan durasi pemakaiannya dikirim ke server OSRA untuk orang tuamu</string>
     <string name="disclosure_accessibility_point_settings">melindungi pengaturan yang dapat menonaktifkan OSRA Kids</string>
-    <string name="disclosure_accessibility_point_web">membaca alamat web di browser, untuk memblokir halaman yang tidak aman</string>
+    <string name="disclosure_accessibility_point_web">membaca alamat web di browser, untuk memblokir halaman dalam kategori yang diaktifkan. OSRA dapat memberi tahu orang tuamu saat halaman seperti itu maupun layanan bantuan atau krisis dibuka</string>
     <string name="disclosure_accessibility_point_text">membaca pesan dan teks lain di layar pada aplikasi obrolan, media sosial, dan video, kecuali jika orang tuamu menonaktifkannya. Ini dapat mencakup unggahan, komentar, dan judul video. Potongan teks ini dikirim ke server OSRA dan diperiksa untuk tanda bahaya, seperti perundungan, pendekatan manipulatif, atau menyakiti diri</string>
     <string name="disclosure_accessibility_point_search">membaca pencarian di browser, YouTube, aplikasi Google, dan beberapa aplikasi obrolan serta media sosial, kecuali jika orang tuamu menonaktifkannya, dan di aplikasi lain jika aktif di pengaturan orang tuamu. Pencarian dikirim ke server OSRA dan diperiksa untuk tanda bahaya</string>
     <string name="disclosure_accessibility_closing">Nomor telepon dan alamat email dalam format yang dikenali OSRA Kids disembunyikan di dalam teks dan pencarian sebelum apa pun dikirim. Jika obrolan menampilkan nama atau nomor orang lain, informasi itu juga dikirim dan tidak disembunyikan. Jika ada yang tampak berisiko, orang tuamu bisa melihat bagian awal teks tersebut. Orang tuamu juga bisa melihat pratinjau setiap pencarian yang dikumpulkan OSRA, bahkan yang tidak berbahaya. OSRA tidak menggunakannya untuk iklan dan tidak menjualnya.</string>

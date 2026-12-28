@@ -140,18 +140,17 @@ class OnboardingPolicyTest {
         assertTrue(OnboardingPolicy.canComplete(OnboardingPolicy.rows(notificationCaptureAvailable = true) { true }))
     }
 
-    /** ADR-0021 B3: a build that cannot capture something says so, next to the grants. */
+    /**
+     * ADR-0021 B3: the store edition says openly that it reads no calls and no SMS.
+     *
+     * Mutant: return null for both editions, or show the line in the other edition too, and this fails.
+     */
     @Test
-    fun `the capture notice appears whenever this build misses a capture path`() {
-        assertNull(OnboardingPolicy.captureNotice(notificationCaptureAvailable = true, callSmsCaptureAvailable = true))
-        assertNull(OnboardingPolicy.captureNoticeRes(notificationCaptureAvailable = true, callSmsCaptureAvailable = true))
-        for ((notifications, callSms) in listOf(false to false, false to true, true to false)) {
-            assertEquals(
-                "This version captures messages from the screen only.",
-                OnboardingPolicy.captureNotice(notifications, callSms),
-            )
-            assertEquals(R.string.onboarding_capture_screen_only, OnboardingPolicy.captureNoticeRes(notifications, callSms))
-        }
+    fun `the store edition says that calls and SMS are missing, the other edition says nothing`() {
+        assertNull(OnboardingPolicy.captureNotice(callSmsCaptureAvailable = true))
+        assertNull(OnboardingPolicy.captureNoticeRes(callSmsCaptureAvailable = true))
+        assertEquals("OSRA Kids doesn't read calls or text messages (SMS).", OnboardingPolicy.captureNotice(callSmsCaptureAvailable = false))
+        assertEquals(R.string.onboarding_no_call_sms, OnboardingPolicy.captureNoticeRes(callSmsCaptureAvailable = false))
     }
 
     @Test

@@ -94,12 +94,16 @@
     <string name="c05_checks_badge">Jamais caché</string>
     <string name="c05_checks_screen_time_title">Votre temps d’écran et vos routines</string>
     <string name="c05_checks_screen_time_subtitle">Comme votre limite quotidienne et l’heure du coucher</string>
+    <string name="c05_checks_apps_title">Applications sur ce téléphone</string>
+    <string name="c05_checks_apps_subtitle">Quelles applications sont installées, lesquelles vous utilisez et pendant combien de temps, et lorsqu’une nouvelle est ajoutée</string>
     <string name="c05_checks_location_title">Où se trouve votre téléphone</string>
     <string name="c05_checks_location_subtitle">Pour qu’un parent puisse vous retrouver</string>
     <string name="c05_checks_messages_title">Texte des applications de discussion, sociales et vidéo</string>
     <string name="c05_checks_messages_subtitle">OSRA vérifie les nouveaux messages et d’autres textes affichés à l’écran, sauf si votre parent a désactivé cette option. Si un contenu semble risqué, votre parent peut voir le début de ce texte.</string>
     <string name="c05_checks_searches_title">Recherches</string>
     <string name="c05_checks_searches_subtitle">OSRA peut vérifier les recherches dans les navigateurs et certaines applications, et dans d’autres applications si c’est activé dans les paramètres de votre parent. OSRA ne lit jamais les recherches dans les applications de cartes, banque, santé ou aide d’urgence.</string>
+    <string name="c05_checks_websites_title">Sites web</string>
+    <string name="c05_checks_websites_subtitle">OSRA vérifie les noms des sites web pour bloquer les sites dangereux. Il peut prévenir votre parent lorsque ce téléphone essaie de se connecter à un site bloqué ou à un service d’aide ou de soutien d’urgence. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page.</string>
     <string name="c05_roadmap_heading">Suivant</string>
     <string name="c05_roadmap_step_1">1 · Accordez quelques autorisations, une par une. Chacune explique pourquoi.</string>
     <string name="c05_roadmap_step_2">2 · Connectez votre téléphone avec le code de votre parent.</string>
@@ -158,7 +162,8 @@
     <string name="c05_grant_location_why">Permet à votre parent de voir où se trouve ce téléphone, même lorsqu’OSRA est fermé.</string>
     <string name="c05_grant_location_button">Toujours autoriser la localisation</string>
     <string name="c05_grant_notifications_title">Notifications</string>
-    <string name="c05_grant_notifications_why">OSRA Kids peut indiquer lorsque le partage de position ou le filtre web est activé. L’application peut aussi vous prévenir lorsque votre parent a lancé un compte à rebours avant le verrouillage de l’écran, répondu à votre demande de temps supplémentaire ou modifié le code parental.</string>
+    <string name="c05_grant_notifications_why">Permet à ce téléphone d’afficher une notification tant qu’OSRA Kids fonctionne. L’application peut aussi vous prévenir lorsque votre parent a lancé un compte à rebours avant le verrouillage de l’écran, répondu à votre demande de temps supplémentaire ou modifié le code parental.</string>
+    <string name="c05_grant_notifications_button">Autoriser les notifications</string>
     <string name="c05_grant_private_dns_title">DNS privé</string>
     <string name="c05_grant_private_dns_why">Un fournisseur DNS privé contourne le filtre Web. Définissez-le sur Automatique ou Désactivé.</string>
     <string name="c05_grant_private_dns_button">Ouvrir les paramètres de DNS privé</string>
@@ -167,6 +172,10 @@
     <string name="c05_grant_battery_button">Autoriser l’utilisation en arrière-plan</string>
     <string name="c05_grant_usb_title">Débogage USB</string>
     <string name="c05_grant_usb_button">Ouvrir les options pour les développeurs</string>
+    <string name="notifications_off_title">Réactivez les notifications</string>
+    <string name="notifications_off_body">OSRA Kids doit afficher une notification sur ce téléphone tant qu’il fonctionne. Les notifications sont actuellement désactivées. Veuillez les réactiver. Votre parent peut voir qu’elles sont désactivées.</string>
+    <string name="monitoring_notice_title">OSRA Kids est actif</string>
+    <string name="monitoring_notice_text">Appuyez pour voir ce qu’OSRA Kids vérifie sur ce téléphone.</string>
     <string name="setup_protect_title">Protégez cet appareil</string>
     <string name="setup_protect_body">Sur l’écran suivant, appuyez sur « Activer » pour donner à OSRA les droits d’administrateur de l’appareil. Avec cette autorisation, cette application ne peut pas être désinstallée sans le code parental et votre parent peut verrouiller l’appareil à distance. Sans elle, la protection se limite aux alertes.</string>
     <string name="setup_activate_admin">Activer l’administrateur de l’appareil</string>
@@ -228,7 +237,7 @@
     <string name="onboarding_grant_usb_why">Avec le débogage USB activé, toute personne disposant d’un ordinateur peut effacer les données d’OSRA sur ce téléphone. Désactivez-le dans les Options pour les développeurs.</string>
     <string name="onboarding_progress">%1$s étape(s) sur %2$s terminée(s)</string>
     <string name="onboarding_progress_complete">Votre téléphone est protégé.</string>
-    <string name="onboarding_capture_screen_only">Cette version capture uniquement les messages affichés à l’écran.</string>
+    <string name="onboarding_no_call_sms">OSRA Kids ne lit pas les appels ni les SMS.</string>
     <string name="admin_parent_removal_note">La protection a été retirée avec le code parental. Appuyez sur « Activer l’administrateur de l’appareil » pour la réactiver.</string>
     <string name="admin_stale_title">La protection n’a pas pu être activée</string>
     <string name="admin_stale_body">La fenêtre système s’est fermée sans activer la protection. Samsung Knox considère déjà OSRA comme administrateur. Le système ne permet donc pas de l’activer à nouveau.</string>
@@ -317,7 +326,7 @@
     <string name="overlay_part2_title">Fenêtres pop-up en arrière-plan et écran de verrouillage</string>
     <string name="overlay_part2_why">L’affichage par-dessus d’autres applis est activé. Autorisez maintenant les fenêtres pop-up en arrière-plan et « Afficher sur l’écran de verrouillage » afin que les écrans d’OSRA puissent s’afficher même lorsque le téléphone est verrouillé.</string>
     <string name="overlay_part2_button">Autoriser les pop-ups et l’écran de verrouillage</string>
-    <string name="notification_paused_internet_body">Les applications hors ligne fonctionnent toujours pendant que l’accès à Internet est suspendu.</string>
+    <string name="notification_paused_internet_body">Les applications hors ligne et celles que votre parent autorise toujours continuent de fonctionner.</string>
     <string name="lock_always_allowed_heading">Toujours autorisées</string>
     <string name="lock_emergency_call">Appel d’urgence</string>
     <string name="c02_paused_title">%1$s est en pause</string>
@@ -510,7 +519,7 @@
     <string name="disclosure_accessibility_intro">OSRA Kids utilise le service d’accessibilité d’Android pour appliquer les règles définies par votre parent. Il permet à OSRA Kids de :</string>
     <string name="disclosure_accessibility_point_apps">voir quelle application est ouverte, pour bloquer des applications et appliquer les limites de temps et l’heure du coucher. Les applications utilisées et le temps passé sont envoyés aux serveurs d’OSRA pour votre parent</string>
     <string name="disclosure_accessibility_point_settings">protéger les paramètres qui pourraient désactiver OSRA Kids</string>
-    <string name="disclosure_accessibility_point_web">lire l’adresse web dans le navigateur, pour bloquer les pages dangereuses</string>
+    <string name="disclosure_accessibility_point_web">lire l’adresse web dans le navigateur, pour bloquer les pages des catégories activées. OSRA peut prévenir votre parent lorsqu’une telle page ou un service d’aide ou de soutien d’urgence s’ouvre</string>
     <string name="disclosure_accessibility_point_text">lire les messages et d’autres textes affichés à l’écran dans les applications de discussion, sociales et vidéo, sauf si votre parent a désactivé cette option. Cela peut inclure des publications, des commentaires et des titres de vidéos. Des extraits de ce texte sont envoyés aux serveurs d’OSRA et vérifiés pour détecter des signes de danger, tels que le harcèlement, la sollicitation à des fins sexuelles ou l’automutilation</string>
     <string name="disclosure_accessibility_point_search">lire les recherches dans les navigateurs, YouTube, l’application Google et certaines applications de discussion et sociales, sauf si votre parent a désactivé cette option, ainsi que dans d’autres applications si c’est activé dans les paramètres de votre parent. Les recherches sont envoyées aux serveurs d’OSRA et vérifiées pour détecter des signes de danger</string>
     <string name="disclosure_accessibility_closing">Les numéros de téléphone et adresses e-mail dans des formats qu’OSRA Kids reconnaît sont masqués dans le texte et les recherches avant tout envoi. Si une discussion affiche le nom ou le numéro de l’interlocuteur, celui-ci est aussi envoyé, sans être masqué. Si un contenu semble risqué, votre parent peut voir le début de ce texte. Votre parent peut aussi voir un aperçu de chaque recherche collectée par OSRA, même sans risque. OSRA n’utilise pas ces données pour la publicité et ne les vend pas.</string>

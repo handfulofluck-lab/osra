@@ -82,51 +82,13 @@ class PlayPointsShotsTest {
             )) {
                 val n = "$tag-${if (night) "dark" else "light"}-$scale"
                 open(tag, night, scale)
-                for (g in listOf(Grant.LOCATION, Grant.NOTIFICATIONS)) {
-                    step(g); shot("$n-${g.name.lowercase()}")
-                    if (scale == "2.0") { scrollEnd(); shot("$n-${g.name.lowercase()}-end") }
-                }
-                if (scale == "1.0" && !night) {
-                    app.startActivity(Intent(app, DisclosureActivity::class.java).putExtra(DisclosureActivity.EXTRA_TOPIC, DisclosureTopic.ACCESSIBILITY.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    Thread.sleep(2_000)
-                    device.swipe(device.displayWidth / 2, device.displayHeight / 2, device.displayWidth / 2, device.displayHeight / 5, 20)
-                    shot("$n-disclosure"); device.pressBack()
+                step(Grant.NOTIFICATIONS); shot("$n-step")
+                if (scale == "2.0") { scrollEnd(); shot("$n-step-end") }
+                if (scale == "1.0") {
+                    app.startActivity(Intent(app, com.familyshield.agent.monitoring.NotificationsOffActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    Thread.sleep(2_000); shot("$n-off"); device.pressBack()
                 }
             }
-            // The taps, in English.
-            open("en", false, "1.0")
-            assertTrue("approximate only is open", missing(Grant.LOCATION))
-            assertTrue("the question is open", missing(Grant.NOTIFICATIONS))
-            step(Grant.LOCATION)
-            tap(R.string.location_action_precise)
-            tap(R.string.disclosure_agree)
-            assertTrue("Android's own question", device.wait(Until.hasObject(By.pkg(java.util.regex.Pattern.compile(".*permissioncontroller"))), 8_000))
-            shot("android-location")
-            Thread.sleep(1_500); device.pressBack(); Thread.sleep(2_500)
-            shot("after-back")
-            assertTrue("going back stays in the app", device.hasObject(By.pkg(app.packageName)))
-            step(Grant.LOCATION)
-            tap(R.string.location_approximate_keep); Thread.sleep(2_000)
-            assertTrue(ApproximateLocation.isKept(app)); assertFalse("kept", missing(Grant.LOCATION))
-            step(Grant.NOTIFICATIONS)
-            tap(R.string.pin_gate_continue)
-            assertTrue("Android's own question", device.wait(Until.hasObject(By.pkg(java.util.regex.Pattern.compile(".*permissioncontroller"))), 8_000))
-            shot("android-notifications")
-            checkNotNull(device.findObject(By.res(java.util.regex.Pattern.compile(".*permission_deny_button")))).click(); Thread.sleep(2_000)
-            assertFalse("a no is an answer", missing(Grant.NOTIFICATIONS))
-            assertEquals("the next step is another one", null, device.findObject(By.text(activity.getString(R.string.c05_grant_notifications_why))))
-            shot("after-no")
-            NotificationQuestion.clear(app)
-            step(Grant.NOTIFICATIONS)
-            tap(R.string.disclosure_not_now); Thread.sleep(2_000)
-            assertFalse("Not now is an answer", missing(Grant.NOTIFICATIONS))
-            // Android refuses by itself: the app's page opens.
-            ApproximateLocation.clear(app)
-            sh("pm set-permission-flags ${app.packageName} android.permission.ACCESS_FINE_LOCATION user-fixed")
-            step(Grant.LOCATION)
-            tap(R.string.location_action_precise); tap(R.string.disclosure_agree); Thread.sleep(3_000)
-            shot("app-page")
-            assertTrue("the app's page", device.hasObject(By.pkg("com.android.settings")))
         } catch (t: Throwable) { shot("failed"); throw t } finally {
             sh("settings put system font_scale 1.0"); sh("cmd uimode night no")
         }

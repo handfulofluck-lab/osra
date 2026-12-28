@@ -19,7 +19,6 @@ object GrantWire {
         OnboardingPolicy.Grant.DEVICE_ADMIN -> "device_admin"
         OnboardingPolicy.Grant.WEB_FILTER -> "web_filter"
         OnboardingPolicy.Grant.LOCATION -> "location"
-        // Not in CapabilitiesPolicy.GRANT_WIRE yet, so it isn't sent: the server counts a reported name as required.
         OnboardingPolicy.Grant.NOTIFICATIONS -> "notifications"
         OnboardingPolicy.Grant.PRIVATE_DNS -> "private_dns"
         OnboardingPolicy.Grant.BATTERY -> "battery"

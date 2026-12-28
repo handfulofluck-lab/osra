@@ -101,6 +101,15 @@ class FirstRunOrderPolicyTest {
         )
     }
 
+    /** Mutant: make NOTIFICATIONS a required grant again, and a phone that refused only them has no limits (osra-security#219). */
+    @Test
+    fun `refusing only OSRA's notifications never holds the limits back`() {
+        val missing = OnboardingPolicy.missingRequired(OnboardingPolicy.rows { it != OnboardingPolicy.Grant.NOTIFICATIONS })
+        assertFalse(
+            FirstRunOrderPolicy.shouldSuppressEnforcement(paired = true, requiredGrantsReady = missing.isEmpty(), setupCompletedOnce = false),
+        )
+    }
+
     @Test
     fun `enforcement is suppressed only before first completion and never after revoking a grant post-setup`() {
         // Fresh never-completed paired device -> suppresses all 3 paths until required grants finish.
@@ -439,12 +448,16 @@ class FirstRunOrderPolicyTest {
             "c05_checks_badge",
             "c05_checks_screen_time_title",
             "c05_checks_screen_time_subtitle",
+            "c05_checks_apps_title",
+            "c05_checks_apps_subtitle",
             "c05_checks_location_title",
             "c05_checks_location_subtitle",
             "c05_checks_messages_title",
             "c05_checks_messages_subtitle",
             "c05_checks_searches_title",
             "c05_checks_searches_subtitle",
+            "c05_checks_websites_title",
+            "c05_checks_websites_subtitle",
             "disclosure_who_agrees",
             "c05_roadmap_heading",
             "c05_roadmap_step_1",

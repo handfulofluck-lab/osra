@@ -11,7 +11,7 @@ import org.w3c.dom.Element
 /**
  * #442: Google Play lets neither a monitoring app nor its listing point to a version outside the store.
  * `src/main` is compiled into the Play app, so no text in it, in any language, may name one.
- * Mutant this catches: putting "The sideloaded Full build adds …" back into `onboarding_capture_screen_only`.
+ * Mutant this catches: putting "The sideloaded Full build adds …" back into `onboarding_no_call_sms`.
  */
 class StoreStringsNameNoOtherVersionTest {
 

@@ -29,6 +29,8 @@ def main() -> int:
                 "./gradlew",
                 ":app:connectedPlayDebugAndroidTest",
                 "--console=plain",
+                # Started one test at a time by apps/child-android/scripts/notice-off-phases.sh, after this run.
+                "-Pandroid.testInstrumentationRunnerArguments.notClass=com.familyshield.agent.escape.NoticeOffPhasesInstrumentedTest",
             ],
             check=False,
         ).returncode
