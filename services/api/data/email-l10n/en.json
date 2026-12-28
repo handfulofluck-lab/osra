@@ -147,5 +147,10 @@
   "mfaResetOtherNotThem": "Ask {who} if this is right. If it isn't, cancel the reset here. {who} should then change their password.",
   "mfaResetOtherDoneTitle": "A parent's two-step verification was reset",
   "mfaResetOtherDoneBody": "The two-step verification of {who}'s OSRA account was reset on {when}.",
-  "mfaResetOtherDoneNotThem": "Ask {who} if this is right. If it isn't, {who} should change their password right away."
+  "mfaResetOtherDoneNotThem": "Ask {who} if this is right. If it isn't, {who} should change their password right away.",
+  "mfaResetPushTitle": "Two-step verification",
+  "mfaResetPushOwn": "A reset of your two-step verification has started. If it wasn't you, sign in to stop it.",
+  "mfaResetPushOtherStarted": "A parent in your family asked to reset two-step verification. Check your email.",
+  "mfaResetPushOtherReminder": "A parent's two-step verification can be reset soon. Check your email.",
+  "mfaResetPushOtherDone": "A parent's two-step verification was reset. Check your email."
 }
