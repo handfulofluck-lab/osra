@@ -170,6 +170,8 @@ public final class HelpRequestController: ObservableObject {
     @Published public internal(set) var askingToTakeBack: HelpSentMessage?
     /// The child's text. It lives in memory only and is dropped once it was sent.
     @Published public var message = ""
+    /// Whether the page is open over the home screen.
+    @Published public var isOpen = false
 
     var environment: HelpRequestEnvironment
     private var recipientsKey = ""
@@ -216,6 +218,14 @@ public final class HelpRequestController: ObservableObject {
         recipientsKey = info.recipientsKey ?? ""
         maxLength = info.maxMessageLength ?? 0
         if phase != .sent { phase = .writing }
+    }
+
+    /// At launch and when the app comes back. If this call is the first to hear "removed", it also plans the second
+    /// question (`DeviceRevocation`), and nothing of the old family stays open.
+    func refreshWhileOpen(confirm: () async -> Void = { await DeviceRevocation.confirmWhileOpen() }) async {
+        await refresh()
+        await confirm()
+        if environment.identity() == nil { forget() }
     }
 
     /// The child tapped Send on the screen that shows the message and the names.
@@ -285,6 +295,7 @@ public final class HelpRequestController: ObservableObject {
 
     /// The pairing is gone: nothing of the old family stays on the screen.
     func forget() {
+        isOpen = false
         pairedDevice = nil
         isOffered = false
         names = []
