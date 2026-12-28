@@ -306,13 +306,14 @@ On later sessions only `up.sh` is needed: base already has the repository, secre
 ## Turning store payments on (#620, #621, #685)
 
 Nothing here is a secret and no key file is created at any point. If a page offers to create a service account
-key, stop: this setup does not use one. Do staging now. **Production waits:** its API cannot reach Google, so
-the exit service will make these calls with its own role (#637). Until it does, a production plan with
-`play_billing` fails, and nobody should run step 1 for production.
+key, stop: this setup does not use one. Do staging first, then production with its own pool.
+**In production** the API cannot reach Google. The exit service makes these calls with its own role (#637), so a
+production plan with `play_billing` and without `closed_exit` fails. Do production's step 1 only once `closed_exit` is on.
 
-**1. Google Cloud** (project owner; replace the CAPITALS). `ROLE_NAME` is the last part of the
-staging stack's `api_task_role_arn` output: its SMS and WhatsApp role, or `<name prefix>-api-billing` when it has
-neither, once `play_billing` is set. For production it is `osra-production-exit`, never the API's e-mail role.
+**1. Google Cloud** (project owner; replace the CAPITALS). `ROLE_NAME` is the last part of the stack's
+`play_billing_role_arn` output. In production it is always `osra-production-exit`, the exit service's role, which has
+no AWS permission (*The closed exit* below). **Never trust `osra-production-api-task` there:** the API could then sign in
+to Google by itself. In staging it is the API's SMS and WhatsApp role, or `<name prefix>-api-billing` without that one.
 
 ```bash
 gcloud services enable iam.googleapis.com androidpublisher.googleapis.com iamcredentials.googleapis.com sts.googleapis.com pubsub.googleapis.com
@@ -717,7 +718,10 @@ The API sends as `osratech.com` through SES in eu-central-1. Once, in this order
    use tester addresses at `osratech.com`. One verified on its own is probably refused by the role (proof 3 below).
 
 The task role `osra-production-api-task` may call `ses:SendEmail` as that domain and nothing else. Two alarms ring
-before AWS would review the account: bounces above 3% and complaints above 0.05%.
+before AWS would review the account: bounces above 3% and complaints above 0.05%. Two more ring when unusually many
+e-mails leave: over 50 in an hour or over 150 in a day. Nothing is held back, because a cap could silence an SOS. Raise
+the numbers in `env/email_alarms.tf` before many families join. Three ring on the first SOS e-mail that was refused, or
+that never left.
 
 **Proof before the first real family** (Ahmed's review of #1982). Post each result on #637 without any address:
 
@@ -772,11 +776,22 @@ apply, prove it from a one-off task in the API's subnets and security group: eac
 ### The closed exit (`env/closed_exit.tf`)
 
 With `closed_exit = true` the subnets of the API and the database task have no route to the internet, and both NAT
-gateways go. AWS is reached through private endpoints that accept only our own account's identities. Push messages go
-through a small service of our own, `osra-production-exit`: two tasks from the API image, running
+gateways go. AWS is reached through private endpoints that accept only our own account's identities. Push messages and
+questions about Google Play purchases go through a small service of our own, `osra-production-exit`: two tasks from the API image, running
 `dist/egress/sender.js`. The API asks it to send one push. It accepts only messages that OSRA builds
 (`services/api/src/lib/push/messages.ts`), and sends them to our own Firebase project and Apple apps. It holds the two
 push keys, and the API then holds none.
+
+With `play_billing` set it also answers three questions, and nothing else about payments:
+
+| Request | What the exit does |
+|---|---|
+| `POST /play/verify` with a purchase token | Reads that purchase of our own app from Google |
+| `POST /play/acknowledge` with a token and a product | Tells Google that the plan was delivered |
+| `POST /google/keys` | Fetches Google's public keys, with which the API checks a Play notice |
+
+The exit signs in to Google with its own AWS role and keeps the access token to itself. The API gets the purchase, or a
+short reason. App Store payments need no outside call.
 
 A log line holds the time, `google`, `apple` or `unknown`, the decision and a fixed reason. Nothing the caller sent is
 logged. A request that is not valid HTTP counts as refused too. The resolver's own query log
@@ -789,7 +804,7 @@ logged. A request that is not valid HTTP counts as refused too. The resolver's o
 | Direct connection to a listed name, such as `fcm.googleapis.com` | The name resolves, then the security group refuses | `/vpc/osra-production-blocked` | `osra-production-direct-attempt` |
 | Direct connection to a raw address, any port | The security group refuses | `/vpc/osra-production-blocked` | `osra-production-direct-attempt` |
 | A name that is not listed | The DNS filter answers that it does not exist | `/aws/vendedlogs/route53/osra-production` | `osra-production-dns-blocked` |
-| Anything but one of OSRA's messages, sent to the push sender | The sender answers 400, 404 or 405 | `/ecs/osra-production-exit` | `osra-production-exit-refused` |
+| Anything but one of OSRA's messages or the questions above, sent to the exit | The sender answers 400, 404 or 405 | `/ecs/osra-production-exit` | `osra-production-exit-refused` |
 | Another account's S3 bucket | The endpoint policy refuses | None: a gateway endpoint keeps no log | None |
 | Very many valid pushes | Nothing. They are sent | `/ecs/osra-production-exit` | `osra-production-exit-volume-burst` over 100 in 5 minutes, `-hour` over 400 in an hour |
 
@@ -799,6 +814,16 @@ logged. A request that is not valid HTTP counts as refused too. The resolver's o
   That is a narrow way out: to our own Firebase project, to Apple, or to a phone the attacker controls whose token
   is valid for our apps. A few hundred pushes an hour stay under the alarm. The token field holds up to 4,096
   characters, so small pieces of data could leave in it.
+- With Play payments on, it can also pass a made-up purchase token of up to 4,096 characters to Google, and learn about
+  a purchase of our app whose token it already has. Google is the only one who sees the token.
+- **E-mail is a wide way out.** The API may mail any address through the private SES endpoint. The role limits the
+  sender, not the receiver or the text, so a taken-over API could send any content to anybody. We are told when it is
+  unusually many (`env/email_alarms.tf`), not when it is one large message. Later, e-mail could go through the exit like
+  the pushes, which would send only OSRA's own templates.
+- **The API's own answers.** The API talks to the internet through the load balancer. A taken-over API can hand out
+  data in an answer to whoever asks it. No closed exit stops that. "Closed" does not mean that nothing can leave.
+- **Texts and WhatsApp have no way out.** There is no private endpoint for them and their names are not on the DNS
+  list. Sign-in codes and SOS by text need that step first, with its own security review.
 - The exit itself can reach any address on port 443. The API and the exit run the same image, so a bad image is not
   contained there: it would run in the exit as well, next to the push keys. What limits this is how images are built,
   reviewed and pinned, not the network. The exit has no database access, no other secret and no child data except
@@ -809,7 +834,7 @@ logged. A request that is not valid HTTP counts as refused too. The resolver's o
 endpoint therefore allows `s3:GetObject` on `prod-eu-central-1-starport-layer-bucket`, next to our own release bucket,
 and nothing else: no write and no list. Without it no task starts.
 
-**Adding a call to another provider,** such as store billing, means adding a named operation to the sender, with its own
+**Adding a call to another provider** means adding a named operation to the sender, with its own
 fixed address and fields. There is no general tunnel.
 
 It needs `ai_engine` (its endpoints and private zone) and `push_enabled`. Switching it on or off interrupts pushes for a
@@ -833,7 +858,10 @@ and security group, and a `node` command. Post the results on #637:
 8. Google's sign-in token is fetched, used, and fetched again after it expires (one hour), with a delivery after it.
 9. Stop both. The app still signs in, reads and saves. Pushes fail and are not sent any other way, and the alarm
    `osra-production-exit-down` rings within about 5 minutes. Then start both again and send one push.
-10. `aws ec2 describe-route-tables` shows no `0.0.0.0/0` route for the private subnets, and
+10. With Play payments on, after steps 1 and 2 of *Turning store payments on*: a test purchase switches the plan on and
+    Play Console shows it as confirmed. A Play notice is accepted. A one-off task with the API's role is refused by Google
+    when it asks for a sign-in, and `/play/verify` with words in place of a token gets 400.
+11. `aws ec2 describe-route-tables` shows no `0.0.0.0/0` route for the private subnets, and
     `aws ec2 describe-security-group-rules` shows no address range in the API group's outbound rules.
 
 ### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
