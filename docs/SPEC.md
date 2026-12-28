@@ -130,6 +130,11 @@ minute shows that the record goes on.
 - *What a parent has to look at again.* Everything else is as in the backup: time limits, blocked and allowed sites and apps,
   names, answers to requests. A changed contact list, a muted sender and a changed date of birth are recorded only as "changed",
   and `RestoreRecordState.lookAgain` holds the children concerned (`everybody` when the record had a gap).
+- *The one message.* Once the server is open again, `node dist/scripts/restore-message.js check --backup-at <time>` counts
+  the parents, and `send` with `--parents <number> --by <who>` emails each of them once, in the language of their app: from
+  when until when changes may be missing, and what to look at. The lines about notifications and dates of birth go only to
+  the families that `lookAgain` or an emptied digest list names, or to all after a gap. `DigestSend` remembers who got it, so an
+  interrupted run is repeated and sends only the missing ones.
 - *Gap.* The last line names how long before the loss the record was last complete (`completeTo`): a file that couldn't take
   every waiting act doesn't count. Above two minutes `--everybody` is needed: every
   session ends and every parent sets a new password.
