@@ -305,7 +305,7 @@ function shell(buildSection: (lang: EmailLanguage) => EmailSection, locale: Loca
     <div dir="${dir}" style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1f2430">
       <h2 style="margin:0 0 12px;font-size:20px">${htmlPart(t.title)}</h2>
       ${t.body.map((p) => `<p style="margin:0 0 12px;line-height:1.5">${htmlPart(p)}</p>`).join("")}
-      ${t.cta ? `<p style="margin:20px 0"><a href="${esc(t.cta.href)}" style="background:#3949ab;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;display:inline-block">${esc(t.cta.label)}</a></p><p style="font-size:12px;color:#667">${esc(t.cta.href)}</p>` : ""}
+      ${t.cta ? `<p style="margin:20px 0"><a href="${esc(t.cta.href)}" style="background:#3949ab;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;display:inline-block">${esc(t.cta.label)}</a></p><p style="font-size:12px;color:#667;word-break:break-all">${esc(t.cta.href)}</p>` : ""}
       ${t.stop ? `<p style="margin:0 0 12px;line-height:1.5">${htmlPart(t.stop.body)}</p><p style="margin:0"><a href="${esc(t.stop.href)}" style="display:inline-block;padding:10px 0;line-height:1.5">${esc(t.stop.label)}</a></p>` : ""}
     </div>`;
   const text = (t: EmailSection) =>
