@@ -11,6 +11,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
+import '../../providers/extra_time_hold.dart';
 import '../../providers/family_provider.dart';
 import '../children/child_platform.dart' show noDeviceSendsMinutes;
 import '../dashboard/home_p07_screen.dart'
@@ -20,6 +21,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/layout_helpers.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/fitting_text.dart';
+import '../../widgets/unsaved_child_notice.dart';
 import 'app_display.dart';
 import 'app_info_off_notice.dart';
 import 'screen_time_today.dart' show dayRangeLabel, arabicDayRangeLabel, otherLimitDays;
@@ -111,13 +113,6 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
   /// #1677 (Claude 23:01): "Rest of today" is a 1440 bonus on the existing route, held for the same
   /// undo window as the home card's extras before it is sent.
   bool _restOfTodayPending = false;
-  Timer? _restOfTodayTimer;
-
-  @override
-  void dispose() {
-    _restOfTodayTimer?.cancel();
-    super.dispose();
-  }
   int? _lastWeekendLimited;
 
   /// Holds the rest-of-today grant behind an Undo, the same shape as the home card's extras.
@@ -127,26 +122,33 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     // The parent chose this child. Picking another one during the hold must not move the extra time.
     final childId = _childId;
     setState(() => _restOfTodayPending = true);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        duration: const Duration(seconds: 4),
-        content: Text(l10n.stRestOfTodayHold),
-        action: SnackBarAction(
-          label: l10n.undo,
-          onPressed: () {
-            _restOfTodayTimer?.cancel();
-            if (mounted) setState(() => _restOfTodayPending = false);
-          },
-        ),
-      ));
-    _restOfTodayTimer = Timer(const Duration(seconds: 4), () async {
-      if (!mounted) return;
-      setState(() => _restOfTodayPending = false);
-      // _grant owns the messaging: on failure it shows the error and this line never appears, and on
-      // success it shows the rest-of-today sentence instead of "+1440 minutes".
-      await _grant(kNoLimitMinutes, childId: childId, successLine: l10n.homeBonusRestOfTodayGranted);
-    });
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final undoBar = messenger.showSnackBar(SnackBar(
+      duration: const Duration(seconds: 4),
+      content: Text(l10n.stRestOfTodayHold),
+      action: SnackBarAction(
+        label: l10n.undo,
+        onPressed: () {
+          cancelExtraTimeHold(childId);
+          if (mounted) setState(() => _restOfTodayPending = false);
+        },
+      ),
+    ));
+    holdExtraTime(
+      context,
+      childId: childId,
+      minutes: kNoLimitMinutes,
+      hold: const Duration(seconds: 4),
+      undoBar: undoBar,
+      onPage: () => mounted,
+      onReplaced: () => setState(() => _restOfTodayPending = false),
+      send: () {
+        setState(() => _restOfTodayPending = false);
+        // _grant owns the messaging: on failure it shows the error and this line never appears, and on
+        // success it shows the rest-of-today sentence instead of "+1440 minutes".
+        _grant(kNoLimitMinutes, childId: childId, successLine: l10n.homeBonusRestOfTodayGranted);
+      },
+    );
   }
 
   /// Sends one bonus. Returns true only when the server accepted it, and shows [successLine] (or the
@@ -157,19 +159,12 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     if (!mounted) return false;
     final l10n = context.l10n;
     final target = childId ?? _childId;
+    final unsaved = UnsavedChildNotice.of(context, childId: target, page: 'screen-time');
+    // The parent may leave while this is on its way, and `ref` ends with the page.
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _granting = true);
     try {
-      await ref.read(apiClientProvider).raw.post(
-        '/v1/controls/children/$target/bonus',
-        data: {'minutes': minutes},
-      );
-      ref.invalidate(rulesProvider(target));
-      ref.invalidate(familyProvider);
-      // The ring reads today's grants from the command history (computeHomeTimeSummary), so that
-      // provider has to be refreshed too or the number cannot move until the screen is left.
-      for (final device in ref.read(familyProvider).valueOrNull?.devicesFor(target) ?? const <Device>[]) {
-        ref.invalidate(deviceCommandHistoryProvider(device.id));
-      }
+      await sendExtraTime(container, target, minutes);
       if (mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -177,7 +172,9 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
       }
       return true;
     } catch (e) {
-      if (mounted) {
+      if (!mounted || target != _childId) {
+        unsaved.show();
+      } else {
         showErrorSnackBar(context, friendlyErrorText(l10n, e, () => l10n.bonusFailed),
             onRetry: () => _grant(minutes, childId: target, successLine: successLine));
       }
@@ -210,6 +207,9 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     if (!mounted) return;
     final l10n = context.l10n;
     final target = childId ?? _childId;
+    final unsaved = UnsavedChildNotice.of(context, childId: target, page: 'screen-time');
+    // The parent may leave while this is on its way, and `ref` ends with the page.
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _saving = true;
       if (target == _childId) {
@@ -220,17 +220,17 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     try {
       // A partial screenTime patch: the server merges it into the stored rules (`rules.ts`), so bedtime,
       // school hours and the other limit stay as they are.
-      await ref.read(apiClientProvider).raw.patch('/v1/rules/$target', data: {
+      await container.read(apiClientProvider).raw.patch('/v1/rules/$target', data: {
         'screenTime': {
           if (daily != null) 'dailyLimitMinutes': daily,
           if (weekend != null) 'weekendLimitMinutes': weekend,
         },
       });
-      ref.invalidate(rulesProvider(target));
-      ref.invalidate(familyProvider);
+      container.invalidate(rulesProvider(target));
+      container.invalidate(familyProvider);
       // Keep showing the new value until the refetched rules arrive, so the stepper does not flick back.
       try {
-        await ref.read(rulesProvider(target).future);
+        await container.read(rulesProvider(target).future);
       } catch (_) {}
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -238,7 +238,9 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
           ..showSnackBar(SnackBar(content: Text(l10n.stSaved)));
       }
     } catch (e) {
-      if (mounted) {
+      if (!mounted || target != _childId) {
+        unsaved.show();
+      } else {
         showErrorSnackBar(context, friendlyErrorText(l10n, e, () => l10n.stSaveFailed),
             onRetry: () => _saveLimit(daily: daily, weekend: weekend, childId: target));
       }

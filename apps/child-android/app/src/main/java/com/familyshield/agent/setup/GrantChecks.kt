@@ -33,6 +33,7 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
         OnboardingPolicy.Grant.DEVICE_ADMIN -> deviceAdmin.isAdminActive()
         OnboardingPolicy.Grant.WEB_FILTER -> VpnService.prepare(context) == null && VpnState.isEnabled(context)
         OnboardingPolicy.Grant.LOCATION -> locationGranted()
+        OnboardingPolicy.Grant.NOTIFICATIONS -> NotificationQuestion.areOn(context)
         OnboardingPolicy.Grant.PRIVATE_DNS -> OnboardingPolicy.privateDnsOk(Settings.Global.getString(context.contentResolver, "private_dns_mode"))
         OnboardingPolicy.Grant.BATTERY -> MiuiAutostartPolicy.isFullBatteryStepGranted(
             context,
@@ -86,6 +87,7 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
             OnboardingPolicy.Grant.DEVICE_ADMIN -> null
             OnboardingPolicy.Grant.WEB_FILTER -> null
             OnboardingPolicy.Grant.LOCATION -> null
+            OnboardingPolicy.Grant.NOTIFICATIONS -> null
             OnboardingPolicy.Grant.PRIVATE_DNS -> Intent(Settings.ACTION_WIRELESS_SETTINGS)
             OnboardingPolicy.Grant.BATTERY -> planBatteryLaunch().primaryIntent
             OnboardingPolicy.Grant.USB_DEBUGGING -> Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
@@ -141,6 +143,9 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
         return mode == AppOpsManager.MODE_ALLOWED ||
             (mode == AppOpsManager.MODE_DEFAULT && context.checkCallingOrSelfPermission(android.Manifest.permission.PACKAGE_USAGE_STATS) == PackageManager.PERMISSION_GRANTED)
     }
+
+    fun holds(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     private fun locationGranted(): Boolean {
         val fine = ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
