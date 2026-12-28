@@ -133,6 +133,8 @@ ms | 320-200 | child-pair.paired | wordBroken | Telefon disambungkan.
 ms | 320-200 | child-pair.pending | shortened | Sambungkan telefon Maya
 ms | 320-200 | child-web-filter | wordBroken | Kuatkuasakan SafeSearch
 ms | 320-200 | child-web-filter.iphone | wordBroken | Kuatkuasakan SafeSearch
+ms | 320-200 | child-web-filter.iphone-only | wordBroken | Kuatkuasakan SafeSearch
+ms | 320-200 | child-web-filter.iphone-too-many-sites | wordBroken | Kuatkuasakan SafeSearch
 ms | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 ms | 320-200 | child.location-tab | shortened | Alamat tidak tersedia
 ms | 320-200 | create-account | boxTooSmall | Amerika Syarikat
