@@ -102,7 +102,9 @@ class PlayPointsShotsTest {
             tap(R.string.disclosure_agree)
             assertTrue("Android's own question", device.wait(Until.hasObject(By.pkg(java.util.regex.Pattern.compile(".*permissioncontroller"))), 8_000))
             shot("android-location")
-            device.pressBack(); Thread.sleep(2_000)
+            Thread.sleep(1_500); device.pressBack(); Thread.sleep(2_500)
+            shot("after-back")
+            assertTrue("going back stays in the app", device.hasObject(By.pkg(app.packageName)))
             step(Grant.LOCATION)
             tap(R.string.location_approximate_keep); Thread.sleep(2_000)
             assertTrue(ApproximateLocation.isKept(app)); assertFalse("kept", missing(Grant.LOCATION))
@@ -118,6 +120,13 @@ class PlayPointsShotsTest {
             step(Grant.NOTIFICATIONS)
             tap(R.string.disclosure_not_now); Thread.sleep(2_000)
             assertFalse("Not now is an answer", missing(Grant.NOTIFICATIONS))
+            // Android refuses by itself: the app's page opens.
+            ApproximateLocation.clear(app)
+            sh("pm set-permission-flags ${app.packageName} android.permission.ACCESS_FINE_LOCATION user-fixed")
+            step(Grant.LOCATION)
+            tap(R.string.location_action_precise); tap(R.string.disclosure_agree); Thread.sleep(3_000)
+            shot("app-page")
+            assertTrue("the app's page", device.hasObject(By.pkg("com.android.settings")))
         } catch (t: Throwable) { shot("failed"); throw t } finally {
             sh("settings put system font_scale 1.0"); sh("cmd uimode night no")
         }
