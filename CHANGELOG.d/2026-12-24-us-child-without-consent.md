@@ -5,3 +5,4 @@
   and notice step (#1477) is, and it is not built yet. A child who turned 13, moved out of the US rule or ever had a
   phone is kept. A child corrected to under 13 later never gets a date. The production check refuses the switch until
   #1477 is live and the 30-day text is published. The parent is not told yet when a child is deleted.
+  After a restore from a backup, a consent given since then still counts, and after a gap in the record every wait starts again.

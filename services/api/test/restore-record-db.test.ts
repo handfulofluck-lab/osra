@@ -65,6 +65,7 @@ const { runSosReminderSweep } = await import("../src/jobs/sosReminder.js");
 const { runSocialAlertSummarySweep } = await import("../src/jobs/socialAlertSummary.js");
 const { runDeviceSilenceCheck } = await import("../src/jobs/deviceSilence.js");
 const { runDigestsDue } = await import("../src/jobs/digestScheduler.js");
+const { runUnconfirmedChildDeletion } = await import("../src/jobs/unconfirmedChildDeletion.js");
 const { notifyParentsOfAlert, setPushProviders } = await import("../src/lib/push/notify.js");
 const { enqueueDeviceCommand, peekPendingCommands } = await import("../src/lib/deviceCommands.js");
 const { eraseFamilyData, eraseParentAccount } = await import("../src/lib/accountDeletion.js");
@@ -983,6 +984,43 @@ describeDatabase("after a restore from a backup", () => {
     });
   });
 
+  it("a child whose parent consented after the backup isn't deleted for the old date, and one who still waits is", async () => {
+    const [agreed, waiting, early] = [await family(), await family(), await family()];
+    const due = new Date(Date.now() - 60_000);
+    for (const f of [agreed, waiting, early]) {
+      await prisma.family.update({ where: { id: f.familyId }, data: { region: "US" } });
+      await prisma.device.delete({ where: { id: f.device.id } });
+      await prisma.child.update({ where: { id: f.child.id }, data: { birthDate: new Date("2020-01-02"), birthYear: 2020, consentDueAt: due } });
+    }
+    const later = new Date(Date.now() + 86_400_000);
+    await prisma.child.update({ where: { id: early.child.id }, data: { consentDueAt: later } });
+    await seal();
+    await backup();
+    await prisma.child.update({ where: { id: agreed.child.id }, data: { consentDueAt: null } });
+    await seal();
+    const dueOf = async (f: Made) => (await prisma.child.findUnique({ where: { id: f.child.id }, select: { consentDueAt: true } }))?.consentDueAt;
+    vi.stubEnv("US_CONSENT_DELETION_ENABLED", "1");
+    try {
+      await restore();
+      expect(await dueOf(agreed)).toEqual(due); // the backup knows nothing of the consent
+      await replay();
+      expect(await dueOf(early)).toEqual(later);
+      await runUnconfirmedChildDeletion();
+      expect(await dueOf(agreed)).toBeNull();
+      expect(await dueOf(waiting)).toBeUndefined();
+
+      // With a gap nobody knows who consented in it, so nobody is deleted before another 30 days.
+      await restore();
+      const before = Date.now();
+      await replay(new Date(before + 3 * 60_000), { everybody: true });
+      await runUnconfirmedChildDeletion();
+      expect(await dueOf(agreed)).toBeNull();
+      for (const f of [waiting, early]) expect((await dueOf(f))!.getTime()).toBeGreaterThanOrEqual(before + 30 * 86_400_000);
+    } finally {
+      vi.stubEnv("US_CONSENT_DELETION_ENABLED", undefined as unknown as string);
+    }
+  });
+
   it("a gap of more than two minutes needs a decision, and then every parent needs a new password", async () => {
     const [a, b] = [await family(), await family()];
     const session = bearer(await signIn(a.parent.email));
@@ -1308,6 +1346,7 @@ describeDatabase("after a restore from a backup", () => {
     const p = { parentId: parent.id };
     const birthDate = new Date("2015-01-02");
     await prisma.child.update({ where: { id: child.id }, data: { birthDate } });
+    await prisma.child.update({ where: { id: other.child.id }, data: { consentDueAt: new Date() } });
     const coParent = await prisma.parent.create({ data: { familyId, email: "restore-leaver@example.com", passwordHash, displayName: "Made up", role: "co-parent" } });
     const mover = await prisma.parent.create({ data: { familyId: gone.familyId, email: "restore-mover@example.com", passwordHash, displayName: "Made up" } });
     const codes = await Promise.all([1, 2].map((n) => prisma.parentMfaRecoveryCode.create({ data: { ...p, codeHash: `made-up-${n}` } })));
@@ -1358,6 +1397,7 @@ describeDatabase("after a restore from a backup", () => {
     await prisma.ruleSet.create({ data: { ...defaultRuleSetRow(other.child.id), contactAllowlist: ["+971500000009"] } });
     await prisma.child.update({ where: { id: other.child.id }, data: { protectionEndConfirmedAt: new Date() } });
     await prisma.child.update({ where: { id: other.child.id }, data: { protectionEndConfirmedAt: null } });
+    await prisma.child.update({ where: { id: other.child.id }, data: { consentDueAt: null } });
     await prisma.parent.update({ where: { id: parent.id }, data: { notificationLevels: { battery: "quiet" } } });
     await prisma.ruleSet.create({ data: { ...defaultRuleSetRow(child.id), socialMonitoring: { whatsapp: false } } });
     await prisma.parent.update({ where: { id: parent.id }, data: { mfaSecret: "made-up-other-secret" } });

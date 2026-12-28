@@ -161,6 +161,8 @@ set 30 days ahead. `jobs/unconfirmedChildDeletion.ts` deletes the child when tha
   alerts. The tables come from the same list as the parent's own deletion (ADR-0013).
 - **Everything is checked again under a lock on the family and the child.** A child who turned 13, left the US rule, had a
   phone or had a pairing decision is kept, and the date is emptied for good.
+- **A restore from a backup doesn't bring the date back.** Emptying it is an act of the restore record (`consent_wait_ended`,
+  migration 0109). After a gap in that record every wait starts again with 30 days, because a deletion can't be undone.
 - **No date while the switch is off.** Alternative rejected: always store the date and only hold the deletion back. Then
   switching it on would at once delete children whose parents were never told. The cost: children added before the
   switch have no date, and what happens to them is decided when it is switched on.

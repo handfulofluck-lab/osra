@@ -13,6 +13,7 @@ import { OPEN_RESET_STATES } from "./mfaReset.js";
 import { RecordIsBroken, advance, databaseHome, hashOf, lockState, parseFile, requireOwnRecord, writeFile, type RecordFile, type RecordedAct } from "./restoreRecord.js";
 import type { RestoreRecordStore } from "./restoreRecordStore.js";
 import { TRAINING_CONSENT_PURPOSE, deleteTrainingFeedbackForVote, purgeTrainingFeedbackForParent } from "./trainingFeedback.js";
+import { CONSENT_WAIT_DAYS } from "./unconfirmedChild.js";
 import { applyRetention, eraseChildData } from "./usageModel.js";
 
 /**
@@ -100,6 +101,8 @@ const STEPS: Record<string, Step> = {
     await prisma.consentRecord.updateMany({ where: { childId: subjectId, revokedAt: null }, data: { revokedAt: new Date(at) } });
     await expireEndedCommands(subjectId);
   },
+  // Only the wait: the child isn't deleted for a consent that came after the backup. The consent itself is lost.
+  consent_wait_ended: ({ subjectId }) => prisma.child.updateMany({ where: { id: subjectId }, data: { consentDueAt: null } }),
   // Narrows what is still valid and never gives anything: a consent that was new since the backup is lost.
   consent_narrowed: async (act) => {
     const valid = { childId: act.subjectId, revokedAt: null };
@@ -303,6 +306,12 @@ async function lockEverybody(): Promise<void> {
   await prisma.parent.updateMany({ data: { passwordHash, lastSecurityChangeAt: new Date(), sessionVersion: { increment: 1 } } });
 }
 
+/** A consent may have come in the uncovered time, and a deletion can't be undone: every wait for one begins again. */
+async function waitForConsentAgain(now: Date): Promise<void> {
+  const consentDueAt = new Date(now.getTime() + CONSENT_WAIT_DAYS * 86_400_000);
+  await prisma.child.updateMany({ where: { consentDueAt: { not: null } }, data: { consentDueAt } });
+}
+
 /**
  * Redis may be older or newer than the database. Session versions and live devices are read again from the database, open
  * links and pairings end, and an SOS that is still open may be repeated from the number the database knows.
@@ -371,6 +380,7 @@ export async function replayRestoreRecord(store: RestoreRecordStore, opts: Repla
   await endWaitingCommands(now);
   await markSentMessages(opts.lostAt);
   if (opts.everybody) await lockEverybody();
+  if (opts.everybody) await waitForConsentAgain(now);
   if (opts.everybody && opts.waitForEverybody) await startWait({});
   // The backup also brought back what had become too old since.
   await applyRetention();
