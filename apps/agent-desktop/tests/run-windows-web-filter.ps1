@@ -806,15 +806,12 @@ try {
     if ($LASTEXITCODE -ne 0 -or (& sc.exe qfailure $serviceName | Out-String) -match 'RESTART') { throw 'The restart of the service was not switched off' }
     [Diagnostics.Process]::EnterDebugMode() # an administrator may end a service's process only with this right
     $between = 0; $wrong = @()
-    # Five rounds, and up to fifteen until one was caught between the two lists: on arm64 both can be back within a few ms.
-    foreach ($round in 1..15) {
-        if ($round -gt 5 -and $between -gt 0) { break }
-        $rounds = $round
+    foreach ($round in 1..5) {
         if ((Wait-Until 20 { (Test-Ours 0 '127.0.0.1') -and (Test-Ours 1 '::1') }) -le 0) { throw 'Our two lists are not there' }
         $process = [Diagnostics.Process]::GetProcessById((Get-Service4).ProcessId)
-        # Another program asks for the stop, so this one looks from the first moment.
+        $control = [ServiceProcess.ServiceController]::new($serviceName)
         $clock = [Diagnostics.Stopwatch]::StartNew()
-        $asks = Start-Process "$env:SystemRoot\System32\sc.exe" -ArgumentList 'stop', "`"$serviceName`"" -PassThru -WindowStyle Hidden
+        $control.Stop()
         do {
             $four = ([string][Microsoft.Win32.Registry]::GetValue($places[0], 'NameServer', '')).StartsWith('127.0.0.1')
             $six = ([string][Microsoft.Win32.Registry]::GetValue($places[1], 'NameServer', '')).StartsWith('::1')
@@ -832,7 +829,7 @@ try {
         Start-Service $serviceName
         [void](Wait-Until 60 { Test-Blocked $blocked })
     }
-    Assert-Ok "the check itself: the service was ended between the two lists ($between of $rounds)" ($between -gt 0)
+    Assert-Ok "the check itself: the service was ended between the two lists ($between of 5)" ($between -gt 0)
     Assert-Ok "a stop that is cut off: the next start and stop bring back every DNS list, IPv4 and IPv6 ($($wrong -join ' | '))" ($wrong.Count -eq 0)
     Stop-Service $serviceName
     & netsh.exe interface ipv6 set dnsservers name=$connection source=dhcp | Out-Null
