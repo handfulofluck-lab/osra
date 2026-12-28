@@ -165,6 +165,10 @@ Alerts carry **no coordinates**: a geofence alert names the fence (`metadata.geo
 because alert rows sit outside the retention job and exact positions there would outlive the 30-day
 location window. Migration `0022` scrubs the coordinates written before #242.
 
+**Without a lost authenticator (#2400, ADR-0052 second amendment).** An only parent with an authenticator, no recovery code and no
+paired child device can ask for the deletion on the same page with the link and the password. It waits 14 days, is not offered within
+14 days after a change of the account or the family, and ends (`ended_used`) with the first request of a live session of that parent.
+
 ## AI alerts pipeline (§12.6)
 
 `POST /v1/alerts/internal` (HMAC-signed by ai-engine) → persist Alert →

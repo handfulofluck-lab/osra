@@ -198,6 +198,7 @@ final _home = [
   ScreenCase('home.family-deletion-cancelled-guardian',
       route: '/', routes: (f) => _familyDeletion(f, byMe: false), open: (d) => d.tap('familyDeletionCancel')),
   ScreenCase('home.family-deletion-ended', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_changed')),
+  ScreenCase('home.family-deletion-ended-used', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_used')),
   ScreenCase('home.family-deletion-ended-family', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_family')),
   ScreenCase('home.family-deletion-ended-guardian', route: '/', routes: (f) => _familyDeletionEnded(f)),
   ScreenCase('home.family-deletion-too-late',

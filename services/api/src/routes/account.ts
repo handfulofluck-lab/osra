@@ -28,7 +28,7 @@ import { appPublicUrl, getEmailSender } from "../lib/email/index.js";
 import { CODE_PATTERN, digitsSchema } from "../lib/digits.js";
 import { accountDeletedEmail, accountDeletionEmail, timeWithZone } from "../lib/email/templates.js";
 import {
-  FAMILY_WAIT_CANCEL_PURPOSE, cancelFamilyWait, checkFamilyWait, isKept, nextFamilyWait, openFamilyWait, startFamilyWait, type FamilyWaitEnd, type SignFamilyWait,
+  FAMILY_WAIT_CANCEL_PURPOSE, cancelFamilyWait, checkFamilyWait, checkLostWait, isKept, nextFamilyWait, openFamilyWait, startFamilyWait, type FamilyWaitEnd, type SignFamilyWait,
 } from "../lib/familyDeletionWait.js";
 import { BUTTON, DANGER, INPUT, PRIMARY, err, esc, h, p, page, sendPage } from "../lib/htmlPage.js";
 import { safeMaskedPhone } from "../lib/phoneMfa.js";
@@ -239,11 +239,13 @@ const whatGoes = (who: Who, lang: Lang) =>
           : "سيُحذف حسابك أنت فقط. تبقى العائلة وأطفالها وبقية أفرادها.",
       );
 
+const lostUrl = (token: string) => `/v1/account/delete/confirm?token=${esc(token)}&amp;way=lost`;
+
 const confirmUrl = (token: string, recovery = false) =>
   `/v1/account/delete/confirm?token=${esc(token)}${recovery ? "&amp;way=recovery" : ""}`;
 
 /** One form of the steps below. Every field is required, and the token travels in the body. */
-function stepForm(token: string, step: "password" | "code" | "recovery" | "wait", fields: string, label: string, color: string): string {
+function stepForm(token: string, step: "password" | "code" | "recovery" | "wait" | "lost" | "lost-wait", fields: string, label: string, color: string): string {
   return `<form method="post" action="/v1/account/delete/confirm" style="margin:0 0 16px">
       <input type="hidden" name="token" value="${esc(token)}">
       <input type="hidden" name="step" value="${step}">
@@ -369,6 +371,7 @@ function confirmPage(token: string, who: Who, error?: ConfirmError): string {
     whatGoes(who, "en"),
     p("This cannot be undone. Enter your password to confirm."),
     form("en"),
+    ...(who.proof === "authenticator" ? [linkLine(lostUrl(token), "Lost your authenticator?")] : []),
   ].join("");
   const ar = [
     title(who, "ar"),
@@ -376,6 +379,7 @@ function confirmPage(token: string, who: Who, error?: ConfirmError): string {
     whatGoes(who, "ar"),
     p("لا يمكن التراجع عن ذلك. أدخل كلمة المرور للتأكيد."),
     form("ar"),
+    ...(who.proof === "authenticator" ? [linkLine(lostUrl(token), "هل فقدت تطبيق المصادقة؟")] : []),
   ].join("");
   return page(en, ar);
 }
@@ -427,6 +431,39 @@ function waitOfferPage(token: string, who: Who, again: boolean, error?: Copy): s
   );
 }
 
+/** #2400: for every account with an authenticator, whatever else it has. */
+function lostStartPage(token: string, error?: ConfirmError): string {
+  const copy = error ? CONFIRM_ERRORS[error] : undefined;
+  return page(
+    h("Lost your authenticator?") + err(copy?.en) + p("Enter your password. Then we show you what you can do.") + stepForm(token, "lost", passwordField("en"), "Continue", PRIMARY),
+    h("هل فقدت تطبيق المصادقة؟") + err(copy?.ar) + p("أدخل كلمة المرور، ثم نعرض لك ما يمكنك فعله.") + stepForm(token, "lost", passwordField("ar"), "متابعة", PRIMARY),
+  );
+}
+
+/** The same answer for every reason: which one it is would tell a stranger what the account has. */
+const lostNotNowPage = () =>
+  page(
+    h("We can't do this without your authenticator right now") +
+      p('On the sign-in screen, tap "Lost your authenticator?". There you can use a recovery code or ask for a reset. If a password, an email address, a phone number, a parent or a device changed in the last 14 days, try again after that.'),
+    h("لا يمكننا فعل ذلك الآن من دون تطبيق المصادقة") +
+      p("في شاشة تسجيل الدخول، اضغط على «هل فقدت تطبيق المصادقة؟». يمكنك هناك استخدام رمز استرداد أو طلب إعادة تعيين. وإذا تغيّر أيّ مما يلي خلال آخر 14 يومًا، فحاول مرة أخرى بعد مرور 14 يومًا على التغيير: كلمة المرور أو البريد الإلكتروني أو رقم الهاتف أو أولياء الأمور في العائلة أو الأجهزة."),
+  );
+
+function lostOfferPage(token: string, who: Who, error?: Copy): string {
+  return page(
+    h("Delete the family after 14 days") +
+      err(error?.en) +
+      whatGoes(who, "en") +
+      p("We can delete the family without your authenticator, but only after 14 days. We tell you by email and, if we have your phone number, by text message. You can cancel until the last minute. If anybody opens the OSRA app with this account during that time, we stop the deletion.") +
+      stepForm(token, "lost-wait", passwordField("en"), "Delete after 14 days", DANGER),
+    h("حذف العائلة بعد 14 يومًا") +
+      err(error?.ar) +
+      whatGoes(who, "ar") +
+      p("يمكننا حذف العائلة من دون تطبيق المصادقة، ولكن ليس قبل مرور 14 يومًا. سنبلغك عبر البريد الإلكتروني، وبرسالة نصية أيضًا إذا كان رقم هاتفك مسجّلًا لدينا. ويمكنك إلغاء الحذف حتى اللحظة الأخيرة. وإذا فُتح تطبيق أسرة بهذا الحساب خلال هذه المدة، فسنوقف الحذف.") +
+      stepForm(token, "lost-wait", passwordField("ar"), "الحذف بعد 14 يومًا", DANGER),
+  );
+}
+
 function waitTooEarlyPage(time: Copy): string {
   return page(
     h(`You can ask for this after ${time.en}`) +
@@ -436,12 +473,16 @@ function waitTooEarlyPage(time: Copy): string {
   );
 }
 
-function waitRunningPage(time: Copy): string {
+function waitRunningPage(time: Copy, lost = false): string {
   return page(
     h(`The family will be deleted on ${time.en}`) +
-      p("We sent you an email with a link to cancel. You can also cancel in the OSRA app on a phone that is still signed in."),
+      p(lost
+        ? "We sent you an email with a link to cancel. If anybody opens the OSRA app with this account before then, we stop the deletion."
+        : "We sent you an email with a link to cancel. You can also cancel in the OSRA app on a phone that is still signed in."),
     h(`ستُحذف العائلة يوم ${time.ar}`) +
-      p("أرسلنا إليك رسالة بالبريد الإلكتروني فيها رابط لإلغاء الحذف. ويمكنك أيضًا إلغاؤه في تطبيق أسرة على أي هاتف لم يُسجَّل خروجك منه."),
+      p(lost
+        ? "أرسلنا إليك رسالة بالبريد الإلكتروني فيها رابط لإلغاء الحذف. وإذا فُتح تطبيق أسرة بهذا الحساب قبل ذلك الموعد، فسنوقف الحذف."
+        : "أرسلنا إليك رسالة بالبريد الإلكتروني فيها رابط لإلغاء الحذف. ويمكنك أيضًا إلغاؤه في تطبيق أسرة على أي هاتف لم يُسجَّل خروجك منه."),
   );
 }
 
@@ -483,6 +524,7 @@ const waitCancelledBySupportPage = () =>
 const WAIT_ENDED: Record<FamilyWaitEnd, Copy> = {
   ended: { en: "Nothing was deleted. If you still want to delete the family, ask for a new link.", ar: "لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا." },
   ended_changed: { en: "Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.", ar: "تغيّرت كلمة مرورك أو إحدى طرق تسجيل الدخول، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا." },
+  ended_used: { en: "Somebody used your account in the OSRA app, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.", ar: "استُخدم حسابك في تطبيق أسرة، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا." },
   ended_family: { en: "Something in the family changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.", ar: "تغيّر شيء في العائلة، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا." },
 };
 const waitEndedPage = (why: FamilyWaitEnd) =>
@@ -490,7 +532,7 @@ const waitEndedPage = (why: FamilyWaitEnd) =>
 
 /** What the page behind the cancel link says when nothing will be deleted any more. */
 const waitKeptPage = (state: string | undefined) =>
-  state === "ended" || state === "ended_changed" || state === "ended_family" ? waitEndedPage(state)
+  state === "ended" || state === "ended_changed" || state === "ended_family" || state === "ended_used" ? waitEndedPage(state)
   : state === "cancelled_by_other" ? waitCancelledByOtherPage()
   : state === "cancelled_by_support" ? waitCancelledBySupportPage()
   : waitCancelledPage();
@@ -637,6 +679,28 @@ const isForm = (contentType: string | undefined) => (contentType ?? "").startsWi
 
 const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 
+/** #2400: the steps for a parent who lost the authenticator of the account. They only ever lead to the wait of 14 days. */
+async function deleteWithoutAuthenticator(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  c: Confirmation & { body: Record<string, unknown> },
+  sign: SignFamilyWait,
+): Promise<FastifyReply> {
+  const { token, link, parent, who, body } = c;
+  const password = str(body.password) ?? "";
+  if (!password || password.length > 256) return sendPage(reply, 400, lostStartPage(token, "password_required"));
+  if (!(await passwordMatches(parent, password))) return sendPage(reply, 401, lostStartPage(token, "password_wrong"));
+  if (!(await checkLostWait(parent)).ok || (await holdsConsentElsewhere(c))) return sendPage(reply, 409, lostNotNowPage());
+  const shown = async (deleteAt: Date) => sendPage(reply, 200, waitRunningPage(await pageTime(deleteAt, parent.familyId), true));
+  const running = await openFamilyWait(parent.familyId);
+  if (running) return shown(running.deleteAt);
+  if (body.step !== "lost-wait") return sendPage(reply, 200, lostOfferPage(token, who));
+  const started = await startFamilyWait(parent, sign, req.log, true);
+  if (!started) return sendPage(reply, 503, lostOfferPage(token, who, WAIT_NOT_STARTED));
+  await consumeDeletionLink(link.id);
+  return shown(started.deleteAt);
+}
+
 export async function accountRoutes(app: FastifyInstance) {
   // The pages' <form>s post as application/x-www-form-urlencoded, which Fastify has no parser for (see
   // routes/digests.ts). Unlike the digest page these forms carry fields, so the body is parsed. Registered
@@ -713,7 +777,8 @@ export async function accountRoutes(app: FastifyInstance) {
     if (wait) return sendPage(reply, 409, waitPage(await pageTime(wait, parent.familyId)));
     const who = whoFor(parent);
     const recovery = who.proof === "code" && str((req.query as { way?: unknown }).way) === "recovery";
-    return sendPage(reply, 200, recovery ? recoveryPage(token, who) : confirmPage(token, who));
+    const lost = who.proof === "authenticator" && str((req.query as { way?: unknown }).way) === "lost";
+    return sendPage(reply, 200, lost ? lostStartPage(token) : recovery ? recoveryPage(token, who) : confirmPage(token, who));
   });
 
   /**
@@ -739,6 +804,9 @@ export async function accountRoutes(app: FastifyInstance) {
 
     const who = whoFor(parent);
     if (who.proof === "code") return deleteWithCode(req, reply, { token, link, parent, who, body }, signWait);
+    if (who.proof === "authenticator" && (body.step === "lost" || body.step === "lost-wait")) {
+      return deleteWithoutAuthenticator(req, reply, { token, link, parent, who, body }, signWait);
+    }
     // A browser sends an empty field for an unused input, and people type a code as "123 456".
     const mfaCode = str(body.mfaCode)?.replace(/\s+/g, "") || undefined;
     const reauth = ReauthSchema.safeParse({ password: str(body.password) ?? "", mfaCode });

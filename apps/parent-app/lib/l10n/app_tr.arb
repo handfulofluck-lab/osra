@@ -1950,6 +1950,7 @@
   "familyDeletionEnded": "Silme işlemi durduruldu",
   "familyDeletionEndedBody": "Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.",
   "familyDeletionEndedChanged": "Şifreniz veya bir giriş yönteminiz değişti, bu yüzden silme işlemini durdurduk. Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.",
+  "familyDeletionEndedUsed": "Birisi OSRA uygulamasında hesabınızı kullandığı için silme işlemini durdurduk. Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.",
   "familyDeletionEndedFamily": "Ailede bir şey değişti, bu yüzden silme işlemini durdurduk. Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.",
   "resetPinRecentChange": "Şifreniz veya giriş kodlarınız yakın zamanda değişti. Ailenizi korumak için PIN'i şu zamandan sonra sıfırlayabilirsiniz: {time}.",
   "resetPinLimit": "Bu cihazda çok fazla PIN sıfırlama yapıldı. Şu zamandan sonra tekrar deneyin: {time}.",
