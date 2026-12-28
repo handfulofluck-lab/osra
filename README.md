@@ -27,9 +27,8 @@ that requires a rooted device or a corporate MDM:
 - **Real enforcement on Android** via the accessibility service (app blocking, time
   limits, routines, bedtime windows) — no root, no device-owner mode required for the
   test build.
-- **A real Windows agent** — local filtering proxy with SafeSearch rewrite, process
-  blocking, screen-time overlay, bedtime workstation lock, opt-in HTTPS inspection
-  (upstream certificates validated by default).
+- **A real Windows agent** — a web filter for the whole computer (a local DNS resolver
+  with SafeSearch, ADR-0083), process blocking, screen-time overlay, bedtime workstation lock.
 - **AI that helps parents talk to their kids** — WhatsApp/social concern detection with
   bounded, encrypted snippets (not full-chat surveillance) and conversation-coach cards
   in English and العربية.
@@ -203,12 +202,8 @@ verified where it was written is stated as such. Details:
 - Raw activity, browsing and social rows are kept **90 days** and **location rows 30 days** (rollups
   one year) by a nightly job — a global setting today, not per family (ADR-0013; the location window
   is ADR-0028 decision 5, `LOCATION_RETENTION_DAYS`, never above `RETENTION_DAYS`).
-- Android pause-internet is overlay + app-blocking today; VPN-sinkhole is the production path. HTTPS
-  inspection on Windows is opt-in (`FS_HTTPS_INSPECT=1`); it validates the upstream certificate chain
-  and host name by default, and while enabled the agent mints per-site certificates from its own root
-  CA, so *traffic decryption* is only as trustworthy as that local root. A disposable test machine may
-  set `FS_HTTPS_INSPECT_ALLOW_INSECURE=1` to accept any upstream certificate — it is off by default and
-  logs a loud warning; never set it on a family PC.
+- Android pause-internet is overlay + app-blocking today; VPN-sinkhole is the production path. The
+  Windows web filter works by site name (DNS, ADR-0083); it never decrypts traffic.
 - The Windows parent PIN is **per install and has no default**. The parent chooses it in the pairing
   window (4–8 digits; `0000` is refused). In W1 it remains plaintext beside the device JWT/HMAC secret
   in `agent.config.json`, but never crosses the tray pipe or the network; W1b adds salted hashing. Only
