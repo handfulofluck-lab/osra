@@ -393,6 +393,8 @@
     <string name="c01_transparency_safety">Amaran keselamatan apabila ditetapkan oleh %1$s</string>
     <string name="c01_open_device_setup">Persediaan &amp; status peranti</string>
     <string name="c01_activity_empty">Belum ada aktiviti apl direkodkan hari ini.</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">Apl lain</string>
     <string name="c01_close">Tutup</string>
     <string name="c01_request_failed">Permintaan anda tidak dapat dihantar buat masa ini. Semak sambungan anda dan cuba lagi.</string>
     <string name="c01_hours_and_minutes">%1$s %2$s</string>
