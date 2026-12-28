@@ -962,9 +962,13 @@ During a pause that answer also has nothing switched on, for apps that do not kn
 as they are. At each check-in a paused device gets `unlock`, and `resume_internet` if its internet was paused, until a
 release stands after its last lock. `lock`, `pause`, `wind_down`, `pause_internet`, `locate_now` and `bonus_time` are
 refused with 409 `service_paused` and expire if they were waiting. Messages, searches, videos, places, activity, app
-lists, usage and alerts from the device are answered with success and dropped. **SOS never asks about the plan.** Ringing,
-check-in, battery, permission reports and removal with the parent PIN go on. Alerts about the protection itself are kept
-hidden. A fault while reading the pause changes nothing on the device.
+lists, usage and alerts from the device are answered with success and dropped, unless the device collected them before it
+heard of the pause (ADR-0099): the header `X-OSRA-Service-Version` then holds the highest `serviceVersion` it had heard
+with `running` when it collected them, that number is lower than the current one, and the pause is less than seven days
+old. Every such answer carries `X-OSRA-Service: paused` and the current `X-OSRA-Service-Version`. **SOS never asks
+about the plan.** Ringing, check-in, battery, permission reports and removal with the parent PIN go on. Alerts about the
+protection itself are kept hidden, unless they came in under that rule. A fault while reading the pause changes nothing
+on the device.
 
 `PREMIUM_FEATURES` is the sole feature table and starts empty until maintainer decision M3. Agent rule
 reads, rule-sync publication and parent-write fan-out omit listed fields when enforcement has lapsed;

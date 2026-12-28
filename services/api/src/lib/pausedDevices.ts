@@ -9,6 +9,40 @@ import { enqueueDeviceCommand } from "./deviceCommands.js";
 import { notifyDevicesForRequestDecision } from "./ruleSync.js";
 import { isPaused, serviceOf } from "./servicePause.js";
 
+/** ADR-0099: the highest `serviceVersion` a device had heard with "running" when it collected what this request carries. */
+export const HEARD_VERSION_HEADER = "x-osra-service-version";
+/** As long as a phone keeps what waits on it (ADR-0094). */
+const LATE_DATA_MS = 7 * 24 * 60 * 60_000;
+
+/** `running`: no pause. `late`: collected before the device heard of the pause, so it counts. `dropped`: it does not. */
+export type PausedUpload = "running" | "late" | "dropped";
+
+function wasCollectedBefore(service: ServicePause, heard: string | string[] | undefined, now: Date): boolean {
+  if (typeof heard !== "string" || !/^\d{1,9}$/.test(heard)) return false;
+  return Number(heard) < service.version && now.getTime() - service.since.getTime() < LATE_DATA_MS;
+}
+
+/**
+ * ADR-0099: whether what a device collected still counts during a pause. Ask it after the checks of pairing and consent:
+ * once protection has ended nothing counts. The versions are compared, never a time from the phone. It answers once per
+ * request, so a request is taken or dropped as a whole, and every answer during a pause tells the device about it.
+ */
+export function pausedUpload(req: FastifyRequest, reply: FastifyReply, now = new Date()): (family: { familyId: string } | { childId: string }) => Promise<PausedUpload> {
+  const answers = new Map<string, Promise<PausedUpload>>();
+  const ask = async (family: { familyId: string } | { childId: string }): Promise<PausedUpload> => {
+    const service = await serviceOf(family);
+    if (service?.state !== "paused") return "running";
+    reply.header("x-osra-service", "paused").header(HEARD_VERSION_HEADER, String(service.version));
+    return wasCollectedBefore(service, req.headers[HEARD_VERSION_HEADER], now) ? "late" : "dropped";
+  };
+  return (family) => {
+    const key = JSON.stringify(family);
+    const answer = answers.get(key) ?? ask(family);
+    answers.set(key, answer);
+    return answer;
+  };
+}
+
 /** Commands that hold a child back or collect something. None reaches a device while the service is paused. */
 export const HELD_COMMANDS = new Set(["lock", "pause", "wind_down", "pause_internet", "locate_now", "bonus_time"]);
 const LOCKS = ["lock", "pause", "wind_down"];

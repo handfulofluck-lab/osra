@@ -41,7 +41,7 @@ import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityReco
 import { resolveHelplineAlert } from "../lib/helplines.js";
 import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
-import { isPaused } from "../lib/servicePause.js";
+import { pausedUpload } from "../lib/pausedDevices.js";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -515,9 +515,11 @@ export async function alertsRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(childId, reply))) return;
     // #2024: SOS goes first and never asks about the plan, not even whether it is paused. Ringing and a removal with the
-    // parent PIN are the parents' own acts. The rest is dropped with a success, so an older app does not send it later.
+    // parent PIN are the parents' own acts. The rest is dropped with a success, so an older app does not send it later,
+    // unless the phone collected it before it heard of the pause (ADR-0099).
     const always = category === "sos" || category === "ring" || metadata.type === PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN;
-    if (!always && (await isPaused({ familyId: child.familyId }))) return reply.code(200).send({ dropped: "service_paused" });
+    const upload = always ? "running" : await pausedUpload(req, reply)({ familyId: child.familyId });
+    if (upload === "dropped") return reply.code(200).send({ dropped: "service_paused" });
 
     const effectiveDeviceId = deviceId ?? auth.device?.id;
     let acceptedMetadata = metadata;
@@ -771,6 +773,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       dedupeKey: safeDedupeKey,
       attemptCount: effectiveAttemptCount,
       heldDuringSetup,
+      beforePause: upload === "late",
       childName: child.displayName,
     };
 
