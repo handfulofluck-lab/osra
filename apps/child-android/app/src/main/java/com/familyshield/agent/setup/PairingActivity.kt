@@ -1948,7 +1948,7 @@ class PairingActivity : ComponentActivity() {
                     },
                 )
             }
-            OnboardingPolicy.captureNoticeRes(BuildConfig.CAPTURE_NOTIFICATIONS, BuildConfig.CAPTURE_CALL_SMS)?.let {
+            OnboardingPolicy.captureNoticeRes(BuildConfig.CAPTURE_CALL_SMS)?.let {
                 addView(label(getString(it)).apply { setTextColor(0xFF616161.toInt()) })
             }
             addView(
@@ -2658,7 +2658,7 @@ class PairingActivity : ComponentActivity() {
                         setTextColor(if (missing.isEmpty()) 0xFF2E7D32.toInt() else 0xFFB00020.toInt())
                     },
                 )
-                OnboardingPolicy.captureNoticeRes(BuildConfig.CAPTURE_NOTIFICATIONS, BuildConfig.CAPTURE_CALL_SMS)?.let {
+                OnboardingPolicy.captureNoticeRes(BuildConfig.CAPTURE_CALL_SMS)?.let {
                     addView(label(getString(it)).apply { setTextColor(0xFF616161.toInt()) })
                 }
                 addView(
@@ -3443,10 +3443,7 @@ class PairingActivity : ComponentActivity() {
 
     private fun renderC05Agreement(rows: List<OnboardingPolicy.Row>, ruleSet: RuleSetDto?) {
         val brand = getString(R.string.brand_header)
-        val noticeRes = OnboardingPolicy.captureNoticeRes(
-            BuildConfig.CAPTURE_NOTIFICATIONS,
-            BuildConfig.CAPTURE_CALL_SMS,
-        )
+        val noticeRes = OnboardingPolicy.captureNoticeRes(BuildConfig.CAPTURE_CALL_SMS)
         // #1287 finding 5: the optional grant is offered only while it is missing, and once both
         // permissions are held the section says so with the Bureau's done line instead of disappearing.
         val callSmsGranted = COMMS_PERMISSIONS.all {

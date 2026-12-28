@@ -358,20 +358,14 @@ object OnboardingPolicy {
     fun privateDnsOk(mode: String?): Boolean = mode == null || mode.trim().lowercase() != "hostname"
 
     /**
-     * ADR-0021 B3 (and #95's sibling rule): a build that cannot capture something must **say so**, next to
-     * the grants, instead of leaving the parent to discover a silent gap. Returns null when this build has
-     * every capture path, so the caller renders nothing.
-     *
-     * The line says what this app does and stops there (#442). Google Play lets neither a monitoring app nor
-     * its listing point to a version outside the store, so it never names one.
+     * ADR-0021 B3: the store edition reads no calls and no SMS, and **says so** to the parent instead of leaving a
+     * silent gap. It never names the other edition. Null when this edition reads them, so nothing is shown.
      */
-    fun captureNotice(notificationCaptureAvailable: Boolean, callSmsCaptureAvailable: Boolean): String? =
-        if (notificationCaptureAvailable && callSmsCaptureAvailable) null else CAPTURE_SCREEN_ONLY
+    fun captureNotice(callSmsCaptureAvailable: Boolean): String? =
+        if (callSmsCaptureAvailable) null else "OSRA Kids doesn't read calls or text messages (SMS)."
 
     /** The same notice as a resource. */
     @StringRes
-    fun captureNoticeRes(notificationCaptureAvailable: Boolean, callSmsCaptureAvailable: Boolean): Int? =
-        if (notificationCaptureAvailable && callSmsCaptureAvailable) null else R.string.onboarding_capture_screen_only
-
-    private const val CAPTURE_SCREEN_ONLY = "This version captures messages from the screen only."
+    fun captureNoticeRes(callSmsCaptureAvailable: Boolean): Int? =
+        if (callSmsCaptureAvailable) null else R.string.onboarding_no_call_sms
 }
