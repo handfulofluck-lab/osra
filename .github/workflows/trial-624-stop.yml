@@ -20,15 +20,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - name: The two new tests without the repair (both should be red)
+      - name: The three new tests on the code before (three of the four rows should be red)
         run: |
-          git checkout -q 595d6e3fe05f80f12ea130b054219d13fa3e8e2c
-          dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo --filter "FullyQualifiedName~AStartThatFinishesAfterTheEnd|FullyQualifiedName~AChangeIsAlreadyStopping"
+          git checkout -q 39e5d7a7920f90d4828b8fde8a612ef842a85edb
+          dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo --filter "FullyQualifiedName~TheEndStopsANewHost|FullyQualifiedName~DisposeLeavesAHost|FullyQualifiedName~AHostWhoseStopFailed"
           Write-Host "without the repair: exit code $LASTEXITCODE"
           exit 0
       - name: The same class ten times with the repair
         run: |
-          git checkout -q de7003e396aa188ee3b2e08c26d562d4c29f18e7
+          git checkout -q d5c416684a2c704f42529e60f3b01742665cc83c
           $red = 0
           foreach ($round in 1..10) {
               dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo --filter "FullyQualifiedName~RuntimeCoordinatorRecoveryTests"
