@@ -1,0 +1,3 @@
+### Android child reports self-update status (#1684, #1791)
+- Full reports the actual update channel, last check time, result and updater-owned failure code in the capability report; Play omits the update block without adding a source field.
+- Changed outcomes trigger immediate capability reports, terminal state is committed atomically, and package replacement reports the installed build after the existing tamper alert. A retention failure reports `failed/storage` before installer commit instead of a false `downloaded`; the Full merged manifest carries exactly one package-replacement receiver. Installer uploads run off the broadcast main thread, failed state commits retry without an upload, and a worker cannot overwrite a later installer outcome with `downloaded`.
