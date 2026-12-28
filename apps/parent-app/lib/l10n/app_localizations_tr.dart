@@ -71,10 +71,6 @@ class AppLocalizationsTr extends AppLocalizations {
       'Şifre veya kod kabul edilmedi. Hiçbir şey silinmedi.';
 
   @override
-  String get deleteAccountMfaReenroll =>
-      'Hesabınız iki adımlı doğrulama gerektiriyor ancak kurulu bir kimlik doğrulayıcı yok. Önce bir tane kurun.';
-
-  @override
   String get deleteAccountConsentHeld =>
       'Başka bir ailedeki bir çocuk için onay kayıtlarınız bulunduğundan bu hesap henüz silinemez.';
 
@@ -3419,6 +3415,18 @@ class AppLocalizationsTr extends AppLocalizations {
       'Site adları henüz toplanmadığı için yalnızca engelleme bilgisi gösterilir.';
 
   @override
+  String get blockedSiteNameDeleted => 'Sitenin adı 90 gün sonra silinir.';
+
+  @override
+  String get blockedSiteNameWithheld =>
+      'Aile sahibiniz size site adlarına erişim verebilir.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName, yaşına uygun olmayabilecek bir site açtı.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Günlük sınıra ulaşıldı';
 
   @override
@@ -3458,6 +3466,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertTitleAppUninstalled => 'OSRA Kids kaldırıldı';
+
+  @override
+  String get alertTitleLockScreenMissing => 'Kilit ekranı gösterilmiyor';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -4294,6 +4305,11 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return '$childName için kullanılan $model cihazından OSRA Kids kaldırıldı.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA şu anda $model cihazında kilit ekranını gösteremiyor ve denemeyi sürdürüyor. Buna bir hata da neden olabilir. Lütfen bilgisayarı kendiniz kontrol edin.';
   }
 
   @override
@@ -5454,6 +5470,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertBodyChildDeletedNoName(String who) {
+    return '$who, OSRA\'daki ailenizden bir çocuğu kaldırdı. Çocuğun verileri silindi ve cihazları artık korunmuyor. Aile listenizde kimlerin hâlâ yer aldığı görünür. Bu bir hataysa $who, çocuğu yeniden ekleyip cihazlarını eşleştirebilir.';
+  }
+
+  @override
   String get alertTitleLocationDisabled => 'Konum kapatıldı';
 
   @override
@@ -5826,6 +5847,10 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertBodyGeneric => 'Bu uyarıyı incelemek için OSRA\'yı açın.';
 
   @override
+  String get alertOnlyInEnglish =>
+      'Bu uyarı henüz dilinizde mevcut olmadığı için İngilizce olarak gösteriliyor. OSRA uygulamasının bir güncellemesi bunu değiştirebilir.';
+
+  @override
   String alertBodyDeviceSilent(String model, int minutes) {
     return '$model, $minutes dakikadır bildirim göndermedi.';
   }
@@ -6003,6 +6028,14 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String alertBodyUnlockedByParentPin(String device) {
     return '$device, ebeveyn PIN\'iyle açıldı. Bunu bir ebeveyn yapmadıysa PIN\'i değiştirin.';
+  }
+
+  @override
+  String get alertTitleParentPinSet => 'Bir ebeveyn PIN\'i belirlendi';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return '$childName adlı çocuğun telefonundaki OSRA Kids uygulamasında bir ebeveyn PIN\'i belirlendi. Bunu bir ebeveyn yapmadıysa PIN\'i değiştirin.';
   }
 
   @override
@@ -7229,4 +7262,12 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz.';
+
+  @override
+  String get authenticatorNeeded =>
+      'Bu adım için bir kimlik doğrulayıcı uygulamasına ihtiyacınız var. Bir kez kurun, sonra buraya dönün.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.';
 }
