@@ -1283,6 +1283,8 @@ model RestoreRecordState {
   lastFile  Int       @default(0)
   lastHash  String    @default("")
   sealedAt  DateTime? @db.Timestamptz(3)
+  /// Every act committed before this moment is outside. A full file with more acts waiting doesn't move it.
+  completeTo DateTime? @db.Timestamptz(3)
   /// The record this database belongs to. It never writes into another one.
   bucket    String    @default("")
   home      String    @default("")

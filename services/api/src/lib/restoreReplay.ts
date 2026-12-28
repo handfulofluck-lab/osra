@@ -164,9 +164,9 @@ export interface ReplayPlan {
   files: Array<{ file: RecordFile; body: string }>;
   /** Not among them: acts the backup itself already holds, because doing one again could undo what came after it. */
   acts: RecordedAct[];
-  /** The record is known to be complete up to here. */
-  sealedAt: Date;
-  /** From `sealedAt` to the loss: an act of this time may be missing, and nothing can show it. */
+  /** Every act committed before this moment is outside. Null: that was never so. */
+  completeTo: Date | null;
+  /** From `completeTo` to the loss: an act of this time may be missing, and nothing can show it. */
   uncoveredMs: number;
 }
 
@@ -190,9 +190,10 @@ export async function readReplayPlan(store: RestoreRecordStore, lostAt: Date): P
   const unknown = acts.find((a) => !(a.kind in STEPS));
   if (unknown) throw new RecordIsBroken(`restore record: no step for "${unknown.kind}" (act ${unknown.id})`);
   const newest = files.at(-1);
-  const sealedAt = newest ? new Date(newest.file.sealedAt) : state.sealedAt;
-  if (!sealedAt) throw new RecordIsBroken("restore record: this database has never written to it");
-  return { from: state.lastFile, files, acts, sealedAt, uncoveredMs: Math.max(0, lostAt.getTime() - sealedAt.getTime()) };
+  if (!newest && state.lastFile === 0) throw new RecordIsBroken("restore record: this database has never written to it");
+  const complete = newest ? newest.file.completeTo : state.completeTo;
+  const completeTo = complete === null ? null : new Date(complete);
+  return { from: state.lastFile, files, acts, completeTo, uncoveredMs: completeTo ? Math.max(0, lostAt.getTime() - completeTo.getTime()) : Infinity };
 }
 
 /**
@@ -279,7 +280,7 @@ export async function replayRestoreRecord(store: RestoreRecordStore, opts: Repla
   const plan = await readReplayPlan(store, opts.lostAt);
   if (plan.acts.length !== opts.acts) throw new Error(`restore replay: ${plan.acts.length} acts are waiting, not ${opts.acts}. Read "check" again`);
   if (plan.uncoveredMs > SHORT_GAP_MS && !opts.everybody) {
-    throw new RecordIsBroken(`restore record: it ends at ${plan.sealedAt.toISOString()}, ${Math.round(plan.uncoveredMs / 1000)} seconds before the loss. Look for the missing files. If there are none, every parent needs a new password: --everybody`);
+    throw new RecordIsBroken(`restore record: ${plan.completeTo ? `it is complete only up to ${plan.completeTo.toISOString()}, ${Math.round(plan.uncoveredMs / 1000)} seconds before the loss` : "it was never complete"}. Look for the missing files. If there are none, every parent needs a new password: --everybody`);
   }
   for (const [i, act] of plan.acts.entries()) {
     try {
@@ -316,7 +317,7 @@ export async function replayRestoreRecord(store: RestoreRecordStore, opts: Repla
  */
 export async function beginNewRecord(store: RestoreRecordStore, restoreId: string): Promise<void> {
   if ((await store.listAfter(0)).length > 0) throw new RecordIsBroken("restore record: files are still there, so no new record is begun");
-  await prisma.restoreRecordState.update({ where: { id: 1 }, data: { bucket: store.name, home: "", aliveAt: null, lastFile: 0, lastHash: "", sealedAt: null, restoreId } });
+  await prisma.restoreRecordState.update({ where: { id: 1 }, data: { bucket: store.name, home: "", aliveAt: null, lastFile: 0, lastHash: "", sealedAt: null, completeTo: null, restoreId } });
 }
 
 /** The live database got another address without any restore. Only by hand. */

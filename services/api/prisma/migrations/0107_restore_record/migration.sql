@@ -20,6 +20,7 @@ CREATE TABLE "RestoreRecordState" (
   "lastFile" INTEGER NOT NULL DEFAULT 0,
   "lastHash" TEXT NOT NULL DEFAULT '',
   "sealedAt" TIMESTAMPTZ(3),
+  "completeTo" TIMESTAMPTZ(3),
   "bucket" TEXT NOT NULL DEFAULT '',
   "home" TEXT NOT NULL DEFAULT '',
   "aliveAt" TIMESTAMPTZ(3),

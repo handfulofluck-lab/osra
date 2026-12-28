@@ -123,7 +123,8 @@ minute shows that the record goes on.
 - *What a parent notices.* A changed password or second step can't be brought back: the old one stops working, the parent
   uses "Forgot password", and after a changed second step the 24 hours of #2397 begin. An open SOS goes on being repeated.
   What was new since the backup is lost.
-- *Gap.* The last line names how long before the loss the record ends. Above two minutes `--everybody` is needed: every
+- *Gap.* The last line names how long before the loss the record was last complete (`completeTo`): a file that couldn't take
+  every waiting act doesn't count. Above two minutes `--everybody` is needed: every
   session ends and every parent sets a new password.
 - *Answer.* `DELETE /v1/family`, `/v1/me`, `/v1/family/children/:id` and `POST .../consent/revoke` add `confirmed: true` when
   the act is outside, `false` when that is still on its way after three seconds. The act counts at once either way.

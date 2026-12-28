@@ -32,6 +32,7 @@ if (redisUrl && !LOOPBACK.includes(new URL(redisUrl).hostname)) throw new Error(
 const LIVE = `${target?.pathname.slice(1) ?? "osra_test_unused"}_restore`;
 const BACKUP = `${LIVE}_backup`;
 const EMPTY = `${LIVE}_empty`;
+const KEPT = `${LIVE}_kept`;
 const urlOf = (database: string) => {
   const url = new URL(target ?? "postgresql://postgres@127.0.0.1:5432/osra_test_unused");
   url.pathname = `/${database}`;
@@ -151,7 +152,7 @@ describeDatabase("after a restore from a backup", () => {
 
   beforeAll(async () => {
     admin = new PrismaClient({ datasources: { db: { url: databaseUrl! } } });
-    for (const name of [LIVE, BACKUP, EMPTY]) await drop(name);
+    for (const name of [LIVE, BACKUP, EMPTY, KEPT]) await drop(name);
     await admin.$executeRawUnsafe(`CREATE DATABASE "${EMPTY}"`);
     const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
     await promisify(execFile)(pnpm, ["exec", "prisma", "migrate", "deploy"], {
@@ -179,7 +180,7 @@ describeDatabase("after a restore from a backup", () => {
   afterAll(async () => {
     await app?.close();
     await prisma.$disconnect();
-    for (const name of [LIVE, BACKUP, EMPTY]) await drop(name).catch(() => undefined);
+    for (const name of [LIVE, BACKUP, EMPTY, KEPT]) await drop(name).catch(() => undefined);
     await admin?.$disconnect();
   }, 60_000);
 
@@ -318,7 +319,7 @@ describeDatabase("after a restore from a backup", () => {
       await refused(() => bucket.files.set(known + 2, whole.get(known + 2)!.slice(0, -4)), /can't be read/);
       await refused(() => bucket.files.set(known + 2, whole.get(known + 2)!.replace(/"token_revoked"/, '"previews_off"')), /doesn't follow/);
       await refused(() => bucket.files.set(last, whole.get(last)!.replace(/"family_deleted"/, '"something_new"')), /no step for "something_new"/);
-      await refused(() => undefined, /it ends at/, new Date(Date.now() + 3 * 60_000));
+      await refused(() => undefined, /it is complete only up to/, new Date(Date.now() + 3 * 60_000));
       bucket.files = whole;
       bucket.down = true;
       await expect(replay()).rejects.toThrow("the bucket doesn't answer");
@@ -338,7 +339,7 @@ describeDatabase("after a restore from a backup", () => {
       await open(); // the files alone show nothing
       await expect(open(RESTORED)).rejects.toThrow("RESTORE_ID");
       const plan = await replay(lostAt);
-      expect(plan.uncoveredMs).toBe(lostAt.getTime() - plan.sealedAt.getTime()); // the gap is named, not hidden
+      expect(plan.uncoveredMs).toBe(lostAt.getTime() - plan.completeTo!.getTime()); // the gap is named, not hidden
       expect(plan.uncoveredMs).toBeGreaterThanOrEqual(3_000);
       await open(RESTORED);
       await restore(); // the next restore brings back a database without the word
@@ -690,6 +691,77 @@ describeDatabase("after a restore from a backup", () => {
     expect(await prisma.mfaResetRequest.count()).toBe(0); // the 24 hours only when asked for
     await replay(new Date(Date.now() + 3 * 60_000), { everybody: true, waitForEverybody: true });
     expect(await prisma.mfaResetRequest.count({ where: { state: "completed" } })).toBe(2);
+  });
+
+  describe("a full file doesn't hide the acts that still wait", () => {
+    const T0 = Date.parse("2026-12-28T08:00:00Z");
+    const at = (seconds: number) => new Date(T0 + seconds * 1000);
+    const wait = (count: number) => prisma.restoreAct.createMany({
+      data: Array.from({ length: count }, (_, i) => ({ kind: "token_revoked", subjectId: `made-up-${i}`, detail: { expiresAt: at(9999) }, at: at(10) })),
+    });
+    const sealAt = (seconds: number) => record.sealNextFile(bucket, () => at(seconds));
+    const plan = (seconds: number) => readReplayPlan(bucket, at(seconds));
+
+    it("a server that stopped after the first of two files left a gap from the last complete moment", async () => {
+      await sealAt(0);
+      await backup();
+      await wait(1001);
+      expect(await sealAt(300)).toBe(1000);
+      const died = new Map(bucket.files);
+      await copy(LIVE, KEPT);
+
+      await restore();
+      expect(await plan(301)).toMatchObject({ completeTo: at(0), uncoveredMs: 301_000 });
+      const { acts } = await plan(301);
+      expect(acts).toHaveLength(1000);
+      await expect(replay(at(301))).rejects.toThrow("301 seconds before the loss");
+
+      // The lost server's database, had it only restarted: it counts from before until nothing waits.
+      await copy(KEPT, LIVE);
+      bucket.files = new Map(died);
+      await wait(1000);
+      expect(await sealAt(302)).toBe(1000);
+      expect(await plan(303)).toMatchObject({ completeTo: at(0) });
+      expect(await sealAt(304)).toBe(1);
+      expect(await plan(305)).toMatchObject({ completeTo: at(304), uncoveredMs: 1_000 });
+      await restore();
+      expect(await plan(305)).toMatchObject({ completeTo: at(304), uncoveredMs: 1_000 });
+      expect((await plan(305)).acts).toHaveLength(2001);
+    });
+
+    it("exactly one full file is complete, and an act that comes while the file is on its way isn't in it", async () => {
+      await sealAt(0);
+      await backup();
+      await wait(1000);
+      let clock = 300;
+      bucket.afterPut = () => { clock = 390; };
+      expect(await record.sealNextFile(bucket, () => at(clock))).toBe(1000);
+      bucket.afterPut = null;
+      expect(await plan(391)).toMatchObject({ completeTo: at(300), uncoveredMs: 91_000 });
+      await restore();
+      expect(await plan(391)).toMatchObject({ completeTo: at(300), uncoveredMs: 91_000 });
+    });
+
+    it("counts from before the question for the waiting acts, not from after it", async () => {
+      await sealAt(0);
+      const real = prisma.$transaction.bind(prisma);
+      let clock = 100;
+      const slow = vi.spyOn(prisma, "$transaction").mockImplementation(((run: (tx: Prisma.TransactionClient) => Promise<unknown>, options: object) => real(async (tx) => run(new Proxy(tx, {
+        get: (target, key) => key !== "restoreAct" ? Reflect.get(target, key) : { ...target.restoreAct, findMany: async (args: object) => { const rows = await target.restoreAct.findMany(args); clock = 170; return rows; } },
+      })), options)) as never);
+      try { expect(await record.sealNextFile(bucket, () => at(clock))).toBe(0); } finally { slow.mockRestore(); }
+      expect(await plan(171)).toMatchObject({ completeTo: at(100) });
+    });
+
+    it("a record that was never complete says so, also to a database without any file", async () => {
+      await backup();
+      await wait(1001);
+      expect(await sealAt(5)).toBe(1000);
+      expect(await plan(6)).toMatchObject({ completeTo: null, uncoveredMs: Infinity });
+      await restore();
+      expect(await plan(6)).toMatchObject({ completeTo: null, uncoveredMs: Infinity });
+      await expect(replay(at(6))).rejects.toThrow("it was never complete");
+    });
   });
 
   it("does nothing when the number of acts isn't the one a person agreed to", async () => {

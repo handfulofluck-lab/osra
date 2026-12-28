@@ -51,6 +51,11 @@ const FileSchema = z.object({
   file: z.number().int().positive(),
   previousHash: z.string(),
   sealedAt: z.string().datetime(),
+  /**
+   * Every act committed before this moment is in this file or an earlier one. When more acts wait than fit, the file
+   * keeps the moment of the one before, or null when there was none: its own time would hide the acts still waiting.
+   */
+  completeTo: z.string().datetime().nullable(),
   /** The `home` of the database that wrote it. */
   writer: z.string().min(1),
   /** Files that another database wrote here by mistake. Their acts are never done again. */
@@ -85,7 +90,7 @@ export function parseFile(file: number, body: string | null): RecordFile {
   return result.data;
 }
 
-interface State { lastFile: number; lastHash: string; sealedAt: Date | null; bucket: string; home: string; restoreId: string; lostAt: Date | null; openedAt: Date | null }
+interface State { lastFile: number; lastHash: string; sealedAt: Date | null; completeTo: Date | null; bucket: string; home: string; restoreId: string; lostAt: Date | null; openedAt: Date | null }
 
 export async function lockState(tx: Prisma.TransactionClient): Promise<State> {
   const [state] = await tx.$queryRaw<State[]>`SELECT * FROM "RestoreRecordState" WHERE "id" = 1 FOR UPDATE`;
@@ -105,7 +110,7 @@ export async function advance(tx: Prisma.TransactionClient, file: RecordFile, bo
   await tx.restoreAct.deleteMany({ where: { id: { in: file.acts.map((a) => a.id) } } });
   await tx.restoreRecordState.update({
     where: { id: 1 },
-    data: { lastFile: file.file, lastHash: hashOf(body), sealedAt: new Date(file.sealedAt) },
+    data: { lastFile: file.file, lastHash: hashOf(body), sealedAt: new Date(file.sealedAt), completeTo: file.completeTo ? new Date(file.completeTo) : null },
   });
 }
 
@@ -125,12 +130,12 @@ async function adopt(tx: Prisma.TransactionClient, state: State, number: number,
   await advance(tx, file, body!);
 }
 
-/** Writes the next file. "exists" when its number is taken. */
+/** Writes the next file. "exists" when its number is taken. `more` says when nothing was left waiting. */
 export async function writeFile(
-  tx: Prisma.TransactionClient, store: RestoreRecordStore, state: State, now: Date, acts: RecordedAct[], more: Pick<RecordFile, "ignores"> = {},
+  tx: Prisma.TransactionClient, store: RestoreRecordStore, state: State, now: Date, acts: RecordedAct[], more: Partial<Pick<RecordFile, "ignores" | "completeTo">> = {},
 ): Promise<"stored" | "exists"> {
   const file: RecordFile = {
-    version: 1, file: state.lastFile + 1, previousHash: state.lastHash, sealedAt: now.toISOString(), writer: state.home, ...more, acts,
+    version: 1, file: state.lastFile + 1, previousHash: state.lastHash, sealedAt: now.toISOString(), completeTo: state.completeTo?.toISOString() ?? null, writer: state.home, ...more, acts,
   };
   const body = JSON.stringify(file);
   if ((await store.putOnce(file.file, body)) === "exists") return "exists";
@@ -148,10 +153,12 @@ export async function sealNextFile(store: RestoreRecordStore, now: () => Date = 
     const [state] = await tx.$queryRaw<State[]>`SELECT * FROM "RestoreRecordState" WHERE "id" = 1 FOR UPDATE SKIP LOCKED`;
     if (!state) return null;
     requireOwnRecord(state, store);
-    const rows = await tx.restoreAct.findMany({ orderBy: { seq: "asc" }, take: ACTS_PER_FILE });
+    const before = now(); // the question sees every act committed until here
+    const waiting = await tx.restoreAct.findMany({ orderBy: { seq: "asc" }, take: ACTS_PER_FILE + 1 });
+    const rows = waiting.slice(0, ACTS_PER_FILE);
     if (rows.length === 0 && state.sealedAt && now().getTime() - state.sealedAt.getTime() < HEARTBEAT_MS) return null;
     const acts = rows.map((r) => ({ id: r.id, kind: r.kind, subjectId: r.subjectId, detail: r.detail as Record<string, unknown>, at: r.at.toISOString() }));
-    if ((await writeFile(tx, store, state, now(), acts)) === "stored") return rows.length;
+    if ((await writeFile(tx, store, state, now(), acts, waiting.length > rows.length ? {} : { completeTo: before.toISOString() })) === "stored") return rows.length;
     await adopt(tx, state, state.lastFile + 1, await store.get(state.lastFile + 1));
     return 0;
   }, { timeout: SEAL_TIMEOUT_MS, maxWait: 10_000 });

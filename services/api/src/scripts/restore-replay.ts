@@ -61,7 +61,7 @@ async function main(args: string[]): Promise<void> {
   const kinds: Record<string, number> = {};
   for (const { kind } of plan.acts) kinds[kind] = (kinds[kind] ?? 0) + 1;
   console.log(`[restore-replay] ${word}: ${JSON.stringify({
-    after: plan.from, files: plan.files.length, acts: plan.acts.length, kinds, recordEnds: plan.sealedAt, uncoveredMs: plan.uncoveredMs,
+    after: plan.from, files: plan.files.length, acts: plan.acts.length, kinds, completeTo: plan.completeTo, uncoveredMs: plan.uncoveredMs,
     needsEverybody: plan.uncoveredMs > SHORT_GAP_MS,
   })}`);
 }
