@@ -294,6 +294,17 @@ variable "api_requests_per_target" {
   }
 }
 
+variable "api_command_wait_max_open" {
+  description = "How many computers may wait for a command at one API task (#2354, command_wait.tf). 0 = nobody waits. A usage limit: Karim agrees the number before it is set anywhere."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.api_command_wait_max_open == floor(var.api_command_wait_max_open) && var.api_command_wait_max_open >= 0 && var.api_command_wait_max_open <= 2000
+    error_message = "api_command_wait_max_open must be a whole number from 0 to 2000 (2000 is the most that was measured)."
+  }
+}
+
 variable "api_deployment_maximum_percent" {
   description = "How many API tasks may run during a deployment, in percent of the desired count. 200 doubles them; production uses 150, because each task may need up to 22 database connections (production.tfvars.example)."
   type        = number
@@ -602,4 +613,15 @@ variable "test_plan_time" {
   description = "For the tests only: the moment a plan counts as made (RFC 3339). Empty = now."
   type        = string
   default     = ""
+}
+
+variable "permissions_boundary_arn" {
+  description = "Upper limit (IAM permissions boundary) of every role this stack makes. Null = none. Once the roles carry one, keep it set: a plan with null would take it off again."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.permissions_boundary_arn == null || can(regex("^arn:aws:iam::[0-9]{12}:policy/([A-Za-z0-9+=,.@_-]+/)*[A-Za-z0-9+=,.@_-]+$", var.permissions_boundary_arn))
+    error_message = "Give the full ARN of a policy in the account that this stack is applied to, or leave it out."
+  }
 }
