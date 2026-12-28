@@ -890,7 +890,8 @@ class MiuiGuardAndRevivalSec78Test {
         val isGrantedBody = methodBody(grantSrc, "fun isGranted(")
         val fixIntentBody = methodBody(grantSrc, "fun fixIntent(")
         val planBody = methodBody(grantSrc, "fun planBatteryLaunch(")
-        assertTrue(isGrantedBody.contains("MiuiAutostartPolicy.isFullBatteryStepGranted(context, batteryIgnoringOptimizations())"))
+        assertTrue(isGrantedBody.contains("batteryIgnoringOptimizations() || !batterySwitchAvailable()"))
+        assertTrue(isGrantedBody.contains("MiuiAutostartPolicy.isFullBatteryStepGranted("))
         assertTrue(fixIntentBody.contains("planBatteryLaunch().primaryIntent"))
         assertTrue(planBody.contains("MiuiAutostartPolicy.planBatteryLaunch(context, batteryIgnoringOptimizations())"))
 
@@ -903,7 +904,9 @@ class MiuiGuardAndRevivalSec78Test {
         val pairingSrc = stripLineComments(source("app/src/main/java/com/familyshield/agent/setup/PairingActivity.kt"))
         val helperBody = methodBody(pairingSrc, "private fun currentOnboardingRows()")
         assertTrue(
-            helperBody.contains("OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS, Build.MANUFACTURER) { grants.isGranted(it) }"),
+            Regex("""OnboardingPolicy\.rows\(\s*BuildConfig\.CAPTURE_NOTIFICATIONS,\s*Build\.MANUFACTURER,\s*""" +
+                """batterySwitchAvailable = grants\.batterySwitchAvailable\(\),\s*\) \{ grants\.isGranted\(it\) \}""")
+                .containsMatchIn(helperBody),
         )
         assertEquals(1, Regex("""OnboardingPolicy\.rows\(""").findAll(pairingSrc).count())
         assertFalse(pairingSrc.contains("g.required") || pairingSrc.contains("it.grant.required"))
