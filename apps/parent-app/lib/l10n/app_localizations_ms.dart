@@ -452,6 +452,14 @@ class AppLocalizationsMs extends AppLocalizations {
       'Hantar semula permintaan sambung semula ke semua peranti';
 
   @override
+  String get internetRetryPauseSentence =>
+      'Hantar semula permintaan henti sementara ke semua peranti.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Hantar semula permintaan sambung semula ke semua peranti.';
+
+  @override
   String get resumeInternetBody =>
       'Peraturan apl dan laman web yang disimpan masih berkuat kuasa.';
 
