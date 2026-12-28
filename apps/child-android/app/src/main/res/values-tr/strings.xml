@@ -23,6 +23,7 @@
     <string name="reset_code_instruction">Kodu ebeveynine yalnızca yüz yüze göster. Mesajla gönderme ve telefonda okuma.</string>
     <string name="reset_code_safety">Başka biri bu kodu isterse hayır de ve güvendiğin bir büyüğüne söyle. OSRA senden bu kodu asla istemez.</string>
     <string name="reset_code_notification_text">Görmek için dokun. Kodu yalnızca ebeveynine, yüz yüze göster.</string>
+    <string name="pin_reset_notice">Ebeveynin PIN\'i sıfırladı</string>
     <string name="reset_code_close">Kapat</string>
 
     <!-- Pairing screen and parent-PIN step -->
@@ -262,9 +263,7 @@
 
     <string name="onboarding_progress">%2$s adımdan %1$s tanesi tamamlandı</string>
     <string name="onboarding_progress_complete">Her şey hazır. Telefonunuz korunuyor.</string>
-    <string name="onboarding_capture_notifications">Bu sürüm yalnızca ekrandaki mesajları yakalar. Doğrudan yüklenen Tam sürüm bildirim yakalamayı da ekler.</string>
-    <string name="onboarding_capture_call_sms">Bu sürüm yalnızca ekrandaki mesajları yakalar. Doğrudan yüklenen Tam sürüm arama ve SMS yakalamayı da ekler.</string>
-    <string name="onboarding_capture_both">Bu sürüm yalnızca ekrandaki mesajları yakalar. Doğrudan yüklenen Tam sürüm bildirim, arama ve SMS yakalamayı da ekler.</string>
+    <string name="onboarding_capture_screen_only">Bu sürüm yalnızca ekrandaki mesajları yakalar.</string>
 
     <!-- AdminEnrolmentMessages -->
     <string name="admin_parent_removal_note">Koruma, ebeveyn PIN\'i ile kaldırıldı. Tekrar açmak için Cihaz yöneticisini etkinleştir\'e dokunun.</string>
@@ -365,7 +364,7 @@
     <string name="overlay_part2_title">Arka plan açılır pencereleri ve kilit ekranı</string>
     <string name="overlay_part2_why">Diğer uygulamaların üzerinde göster açık. Şimdi OSRA ekranlarının telefon kilitliyken bile görünebilmesi için arka plan açılır pencerelerine ve Kilit ekranında göster seçeneğine izin verin.</string>
     <string name="overlay_part2_button">Açılır pencerelere ve kilit ekranına izin ver</string>
-    <string name="notification_paused_internet_body">İnternet duraklatılmışken çevrimdışı uygulamalar çalışmaya devam eder.</string>
+    <string name="notification_paused_internet_body">Çevrimdışı uygulamalar ve ebeveyninin her zaman izin verdiği uygulamalar çalışmaya devam eder.</string>
     <string name="lock_always_allowed_heading">Her zaman izinli</string>
     <string name="lock_emergency_call">Acil arama</string>
 
@@ -471,6 +470,8 @@
     <string name="c01_transparency_safety">Güvenlik uyarıları (%1$s tarafından açıldığında)</string>
     <string name="c01_open_device_setup">Cihaz kurulumu ve durumu</string>
     <string name="c01_activity_empty">Bugün henüz kaydedilen bir uygulama etkinliği yok.</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">Diğer uygulamalar</string>
     <string name="c01_close">Kapat</string>
     <string name="c01_request_failed">İsteğin şu anda gönderilemedi. Bağlantını kontrol edip tekrar dene.</string>
     <plurals name="c01_hours">
@@ -548,6 +549,8 @@
     <string name="pin_error_digits_only">PIN yalnızca rakamlardan oluşmalıdır.</string>
     <string name="pin_error_same_digit">Tümü aynı rakamdan oluşmayan bir PIN seçin.</string>
     <string name="pin_error_weak">Tahmin edilmesi daha zor bir PIN seçin.</string>
+    <string name="battery_list_hint">Bir uygulama listesi açılır. Üstte \"Tüm uygulamalar\" seçeneğini belirleyin, OSRA Kids uygulamasına dokunun, \"Optimize etme\" seçeneğini belirleyin ve \"Bitti\" düğmesine dokunun.</string>
+    <string name="battery_list_hint_samsung">Bir uygulama listesi açılır. Üstte \"Tümü\" seçeneğini belirleyin, OSRA Kids uygulamasını bulun ve yanındaki anahtarı kapatın.</string>
     <string name="oem_hint_samsung_battery">Samsung: Ayarlar › Pil › Arka plan kullanım sınırları → \"OSRA Kids\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin ve \"Kullanılmayan uygulamaları uyku moduna al\" seçeneğini kapatın.</string>
     <string name="oem_hint_samsung_accessibility">Samsung: Ayarlar › Erişilebilirlik › Yüklü uygulamalar › \"OSRA Kids\" → Açık. Kendiliğinden kapanırsa \"OSRA Kids\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin (Ayarlar › Pil › Arka plan kullanım sınırları).</string>
     <string name="oem_hint_huawei_battery">Huawei: \"OSRA Kids\" için pil uygulama başlatma ayarlarını açın, otomatik yönetimi kapatın ve otomatik başlatma, ikincil başlatma ile arka planda çalışmaya izin verin.</string>
@@ -558,6 +561,13 @@
     <string name="disclosure_agree">Kabul et ve devam et</string>
     <string name="disclosure_who_agrees">Ebeveynseniz bu telefonu kurarken bunu okuyup kabul edebilirsiniz. Bu telefon seninse anlamadığın her şeyi ebeveynine sorabilirsin.</string>
     <string name="disclosure_not_now">Şimdi değil</string>
+    <string name="disclosure_app_info_title">OSRA Kids uygulama bilgilerini nasıl kullanır</string>
+    <string name="disclosure_app_info_intro">OSRA Kids, kapalıyken veya kullanılmıyorken bile bu telefondaki uygulamalar hakkında bilgi toplar. Ebeveynin hangi uygulamaların yüklü olduğunu görmek, onlar için kurallar seçmek ve ekran süresini takip etmek için bu bilgilere ihtiyaç duyar. OSRA Kids, OSRA’nın sunucularına şunları gönderir:</string>
+    <string name="disclosure_app_info_point_list">yüklü uygulamaların adları ve simgeleriyle birlikte listesi</string>
+    <string name="disclosure_app_info_point_use">ekran süresi: şu anda hangi uygulamanın açık olduğu, hangi uygulamaların ne kadar süreyle kullanıldığı ve açık uygulamanın ne sıklıkla değiştiği</string>
+    <string name="disclosure_app_info_point_new">yeni bir uygulamanın ne zaman yüklendiği veya ilk kez açıldığı</string>
+    <string name="disclosure_app_info_closing">Ebeveynin bunları OSRA uygulamasında görebilir. OSRA bunları reklam için kullanmaz ve satmaz. Onayın olmadan kurulum tamamlanamaz. Şimdi değil’i seçersen bunların hiçbiri gönderilmez ve bu adıma istediğin zaman geri dönebilirsin. Bu telefon zaten kurulmuşsa, ebeveyninin belirlediği kurallar çalışmaya devam eder ve engellenen bir uygulama açıldığında ebeveynin yine uyarı alır.</string>
+    <string name="privacy_policy_link">Gizlilik politikası: %1$s</string>
     <string name="disclosure_accessibility_title">OSRA Kids Erişilebilirlik’i nasıl kullanır</string>
     <string name="disclosure_accessibility_intro">OSRA Kids, ebeveyninin belirlediği kuralları uygulamak için Android’in Erişilebilirlik hizmetini kullanır. Bu hizmet OSRA Kids’in şunları yapmasını sağlar:</string>
     <string name="disclosure_accessibility_point_apps">uygulamaları engellemek, süre sınırlarını ve uyku vaktini uygulamak için hangi uygulamanın açık olduğunu görmek. Kullanılan uygulamalar ve harcanan süre, ebeveynin için OSRA’nın sunucularına gönderilir</string>
@@ -570,4 +580,7 @@
     <string name="disclosure_location_intro">OSRA Kids bu telefonun konumunu toplar; böylece ebeveynin telefonun nerede olduğunu görebilir ve telefon kayıtlı yerlere vardığında veya oralardan ayrıldığında uyarı alabilir. Bu, uygulama kapalıyken veya kullanılmıyorken de geçerlidir. Konum, OSRA’nın sunucularına gönderilir. OSRA konumu reklam için kullanmaz ve satmaz.</string>
     <string name="disclosure_web_filter_title">OSRA Kids web filtresini nasıl kullanır</string>
     <string name="disclosure_web_filter_intro">OSRA Kids, web sitesi adlarını kontrol etmek ve güvenli olmayan siteleri engellemek için bu telefonda bir VPN kurar. Kontrol bu telefonda yapılır. Web trafiğin OSRA’nın sunucularından geçmez. Bu telefon engellenen bir siteye veya bir yardım ya da kriz hizmetine ulaşmaya çalıştığında OSRA ebeveynine haber verebilir. Yardım veya kriz hizmetleri için uyarıda hizmetin adı yer alır.</string>
+    <string name="pin_gate_unverifiable_title">OSRA Kids şu anda ebeveyn PIN\'ini kontrol edemiyor</string>
+    <string name="pin_gate_unverifiable_message">Şu anda devam edemezsin. Tekrar dene veya bir ebeveyni ara.</string>
+    <string name="setup_retry_temporarily_unavailable">OSRA Kids şu anda bu telefonda devam edemiyor. Biraz sonra tekrar dene. Sorun devam ederse support@osratech.com adresine yaz.</string>
 </resources>

@@ -23,7 +23,10 @@ def policy_expression(filename, name):
     found = re.search(r'resource "aws_iam_policy" "' + name + r'" \{.*?\n  policy = (jsonencode\(\{.*?\n  \}\))\n\}', text, re.S)
     if not found:
         raise AssertionError("Expected policy expression was not found")
-    return re.sub(r'aws_\w+\.\w+\.arn', lambda match: json.dumps("arn:aws:fixture::fixture-account:" + match.group()), found.group(1))
+    fixture = "arn:aws:fixture::fixture-account:"
+    # `resource[*].arn` (behind a count) is a list; `resource.arn` is one address.
+    text = re.sub(r'(aws_\w+\.\w+)\[\*\]\.arn', lambda match: json.dumps([fixture + match.group(1) + ".arn"]), found.group(1))
+    return re.sub(r'(?<!:)aws_\w+\.\w+\.arn', lambda match: json.dumps(fixture + match.group()), text)
 
 
 def key_denied(document, action, resource, username, principal_type):
@@ -70,7 +73,16 @@ class BoundaryPolicyTests(unittest.TestCase):
             "account_id": "fixture-account",
             "agent_user_arns": arns,
             "agent_own_key_arn": "arn:aws:iam::fixture-account:user/$${aws:username}",
+            "protected_user_arns": list(arns.values()),
+            "legacy_agent": "osra-staging-deployer",
+            "mac_only_statements": [],
             "management_roles": "arn:aws:iam::fixture-account:role/*",
+            "role_arn_prefix": "arn:aws:iam::fixture-account:role/",
+            "roles_no_boundary": [],
+            "inline_rule_alone": False,
+            "roles_inline": [],
+            "roles_own_services": [],
+            "stack_services": ["cloudtrail.amazonaws.com"],
             "boundary_arn": "arn:aws:iam::fixture-account:policy/osra-management-role-boundary",
             "agent_deny_policy_arns": ["arn:aws:iam::fixture-account:policy/fixture"],
             "mac_expiry_resource_arns": [
@@ -84,7 +96,9 @@ class BoundaryPolicyTests(unittest.TestCase):
         declarations = "\n".join(key + " = " + json.dumps(value) for key, value in fixture.items())
         mac = (ROOT / "mac_agent.tf").read_text()
         trust = re.search(r'production_entry_agent_trust_statements = (\[.*?\n  \])\n\}', mac, re.S).group(1)
-        text = "locals {\n" + declarations + "\nboundary = " + policy_expression("role_boundary.tf", "role_boundary")
+        # The Mac agent switched on and no role exception; off and with exceptions are rows of org-audit.tftest.hcl.
+        switches = 'variable "mac_agent_enabled" { default = true }\nvariable "agent_role_exceptions" { default = {} }\n'
+        text = switches + "locals {\n" + declarations + "\nboundary = " + policy_expression("role_boundary.tf", "role_boundary")
         text += "\ndirect = " + policy_expression("access.tf", "agent_no_escalation") + "\ntrust = " + trust + "\n}\n"
         access = (ROOT / "access.tf").read_text()
         clauses = re.search(r'agent_principal_clauses = (\{.*?\n  \})', access, re.S).group(1)

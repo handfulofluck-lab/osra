@@ -13,6 +13,7 @@ import 'package:familyshield_parent/features/reports/reports_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
+import 'day_choice.dart';
 import 'fake_api_client.dart';
 
 /// Test-only regression for #1058 returned totals across 7 -> 14 -> 30 -> 7 on
@@ -209,18 +210,18 @@ void main() {
     required String expectedDuration,
     required String contextLabel,
   }) {
-    // Visible headline keeps the compact short period (`7d` / `14d` / `30d`).
+    // The visible headline names the full period, the same words that are spoken.
     expect(
       headlineVisibleTexts(tester, l10n),
       [
         l10n.insightsRecordedScreenTime,
         expectedDuration,
         l10n.insightsRecordedMayBeIncomplete,
-        l10n.daysShort(days),
+        l10n.insightsLastDays(days),
       ],
-      reason: '$contextLabel: visible headline must match duration and short period',
+      reason: '$contextLabel: visible headline must match duration and full period',
     );
-    // Accessibility tree announces the full localized period (`7 days` / `14 days` / `30 days`) once.
+    // Accessibility tree announces the full localized period (`Last 7 days`) once.
     final semLines = headlineSemanticLines(tester, l10n);
     expect(
       semLines,
@@ -228,12 +229,12 @@ void main() {
         l10n.insightsRecordedScreenTime,
         expectedDuration,
         l10n.insightsRecordedMayBeIncomplete,
-        l10n.reportWindowDays(days),
+        l10n.insightsLastDays(days),
       ],
       reason: '$contextLabel: headline semantics must speak duration and full period once',
     );
     expect(
-      semLines.where((line) => line == l10n.reportWindowDays(days)),
+      semLines.where((line) => line == l10n.insightsLastDays(days)),
       hasLength(1),
       reason: '$contextLabel: full period must appear exactly once in headline semantics',
     );
@@ -257,8 +258,7 @@ void main() {
           tester.widget<CupertinoSlidingSegmentedControl<int>>(selFinder);
       expect(ctrl.groupValue, days);
     } else {
-      final ctrl = tester.widget<SegmentedButton<int>>(selFinder);
-      expect(ctrl.selected, {days});
+      expect(chosenDays(tester, selFinder), {days});
     }
     final chipSem = find.descendant(
       of: selFinder,
