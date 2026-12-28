@@ -6936,6 +6936,57 @@ class AppLocalizationsUr extends AppLocalizations {
       'موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔';
 
   @override
+  String setupStageLine(String number, String total, String name) {
+    return 'مرحلہ $number از $total: $name';
+  }
+
+  @override
+  String get setupStageAccount => 'اکاؤنٹ';
+
+  @override
+  String get setupStageChild => 'بچہ';
+
+  @override
+  String get setupStagePhone => 'بچے کا فون';
+
+  @override
+  String get setupStageFinish => 'اختتام';
+
+  @override
+  String setupPickUpPhone(String child) {
+    return 'اب $child کا فون لیں';
+  }
+
+  @override
+  String get setupPickUpPhoneGeneric => 'اب بچے کا فون لیں';
+
+  @override
+  String get setupPhoneStep1 => 'OSRA Kids انسٹال کریں۔';
+
+  @override
+  String get setupPhoneStep2 =>
+      'اس کے مراحل پر عمل کریں اور جو اجازت مانگے وہ دیں۔';
+
+  @override
+  String get setupPhoneStep3 =>
+      'جب کوڈ مانگا جائے تو اسے اسکین کریں یا درج کریں۔';
+
+  @override
+  String get setupCodeRenews =>
+      'یہاں ہر چند منٹ بعد نیا کوڈ آتا ہے۔ وہی کوڈ استعمال کریں جو ابھی نظر آ رہا ہے۔';
+
+  @override
+  String get setupOpeningNext => 'اگلا مرحلہ کھل رہا ہے…';
+
+  @override
+  String setupPhoneProtected(String child) {
+    return '$child کا فون محفوظ ہے';
+  }
+
+  @override
+  String get setupPhoneProtectedGeneric => 'بچے کا فون محفوظ ہے';
+
+  @override
   String get commandResetPin => 'PIN ری سیٹ کریں';
 
   @override

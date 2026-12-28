@@ -7,6 +7,8 @@ import '../../providers/auth_provider.dart';
 import '../../providers/mfa_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
+import '../../widgets/setup_stages.dart';
 import 'auth_messages.dart';
 import 'consent_copy.dart';
 
@@ -161,6 +163,9 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
     );
   }
 
+  Widget _inSetup(Widget page) =>
+      widget.onboarding ? SetupStages(stage: SetupStage.account, child: page) : page;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -174,7 +179,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.createAccount)),
       body: SafeArea(
-        child: copy.when(
+        child: _inSetup(copy.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, __) => Center(
             child: Padding(
@@ -274,18 +279,21 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpace.md),
-                  TextField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: l10n.emailLabel,
-                      // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
-                      // never cut with an ellipsis at 320 px / 200 % text.
-                      helperMaxLines: 3,
-                      errorMaxLines: 3,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                  FittingLabel(
+                    label: l10n.emailLabel,
+                    builder: (context, label) => TextField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.email],
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: label,
+                        // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
+                        // never cut with an ellipsis at 320 px / 200 % text.
+                        helperMaxLines: 3,
+                        errorMaxLines: 3,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpace.md),
@@ -313,34 +321,29 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpace.md),
-                  TextField(
-                    controller: _familyName,
-                    focusNode: _familyNameFocus,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _submit(data),
-                    decoration: InputDecoration(
-                      labelText: l10n.familyNameLabel,
-                      // Co-parents see this name, so the field says so (UI/UX recommendation).
-                      helperText: l10n.familyNameHelper,
-                      // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
-                      // never cut with an ellipsis at 320 px / 200 % text.
-                      helperMaxLines: 3,
-                      errorMaxLines: 3,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                  FittingLabel(
+                    label: l10n.familyNameLabel,
+                    builder: (context, label) => TextField(
+                      controller: _familyName,
+                      focusNode: _familyNameFocus,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _submit(data),
+                      decoration: InputDecoration(
+                        labelText: label,
+                        // Co-parents see this name, so the field says so (UI/UX recommendation).
+                        helperText: l10n.familyNameHelper,
+                        // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
+                        // never cut with an ellipsis at 320 px / 200 % text.
+                        helperMaxLines: 3,
+                        errorMaxLines: 3,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpace.md),
-                  DropdownButtonFormField<String>(
-                    initialValue: _region,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: l10n.regionLabel,
-                      // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
-                      // never cut with an ellipsis at 320 px / 200 % text.
-                      helperMaxLines: 3,
-                      errorMaxLines: 3,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                    ),
+                  FittingDropdown<String>(
+                    label: l10n.regionLabel,
+                    value: _region,
                     items: [
                       DropdownMenuItem(value: 'US', child: Text(l10n.regionUS)),
                       DropdownMenuItem(value: 'EU', child: Text(l10n.regionEU)),
@@ -496,7 +499,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
               ),
             );
           },
-        ),
+        )),
       ),
     );
   }
