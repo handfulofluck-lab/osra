@@ -23,6 +23,38 @@ object GuardAttemptWindow {
     const val MAX_SCREENS: Int = 8
 
     /**
+     * #1085 (Ahmed, Redmi / MIUI 14): short sub-second burst window while the PIN gate is still
+     * opening (observed 221–421 ms between MIUI's dual window-state events for one screen open).
+     */
+    const val SAME_OPENING_BURST_MS: Long = 1_000L
+
+    /**
+     * #1085: true ONLY when a second guard trigger arrives for the exact same `(screen, package)`
+     * within [SAME_OPENING_BURST_MS] while the PIN gate launched for the first trigger has not yet
+     * resumed (`!gateResumedSinceLastCount`) and is not in multi-window mode. The caller still
+     * starts `TamperGuardTaskActivity` (preserving osra-security#7), but folds the burst so one
+     * user action does not inflate the parent's alert count from 1 to 2.
+     */
+    fun isSameOpeningBurst(
+        nowMs: Long,
+        lastCountedMs: Long,
+        lastCountedScreen: String?,
+        lastCountedPackage: String?,
+        currentScreen: String?,
+        currentPackage: String?,
+        gateResumedSinceLastCount: Boolean,
+        gateMultiWindow: Boolean = false,
+    ): Boolean {
+        if (gateMultiWindow || gateResumedSinceLastCount) return false
+        if (lastCountedMs <= 0L) return false
+        if (lastCountedScreen.isNullOrBlank() || currentScreen.isNullOrBlank()) return false
+        if (lastCountedPackage.isNullOrBlank() || currentPackage.isNullOrBlank()) return false
+        if (lastCountedScreen != currentScreen || lastCountedPackage != currentPackage) return false
+        val elapsed = nowMs - lastCountedMs
+        return elapsed in 0L until SAME_OPENING_BURST_MS
+    }
+
+    /**
      * [screens] are the distinct protection screens tried in this window, first seen first, as lower-case
      * [TamperScreen] names (e.g. `deactivate_admin`, `space_setup`). A repeat in an open window used to keep only the count, so a parent
      * who had seen "device admin" never learned a second space was being set up in the same five minutes.

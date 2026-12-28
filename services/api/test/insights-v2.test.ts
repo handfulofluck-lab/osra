@@ -69,7 +69,14 @@ describe("GET /v1/reports/insights", () => {
     const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const yesterday = new Date(today.getTime() - 86_400_000);
 
-    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.child.findUnique.mockResolvedValue({
+      ...CHILD,
+      family: { timezone: "UTC" },
+      devices: [{ id: "dev-1", platform: "android", status: "online", lastSeen: now }],
+    });
+    prismaMock.deviceCommand.findMany.mockResolvedValue([
+      { createdAt: today, payload: { minutes: 15 } },
+    ]);
     prismaMock.deviceApp.findMany.mockResolvedValue([
       { packageId: "com.google.android.youtube", label: "YouTube" },
       { packageId: "com.roblox.client", label: "Roblox" },
@@ -79,7 +86,7 @@ describe("GET /v1/reports/insights", () => {
       childId: "child-1",
       dailyLimitMinutes: 120,
       weekendLimitMinutes: 180,
-      bonusMinutesToday: 15,
+      bonusMinutesToday: 1440,
       appRules: [
         { packageId: "com.google.android.youtube", appName: "YouTube", action: "time_limit", dailyLimitMinutes: 60 },
         { packageId: "com.roblox.client", appName: "Roblox", action: "time_limit", dailyLimitMinutes: 30 },

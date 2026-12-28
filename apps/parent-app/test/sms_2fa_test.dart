@@ -20,6 +20,7 @@ import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
+import 'test_app.dart';
 
 /// #1305 item 13 / ADR-0052: the parent side of phone-code two-step verification, wired to the routes
 /// merged in #1323. Every API error code must read as a plain sentence (UI/UX Bureau 7256353423).
@@ -30,6 +31,7 @@ void main() {
 
   setUpAll(loadFrameFonts);
   setUp(() {
+    installNoopLocalNotifications();
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
   });
@@ -40,12 +42,19 @@ void main() {
     }
   }
 
-  Map<String, dynamic> status({bool verified = false, bool sms = false, bool totp = false}) => {
+  Map<String, dynamic> status({
+    bool verified = false,
+    bool sms = false,
+    bool totp = false,
+    String otpChannel = 'sms',
+  }) =>
+      {
         'mfaEnabled': sms || totp,
         'totpEnabled': totp,
         'mfaSmsEnabled': sms,
         'phoneVerified': verified,
         'maskedPhone': verified ? '***23' : null,
+        'otpChannel': otpChannel,
       };
 
   Map<String, FakeRoute> routes({
@@ -67,6 +76,8 @@ void main() {
                   'maskedPhone': '***23',
                   'expiresAt': '2026-11-30T08:10:00.000Z',
                   'deliveryStatus': 'accepted',
+                  'channel': 'sms',
+                  'resendAfterSeconds': 60,
                 },
         'POST /v1/auth/phone/confirm': confirm ??
             (req) => req.body['code'] == '123456'
@@ -232,7 +243,7 @@ void main() {
       final api = FakeApiClient(routes(
         mfaStatus: status(verified: true),
         start: (req) => req.body['password'] == 'good-password'
-            ? {'challengeId': 'ch-2', 'purpose': 'change_phone', 'maskedPhone': '***99'}
+            ? {'challengeId': 'ch-2', 'purpose': 'change_phone', 'maskedPhone': '***99', 'channel': 'sms'}
             : const FakeHttpError(401, {'error': 'reauth_required'}),
         confirm: (_) => {'ok': true, 'phoneVerified': true, 'maskedPhone': '***99', 'sessionsRevoked': true},
       ));
@@ -254,7 +265,7 @@ void main() {
       final api = FakeApiClient(routes(
         mfaStatus: status(verified: true),
         start: (req) => req.body['password'] == 'good-password'
-            ? {'challengeId': 'ch-3', 'purpose': 'change_phone', 'maskedPhone': '***99'}
+            ? {'challengeId': 'ch-3', 'purpose': 'change_phone', 'maskedPhone': '***99', 'channel': 'sms'}
             : const FakeHttpError(401, {'error': 'reauth_required'}),
         confirm: (_) => const FakeHttpError(401, {'error': 'invalid_or_expired_challenge'}),
       ));
@@ -312,6 +323,7 @@ void main() {
             'challengeId': 'login-ch',
             'maskedPhone': '***23',
             'expiresAt': '2026-11-30T08:05:00.000Z',
+            'channel': 'sms',
             'recoveryOptions': ['recovery_code', 'mfa_reset'],
           })
         : const FakeHttpError(401, {'error': 'invalid_credentials'});
@@ -347,6 +359,32 @@ void main() {
       expect(verify.last.body, {'challengeId': 'login-ch', 'code': '654321'});
       expect(await const FlutterSecureStorage().read(key: 'jwt'), 'jwt-sms');
       expect(container.read(authProvider).isAuthenticated, isTrue);
+    });
+
+    testWidgets('osra-security#168: an overlong or short pasted code is never sent, by Verify or otherwise', (tester) async {
+      // Mutant: the default truncating maxLength -> the field trims seven digits to six and Verify sends them.
+      final api = FakeApiClient(routes(login: smsLogin()));
+      await pump(tester, const LoginScreen(), api);
+      await signIn(tester);
+      final field = find.byKey(const ValueKey('smsLoginCode'));
+
+      await tester.enterText(field, '۱۲۳۴۵۶۷');
+      await tester.pump();
+      expect(tester.widget<TextField>(field).controller!.text, '۱۲۳۴۵۶۷');
+      await tapKey(tester, 'smsLoginVerify');
+      expect(api.calls('POST', '/v1/auth/login/sms-verify'), isEmpty);
+      expect(find.text(en.phoneErrWrongCode), findsOneWidget);
+
+      // A short paste is not sent either.
+      await tester.enterText(field, '۱۲۳۴۵');
+      await tapKey(tester, 'smsLoginVerify');
+      expect(api.calls('POST', '/v1/auth/login/sms-verify'), isEmpty);
+
+      // Six mixed-script digits clear the error and are sent once, normalised.
+      await tester.enterText(field, '٦٥4٣2١');
+      await tapKey(tester, 'smsLoginVerify');
+      final verify = api.calls('POST', '/v1/auth/login/sms-verify');
+      expect(verify.single.body, {'challengeId': 'login-ch', 'code': '654321'});
     });
 
     testWidgets('a success that lands after "Start again" installs nothing and revokes its session',

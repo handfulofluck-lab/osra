@@ -19,8 +19,10 @@ locals {
 }
 
 resource "aws_iam_user_policy" "mac_authorization_deadline" {
+  count = var.mac_agent_enabled ? 1 : 0
+
   name = "fixed-authorization-deadline"
-  user = aws_iam_user.codex_mac.name
+  user = aws_iam_user.codex_mac[0].name
   policy = jsonencode({
     Version   = "2012-10-17"
     Statement = [local.mac_authorization_deadline_statement]

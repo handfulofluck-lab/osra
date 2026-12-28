@@ -42,7 +42,7 @@ void main() {
   testWidgets('a blocked app rule says it is hidden on the iPhone', (tester) async {
     await pumpApps(tester, platform: 'ios');
     expect(find.byKey(const ValueKey('hiddenOnIphone-com.example.game')), findsOneWidget);
-    expect(find.text('On the iPhone, this app is hidden instead of showing the OSRA screen.'), findsOneWidget);
+    expect(find.text('On the iPhone, this app is hidden instead of showing the OSRA Kids screen.'), findsOneWidget);
     expect(find.byKey(const ValueKey('hiddenOnIphone-com.example.reader')), findsNothing, reason: 'allow rules say nothing');
   });
 

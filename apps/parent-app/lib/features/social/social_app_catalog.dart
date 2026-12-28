@@ -35,7 +35,19 @@ Map<String, InstalledApp> installedSocialAppsByKey(InstalledAppsReport report) {
   return installed;
 }
 
+/// #1856: dedicated parent switch for searches in other supported apps (`in_app_search`).
+/// Single constant so flipping the default for new/legacy rulesets is one edit.
+const kInAppSearchKey = 'in_app_search';
+const kDefaultInAppSearchEnabled = false;
+
+bool inAppSearchEnabled(Map<String, bool> monitoring) {
+  return monitoring[kInAppSearchKey] ?? kDefaultInAppSearchEnabled;
+}
+
 bool socialMonitoringEnabled(Map<String, bool> monitoring, String appKey) {
+  if (appKey == kInAppSearchKey) {
+    return inAppSearchEnabled(monitoring);
+  }
   if (appKey == 'twitter' &&
       !monitoring.containsKey('twitter') &&
       monitoring.containsKey('x')) {

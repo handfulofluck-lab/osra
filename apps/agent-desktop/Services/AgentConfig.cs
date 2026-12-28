@@ -32,6 +32,9 @@ public sealed class AgentConfig
     /// <summary>This device's server-side id.</summary>
     public string? DeviceId { get; set; }
 
+    /// <summary>Opaque local pairing generation used to fence persisted state and late replies.</summary>
+    public string? LocalEnrollmentId { get; set; }
+
     /// <summary>The child this device enforces rules for.</summary>
     public string? ChildId { get; set; }
 
@@ -46,14 +49,50 @@ public sealed class AgentConfig
     public string? ParentPin { get; set; }
 
     /// <summary>
-    /// Whether the legacy WinINET proxy is configured. Release always enables it; a child-writable
-    /// file cannot disable enforcement. Only Debug reads FS_SET_SYSTEM_PROXY.
+    /// Whether the service filters websites for the whole computer (#624). Release always does; a child-writable
+    /// file cannot disable enforcement. Only Debug reads FS_WEB_FILTER.
     /// </summary>
-    public bool SetSystemProxy { get; set; } = true;
+    public bool EnforceWebFilter { get; set; } = true;
+
+    /// <summary>
+    /// Creates an unpaired transport configuration for the service host before pairing completes.
+    /// Release (<paramref name="allowEnvironmentOverrides"/> = false) stays pinned to
+    /// <see cref="ProductionApiBase"/> with <see cref="EnforceWebFilter"/> enabled.
+    /// Debug (<paramref name="allowEnvironmentOverrides"/> = true) honors <c>API_BASE</c> and
+    /// <c>FS_WEB_FILTER</c> from the environment so the first paired session uses the
+    /// configured test endpoint without a service restart (#1782).
+    /// </summary>
+    public static AgentConfig CreateUnpairedTransport(bool allowEnvironmentOverrides)
+    {
+        var config = new AgentConfig
+        {
+            AllowEnvironmentOverrides = allowEnvironmentOverrides,
+            ApiBase = ProductionApiBase,
+            EnforceWebFilter = true,
+        };
+        if (allowEnvironmentOverrides)
+        {
+            ApplyEnvironmentTransportOverrides(config);
+        }
+        return config;
+    }
+
+    private static void ApplyEnvironmentTransportOverrides(AgentConfig config)
+    {
+        var apiBaseEnv = Environment.GetEnvironmentVariable("API_BASE");
+        config.ApiBase = string.IsNullOrWhiteSpace(apiBaseEnv) ? ProductionApiBase : apiBaseEnv;
+        var filterEnv = Environment.GetEnvironmentVariable("FS_WEB_FILTER") ??
+                          Environment.GetEnvironmentVariable("FS_WEB_FILTER", EnvironmentVariableTarget.User);
+        if (!string.IsNullOrWhiteSpace(filterEnv))
+        {
+            config.EnforceWebFilter = !string.Equals(filterEnv, "0", StringComparison.OrdinalIgnoreCase) &&
+                                    !string.Equals(filterEnv, "false", StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     /// <summary>
     /// Reads identity claims from <paramref name="exeDir"/>/<see cref="FileName"/>. Endpoint and
-    /// proxy configuration never come from that file. Environment overrides are considered only
+    /// filter configuration never come from that file. Environment overrides are considered only
     /// when <paramref name="allowEnvironmentOverrides"/> is explicitly true (the Debug host).
     /// Returns null for a corrupt file or when no device token is available.
     /// </summary>
@@ -76,14 +115,14 @@ public sealed class AgentConfig
         config ??= new AgentConfig();
         config.AllowEnvironmentOverrides = allowEnvironmentOverrides;
         config.ApiBase = ProductionApiBase;
-        config.SetSystemProxy = true;
+        config.EnforceWebFilter = true;
         if (!allowEnvironmentOverrides)
         {
             return string.IsNullOrWhiteSpace(config.DeviceJwt) ? null : config;
         }
 
         var fileHadIdentity = !string.IsNullOrWhiteSpace(config.DeviceJwt);
-        config.ApiBase = Environment.GetEnvironmentVariable("API_BASE") ?? ProductionApiBase;
+        ApplyEnvironmentTransportOverrides(config);
         config.DeviceJwt = Environment.GetEnvironmentVariable("DEVICE_JWT") ?? config.DeviceJwt;
         config.DeviceId = Environment.GetEnvironmentVariable("DEVICE_ID") ?? config.DeviceId;
         config.ChildId = Environment.GetEnvironmentVariable("CHILD_ID") ?? config.ChildId;
@@ -109,14 +148,6 @@ public sealed class AgentConfig
             }
         }
 
-        var setProxyEnv = Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY") ??
-                          Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY", EnvironmentVariableTarget.User);
-        if (!string.IsNullOrWhiteSpace(setProxyEnv))
-        {
-            config.SetSystemProxy = !string.Equals(setProxyEnv, "0", StringComparison.OrdinalIgnoreCase) &&
-                                    !string.Equals(setProxyEnv, "false", StringComparison.OrdinalIgnoreCase);
-        }
-
         return string.IsNullOrWhiteSpace(config.DeviceJwt) ? null : config;
     }
 
@@ -129,10 +160,11 @@ public sealed class AgentConfig
         ApiBase = AllowEnvironmentOverrides ? ApiBase : ProductionApiBase,
         DeviceJwt = DeviceJwt,
         DeviceId = DeviceId,
+        LocalEnrollmentId = LocalEnrollmentId,
         ChildId = ChildId,
         HmacSecret = HmacSecret,
         ParentPin = null,
-        SetSystemProxy = AllowEnvironmentOverrides ? SetSystemProxy : true,
+        EnforceWebFilter = AllowEnvironmentOverrides ? EnforceWebFilter : true,
         AllowEnvironmentOverrides = AllowEnvironmentOverrides,
     };
 
@@ -141,6 +173,7 @@ public sealed class AgentConfig
     {
         DeviceJwt = source.DeviceJwt;
         DeviceId = source.DeviceId;
+        LocalEnrollmentId = source.LocalEnrollmentId;
         ChildId = source.ChildId;
         HmacSecret = source.HmacSecret;
     }
@@ -149,13 +182,31 @@ public sealed class AgentConfig
     /// Writes indented JSON to <paramref name="exeDir"/>/<see cref="FileName"/>; skips the write
     /// when the content is unchanged (avoids rewrite churn). Returns true when the file was written.
     /// </summary>
-    public bool Save(string exeDir)
+    public bool Save(string exeDir) => Save(exeDir, static (temp, path) => File.Move(temp, path, overwrite: true));
+
+    internal bool Save(string exeDir, Action<string, string> replace)
     {
         var path = Path.Combine(exeDir, FileName);
         var json = JsonSerializer.Serialize(this, SaveOptions);
         if (File.Exists(path) && string.Equals(File.ReadAllText(path), json, StringComparison.Ordinal))
             return false;
-        File.WriteAllText(path, json);
+        Directory.CreateDirectory(exeDir);
+        var temp = path + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false));
+                writer.Write(json);
+                writer.Flush();
+                stream.Flush(flushToDisk: true);
+            }
+            replace(temp, path);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
         return true;
     }
 }

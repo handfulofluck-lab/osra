@@ -16,6 +16,7 @@ import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
+import 'rules_editor_dirty.dart';
 import 'test_app.dart';
 
 const _youtubePkg = 'com.google.android.youtube';
@@ -437,6 +438,8 @@ void main() {
     );
     final fetchesBeforeSave = rulesGetCount;
 
+    // #1221: Save needs a changed form, so edit a limit the way a parent would.
+    await dirtyRulesDraft(tester);
     // Tap Save in RulesEditorScreen; PATCH unmounts the editor before completing.
     await tester.tap(find.text('Save'));
     for (var i = 0; i < 6; i++) {

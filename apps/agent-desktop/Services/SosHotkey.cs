@@ -108,11 +108,14 @@ public sealed class SosHotkey : BackgroundService
     private void ShowFeedback(bool? accepted) =>
         _loop?.Post(() => SosToast.Show(accepted));
 
-    internal static string FeedbackText(bool? accepted) => accepted switch
+    /// <summary>Does something on the thread of the key, where the answer window lives.</summary>
+    internal void Post(Action action) => _loop?.Post(action);
+
+    internal static string FeedbackText(bool? accepted, System.Globalization.CultureInfo? culture = null) => accepted switch
     {
-        true => "SOS sent to your parent",
-        false => "Couldn't send the SOS. Trying again.",
-        null => "Sending SOS to your parent…",
+        true => AgentStrings.SosFeedbackSent(culture),
+        false => AgentStrings.SosFeedbackFailed(culture),
+        null => AgentStrings.SosFeedbackSending(culture),
     };
 
     /// <summary>Message-only window + GetMessage loop on a dedicated STA thread.</summary>
@@ -164,6 +167,9 @@ public sealed class SosHotkey : BackgroundService
             IntPtr hwnd = IntPtr.Zero;
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
             _context = SynchronizationContext.Current;
+            // An error in the answer window must never end this loop: the SOS key would be dead until the next start. Without
+            // this line Windows Forms keeps such an error to itself and opens a dialog of its own, with a button to quit.
+            Application.ThreadException += (_, error) => _log.LogError(error.Exception, "The answer to an SOS failed");
             try
             {
                 hwnd = CreateWindowEx(0, "Message", "FamilyShieldSOS", 0, 0, 0, 0, 0,
@@ -188,6 +194,18 @@ public sealed class SosHotkey : BackgroundService
                         catch (Exception ex)
                         {
                             _log.LogError(ex, "SOS hotkey callback failed");
+                        }
+                    }
+                    // Everything else belongs to a window of this thread: the answer to the SOS, and the call that opens it.
+                    else
+                    {
+                        try
+                        {
+                            DispatchMessage(ref msg);
+                        }
+                        catch (Exception ex)
+                        {
+                            _log.LogError(ex, "A message for the answer to an SOS failed");
                         }
                     }
                 }
@@ -239,6 +257,9 @@ public sealed class SosHotkey : BackgroundService
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetMessage(out NativeMessage lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
 
+        [DllImport("user32.dll", EntryPoint = "DispatchMessageW")]
+        private static extern IntPtr DispatchMessage(ref NativeMessage lpMsg);
+
         [StructLayout(LayoutKind.Sequential)]
         private struct NativeMessage
         {
@@ -280,7 +301,7 @@ public sealed class SosHotkey : BackgroundService
     {
         public SosToastForm(bool? accepted)
         {
-            Text = "OSRA SOS";
+            Text = AgentStrings.SosToastTitle();
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             TopMost = true;
@@ -290,6 +311,7 @@ public sealed class SosHotkey : BackgroundService
             Width = 380;
             Height = 150;
             BackColor = Color.FromArgb(0x1F, 0x2A, 0x44);
+            AgentStrings.ApplyFormDirection(this);
 
             var messageLabel = new Label
             {
@@ -299,7 +321,7 @@ public sealed class SosHotkey : BackgroundService
                 Font = new Font(FontFamily.GenericSansSerif, 14f, FontStyle.Bold),
                 Text = FeedbackText(accepted),
             };
-            var okButton = new Button { Text = "OK", Dock = DockStyle.Bottom, Height = 34 };
+            var okButton = new Button { Text = AgentStrings.SosToastOk(), Dock = DockStyle.Bottom, Height = 34 };
             okButton.Click += (_, __) => Close();
 
             Controls.Add(messageLabel);

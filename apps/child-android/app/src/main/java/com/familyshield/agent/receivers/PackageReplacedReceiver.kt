@@ -11,6 +11,7 @@ import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.security.TamperAlertDedupe
+import com.familyshield.agent.setup.BatteryExemptionWatchdog
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,14 +39,26 @@ class PackageReplacedReceiver : BroadcastReceiver() {
             try {
                 alert(context, entryPoint.apiService(), entryPoint.agentSettings())
             } finally {
+                // #1636: the update is exactly when MIUI removes the exemption (osra-security#78, 7551266803).
+                // Runs after the alert so a battery read cannot delay it, and shares the watchdog's persisted
+                // state with the boot path, so a boot and a replace in the same minute report once.
+                try {
+                    BatteryExemptionWatchdog.check(
+                        context,
+                        entryPoint.agentSettings(),
+                        BatteryExemptionWatchdog.REASON_PACKAGE_REPLACED,
+                    )
+                } catch (t: Throwable) {
+                    Log.e(TAG, "battery exemption check failed after replace", t)
+                }
                 pending.finish()
             }
         }
     }
 
-    /** Posts the tamper alert when the device is paired; errors are logged, never thrown. */
+    /** Posts the tamper alert when the device is in verified S1; keeps schedules armed when managed. */
     private suspend fun alert(context: Context, api: ApiService, settings: AgentSettings) {
-        if (!settings.isPaired()) return
+        if (!settings.isManagedToStartNew()) return
         // osra-security#8 F6: only when our own package really was replaced just now, not on a sent intent.
         val nowMs = System.currentTimeMillis()
         if (!BroadcastGate.genuineSelfReplace(ownFacts(context), nowMs)) {
@@ -57,7 +70,12 @@ class PackageReplacedReceiver : BroadcastReceiver() {
         val lastUpdateMs = ownFacts(context)?.lastUpdateMs ?: nowMs
         // #1151: an in-place update can carry new rules; the unique durable worker also retries a failed save.
         WorkScheduler.syncNowAtStartup(context)
+        // #1658 (Codex's review): re-register all background work on an in-place update, so a paired phone that
+        // updates drops the old network-constrained jobs at once instead of at the next boot or pairing.
+        runCatching { WorkScheduler.scheduleAll(context) }
+        runCatching { com.familyshield.agent.services.PendingPingWorker.schedule(context) }
         runCatching { ChildUpdateSchedule.schedule(context) }
+        if (!settings.isSignAndUploadAllowed()) return
         runCatching {
             api.postInternalAlert(
                 AlertDto(

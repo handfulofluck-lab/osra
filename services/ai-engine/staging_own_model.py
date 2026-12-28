@@ -33,6 +33,10 @@ LANGUAGES = {"v9": {"en", "id", "ms", "tr", "ur"}, "v9b": {"ar", "fr"}}
 # These are the native checkpoint labels pinned by #997. No Bedrock vocabulary or cutoff applies.
 LABELS = ("cyberbullying", "self_harm", "grooming", "violence", "sexual_content", "substance_use", "hate_speech")
 MAX_REPLY_BYTES = 8192
+# A phone stops collecting a screen after 4,000 characters (`MAX_CAPTURE_CHARS`), but its last message is sent whole.
+# The CPU models read a long text in parts. The API's limit (`OWN_MODEL_MAX_TEXT_CHARS`) is the same number, but it counts
+# UTF-16 units: an emoji is two there and one here. So the API's limit is the tighter one, and what passes it passes here.
+MAX_TEXT_CHARS = 16_000
 
 
 def consented_staging_scoring(approved_prompt_sha256: str) -> bool:
@@ -176,6 +180,23 @@ async def score_cpu(text, trace, expires, deadline, expected_region):
     reply = json.loads(response.content, object_pairs_hook=_unique)
     if reply["trace_id"] != trace or reply["region"] != expected_region:
         raise ValueError("Unmatched CPU receipt")
+    status = reply.get("status", "scored")
+    if status == "uncertain":
+        if (
+            expected_region != STOCKHOLM_REGION
+            or reply.get("model") != "uncalibrated"
+            or reply.get("lang") != "unknown"
+            or reply.get("flagged") is not False
+            or reply.get("severity") != "info"
+            or reply.get("categories") != {}
+            or reply.get("flagged_categories") != []
+            or reply.get("model_sha256") != ""
+            or reply.get("thresholds_sha256") not in {thresholds for _, thresholds in pins.values()}
+        ):
+            raise ValueError("Invalid uncertain CPU receipt")
+        return {"status": "uncertain", "reason": "uncalibrated_language"}
+    if status != "scored":
+        raise ValueError("Invalid CPU receipt status")
     version = MODEL_NAMES_TO_TAG[reply["model"]]
     if version not in allowed_languages or reply["lang"] not in allowed_languages[version]:
         raise ValueError("Unexpected CPU checkpoint language")
@@ -187,7 +208,11 @@ async def score_cpu(text, trace, expires, deadline, expected_region):
               "model_sha256": reply["model_sha256"], "thresholds_sha256": reply["thresholds_sha256"],
               "probs": {label: scores[label] for label in LABELS}, "flagged_categories": reply["flagged_categories"],
               "verdict": "flagged" if reply["flagged"] else "safe"}
-    return _validated(native, version, pins, allowed_languages=allowed_languages)
+    result = _validated(native, version, pins, allowed_languages=allowed_languages)
+    read, total = reply.get("parts_read", 1), reply.get("parts_total", 1)
+    if type(read) is not int or type(total) is not int or not 1 <= read <= total:
+        raise ValueError("Invalid CPU receipt parts")
+    return {**result, "parts_read": read, "parts_total": total}
 
 
 def score_own(text, trace, expires, deadline):

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'features/auth/no_connection_screen.dart';
 import 'features/auth/verify_email_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
@@ -20,20 +23,24 @@ import 'features/onboarding/setup_child_screen.dart';
 import 'features/onboarding/setup_done_screen.dart';
 import 'features/onboarding/setup_monitoring_screen.dart';
 import 'features/onboarding/setup_pair_screen.dart';
+import 'features/onboarding/setup_routine_screen.dart';
 import 'features/onboarding/startup_screen.dart';
 import 'features/onboarding/welcome_screen.dart';
 import 'features/pairing/pair_qr_screen.dart';
 import 'features/reports/reports_screen.dart';
 import 'features/reports/usage_history_screen.dart';
 import 'features/rules/rules_editor_screen.dart';
+import 'features/rules/rules_overview_list.dart' show RulesSection;
 import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
 import 'features/settings/about_screen.dart';
+import 'features/rules/screen_time_screen.dart';
 import 'features/settings/appearance_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/settings/digest_prefs_screen.dart';
 import 'features/settings/notification_levels_screen.dart';
 import 'features/settings/privacy_screen.dart';
 import 'features/settings/delete_account_screen.dart';
+import 'features/settings/change_password_screen.dart';
 import 'features/settings/mfa_settings_screen.dart';
 import 'features/settings/permissions_screen.dart';
 import 'features/social/social_screen.dart';
@@ -52,19 +59,23 @@ import 'push/foreground_push.dart';
 import 'push/notification_permission_service.dart';
 import 'push/notification_tap.dart';
 import 'theme/app_theme.dart';
+import 'widgets/fitting_text.dart';
 
-const _setupRoutes = {'/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/pair', '/setup/monitoring', '/setup/done'};
+const _setupRoutes = {'/no-connection', '/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/routine', '/setup/pair', '/setup/monitoring', '/setup/done'};
 
 bool _isSetupRoute(String location) => _setupRoutes.contains(location);
 
 final List<RouteBase> appRoutes = [
   GoRoute(path: '/starting', builder: (_, __) => const StartupScreen()),
+  // osra#2243: a saved sign-in that could not be used yet, e.g. the app was opened without internet.
+  GoRoute(path: '/no-connection', builder: (_, __) => const NoConnectionScreen()),
   // #1305 item 12: a new parent confirms their email before anything else (ADR-0051).
   GoRoute(path: '/verify-email', builder: (_, __) => const VerifyEmailScreen()),
   GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
   GoRoute(path: '/sign-in', builder: (_, __) => const LoginScreen(onboarding: true)),
   GoRoute(path: '/create-account', builder: (_, __) => const CreateAccountScreen(onboarding: true)),
   GoRoute(path: '/setup/child', builder: (_, __) => const SetupChildScreen()),
+  GoRoute(path: '/setup/routine', builder: (_, __) => const SetupRoutineScreen()),
   GoRoute(path: '/setup/pair', builder: (_, __) => const SetupPairScreen()),
   // Play decision 14 A: the parent picks the monitored apps here, between pairing and the hand-over, so the
   // first thing the family sees is a choice they made rather than a default.
@@ -80,12 +91,7 @@ final List<RouteBase> appRoutes = [
     routes: [
       GoRoute(
         path: 'alerts',
-        builder: (_, s) => AlertsRouteEntry(
-          initialChildId: s.uri.queryParameters['childId'],
-          initialSegment: s.uri.queryParameters['segment'] == 'requests'
-              ? P14Segment.requests
-              : P14Segment.alerts,
-        ),
+        builder: (_, s) => AlertsRouteEntry(initialChildId: s.uri.queryParameters['childId']),
         routes: [
           GoRoute(
             path: ':id',
@@ -105,7 +111,14 @@ final List<RouteBase> appRoutes = [
       initialTab: s.uri.queryParameters['tab'] == 'location' ? ChildDetailScreen.locationTab : 0,
     ),
   ),
-  GoRoute(path: '/child/:id/pair', builder: (_, s) => PairingQrScreen(childId: s.pathParameters['id']!)),
+  // #1290: every dashboard entry to pairing passes the routine gate (home banner, dashboard, child page).
+  GoRoute(
+    path: '/child/:id/pair',
+    builder: (_, s) => RoutineBeforePairing(
+      childId: s.pathParameters['id']!,
+      child: PairingQrScreen(childId: s.pathParameters['id']!),
+    ),
+  ),
   GoRoute(path: '/child/:id/commands', builder: (_, s) => CommandHistoryScreen(childId: s.pathParameters['id']!)),
   GoRoute(path: '/child/:id/consent', builder: (_, s) => ConsentScreen(childId: s.pathParameters['id']!)),
   GoRoute(
@@ -124,14 +137,12 @@ final List<RouteBase> appRoutes = [
   ),
   GoRoute(path: '/child/:id/reports', builder: (_, s) => ReportsScreen(childId: s.pathParameters['id']!)),
   GoRoute(path: '/child/:id/history', builder: (_, s) => UsageHistoryScreen(childId: s.pathParameters['id']!)),
+  GoRoute(path: '/child/:id/screen-time', builder: (_, s) => ScreenTimeScreen(childId: s.pathParameters['id']!)),
   GoRoute(
     path: '/child/:id/rules',
     builder: (_, s) => RulesEditorScreen(
       childId: s.pathParameters['id']!,
-      initialTab: switch (s.uri.queryParameters['tab']) {
-        'apps' => 2,
-        _ => 0,
-      },
+      initialSection: s.uri.queryParameters['tab'] == 'apps' ? RulesSection.apps : null,
     ),
   ),
   GoRoute(
@@ -156,6 +167,8 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/settings/notifications', builder: (_, __) => const NotificationLevelsScreen()),
   GoRoute(path: '/settings/appearance', builder: (_, __) => const AppearanceScreen()),
   GoRoute(path: '/settings/mfa', builder: (_, __) => const MfaSettingsScreen()),
+  // #716: change the password while signed in.
+  GoRoute(path: '/settings/password', builder: (_, __) => const ChangePasswordScreen()),
   // M4 (#1305): device permission/capability list moved off the device card to Settings > Permissions.
   GoRoute(path: '/settings/permissions', builder: (_, __) => const PermissionsScreen()),
   // P-23: what is kept, where, and the privacy actions (UX final decisions, 25 Nov).
@@ -176,8 +189,30 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/family', builder: (_, __) => const FamilyScreen()),
 ];
 
-final router = GoRouter(
+/// osra#2355: a family that already has a connected device is not led through the first setup, on a new phone, for a
+/// second parent or after a bad start. Decided once per start or sign-in, from the server's answer, before the
+/// router steers.
+void _finishSetupOfConnectedFamily(Ref ref) {
+  var due = false;
+  void settle() {
+    if (!due || !ref.read(onboardingProvider).loaded) return;
+    due = false;
+    unawaited(ref.read(onboardingProvider.notifier).familyAlreadyConnected());
+  }
+
+  ref.listen(authProvider.select((auth) => auth.familyHadDevice), (_, hadDevice) {
+    due = hadDevice;
+    settle();
+  });
+  ref.listen(onboardingProvider.select((onboarding) => onboarding.loaded), (_, __) => settle());
+}
+
+final routerProvider = Provider<GoRouter>((ref) {
+  _finishSetupOfConnectedFamily(ref);
+  final router = GoRouter(
   initialLocation: '/starting',
+  // #1714: an Undo snackbar leaves the screen with the page it belongs to.
+  observers: [UndoSnackBarRouteObserver()],
   refreshListenable: Listenable.merge([
     authRouterListenable,
     onboardingRouterListenable,
@@ -195,6 +230,11 @@ final router = GoRouter(
     // flashes the wrong step.
     if (!onboarding.loaded || auth.restoring) {
       return location == '/starting' ? null : '/starting';
+    }
+
+    // osra#2243: the parent is still signed in on this phone, so the sign-in page would be wrong.
+    if (auth.waiting != null) {
+      return location == '/no-connection' ? null : '/no-connection';
     }
 
     // #1305 item 12 (ADR-0051): until the server says the address is confirmed, a new account sees only the
@@ -243,7 +283,9 @@ final router = GoRouter(
       // Sign-in cannot be skipped: every unauthenticated location resolves to
       // either Welcome (fresh) or the account step (a resume that lost its
       // session).
-      if (location == '/sign-in' || location == '/create-account') return null;
+      // Welcome opens those two pages on top of itself, so the location stays '/welcome' while one of them
+      // is open. Moving on from here would replace the open page, with everything typed into it.
+      if (location == '/welcome' || location == '/sign-in' || location == '/create-account') return null;
       return onboarding.step == OnboardingStep.none ? '/welcome' : '/sign-in';
     }
 
@@ -270,6 +312,7 @@ final router = GoRouter(
 
     final target = switch (onboarding.step) {
       OnboardingStep.welcome || OnboardingStep.signIn || OnboardingStep.addChild => '/setup/child',
+      OnboardingStep.routine => '/setup/routine',
       OnboardingStep.pair => '/setup/pair',
       OnboardingStep.monitoring => '/setup/monitoring',
       OnboardingStep.done => '/setup/done',
@@ -284,7 +327,10 @@ final router = GoRouter(
     return target;
   },
   routes: appRoutes,
-);
+  );
+  ref.onDispose(router.dispose);
+  return router;
+});
 
 /// Refresh cached concerns and the bell count after app-wide signals that may lack a child ID.
 ///
@@ -296,13 +342,29 @@ final router = GoRouter(
 /// timer tied to a provider outlives the widget tree — in a test that leaves a pending timer, and in production
 /// it would keep polling with nothing on screen.
 final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
-  void refreshSocial() => ref.invalidate(socialEventsProvider);
+  // #1136: an open alert detail reads its own concern providers, not the list's. These signals carry no
+  // child ID, so every open detail re-reads its own events; a closed one is autoDispose and reads nothing.
+  void refreshSocial() {
+    ref.invalidate(socialEventsProvider);
+    ref.invalidate(socialConcernProvider);
+    ref.invalidate(socialConcernGroupProvider);
+  }
+
+  void refreshOnNotificationTap() {
+    refreshSocial();
+    ref.invalidate(alertsProvider);
+  }
+
   final badge = AlertsBadgeRefresh(
     refresh: () {
       // `alertsBadgeCountProvider` watches this one, so the dashboard's badge
-      // follows without watching the count itself.
+      // follows without watching the count itself. #1801: also invalidate
+      // `alertsProvider` (all cached filters, including per-child tabs) so
+      // push wakes, foreground resumes, and the fallback poll never leave
+      // Child -> Alerts pinned on an hours-old snapshot.
       ref.invalidate(unacknowledgedAlertsProvider);
       ref.invalidate(unacknowledgedCountProvider);
+      ref.invalidate(alertsProvider);
     },
   );
 
@@ -318,6 +380,9 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
   final lifecycle = AppLifecycleListener(
     onResume: () {
       refreshSocial();
+      if (ref.read(authProvider).isAuthenticated) {
+        unawaited(ref.read(apiClientProvider).renewSessionIfOld());
+      }
       if (defaultTargetPlatform == TargetPlatform.iOS &&
           ref.read(authProvider).isAuthenticated) {
         ref.invalidate(locationProvider);
@@ -327,12 +392,12 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
     },
   );
   foregroundAlertWakes.addListener(onWake);
-  notificationTapController.addListener(refreshSocial);
+  notificationTapController.addListener(refreshOnNotificationTap);
   ref.onDispose(() {
     lifecycle.dispose();
     badge.dispose();
     foregroundAlertWakes.removeListener(onWake);
-    notificationTapController.removeListener(refreshSocial);
+    notificationTapController.removeListener(refreshOnNotificationTap);
   });
   return badge;
 });
@@ -388,6 +453,7 @@ class FamilyShieldApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final badge = ref.watch(appWideRefreshProvider);
+    final router = ref.watch(routerProvider);
     ref.watch(notificationLifecycleSyncProvider);
     final mode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
@@ -411,7 +477,7 @@ class FamilyShieldApp extends ConsumerWidget {
       // locale's copy where it can read it. Set from exactly one place, so it always matches the screen.
       builder: (context, child) {
         AppCopy.set(AppLocalizations.of(context));
-        return child ?? const SizedBox.shrink();
+        return LargeTextTheme(child: child ?? const SizedBox.shrink());
       },
       ),
     );

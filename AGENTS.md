@@ -236,6 +236,11 @@ found and did in the #50 digest, and tells the maintainer.
    refuses the known secret file types (`.env`, keystores, `*.p8`/`*.p12`, Firebase and service-account
    JSON); `scripts/check-no-pins.mjs` and `scripts/check-no-service-account-keys.mjs` run in CI. A leak is
    rotated first, then removed; deleting the file alone does not undo a public push.
+   Before the first push of a branch, run
+   `gitleaks git --config .gitleaks.toml --redact --log-opts="origin/main..HEAD" .` and resolve any findings.
+   For a synthetic internal HMAC fixture, set `process.env.INTERNAL_HMAC_SECRET` in test setup and read it
+   back when signing the test request, as in `services/api/test/sos-delivery.test.ts`. Keep synthetic values
+   out of constants named `SECRET`, `TOKEN` or `KEY`.
 6. **CI.** A workflow that has not run green in 30 days, or that duplicates another, is raised in the sweep.
    Workflow changes pass `node scripts/check-workflows.mjs --strict`.
 

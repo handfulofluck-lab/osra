@@ -80,6 +80,38 @@ class ServiceRecoveryWiringTest {
         assertTrue(source.contains("FLAG_ACTIVITY_REORDER_TO_FRONT"))
     }
 
+    @Test
+    fun `MIUI force-stop ACCESSIBILITY_OFF also reaches the accessibility tamper alert path (#1085)`() {
+        // Mutant: checking only Gap.ACCESSIBILITY_UNBOUND (the pre-#1085 bug) silently drops
+        // MIUI App Info -> Force Stop where Settings.Secure is cleared (ACCESSIBILITY_OFF / DISABLED).
+        assertTrue(
+            "ServiceRecovery.runWith must alert for both ACCESSIBILITY_OFF and ACCESSIBILITY_UNBOUND",
+            source.contains("ServiceRecoveryPolicy.shouldReportAccessibilityGap(plan.gaps)"),
+        )
+        assertTrue(
+            "ServiceRecovery must route through ServiceRecoveryPolicy.accessibilityGapAction",
+            source.contains("ServiceRecoveryPolicy.accessibilityGapAction("),
+        )
+        assertFalse(
+            "ServiceRecovery must not return early for DISABLED bindingState before handling ACCESSIBILITY_OFF",
+            code.contains("if (bindingState != com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND) return"),
+        )
+    }
+
+    @Test
+    fun `guard opening burst folds duplicate count only after keeping the PIN gate launch (#1085)`() {
+        val monitorSource = sourceFile("app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        val stepInBody = monitorSource.substringAfter("private fun stepIn(").substringBefore("private fun coverSharedProtectionScreens(")
+        val launchIdx = stepInBody.indexOf("TamperGuardTaskActivity::class.java")
+        val burstIdx = stepInBody.indexOf("GuardAttemptWindow.isSameOpeningBurst(")
+        val recordIdx = stepInBody.indexOf("GuardAttemptWindow.record(")
+        // Mutant A: omitting isSameOpeningBurst inflates 1 MIUI App-info open into count=2.
+        // Mutant B: checking isSameOpeningBurst before startActivity would skip launching the PIN gate on a new window (osra-security#7).
+        assertTrue("stepIn must still launch TamperGuardTaskActivity first", launchIdx >= 0)
+        assertTrue("stepIn must guard GuardAttemptWindow.record with GuardAttemptWindow.isSameOpeningBurst", burstIdx > launchIdx)
+        assertTrue("isSameOpeningBurst must run before GuardAttemptWindow.record", recordIdx > burstIdx)
+    }
+
     private fun sourceFile(relative: String): String {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
         while (dir != null) {

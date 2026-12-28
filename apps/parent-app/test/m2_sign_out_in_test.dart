@@ -10,8 +10,10 @@ import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
 import 'package:familyshield_parent/features/settings/settings_screen.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
+import 'package:familyshield_parent/push/push_registration.dart';
 
 import 'fake_api_client.dart';
+import 'test_app.dart';
 
 /// M2 (Claude's Wednesday table, moved to K31 at 18:23 UAE): sign out and sign back in, smoothly, on the
 /// same device. The back-button half of M2 is already merged in #1365; this file covers the round trip
@@ -21,6 +23,7 @@ import 'fake_api_client.dart';
 /// state reset and the router stays on the dashboard; drop the post-login bootstrap and the dashboard
 /// never reappears.
 void main() {
+  installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const storage = FlutterSecureStorage();
@@ -31,6 +34,7 @@ void main() {
       kOnboardingCompleteKey: true,
       // The sign-in form refuses to submit without a server; the fake client answers on this one.
       kServerUrlKey: 'http://testserver',
+      'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
     });
   });
 
@@ -55,6 +59,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api),
+        pushTokenSourceProvider.overrideWithValue(const UnavailablePushTokenSource()),
         // The Wednesday build is UX-final: drive the P-07 dashboard and the P-22 Settings body,
         // which is where the Parent app's Sign out row lives.
         p07HomeEnabledProvider.overrideWithValue(true),

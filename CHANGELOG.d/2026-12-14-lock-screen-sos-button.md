@@ -1,0 +1,1 @@
+- **Child Android:** Add a calm "Send SOS to my parents" (`c02_send_sos_row`) button next to "Call a parent" on `LockActivity` so a locked child can open OSRA's SOS screen directly, and return directly to `LockActivity` when closing SOS via Close or Back while Lock or bedtime is active (`#1793#7677797145`).

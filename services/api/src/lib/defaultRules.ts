@@ -1,6 +1,19 @@
 import { DEFAULT_BLOCKED_CATEGORIES } from "@familyshield/shared-types";
 
 /**
+ * #1856: Single fallback constant for curated generic in-app search capture (`in_app_search`) when
+ * the key is absent on a legacy/existing profile. Kept `false` so existing children never opt in silently.
+ */
+export const DEFAULT_IN_APP_SEARCH_ENABLED = false;
+
+/**
+ * #1856 / #617 (Karim decision, 14 Dec 2026): Newly created child profiles explicitly persist
+ * `socialMonitoring.in_app_search = true` at creation time (`POST /v1/family/children`), while
+ * existing profiles and profiles missing the key stay on [DEFAULT_IN_APP_SEARCH_ENABLED] (`false`).
+ */
+export const NEW_CHILD_IN_APP_SEARCH_ENABLED = true;
+
+/**
  * Default ruleset applied to every new child (Feature #1); categories come from shared-types.
  *
  * #1172: no routine runs until a parent turns it on. Bedtime and School hours are both saved off; their times
@@ -16,6 +29,7 @@ export const DEFAULT_RULESET = {
     bedtimeEnd: "07:00",
     bedtimeEnabled: false,
     schoolHoursEnabled: false,
+    schoolHoursOnIphone: false,
     schoolHours: { start: "08:00", end: "15:00", days: [1, 2, 3, 4, 5] },
   },
   webFilter: {
@@ -44,11 +58,12 @@ export const DEFAULT_RULESET = {
     reddit: true,
     messenger: true,
     sms: true,
+    in_app_search: DEFAULT_IN_APP_SEARCH_ENABLED,
   } as Record<string, boolean>,
   contactAllowlist: [] as string[],
 };
 
-/** Flat Prisma RuleSet row carrying the full default ruleset for a newly created child. */
+/** Flat Prisma RuleSet row carrying the default ruleset for an existing child without a row. */
 export function defaultRuleSetRow(childId: string) {
   return {
     childId,
@@ -58,6 +73,7 @@ export function defaultRuleSetRow(childId: string) {
     bedtimeEnd: DEFAULT_RULESET.screenTime.bedtimeEnd,
     bedtimeEnabled: DEFAULT_RULESET.screenTime.bedtimeEnabled,
     schoolHoursEnabled: DEFAULT_RULESET.screenTime.schoolHoursEnabled,
+    schoolHoursOnIphone: DEFAULT_RULESET.screenTime.schoolHoursOnIphone,
     schoolHoursStart: DEFAULT_RULESET.screenTime.schoolHours.start,
     schoolHoursEnd: DEFAULT_RULESET.screenTime.schoolHours.end,
     schoolDays: DEFAULT_RULESET.screenTime.schoolHours.days,
@@ -71,7 +87,24 @@ export function defaultRuleSetRow(childId: string) {
     appGroupRules: DEFAULT_RULESET.appGroupRules,
     alwaysAllowedApps: DEFAULT_RULESET.alwaysAllowedApps,
     bonusMinutesToday: DEFAULT_RULESET.bonusMinutesToday,
-    socialMonitoring: DEFAULT_RULESET.socialMonitoring,
+    socialMonitoring: { ...DEFAULT_RULESET.socialMonitoring },
+    socialMonitoringOrigin: "seeded" as const,
     contactAllowlist: DEFAULT_RULESET.contactAllowlist,
+  };
+}
+
+/**
+ * Flat Prisma RuleSet row seeded at child creation (`POST /v1/family/children`).
+ * Sets `in_app_search: NEW_CHILD_IN_APP_SEARCH_ENABLED` (`true`, #617 Karim 14 Dec decision)
+ * without changing existing children or lazy upserts (`defaultRuleSetRow`).
+ */
+export function newChildRuleSetRow(childId: string) {
+  const base = defaultRuleSetRow(childId);
+  return {
+    ...base,
+    socialMonitoring: {
+      ...base.socialMonitoring,
+      in_app_search: NEW_CHILD_IN_APP_SEARCH_ENABLED,
+    },
   };
 }

@@ -2,6 +2,34 @@ import Foundation
 import XCTest
 @testable import FamilyShieldAgent
 
+private actor AsyncLatch {
+    private var signaled = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func isSignaled() -> Bool { signaled }
+
+    func signal() {
+        guard !signaled else { return }
+        signaled = true
+        let pending = waiters
+        waiters.removeAll()
+        for waiter in pending {
+            waiter.resume()
+        }
+    }
+
+    func wait() async {
+        if signaled { return }
+        await withCheckedContinuation { continuation in
+            if signaled {
+                continuation.resume()
+            } else {
+                waiters.append(continuation)
+            }
+        }
+    }
+}
+
 final class FakeRingCommands: RingCommandHandling {
     var error: RingCommandError?
     private(set) var startedIds: [String] = []
@@ -201,50 +229,120 @@ final class RingCommandTests: XCTestCase {
         XCTAssertFalse(pinGateCall.contains("title:"), "the embedded form carries no title of its own")
     }
 
+    /// Captures the exact async stop task launched by `DeviceRevocation.stopRing` and returns a
+    /// deterministic waiter with no wall-clock timeout (#1839).
+    ///
+    /// Mutants:
+    /// - Omitting `stopRing()` in `DeviceRevocation.unpair()` leaves `stopTask == nil` and fails
+    ///   `XCTUnwrap` immediately.
+    /// - Omitting `backend.stop(_:)` or emitting an alert inside `stopForUnpair()` fails the
+    ///   post-await assertions on `backend.stopCalls`, `controller.state`, and `reporter.callCount`.
+    private func installDeterministicStopSignal(
+        for controller: RingController
+    ) -> () async throws -> Void {
+        var stopTask: Task<Void, Never>?
+        DeviceRevocation.stopRing = {
+            stopTask = Task { @MainActor in
+                await controller.stopForUnpair()
+            }
+        }
+        return {
+            let task = try XCTUnwrap(stopTask, "DeviceRevocation.stopRing was never invoked")
+            await task.value
+        }
+    }
+
     func testHomeOrBackgroundDoesNotStop() async {
         let backend = FakeRingBackend()
         let controller = RingController(backend: backend, store: InMemoryRingStore(),
-                                       history: InMemoryRingHistory(), reporter: RecordingRingReporter())
+                                       history: InMemoryRingHistory(), reporter: RecordingRingReporter(),
+                                       audioPlayer: FakeRingAudioPlayer())
         await controller.start(id)
         await controller.enterBackground()
         XCTAssertNotNil(controller.state)
         XCTAssertTrue(backend.stopCalls.isEmpty)
     }
 
-    func testDeviceRevocationStopsWithoutAlert() async {
+    func testDeviceRevocationStopsWithoutAlert() async throws {
         let backend = FakeRingBackend()
         let reporter = RecordingRingReporter()
+        let audioPlayer = FakeRingAudioPlayer()
         let controller = RingController(backend: backend, store: InMemoryRingStore(),
-                                       history: InMemoryRingHistory(), reporter: reporter)
+                                       history: InMemoryRingHistory(), reporter: reporter,
+                                       audioPlayer: audioPlayer)
         await controller.start(id)
-        let stopped = expectation(description: "ring stopped after revocation")
-        DeviceRevocation.stopRing = {
-            Task { await controller.stopForUnpair(); stopped.fulfill() }
-        }
+        let awaitStop = installDeterministicStopSignal(for: controller)
         DeviceRevocation.unpair()
-        await fulfillment(of: [stopped], timeout: 1)
+        try await awaitStop()
         XCTAssertEqual(backend.stopCalls, [id])
         XCTAssertNil(controller.state)
         XCTAssertEqual(reporter.callCount, 0)
+        XCTAssertEqual(audioPlayer.stopCalls, 1)
     }
 
-    func testConsentResponseStopsWithoutAlert() async {
+    func testDeviceRevocationWaitsForDelayedStopWithoutAlert() async throws {
+        let backend = FakeRingBackend()
+        let reporter = RecordingRingReporter()
+        let audioPlayer = FakeRingAudioPlayer()
+        let controller = RingController(backend: backend, store: InMemoryRingStore(),
+                                       history: InMemoryRingHistory(), reporter: reporter,
+                                       audioPlayer: audioPlayer)
+        await controller.start(id)
+
+        // #1839: hold `backend.stop(_:)` at a deterministic barrier instead of racing a wall-clock
+        // timeout. Proves revocation waits for stop completion even when the backend stop is delayed,
+        // and fails immediately if `stopForUnpair()` omits `backend.stop(_:)`.
+        let stopGateEntered = AsyncLatch()
+        let stopFinishedOrEntered = AsyncLatch()
+        let allowStopToFinish = AsyncLatch()
+        backend.stopGate = {
+            await stopGateEntered.signal()
+            await stopFinishedOrEntered.signal()
+            await allowStopToFinish.wait()
+        }
+
+        var stopTask: Task<Void, Never>?
+        DeviceRevocation.stopRing = {
+            stopTask = Task { @MainActor in
+                await controller.stopForUnpair()
+                await stopFinishedOrEntered.signal()
+            }
+        }
+        DeviceRevocation.unpair()
+        let task = try XCTUnwrap(stopTask, "DeviceRevocation.stopRing was never invoked")
+
+        await stopFinishedOrEntered.wait()
+        let enteredGate = await stopGateEntered.isSignaled()
+        XCTAssertTrue(enteredGate, "stopForUnpair must call backend.stop before completing")
+        XCTAssertTrue(backend.stopCalls.isEmpty)
+        XCTAssertNotNil(controller.state)
+        XCTAssertEqual(reporter.callCount, 0)
+
+        await allowStopToFinish.signal()
+        await task.value
+        XCTAssertEqual(backend.stopCalls, [id])
+        XCTAssertNil(controller.state)
+        XCTAssertEqual(reporter.callCount, 0)
+        XCTAssertEqual(audioPlayer.stopCalls, 1)
+    }
+
+    func testConsentResponseStopsWithoutAlert() async throws {
         pair()
         let backend = FakeRingBackend()
         let reporter = RecordingRingReporter()
+        let audioPlayer = FakeRingAudioPlayer()
         let controller = RingController(backend: backend, store: InMemoryRingStore(),
                                        history: InMemoryRingHistory(), reporter: reporter,
-                                       audioPlayer: FakeRingAudioPlayer())
+                                       audioPlayer: audioPlayer)
         await controller.start(id)
         StubProtocol.response = (428, Data("{}".utf8))
-        let stopped = expectation(description: "ring stopped after consent withdrawal")
-        DeviceRevocation.stopRing = {
-            Task { await controller.stopForUnpair(); stopped.fulfill() }
-        }
+        let awaitStop = installDeterministicStopSignal(for: controller)
         let outcome = await RuleSyncer.syncNow(client: RuleSyncClient(session: StubProtocol.session), enforce: false)
         XCTAssertEqual(outcome, .consentWithdrawn)
-        await fulfillment(of: [stopped], timeout: 1)
+        try await awaitStop()
         XCTAssertEqual(backend.stopCalls, [id])
+        XCTAssertNil(controller.state)
         XCTAssertEqual(reporter.callCount, 0)
+        XCTAssertEqual(audioPlayer.stopCalls, 1)
     }
 }

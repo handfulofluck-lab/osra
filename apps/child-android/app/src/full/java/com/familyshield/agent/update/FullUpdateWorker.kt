@@ -35,10 +35,13 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
         } catch (_: SecurityException) {
             Log.w(TAG, "update_install_permission_unavailable")
             Result.success()
+        } finally {
+            com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
         }
     }
 
     private fun checkAndUpdate(config: FullUpdateConfig) {
+        FullUpdater.cleanupInstalledRetainedApk(applicationContext, BuildConfig.VERSION_CODE.toLong())
         val transport = FullUpdateTransport(config.endpoints)
         val store = FullUpdateState(applicationContext)
         val bytes = transport.read(config.endpoints.manifestUrl, FullUpdatePolicy.MAX_MANIFEST_BYTES.toLong()) {
@@ -63,26 +66,44 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
         // Do not proceed if the anti-rollback state could not be made durable.
         if (!store.accept(manifest)) throw IOException("Could not save the update checkpoint")
         val now = System.currentTimeMillis()
-        val canInstall = applicationContext.packageManager.canRequestPackageInstalls()
-        if (!store.mayPrompt(manifest.versionCode, now, canInstall)) return
-
-        if (!canInstall) {
+        if (!applicationContext.packageManager.canRequestPackageInstalls()) {
+            store.recordPermissionMissing(manifest.versionCode)
+            if (!store.mayShowPermissionNotice(manifest.versionCode, now)) return
             val settings = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.fromParts("package", applicationContext.packageName, null),
             )
-            FullUpdateNotice.show(applicationContext, settings, R.string.full_update_permission)
-            store.prompted(manifest.versionCode, now, installing = false)
+            if (FullUpdateNotice.show(applicationContext, settings, R.string.full_update_permission)) {
+                store.permissionNoticePosted(manifest.versionCode, now)
+            }
             return
         }
 
         val updater = FullUpdater(applicationContext, policy)
-        val transfer = transport.read(manifest.url, manifest.size) { body ->
-            val refusal = updater.stage(body, manifest)
-            if (refusal != null) refuse(refusal)
-            refusal == null
+        if (!store.mayInstall(manifest.versionCode, now, updater.hasOutstandingSession(store, now))) return
+        val pairingKey = runCatching {
+            EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+                .agentSettings().enrollmentKeySync()
+        }.getOrNull()
+        // #1799: auto-clear stale refusal memory if pairing or ROM fingerprint changed; never skip commit.
+        store.activeBackgroundInstallRefusal(pairingKey, Build.FINGERPRINT)
+        val currentForeground = store.foregroundUpdate()
+        if (BackgroundInstallRefusalPolicy.shouldPreserveVerificationRefused(
+                currentForegroundVersion = currentForeground?.version,
+                currentForegroundAction = currentForeground?.action,
+                targetVersion = manifest.versionCode,
+            )
+        ) {
+            return
         }
-        if (transfer == true) store.prompted(manifest.versionCode, now, installing = true)
+        val retained = updater.findVerifiedRetained(manifest)
+        val refusal = if (retained != null) {
+            Log.i(TAG, "update_retry_retained")
+            updater.writeSession(retained, manifest)
+        } else {
+            transport.read(manifest.url, manifest.size) { body -> updater.stage(body, manifest) }
+        }
+        if (refusal != null) refuse(refusal)
     }
 
     private fun refuse(reason: UpdateRefusal) {
@@ -118,11 +139,136 @@ internal class FullUpdateState(context: Context) {
         return UpdateCheckpoint(version, Instant.ofEpochMilli(prefs.getLong("accepted_released_at", 0)))
     }
 
-    fun accept(manifest: FullUpdateManifest): Boolean = prefs.edit()
-        .putLong("accepted_version", manifest.versionCode)
-        .putLong("accepted_released_at", Instant.parse(manifest.releasedAt).toEpochMilli())
-        .putBoolean("stale", false)
-        .commit()
+    fun accept(manifest: FullUpdateManifest, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val previousAccepted = prefs.getLong("accepted_version", 0L)
+        val editor = prefs.edit()
+            .putLong("accepted_version", manifest.versionCode)
+            .putLong("accepted_released_at", Instant.parse(manifest.releasedAt).toEpochMilli())
+            .putBoolean("stale", false)
+        if (previousAccepted != manifest.versionCode || prefs.getLong("pending_detected_at", 0L) <= 0L) {
+            editor.putLong("pending_detected_at", nowMs)
+        }
+        return editor.commit()
+    }
+
+    fun pendingVersion(installedVersion: Long = BuildConfig.VERSION_CODE.toLong()): Long {
+        val accepted = prefs.getLong("accepted_version", 0L)
+        return if (accepted > installedVersion) accepted else 0L
+    }
+
+    fun pendingDetectedAtMs(installedVersion: Long = BuildConfig.VERSION_CODE.toLong()): Long? {
+        if (pendingVersion(installedVersion) <= 0L) return null
+        val detected = prefs.getLong("pending_detected_at", 0L)
+        return detected.takeIf { it > 0L }
+    }
+
+    fun clearPending(installedVersion: Long) {
+        val accepted = prefs.getLong("accepted_version", 0L)
+        if (installedVersion <= 0L || accepted <= installedVersion) {
+            prefs.edit()
+                .remove("pending_detected_at")
+                .remove("confirmation_prompted_session_id")
+                .remove("confirmation_prompted_version")
+                .apply()
+        }
+    }
+
+    /**
+     * Records that the app opened Android's confirmation for this session. A pending-action
+     * callback without a visible confirmation cannot support a dismissal claim.
+     */
+    fun markConfirmationPrompted(sessionId: Int, targetVersion: Long) {
+        prefs.edit()
+            .putInt("confirmation_prompted_session_id", sessionId)
+            .putLong("confirmation_prompted_version", targetVersion)
+            .commit()
+    }
+
+    fun wasConfirmationPrompted(sessionId: Int, targetVersion: Long): Boolean =
+        FullUpdateResultPolicy.matchesPromptedSession(
+            storedSessionId = prefs.getInt("confirmation_prompted_session_id", -1),
+            storedVersion = prefs.getLong("confirmation_prompted_version", 0L),
+            sessionId = sessionId,
+            targetVersion = targetVersion,
+        )
+
+    fun clearConfirmationPrompted() {
+        prefs.edit()
+            .remove("confirmation_prompted_session_id")
+            .remove("confirmation_prompted_version")
+            .apply()
+    }
+
+    fun claimDeclinedAlert(targetVersion: Long): Boolean = synchronized(declinedLock) {
+        val previous = prefs.getLong("declined_alerted_version", 0L)
+        if (!FullUpdateResultPolicy.shouldAlertDeclined(targetVersion, previous)) return false
+        prefs.edit().putLong("declined_alerted_version", targetVersion).commit()
+    }
+
+    /**
+     * #1704 / osra-security#146: one `update_blocked` parent alert per (enrollment, targetBuild).
+     * Scoped to the immutable enrollment key so re-pairing to a new enrollment never suppresses
+     * a legitimate blocked-update alert for the same target build.
+     */
+    fun claimBlockedAlert(enrollmentKey: String, targetVersion: Long): Boolean = synchronized(blockedLock) {
+        val nextClaim = FullUpdateResultPolicy.blockedClaimKey(enrollmentKey, targetVersion) ?: return false
+        val previous = prefs.getString("blocked_alerted_claim", null)
+        if (!FullUpdateResultPolicy.shouldClaimBlockedForEnrollment(enrollmentKey, targetVersion, previous)) {
+            return false
+        }
+        prefs.edit()
+            .putString("blocked_alerted_claim", nextClaim)
+            .remove("blocked_alerted_version")
+            .commit()
+    }
+
+    /** Atomically publishes [candidate] as one serialized tuple under [retainedLock], never regressing. */
+    fun saveRetainedUpdateIfNewer(candidate: RetainedUpdateMetadata): Boolean = synchronized(retainedLock) {
+        val current = readRetainedUnlocked()
+        if (!RetainedUpdatePolicy.shouldPublishRetained(current, candidate)) return false
+        prefs.edit()
+            .putString("retained_update_tuple", RetainedUpdatePolicy.encodeMetadata(candidate))
+            .remove("retained_version")
+            .remove("retained_sha256")
+            .remove("retained_size")
+            .commit()
+    }
+
+    /** osra-security#145: reads one consistent retained metadata snapshot under [retainedLock]. */
+    fun retainedUpdate(): RetainedUpdateMetadata? = synchronized(retainedLock) {
+        readRetainedUnlocked()
+    }
+
+    private fun readRetainedUnlocked(): RetainedUpdateMetadata? {
+        val encoded = prefs.getString("retained_update_tuple", null)
+        if (encoded != null) return RetainedUpdatePolicy.decodeMetadata(encoded)
+        val version = prefs.getLong("retained_version", 0L)
+        val sha256 = prefs.getString("retained_sha256", null)?.trim().orEmpty()
+        val size = prefs.getLong("retained_size", 0L)
+        if (version <= 0L || sha256.isEmpty() || size <= 0L) return null
+        val candidate = RetainedUpdateMetadata(versionCode = version, sha256 = sha256, size = size)
+        return if (RetainedUpdatePolicy.isWellFormed(candidate)) candidate else null
+    }
+
+    fun clearRetainedUpdateIfAtOrBelow(upToVersion: Long): Boolean = synchronized(retainedLock) {
+        if (!RetainedUpdatePolicy.shouldClearMetadataOnCleanup(readRetainedUnlocked(), upToVersion)) return false
+        prefs.edit()
+            .remove("retained_update_tuple")
+            .remove("retained_version")
+            .remove("retained_sha256")
+            .remove("retained_size")
+            .commit()
+    }
+
+    fun clearRetainedUpdateIfMatches(failed: RetainedUpdateMetadata): Boolean = synchronized(retainedLock) {
+        if (!RetainedUpdatePolicy.shouldClearMetadataOnVerifyFailure(readRetainedUnlocked(), failed)) return false
+        prefs.edit()
+            .remove("retained_update_tuple")
+            .remove("retained_version")
+            .remove("retained_sha256")
+            .remove("retained_size")
+            .commit()
+    }
 
     fun isStale(): Boolean = prefs.getBoolean("stale", false)
 
@@ -130,19 +276,125 @@ internal class FullUpdateState(context: Context) {
         prefs.edit().putBoolean("stale", true).apply()
     }
 
-    fun mayPrompt(version: Long, now: Long, installing: Boolean): Boolean {
-        val key = if (installing) "last_install" else "last_permission_prompt"
-        val previous = prefs.getLong("${key}_at", 0)
-        return prefs.getLong("${key}_version", 0) != version || now < previous ||
-            now - previous >= PROMPT_INTERVAL_MS
+    fun mayInstall(version: Long, now: Long, outstandingSession: Boolean): Boolean {
+        val permissionWasMissing = prefs.getLong("install_permission_missing_version", 0L) == version
+        val previousVersion = if (permissionWasMissing) 0L else prefs.getLong("last_install_version", 0L)
+        return FullUpdateRetryPolicy.mayInstall(
+            version, now, previousVersion, prefs.getLong("last_install_at", 0L), outstandingSession,
+        )
     }
 
-    fun prompted(version: Long, at: Long, installing: Boolean) {
-        val key = if (installing) "last_install" else "last_permission_prompt"
-        prefs.edit().putLong("${key}_version", version).putLong("${key}_at", at).apply()
+    fun recordPermissionMissing(version: Long) {
+        prefs.edit().putLong("install_permission_missing_version", version).apply()
+    }
+
+    fun lastInstallSessionId(): Int = prefs.getInt("last_install_session_id", -1)
+
+    fun recordForegroundUpdate(targetVersion: Long, action: String, sessionId: Int): Boolean {
+        if (targetVersion <= 0 || targetVersion != pendingVersion()) return false
+        return prefs.edit().putString("foreground_update", "$targetVersion|$action|$sessionId").commit()
+    }
+
+    fun foregroundUpdate(): ForegroundUpdate? = installHandoff()?.takeIf { it.version == pendingVersion() }
+
+    fun installHandoff(): ForegroundUpdate? {
+        val fields = prefs.getString("foreground_update", null)?.split('|') ?: return null
+        if (fields.size != 3) return null
+        val version = fields[0].toLongOrNull()?.takeIf { it > 0L } ?: return null
+        val sessionId = fields[2].toIntOrNull() ?: return null
+        return ForegroundUpdate(version, fields[1], sessionId)
+    }
+
+    fun clearForegroundUpdate(sessionId: Int, expectedAction: String? = null) {
+        val handoff = installHandoff() ?: return
+        if (handoff.sessionId == sessionId && (expectedAction == null || handoff.action == expectedAction)) {
+            prefs.edit().remove("foreground_update").commit()
+        }
+    }
+
+    data class ForegroundUpdate(val version: Long, val action: String, val sessionId: Int)
+
+    fun beginInstallSession(sessionId: Int, version: Long, at: Long): Boolean = prefs.edit()
+        .putInt("last_install_session_id", sessionId)
+        .putLong("last_install_version", version)
+        .putLong("last_install_at", at)
+        .remove("install_permission_missing_version")
+        .commit()
+
+    fun mayShowPermissionNotice(version: Long, now: Long): Boolean {
+        return FullUpdateRetryPolicy.mayNotify(
+            version, now, prefs.getLong("last_permission_prompt_version", 0L),
+            prefs.getLong("last_permission_prompt_at", 0L),
+        )
+    }
+
+    fun permissionNoticePosted(version: Long, at: Long) {
+        prefs.edit().putLong("last_permission_prompt_version", version)
+            .putLong("last_permission_prompt_at", at).apply()
+    }
+
+    fun mayShowInstallNotice(version: Long, now: Long): Boolean =
+        FullUpdateRetryPolicy.mayNotify(
+            version, now, prefs.getLong("last_install_notice_version", 0L),
+            prefs.getLong("last_install_notice_at", 0L),
+        )
+
+    fun installNoticePosted(version: Long, at: Long) {
+        prefs.edit().putLong("last_install_notice_version", version)
+            .putLong("last_install_notice_at", at).apply()
+    }
+
+    /**
+     * #1799: atomically persists a pre-prompt background-install refusal record scoped to
+     * `(pairingKey, Build.FINGERPRINT, build, recordedAtMs)`.
+     */
+    fun recordBackgroundInstallRefusal(
+        pairingKey: String?,
+        fingerprint: String?,
+        build: Long,
+        recordedAtMs: Long,
+    ): Boolean = synchronized(refusalLock) {
+        val key = pairingKey?.trim().orEmpty()
+        val fp = fingerprint?.trim().orEmpty()
+        val encoded = BackgroundInstallRefusalPolicy.encode(
+            BackgroundInstallRefusal(
+                pairingKey = key,
+                fingerprint = fp,
+                build = build,
+                recordedAtMs = recordedAtMs,
+            ),
+        ) ?: return false
+        prefs.edit().putString("bg_install_refusal", encoded).commit()
+    }
+
+    /**
+     * #1799: reads the active refusal record for `(currentPairingKey, currentFingerprint)`,
+     * automatically clearing any stale record from an earlier pairing or older ROM fingerprint.
+     */
+    fun activeBackgroundInstallRefusal(
+        currentPairingKey: String?,
+        currentFingerprint: String?,
+    ): BackgroundInstallRefusal? = synchronized(refusalLock) {
+        val stored = BackgroundInstallRefusalPolicy.decode(prefs.getString("bg_install_refusal", null))
+        val eval = BackgroundInstallRefusalPolicy.evaluate(stored, currentPairingKey, currentFingerprint)
+        if (eval.state == BackgroundInstallRefusalPolicy.ActiveState.STALE_CLEAR) {
+            prefs.edit().remove("bg_install_refusal").commit()
+        }
+        eval.active
+    }
+
+    /** #1799: clears refusal memory on successful background install or unpair/re-pair. */
+    fun clearBackgroundInstallRefusal() = synchronized(refusalLock) {
+        prefs.edit().remove("bg_install_refusal").commit()
     }
 
     companion object {
-        private const val PROMPT_INTERVAL_MS = 6 * 60 * 60 * 1000L
+        const val FOREGROUND_CONFIRM = "confirm"
+        const val FOREGROUND_RETRY = "retry"
+        const val FOREGROUND_VERIFICATION_REFUSED = "verification_refused"
+        private val declinedLock = Any()
+        private val blockedLock = Any()
+        private val retainedLock = Any()
+        private val refusalLock = Any()
     }
 }

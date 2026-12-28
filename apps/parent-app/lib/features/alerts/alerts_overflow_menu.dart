@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
 
@@ -56,15 +57,12 @@ void showAlertsMenuSnackBar(
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
   // A second action replaces the first result instead of queueing behind it for six seconds.
-  messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(
-    SnackBar(
-      duration: const Duration(seconds: 6),
-      content: Text(message),
-      action: SnackBarAction(
-        label: context.l10n.undo,
-        onPressed: onUndo,
-      ),
-    ),
+  // #1714: it also times out after its 6 s and leaves with the Alerts screen.
+  showUndoSnackBar(
+    messenger,
+    duration: const Duration(seconds: 6),
+    message: message,
+    undoLabel: context.l10n.undo,
+    onUndo: onUndo,
   );
 }

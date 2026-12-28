@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { prisma } from "../db.js";
+import { recordDeviceBuild } from "../lib/deviceBuildHistory.js";
 import {
   isGateExempt,
   parseClientHeader,
@@ -28,15 +29,9 @@ interface WithClient {
 }
 
 /** The columns each table stores, and where the value comes from on the parsed client. */
-const DEVICE_BUILD_FIELDS = [
-  ["clientApp", (c: ClientIdentity) => c.app],
-  ["clientVersion", (c: ClientIdentity) => c.version],
-  ["clientBuild", (c: ClientIdentity) => c.build],
-  ["clientFlavour", (c: ClientIdentity) => c.flavour],
-] as const;
-
 const PUSH_TOKEN_BUILD_FIELDS = [
   ["clientApp", (c: ClientIdentity) => c.app],
+  ["clientVersion", (c: ClientIdentity) => c.version],
   ["clientBuild", (c: ClientIdentity) => c.build],
   ["clientFlavour", (c: ClientIdentity) => c.flavour],
 ] as const;
@@ -91,23 +86,22 @@ export function registerClientHeader(app: FastifyInstance): void {
         // resolves the same device through `requireFamily` and must not overwrite this.
         //
         // Written only when it changes (#528 review advisory 1): the agent polls every 15 minutes, and a
-        // row write per poll is the load roadmap 5.8 is trying to cut. Each field is compared
-        // null-safely — Prisma's `{ not: x }` EXCLUDES nulls, so `{ clientBuild: { not: 7 } }` would skip
-        // a device that has never reported, and the write would silently never happen.
-        await prisma.device.updateMany({
-          where: { id: user.deviceId, OR: changes(DEVICE_BUILD_FIELDS, client) },
-          data: {
-            clientApp: client.app,
-            clientVersion: client.version,
-            clientBuild: client.build,
-            clientFlavour: client.flavour,
-          },
-        });
+        // row write per poll is the load roadmap 5.8 is trying to cut. ADR-0060 (#1683): the same single
+        // statement keeps the previous build and adds one history row when, and only when, it changed
+        // (lib/deviceBuildHistory.ts); the comparison is null-safe so a first report is a change.
+        const change = await recordDeviceBuild(prisma, user.deviceId, client);
+        if (change) {
+          // ADR-0060 decision 3: one info line per change, parsed fields only, never the raw header (A3).
+          req.log.info(
+            { deviceId: user.deviceId, app: client.app, flavour: client.flavour, fromBuild: change.fromBuild, toBuild: change.toBuild },
+            "client_build_changed",
+          );
+        }
       } else if (user?.role === "parent" && user.sub) {
         // A parent's build belongs to that parent's install, on the push-token rows it owns.
         await prisma.parentPushToken.updateMany({
           where: { parentId: user.sub, OR: changes(PUSH_TOKEN_BUILD_FIELDS, client) },
-          data: { clientApp: client.app, clientBuild: client.build, clientFlavour: client.flavour },
+          data: { clientApp: client.app, clientVersion: client.version, clientBuild: client.build, clientFlavour: client.flavour },
         });
       }
     } catch (err) {

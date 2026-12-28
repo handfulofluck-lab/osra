@@ -17,9 +17,10 @@ import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/command_messages.dart';
+import '../children/command_queued_snack.dart';
 import 'child_location_view.dart';
-import 'family_map_screen.dart'
-    show fitCameraToChildren, mapIsAvailable, showGeofenceCreateDialog;
+import 'family_map_screen.dart' show fitCameraToChildren, showGeofenceCreateDialog;
+import 'map_engine.dart';
 
 /// Feature switch for UX Final Decisions P-13 Location (#1179).
 ///
@@ -97,7 +98,10 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  commandRefusalText(l10n, 'locate_now', device.model, body['reason']),
+                  commandRefusalText(
+                    l10n, 'locate_now', device.effectiveName, body['reason'],
+                    devicePlatform: device.platform,
+                  ),
                 ),
               ),
             );
@@ -106,7 +110,9 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
           if (mounted) {
             showErrorSnackBar(
               context,
-              commandErrorText(l10n, 'locate_now', device.model, e),
+              commandErrorText(
+                l10n, 'locate_now', device.effectiveName, e, devicePlatform: device.platform,
+              ),
               onRetry: () => _refreshLocation(child, device),
             );
           }
@@ -140,27 +146,31 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              commandRefusalText(l10n, cmd, device.model, body['reason']),
+              commandRefusalText(
+                l10n, cmd, device.effectiveName, body['reason'], devicePlatform: device.platform,
+              ),
             ),
           ),
         );
         return;
       }
       setState(() => _ringSent = cmd == 'ring');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            l10n.commandQueued(
-              cmd == 'ring' ? l10n.commandRing : l10n.commandStopRing,
-              ltrIsolate(device.model),
-            ),
-          ),
+      // #1293: the snackbar follows this command; it stops saying "not confirmed" once the phone acks.
+      showCommandQueuedSnackBar(
+        context,
+        deviceId: device.id,
+        responseBody: body,
+        queuedText: l10n.commandQueued(
+          cmd == 'ring' ? l10n.commandRing : l10n.commandStopRing,
+          isolateDeviceLabel(device.effectiveName),
         ),
       );
     } on DioException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(commandErrorText(l10n, cmd, device.model, e))),
+          SnackBar(content: Text(commandErrorText(
+            l10n, cmd, device.effectiveName, e, devicePlatform: device.platform,
+          ))),
         );
       }
     } finally {
@@ -288,7 +298,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                       side: BorderSide(color: tokens.border),
                     ),
                     child: showAllMode && allPins.isNotEmpty
-                        ? AspectRatio(
+                        ? MapCardFrame(
                             aspectRatio: 16 / 10,
                             child: _AllChildrenP13Map(
                               pins: allPins,
@@ -296,7 +306,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                             ),
                           )
                         : ping != null
-                            ? AspectRatio(
+                            ? MapCardFrame(
                                 aspectRatio: 16 / 10,
                                 child: ChildLocationMap(
                                   ping: ping,
@@ -616,7 +626,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
   }
 }
 
-class _AllChildrenP13Map extends StatefulWidget {
+class _AllChildrenP13Map extends ConsumerStatefulWidget {
   final List<({Child child, LocationPing ping, Device? device})> pins;
   final List<Geofence> geofences;
 
@@ -626,10 +636,10 @@ class _AllChildrenP13Map extends StatefulWidget {
   });
 
   @override
-  State<_AllChildrenP13Map> createState() => _AllChildrenP13MapState();
+  ConsumerState<_AllChildrenP13Map> createState() => _AllChildrenP13MapState();
 }
 
-class _AllChildrenP13MapState extends State<_AllChildrenP13Map> {
+class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> with GoogleMapWatchdog {
   GoogleMapController? _controller;
   bool _fitDone = false;
 
@@ -646,8 +656,21 @@ class _AllChildrenP13MapState extends State<_AllChildrenP13Map> {
   Widget build(BuildContext context) {
     final first = widget.pins.first;
     final tokens = context.tokens;
-    final useGoogle = mapIsAvailable(Theme.of(context).platform);
-    if (!useGoogle) {
+    final platform = Theme.of(context).platform;
+    final engine = ref.watch(mapEngineProvider)(platform);
+    watchGoogleMapLoad(mounting: engine == MapEngine.google);
+    if (engine != MapEngine.google) _controller = null;
+    if (engine == MapEngine.unavailable) {
+      return MapUnavailable(places: [
+        for (final item in widget.pins)
+          (
+            name: widget.pins.length > 1 ? item.child.displayName : null,
+            lat: item.ping.lat,
+            lng: item.ping.lng,
+          ),
+      ]);
+    }
+    if (engine == MapEngine.osmTest) {
       final osmCoords = [
         for (final item in widget.pins) ll.LatLng(item.ping.lat, item.ping.lng),
       ];
@@ -664,10 +687,7 @@ class _AllChildrenP13MapState extends State<_AllChildrenP13Map> {
               : null,
         ),
         children: [
-          fm.TileLayer(
-            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            userAgentPackageName: 'com.osratech.parent',
-          ),
+          const OsmTestTiles(),
           fm.CircleLayer(circles: [
             for (final item in widget.pins)
               if (item.ping.accuracyM > 0)
@@ -750,6 +770,10 @@ class _AllChildrenP13MapState extends State<_AllChildrenP13Map> {
           strokeWidth: 1,
         ),
     };
+    // #1812 (Ahmed R3 review 7666379910): this widget only renders in unfocused multi-child
+    // "All" mode, so do not expose an unlabelled "Open in Maps" pin for `first.ping`. Picking
+    // any child chip switches to the single-child view with that child's Directions action, and
+    // after a load timeout [MapUnavailable] names the child on each button.
     return GoogleMap(
       key: const ValueKey('p13AllChildrenMap'),
       initialCameraPosition: CameraPosition(
@@ -759,6 +783,7 @@ class _AllChildrenP13MapState extends State<_AllChildrenP13Map> {
       markers: markers,
       circles: circles,
       onMapCreated: (c) {
+        googleMapIsReady();
         _controller = c;
         _maybeFit();
       },

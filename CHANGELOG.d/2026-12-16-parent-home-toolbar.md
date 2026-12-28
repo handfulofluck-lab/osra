@@ -1,0 +1,1 @@
+Parent Home keeps the OSRA title visible on narrow screens by letting Add child wrap at large text sizes. Wrapped right-to-left labels have extra space beside the plus and below the text. Verified on synthetic Flutter screens, with phone testing still pending (#1922).

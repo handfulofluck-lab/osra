@@ -13,6 +13,8 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import 'fake_api_client.dart';
 
+class _FakeP13GoogleMapController extends Fake implements GoogleMapController {}
+
 /// #1179 P-13 Location tests (G18, G6, A2, A7, A8 + Kimi-Mac B1–B4).
 ///
 /// Mutant checks:
@@ -109,6 +111,8 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           p13LocationEnabledProvider.overrideWithValue(true),
           placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+          mapAvailableProvider.overrideWithValue((_) => true),
+          googleMapLoadTimeoutProvider.overrideWithValue(null),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -159,6 +163,8 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           p13LocationEnabledProvider.overrideWithValue(true),
           placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+          mapAvailableProvider.overrideWithValue((_) => true),
+          googleMapLoadTimeoutProvider.overrideWithValue(null),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -189,6 +195,8 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           p13LocationEnabledProvider.overrideWithValue(true),
           placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+          mapAvailableProvider.overrideWithValue((_) => true),
+          googleMapLoadTimeoutProvider.overrideWithValue(null),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -220,6 +228,8 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           p13LocationEnabledProvider.overrideWithValue(true),
           placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+          mapAvailableProvider.overrideWithValue((_) => true),
+          googleMapLoadTimeoutProvider.overrideWithValue(null),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -243,7 +253,7 @@ void main() {
 
   // Mutant: reverting `_AllChildrenP13Map` iOS fallback to `ChildLocationMap(pins.first)`
   // drops `osmPin-child-2` and fails this test (Kimi-Mac B5).
-  testWidgets('#1179 P-13 B5: no-Google-key / iPhone path renders both osmPin-child-1 and osmPin-child-2 in All mode',
+  testWidgets('#1179 P-13 B5: a test build with OpenStreetMap renders both osmPin-child-1 and osmPin-child-2 in All mode',
       (tester) async {
     final api = buildApi();
     await tester.pumpWidget(
@@ -252,6 +262,7 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           p13LocationEnabledProvider.overrideWithValue(true),
           placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+          osmTestMapsProvider.overrideWithValue(true),
         ],
         child: MaterialApp(
           theme: AppTheme.light.copyWith(platform: TargetPlatform.iOS),
@@ -339,6 +350,86 @@ void main() {
 
     expect(find.byKey(const ValueKey('p13MapCard')), findsNothing);
     expect(find.byKey(const ValueKey('p13PlaceCard')), findsNothing);
+  });
+
+  /// Mutant: return `true` from `mapIsAvailable(TargetPlatform.android, key: '')`
+  /// -> `p13AllChildrenMap` (`GoogleMap`) mounts.
+  testWidgets('#1812: P-13 Location on Android without a Maps key says so instead of drawing a blank GoogleMap', (tester) async {
+    final api = buildApi();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          p13LocationEnabledProvider.overrideWithValue(true),
+          placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FamilyMapScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('p13AllChildrenMap')), findsNothing);
+    expect(find.byKey(const ValueKey('p13AllChildrenOsmMap')), findsNothing);
+    expect(find.byKey(const ValueKey('mapUnavailable')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  /// #1812 (Ahmed R3 review 7666379910): in unfocused multi-child P-13 "All" mode, withhold
+  /// any unlabelled "Open in Maps" button for `first.ping`; picking a specific child switches
+  /// to the single-child view with that child's own Directions action.
+  /// Mutant: showing `p13-map-open-external` in `_AllChildrenP13MapState` fails the findsNothing check.
+  testWidgets('#1812: P-13 All mode withholds unlabelled Open in Maps; picking a child shows that child view', (tester) async {
+    final launched = <Uri>[];
+    final api = buildApi();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          p13LocationEnabledProvider.overrideWithValue(true),
+          placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+          mapAvailableProvider.overrideWith((ref) {
+            final failed = ref.watch(mapLoadFailedProvider);
+            return (_) => !failed;
+          }),
+          googleMapLoadTimeoutProvider.overrideWithValue(const Duration(seconds: 2)),
+          externalMapLauncherProvider.overrideWithValue((uri) async {
+            launched.add(uri);
+            return true;
+          }),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FamilyMapScreen(),
+        ),
+      ),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    final mapWidget = tester.widget<GoogleMap>(find.byKey(const ValueKey('p13AllChildrenMap')));
+    mapWidget.onMapCreated?.call(_FakeP13GoogleMapController());
+    await tester.pump(const Duration(seconds: 3));
+
+    expect(find.byKey(const ValueKey('p13-map-open-external')), findsNothing);
+    expect(mapWidget.padding, EdgeInsets.zero);
+    expect(launched, isEmpty);
+
+    // Picking child-2 switches to the single-child view for child-2 (Sam).
+    await tester.tap(find.byKey(const ValueKey('p13Chip-child-2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('p13AllChildrenMap')), findsNothing);
+    expect(find.byType(ChildLocationMap), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('p13PlaceCard')), matching: find.textContaining('Sam')), findsOneWidget);
+    expect(find.byKey(const ValueKey('p13DirectionsButton')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   for (final cfg in [

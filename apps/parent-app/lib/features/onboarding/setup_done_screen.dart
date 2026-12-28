@@ -35,7 +35,12 @@ class SetupDoneScreen extends ConsumerStatefulWidget {
 
   static List<String> _requiredGrantsFor(Device device) => [
         ..._androidRequiredGrants,
+        // ADR-0098: every Android phone, except one whose settings have no such switch.
+        if (device.capabilityGrants['battery'] != 'not_applicable') 'battery',
         if (device.capabilityFlavour == 'full') 'notification_listener',
+        // Only a phone that reports it: older child builds never send this key and must still finish.
+        if (device.capabilityGrants.containsKey('notifications'))
+          'notifications',
       ];
 
   @override
@@ -74,21 +79,28 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
     final l10n = context.l10n;
     final onboarding = ref.watch(onboardingProvider);
     final tokens = context.tokens;
-    return Scaffold(
+    void backFromDone() {
+      if (onboarding.pairingPending) {
+        ref.read(onboardingProvider.notifier).backToPairing();
+        context.go('/setup/pair');
+      } else {
+        ref.read(onboardingProvider.notifier).backToMonitoring();
+        final cid = onboarding.childId;
+        context.go(cid != null && cid.isNotEmpty
+            ? '/setup/monitoring?childId=${Uri.encodeQueryComponent(cid)}'
+            : '/setup/monitoring');
+      }
+    }
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) backFromDone();
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(l10n.onboardingDoneStepTitle),
-        leading: BackButton(onPressed: () {
-          if (onboarding.pairingPending) {
-            ref.read(onboardingProvider.notifier).backToPairing();
-            context.go('/setup/pair');
-          } else {
-            ref.read(onboardingProvider.notifier).backToMonitoring();
-            final cid = onboarding.childId;
-            context.go(cid != null && cid.isNotEmpty
-                ? '/setup/monitoring?childId=${Uri.encodeQueryComponent(cid)}'
-                : '/setup/monitoring');
-          }
-        }),
+        leading: BackButton(onPressed: backFromDone),
       ),
       body: SafeArea(
         child: RefreshIndicator(
@@ -126,6 +138,10 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                   final complete = isAndroid &&
                       device.capabilityFlavour.isNotEmpty &&
                       confirmed == requiredGrants.length;
+                  // The heading says that all is done only when nothing on this page is left to do.
+                  final allSet = (complete || isIos) &&
+                      confirmed == requiredGrants.length &&
+                      device.capabilityGrants['battery'] != 'missing';
                   return SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(AppSpace.xl),
@@ -146,8 +162,10 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                           Semantics(
                             header: true,
                             child: Text(
-                              l10n.p06ProgressTitle(
-                                  firstStrongIsolate(childName)),
+                              allSet
+                                  ? l10n.onboardingDoneTitle
+                                  : l10n.p06ProgressTitle(
+                                      firstStrongIsolate(childName)),
                               key: const ValueKey('onboardingDoneTitle'),
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),
@@ -208,6 +226,7 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                 },
               ),
         ),
+      ),
       ),
     );
   }

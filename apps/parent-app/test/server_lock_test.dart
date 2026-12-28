@@ -8,10 +8,13 @@ import 'package:familyshield_parent/api/client.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
 import 'package:familyshield_parent/push/background_push.dart';
 
+import 'test_app.dart';
+
 /// osra-security#8 F3, the child's rule from #553: a build with `API_BASE` built in (the store builds) talks to
 /// that server only. A typed URL, a URL saved by an earlier build, and a wake all end at the built-in server, and
 /// the login field is locked. A build without it keeps today's editable field.
 void main() {
+  installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
   const builtIn = 'https://api.osratech.com';
   const other = 'https://other.example';

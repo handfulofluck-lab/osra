@@ -1,6 +1,7 @@
 /* #511: the iPhone block screen, the same wording as the Android agent (values/strings.xml). */
 "block_title_blocked" = "This app is blocked by your parent";
 "block_request_access" = "Request access";
+"block_open_osra" = "Open OSRA Kids";
 "block_exit_home" = "Close app";
 /* %1$@ is the window (Bedtime, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "Blocked by %1$@ until %2$@";
@@ -116,3 +117,18 @@
 "ring_pin_title" = "Parent PIN";
 "ring_notification_title" = "Your parent is ringing this phone";
 "ring_notification_body" = "Open OSRA Kids so your parent can enter the parent PIN.";
+
+/* #2030 SOS: the Android child app's approved lines, word for word (values/strings.xml). %@ is the seconds left, digits 0-9. */
+"sos_need_help" = "Need help right now?";
+"sos_button" = "SOS";
+"sos_sending" = "Sending SOS in %@…";
+"sos_stay_calm" = "Stay calm — tap Cancel if this was accidental.";
+"sos_cancel" = "Cancel";
+"sos_cancelled" = "SOS cancelled.";
+"sos_sending_title" = "Sending SOS…";
+"sos_queued_title" = "Queued. Will send when online.";
+"sos_sent_title" = "Alert sent";
+"sos_sent_body" = "OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.";
+"sos_failed_title" = "SOS could not be sent.";
+"sos_retry" = "Try again";
+"sos_close" = "Close";

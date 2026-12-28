@@ -5,6 +5,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/locale_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 
 /// Settings → Appearance. The theme choice is persisted through
 /// `themeModeProvider` (`shared_preferences` key `theme_mode`); `System`
@@ -45,7 +46,7 @@ class AppearanceScreen extends ConsumerWidget {
     final fitsSingleLine = availableWidth > 0 && maxLabelWidth * 3 <= availableWidth;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.appearanceTitle)),
+      appBar: fittingAppBar(context, title: l10n.appearanceTitle),
       body: ListView(
         padding: const EdgeInsets.all(AppSpace.lg),
         children: [
@@ -162,6 +163,7 @@ class AppearanceScreen extends ConsumerWidget {
                 key: const ValueKey('localeSelector'),
                 value: appLocaleName(locale),
                 isExpanded: true,
+                itemHeight: null,
                 items: [
                   DropdownMenuItem(value: 'system', child: Text(l10n.system)),
                   for (final code in kSupportedLanguageCodes)
@@ -185,7 +187,7 @@ class AppearanceScreen extends ConsumerWidget {
               'en' => l10n.englishAlwaysOn,
               'ar' => l10n.arabicAlwaysOn,
               final String code when kSupportedLanguageCodes.contains(code) =>
-                languageAutonym(code),
+                l10n.languageAlwaysOn(languageAutonym(code)),
               _ => l10n.followingLanguage(deviceLanguage),
             },
             style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant),

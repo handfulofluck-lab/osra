@@ -212,7 +212,7 @@ void main() {
             scrollable: find.byType(Scrollable).first);
         expect(
             find.text(l10n
-                .socialAlertFromContactOnly(l10n.socialAlertUnknownContact)),
+                .socialAlertChatWithContact(l10n.socialAlertUnknownContact)),
             findsOneWidget);
         expect(tester.takeException(), isNull);
       });
@@ -241,7 +241,7 @@ void main() {
       final l10n = lookupAppLocalizations(const Locale('en'));
       expect(
           find.text(
-              l10n.socialAlertFromContactOnly(l10n.socialAlertUnknownContact)),
+              l10n.socialAlertChatWithContact(l10n.socialAlertUnknownContact)),
           findsOneWidget);
       expect(find.textContaining('•••• 0124'), findsOneWidget);
       expect(find.textContaining('202 555'), findsNothing);

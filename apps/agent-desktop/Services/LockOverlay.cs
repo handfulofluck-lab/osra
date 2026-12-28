@@ -155,6 +155,7 @@ internal static class LockOverlay
             TopMost = true;
             ShowInTaskbar = false;
             BackColor = Color.FromArgb(0x1F, 0x2A, 0x44);
+            AgentStrings.ApplyFormDirection(this);
 
             var messageLabel = new Label
             {
@@ -169,7 +170,7 @@ internal static class LockOverlay
             if (showPinInput)
             {
                 var pinBox = new TextBox { PasswordChar = '*', Width = 180 };
-                var unlockButton = new Button { Text = "Unlock" };
+                var unlockButton = new Button { Text = AgentStrings.OverlayUnlockButton(), AutoSize = true };
                 unlockButton.Click += (_, __) =>
                 {
                     if (ParentPinPolicy.Matches(pin, pinBox.Text))

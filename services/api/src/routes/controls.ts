@@ -5,7 +5,7 @@ import { getJson, publishJson } from "../redis.js";
 import { requireParent, requireFamily, requirePermission } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
-import { latestChildInternet, requestChildInternet } from "../lib/childInternet.js";
+import { latestChildInternet, parseRetryOf, requestChildInternet } from "../lib/childInternet.js";
 import { defaultRuleSetRow } from "../lib/defaultRules.js";
 import { filterAgentRules, toApiRuleSet } from "../lib/ruleSync.js";
 import { actingAdultName, withByName } from "../lib/actingAdult.js";
@@ -37,8 +37,28 @@ async function fanOutToDevices(childId: string, type: string, payload: Record<st
 export async function controlsRoutes(app: FastifyInstance) {
   const changeInternet = (paused: boolean) => async (req: FastifyRequest, reply: FastifyReply) => {
     const { childId } = req.params as { childId: string };
-    if (!(await requestChildInternet(childId, paused, await actingAdultName(req)))) {
+    const parsedRetry = parseRetryOf(req.body);
+    if (!parsedRetry.ok) return reply.code(400).send({ error: "invalid_retry_of" });
+    const result = await requestChildInternet(
+      childId,
+      paused,
+      await actingAdultName(req),
+      parsedRetry.retryOf ? { retryOf: parsedRetry.retryOf } : undefined,
+    );
+    if (result.kind === "child_not_found") {
       return reply.code(404).send({ error: "child_not_found" });
+    }
+    if (result.kind === "stale") {
+      return reply.code(409).send({ error: "retry_stale" });
+    }
+    if (parsedRetry.retryOf) {
+      return {
+        childId,
+        paused,
+        retryChecked: true,
+        requestId: result.operationId,
+        generation: result.generation,
+      };
     }
     return { childId, paused };
   };

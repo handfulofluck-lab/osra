@@ -149,6 +149,28 @@ final class RingControllerTests: XCTestCase {
         for _ in 0..<8 { await Task.yield() }
     }
 
+    /// Waits until `condition` holds, up to `timeout` (#1764).
+    ///
+    /// A fixed number of `Task.yield()` calls is a bet on how the runner schedules the controller's own
+    /// tasks: on a busy Mac eight yields were not enough and `testTimeoutStopsAudio` read `stopCalls == 0`
+    /// against a controller that had done nothing wrong. Waiting on the observable outcome removes the bet.
+    /// `flushTasks()` stays for the tests that assert *nothing* happened, where waiting cannot help.
+    private func waitUntil(
+        _ what: String,
+        timeout: Duration = .seconds(2),
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ condition: () -> Bool
+    ) async {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while ContinuousClock.now < deadline {
+            if condition() { return }
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        XCTFail("timed out after \(timeout) waiting for \(what)", file: file, line: line)
+    }
+
     func testRingBelowIOS26ReturnsUnsupportedOS() async {
         backend = FakeRingBackend(available: false)
         let controller = controller()
@@ -836,9 +858,9 @@ extension RingControllerTests {
         await controller.start(id)
         uptime = 10
         clockDriving = true
-        await flushTasks()
+        await waitUntil("the deadline to stop the ring") { backend.stopCalls == [id] }
         XCTAssertEqual(backend.stopCalls, [id])
-        XCTAssertEqual(reporter.calls.map(\.state), [.timedOut])
+        await waitUntil("the timeout report") { reporter.calls.map(\.state) == [.timedOut] }
         XCTAssertNil(controller.state)
     }
 
@@ -855,13 +877,12 @@ extension RingControllerTests {
         clockDriving = true
         await controller.start(id)
         uptime = 10
-        await flushTasks()
+        await waitUntil("the first sleep to advance the clock") { uptime == 309.9 }
         XCTAssertEqual(uptime, 309.9)
         XCTAssertTrue(backend.stopCalls.isEmpty)
         uptime = 310
         await controller.resume()
-        await flushTasks()
-        XCTAssertEqual(backend.stopCalls, [id])
+        await waitUntil("the deadline after resume") { backend.stopCalls == [id] }
     }
 
     func testCancellationFailureIsFailedAndRetriedWithoutFalseDelivery() async {
@@ -1071,7 +1092,7 @@ extension RingControllerTests {
         await controller.start(id)
         uptime += 300
         clockDriving = true
-        await flushTasks()
+        await waitUntil("the timeout task to stop the audio") { audioPlayer.stopCalls == 1 }
         XCTAssertEqual(audioPlayer.startCalls, 1)
         XCTAssertEqual(audioPlayer.stopCalls, 1)
     }
