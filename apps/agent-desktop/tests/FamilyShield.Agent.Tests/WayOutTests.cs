@@ -35,6 +35,8 @@ public sealed class WayOutTests
             return StartGives;
         }
         public int Ended;
+        public Func<TimeSpan, string?> ProcessAt = _ => "7 100";
+        public string? Process() => IsStopped ? null : ProcessAt(Now);
         public void End(string program) => Ended++;
         public bool Answers(string program) { Asked++; return program == Program && AnswersAt(Now); }
 
@@ -82,6 +84,22 @@ public sealed class WayOutTests
         Assert.Equal(CanRun.No, crashes.Ask());
         Assert.Equal(0, crashes.Ended);
         Assert.True(crashes.Starts > 10);
+    }
+
+    // It crashes and Windows starts it again, so at every look it "runs". Mutants: compare only the number, which Windows gives
+    // out again; look only at the end.
+    [Theory]
+    [InlineData("7 100", "8 200")]
+    [InlineData("7 100", "7 200")]
+    [InlineData("7 100", null)]
+    public void AServiceThatIsStartedAnewDuringTheMinuteCannotRun(string before, string? later)
+    {
+        var service = new FakeService { AnswersAt = _ => false, ProcessAt = now => now < TimeSpan.FromSeconds(30) ? before : later };
+        Assert.Equal(CanRun.No, service.Ask());
+        Assert.Equal(0, service.Ended);
+        // And back to the first look: a change in the middle counts too.
+        service = new FakeService { AnswersAt = _ => false, ProcessAt = now => now.TotalSeconds is > 20 and < 30 ? later : before };
+        Assert.Equal(CanRun.No, service.Ask());
     }
 
     // The removal believes a record only when nobody else could write or read it. Mutants: look at the rights to write only; pass
@@ -241,6 +259,7 @@ public sealed class WayOutTests
         Assert.Equal(ours, OurDnsLists.IsOurs(servers, v6));
         Assert.Equal(AdapterDns.IsOurs(servers, v6), OurDnsLists.IsOurs(servers, v6));
         Assert.Equal(AdapterDns.JournalPath, @"HKLM\" + OurRecord.Lists);
+        Assert.Equal(AdapterDns.LastPath, @"HKLM\" + OurRecord.Last);
     }
 
     // Mutants: another word on one of the two sides; hang up before the other side has read it.

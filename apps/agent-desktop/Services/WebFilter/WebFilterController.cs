@@ -172,7 +172,7 @@ public static class WebFilterCleanup
             var registry = new WindowsMachineRegistry();
             new OldProxyCleanup(registry, log).Run();
             // A setting that could not be put back stays saved for the next try.
-            foreach (var path in new[] { AdapterDns.JournalPath, BrowserPolicies.JournalPath, @"HKLM\SOFTWARE\OSRA\WebFilter" })
+            foreach (var path in new[] { AdapterDns.JournalPath, AdapterDns.LastPath, BrowserPolicies.JournalPath, @"HKLM\SOFTWARE\OSRA\WebFilter" })
                 registry.DeleteKeyIfEmpty(path);
         }
         catch (Exception ex)

@@ -1042,7 +1042,9 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
   safe mode, where services don't start. Only a unit test covers it, and it is on the list for the check by hand;
 - on Windows 11 only: ten rounds of "VPN on, VPN off, stop the service", and a removal right after a VPN. Five seconds later no
   connection may have a DNS list that starts with this computer, for IPv4 and for IPv6. In one run Windows had brought such a list
-  back; since then the service looks for a second whether it stays away, and the log of the run says how often it did not;
+  back; since then the service looks for a second whether it stays away, and the log of the run says how often it did not.
+  What each connection had after the stop stays written down until the next start has looked, so a list that comes back later is
+  replaced by the family's own too;
 - removal right after a crash: every DNS list and browser policy is as it was before OSRA.
 
 ##### A Windows that is too old (#2287)

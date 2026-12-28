@@ -8,27 +8,30 @@ using Microsoft.Win32;
 namespace OSRA.WayOut
 {
     /// <summary>
-    /// The service's record of the DNS lists from before OSRA. The service throws an entry away when it has put the list back,
-    /// but Windows can bring our list back after that. So the removal copies the record before it stops the service, and hands
-    /// the copy to the service's own clean-up. A list that the family typed in is then never lost.
+    /// The service's record of the DNS lists from before OSRA, and of the lists after its last stop. Windows can bring our list
+    /// back when the service no longer looks. So the removal copies the record before it stops the service, and hands the copy to
+    /// the service's own clean-up. A list that the family typed in is then never lost.
     /// </summary>
     internal static class OurRecord
     {
         internal const string Root = @"SOFTWARE\OSRA\WebFilter";
         internal const string Lists = Root + @"\Dns";
+        internal const string Last = Root + @"\LastDns";
         internal const string Copy = @"SOFTWARE\OSRA\RemovalDns";
         internal const string Rights = "D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)";
 
         public static void KeepCopy(RegistryKey machine, Action<string> log)
         {
             DropCopy(machine);
-            using (var record = Open(machine, Lists, false, log))
-            {
-                if (record == null || record.ValueCount == 0) return;
-                using (var copy = Create(machine, Copy))
-                    foreach (var name in record.GetValueNames())
-                        if (record.GetValue(name) is string list) copy.SetValue(name, list);
-            }
+            // The one from before OSRA goes last, because it counts more.
+            foreach (var place in new[] { Last, Lists })
+                using (var record = Open(machine, place, false, log))
+                {
+                    if (record == null || record.ValueCount == 0) continue;
+                    using (var copy = Create(machine, Copy))
+                        foreach (var name in record.GetValueNames())
+                            if (record.GetValue(name) is string list) copy.SetValue(name, list);
+                }
         }
 
         /// <summary>Only what the record no longer has. What it has is newer.</summary>
@@ -45,6 +48,9 @@ namespace OSRA.WayOut
         }
 
         public static void DropCopy(RegistryKey machine) => machine.DeleteSubKeyTree(Copy, false);
+
+        /// <summary>The very last: nobody comes after the removal who could need it.</summary>
+        public static void DropLast(RegistryKey machine) => machine.DeleteSubKeyTree(Last, false);
 
         /// <summary>Null when it isn't there, or when an ordinary account could read or write it: then it counts as not there.</summary>
         internal static RegistryKey? Open(RegistryKey machine, string path, bool write, Action<string> log)
