@@ -55,6 +55,8 @@ async function removeFamilyEvent(ids: { family: string; parent: string; child: s
 
 describeDatabase("social feedback database migration and cascade (#1065)", () => {
   beforeAll(async () => {
+    // The counts read through the app's own client, which takes its address when it is first imported.
+    process.env.DATABASE_URL = databaseUrl;
     db = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
     await db.$executeRawUnsafe("DROP SCHEMA public CASCADE");
     await db.$executeRawUnsafe("CREATE SCHEMA public");
@@ -186,7 +188,6 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
 
   // Mutants in the query: leave out the parent, join the voter wrongly, or drop the approval check.
   it("counts votes only for the parent with the separate approval for AI model learning (#1373)", async () => {
-    process.env.DATABASE_URL = databaseUrl;
     const { aggregateSocialEventFeedback, writeSocialEventFeedback } = await import("../src/lib/socialFeedback.js");
     const { family, parent, child, event } = await createFamilyEvent();
     const other = await db.parent.create({
