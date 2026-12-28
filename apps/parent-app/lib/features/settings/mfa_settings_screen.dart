@@ -7,6 +7,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/mfa_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
+import '../../providers/phone_mfa_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
 import '../auth/mfa_reset_approval_screen.dart';

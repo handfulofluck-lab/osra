@@ -665,6 +665,15 @@ final _twoStep = [
         await d.type('mfaEnrollCode', '123456');
         await d.tap('mfaVerifyButton');
       }),
+  ScreenCase('mfa-set-up.no-longer-works',
+      screen: (_) => const MfaEnrollScreen(),
+      routes: (f) => {..._textOnly(f), 'POST /v1/auth/mfa/verify': (_) => const FakeHttpError(400, {'error': 'mfa_not_enrolled'})},
+      open: (d) async {
+        await d.type('reauthPassword', 'a-made-up-password');
+        await d.tap('reauthConfirm');
+        await d.type('mfaEnrollCode', '123456');
+        await d.tap('mfaVerifyButton');
+      }),
   ScreenCase('mfa-recovery-codes',
       screen: (_) => const RecoveryCodesScreen(
           batch: models.RecoveryCodeBatch(codes: GalleryFamily.recoveryCodes, sessionKept: true))),
