@@ -1,0 +1,44 @@
+name: package-findings
+
+# Known high and critical security findings in the npm packages we ship (#637). Daily, because a finding appears
+# without any change of ours; on pull requests only when the packages or the accepted list change, so a new
+# finding never stops an unrelated pull request.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pnpm-lock.yaml"
+      - "scripts/check-package-findings.mjs"
+      - "scripts/package-findings-accepted.json"
+      - ".github/workflows/package-findings.yml"
+  pull_request:
+    paths:
+      - "pnpm-lock.yaml"
+      - "scripts/check-package-findings.mjs"
+      - "scripts/package-findings-accepted.json"
+      - ".github/workflows/package-findings.yml"
+  schedule:
+    - cron: "47 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-findings-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package-findings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4   # version comes from package.json "packageManager"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: The check itself answers as its rows say
+        run: node scripts/check-package-findings.mjs --selftest
+      - name: No high or critical finding that nobody has looked at
+        run: node scripts/check-package-findings.mjs

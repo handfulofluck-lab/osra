@@ -9,6 +9,7 @@ import com.familyshield.agent.network.dto.RuleSetDto
 import com.familyshield.agent.network.dto.SchoolHoursDto
 import com.familyshield.agent.network.dto.ScreenTimeRuleDto
 import com.familyshield.agent.network.dto.WebFilterRuleDto
+import com.familyshield.agent.social.SwitchOffMarks
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import java.io.IOException
@@ -25,6 +26,32 @@ import org.junit.Test
 import org.mockito.Mockito
 
 class RuleRepositoryRefreshTest {
+
+    @Test
+    fun `a switch that goes off is marked before the rules are stored or used, and never during a pause`() = runBlocking {
+        // ADR-0094 §5. Mutant: marking after the save loses the "off" when the app is killed in between.
+        for (paused in listOf(false, true)) {
+            val api = Mockito.mock(ApiService::class.java)
+            val settings = Mockito.mock(AgentSettings::class.java)
+            val consent = Mockito.mock(ConsentState::class.java)
+            val childId = AtomicReference<String?>(null)
+            val initChildIdRead = CountDownLatch(1)
+            val marks = SwitchOffMarks(null) { 1_000L }
+            var markedAtSave: Set<String>? = null
+            Mockito.`when`(settings.childId()).thenAnswer { childId.get().also { initChildIdRead.countDown() } }
+            Mockito.`when`(consent.isPaused()).thenReturn(paused)
+            Mockito.`when`(settings.saveRulesJson(Mockito.anyString())).thenAnswer { markedAtSave = marks.toDelete().keys; Unit }
+            Mockito.`when`(api.getRules("child-1")).thenReturn(RuleSetDto(socialMonitoring = mapOf("telegram" to false, "sms" to true)))
+            val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+            val repository = RuleRepository(
+                api, settings, moshi, Mockito.mock(BlocklistStore::class.java), null, consent, Mockito.mock(PackageFacts::class.java), marks,
+            )
+            assertTrue(initChildIdRead.await(2, TimeUnit.SECONDS))
+            childId.set("child-1")
+            repository.refresh()
+            assertEquals("paused: $paused", if (paused) emptySet() else setOf("telegram"), markedAtSave)
+        }
+    }
 
     @Test
     fun `a failed rules save returns null then a retry succeeds only after persistence`() = runBlocking {
