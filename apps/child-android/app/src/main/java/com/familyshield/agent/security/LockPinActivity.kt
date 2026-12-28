@@ -1,5 +1,6 @@
 package com.familyshield.agent.security
 
+import android.graphics.Color
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -53,6 +54,12 @@ class LockPinActivity : TamperGuardActivity() {
     override val lockGate: Boolean = true
 
     override fun onPinVerified(): Boolean {
+        // The page draws behind the bars, or their dark icons would lie on Android's black strip.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
         setContent {
             val darkTheme = isSystemInDarkTheme()
             SideEffect {
