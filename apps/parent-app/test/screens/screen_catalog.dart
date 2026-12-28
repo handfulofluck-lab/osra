@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:familyshield_parent/api/models.dart' as models;
 import 'package:familyshield_parent/api/phone_mfa_api.dart';
+import 'package:familyshield_parent/core/owner_presence.dart';
 import 'package:familyshield_parent/features/auth/forgot_password_screen.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/auth/mfa_recovery_screen.dart';
@@ -15,6 +16,7 @@ import 'package:familyshield_parent/features/coach/coach_content.dart';
 import 'package:familyshield_parent/features/content/snippet_vault_modal.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
+import 'package:familyshield_parent/features/pairing/pair_p05_screen.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
@@ -196,6 +198,21 @@ final _home = [
                 },
           },
       open: (d) => d.tap('retryInternet-child-2')),
+  ScreenCase('home.lock-refused-later',
+      route: '/',
+      routes: (f) => {
+            ...f.routes(
+          me: f.me(devices: [
+            for (final d in f.me()['devices'] as List) {...(d as Map<String, dynamic>), 'childId': 'child-1', 'status': 'online'},
+          ]),
+          alerts: []),
+            'GET /v1/devices/dev-2/commands/history': (_) => {
+                  'items': [
+                    commandJson('late', 'lock', 'failed', f.now.subtract(const Duration(minutes: 5)),
+                        deviceId: 'dev-2', result: const {'reason': 'lock_screen_unavailable'}),
+                  ],
+                },
+          }),
   ScreenCase('home.offline', route: '/', routes: (_) => {'GET /v1/family/me': (_) => const FakeNetworkError()}),
   ScreenCase('home.reset-request',
       route: '/',
@@ -298,6 +315,17 @@ final _alerts = [
 
 Map<String, FakeRoute> _iphoneOnly(GalleryFamily f) => f.routes(me: f.me(devices: [f.mayaPhone, f.omarIphone]));
 
+const _notConfirmed = [
+  ('unlock-closed', OwnerPresence.cancelled),
+  ('no-screen-lock', OwnerPresence.unavailable),
+];
+
+/// The pairing page asks the server about the code every two seconds.
+Future<void> _nextClaimRead(ScreenDriver d) async {
+  await d.tester.pump(const Duration(seconds: 2));
+  await d.settle();
+}
+
 Future<void> _deviceMenu(ScreenDriver d, String item) async {
   await d.tap('deviceActionsMenu-dev-1');
   await d.tap('${item}DeviceMenuItem-dev-1');
@@ -347,6 +375,15 @@ final _child = [
   ScreenCase('child.remove-device-dialog', route: '/child/child-1', open: (d) => _deviceMenu(d, 'remove')),
   ScreenCase('child.remove-device-dialog-text-codes-only',
       route: '/child/child-1', routes: _textCodesOnly, open: (d) => _deviceMenu(d, 'remove')),
+  // The parent closed the phone's own unlock window, or the phone has no screen lock: nothing was sent.
+  for (final (name, result) in _notConfirmed)
+    ScreenCase('child.remove-device-$name',
+        route: '/child/child-1',
+        routes: (_) => {'DELETE /v1/devices/dev-1': (_) => FakeNotConfirmed(result)}, open: (d) async {
+      await _deviceMenu(d, 'remove');
+      await d.type('removeDevicePasswordField', 'a-made-up-password');
+      await d.tap('removeDeviceConfirmButton');
+    }),
   ScreenCase('child.wind-down-dialog',
       route: '/child/child-1', open: (d) => d.tapOn(find.widgetWithText(OutlinedButton, d.l10n.windDown))),
   ScreenCase('child.apps-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabApps)),
@@ -380,6 +417,20 @@ final _child = [
     ScreenCase('child-pair.$status',
         route: '/child/child-1/pair',
         routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)}),
+  // The pairing page of a build without the new one (OSRA_UX_P05 off), from a child and in the first setup.
+  for (final status in ['pending', 'paired']) ...[
+    ScreenCase('child-pair.first-page-$status',
+        route: '/child/child-1/pair',
+        overrides: [p05PairEnabledProvider.overrideWithValue(false)],
+        routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)},
+        open: _nextClaimRead),
+    ScreenCase('setup-pair.first-page-$status',
+        route: '/setup/pair',
+        prefs: const {'onboarding_child_id': 'child-1'},
+        overrides: [p05PairEnabledProvider.overrideWithValue(false)],
+        routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)},
+        open: _nextClaimRead),
+  ],
   const ScreenCase('child-commands', route: '/child/child-1/commands'),
   const ScreenCase('child-consent', route: '/child/child-1/consent'),
   for (final reason in ['revoked', 'expired'])
@@ -392,6 +443,14 @@ final _child = [
   const ScreenCase('child-remove', route: '/child/child-1/remove', extra: 'Maya'),
   const ScreenCase('child-remove.text-codes-only',
       route: '/child/child-1/remove', extra: 'Maya', routes: _textCodesOnly),
+  for (final (name, result) in _notConfirmed)
+    ScreenCase('child-remove.$name',
+        route: '/child/child-1/remove',
+        extra: 'Maya',
+        routes: (_) => {'DELETE /v1/family/children/child-1': (_) => FakeNotConfirmed(result)}, open: (d) async {
+      await d.type('removeChildPasswordField', 'a-made-up-password');
+      await d.tap('removeChildConfirmButton');
+    }),
   const ScreenCase('child-reports', route: '/child/child-1/reports'),
   ScreenCase('child-reports.app-list-off', route: '/child/child-1/reports', routes: (f) {
     final all = f.insights('child-1');

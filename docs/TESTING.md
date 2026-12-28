@@ -230,6 +230,20 @@ covers accepted UTC/Z history bounds. These are fictional transport fixtures, no
 child uploaded a point, Locate completed, or staging C5 passed. Keep #869 open for current-build
 runtime evidence; #871 owns the shared friendly-error and Retry UI.
 
+For the parent map after a dropped live connection and the age of a shown position (#1867, #1357), run
+`flutter test test/location_reconnect_1867_test.dart test/freshness_ticks_1357_test.dart test/location_p13_test.dart test/ios_location_resume_test.dart`
+from `apps/parent-app`. The reconnect rows open a loopback WebSocket and fake the HTTP routes. The
+missed position is never announced over the socket: expect one extra latest-location read for the watched
+child after the reconnect, none for an unwatched child, a failed retry, a first connection or a session that
+ended, and no Locate command. On Windows the client can be ready before the server's accept callback, so the
+row waits up to three seconds for it. The age rows move only the clock: "Updated just now" must count up
+on an open screen, turn to the warning after 30 minutes, and read the clock again when the app comes
+back. Removing the timer or the resume listener must turn them red. After ten failed tries an
+open app tries once a minute, a hidden one not at all; coming back to the app reconnects, on Android only when
+the connection is down. For pictures set `OSRA_FRAME_DIR` and run `test/location_freshness_frames_1867_test.dart`. The guard for a pending reconnect timer
+is defensive and has no red row. None of this proves how old a position is on a real phone: that needs
+the fix, upload and shown times from a handset (§5e).
+
 For the child card’s saved-place labels and pin action (#984), run
 `flutter test test/child_location_row_test.dart test/child_location_view_test.dart test/ltr_isolates_test.dart test/p07_home_screen_test.dart test/family_map_l10n_test.dart`
 from `apps/parent-app`. The widget checks cover the exact reported pin, expiry of saved-place labels,
@@ -341,7 +355,7 @@ params and generic lock-screen bodies. These are software gates, not a handset r
 | Redis | `C:\KARIM\tools\redis\redis-server.exe --port 6379` |
 | JDK 17 + Android SDK | `C:\KARIM\tools\jdk-17`, `C:\KARIM\tools\android-sdk` (`ANDROID_HOME` **must** be set, or gradle fails with "SDK location not found") |
 | Flutter | `C:\KARIM\tools\flutter\bin` (3.47.1) — **not** on this host's `PATH`: `export PATH="/c/KARIM/tools/flutter/bin:$PATH"` before any `flutter` command |
-| .NET 8 SDK | `C:\KARIM\tools\dotnet` |
+| .NET SDK | `C:\KARIM\tools\dotnet` (still .NET 8 on 25 Dec 2026; the Windows app needs a .NET 10 SDK since #2210) |
 | Python 3.11+ | system python; AI tests need `services/ai-engine/requirements-dev.txt` |
 
 Stack + secrets: the host launcher is `C:\KARIM\familyshield\dist\start-backend.bat` — **outside this
@@ -748,7 +762,7 @@ detached signature that does not match `OSRA_FULL_UPDATE_STAGING_KEY` before any
 set through `GITHUB_ENV`, not the unavailable job-level `runner.temp` expression context.
 `scripts/staging-update-manifest.mjs` requires the named CI-test key for signing and the built-in `GITHUB_TOKEN`
 only for publication on `refs/heads/main`; local contract tests never create a release or use real key material. |
-| `agent-desktop.yml` | `apps/agent-desktop/**` | Debug and Release `dotnet test`, co-located self-contained win-x64 service/tray publishes and the unsigned `OSRA.Windows-W1-unsigned` artifact, on a Windows runner (billed above the Linux rate, about 1.67× at the 2026 rates). A second job, `web-filter`, runs `run-windows-web-filter.ps1` on a machine of its own |
+| `agent-desktop.yml` | `apps/agent-desktop/**` | Debug and Release `dotnet test`, co-located self-contained win-x64 service/tray publishes and the unsigned `OSRA.Windows-W1-unsigned` artifact, on a Windows runner (billed above the Linux rate, about 1.67× at the 2026 rates). A second job, `web-filter`, runs `run-windows-web-filter.ps1` on a machine of its own. `windows-11` runs the unit tests, the pipe check, the installer rows and the web filter rows on GitHub's Windows 11 (`windows-11-arm`), once with the win-arm64 and once with the win-x64 package. That machine has an Arm processor, so win-x64 runs there through Windows' own translation |
 | `ai-engine.yml` | `services/ai-engine/**` | `pytest`, then the evaluation banks, the generated-set check and the regex-scorer evaluation |
 | `ios-ci.yml` | six path patterns: `apps/child-ios/**`, `apps/parent-app/ios/**`, the workflow itself, and the three API contract files (`services/api/src/routes/devices.ts`, `services/api/src/routes/alerts.ts`, `services/api/src/lib/internalAuth.ts`); `push` runs on `main` only, plus weekly Monday 01:23 and `workflow_dispatch` | The **child** agent's iOS gate (SwiftPM build + `generic/platform=iOS Simulator`). Since 2026-10-24 it is no longer the only iOS gate: the parent app's Flutter iOS build is the `parent-app-ios` job in `parent-app.yml` |
 | `api-image.yml` | PRs touching what the image is built from: `services/api/**`, `packages/**`, the root package files, `.dockerignore` | Builds `services/api/Dockerfile` from the repo root (`docker/build-push-action`, `push: false`, `linux/arm64` on GitHub's arm64 runner) and runs `services/api/scripts/verify-image.sh` inside the result, then migrates, seeds twice and boots the image against Postgres and Redis. `verify-image.sh` also checks that the single `eu-central-1` RDS root CA is at `/app/certs/rds-eu-central-1-rsa2048-g1.pem` (exactly one certificate, readable and not writable by the API's user, #919), that with `DATABASE_TLS_VERIFY=required` the image refuses to boot on an unverified database URL or on a multi-certificate `sslcert` bundle (`/app/certs/rds-global-bundle.pem`) without printing the URL (#766 item 3, #919), and runs `scripts/check-db-tls.mjs` inside the `linux/arm64` image against a local TLS PostgreSQL wire server to prove right-first 2-cert bundles connect while wrong-first 2-cert bundles are refused on OpenSSL (#924 review). The Dockerfile has no `|| true`, so a failed install or build fails the PR, and a build that cannot migrate or seed fails it too. ECR stores images rather than building them; publishing needs an OIDC role scoped to the one repository (#258) |
@@ -929,7 +943,7 @@ node scripts/check-ci-cost-guardrails.mjs   # the #613 cheaper-CI structural con
 
 ### Windows W1 service and tray (#623)
 
-Run from `apps/agent-desktop` with the .NET 8 SDK installed:
+Run from `apps/agent-desktop` with the .NET 10 SDK installed (`global.json` there refuses any other):
 
 ```bash
 dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo
@@ -1024,6 +1038,13 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 - the family's plan is paused (#2024): nothing is filtered and every setting is as before OSRA, also after a stop and
   after the process is killed; the filter is back when the plan runs again. That nothing about visited sites is recorded
   or reported during the pause is a unit test (`NothingAboutVisitedSitesIsKeptOrSentWhileThePlanIsPaused`), not a row here;
+- a DNS server on IPv6: Windows asks the filter first, the blocked site stays closed, and the earlier list is back after a
+  stop. Nobody answers at that address, so the row goes by Windows' own firewall record: it must name OSRA's rule as what
+  stopped a question from the child's account. The same row runs against an IPv4 server outside, and both run before the
+  installation, where the record must name nothing;
+- on Windows 11 only: the three browsers with open windows, and an SSTP VPN that the child makes in Windows' own settings
+  with a DNS server of its own that would open the blocked site. The other end is `WebFilterProbe`. Only the VPN's own network
+  goes through the tunnel, not all traffic;
 - ten stops of the service: in the moment in which Windows calls it stopped, every DNS list is back;
 - five stops that are cut off between IPv4 and IPv6, as Windows may do when the computer shuts down: the next start and a normal
   stop bring both back. A real restart in the middle of a stop is part of the check by hand;
