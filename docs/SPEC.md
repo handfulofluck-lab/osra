@@ -104,6 +104,19 @@ the same erasure as `DELETE /v1/family/children/:id`, then the family's rows, ev
 `409 owner_must_delete_family` route each role to its operation. Nothing is kept except `RevokedToken`
 ids until their tokens would have expired (at most 8 days) and the database backups until they rotate
 out. A deleted parent's tokens answer `401 session_revoked` from then on.
+**After a restore from a backup.** What a family ended stays ended. Triggers (migration 0107) write one `RestoreAct` row
+in the same transaction as every deletion, withdrawal and ended access: the kind, a technical id, a few flags and the
+time, never a name, address or text. With `RESTORE_RECORD_BUCKET` set, the API copies the rows within seconds into
+numbered files outside the database that are written once and each carry the hash of the one before; an empty file every
+five minutes shows that the record goes on. Before the API listens or starts a job it compares both sides, and it stays
+closed when the files hold acts the database doesn't know, when a file is missing, or when `RESTORE_ID` (a new word for
+every restore) isn't the one in the database. `node dist/scripts/restore-replay.js replay --lost-at <time>` does the acts
+again in order, then writes that word. It can be repeated after an interruption, and its last line says how long before
+the loss the record ends (`uncoveredMs`). Changed passwords and second steps can't be brought back, so the old ones stop
+working and the parent uses "Forgot password". What was new since the backup is lost. A running API is closed only by acts it doesn't
+know; while the files can't be reached it goes on, the rows wait, and the log says `restore_record_late` after five
+minutes. Without the setting nothing is copied or compared, and the rows go after 21 days. A new table must be named in
+`test/restore-record-db.test.ts`, in the record or with the reason why not.
 **Account deletion from a web link (#442 PR 3, Play).** The API serves the page the Play listing names,
 `GET /v1/account/delete`: the in-app steps, what is deleted and kept, and a form for the account's email
 (English and Arabic, the Arabic right-to-left). The form posts `POST /v1/account/deletion-request {email}`

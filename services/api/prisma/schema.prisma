@@ -1264,3 +1264,24 @@ model HelpRequest {
   @@index([createdAt])
   @@map("help_requests")
 }
+
+/// What has to be done again after a restore from a backup. Written only by the triggers of migration 0107, copied out of
+/// the database and then deleted by `lib/restoreRecord.ts`. No name, address, text or hash.
+model RestoreAct {
+  id        String   @id @default(dbgenerated("gen_random_uuid()"))
+  seq       BigInt   @unique @default(autoincrement())
+  kind      String
+  subjectId String
+  detail    Json     @default("{}")
+  at        DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+}
+
+/// One row: the newest file of that record this database knows (an older number than outside means: restored), and the
+/// last restore it was repaired for.
+model RestoreRecordState {
+  id        Int       @id @default(1)
+  lastFile  Int       @default(0)
+  lastHash  String    @default("")
+  sealedAt  DateTime? @db.Timestamptz(3)
+  restoreId String    @default("")
+}
