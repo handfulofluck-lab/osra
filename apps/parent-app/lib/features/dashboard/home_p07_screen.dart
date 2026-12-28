@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,11 +14,14 @@ import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
 import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
+import '../plan/family_plan.dart';
+import '../plan/plan_screen.dart';
 import '../alerts/alert_acknowledge_button.dart' show kAckAccessibleUndoWindow, kAckUndoWindow;
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
+import '../../providers/extra_time_hold.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
 import '../../providers/onboarding_provider.dart';
@@ -31,6 +33,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/alerts_off_banner.dart';
 import '../settings/timezone_question.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/unsaved_child_notice.dart';
 import '../alerts/alert_review.dart';
 import '../alerts/alerts_screen.dart';
 import '../alerts/app_alert_presentation.dart';
@@ -615,6 +618,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
+              const PlanBanner(),
               if (showAlertsOff)
                 const AlertsOffBanner(
                   margin: EdgeInsetsDirectional.only(bottom: AppSpace.md),
@@ -1719,7 +1723,6 @@ class HomeP07ChildCard extends ConsumerStatefulWidget {
 }
 
 class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
-  Timer? _bonusHoldTimer;
   int? _pendingBonusMinutes;
   bool _grantingBonus = false;
   bool _bonusSentWaitingAck = false;
@@ -1728,15 +1731,8 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
   bool? _optimisticLocked;
   int _lockSend = 0;
 
-  @override
-  void dispose() {
-    _bonusHoldTimer?.cancel();
-    super.dispose();
-  }
-
-  void _cancelPendingBonus() {
-    _bonusHoldTimer?.cancel();
-    _bonusHoldTimer = null;
+  void _cancelPendingBonus(String childId) {
+    cancelExtraTimeHold(childId);
     if (mounted) {
       setState(() => _pendingBonusMinutes = null);
     }
@@ -1749,13 +1745,15 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     if (_pendingBonusMinutes != null || _grantingBonus) return;
     final l10n = context.l10n;
     final hold = ref.read(p07BonusHoldDurationProvider);
+    final childId = widget.child.id;
     setState(() {
       _pendingBonusMinutes = minutes;
       _bonusSentWaitingAck = false;
     });
 
-    showUndoSnackBar(
+    final undoBar = showUndoSnackBar(
       ScaffoldMessenger.of(context),
+      leavesWithPage: false,
       duration: hold > Duration.zero ? hold : const Duration(seconds: 4),
       message: restOfToday
           ? l10n.stRestOfTodayHold
@@ -1763,35 +1761,36 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               formatHomeDuration(l10n, minutes, genitive: true),
             ),
       undoLabel: l10n.undo,
-      onUndo: _cancelPendingBonus,
+      onUndo: () => _cancelPendingBonus(childId),
     );
 
     if (hold <= Duration.zero) {
       unawaited(_executeBonusGrant(minutes, restOfToday: restOfToday));
     } else {
-      _bonusHoldTimer = Timer(hold, () {
-        if (!mounted || _pendingBonusMinutes != minutes) return;
-        unawaited(_executeBonusGrant(minutes, restOfToday: restOfToday));
-      });
+      holdExtraTime(
+        context,
+        childId: childId,
+        minutes: minutes,
+        hold: hold,
+        undoBar: undoBar,
+        onPage: () => mounted,
+        onReplaced: () => setState(() => _pendingBonusMinutes = null),
+        send: () => unawaited(_executeBonusGrant(minutes, restOfToday: restOfToday)),
+      );
     }
   }
 
   Future<void> _executeBonusGrant(int minutes, {bool restOfToday = false}) async {
     final l10n = context.l10n;
+    final childId = widget.child.id;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'screen-time');
     setState(() {
       _pendingBonusMinutes = null;
       _grantingBonus = true;
     });
     try {
-      await ref.read(apiClientProvider).raw.post(
-        '/v1/controls/children/${widget.child.id}/bonus',
-        data: {'minutes': minutes},
-      );
-      ref.invalidate(rulesProvider(widget.child.id));
-      ref.invalidate(familyProvider);
-      for (final d in widget.overview.devicesFor(widget.child.id)) {
-        ref.invalidate(deviceCommandHistoryProvider(d.id));
-      }
+      await sendExtraTime(container, childId, minutes);
       if (mounted) {
         setState(() => _bonusSentWaitingAck = true);
         ScaffoldMessenger.of(context)
@@ -1806,19 +1805,14 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
             ),
           );
       }
-    } on DioException catch (e) {
-      if (mounted) {
-        showErrorSnackBar(
-          context,
-          friendlyErrorText(l10n, e, () => l10n.bonusFailed),
-        );
-      }
     } catch (e) {
-      if (mounted) {
+      if (pageIsShown(this)) {
         showErrorSnackBar(
           context,
           friendlyErrorText(l10n, e, () => l10n.bonusFailed),
         );
+      } else {
+        unsaved.show();
       }
     } finally {
       if (mounted) setState(() => _grantingBonus = false);
@@ -2153,6 +2147,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               fix: location,
               places: places,
               refused: locationRefused,
+              devices: devices,
             ),
             const SizedBox(height: AppSpace.md),
             if (iosOnly && timeSummary.usedMinutes == 0)
@@ -2945,6 +2940,13 @@ class _HomeSettingsTab extends ConsumerWidget {
       );
     }
     final items = <(Key, IconData, String, VoidCallback)>[
+      if (ref.watch(planEnabledProvider))
+        (
+          const ValueKey('homeSettingsPlan'),
+          Icons.workspace_premium_outlined,
+          l10n.planTitle,
+          () => context.push('/settings/plan'),
+        ),
       (
         const ValueKey('homeSettingsPermissions'),
         Icons.fact_check_outlined,

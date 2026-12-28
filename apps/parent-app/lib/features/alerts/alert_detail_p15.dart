@@ -300,12 +300,10 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
               ),
             ),
             if (appLabel != null)
-              Chip(
+              WholeNameChip(
+                ltrIsolate(appLabel),
                 key: const ValueKey('p15AppChip'),
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                avatar: Icon(socialAppIcon(appKey), size: 16),
-                label: Text(ltrIsolate(appLabel)),
+                icon: socialAppIcon(appKey),
               ),
           ],
         ),
