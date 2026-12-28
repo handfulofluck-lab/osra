@@ -490,7 +490,7 @@ describe("school-geofence routine auto-apply (Feature #23)", () => {
     });
     expect(res.statusCode).toBe(201);
     expect(prismaMock.ruleSet.findUnique).not.toHaveBeenCalled();
-    expect(prismaMock.device.findMany).not.toHaveBeenCalled();
+    expect(prismaMock.device.findMany).toHaveBeenCalledTimes(1); // the name for the notice (#2230), no read for the rules
     await app.close();
   });
 });
