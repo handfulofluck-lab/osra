@@ -18,6 +18,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/layout_helpers.dart';
 import '../rules/rules_editor_screen.dart' show formatTime, kNoLimitMinutes, parseTime;
 import '../rules/screen_time_today.dart';
+import 'setup_way_home.dart';
 
 /// #1290 (UI/UX Bureau 7622779068): the parent confirms the daily routine while adding a child, so
 /// nothing time-based is on unless the parent saw it. Three rows: daily screen time (on, 3 h), bedtime
@@ -534,8 +535,9 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
           TextButton(
             key: const ValueKey('setupRoutineSkip'),
             onPressed: _busy ? null : () => _finish(setupRoutineSkipped(draft)),
-            child: Text(l10n.setupRoutineSkip),
+            child: Text(l10n.setupRoutineSkip, textAlign: TextAlign.center),
           ),
+          if (widget.wizard) const SetupWayHome(),
         ],
         ),
       );

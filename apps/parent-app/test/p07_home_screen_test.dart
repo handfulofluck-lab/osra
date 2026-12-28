@@ -1461,7 +1461,7 @@ void main() {
                   'id': 'child-ios',
                   'familyId': 'fam-1',
                   'displayName': 'Maya',
-                  'birthYear': 2014,
+                  'birthDate': '2014-06-15',
                   'screenTimeTodayMinutes': 60,
                 },
               ],
@@ -1518,7 +1518,7 @@ void main() {
                 'id': 'child-ios',
                 'familyId': 'fam-1',
                 'displayName': 'Maya',
-                'birthYear': 2014,
+                'birthDate': '2014-06-15',
                 'screenTimeTodayMinutes': 0,
               },
             ],
@@ -1578,7 +1578,7 @@ void main() {
                 'id': 'child-ios',
                 'familyId': 'fam-1',
                 'displayName': 'Maya',
-                'birthYear': 2014,
+                'birthDate': '2014-06-15',
                 'screenTimeTodayMinutes': 0,
               },
             ],
@@ -1901,7 +1901,7 @@ void main() {
                 'id': 'child-2',
                 'familyId': 'fam-1',
                 'displayName': locale.languageCode == 'ar' ? 'سارة' : 'Sam',
-                'birthYear': 2016,
+                'birthDate': '2016-06-15',
                 'screenTimeTodayMinutes': 10,
               },
             ];
@@ -2005,7 +2005,9 @@ void main() {
                 scrollable: homeVerticalScrollable(),
               );
               await tester.pumpAndSettle();
-              expect(find.text('قفل كل الأجهزة'), findsWidgets);
+              // One word, as on the child's page and in the other languages (Arabic Bureau, 26 Dec).
+              expect(find.descendant(of: lockAction, matching: find.text('قفل')), findsOneWidget);
+              expect(AppLocalizations.of(ctx).homeUnlockAllDevices, 'فتح القفل');
               expect(find.text('إيقاف الإنترنت مؤقتًا'), findsWidgets);
               for (final t in tester.widgetList<Text>(find.byType(Text))) {
                 final s = t.data ?? '';

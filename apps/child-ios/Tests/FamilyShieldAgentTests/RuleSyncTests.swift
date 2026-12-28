@@ -383,7 +383,7 @@ final class RuleSyncTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requests.map { $0.request.url?.path }, ["/v1/rules/child-1"])
     }
 
-    // Mutant: swallow consent and revocation responses as ordinary blocklist failures.
+    // Mutant: swallow the consent response as an ordinary blocklist failure.
     func testBlocklistConsentWithdrawalClearsHelplinesAndSkipsApply() async {
         pair()
         HelplineStore.save(["previous.example"])
@@ -398,7 +398,9 @@ final class RuleSyncTests: XCTestCase {
         XCTAssertTrue(HelplineStore.domains().isEmpty)
     }
 
-    func testBlocklistRevocationUnpairsAndClearsHelplines() async {
+    // One "removed" answer beside a good answer from the rules route. Mutant: unpairing on it.
+    func testBlocklistRevocationAloneKeepsPairingRulesAndHelplines() async {
+        defer { DeviceRevocation.forgetPending() }
         pair()
         HelplineStore.save(["previous.example"])
         StubProtocol.responder = { request in
@@ -408,9 +410,9 @@ final class RuleSyncTests: XCTestCase {
             return (200, Data(self.rulesJSON.utf8))
         }
         let outcome = await RuleSyncer.syncNow(client: stubbedClient, enforce: false)
-        XCTAssertEqual(outcome, .notPaired)
-        XCTAssertNil(AgentIdentityStore.load())
-        XCTAssertTrue(HelplineStore.domains().isEmpty)
+        if case .synced = outcome {} else { XCTFail("expected .synced, got \(outcome)") }
+        XCTAssertNotNil(AgentIdentityStore.load())
+        XCTAssertEqual(HelplineStore.domains(), ["previous.example"])
     }
 
     // Mutant: check identity only after fetching rules and before the blocklist request.
