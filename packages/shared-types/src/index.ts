@@ -84,6 +84,8 @@ export const ALERT_BODY_KEYS = [
   "alertBodyTimeZoneCheck",
   // The owner put the zone right, and protection started again without a new pairing.
   "alertBodyProtectionOnAgain",
+  // Once per family after a restore from a backup: what to look at. The app adds a button to the settings.
+  "alertBodyAfterRestoreCheckSettings",
   "alertBodyUnpairedByParentPin",
   "alertBodyParentPinSet",
   "alertBodyUnlockedByParentPin",
@@ -111,6 +113,7 @@ export const ALERT_BODY_KEYS = [
   "alertBodyAccessibilityRestored",
   "alertBodyBatteryExemptionLost",
   "alertBodyNotificationsOff",
+  "alertBodyPreciseLocationOff",
   "alertBodyPermissionMissing",
   "alertBodyPhoneBlockedScreen",
   "alertBodyComputerPartNotStarted",

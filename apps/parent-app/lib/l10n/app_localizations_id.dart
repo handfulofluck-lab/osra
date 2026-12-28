@@ -438,7 +438,8 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Aplikasi edukasi tetap dapat digunakan.';
+  String get pauseInternetBody =>
+      'Situs web dan aplikasi yang memerlukan internet berhenti berfungsi sampai Anda melanjutkannya. Di ponsel dan tablet, aplikasi dalam daftar “Selalu diizinkan” tetap berfungsi. Di iPhone dan iPad, semua aplikasi lain kecuali Telepon juga ditutup.';
 
   @override
   String get internetRetryPause =>
@@ -447,6 +448,14 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get internetRetryResume =>
       'Kirim ulang permintaan lanjutkan ke semua perangkat';
+
+  @override
+  String get internetRetryPauseSentence =>
+      'Kirim ulang permintaan jeda ke semua perangkat.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Kirim ulang permintaan lanjutkan ke semua perangkat.';
 
   @override
   String get resumeInternetBody =>
@@ -715,17 +724,17 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command tidak terkirim ke $device: ponsel belum memberikan izin lokasi “Izinkan sepanjang waktu”, sehingga fitur Temukan dan peringatan geofence tidak dapat menjangkaunya. Minta anak Anda membuka OSRA Kids dan memberikan izin tersebut.';
+    return '$command tidak terkirim ke $device: perangkat belum memberikan izin lokasi “Izinkan sepanjang waktu”, sehingga fitur Temukan dan peringatan geofence tidak dapat menjangkaunya. Minta anak Anda membuka OSRA Kids dan memberikan izin tersebut.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command tidak terkirim ke $device: ponsel tidak memiliki izin lokasi. Minta anak Anda membuka OSRA Kids dan memberikan izin lokasi.';
+    return '$command tidak terkirim ke $device: perangkat tidak memiliki izin lokasi. Minta anak Anda membuka OSRA Kids dan memberikan izin lokasi.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'Kunci tidak dapat bertahan di ponsel anak Anda: aktifkan layanan aksesibilitas OSRA Kids di perangkat tersebut.';
+      'Kunci tidak dapat bertahan di perangkat anak Anda: aktifkan layanan aksesibilitas OSRA Kids di perangkat tersebut.';
 
   @override
   String get commandRefusedLockScreenIos =>
@@ -737,24 +746,24 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'Filter web belum diatur di ponsel anak Anda, sehingga internet tidak dijeda.';
+      'Filter web belum diatur di perangkat anak Anda, sehingga internet tidak dijeda.';
 
   @override
   String get commandRefusedWebFilterStart =>
-      'Jeda internet tidak dapat dimulai di ponsel anak Anda. Buka OSRA Kids di sana dan coba lagi.';
+      'Jeda internet tidak dapat dimulai di perangkat anak Anda. Buka OSRA Kids di sana dan coba lagi.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'Perintah ini memerlukan versi OSRA Kids yang lebih baru di ponsel anak Anda.';
+      'Perintah ini memerlukan versi OSRA Kids yang lebih baru di perangkat anak Anda.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '$command tidak tersedia di $device: versi ponsel atau aplikasi ini tidak mendukungnya, sehingga tidak ada yang dikirim.';
+    return '$command tidak tersedia di $device: perangkat atau versi aplikasi ini tidak mendukungnya, sehingga tidak ada yang dikirim.';
   }
 
   @override
   String get commandRefusedInvalidPayload =>
-      'Ponsel menolak pengaturan perintah ini.';
+      'Perangkat menolak pengaturan perintah ini.';
 
   @override
   String get rulesBehindHint => 'Ponsel belum menerima perubahan ini.';
@@ -1987,6 +1996,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Tidak dapat menyimpan perubahan Anda. Perubahan masih tersimpan di layar — coba lagi.';
 
   @override
+  String unsavedChildChange(String child) {
+    return 'Tidak dapat menyimpan perubahan Anda untuk $child.';
+  }
+
+  @override
+  String get unsavedChildChangeOpen => 'Buka';
+
+  @override
   String get saveMonitoring => 'Simpan pemantauan';
 
   @override
@@ -3099,7 +3116,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'Jika Anda kehilangan autentikator dan semua kode ini, Anda hanya bisa masuk kembali dengan saksi keluarga: perangkat anak yang terpasang atau pemilik maupun sesama orang tua lain.';
+      'Jika Anda kehilangan cara masuk dan semua kode ini, Anda hanya bisa masuk kembali dengan bantuan keluarga: kode di ponsel anak yang dipasangkan, atau persetujuan pemilik lain atau sesama orang tua.';
 
   @override
   String get mfaResetWaitingTitle => 'Pengaturan ulang berlangsung';
@@ -3722,6 +3739,13 @@ class AppLocalizationsId extends AppLocalizations {
       'Ponsel ini tidak dapat memeriksa pembaruan OSRA Kids terbaru.';
 
   @override
+  String get updateWindowsFirstTitle => 'Perbarui Windows terlebih dahulu';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids tidak dapat diperbarui di komputer ini sampai semua pembaruan Windows terpasang.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'Aturan terbaru Anda belum aktif di iPhone ini. Buka OSRA Kids di iPhone tersebut saat terhubung ke internet, lalu aplikasi akan mencoba lagi.';
 
@@ -3908,7 +3932,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'Verifikasi dua langkah telah diatur ulang tetapi belum selesai. Buka \"Kehilangan autentikator Anda?\" jika layar penyiapan masih terbuka; jika tidak, hubungi dukungan.';
+      'Verifikasi dua langkah Anda telah diatur ulang, tetapi autentikator baru belum disiapkan. Ketuk \"Kehilangan autentikator Anda?\" dan minta pengaturan ulang lagi.';
 
   @override
   String get familyInviteFailed =>
@@ -4626,6 +4650,32 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String webCategoryNotBlockedOn(String device) {
+    return 'Tidak diblokir di $device';
+  }
+
+  @override
+  String webFilterIphoneCan(String device) {
+    return 'Di $device, OSRA hanya dapat memblokir situs dewasa dan situs yang Anda tambahkan.';
+  }
+
+  @override
+  String get webCategoryNotOnIphone => 'Tidak di iPhone';
+
+  @override
+  String webSitesFirstOnly(int count, String device) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Di $device, hanya $countString situs pertama dalam daftar ini yang berlaku.';
+  }
+
+  @override
+  String get webFilterIphoneBrowsers =>
+      'Di iPhone, ini berfungsi di Safari dan browser lain. SafeSearch dan Mode Terbatas YouTube belum tersedia di iPhone.';
+
+  @override
   String get p12NotBlockingYet => 'Belum memblokir';
 
   @override
@@ -5253,6 +5303,11 @@ class AppLocalizationsId extends AppLocalizations {
       'Tidak dapat mengirim tautan tersebut. Periksa koneksi Anda dan coba lagi.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'Kami tidak dapat mengirim email ke $email. Coba lagi dalam beberapa menit.';
+  }
+
+  @override
   String get phoneSectionTitle => 'Kode SMS';
 
   @override
@@ -5521,7 +5576,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return '$command tidak dapat dijalankan karena Lokasi nonaktif di $device. Aktifkan Lokasi di pengaturan ponsel lalu coba lagi.';
+    return '$command tidak dapat dijalankan karena Lokasi nonaktif di $device. Aktifkan Lokasi di pengaturan perangkat lalu coba lagi.';
   }
 
   @override
@@ -5755,7 +5810,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleAgentUpdated => 'OSRA Kids diperbarui di sebuah ponsel';
 
   @override
-  String get alertTitleDeviceSilent => 'Sebuah ponsel berhenti melapor';
+  String get alertTitleDeviceSilent => 'Sebuah perangkat berhenti melapor';
 
   @override
   String get alertTitleProtectionOff => 'Perlindungan OSRA dimatikan';
@@ -6255,6 +6310,14 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertBodyNotificationsOff =>
       'OSRA Kids tidak dapat menampilkan pemberitahuannya di ponsel anak Anda karena notifikasinya nonaktif. Di ponsel tersebut, buka OSRA Kids lalu aktifkan.';
+
+  @override
+  String get alertTitlePreciseLocationOff => 'Lokasi tepat dinonaktifkan';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return 'Ponsel $childName sekarang hanya membagikan lokasi perkiraan. Anda mungkin tidak menerima peringatan saat $childName tiba atau pergi. Di ponsel tersebut, aktifkan lokasi tepat untuk OSRA Kids.';
+  }
 
   @override
   String get alertTitleBatteryExemptionLost =>

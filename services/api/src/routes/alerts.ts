@@ -12,11 +12,12 @@ import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
 import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
 import {
   incompleteDedupeKey,
+  permissionTurnedOff,
   PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN,
   shouldHoldTamperDuringSetup,
   type SetupDevice,
 } from "../lib/deviceSetup.js";
-import { AWAIT_REPORT, raisePhoneSetupNotice, SETUP_WINDOW_OPEN } from "../lib/deviceSetupTransitions.js";
+import { AWAIT_REPORT, raisePermissionAct, raisePhoneSetupNotice, SETUP_WINDOW_OPEN } from "../lib/deviceSetupTransitions.js";
 import { updateBlockedDedupeKey, updateDeclinedDedupeKey } from "../jobs/outdatedFullUpdate.js";
 import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocation.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
@@ -52,6 +53,7 @@ import { alertsFetchedByParent } from "../lib/push/unread-critical.js";
 import { recordSeenLines, SeenLinesSchema, withoutSkippedSummaries } from "../lib/seenLines.js";
 import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
+import { callAndTextListOpen } from "../lib/marketGate.js";
 
 /** Alert `metadata.type`: the first parent PIN was set on a phone that was connected before. Only the phone sends it. */
 const PARENT_PIN_SET = "parent_pin_set";
@@ -249,6 +251,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         previewCipher: string;
         concernTypes: string[];
         createdAt: Date;
+        capturedAt: Date | null;
       }> = [];
 
       if (linkedIds.length > 0) {
@@ -289,6 +292,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         severity: row.severity,
         concernTypes: row.concernTypes,
         createdAt: row.createdAt,
+        capturedAt: row.capturedAt ?? null,
       }));
 
       return { alertId: alert.id, childId: alert.childId, engine, items };
@@ -528,6 +532,9 @@ export async function alertsRoutes(app: FastifyInstance) {
       pushDeliveries: _pushDeliveries,
       eventNotices: _eventNotices,
       summaryGroupedInto: _summaryGroupedInto,
+      openGrant: _openGrant,
+      openGrantRang: _openGrantRang,
+      awaitingAct: _awaitingAct,
       ...rawClientMetadata
     } = parsed.data.metadata ?? {};
     const metadata = stripReservedSosMetadata(rawClientMetadata) ?? {};
@@ -568,10 +575,14 @@ export async function alertsRoutes(app: FastifyInstance) {
       }
     }
 
-    const child = await prisma.child.findUnique({ where: { id: childId }, include: { family: { select: { timezone: true } } } });
+    const child = await prisma.child.findUnique({ where: { id: childId }, include: { family: { select: { region: true, timezone: true, timezoneSource: true } } } });
     if (!child) return reply.code(404).send({ error: "child_not_found" });
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(childId, reply))) return;
+    // This alert carries the other person's number, so it ends where the calls and texts list does.
+    if (category === "unknown_contact" && !callAndTextListOpen(child.family)) {
+      return reply.code(403).send({ error: "calls_and_texts_not_available" });
+    }
     const reference = parsed.data.consentPeriod;
     if (reference && !NOT_BOUND_TO_PERIOD.has(category)) {
       const period = await loadConsentPeriod(childId);
@@ -760,6 +771,14 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "warning";
     }
 
+    // The phone doesn't know the child's name, so the server writes the sentence.
+    const isPreciseLocationOff = category === "tamper" && acceptedMetadata.type === "precise_location_off";
+    if (isPreciseLocationOff) {
+      acceptedMetadata = { type: "precise_location_off" };
+      effectiveTitle = "Precise location was switched off";
+      effectiveBody = `${child.displayName}'s phone now shares only a rough location. You may not get alerts when ${child.displayName} arrives or leaves. On that phone, turn on precise location for OSRA Kids.`;
+    }
+
     if (isAccessibilityRestored) {
       acceptedMetadata = {
         type: "accessibility_restored",
@@ -850,7 +869,9 @@ export async function alertsRoutes(app: FastifyInstance) {
                 ? { bodyKey: lockScreenText.bodyKey, params: lockScreenText.params }
                 : isParentPinSet
                   ? { bodyKey: "alertBodyParentPinSet" as const, params: { childName: child.displayName } }
-                  : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+                  : isPreciseLocationOff
+                    ? { bodyKey: "alertBodyPreciseLocationOff" as const, params: { childName: child.displayName } }
+                    : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
       // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
       // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it
@@ -881,7 +902,17 @@ export async function alertsRoutes(app: FastifyInstance) {
       if (!outcome) return reply.code(200).send({ dropped: "setup_complete" });
       return reply.code(outcome.deduplicated ? 200 : 201).send({ alert: outcome.alert });
     }
-    const { alert, deduplicated } = await raiseAlertOnce(input);
+    // #2299: a permission turned off on the phone and the notice that it is missing are one thing for the parent.
+    const turnedOff = auth.device && !heldDuringSetup && input.attemptCount === undefined
+      ? permissionTurnedOff(category, acceptedMetadata.type)
+      : null;
+    const { alert, deduplicated } = auth.device && turnedOff
+      ? await raisePermissionAct(
+          { id: auth.device.id, pairedAt: (auth.device as unknown as SetupDevice).pairedAt },
+          turnedOff,
+          input,
+        )
+      : await raiseAlertOnce(input);
     return reply.code(deduplicated ? 200 : 201).send({ alert });
   });
 

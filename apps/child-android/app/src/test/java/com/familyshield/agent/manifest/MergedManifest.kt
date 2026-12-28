@@ -21,6 +21,8 @@ class MergedManifest private constructor(
     val includedPermissions: Set<String>,
     val applicationMetaData: Map<String, String>,
     val queries: List<QueryIntent>,
+    /** `<queries><package>`: other apps this one may see by name. */
+    val queriedPackages: Set<String>,
     val components: List<Component>,
     /**
      * `<application android:testOnly="…">`, verbatim, or `null` when the build type did not declare it.
@@ -138,6 +140,9 @@ class MergedManifest private constructor(
                         )
                     }
                 },
+                queriedPackages = root.kids("queries").flatMap { it.kids("package") }
+                    .mapNotNull { it.attr("android:name") }
+                    .toSet(),
                 components = components,
                 applicationTestOnly = application?.attr("android:testOnly"),
                 applicationLabel = application?.attr("android:label"),
