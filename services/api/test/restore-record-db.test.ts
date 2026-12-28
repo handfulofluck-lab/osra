@@ -44,8 +44,9 @@ vi.mock("../src/db.js", async () => {
   return { prisma: new Client({ datasources: { db: { url: liveUrl } } }) };
 });
 vi.mock("../src/lib/push/notify.js", async (original) => ({
-  ...(await original<object>()), wakeDeviceDetached: vi.fn(), wakeRevokedDeviceDetached: vi.fn(),
+  ...(await original<object>()), wakeDeviceDetached: vi.fn(), wakeRevokedDeviceDetached: vi.fn(), notifyParentsOfAlert: vi.fn(),
 }));
+vi.stubEnv("DATABASE_URL", liveUrl);
 if (redisUrl) {
   // A Redis database of its own, because these tests empty it.
   const own = new URL(redisUrl);
@@ -56,8 +57,14 @@ if (redisUrl) {
 const { prisma } = await import("../src/db.js");
 const { getRedis } = await import("../src/redis.js");
 const record = await import("../src/lib/restoreRecord.js");
-const { REPLAYED_KINDS, beginNewRecord, readReplayPlan, replayRestoreRecord } = await import("../src/lib/restoreReplay.js");
+const { REPLAYED_KINDS, acceptNewHome, beginNewRecord, ignoreForeignFiles, readReplayPlan, replayRestoreRecord } = await import("../src/lib/restoreReplay.js");
 const { fileKey, s3RestoreRecordStore } = await import("../src/lib/restoreRecordStore.js");
+const { runSosReminderSweep } = await import("../src/jobs/sosReminder.js");
+const { runSocialAlertSummarySweep } = await import("../src/jobs/socialAlertSummary.js");
+const { runDeviceSilenceCheck } = await import("../src/jobs/deviceSilence.js");
+const { runDigestsDue } = await import("../src/jobs/digestScheduler.js");
+const { notifyParentsOfAlert } = await import("../src/lib/push/notify.js");
+const { enqueueDeviceCommand, peekPendingCommands } = await import("../src/lib/deviceCommands.js");
 const { eraseFamilyData, eraseParentAccount } = await import("../src/lib/accountDeletion.js");
 const { invalidateSessionsBefore, isParentSessionLive, newJti, revokeTokenOnce } = await import("../src/lib/sessions.js");
 const { deviceVerdict } = await import("../src/lib/deviceRevocation.js");
@@ -66,6 +73,7 @@ const { authRoutes } = await import("../src/routes/auth.js");
 const { deviceRoutes } = await import("../src/routes/devices.js");
 const { familyRoutes } = await import("../src/routes/family.js");
 type Store = import("../src/lib/restoreRecordStore.js").RestoreRecordStore;
+type ReplayOptions = import("../src/lib/restoreReplay.js").ReplayOptions;
 type ActRow = { kind: string; subjectId: string; detail: Record<string, unknown> };
 
 afterAll(() => { if (redisUrl) getRedis().disconnect(); });
@@ -134,7 +142,10 @@ describeDatabase("after a restore from a backup", () => {
   const backup = () => copy(LIVE, BACKUP);
   const restore = () => copy(BACKUP, LIVE);
   const seal = async () => { while ((await record.sealNextFile(bucket)) !== null); };
-  const replay = (lostAt = new Date()) => replayRestoreRecord(bucket, { lostAt, restoreId: RESTORE });
+  const replay = async (lostAt = new Date(), more: Partial<ReplayOptions> = {}) =>
+    replayRestoreRecord(bucket, { lostAt, restoreId: RESTORE, acts: (await readReplayPlan(bucket, lostAt)).acts.length, ...more });
+  const RESTORED = { ...process.env, RESTORE_ID: RESTORE };
+  const open = (env: NodeJS.ProcessEnv = process.env) => record.openRestoreRecord(bucket, env);
   const state = () => prisma.restoreRecordState.findUniqueOrThrow({ where: { id: 1 } });
 
   beforeAll(async () => {
@@ -159,7 +170,7 @@ describeDatabase("after a restore from a backup", () => {
   beforeEach(async () => {
     await copy(EMPTY, LIVE);
     bucket = new Bucket();
-    await record.openRestoreRecord(bucket);
+    await open();
   }, 60_000);
 
   afterEach(() => { record.stopRestoreRecord(); });
@@ -218,10 +229,10 @@ describeDatabase("after a restore from a backup", () => {
       // The backup really brings everything back, and the server refuses to open.
       expect(await prisma.child.count({ where: { id: deleted.child.id } })).toBe(1);
       expect(await prisma.device.count({ where: { id: removed.device.id } })).toBe(1);
-      await expect(record.openRestoreRecord(bucket)).rejects.toThrow(record.DatabaseWasRestored);
+      await expect(open()).rejects.toThrow(record.DatabaseWasRestored);
 
       await replay();
-      await record.openRestoreRecord(bucket, RESTORE);
+      await open(RESTORED);
       expect(await prisma.child.count({ where: { id: deleted.child.id } })).toBe(0);
       expect(await asDevice(deleted)).toBe(401);
       expect(await prisma.consentRecord.count({ where: { childId: withdrawn.child.id, revokedAt: null } })).toBe(0);
@@ -269,17 +280,17 @@ describeDatabase("after a restore from a backup", () => {
       await prisma.$executeRawUnsafe("DROP FUNCTION made_up_cut CASCADE");
       expect(await prisma.family.count({ where: { id: a.familyId } })).toBe(0);
       expect(await prisma.family.count({ where: { id: b.familyId } })).toBe(1);
-      await expect(record.openRestoreRecord(bucket)).rejects.toThrow(record.DatabaseWasRestored);
-      await expect(record.openRestoreRecord(bucket, RESTORE)).rejects.toThrow(record.DatabaseWasRestored);
+      await expect(open()).rejects.toThrow(record.DatabaseWasRestored);
+      await expect(open(RESTORED)).rejects.toThrow(record.DatabaseWasRestored);
 
       await replay();
       expect(await prisma.family.count()).toBe(0);
-      await record.openRestoreRecord(bucket, RESTORE);
+      await open(RESTORED);
       await replay(); // once more changes nothing
-      await record.openRestoreRecord(bucket, RESTORE);
+      await open(RESTORED);
       // The replay's own acts are recorded too, so a second restore is covered as well.
       await seal();
-      await record.openRestoreRecord(bucket, RESTORE);
+      await open(RESTORED);
     });
 
     it("a missing, changed or too short record keeps the server closed and changes nothing", async () => {
@@ -297,7 +308,7 @@ describeDatabase("after a restore from a backup", () => {
         bucket.files = new Map(whole);
         change();
         await expect(replay(lostAt)).rejects.toThrow(why);
-        await expect(record.openRestoreRecord(bucket)).rejects.toThrow();
+        await expect(open()).rejects.toThrow();
         expect(await prisma.family.count({ where: { id: f.familyId } })).toBe(1);
         expect((await state()).lastFile).toBe(known);
       };
@@ -306,11 +317,11 @@ describeDatabase("after a restore from a backup", () => {
       await refused(() => bucket.files.set(known + 2, whole.get(known + 2)!.slice(0, -4)), /can't be read/);
       await refused(() => bucket.files.set(known + 2, whole.get(known + 2)!.replace(/"token_revoked"/, '"previews_off"')), /doesn't follow/);
       await refused(() => bucket.files.set(last, whole.get(last)!.replace(/"family_deleted"/, '"something_new"')), /no step for "something_new"/);
-      await refused(() => undefined, /it ends at/, new Date(Date.now() + 7 * 60_000));
+      await refused(() => undefined, /it ends at/, new Date(Date.now() + 3 * 60_000));
       bucket.files = whole;
       bucket.down = true;
       await expect(replay()).rejects.toThrow("the bucket doesn't answer");
-      await expect(record.openRestoreRecord(bucket)).rejects.toThrow("the bucket doesn't answer");
+      await expect(open()).rejects.toThrow("the bucket doesn't answer");
       bucket.down = false;
       await replay();
       expect(await prisma.family.count({ where: { id: f.familyId } })).toBe(0);
@@ -323,14 +334,14 @@ describeDatabase("after a restore from a backup", () => {
       await eraseFamilyData(f.familyId); // and the database is lost before the next copy
       const lostAt = new Date(Date.now() + 3_000);
       await restore();
-      await record.openRestoreRecord(bucket); // the files alone show nothing
-      await expect(record.openRestoreRecord(bucket, RESTORE)).rejects.toThrow("RESTORE_ID");
+      await open(); // the files alone show nothing
+      await expect(open(RESTORED)).rejects.toThrow("RESTORE_ID");
       const plan = await replay(lostAt);
       expect(plan.uncoveredMs).toBe(lostAt.getTime() - plan.sealedAt.getTime()); // the gap is named, not hidden
       expect(plan.uncoveredMs).toBeGreaterThanOrEqual(3_000);
-      await record.openRestoreRecord(bucket, RESTORE);
+      await open(RESTORED);
       await restore(); // the next restore brings back a database without the word
-      await expect(record.openRestoreRecord(bucket, RESTORE)).rejects.toThrow(record.DatabaseWasRestored);
+      await expect(open(RESTORED)).rejects.toThrow(record.DatabaseWasRestored);
     });
   });
 
@@ -350,7 +361,7 @@ describeDatabase("after a restore from a backup", () => {
       await seal();
       expect(bucket.acts().filter((a) => a.kind === "token_revoked").map((a) => a.subjectId).sort()).toEqual([...jtis].sort());
       expect([...bucket.files.keys()]).toEqual(Array.from({ length: bucket.files.size }, (_, i) => i + 1));
-      await record.openRestoreRecord(bucket);
+      await open();
     });
 
     it("a file that was stored without the server hearing of it is taken over", async () => {
@@ -363,7 +374,7 @@ describeDatabase("after a restore from a backup", () => {
       expect(await prisma.restoreAct.count()).toBe(1);
       await prisma.geofence.create({ data: { childId: f.child.id, label: "Made up", lat: 1, lng: 1, radiusM: 100 } });
       await prisma.geofence.deleteMany(); // a later act must not be taken for the first one
-      await record.openRestoreRecord(bucket); // a new server
+      await open(); // a new server
       expect(await prisma.restoreAct.count()).toBe(1);
       await seal();
       expect(bucket.acts().map((a) => a.kind)).toEqual(["device_removed", "place_deleted"]);
@@ -398,7 +409,7 @@ describeDatabase("after a restore from a backup", () => {
       const complaints = vi.spyOn(console, "error").mockImplementation(() => undefined);
       vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
       try {
-        await record.startRestoreRecord({ store: bucket, closed, env: {} });
+        await record.startRestoreRecord({ store: bucket, closed });
         bucket.down = true;
         await prisma.device.delete({ where: { id: f.device.id } });
         vi.setSystemTime(Date.now() + 4 * 3_600_000);
@@ -430,7 +441,7 @@ describeDatabase("after a restore from a backup", () => {
       const closed = vi.fn();
       vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
       try {
-        await record.startRestoreRecord({ store: seen, closed, env: {} });
+        await record.startRestoreRecord({ store: seen, closed });
         seen.files = files;
         await prisma.geofence.create({ data: { childId: f.child.id, label: "Made up", lat: 1, lng: 1, radiusM: 100 } });
         await prisma.geofence.deleteMany();
@@ -441,17 +452,262 @@ describeDatabase("after a restore from a backup", () => {
       }
     });
 
-    it("a quiet server writes an empty file every five minutes, and a backup from before it opens without a replay", async () => {
+    it("a quiet server writes an empty file every minute, and a backup from before it opens without a replay", async () => {
       await seal();
       await backup();
       const start = Date.now();
-      expect(await record.sealNextFile(bucket, () => new Date(start + 60_000))).toBeNull();
-      expect(await record.sealNextFile(bucket, () => new Date(start + 6 * 60_000))).toBe(0);
+      expect(await record.sealNextFile(bucket, () => new Date(start + 50_000))).toBeNull();
+      expect(await record.sealNextFile(bucket, () => new Date(start + 61_000))).toBe(0);
       expect(bucket.files.size).toBe(2);
       await restore();
-      await record.openRestoreRecord(bucket);
+      await open();
       expect((await state()).lastFile).toBe(2);
     });
+  });
+
+  describe("what a backup brings back to life without any act", () => {
+    it("links, codes, invitations, pairings and open resets are void", async () => {
+      const f = await family();
+      const p = { parentId: f.parent.id };
+      const soon = new Date(Date.now() + 600_000);
+      await prisma.accountDeletionToken.create({ data: { ...p, tokenHash: "made-up-1", expiresAt: soon } });
+      await prisma.emailVerificationToken.create({ data: { ...p, tokenHash: "made-up-2", expiresAt: soon } });
+      await prisma.phoneVerificationChallenge.create({ data: { ...p, purpose: "login", targetPhone: "+971500000001", codeDigest: "0".repeat(64), expiresAt: soon } });
+      await prisma.mfaResetRequest.create({ data: { ...p, familyId: f.familyId, state: "witness_passed", codeHash: "made-up" } });
+      await prisma.familyInvite.create({ data: { familyId: f.familyId, email: "restore-invited@example.com" } });
+      await seal();
+      await backup();
+      await restore();
+      const redis = getRedis();
+      const links = ["reset:made-up", "mfa:reset:confirm:made-up", "mfa:recovery:made-up", "invite:made-up", "invite:accept:made-up", "pair:123456", "pairclaim:made-up"];
+      for (const key of links) await redis.set(key, "made-up");
+      await redis.set("refresh:made-up", "stays");
+      await replay();
+      expect(await prisma.accountDeletionToken.count()).toBe(0);
+      expect(await prisma.emailVerificationToken.count()).toBe(0);
+      expect(await prisma.phoneVerificationChallenge.count({ where: { invalidatedAt: null } })).toBe(0);
+      expect(await prisma.mfaResetRequest.findFirst()).toMatchObject({ state: "expired", codeHash: null });
+      expect(await prisma.familyInvite.findFirst()).toMatchObject({ status: "revoked" });
+      expect(await redis.exists(...links)).toBe(0);
+      expect(await redis.get("refresh:made-up")).toBe("stays");
+    });
+
+    it.each(["lock", "unlock", "ring", "reset_pin"])("a waiting %s isn't sent again", async (type) => {
+      const f = await family();
+      await enqueueDeviceCommand(f.device.id, type, type === "reset_pin" ? { pinHash: "made-up" } : {});
+      expect(await peekPendingCommands(f.device.id)).toHaveLength(1);
+      await seal();
+      await backup();
+      await restore();
+      expect(await peekPendingCommands(f.device.id)).toHaveLength(1); // the backup brings it back
+      await replay();
+      expect(await peekPendingCommands(f.device.id)).toHaveLength(0);
+      const offered = await app.inject({
+        method: "GET", url: `/v1/devices/${f.device.id}/commands?ack=1`, headers: deviceHeader(app, { deviceId: f.device.id, childId: f.child.id, familyId: f.familyId }),
+      });
+      expect([offered.statusCode, offered.json()]).toEqual([200, []]);
+      expect(JSON.stringify(await prisma.deviceCommand.findMany())).not.toContain("pinHash");
+    });
+
+    it("an SOS a parent closed stays closed, and an open one goes on, once, on two servers", async () => {
+      const f = await family();
+      const hour = 3_600_000;
+      const lostAt = new Date();
+      const sos = (minutesBefore: number) => prisma.alert.create({ data: {
+        familyId: f.familyId, childId: f.child.id, severity: "critical", category: "sos", title: "Made up", body: "Made up", createdAt: new Date(lostAt.getTime() - minutesBefore * 60_000),
+      } });
+      const [closed, stillOpen] = [await sos(10), await sos(10), await sos(200)];
+      await seal();
+      await backup();
+      await prisma.alert.update({ where: { id: closed.id }, data: { acknowledged: true } });
+      await seal();
+      await restore();
+      await getRedis().set(`jobs:sos-reminder:${stillOpen.id}:2`, "sent before the loss, which the backup doesn't know");
+      await replay(lostAt);
+      await open(RESTORED);
+      const opened = lostAt.getTime() + 3 * hour; // the server was away for three hours
+      await prisma.restoreRecordState.update({ where: { id: 1 }, data: { openedAt: new Date(opened) } });
+      const [one, two] = await Promise.all([runSosReminderSweep(new Date(opened + 1_000)), runSosReminderSweep(new Date(opened + 1_000))]);
+      expect([...one.pushed, ...two.pushed].map((a) => a.alertId)).toEqual([stillOpen.id]);
+      expect((await runSosReminderSweep(new Date(opened + 2 * hour))).pushed).toEqual([]); // and it ends as always
+    });
+
+    it("a summary, a digest and a silent phone from before the loss are not told twice", async () => {
+      const f = await family();
+      const lostAt = new Date();
+      const window = (endsAt: number, contactKey: string) => prisma.alert.create({ data: {
+        familyId: f.familyId, childId: f.child.id, severity: "warning", category: "social_concern", title: "Made up", body: "Made up",
+        metadata: {
+          app: "made.up", contact: contactKey, contactKey, flaggedCount: 5, pushedCount: 1, summaryPending: true, pushedSeverity: "warning",
+          windowStartedAt: new Date(endsAt - 600_000).toISOString(), windowEndsAt: new Date(endsAt).toISOString(),
+        },
+      } });
+      const before = await window(lostAt.getTime() - 60_000, "before");
+      const after = await window(lostAt.getTime() + 60_000, "after");
+      const blocked = await prisma.alert.create({ data: {
+        familyId: f.familyId, childId: f.child.id, severity: "info", category: "app_blocked", title: "Made up", body: "Made up", attemptCount: 4,
+        metadata: { blockGroup: { kind: "app", pushedCount: 1, summaryPending: true, summaryDueAt: new Date(lostAt.getTime() - 60_000).toISOString() } },
+      } });
+      await prisma.digestPrefs.create({ data: { familyId: f.familyId } });
+      await prisma.device.update({ where: { id: f.device.id }, data: { status: "online", lastSeen: new Date(lostAt.getTime() - 5 * 60_000) } });
+      await seal();
+      await backup();
+      await restore();
+      vi.stubEnv("DIGEST_HOUR", "0"); // due all day, so also at the loss
+      try {
+        await replay(lostAt);
+        expect(await runDigestsDue(lostAt)).toEqual({ attempted: 0, sent: 0 });
+      } finally {
+        vi.stubEnv("DIGEST_HOUR", undefined as unknown as string);
+      }
+      const metadata = async (id: string) => (await prisma.alert.findUniqueOrThrow({ where: { id } })).metadata;
+      expect(await metadata(before.id)).toMatchObject({ summaryPending: false, pushedCount: 5 });
+      expect(await metadata(after.id)).toMatchObject({ summaryPending: true, pushedCount: 1 });
+      expect(await metadata(blocked.id)).toMatchObject({ blockGroup: { kind: "app", summaryPending: false, pushedCount: 4 } });
+      const later = new Date(lostAt.getTime() + 3 * 3_600_000);
+      expect((await runSocialAlertSummarySweep(later)).pushed.map((a) => a.alertId)).toEqual([after.id]);
+      await open(RESTORED);
+      await prisma.restoreRecordState.update({ where: { id: 1 }, data: { openedAt: later } });
+      const silent = async (minutes: number) => (await runDeviceSilenceCheck(new Date(later.getTime() + minutes * 60_000))).alerted;
+      expect(await silent(1)).toEqual([]);
+      expect(await silent(60)).toEqual([f.device.id]);
+      expect(vi.mocked(notifyParentsOfAlert)).toHaveBeenCalled();
+    });
+
+    it("recovery codes: none of a parent who used one, all of the others", async () => {
+      const [used, other] = [await family({ mfaSecret: "made-up" }), await family({ mfaSecret: "made-up" })];
+      for (const f of [used, other]) for (const n of [1, 2]) await prisma.parentMfaRecoveryCode.create({ data: { parentId: f.parent.id, codeHash: `made-up-${n}` } });
+      await seal();
+      await backup();
+      await prisma.parentMfaRecoveryCode.updateMany({ where: { parentId: used.parent.id, codeHash: "made-up-1" }, data: { usedAt: new Date() } });
+      await seal();
+      await restore();
+      await replay();
+      expect((await prisma.parentMfaRecoveryCode.findMany()).map((c) => c.parentId)).toEqual([other.parent.id, other.parent.id]);
+      expect(await prisma.parent.findUnique({ where: { id: other.parent.id } })).toMatchObject({ mfaEnabled: true });
+    });
+  });
+
+  it("a gap of more than two minutes needs a decision, and then every parent needs a new password", async () => {
+    const [a, b] = [await family(), await family()];
+    const session = bearer(await signIn(a.parent.email));
+    await seal();
+    await backup();
+    await restore();
+    const lostAt = new Date(Date.now() + 3 * 60_000);
+    await expect(replay(lostAt)).rejects.toThrow("--everybody");
+    expect(await me(session)).toBe(200); // nothing happened yet
+    await replay(lostAt, { everybody: true });
+    expect(await me(session)).toBe(401);
+    for (const f of [a, b]) expect((await signIn(f.parent.email)).statusCode).toBe(401);
+    expect(await prisma.mfaResetRequest.count()).toBe(0); // the 24 hours only when asked for
+    await replay(new Date(Date.now() + 3 * 60_000), { everybody: true, waitForEverybody: true });
+    expect(await prisma.mfaResetRequest.count({ where: { state: "completed" } })).toBe(2);
+  });
+
+  it("does nothing when the number of acts isn't the one a person agreed to", async () => {
+    const f = await family();
+    await seal();
+    await backup();
+    await eraseFamilyData(f.familyId);
+    await seal();
+    await restore();
+    const { acts } = await readReplayPlan(bucket, new Date());
+    await expect(replay(new Date(), { acts: acts.length - 1 })).rejects.toThrow(`${acts.length} acts are waiting`);
+    expect(await prisma.family.count()).toBe(1);
+  });
+
+  describe("a copy of the live database", () => {
+    const copyEnv = { ...process.env, DATABASE_URL: urlOf(`${LIVE}_elsewhere`) };
+
+    it("a restored database at another address opens after the replay, and jobs know since when", async () => {
+      await seal();
+      await backup();
+      await restore();
+      await replay(new Date(), { env: copyEnv });
+      await expect(open(RESTORED)).rejects.toThrow("this database is a copy"); // the old address
+      expect(await record.recentRestore()).toBeNull();
+      await open({ ...copyEnv, RESTORE_ID: RESTORE });
+      const first = await record.recentRestore();
+      expect(first).toEqual({ lostAt: expect.any(Date), openedAt: expect.any(Date) });
+      await open({ ...copyEnv, RESTORE_ID: RESTORE }); // the second server
+      expect(await record.recentRestore()).toEqual(first);
+      expect(await record.recentRestore(new Date(Date.now() + 25 * 3_600_000))).toBeNull();
+    });
+
+    it("doesn't open with the live bucket", async () => {
+      await seal();
+      await expect(open(copyEnv)).rejects.toThrow("this database is a copy");
+      await expect(open({ ...process.env, DATABASE_URL: liveUrl.replace("127.0.0.1", "restored.example") })).rejects.toThrow("this database is a copy");
+      await acceptNewHome(copyEnv); // moved on purpose
+      await open(copyEnv);
+    });
+
+    it("that wrote into it all the same closes the live server with a clear word, and the way back doesn't do its acts", async () => {
+      const [f, own] = [await family(), await family()];
+      await seal();
+      await backup();
+      const live = await state();
+      // The copy with the same past: it deletes a family and writes one file.
+      await acceptNewHome(copyEnv);
+      await eraseFamilyData(f.familyId);
+      await record.sealNextFile(bucket);
+      const foreign = (await state()).lastFile;
+      expect(foreign).toBe(live.lastFile + 1);
+      await restore(); // here: back to the live one, which knows nothing of it
+      await prisma.device.delete({ where: { id: own.device.id } });
+      await expect(record.sealNextFile(bucket)).rejects.toThrow("was written by ANOTHER database");
+      await expect(open()).rejects.toThrow("was written by ANOTHER database");
+
+      await expect(ignoreForeignFiles(bucket, foreign, foreign + 1)).rejects.toThrow("doesn't know are");
+      const put = bucket.putOnce.bind(bucket);
+      bucket.putOnce = async (...args) => { await put(...args); throw new Error("the answer got lost"); };
+      await expect(ignoreForeignFiles(bucket, foreign, foreign)).rejects.toThrow("the answer got lost");
+      bucket.putOnce = put;
+      await ignoreForeignFiles(bucket, foreign, foreign);
+      await open();
+      await seal();
+      expect(bucket.acts().map((a) => a.subjectId)).toContain(own.device.id);
+      expect(await prisma.family.count()).toBe(2);
+
+      await restore(); // and now a real one
+      const plan = await replay();
+      expect(plan.acts.map((a) => a.kind)).toEqual(["device_removed"]);
+      expect(await prisma.family.count()).toBe(2);
+      expect(await prisma.device.count({ where: { id: own.device.id } })).toBe(0);
+      await open(RESTORED);
+    });
+
+    it("this database's own files can't be ignored", async () => {
+      const f = await family();
+      await seal();
+      await backup();
+      await eraseFamilyData(f.familyId);
+      await seal();
+      const { lastFile } = await state();
+      await restore();
+      await expect(ignoreForeignFiles(bucket, lastFile, lastFile)).rejects.toThrow("written by this database itself");
+    });
+  });
+
+  it("a deletion says whether it is outside, and never waits long for it", async () => {
+    const [a, b, c] = [await family(), await family(), await family()];
+    const remove = async (f: Made) => {
+      const answer = await app.inject({
+        method: "DELETE", url: `/v1/family/children/${f.child.id}`, headers: bearer(await signIn(f.parent.email)), payload: { password: PASSWORD },
+      });
+      expect(answer.statusCode).toBe(200);
+      return (answer.json() as { confirmed?: boolean }).confirmed;
+    };
+    expect(await remove(a)).toBeUndefined(); // no record on this server
+    await record.startRestoreRecord({ store: bucket, closed: vi.fn() });
+    expect(await remove(b)).toBe(true);
+    expect(bucket.acts().map((act) => act.subjectId)).toContain(b.child.id);
+    bucket.putOnce = () => new Promise(() => undefined); // an answer that never comes
+    const start = Date.now();
+    expect(await remove(c)).toBe(false);
+    expect(Date.now() - start).toBeLessThan(5_000);
+    expect(await prisma.child.count({ where: { id: c.child.id } })).toBe(0); // deleted at once all the same
   });
 
   it("the real server and the real command, with a bucket over HTTP", async () => {
@@ -487,23 +743,30 @@ describeDatabase("after a restore from a backup", () => {
       for (const more of [{}, { RESTORE_ID: "" }]) {
         const server = await run(["src/server.ts"], more);
         expect(server.code).toBe(1);
-        expect(server.out).toContain("It was brought back from a backup");
+        expect(server.out).toContain("[restore-record] closed: restore record:");
         expect(server.out).not.toContain("listening");
       }
-      expect((await run([command, "replay", "--lost-at", "2026-12-31T08:15:00"])).out).toContain("usage:");
-      expect((await run([command, "replay", ...lost], { RESTORE_ID: "" })).out).toContain("RESTORE_ID isn't set");
+      expect((await run([command, "replay", "--lost-at", "2026-12-31T08:15:00", "--by", "test"])).out).toContain("usage:");
+      expect((await run([command, "check", ...lost], { RESTORE_ID: "" })).out).toContain("RESTORE_ID isn't set");
+      expect((await run([command, "replay", ...lost, "--acts", "1"])).out).toContain("--by <who runs this>");
+      expect((await run([command, "replay", ...lost, "--acts", "1", "--by", "test"])).out).toContain("acts are waiting, not 1");
       const checked = await run([command, "check", ...lost]);
       expect(checked, checked.out).toMatchObject({ code: 0 });
       expect(checked.out).toContain('"family_deleted":1');
       expect(await prisma.family.count({ where: { id: f.familyId } })).toBe(1);
-      const replayed = await run([command, "replay", ...lost]);
+      const acts = /"acts":(\d+)/.exec(checked.out)![1];
+      const replayed = await run([command, "replay", ...lost, "--acts", acts, "--by", "test"]);
       expect(replayed, replayed.out).toMatchObject({ code: 0 });
       expect(await prisma.family.count({ where: { id: f.familyId } })).toBe(0);
+
+      const away = await run(["src/server.ts"], { AWS_ENDPOINT_URL_S3: "http://127.0.0.1:9" });
+      expect(away.code).toBe(1);
+      expect(away.out).toMatch(/restore_record_late, restore record: /); // both alarms listen for these words
 
       const store = s3RestoreRecordStore("made-up-bucket", new S3Client({
         endpoint, forcePathStyle: true, region: "eu-central-1", credentials: { accessKeyId: "made-up", secretAccessKey: "made-up" },
       }));
-      await record.openRestoreRecord(store, RESTORE);
+      await record.openRestoreRecord(store, RESTORED);
       expect(await store.listAfter(0)).toEqual([...bucket.files.keys()]);
       expect(await store.get(999)).toBeNull();
       expect(await store.putOnce(1, "something else")).toBe("exists");
@@ -517,17 +780,17 @@ describeDatabase("after a restore from a backup", () => {
   it("every table is either in the record or left out for a reason", () => {
     const inRecord = [
       "Family", "Parent", "Child", "Device", "ConsentRecord", "ParentConsentEvent", "RevokedToken", "ParentPushToken", "ParentMfaRecoveryCode",
-      "MfaResetRequest", "FamilyInvite", "SocialEventFeedback", "HelpRequest", "Geofence", "DigestPrefs", "DigestRecipient",
+      "MfaResetRequest", "FamilyInvite", "SocialEventFeedback", "HelpRequest", "Geofence", "DigestPrefs", "DigestRecipient", "Alert",
     ];
     const leftOut: Record<string, string[]> = {
       "goes with the family, parent, child, device or vote that is in the record": [
-        "AiScanUsage", "DigestSend", "ChildBirthYearChange", "PairingDecision", "DeviceApp", "PinOpening", "ComputerZone", "ComputerZoneAnswer", "ChildInternetOperation",
+        "AiScanUsage", "ChildBirthYearChange", "PairingDecision", "DeviceApp", "PinOpening", "ComputerZone", "ComputerZoneAnswer", "ChildInternetOperation",
         "UsageTelemetryWindow", "ActivityEventReceipt", "UploadReceipt", "ActivityGapCounter", "SocialLineSeen", "AlertSummarySkip", "TrainingFeedbackSample", "DeviceClientBuild",
       ],
       "deleted by age, which the replay does again": [
-        "ActivityEvent", "AppUsageDaily", "AppUsageLocalDaily", "WebVisit", "SocialEvent", "StagingScanOutcome", "LocationPing", "Alert", "InstallRequest",
+        "ActivityEvent", "AppUsageDaily", "AppUsageLocalDaily", "WebVisit", "SocialEvent", "StagingScanOutcome", "LocationPing", "InstallRequest",
       ],
-      "ends by its own time within a day": ["PhoneVerificationChallenge", "AccountDeletionToken", "EmailVerificationToken", "DeviceCommand"],
+      "ended by every replay without looking at the record": ["PhoneVerificationChallenge", "AccountDeletionToken", "EmailVerificationToken", "DeviceCommand", "DigestSend"],
       "a setting or an answer of a parent, which they see and set again": ["RuleSet", "SocialSenderMute", "TimeRequestResolution", "AccessRequestResolution"],
       "asked again at the store": ["FamilyPurchase", "RefundedPurchase", "ReplacedPurchase"],
       "no family in it": ["TrainingBatchRun", "RestoreAct", "RestoreRecordState"],
@@ -545,9 +808,9 @@ describeDatabase("after a restore from a backup", () => {
     await vi.waitFor(async () => expect((await prisma.restoreAct.findMany()).map((a) => a.subjectId)).toEqual(["20 days"]));
     await seal();
     bucket.files.clear();
-    await expect(record.openRestoreRecord(bucket)).rejects.toThrow("missing or different");
+    await expect(open()).rejects.toThrow("missing or different");
     await beginNewRecord(bucket, "");
-    await record.openRestoreRecord(bucket);
+    await open();
     await seal();
     await expect(beginNewRecord(bucket, "")).rejects.toThrow("still there");
   });
@@ -577,6 +840,8 @@ describeDatabase("after a restore from a backup", () => {
     const place = await prisma.geofence.create({ data: { childId: child.id, label: "Made up", lat: 1, lng: 1, radiusM: 100 } });
     await prisma.digestPrefs.create({ data: { familyId, emails: ["restore-digest@example.com"] } });
     await prisma.digestRecipient.create({ data: { familyId, email: "restore-digest@example.com" } });
+    await prisma.parent.update({ where: { id: other.parent.id }, data: { phoneNumber: "+971500000001", phoneVerifiedAt: new Date() } });
+    const sos = await prisma.alert.create({ data: { familyId, childId: child.id, severity: "critical", category: "sos", title: "Made up", body: "Made up" } });
     await seal();
     // In the backup but not copied yet: withdrawn and given again. The replay must leave the new consent alone.
     await prisma.consentRecord.updateMany({ where: { childId: other.child.id }, data: { revokedAt: new Date() } });
@@ -596,6 +861,8 @@ describeDatabase("after a restore from a backup", () => {
     await prisma.geofence.delete({ where: { id: place.id } });
     await prisma.digestPrefs.update({ where: { familyId }, data: { dailyEmail: false, emails: [] } });
     await prisma.digestPrefs.create({ data: { familyId: other.familyId, weeklyEmail: false } });
+    await prisma.parent.update({ where: { id: other.parent.id }, data: { phoneNumber: "+971500000002" } });
+    await prisma.alert.update({ where: { id: sos.id }, data: { acknowledged: true } });
     await prisma.parent.update({ where: { id: parent.id }, data: { mfaSecret: "made-up-other-secret" } });
     await prisma.parent.update({ where: { id: parent.id }, data: { passwordHash: "made-up-other-hash" } });
     await invalidateSessionsBefore(parent.id);
@@ -609,7 +876,7 @@ describeDatabase("after a restore from a backup", () => {
     await seal();
 
     const text = [...bucket.files.values()].join("\n");
-    expect(text).not.toMatch(/example\.com|made-up|Made up|argon2/);
+    expect(text).not.toMatch(/example\.com|made-up|Made up|argon2|\+971/);
     expect([...new Set(bucket.acts().map((a) => a.kind))].sort()).toEqual([...REPLAYED_KINDS].sort());
 
     const version = (await prisma.parent.findUniqueOrThrow({ where: { id: parent.id } })).sessionVersion;
@@ -644,6 +911,11 @@ describeDatabase("after a restore from a backup", () => {
     expect(newest.action).toBe("withdrawn");
     expect(await prisma.digestPrefs.findUnique({ where: { familyId } })).toMatchObject({ dailyEmail: false, weeklyEmail: true, emails: [] });
     expect(await prisma.digestPrefs.findUnique({ where: { familyId: other.familyId } })).toMatchObject({ dailyEmail: true, weeklyEmail: false });
+    expect(await prisma.parent.findUnique({ where: { id: other.parent.id } })).toMatchObject({ phoneNumber: null, phoneVerifiedAt: null });
+    expect((await prisma.alert.findUniqueOrThrow({ where: { id: sos.id } })).acknowledged).toBe(true);
+    // The wait of #2397 asks for a completed reset.
+    expect(await prisma.mfaResetRequest.count({ where: { ...p, state: "completed", completedAt: { gt: new Date(Date.now() - 60_000) } } })).toBe(1);
+    expect(await prisma.mfaResetRequest.count({ where: { parentId: other.parent.id } })).toBe(0);
     // The parent who had left the deleted family is still there, in a family of their own.
     expect(await prisma.parent.findUnique({ where: { id: mover.id } })).toMatchObject({ familyId: newer.id, role: "owner" });
     expect(await prisma.consentRecord.count({ where: { childId: other.child.id, revokedAt: null } })).toBe(1);

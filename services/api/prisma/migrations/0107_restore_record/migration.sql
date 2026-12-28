@@ -13,13 +13,17 @@ CREATE TABLE "RestoreAct" (
 );
 CREATE UNIQUE INDEX "RestoreAct_seq_key" ON "RestoreAct"("seq");
 
--- One row: the newest file of the record that this database knows, and the last restore it was repaired for.
+-- One row: the newest file of the record that this database knows, the address of this database (a copy has another one),
+-- and the last restore it was repaired for.
 CREATE TABLE "RestoreRecordState" (
   "id" INTEGER NOT NULL DEFAULT 1,
   "lastFile" INTEGER NOT NULL DEFAULT 0,
   "lastHash" TEXT NOT NULL DEFAULT '',
   "sealedAt" TIMESTAMPTZ(3),
+  "home" TEXT NOT NULL DEFAULT '',
   "restoreId" TEXT NOT NULL DEFAULT '',
+  "lostAt" TIMESTAMPTZ(3),
+  "openedAt" TIMESTAMPTZ(3),
   CONSTRAINT "RestoreRecordState_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "RestoreRecordState_one_row" CHECK ("id" = 1)
 );
@@ -73,6 +77,10 @@ CREATE TRIGGER "restore_second_step_changed"
     AND (OLD."mfaEnabled", OLD."mfaSecret", OLD."mfaSmsEnabled", OLD."phoneNumber")
       IS DISTINCT FROM (NEW."mfaEnabled", NEW."mfaSecret", NEW."mfaSmsEnabled", NEW."phoneNumber"))
   EXECUTE FUNCTION "osra_note_act"('second_step_changed', 'id');
+-- Also without a second step: a code to this number can prove a deletion.
+CREATE TRIGGER "restore_phone_changed" AFTER UPDATE OF "phoneNumber" ON "Parent"
+  FOR EACH ROW WHEN (OLD."phoneNumber" IS NOT NULL AND OLD."phoneNumber" IS DISTINCT FROM NEW."phoneNumber")
+  EXECUTE FUNCTION "osra_note_act"('phone_changed', 'id');
 CREATE TRIGGER "restore_sessions_ended" AFTER UPDATE OF "sessionVersion" ON "Parent"
   FOR EACH ROW WHEN (NEW."sessionVersion" > OLD."sessionVersion")
   EXECUTE FUNCTION "osra_note_act"('sessions_ended', 'id', 'sessionVersion');
@@ -81,10 +89,10 @@ CREATE TRIGGER "restore_token_revoked" AFTER INSERT ON "RevokedToken"
 CREATE TRIGGER "restore_push_token_removed" AFTER DELETE ON "ParentPushToken"
   FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('push_token_removed', 'id');
 CREATE TRIGGER "restore_recovery_code_removed" AFTER DELETE ON "ParentMfaRecoveryCode"
-  FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('recovery_code_spent', 'id');
+  FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('recovery_codes_used', 'parentId');
 CREATE TRIGGER "restore_recovery_code_spent" AFTER UPDATE OF "usedAt" ON "ParentMfaRecoveryCode"
   FOR EACH ROW WHEN (OLD."usedAt" IS NULL AND NEW."usedAt" IS NOT NULL)
-  EXECUTE FUNCTION "osra_note_act"('recovery_code_spent', 'id');
+  EXECUTE FUNCTION "osra_note_act"('recovery_codes_used', 'parentId');
 CREATE TRIGGER "restore_mfa_reset_closed" AFTER UPDATE OF "state" ON "MfaResetRequest"
   FOR EACH ROW WHEN (NEW."outcomeAt" IS NOT NULL AND OLD."outcomeAt" IS NULL)
   EXECUTE FUNCTION "osra_note_act"('mfa_reset_closed', 'id');
@@ -99,6 +107,9 @@ CREATE TRIGGER "restore_vote_withdrawn" AFTER DELETE ON "SocialEventFeedback"
   FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('vote_withdrawn', 'socialEventId', 'parentId');
 CREATE TRIGGER "restore_help_message_deleted" AFTER DELETE ON "help_requests"
   FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('help_message_deleted', 'id');
+CREATE TRIGGER "restore_sos_closed" AFTER UPDATE OF "acknowledged" ON "Alert"
+  FOR EACH ROW WHEN (NEW."category" = 'sos' AND NEW."acknowledged" AND NOT OLD."acknowledged")
+  EXECUTE FUNCTION "osra_note_act"('sos_closed', 'id');
 CREATE TRIGGER "restore_place_deleted" AFTER DELETE ON "Geofence"
   FOR EACH ROW EXECUTE FUNCTION "osra_note_act"('place_deleted', 'id');
 CREATE TRIGGER "restore_digest_less" AFTER UPDATE OF "dailyEmail", "weeklyEmail" ON "DigestPrefs"

@@ -1276,12 +1276,16 @@ model RestoreAct {
   at        DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
 }
 
-/// One row: the newest file of that record this database knows (an older number than outside means: restored), and the
-/// last restore it was repaired for.
+/// One row: the newest file of that record this database knows (an older number than outside means: restored), the address
+/// of this database (a copy has another one), and the last restore it was repaired for.
 model RestoreRecordState {
   id        Int       @id @default(1)
   lastFile  Int       @default(0)
   lastHash  String    @default("")
   sealedAt  DateTime? @db.Timestamptz(3)
+  home      String    @default("")
   restoreId String    @default("")
+  /// When the database before the last restore was lost, and when a server first opened after it.
+  lostAt    DateTime? @db.Timestamptz(3)
+  openedAt  DateTime? @db.Timestamptz(3)
 }

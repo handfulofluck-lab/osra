@@ -5,7 +5,9 @@ import { getRedis } from "../redis.js";
 import { eraseFamilyData, eraseParentAccount } from "./accountDeletion.js";
 import { expireEndedCommands } from "./deviceCommands.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "./deviceToken.js";
-import { HEARTBEAT_MS, RecordIsBroken, advance, hashOf, lockState, parseFile, type RecordFile, type RecordedAct } from "./restoreRecord.js";
+import { digestHour, digestPeriod, digestsDueAt, localParts } from "./digestSchedule.js";
+import { OPEN_RESET_STATES } from "./mfaReset.js";
+import { RecordIsBroken, advance, databaseHome, hashOf, lockState, parseFile, writeFile, type RecordFile, type RecordedAct } from "./restoreRecord.js";
 import type { RestoreRecordStore } from "./restoreRecordStore.js";
 import { TRAINING_CONSENT_PURPOSE, deleteTrainingFeedbackForVote, purgeTrainingFeedbackForParent } from "./trainingFeedback.js";
 import { applyRetention, eraseChildData } from "./usageModel.js";
@@ -13,9 +15,13 @@ import { applyRetention, eraseChildData } from "./usageModel.js";
 /**
  * After a restore: does again, in order, every act of the record that the backup doesn't know (`restoreRecord.ts`).
  *
- * Every step can run twice, and the database moves on to the newest file only after the last one. Until then the server
- * refuses to start, so an interrupted run is simply repeated. A kind without a step here stops the run.
+ * Then it ends what a backup brings back to life without any act: used links and codes, waiting commands, and messages that
+ * were already sent. Every step can run twice, and the database moves on to the newest file only after the last one. Until
+ * then the server refuses to start, so an interrupted run is simply repeated. A kind without a step here stops the run.
  */
+
+/** Up to here a loss is named and nothing more. A longer one needs `everybody`. */
+export const SHORT_GAP_MS = 2 * 60_000;
 
 type Step = (act: RecordedAct) => Promise<unknown>;
 const text = (act: RecordedAct, key: string): string => {
@@ -29,6 +35,18 @@ const lockPassword = async (parentId: string) => {
   const passwordHash = await argon2.hash(randomBytes(32).toString("hex"));
   return prisma.parent.updateMany({ where: { id: parentId }, data: { passwordHash, lastSecurityChangeAt: new Date() } });
 };
+
+/**
+ * The same 24 hours before removing a device, a child or the account as after a reset of the second step (#2397), which
+ * asks for a completed reset. The mailbox alone must not open everything at once.
+ */
+async function startWait(where: { id?: string }): Promise<void> {
+  const now = new Date();
+  const parents = await prisma.parent.findMany({ where, select: { id: true, familyId: true } });
+  await prisma.mfaResetRequest.createMany({
+    data: parents.map(({ id, familyId }) => ({ parentId: id, familyId, state: "completed", completedAt: now, outcomeAt: now })),
+  });
+}
 
 const STEPS: Record<string, Step> = {
   family_deleted: async ({ subjectId }) => {
@@ -78,10 +96,14 @@ const STEPS: Record<string, Step> = {
   password_changed: ({ subjectId }) => lockPassword(subjectId),
   // The new second step is lost with the database and the old one must not count. Without any, the password alone would
   // open the account, so that is locked too: the way in is the parent's mailbox.
+  phone_changed: ({ subjectId }) => prisma.parent.updateMany({
+    where: { id: subjectId }, data: { phoneNumber: null, phoneVerifiedAt: null, mfaSmsEnabled: false },
+  }),
   second_step_changed: async ({ subjectId }) => {
     await prisma.parentMfaRecoveryCode.deleteMany({ where: { parentId: subjectId } });
     await prisma.parent.updateMany({ where: { id: subjectId }, data: { mfaEnabled: false, mfaSecret: null, mfaSmsEnabled: false } });
     await lockPassword(subjectId);
+    await startWait({ id: subjectId });
   },
   sessions_ended: async (act) => {
     const version = act.detail.sessionVersion;
@@ -96,7 +118,8 @@ const STEPS: Record<string, Step> = {
     await prisma.revokedToken.upsert({ where: { jti: act.subjectId }, create: { jti: act.subjectId, ...row }, update: row });
   },
   push_token_removed: ({ subjectId }) => prisma.parentPushToken.deleteMany({ where: { id: subjectId } }),
-  recovery_code_spent: ({ subjectId }) => prisma.parentMfaRecoveryCode.deleteMany({ where: { id: subjectId } }),
+  // All codes of this parent: the backup holds the used one as unused, and none of the newer ones.
+  recovery_codes_used: ({ subjectId }) => prisma.parentMfaRecoveryCode.deleteMany({ where: { parentId: subjectId } }),
   mfa_reset_closed: ({ subjectId, at }) => prisma.mfaResetRequest.updateMany({
     where: { id: subjectId, outcomeAt: null }, data: { state: "expired", outcomeAt: new Date(at) },
   }),
@@ -121,6 +144,7 @@ const STEPS: Record<string, Step> = {
     await deleteTrainingFeedbackForVote(act.subjectId, parentId);
   },
   help_message_deleted: ({ subjectId }) => prisma.helpRequest.deleteMany({ where: { id: subjectId } }),
+  sos_closed: ({ subjectId }) => prisma.alert.updateMany({ where: { id: subjectId }, data: { acknowledged: true } }),
   place_deleted: ({ subjectId }) => prisma.geofence.deleteMany({ where: { id: subjectId } }),
   digest_less: async ({ subjectId, detail }) => {
     if (!(await prisma.family.count({ where: { id: subjectId } }))) return;
@@ -138,7 +162,7 @@ export const REPLAYED_KINDS = Object.keys(STEPS);
 export interface ReplayPlan {
   from: number;
   files: Array<{ file: RecordFile; body: string }>;
-  /** Acts the backup itself already holds are not among them: doing one again could undo what came after it. */
+  /** Not among them: acts the backup itself already holds, because doing one again could undo what came after it. */
   acts: RecordedAct[];
   /** The record is known to be complete up to here. */
   sealedAt: Date;
@@ -146,10 +170,7 @@ export interface ReplayPlan {
   uncoveredMs: number;
 }
 
-/**
- * Reads every file the database doesn't know and checks that none is missing, that each follows the one before, and that
- * the record reaches the moment when the lost database last worked.
- */
+/** Reads every file the database doesn't know and checks that none is missing and that each follows the one before. */
 export async function readReplayPlan(store: RestoreRecordStore, lostAt: Date): Promise<ReplayPlan> {
   const state = await prisma.restoreRecordState.findUniqueOrThrow({ where: { id: 1 } });
   const files: ReplayPlan["files"] = [];
@@ -159,20 +180,133 @@ export async function readReplayPlan(store: RestoreRecordStore, lostAt: Date): P
     const body = await store.get(number);
     const file = parseFile(number, body);
     if (file.previousHash !== previous.hash) throw new RecordIsBroken(`restore record: file ${number} doesn't follow file ${previous.file}`);
-    const unknown = file.acts.find((a) => !(a.kind in STEPS));
-    if (unknown) throw new RecordIsBroken(`restore record: no step for "${unknown.kind}" in file ${number}`);
     files.push({ file, body: body! });
     previous = { file: number, hash: hashOf(body!) };
   }
+  const ignored = (n: number) => files.some(({ file: { ignores } }) => ignores && ignores.from <= n && n <= ignores.to);
+  const known = new Set((await prisma.restoreAct.findMany({ select: { id: true } })).map((a) => a.id));
+  const acts = files.filter(({ file }) => !ignored(file.file)).flatMap(({ file }) => file.acts).filter((a) => !known.has(a.id));
+  const unknown = acts.find((a) => !(a.kind in STEPS));
+  if (unknown) throw new RecordIsBroken(`restore record: no step for "${unknown.kind}" (act ${unknown.id})`);
   const newest = files.at(-1);
   const sealedAt = newest ? new Date(newest.file.sealedAt) : state.sealedAt;
-  // One heartbeat, and a minute for a slow copy.
-  if (!sealedAt || lostAt.getTime() - sealedAt.getTime() > HEARTBEAT_MS + 60_000) {
-    throw new RecordIsBroken(`restore record: it ends at ${sealedAt?.toISOString() ?? "nothing"}, before ${lostAt.toISOString()}`);
-  }
-  const known = new Set((await prisma.restoreAct.findMany({ select: { id: true } })).map((a) => a.id));
-  const acts = files.flatMap((f) => f.file.acts).filter((a) => !known.has(a.id));
+  if (!sealedAt) throw new RecordIsBroken("restore record: this database has never written to it");
   return { from: state.lastFile, files, acts, sealedAt, uncoveredMs: Math.max(0, lostAt.getTime() - sealedAt.getTime()) };
+}
+
+/**
+ * Works without looking at the record, because nobody knows which of these were used after the backup: links by mail and
+ * by message, invitations, pairings and resets that were under way. Whoever still needs one asks for a new one.
+ */
+async function endLinksAndCodes(now: Date): Promise<void> {
+  await prisma.accountDeletionToken.deleteMany();
+  await prisma.emailVerificationToken.deleteMany();
+  await prisma.phoneVerificationChallenge.updateMany({ where: { usedAt: null, invalidatedAt: null }, data: { invalidatedAt: now } });
+  await prisma.mfaResetRequest.updateMany({ where: { state: { in: [...OPEN_RESET_STATES] } }, data: { state: "expired", outcomeAt: now, codeHash: null } });
+  await prisma.familyInvite.updateMany({ where: { status: "pending" }, data: { status: "revoked" } });
+}
+
+/** A Lock, Unlock, Ring or PIN from before the restore is never sent again. The phone reports what holds, and a parent presses again. */
+async function endWaitingCommands(now: Date): Promise<void> {
+  const waiting = { status: { in: ["pending", "delivered"] } };
+  // As in `expireEndedCommands`: the PIN's hash goes, and one the phone may have taken reads "not confirmed".
+  await prisma.deviceCommand.updateMany({ where: { ...waiting, type: "reset_pin" }, data: { expiresAt: now, payload: {} } });
+  await prisma.deviceCommand.updateMany({ where: { ...waiting, type: { not: "reset_pin" } }, data: { status: "expired" } });
+}
+
+/** What was due before the loss was sent then. What was due later still goes out. */
+async function markSentMessages(lostAt: Date): Promise<void> {
+  const lost = lostAt.toISOString();
+  await prisma.$executeRaw`
+    UPDATE "Alert" SET "metadata" = "metadata" || jsonb_build_object('summaryPending', false, 'waitingSourceEventIds', '[]'::jsonb, 'pushedCount', "metadata" -> 'flaggedCount')
+    WHERE "metadata" @> '{"summaryPending": true}' AND "metadata" ->> 'windowEndsAt' <= ${lost}`;
+  await prisma.$executeRaw`
+    UPDATE "Alert" SET "metadata" = jsonb_set("metadata", '{blockGroup}',
+      (("metadata" -> 'blockGroup') - 'summaryDueAt') || jsonb_build_object('summaryPending', false, 'pushedCount', "attemptCount"))
+    WHERE "metadata" @> '{"blockGroup": {"summaryPending": true}}' AND "metadata" #>> '{blockGroup,summaryDueAt}' <= ${lost}`;
+  const prefs = await prisma.digestPrefs.findMany({ where: { OR: [{ dailyEmail: true }, { weeklyEmail: true }] }, select: { familyId: true } });
+  const families = await prisma.family.findMany({ where: { id: { in: prefs.map((p) => p.familyId) } }, select: { id: true, timezone: true } });
+  await prisma.digestSend.createMany({
+    data: families.flatMap(({ id, timezone }) => digestsDueAt(lostAt, timezone || "UTC", digestHour())
+      .map((kind) => ({ familyId: id, kind, period: digestPeriod(kind, localParts(lostAt, timezone || "UTC")) }))),
+    skipDuplicates: true,
+  });
+}
+
+/** When more than two minutes are uncovered, nobody knows who changed what in them. Every parent sets a new password by mail. */
+async function lockEverybody(): Promise<void> {
+  const passwordHash = await argon2.hash(randomBytes(32).toString("hex"));
+  await prisma.parent.updateMany({ data: { passwordHash, lastSecurityChangeAt: new Date(), sessionVersion: { increment: 1 } } });
+}
+
+/**
+ * Redis may be older or newer than the database. Session versions and live devices are read again from the database, open
+ * links and pairings end, and an SOS that is still open may be repeated from the number the database knows.
+ */
+const REDIS_KEYS = [
+  "auth:session-version:*", "device:live:*",
+  "reset:*", "mfa:reset:confirm:*", "mfa:recovery:*", "invite:*", "pair:*", "pairclaim:*", "ws:ticket:*",
+  "jobs:sos-reminder:*",
+];
+async function forgetInRedis(): Promise<void> {
+  const redis = getRedis();
+  for (const pattern of REDIS_KEYS) {
+    let cursor = "0";
+    do {
+      const [next, keys] = await redis.scan(cursor, "MATCH", pattern, "COUNT", 500);
+      if (keys.length > 0) await redis.del(...keys);
+      cursor = next;
+    } while (cursor !== "0");
+  }
+}
+
+export interface ReplayOptions {
+  lostAt: Date;
+  restoreId: string;
+  /** The number of acts that a person read in `check` and agreed to. */
+  acts: number;
+  /** Needed when more than `SHORT_GAP_MS` is uncovered: all passwords and sessions end. */
+  everybody?: boolean;
+  /** With `everybody`: every parent also waits 24 hours before removing a device, a child or the account. */
+  waitForEverybody?: boolean;
+  log?: (line: string) => void;
+  env?: NodeJS.ProcessEnv;
+}
+
+export async function replayRestoreRecord(store: RestoreRecordStore, opts: ReplayOptions): Promise<ReplayPlan> {
+  const log = opts.log ?? (() => undefined);
+  const plan = await readReplayPlan(store, opts.lostAt);
+  if (plan.acts.length !== opts.acts) throw new Error(`restore replay: ${plan.acts.length} acts are waiting, not ${opts.acts}. Read "check" again`);
+  if (plan.uncoveredMs > SHORT_GAP_MS && !opts.everybody) {
+    throw new RecordIsBroken(`restore record: it ends at ${plan.sealedAt.toISOString()}, ${Math.round(plan.uncoveredMs / 1000)} seconds before the loss. Look for the missing files. If there are none, every parent needs a new password: --everybody`);
+  }
+  for (const [i, act] of plan.acts.entries()) {
+    try {
+      await STEPS[act.kind](act);
+    } catch (err) {
+      throw new Error(`restore replay stopped at act ${act.id} (${act.kind})`, { cause: err });
+    }
+    if ((i + 1) % 500 === 0) log(`${i + 1} of ${plan.acts.length} acts done again`);
+  }
+  const now = new Date();
+  await endLinksAndCodes(now);
+  await endWaitingCommands(now);
+  await markSentMessages(opts.lostAt);
+  if (opts.everybody) await lockEverybody();
+  if (opts.everybody && opts.waitForEverybody) await startWait({});
+  // The backup also brought back what had become too old since.
+  await applyRetention();
+  await forgetInRedis();
+  await prisma.$transaction(async (tx) => {
+    const state = await lockState(tx);
+    if (state.lastFile !== plan.from) throw new Error("restore replay: another run has finished meanwhile");
+    for (const { file, body } of plan.files) await advance(tx, file, body);
+    await tx.restoreRecordState.update({
+      where: { id: 1 },
+      data: { restoreId: opts.restoreId, home: databaseHome(opts.env), lostAt: opts.lostAt, openedAt: null },
+    });
+  }, { timeout: 120_000 });
+  return plan;
 }
 
 /**
@@ -184,41 +318,39 @@ export async function beginNewRecord(store: RestoreRecordStore, restoreId: strin
   await prisma.restoreRecordState.update({ where: { id: 1 }, data: { lastFile: 0, lastHash: "", sealedAt: null, restoreId } });
 }
 
-/** The caches could still hold what was true before: an old session version, or "live" for a removed device. */
-async function forgetCachedAccess(): Promise<void> {
-  const redis = getRedis();
-  for (const pattern of ["auth:session-version:*", "device:live:*"]) {
-    let cursor = "0";
-    do {
-      const [next, keys] = await redis.scan(cursor, "MATCH", pattern, "COUNT", 500);
-      if (keys.length > 0) await redis.del(...keys);
-      cursor = next;
-    } while (cursor !== "0");
-  }
+/** The live database got another address without any restore. Only by hand. */
+export async function acceptNewHome(env?: NodeJS.ProcessEnv): Promise<void> {
+  await prisma.restoreRecordState.update({ where: { id: 1 }, data: { home: databaseHome(env) } });
 }
 
-export async function replayRestoreRecord(
-  store: RestoreRecordStore,
-  opts: { lostAt: Date; restoreId: string; log?: (line: string) => void },
-): Promise<ReplayPlan> {
-  const log = opts.log ?? (() => undefined);
-  const plan = await readReplayPlan(store, opts.lostAt);
-  for (const [i, act] of plan.acts.entries()) {
-    try {
-      await STEPS[act.kind](act);
-    } catch (err) {
-      throw new Error(`restore replay stopped at act ${act.id} (${act.kind})`, { cause: err });
-    }
-    if ((i + 1) % 500 === 0) log(`${i + 1} of ${plan.acts.length} acts done again`);
-  }
-  // The backup also brought back what had become too old since.
-  await applyRetention();
-  await forgetCachedAccess();
+/**
+ * A copy of the live database wrote files into the live record by mistake, and the live servers closed. This writes one
+ * more file that says so. The live servers can start again, and no replay ever does the copy's acts. Only by hand, on the
+ * LIVE database, after the copy is off.
+ */
+export async function ignoreForeignFiles(store: RestoreRecordStore, from: number, to: number): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const state = await lockState(tx);
-    if (state.lastFile !== plan.from) throw new Error("restore replay: another run has finished meanwhile");
-    for (const { file, body } of plan.files) await advance(tx, file, body);
-    await tx.restoreRecordState.update({ where: { id: 1 }, data: { restoreId: opts.restoreId } });
-  }, { timeout: 120_000 });
-  return plan;
+    const outside = await store.listAfter(state.lastFile);
+    const last = outside.at(-1);
+    if (state.lastFile + 1 !== from || last === undefined || last < to) {
+      throw new Error(`restore record: the files this database doesn't know are ${outside[0] ?? "none"} to ${last ?? "none"}`);
+    }
+    let known = state;
+    for (const number of outside) {
+      const body = await store.get(number);
+      const file = parseFile(number, body);
+      if (file.previousHash !== known.lastHash) throw new RecordIsBroken(`restore record: file ${number} doesn't follow the one before`);
+      // The last one may be this command's own, from a run whose answer got lost.
+      const own = file.writer === state.home;
+      if (own ? !(number === to + 1 && file.ignores?.from === from && file.ignores.to === to) : number > to) {
+        throw new Error(`restore record: file ${number} was written by ${own ? "this database itself, so this is a restore and needs the replay" : "the other database too"}`);
+      }
+      known = { ...known, lastFile: number, lastHash: hashOf(body!) };
+      if (own) return advance(tx, file, body!);
+    }
+    if ((await writeFile(tx, store, known, new Date(), [], { ignores: { from, to } })) === "exists") {
+      throw new Error("restore record: another file came meanwhile. Is the copy really off?");
+    }
+  }, { timeout: 60_000 });
 }
