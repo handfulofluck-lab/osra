@@ -49,7 +49,12 @@ internal class ProtectionChecks(
 
         eventually("$state: SOS is on the lock") { device.findObject(text(R.string.c02_send_sos_row)) }
         EscapeTestSupport.clearLockAndDismiss(app)
+        eventually("$state: the lock is gone") { if (LockActivity.isShowing) null else true }
         device.pressHome()
+        // Home that arrives late would cover the SOS page before it is up.
+        eventually("$state: the home screen is in front") {
+            if (EscapeTestSupport.focusSummary(instrumentation).substringBefore(" | ").contains(device.launcherPackageName)) true else null
+        }
 
         // Opened without a lock here. Opening it from the lock in each of these states is a row of its own (#2467).
         val before = sosCount()
