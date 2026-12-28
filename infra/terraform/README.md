@@ -733,6 +733,11 @@ that never left.
    needed a second policy for this). Use tester addresses at `osratech.com`: the role already covers that identity.
    **Never widen the role to `identity/*`.** Another address needs a security review first.
 
+**The way back.** `aws sesv2 put-account-sending-attributes --region eu-central-1 --no-sending-enabled` stops every e-mail
+of the live server at once, `--sending-enabled` starts it again. While it is off, sign-up, reset and SOS e-mails fail, so
+use it only when the e-mails themselves do harm, and only with Karim's yes. Leave the domain, its DNS records and
+`email_provider` as they are: the guard refuses production without e-mail. Removing them for good is a plan of its own.
+
 **A parent gets no e-mail.** An address that bounced or complained goes on the account's suppression list. SES then
 accepts a send and drops it, so the API sees no error. Only Claude or Codex may do this, with the production
 role, and only after the parent wrote to support from another address or confirmed by another channel:
@@ -919,10 +924,11 @@ group on `HTTPS`, and the security group rule on the new port.
 ### Backups outside the account (#766 item 5)
 
 Production's database uses its own KMS key (`db_customer_kms_key`), because a backup encrypted with the
-AWS-managed `aws/rds` key cannot be copied to another account. AWS Backup takes a daily backup at 05:00 UAE,
-keeps it 30 days in production's vault, and copies it to `osra-production-copy` in the **management account**
-in **eu-west-1** (`org-audit/backup_vault.tf`). The copy is deleted after 90 days, and the vault policy
-forbids deleting it early. Once, in the management account:
+AWS-managed `aws/rds` key cannot be copied to another account. AWS Backup takes a daily backup at 05:00 UAE
+and keeps it 14 days in production's vault, as the privacy notice promises. **The copy to another account is off today**
+(`backup_offsite_copy_enabled = false`). Once it is on, each backup is also copied to `osra-production-copy` in the
+**management account** in **eu-west-1** (`org-audit/backup_vault.tf`), deleted there after 14 days too, and the vault
+policy forbids deleting it early. Before switching it on, once, in the management account:
 `aws organizations enable-aws-service-access --service-principal backup.amazonaws.com` and
 `aws backup update-global-settings --global-settings isCrossAccountBackupEnabled=true`.
 
@@ -942,7 +948,8 @@ A scheduled deletion or a disable of this key reaches both alarm addresses (Even
 **Restore drill:** `AWS_PROFILE=<profile> ./infra/terraform/restore-drill.sh` restores the newest recovery point
 into a temporary private instance, waits until it is available, prints what it restored, and deletes it. Its
 log is the gate evidence. Run it once before go-live and after any change to the backup plan. A trap deletes
-the temporary instance on any exit once the restore job has started, and every wait has a ceiling.
+the temporary instance on any exit once the restore job has started, and every wait has a ceiling. The sign-in lasts
+one hour and is renewed on the way. The log ends with `deleted`: if it ends with `WARNING`, delete the instance by hand.
 `--from-copy` (run with the **management** account's profile) restores the newest off-site copy in
 `osra-production-copy` inside the management account, into the isolated drill network `org-audit` creates
 there: it is the path that matters if the production account is lost, and the proof that the KMS and vault
@@ -1096,7 +1103,7 @@ lock-file changes reviewable with the code. No production plan/apply is part of 
 | VPC flow logs + WAF logs | ~5 GB/month delivered to S3 and CloudWatch | ~4 |
 | KMS keys | ~6 customer keys × US$1 + requests | ~6–7 |
 | CloudTrail copy in CloudWatch | organisation trail management events to the access-alarm log group (batch E) | ~2–4 |
-| Backups | daily RDS backups + copy to the management account's vault (batch D) | ~5–8 |
+| Backups | daily RDS backups; the copy to the management account's vault is off today (batch D) | ~5–8 |
 | AWS Config | management account, IAM users only, one rule | <1 |
 | **Total** | at minimum scale (2 tasks) | **~US$330–340** |
 
