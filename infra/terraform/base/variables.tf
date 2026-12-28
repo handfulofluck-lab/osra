@@ -216,3 +216,26 @@ variable "email_domain" {
   type        = string
   default     = ""
 }
+
+variable "ai_engine_enabled" {
+  description = "Create the image repository and the model release store for production's private AI service (ai_engine.tf, ADR-0077). Ignored outside production."
+  type        = bool
+  default     = false
+}
+
+variable "restore_record_enabled" {
+  description = "Create the bucket for the record of what a restore must not undo, and let the API's task role write to it (restore_record.tf). Needs email_domain. Ignored outside production."
+  type        = bool
+  default     = false
+}
+
+variable "permissions_boundary_arn" {
+  description = "Upper limit (IAM permissions boundary) of every role this stack makes. Null = none. Once the roles carry one, keep it set: a plan with null would take it off again."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.permissions_boundary_arn == null || can(regex("^arn:aws:iam::[0-9]{12}:policy/([A-Za-z0-9+=,.@_-]+/)*[A-Za-z0-9+=,.@_-]+$", var.permissions_boundary_arn))
+    error_message = "Give the full ARN of a policy in the account that this stack is applied to, or leave it out."
+  }
+}

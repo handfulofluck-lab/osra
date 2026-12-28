@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_call_sms_invite">Facultatif : autorisez OSRA à vérifier vos appels et vos SMS pour votre sécurité.</string>
+    <string name="setup_grant_call_sms">Autoriser les appels et les SMS</string>
+    <string name="setup_call_sms_done">✓ Appels et SMS : activés</string>
+    <string name="restricted_settings_step_1">Appuyez une fois sur %1$s. Android dira « Paramètres restreints ». Appuyez sur OK.</string>
+    <string name="restricted_settings_open_app_info">Ouvrir les informations sur l’application</string>
+    <string name="restricted_settings_step_2">Appuyez sur ⋮ (en haut à droite), puis sur « Autoriser les paramètres restreints », puis confirmez.</string>
+    <string name="restricted_settings_step_3">Retournez dans Accessibilité et activez %1$s.</string>
+    <string name="restricted_settings_waiting">En attente de l’activation de %1$s…</string>
+    <string name="c05_grant_notification_title">Accès aux notifications</string>
+    <string name="c05_grant_notification_why">Permet à OSRA de vérifier les messages des applications de chat pour plus de sécurité.</string>
+    <string name="c05_grant_notification_button">Autoriser l’accès aux notifications</string>
+    <string name="onboarding_grant_notification_title">Accès aux notifications</string>
+    <string name="onboarding_grant_notification_why">Lit les notifications des applications surveillées pour l’analyse de sécurité.</string>
+    <string name="onboarding_grant_updates_title">Autoriser OSRA à installer ses mises à jour</string>
+    <string name="onboarding_grant_updates_why">Gardez cette application enfant à jour sans télécharger chaque version vous-même.</string>
+    <string name="onboarding_grant_updates_button">Ouvrir les paramètres</string>
+</resources>

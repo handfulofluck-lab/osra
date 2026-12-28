@@ -48,6 +48,21 @@ const expired = (storeRef: string, extra: Partial<EntitlementRevocation> = {}) =
   revokeEntitlement({ ...change(storeRef), state: "expired", ...extra });
 const refunded = (storeRef: string) => refundEntitlement(change(storeRef));
 const replacing = (storeRef: string) => ({ replacesStoreRef: `${storeRef}-${n}` });
+/**
+ * The store's side of a delivery. After six write conflicts in a row the change is refused with one of these two codes,
+ * the route answers 503, and the store sends the same notice again. Any other error, or a fifth refusal, fails the test.
+ */
+const SENDS = 5;
+async function delivered<T>(send: () => Promise<T>): Promise<T> {
+  for (let sent = 1; ; sent++) {
+    try {
+      return await send();
+    } catch (error) {
+      const { code } = error as { code?: unknown };
+      if (sent >= SENDS || (code !== "P2002" && code !== "P2034")) throw error;
+    }
+  }
+}
 const plan = async () => (await entitlement(familyId)).plan;
 
 describeDatabase("a replaced purchase never grants again (real Postgres)", () => {
@@ -140,8 +155,8 @@ describeDatabase("a replaced purchase never grants again (real Postgres)", () =>
       const [old, next] = [change(`old-${i}`), change(`new-${i}`)];
       await Promise.all([
         // The app and the store report each of the two at the same moment.
-        ...[0, 1].map(() => grantEntitlement({ ...old, state: "active" })),
-        ...[0, 1].map(() => grantEntitlement({ ...next, state: "active", replacesStoreRef: old.storeRef })),
+        ...[0, 1].map(() => delivered(() => grantEntitlement({ ...old, state: "active" }))),
+        ...[0, 1].map(() => delivered(() => grantEntitlement({ ...next, state: "active", replacesStoreRef: old.storeRef }))),
       ]);
       await refundEntitlement({ ...next });
       expect(await grantEntitlement({ ...old, state: "active", effectiveAt: new Date().toISOString() })).toMatchObject({ state: "superseded" });

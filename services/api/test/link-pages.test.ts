@@ -11,7 +11,7 @@ import { linkPageRoutes } from "../src/routes/linkPages.js";
 import { DANGER, PRIMARY } from "../src/lib/htmlPage.js";
 import { setEmailSender, type EmailMessage } from "../src/lib/email/index.js";
 import { verifyTotpFresh } from "../src/lib/mfaVerify.js";
-import { AUTH_RATE_LIMIT, registerRateLimits } from "../src/lib/rateLimits.js";
+import { AUTH_RATE_LIMIT, registerRateLimits, trustProxyFromEnv } from "../src/lib/rateLimits.js";
 import { getRedis } from "../src/redis.js";
 import { FakeRateLimitRedis, MockRedis, authHeader, buildApp, evalSessionVersionScript, prismaMock, resetPrismaMock } from "./helpers.js";
 
@@ -252,7 +252,7 @@ describe("password reset page", () => {
     const ok = await app.inject({ method: "POST", url: "/reset", ...form({ token, password: NEW_PASSWORD, passwordRepeat: NEW_PASSWORD }) });
     expect(ok.statusCode).toBe(200);
     expect(ok.body).toContain("Password changed");
-    expect(prismaMock.parent.update).toHaveBeenCalledWith({ where: { id: PARENT.id }, data: { passwordHash: "argon2$new-hash" } });
+    expect(prismaMock.parent.update).toHaveBeenCalledWith({ where: { id: PARENT.id }, data: { passwordHash: "argon2$new-hash", lastSecurityChangeAt: expect.any(Date) } });
     const again = await app.inject({ method: "POST", url: "/reset", ...form({ token, password: NEW_PASSWORD, passwordRepeat: NEW_PASSWORD }) });
     expect(again.statusCode).toBe(404);
     expect(again.body).toContain("expired or was already used");
@@ -400,7 +400,7 @@ describe("MFA reset pages (ADR-0031)", () => {
  */
 describe("how the pages read the JSON routes' answers", () => {
   type Answer = { status: number; body: Record<string, unknown> };
-  async function stubApp(answer: Answer, seen: { ip?: string; payload?: unknown } = {}, trustProxy: number | false = false) {
+  async function stubApp(answer: Answer, seen: { ip?: string; payload?: unknown } = {}, trustProxy: ReturnType<typeof trustProxyFromEnv> = false) {
     const app = Fastify({ logger: false, trustProxy });
     await app.register(fastifyJwt, { secret: "test-secret" });
     for (const url of ["/v1/auth/reset/confirm", "/v1/auth/mfa/reset/confirm", "/v1/auth/mfa/reset/cancel"]) {
@@ -451,7 +451,7 @@ describe("how the pages read the JSON routes' answers", () => {
     expect(direct.ip).toBe("203.0.113.7");
 
     const proxied: { ip?: string } = {};
-    const b = await stubApp({ status: 200, body: { ok: true, witness: "parent" } }, proxied, 1);
+    const b = await stubApp({ status: 200, body: { ok: true, witness: "parent" } }, proxied, trustProxyFromEnv("1"));
     await b.inject({
       method: "POST",
       url: "/mfa/reset/confirm",
@@ -597,6 +597,24 @@ describe("family invite page", () => {
     expect(verifyTotpFresh).toHaveBeenLastCalledWith(PARENT.id, "enc:secret", "123456");
     expect(invite.status).toBe("accepted");
   });
+
+  it.each([["Arabic", "١٢٣ ٤٥٦"], ["Persian and Urdu", "۱۲۳۴۵۶"]])(
+    "L17b a code typed with %s digits is the same code (#771)",
+    async (_name, mfaCode) => {
+      // Mutants: test `typed` with /^\d{6}$/ before normalising; put `pattern="[0-9 ]{6,7}"` back.
+      withMfa();
+      vi.mocked(verifyTotpFresh).mockResolvedValue(true);
+      const a = await app();
+      const page = (await a.inject({ method: "GET", url: `/invite/accept?token=${SECRET}` })).body;
+      const pattern = /name="mfaCode"[^>]*pattern="([^"]+)"/.exec(page)![1]!;
+      const allowed = new RegExp(`^(?:${pattern})$`, "u");
+      for (const good of [mfaCode, "123456", "123 456"]) expect(allowed.test(good)).toBe(true);
+      for (const bad of ["12345", "abcdef", "½23456"]) expect(allowed.test(bad)).toBe(false);
+      const ok = await a.inject({ method: "POST", url: "/invite/accept", ...form({ token: SECRET, password: PASSWORD, mfaCode }) });
+      expect(ok.statusCode).toBe(200);
+      expect(verifyTotpFresh).toHaveBeenLastCalledWith(PARENT.id, "enc:secret", "123456");
+    },
+  );
 
   it("L18 unknown, revoked and malformed links get one page; the POST carries the auth rate limit", async () => {
     // Mutants: render for a non-pending invite; drop `config: { rateLimit: AUTH_RATE_LIMIT }`.
