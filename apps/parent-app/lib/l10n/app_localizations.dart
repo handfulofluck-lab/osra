@@ -864,6 +864,18 @@ abstract class AppLocalizations {
   /// **'Send resume to all devices again'**
   String get internetRetryResume;
 
+  /// No description provided for @internetRetryPauseSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Send pause to all devices again.'**
+  String get internetRetryPauseSentence;
+
+  /// No description provided for @internetRetryResumeSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Send resume to all devices again.'**
+  String get internetRetryResumeSentence;
+
   /// No description provided for @resumeInternetBody.
   ///
   /// In en, this message translates to:

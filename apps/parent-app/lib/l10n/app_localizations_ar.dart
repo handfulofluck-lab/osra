@@ -468,6 +468,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get internetRetryResume => 'إعادة إرسال الاستئناف إلى جميع الأجهزة';
 
   @override
+  String get internetRetryPauseSentence =>
+      'إعادة إرسال الإيقاف إلى جميع الأجهزة.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'إعادة إرسال الاستئناف إلى جميع الأجهزة.';
+
+  @override
   String get resumeInternetBody =>
       'تبقى القواعد المحفوظة للتطبيقات والمواقع سارية.';
 
