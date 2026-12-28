@@ -1,0 +1,1 @@
+- **OSRA Kids (Android):** When a child's request on the block screen cannot be sent (for example while offline), the block screen now shows the existing failure sentence (`c01_request_failed`) and keeps the button retryable instead of claiming the request was sent, with no background queue.
