@@ -2087,10 +2087,10 @@ class PairingActivity : ComponentActivity() {
                 settings.isPairedSync() -> SetupStage.FINISH
                 else -> SetupStage.CHILD_PHONE
             },
-            // The Full test builds play a whole guide instead.
+            // The Full test builds play a whole guide instead. Usage access has none: OSRA's own page about app
+            // information comes next there (#442), not the one with the switch.
             nextPageSwitch = if (
-                !BuildConfig.PERMISSION_GUIDE_ENABLED && !row.granted && !overlayPart2 &&
-                (g == OnboardingPolicy.Grant.USAGE_ACCESS || g == OnboardingPolicy.Grant.OVERLAY)
+                !BuildConfig.PERMISSION_GUIDE_ENABLED && !row.granted && !overlayPart2 && g == OnboardingPolicy.Grant.OVERLAY
             ) {
                 getString(R.string.setup_next_page_switch)
             } else {

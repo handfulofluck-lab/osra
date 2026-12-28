@@ -53,6 +53,15 @@ class SetupStageScreensTest {
         assertTrue(notStored >= 0 && notStored < body.indexOf("showProtectionSetup()"))
     }
 
+    /** Mutant: draw it for a grant with a page of OSRA's own in between, and "On the next page" is wrong. */
+    @Test
+    fun `the drawing of the switch is only for a grant whose Settings page comes next`() {
+        val condition = activity.substringAfter("nextPageSwitch = if (").substringBefore(") {")
+        val drawn = OnboardingPolicy.Grant.values().filter { "Grant.${it.name}" in condition }
+        assertEquals(listOf(OnboardingPolicy.Grant.OVERLAY), drawn)
+        assertTrue(drawn.all { DisclosureTopic.forGrant(it) == null })
+    }
+
     private fun locate(relativeToModule: String): File {
         val working = File(System.getProperty("user.dir") ?: ".").absoluteFile
         return listOf(File(working, relativeToModule), File(working, "app/$relativeToModule"))
