@@ -52,6 +52,7 @@ import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
 import { registerEmptyDelete } from "./middleware/emptyDelete.js";
 import { registerLoadShedding } from "./middleware/loadShedding.js";
+import { registerAnonymousBodyLimit } from "./middleware/anonymousBody.js";
 import { commandWaits } from "./lib/commandWait.js";
 import { startRestoreRecord } from "./lib/restoreRecord.js";
 import { registerBodyShapeCheck } from "./middleware/bodyShape.js";
@@ -131,6 +132,8 @@ registerEmptyDelete(app);
 // A small body can still hold far more entries than a schema should read (`middleware/bodyShape.ts`).
 registerBodyShapeCheck(app);
 await registerRateLimits(app, getRedis());
+// Before the body is read, a caller without a valid token gets a much smaller limit (`middleware/anonymousBody.ts`).
+registerAnonymousBodyLimit(app);
 await app.register(websocket, WEBSOCKET_OPTIONS);
 
 // Global auth gate for every route: a revoked device token and a revoked parent session answer 401
