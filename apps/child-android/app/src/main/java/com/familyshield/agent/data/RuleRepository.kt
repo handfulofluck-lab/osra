@@ -65,6 +65,9 @@ class RuleRepository @Inject constructor(
     @Volatile private var cached: RuleSetDto? = null
     @Volatile private var diskLoadAttempted: Boolean = false
 
+    /** True when the disk was read and held no rules at all. Rules that are there but can't be read are not that. */
+    @Volatile private var nothingStored: Boolean = false
+
     private val rulesAppliedListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
     fun addRulesAppliedListener(listener: () -> Unit) {
@@ -395,6 +398,7 @@ class RuleRepository @Inject constructor(
         settings.forgetRules()
         synchronized(diskLoadLock) {
             cached = null
+            nothingStored = true
             diskLoadAttempted = true
         }
     }
@@ -408,8 +412,13 @@ class RuleRepository @Inject constructor(
         return !diskLoadAttempted
     }
 
+    /** #2133: this pairing has never had rules, so a block has no parent's choice behind it. */
+    fun noRulesYet(): Boolean = ensureDiskLoadedSync() == null && nothingStored
+
     private suspend fun loadFromDisk(): RuleSetDto? {
-        val json = settings.rulesJson() ?: return null
+        val json = settings.rulesJson()
+        nothingStored = json == null
+        if (json == null) return null
         return runCatching { moshi.adapter(RuleSetDto::class.java).fromJson(json) }.getOrNull()
     }
 
