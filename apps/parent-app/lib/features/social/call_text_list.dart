@@ -10,7 +10,6 @@ import '../../providers/child_visit.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
-import '../../widgets/error_retry_view.dart';
 import '../rules/rules_behind_banner.dart';
 import 'social_app_catalog.dart';
 
@@ -67,8 +66,7 @@ class CallTextListQuestion extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           title: Text(label),
           value: value,
-          groupValue: show,
-          onChanged: onChanged == null ? null : (v) => onChanged!(v!),
+          enabled: onChanged != null,
         );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -80,8 +78,16 @@ class CallTextListQuestion extends StatelessWidget {
           const SizedBox(height: AppSpace.sm),
           Text(l10n.callTextListCheckNote, key: const ValueKey('callTextListCheckNote'), style: text.bodyMedium),
         ],
-        answer(true, 'callTextListShow', l10n.callTextListShow),
-        answer(false, 'callTextListDontShow', l10n.callTextListDontShow),
+        RadioGroup<bool>(
+          groupValue: show,
+          onChanged: (v) {
+            if (v != null) onChanged?.call(v);
+          },
+          child: Column(children: [
+            answer(true, 'callTextListShow', l10n.callTextListShow),
+            answer(false, 'callTextListDontShow', l10n.callTextListDontShow),
+          ]),
+        ),
       ],
     );
   }

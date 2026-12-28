@@ -124,7 +124,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  bool? chosen(WidgetTester tester) => tester.widget<RadioListTile<bool>>(key('callTextListShow')).groupValue;
+  bool? chosen(WidgetTester tester) => tester.widget<RadioGroup<bool>>(find.byType(RadioGroup<bool>)).groupValue;
   Map<String, dynamic> sent(FakeApiClient api, String method) =>
       Map<String, dynamic>.from(api.requests.lastWhere((r) => r.method == method).data as Map);
 
@@ -291,7 +291,7 @@ void main() {
   testWidgets('every language fits at 320 px with 200% text, and names its buttons and rows as they are', (tester) async {
     for (final locale in AppLocalizations.supportedLocales) {
       await pump(tester, setup, locale: locale, narrowAtScale: 2);
-      final l10n = AppLocalizations.of(tester.element(key('callTextListShow')))!;
+      final l10n = AppLocalizations.of(tester.element(key('callTextListShow')));
       for (final name in [l10n.callTextListDontShow, l10n.socialTextMessages, l10n.socialMonitoringTitle]) {
         expect(l10n.callTextListCheckNote, contains(name), reason: '$locale');
       }
