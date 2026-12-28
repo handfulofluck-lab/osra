@@ -61,7 +61,7 @@ const provider = { platform: "android", send: deadToken } as unknown as PushProv
 
 const GRANTS = {
   accessibility: "granted", usage_access: "granted", overlay: "granted", device_admin: "granted",
-  web_filter: "granted", location: "granted", private_dns: "granted", notification_listener: "missing",
+  web_filter: "granted", location: "granted", private_dns: "granted", battery: "granted", notification_listener: "missing",
 } as const;
 
 async function pairedPhone(over: { setupCompletedAt?: Date | null; lastSeen?: Date; pushToken?: string | null } = {}) {
