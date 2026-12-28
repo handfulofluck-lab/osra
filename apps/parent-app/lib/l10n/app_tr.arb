@@ -2004,5 +2004,13 @@
   "alertTitlePinPaused": "Bu bilgisayarda ebeveyn PIN’i duraklatıldı",
   "alertBodyPinPaused": "OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz.",
   "authenticatorNeeded": "Bu adım için bir kimlik doğrulayıcı uygulamasına ihtiyacınız var. Bir kez kurun, sonra buraya dönün.",
-  "resetPinAfterAuthenticator": "Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz."
+  "resetPinAfterAuthenticator": "Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.",
+  "alertTitleAfterRestore": "Lütfen ailenizin ayarlarını kontrol edin",
+  "alertBodyAfterRestoreCheckSettings": "OSRA’yı bir yedekten geri yüklememiz gerekti. {from} ile {to} arasında yapılan değişiklikler eksik olabilir. Lütfen bunları bir kez kontrol edin:",
+  "alertAfterRestoreRules": "Kurallar, süre sınırları ve engellenen siteler: her şey ayarladığınız gibi mi?",
+  "alertAfterRestoreNotifications": "Bildirimler ve mesaj kontrolleri: doğru kişiler ve uyarılar açık mı?",
+  "alertAfterRestoreBirthDates": "Doğum tarihleri: her çocuk için hâlâ doğru mu?",
+  "alertAfterRestoreDevices": "Cihazlar: bu süre içinde bir cihaz bağladıysanız yeniden bağlayın. Çocuğunuzun sayfasını açın ve \"Cihaz eşleştir\" seçeneğine dokunun.",
+  "alertAfterRestoreTime": "{time} ({zone})",
+  "alertAfterRestoreButton": "Ayarları kontrol et"
 }

@@ -4993,5 +4993,17 @@
   "resetPinAfterAuthenticator": "You can reset a PIN 24 hours after you set up the authenticator app.",
   "@resetPinAfterAuthenticator": {
     "description": "Only on Reset PIN, below authenticatorNeeded: a new authenticator starts a 24-hour wait."
-  }
+  },
+  "alertTitleAfterRestore": "Please check your family's settings",
+  "@alertTitleAfterRestore": {"description": "An alert to every parent, once after a restore from a backup. The words are the email's (services/api/data/email-l10n)."},
+  "alertBodyAfterRestoreCheckSettings": "We had to restore OSRA from a backup. Changes made between {from} and {to} may be missing. Please look at these once:",
+  "@alertBodyAfterRestoreCheckSettings": {"description": "Then the lines alertAfterRestoreRules, …Notifications, …BirthDates and …Devices.", "placeholders": {"from": {"type": "String"}, "to": {"type": "String"}}},
+  "alertAfterRestoreRules": "Rules, time limits and blocked sites: is everything as you set it?",
+  "alertAfterRestoreNotifications": "Notifications and message checks: are the right people and alerts switched on?",
+  "alertAfterRestoreBirthDates": "Dates of birth: are they still right for each child?",
+  "alertAfterRestoreDevices": "Devices: if you connected a device in that time, connect it again. Open your child's page and tap Pair a device.",
+  "alertAfterRestoreTime": "{time} ({zone})",
+  "@alertAfterRestoreTime": {"description": "{from} and {to} of alertBodyAfterRestoreCheckSettings: date and time, then the family's time zone, like the email.", "placeholders": {"time": {"type": "String"}, "zone": {"type": "String"}}},
+  "alertAfterRestoreButton": "Check settings",
+  "@alertAfterRestoreButton": {"description": "Below the alert. Opens Settings."}
 }

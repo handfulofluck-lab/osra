@@ -1955,5 +1955,13 @@
   "alertTitlePinPaused": "PIN ibu bapa dihentikan sementara pada komputer ini",
   "alertBodyPinPaused": "OSRA Kids tidak dapat membaca bilangan cubaan PIN. Demi keselamatan, PIN ibu bapa akan berfungsi semula dalam 1 jam. Anda boleh membuka kunci komputer daripada telefon anda pada bila-bila masa.",
   "authenticatorNeeded": "Untuk langkah ini, anda memerlukan apl pengesah. Sediakan sekali sahaja, kemudian kembali ke sini.",
-  "resetPinAfterAuthenticator": "Anda boleh menetapkan semula PIN 24 jam selepas pengesah disediakan."
+  "resetPinAfterAuthenticator": "Anda boleh menetapkan semula PIN 24 jam selepas pengesah disediakan.",
+  "alertTitleAfterRestore": "Sila semak tetapan keluarga anda",
+  "alertBodyAfterRestoreCheckSettings": "Kami terpaksa memulihkan OSRA daripada sandaran. Perubahan yang dibuat antara {from} hingga {to} mungkin hilang. Sila semak perkara berikut sekali:",
+  "alertAfterRestoreRules": "Peraturan, had masa dan laman disekat: adakah semuanya seperti yang anda tetapkan?",
+  "alertAfterRestoreNotifications": "Pemberitahuan dan semakan mesej: adakah orang dan amaran yang betul dihidupkan?",
+  "alertAfterRestoreBirthDates": "Tarikh lahir: adakah masih betul untuk setiap anak?",
+  "alertAfterRestoreDevices": "Peranti: jika anda menyambungkan peranti dalam tempoh tersebut, sambungkannya semula. Buka halaman anak anda dan ketik Gandingkan peranti.",
+  "alertAfterRestoreTime": "{time} ({zone})",
+  "alertAfterRestoreButton": "Semak tetapan"
 }

@@ -164,6 +164,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'child_deleted' => alertCategoryChildDeleted,
         'helpline_visit' => alertCategoryHelplineVisit,
         'device_pin_reset' => commandResetPin,
+        'after_restore' => alertTitleAfterRestore,
         _ => category,
       };
 
@@ -265,6 +266,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'device_pin_reset' => tamperType == 'device_pin_reset_refused'
             ? alertTitleDevicePinResetRefused
             : alertTitleDevicePinReset,
+        'after_restore' => alertTitleAfterRestore,
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 

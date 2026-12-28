@@ -7310,4 +7310,36 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'Anda dapat mengatur ulang PIN 24 jam setelah autentikator diatur.';
+
+  @override
+  String get alertTitleAfterRestore => 'Harap periksa pengaturan keluarga Anda';
+
+  @override
+  String alertBodyAfterRestoreCheckSettings(String from, String to) {
+    return 'Kami harus memulihkan OSRA dari cadangan. Perubahan yang dibuat antara $from dan $to mungkin belum tersimpan. Mohon periksa hal-hal berikut:';
+  }
+
+  @override
+  String get alertAfterRestoreRules =>
+      'Aturan, batas waktu, dan situs diblokir: apakah semuanya sudah sesuai dengan yang Anda atur?';
+
+  @override
+  String get alertAfterRestoreNotifications =>
+      'Notifikasi dan pemeriksaan pesan: apakah orang dan peringatan yang tepat sudah aktif?';
+
+  @override
+  String get alertAfterRestoreBirthDates =>
+      'Tanggal lahir: apakah sudah benar untuk setiap anak?';
+
+  @override
+  String get alertAfterRestoreDevices =>
+      'Perangkat: jika Anda menghubungkan perangkat dalam rentang waktu tersebut, hubungkan kembali. Buka halaman anak Anda lalu ketuk Pasangkan perangkat.';
+
+  @override
+  String alertAfterRestoreTime(String time, String zone) {
+    return '$time ($zone)';
+  }
+
+  @override
+  String get alertAfterRestoreButton => 'Periksa pengaturan';
 }

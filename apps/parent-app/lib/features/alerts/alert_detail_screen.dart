@@ -34,6 +34,7 @@ import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
+import 'after_restore_text.dart';
 import 'alert_safety_notes.dart';
 import 'alert_acknowledge_button.dart';
 import 'alert_review.dart';
@@ -435,6 +436,9 @@ String formatGeneralAlertBody(
             ? l10n.alertBodyDevicePinReset(by, phone)
             : l10n.alertBodyDevicePinResetRefused(by, phone);
       }
+    case 'alertBodyAfterRestoreCheckSettings':
+      final afterRestore = afterRestoreBody(params, l10n, localeName);
+      if (afterRestore != null) return afterRestore;
     case 'alertBodyDeviceReplaced':
       final newModel = stringParam('newModel');
       if (newModel.isNotEmpty) {
@@ -1633,6 +1637,14 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
               key: const ValueKey('alertDetailBody'),
               style: theme.textTheme.bodyLarge,
             ),
+          const SizedBox(height: AppSpace.md),
+        ],
+        if (alert.category == afterRestoreCategory) ...[
+          FilledButton(
+            key: const ValueKey('alertDetailCheckSettings'),
+            onPressed: () => context.push('/settings'),
+            child: Text(l10n.alertAfterRestoreButton),
+          ),
           const SizedBox(height: AppSpace.md),
         ],
         // #2248: the time that was chosen with the PIN. An older server sends no `openUntil`.
