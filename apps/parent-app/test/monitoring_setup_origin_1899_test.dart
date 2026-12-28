@@ -668,4 +668,34 @@ void main() {
     expect(find.byType(SnackBarAction), findsNothing);
     expect(container.read(onboardingProvider).step, isNot(OnboardingStep.done));
   });
+
+  for (final status in [409, 500]) {
+    testWidgets(
+        'late save failure ($status) after child switch names the first child',
+        (tester) async {
+      await useLargeViewport(tester);
+      final deferredA = Completer<Object?>();
+      final api = switchResponseApi(deferredA: deferredA);
+      final container = ProviderContainer(
+          overrides: [apiClientProvider.overrideWithValue(api)]);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(switchHarness(container, 'child-1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const ValueKey('unsavedChildNotice')), findsNothing);
+
+      await tester.pumpWidget(switchHarness(container, 'child-2'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      deferredA.complete(FakeHttpError(status));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.byKey(const ValueKey('unsavedChildNotice')), findsOneWidget);
+      expect(find.textContaining('Alex'), findsWidgets);
+      expect(api.calls('PATCH', '/v1/rules/child-2'), isEmpty);
+    });
+  }
 }
