@@ -764,22 +764,13 @@ try {
     # Windows would start a service that was ended by force again after 15 s, in the middle of a later row. The removal comes next.
     & sc.exe failure $serviceName reset= 0 actions= '' | Out-Null
     if ($LASTEXITCODE -ne 0 -or (& sc.exe qfailure $serviceName | Out-String) -match 'RESTART') { throw 'The restart of the service was not switched off' }
-    [Diagnostics.Process]::EnterDebugMode() # an administrator may end a service's process only with this right
     $between = 0; $wrong = @()
     foreach ($round in 1..5) {
         if ((Wait-Until 20 { (Test-Ours 0 '127.0.0.1') -and (Test-Ours 1 '::1') }) -le 0) { throw 'Our two lists are not there' }
-        $process = [Diagnostics.Process]::GetProcessById((Get-Service4).ProcessId)
-        $control = [ServiceProcess.ServiceController]::new($serviceName)
-        $clock = [Diagnostics.Stopwatch]::StartNew()
-        $control.Stop()
-        do {
-            $four = ([string][Microsoft.Win32.Registry]::GetValue($places[0], 'NameServer', '')).StartsWith('127.0.0.1')
-            $six = ([string][Microsoft.Win32.Registry]::GetValue($places[1], 'NameServer', '')).StartsWith('::1')
-        } while ($four -and $six -and $clock.ElapsedMilliseconds -lt 20000)
-        $process.Kill()
-        if (-not $process.WaitForExit(10000)) { throw 'The service did not end' }
-        Write-Host "  round ${round}: ended after $($clock.ElapsedMilliseconds) ms; ours at that moment: IPv4 $four, IPv6 $six"
-        if ($four -ne $six) { $between++ }
+        $cut = [string](& $probe cut $serviceName (Get-Service4).ProcessId $places[0] $places[1])
+        if ($LASTEXITCODE -ne 0) { throw 'The service could not be ended in the middle of its stop' }
+        Write-Host "  round ${round}: $cut"
+        if ($cut -match '^cut=True') { $between++ }
         if ((Wait-Until 20 { (Get-Service4).State -eq 'Stopped' }) -eq 0) { throw 'Windows did not notice the end' }
         Start-Service $serviceName
         if ((Wait-Until 60 { Test-Blocked $blocked }) -le 0) { $wrong += "round ${round}: the filter did not come back" }
