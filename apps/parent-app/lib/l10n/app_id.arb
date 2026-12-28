@@ -1650,6 +1650,8 @@
   "aboutDeviceAppKids": "OSRA Kids",
   "alertTitleNotificationsOff": "Notifikasi OSRA Kids nonaktif",
   "alertBodyNotificationsOff": "OSRA Kids tidak dapat menampilkan pemberitahuannya di ponsel anak Anda karena notifikasinya nonaktif. Di ponsel tersebut, buka OSRA Kids lalu aktifkan.",
+  "alertTitlePreciseLocationOff": "Lokasi tepat dinonaktifkan",
+  "alertBodyPreciseLocationOff": "Ponsel {childName} sekarang hanya membagikan lokasi perkiraan. Anda mungkin tidak menerima peringatan saat {childName} tiba atau pergi. Di ponsel tersebut, aktifkan lokasi tepat untuk OSRA Kids.",
   "screenTimeOpenDesc": "Batas, waktu tambahan, dan penggunaan hari ini",
   "stAddTimeHeader": "Tambah waktu · hari ini saja",
   "stEveryWeekHeader": "Setiap minggu",
