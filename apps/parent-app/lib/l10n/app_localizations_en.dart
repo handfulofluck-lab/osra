@@ -31,7 +31,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyStopsDevices =>
-      'Every paired device is unlinked, and the agent stops monitoring.';
+      'Every paired device is unlinked, and OSRA Kids stops monitoring.';
 
   @override
   String get deleteAccountFamilyStopsParents =>
@@ -69,10 +69,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get deleteAccountReauthFailed =>
       'That password or code was not accepted. Nothing was deleted.';
-
-  @override
-  String get deleteAccountMfaReenroll =>
-      'Your account needs two-step verification, but no authenticator is set up. Set one up first.';
 
   @override
   String get deleteAccountConsentHeld =>
@@ -3403,6 +3399,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'Site names aren\'t collected yet, so only the block is shown.';
 
   @override
+  String get blockedSiteNameDeleted =>
+      'The site\'s name is deleted after 90 days.';
+
+  @override
+  String get blockedSiteNameWithheld =>
+      'Your family owner can give you access to site names.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName opened a site that may not suit their age.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Daily limit reached';
 
   @override
@@ -3441,6 +3450,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertTitleAppUninstalled => 'OSRA Kids was uninstalled';
+
+  @override
+  String get alertTitleLockScreenMissing => 'The lock screen isn\'t showing';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -4270,6 +4282,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return 'OSRA Kids was uninstalled from $childName\'s $model.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA can\'t show the lock screen on $model right now and keeps trying. An error can cause this too. Please check the computer yourself.';
   }
 
   @override
@@ -5428,6 +5445,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertBodyChildDeletedNoName(String who) {
+    return '$who removed a child from your family on OSRA. The child\'s data was deleted, and their devices are no longer protected. Your family list shows who is still there. If this was a mistake, $who can add the child again and pair their devices.';
+  }
+
+  @override
   String get alertTitleLocationDisabled => 'Location turned off';
 
   @override
@@ -5796,6 +5818,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertBodyGeneric => 'Open OSRA to review this alert.';
 
   @override
+  String get alertOnlyInEnglish =>
+      'This alert isn\'t in your language yet, so you see it in English. An update of the OSRA app may change that.';
+
+  @override
   String alertBodyDeviceSilent(String model, int minutes) {
     return '$model has not reported for $minutes minutes.';
   }
@@ -5971,6 +5997,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String alertBodyUnlockedByParentPin(String device) {
     return '$device was unlocked with the parent PIN. If no parent did this, change the PIN.';
+  }
+
+  @override
+  String get alertTitleParentPinSet => 'A parent PIN was set';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'A parent PIN was set in OSRA Kids on $childName\'s phone. If no parent did this, change the PIN.';
   }
 
   @override
@@ -6805,6 +6839,128 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not load the current search setting.';
 
   @override
+  String get commandResetPin => 'Reset PIN';
+
+  @override
+  String get statusUnconfirmed => 'Not confirmed by the device';
+
+  @override
+  String resetPinTitle(String device) {
+    return 'Reset the PIN on $device';
+  }
+
+  @override
+  String get resetPinIntro =>
+      'Choose a new parent PIN for your child\'s phone. Your child will be told that the PIN was reset, but won\'t see it.';
+
+  @override
+  String get resetPinNew => 'New PIN';
+
+  @override
+  String get showPin => 'Show PIN';
+
+  @override
+  String get hidePin => 'Hide PIN';
+
+  @override
+  String get resetPinRepeat => 'Repeat the new PIN';
+
+  @override
+  String get resetPinRule => 'Use 4 to 8 digits.';
+
+  @override
+  String get resetPinWeak =>
+      'This PIN is too easy to guess. Choose another one.';
+
+  @override
+  String get resetPinMismatch => 'The two PINs don\'t match.';
+
+  @override
+  String get resetPinProof => 'Confirm it\'s you';
+
+  @override
+  String get resetPinWrongProof =>
+      'That password or code isn\'t right. The PIN wasn\'t changed.';
+
+  @override
+  String get resetPinWaiting => 'Sent. Waiting for your child\'s phone';
+
+  @override
+  String get resetPinWaitingDetail =>
+      'The phone needs to be on and online. The request ends after 15 minutes.';
+
+  @override
+  String get resetPinChanged => 'PIN changed';
+
+  @override
+  String get resetPinNotDelivered => 'Not delivered';
+
+  @override
+  String get resetPinNotDeliveredDetail =>
+      'Your child\'s phone didn\'t receive the new PIN in time. The old PIN still works.';
+
+  @override
+  String get resetPinUnconfirmed => 'Couldn\'t confirm whether the PIN changed';
+
+  @override
+  String get resetPinUnconfirmedDetail =>
+      'Your child\'s phone received the request but didn\'t answer. Try the new PIN on it first. If it doesn\'t work, use the old one.';
+
+  @override
+  String get resetPinReplaced => 'Replaced by a newer reset';
+
+  @override
+  String get resetPinUnknown => 'Couldn\'t check what happened';
+
+  @override
+  String get resetPinCheckAgain => 'Check again';
+
+  @override
+  String get resetPinNotSupported => 'Not supported on this device yet';
+
+  @override
+  String get resetPinCannotCheck =>
+      'Couldn\'t check your child\'s phone. Open OSRA Kids on it and try again.';
+
+  @override
+  String get resetPinNotPaired =>
+      'Your child\'s phone is no longer connected. Pair it again first.';
+
+  @override
+  String resetPinRecentChange(String time) {
+    return 'Your password or sign-in codes changed recently. To protect your family, you can reset a PIN after $time.';
+  }
+
+  @override
+  String resetPinLimit(String time) {
+    return 'Too many PIN resets on this device. Try again after $time.';
+  }
+
+  @override
+  String get commandRefusedPinNotChanged =>
+      'The PIN on your child\'s phone wasn\'t changed. The current PIN still works.';
+
+  @override
+  String get commandRefusedPinExpired =>
+      'The PIN wasn\'t changed. Check the date and time on your child\'s phone, then try again.';
+
+  @override
+  String get alertTitleDevicePinReset => 'PIN reset sent';
+
+  @override
+  String get alertTitleDevicePinResetRefused => 'PIN reset refused';
+
+  @override
+  String alertBodyDevicePinReset(String who, String device) {
+    return '$who sent a new PIN to $device. The old PIN stops working when the phone receives it.';
+  }
+
+  @override
+  String alertBodyDevicePinResetRefused(String who, String device) {
+    return '$who tried to reset the PIN on $device. OSRA refused because the password or sign-in codes on that account changed in the last 24 hours.';
+  }
+
+  @override
   String get childNotAvailableYet =>
       'OSRA isn\'t available for this child yet.';
 
@@ -6948,6 +7104,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.';
 
   @override
+  String get noConnectionStaysSignedIn =>
+      'This phone stays signed in. OSRA keeps trying to connect.';
+
+  @override
+  String get signOutFailed =>
+      'Couldn\'t sign out. Check your connection and try again.';
+
+  @override
   String get insightsTimeByAppTitle => 'Time by app and category';
 
   @override
@@ -7052,4 +7216,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids couldn\'t read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.';
+
+  @override
+  String get authenticatorNeeded =>
+      'For this step you need an authenticator app. Set it up once, then come back here.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'You can reset a PIN 24 hours after you set up the authenticator app.';
 }
