@@ -155,7 +155,7 @@ public sealed class SteadyLogTests : IDisposable
         server.Commands = "[]";
         server.Rules = """{"service":"running","serviceVersion":1,"webFilter":{"blockedDomains":["bad.example"]}}""";
         await sync.Tick(CancellationToken.None).WaitAsync(Limit);
-        Assert.True(store.ShouldBlock("bad.example", "http://bad.example/"));
+        Assert.True(store.ShouldBlock("bad.example"));
 
         RuleSyncService Sync(ILoggerFactory log)
         {
@@ -163,10 +163,6 @@ public sealed class SteadyLogTests : IDisposable
             return new RuleSyncService(log.CreateLogger<RuleSyncService>(), store,
                 new ApiClient(new HttpClient(server) { BaseAddress = new Uri("http://127.0.0.1") }, config), config, tray)
             {
-                ReleaseProxy = () => { },
-                EnsureProxyEnforced = () => { },
-                ProxyRunningReader = () => true,
-                ReadRegistryValue = name => name == "ProxyEnable" ? 1 : "127.0.0.1:8877",
                 VpnInterfacesReader = () => [],
             };
         }

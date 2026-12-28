@@ -102,7 +102,7 @@ void main() {
 
     expect(state(tester), isNot('Paused'));
     expect(onLock('Lock'), findsOneWidget);
-    expect(find.textContaining("The lock can't hold on your child's phone"), findsOneWidget);
+    expect(find.textContaining("The lock can't hold on your child's device"), findsOneWidget);
     expect(find.textContaining('Sent to phone'), findsNothing);
   });
 

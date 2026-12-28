@@ -283,6 +283,7 @@
     <string name="pin_gate_reason_ring">Zili durdurmak için ebeveyninin PIN\'i gerekir.</string>
     <string name="pin_gate_reason_settings">Bu ayarı değiştirmek için ebeveyninin PIN\'i gerekir.\nEbeveynine bildirim gönderildi.</string>
     <string name="pin_gate_reason_parent_settings">Ebeveyn ayarlarını açmak için ebeveyninin PIN\'i gerekir.</string>
+    <string name="pin_gate_reason_already_set">OSRA uygulamasında zaten bir ebeveyn PIN\'i belirlenmiş. O PIN\'i girin.</string>
 
     <!-- RingActivity -->
     <string name="ring_title">🔔 Ebeveynin bu telefonu çaldırıyor</string>
@@ -364,7 +365,7 @@
     <string name="overlay_part2_title">Arka plan açılır pencereleri ve kilit ekranı</string>
     <string name="overlay_part2_why">Diğer uygulamaların üzerinde göster açık. Şimdi OSRA ekranlarının telefon kilitliyken bile görünebilmesi için arka plan açılır pencerelerine ve Kilit ekranında göster seçeneğine izin verin.</string>
     <string name="overlay_part2_button">Açılır pencerelere ve kilit ekranına izin ver</string>
-    <string name="notification_paused_internet_body">İnternet duraklatılmışken çevrimdışı uygulamalar çalışmaya devam eder.</string>
+    <string name="notification_paused_internet_body">Çevrimdışı uygulamalar ve ebeveyninin her zaman izin verdiği uygulamalar çalışmaya devam eder.</string>
     <string name="lock_always_allowed_heading">Her zaman izinli</string>
     <string name="lock_emergency_call">Acil arama</string>
 
@@ -547,6 +548,8 @@
     <string name="pin_error_digits_only">PIN yalnızca rakamlardan oluşmalıdır.</string>
     <string name="pin_error_same_digit">Tümü aynı rakamdan oluşmayan bir PIN seçin.</string>
     <string name="pin_error_weak">Tahmin edilmesi daha zor bir PIN seçin.</string>
+    <string name="battery_list_hint">Bir uygulama listesi açılır. Üstte \"Tüm uygulamalar\" seçeneğini belirleyin, OSRA Kids uygulamasına dokunun, \"Optimize etme\" seçeneğini belirleyin ve \"Bitti\" düğmesine dokunun.</string>
+    <string name="battery_list_hint_samsung">Bir uygulama listesi açılır. Üstte \"Tümü\" seçeneğini belirleyin, OSRA Kids uygulamasını bulun ve yanındaki anahtarı kapatın.</string>
     <string name="oem_hint_samsung_battery">Samsung: Ayarlar › Pil › Arka plan kullanım sınırları → \"OSRA Kids\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin ve \"Kullanılmayan uygulamaları uyku moduna al\" seçeneğini kapatın.</string>
     <string name="oem_hint_samsung_accessibility">Samsung: Ayarlar › Erişilebilirlik › Yüklü uygulamalar › \"OSRA Kids\" → Açık. Kendiliğinden kapanırsa \"OSRA Kids\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin (Ayarlar › Pil › Arka plan kullanım sınırları).</string>
     <string name="oem_hint_huawei_battery">Huawei: \"OSRA Kids\" için pil uygulama başlatma ayarlarını açın, otomatik yönetimi kapatın ve otomatik başlatma, ikincil başlatma ile arka planda çalışmaya izin verin.</string>
