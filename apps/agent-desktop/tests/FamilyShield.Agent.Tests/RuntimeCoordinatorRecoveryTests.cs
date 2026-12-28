@@ -1153,7 +1153,8 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         await coordinator.StartPairedRuntime(1, CancellationToken.None);
 
         var stop = coordinator.StopAsync(CancellationToken.None);
-        for (var wait = 0; hosts[0].StopCalls == 0 && wait < 200; wait++) await Task.Delay(10);
+        var waitStop = Stopwatch.StartNew();
+        while (hosts[0].StopCalls == 0 && waitStop.Elapsed < TestWatchdog) await Task.Delay(10);
         Assert.Equal(1, hosts[0].StopCalls);
         Assert.False(stop.IsCompleted);
         Assert.Equal(0, hosts[0].DisposeCalls);
