@@ -4,6 +4,7 @@ import { accountRoutes, settleDeletionRequests } from "../src/routes/account.js"
 import { authRoutes } from "../src/routes/auth.js";
 import { FAMILY_SCOPED_DELETES } from "../src/lib/accountDeletion.js";
 import { setEmailSender, type EmailMessage } from "../src/lib/email/index.js";
+import { settleFamilyDeletedMails } from "../src/lib/familyDeletedMail.js";
 import { hashRecoveryCode } from "../src/lib/mfaRecovery.js";
 import { setOtpSender, type OtpMessage } from "../src/lib/otp/index.js";
 import { computePhoneChallengeDigest, resetPhoneMfaFallbackState } from "../src/lib/phoneMfa.js";
@@ -112,7 +113,7 @@ beforeEach(() => {
   parent = { ...OWNER };
   prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: Where }) =>
     where.id === parent.id || where.email === parent.email ? { ...parent } : null);
-  prismaMock.parent.findMany.mockResolvedValue([{ id: OWNER.id }, { id: "parent-2" }]);
+  prismaMock.parent.findMany.mockResolvedValue([{ id: OWNER.id, email: OWNER.email }]);
   prismaMock.child.findMany.mockResolvedValue([{ id: "child-1" }]);
   prismaMock.consentRecord.count.mockResolvedValue(0);
   prismaMock.family.findUnique.mockResolvedValue({ timezone: "Asia/Dubai" });
@@ -371,6 +372,7 @@ describe("#2379 Ahmed's conditions", () => {
     await password(a, token);
     mails.length = 0;
     await code(a, token, codes[0]!.code);
+    await settleFamilyDeletedMails();
     expect(mails).toHaveLength(1);
     expect(mails[0]!.to).toBe(OWNER.email);
     expect(mails[0]!.subject).toContain("Your family and its data were deleted");
@@ -388,6 +390,7 @@ describe("#2379 Ahmed's conditions", () => {
     await password(a, token);
     mails.length = 0;
     await code(a, token, other(codes[0]!.code));
+    await settleFamilyDeletedMails();
     expect(mails).toHaveLength(0);
     setEmailSender({ name: "down", send: async () => { throw new Error("down"); } });
     expect((await code(a, token, codes[0]!.code)).statusCode).toBe(200);
