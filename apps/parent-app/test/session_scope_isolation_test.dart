@@ -5,6 +5,7 @@ import 'package:familyshield_parent/app_messenger.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/core/session_scope.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
+import 'package:familyshield_parent/features/auth/verify_email_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/map/location_p13_screen.dart';
@@ -444,6 +445,195 @@ void main() {
     expect(routerB.routerDelegate.currentConfiguration.uri.path, '/');
     expect(find.text('Alex'), findsNothing);
   });
+
+  // osra#1913: the way a parent meets this is a new registration on a phone that an older account used. The
+  // answer to A's last alerts request can still be on its way while the new account signs up.
+  for (final late in [false, true]) {
+    testWidgets(
+        'a newly registered account sees nothing of account A before any refresh (late answer: $late)',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: true,
+        kServerUrlKey: 'http://testserver',
+        'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+      });
+      var account = 'a@example.test';
+      var confirmed = false;
+      Completer<Object?>? heldAlerts;
+      final alertsOfA = {
+        'items': defaultAlerts(),
+        'total': 3,
+        'page': 1,
+        'limit': 20,
+      };
+      final fixOfA = {
+        'latest': {
+          'deviceId': 'dev-1',
+          'lat': 25.2048,
+          'lng': 55.2708,
+          'accuracyM': 8,
+          'timestamp': '2026-12-14T10:00:00.000Z',
+        }
+      };
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'POST /v1/auth/login': (request) {
+          account = request.body['email'] as String;
+          return {'token': 'token-$account', 'refreshToken': 'refresh-$account'};
+        },
+        'POST /v1/auth/register': (_) => {'accepted': true},
+        'POST /v1/auth/logout': (_) => {'ok': true},
+        'GET /v1/family/me': (_) {
+          if (account == 'a@example.test') return familyMeTwoChildren();
+          final b = emptyFamilyB();
+          return {
+            ...b,
+            'parent': {
+              ...b['parent'] as Map<String, dynamic>,
+              'emailVerificationRequired': true,
+              'emailVerified': confirmed,
+            },
+            if (confirmed)
+              'children': [
+                {
+                  'id': 'child-b',
+                  'familyId': 'fam-b',
+                  'displayName': 'Bella',
+                  'birthDate': '2014-06-15',
+                  'screenTimeTodayMinutes': 0,
+                },
+              ],
+          };
+        },
+        'GET /v1/alerts': (_) {
+          if (account != 'a@example.test') {
+            return {'items': <dynamic>[], 'total': 0, 'page': 1, 'limit': 20};
+          }
+          final held = heldAlerts;
+          return held == null ? alertsOfA : FakeDeferred(held.future);
+        },
+        'GET /v1/location/child-1/latest': (_) => fixOfA,
+        'GET /v1/location/child-b/latest': (_) => {'latest': null},
+        'GET /v1/rules/child-1': (_) {
+          final rules = ruleSetPayload('child-1');
+          (rules['screenTime'] as Map<String, dynamic>)['dailyLimitMinutes'] = 95;
+          return rules;
+        },
+        'GET /v1/rules/child-b': (_) => ruleSetPayload('child-b'),
+      });
+      await tester.pumpWidget(SessionScope(
+        controller: SessionScopeController(tokenStore: api.sessionTokenStore),
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          sessionNotificationCleanupProvider.overrideWithValue(() async {}),
+          wsProvider.overrideWith((ref) async => null),
+          osmTestMapsProvider.overrideWithValue(true),
+        ],
+        child: const FamilyShieldApp(),
+      ));
+      await flush(tester);
+      ProviderContainer currentContainer() => ProviderScope.containerOf(
+          tester.element(find.byType(FamilyShieldApp)));
+      Future<void> open(String path) async {
+        currentContainer().read(routerProvider).go(path);
+        await flush(tester);
+      }
+
+      const markersOfA = [
+        'Alex',
+        'Sam',
+        'QA Family',
+        'SOS pressed',
+        'Pixel 7a',
+        '1 hour and 35 minutes', // the limit in A's rules
+      ];
+      Finder ofA() => find.byWidgetPredicate((widget) {
+            final text = switch (widget) {
+              Text() => widget.data ?? widget.textSpan?.toPlainText(),
+              RichText() => widget.text.toPlainText(),
+              _ => null,
+            };
+            return text != null && markersOfA.any(text.contains);
+          });
+
+      final loginA = currentContainer()
+          .read(authProvider.notifier)
+          .login('a@example.test', 'good-password');
+      await flush(tester);
+      await loginA;
+      await flush(tester);
+      // Account A opens every page first, so each one has something to leave behind.
+      for (final path in [
+        '/alerts',
+        '/child/child-1',
+        '/child/child-1/rules',
+        '/map',
+        '/',
+      ]) {
+        await open(path);
+        expect(ofA(), findsWidgets, reason: 'account A on $path');
+      }
+      if (late) {
+        heldAlerts = Completer<Object?>();
+        currentContainer().invalidate(alertsProvider);
+        await open('/alerts');
+      }
+
+      final logout = currentContainer().read(authProvider.notifier).logout();
+      await flush(tester);
+      await logout;
+      await flush(tester);
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(ofA(), findsNothing, reason: 'signed out');
+      final requestsOfA = api.requests.length;
+
+      final register = currentContainer().read(authProvider.notifier).register(
+            email: 'b@example.test',
+            password: 'good-password',
+            displayName: 'Parent B',
+            familyName: 'Family B',
+            region: 'US',
+            consentTextVersion: 'v1',
+            consentLocale: 'en',
+          );
+      await flush(tester);
+      await register;
+      await flush(tester);
+      expect(find.byType(VerifyEmailScreen), findsOneWidget);
+      expect(find.textContaining('b@example.test'), findsOneWidget);
+      expect(ofA(), findsNothing, reason: 'waiting for the e-mail');
+      heldAlerts?.complete(alertsOfA);
+      await flush(tester);
+
+      confirmed = true;
+      await tester.tap(find.byKey(const ValueKey('verifyEmailCheck')));
+      // Every frame counts here: the first Home must not flash the old family.
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(ofA(), findsNothing, reason: 'frame $i after the confirmation');
+      }
+      expect(find.byType(DashboardScreen), findsOneWidget);
+      expect(find.text('Bella'), findsWidgets);
+      expect(currentContainer().read(familyProvider).valueOrNull?.family.id,
+          'fam-b');
+
+      for (final path in [
+        '/alerts',
+        '/child/child-b',
+        '/child/child-b/rules',
+        '/map',
+        '/',
+      ]) {
+        await open(path);
+        expect(ofA(), findsNothing, reason: 'account B on $path');
+      }
+      // Nor does the new session ask the server about anything of A.
+      final idsOfA = RegExp(r'(child-1|child-2|dev-1|dev-2)\b');
+      expect(
+          api.requests.skip(requestsOfA).map((r) => r.path).where(idsOfA.hasMatch),
+          isEmpty);
+    });
+  }
 
   testWidgets(
       'cold 401 then different-account sign-in clears A notification state before replacing the root',
