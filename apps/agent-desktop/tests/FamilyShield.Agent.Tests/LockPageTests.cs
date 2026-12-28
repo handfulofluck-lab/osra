@@ -111,7 +111,7 @@ public sealed class LockPageTests
         Assert.Equal(language, PageVoice.LanguageOf(CultureInfo.GetCultureInfo(windows)));
 
     // Without Windows' own programs. Mutants: a number that is said; keys that do nothing, also while the field is shut; a key
-    // that takes the keys away from the PIN field; a button for the voice where there is none; no sentence about it.
+    // that takes the keys away from the PIN field; keys that look switched on while the field is shut, or stay off; a button for the voice where there is none; no sentence about it.
     [Theory]
     [InlineData("en")]
     [InlineData("ar")]
@@ -150,6 +150,18 @@ public sealed class LockPageTests
                 keys[0].Press();
                 Assert.Equal("4821", box.Text);
                 box.ReadOnly = false;
+
+                page.TypeAgain(byWindows: true);
+                Assert.All(keys, key => Assert.False(key.Enabled));
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                while (box.ReadOnly && watch.Elapsed < TimeSpan.FromSeconds(30))
+                {
+                    Application.DoEvents();
+                    Thread.Sleep(20);
+                }
+                Assert.All(keys, key => Assert.True(key.Enabled));
+                keys[0].Press();
+                Assert.Equal(1, box.TextLength);
 
                 All(page).OfType<Button>().Single(button => button.Text == AgentStrings.OverlayUnlockButton()).PerformClick();
                 Assert.Contains(All(page).OfType<Label>(), label => label.Visible && label.Text == AgentStrings.PinWrong());
