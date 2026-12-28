@@ -2555,5 +2555,6 @@
   "authenticatorNeeded": "تتطلب هذه الخطوة تطبيق مصادقة. أعدّه مرة واحدة، ثم ارجع إلى هنا.",
   "resetPinAfterAuthenticator": "يمكنك إعادة تعيين رمز PIN بعد 24 ساعة من إعداد تطبيق المصادقة.",
   "roughLocationNote": "يشارك هاتف {child} موقعًا تقريبيًا فقط. وقد لا يصلك تنبيه عند وصول {child} إلى مكان محفوظ أو عند المغادرة. على ذلك الهاتف، فعّل الموقع الدقيق لتطبيق أسرة للأطفال.",
-  "alertBodyGeofenceRoughBefore": "قبل ذلك كان الموقع تقريبيًا فقط (المدة: {duration})."
+  "alertBodyGeofenceRoughBefore": "قبل ذلك كان الموقع تقريبيًا فقط (المدة: {duration}).",
+  "alertBodyGeofenceGapBefore": "قبل ذلك لم يصل أي موقع (المدة: {duration})."
 }

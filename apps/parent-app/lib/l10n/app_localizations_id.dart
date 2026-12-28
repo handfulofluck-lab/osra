@@ -7293,4 +7293,9 @@ class AppLocalizationsId extends AppLocalizations {
   String alertBodyGeofenceRoughBefore(String duration) {
     return 'Hanya lokasi perkiraan selama $duration sebelum ini.';
   }
+
+  @override
+  String alertBodyGeofenceGapBefore(String duration) {
+    return 'Tidak ada lokasi selama $duration sebelum ini.';
+  }
 }

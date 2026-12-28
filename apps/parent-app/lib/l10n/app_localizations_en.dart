@@ -7234,4 +7234,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String alertBodyGeofenceRoughBefore(String duration) {
     return 'Only a rough location for $duration before this.';
   }
+
+  @override
+  String alertBodyGeofenceGapBefore(String duration) {
+    return 'No location for $duration before this.';
+  }
 }

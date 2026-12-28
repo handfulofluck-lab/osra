@@ -7296,4 +7296,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String alertBodyGeofenceRoughBefore(String duration) {
     return 'اس سے پہلے $duration تک صرف تخمینی مقام موصول ہوا۔';
   }
+
+  @override
+  String alertBodyGeofenceGapBefore(String duration) {
+    return 'اس سے پہلے $duration تک کوئی مقام موصول نہیں ہوا۔';
+  }
 }

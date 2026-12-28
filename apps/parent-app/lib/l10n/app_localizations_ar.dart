@@ -7598,4 +7598,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String alertBodyGeofenceRoughBefore(String duration) {
     return 'قبل ذلك كان الموقع تقريبيًا فقط (المدة: $duration).';
   }
+
+  @override
+  String alertBodyGeofenceGapBefore(String duration) {
+    return 'قبل ذلك لم يصل أي موقع (المدة: $duration).';
+  }
 }

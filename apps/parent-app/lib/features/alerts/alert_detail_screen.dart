@@ -220,10 +220,13 @@ String formatGeneralAlertBody(
     'alertBodyUnlockedByParentPin',
   };
 
-  /// A place alert after a time with only rough positions says how long that was (#1867).
-  String withRoughBefore(String body) {
-    final minutes = positiveIntParam('roughMinutes');
-    return minutes == null ? body : '$body ${l10n.alertBodyGeofenceRoughBefore(formatLimitDuration(l10n, minutes))}';
+  /// A place alert after a long time with only rough positions, or with none, says how long that was (#1867). The
+  /// server sends one of the two at most; the rough one would win.
+  String withTimeBefore(String body) {
+    final rough = positiveIntParam('roughMinutes');
+    if (rough != null) return '$body ${l10n.alertBodyGeofenceRoughBefore(formatLimitDuration(l10n, rough))}';
+    final gap = positiveIntParam('gapMinutes');
+    return gap == null ? body : '$body ${l10n.alertBodyGeofenceGapBefore(formatLimitDuration(l10n, gap))}';
   }
 
   String fallback() => isEnglish || !parameterizedNonEnglishFailClosed.contains(bodyKey)
@@ -499,12 +502,12 @@ String formatGeneralAlertBody(
     case 'alertBodyGeofenceEnter':
       final label = stringParam('label');
       if (label.isNotEmpty) {
-        return withRoughBefore(l10n.alertBodyGeofenceEnter(firstStrongIsolate(label)));
+        return withTimeBefore(l10n.alertBodyGeofenceEnter(firstStrongIsolate(label)));
       }
     case 'alertBodyGeofenceExit':
       final label = stringParam('label');
       if (label.isNotEmpty) {
-        return withRoughBefore(l10n.alertBodyGeofenceExit(firstStrongIsolate(label)));
+        return withTimeBefore(l10n.alertBodyGeofenceExit(firstStrongIsolate(label)));
       }
     case 'alertBodySocialConcern':
       final app = stringParam('app');

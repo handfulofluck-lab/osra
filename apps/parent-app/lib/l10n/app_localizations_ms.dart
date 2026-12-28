@@ -7295,4 +7295,9 @@ class AppLocalizationsMs extends AppLocalizations {
   String alertBodyGeofenceRoughBefore(String duration) {
     return 'Hanya lokasi anggaran selama $duration sebelum ini.';
   }
+
+  @override
+  String alertBodyGeofenceGapBefore(String duration) {
+    return 'Tiada lokasi selama $duration sebelum ini.';
+  }
 }

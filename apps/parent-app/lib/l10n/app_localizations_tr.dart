@@ -7275,4 +7275,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String alertBodyGeofenceRoughBefore(String duration) {
     return 'Bundan önce $duration boyunca yalnızca yaklaşık konum alındı.';
   }
+
+  @override
+  String alertBodyGeofenceGapBefore(String duration) {
+    return 'Bundan önce $duration boyunca konum alınmadı.';
+  }
 }
