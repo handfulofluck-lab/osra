@@ -1213,14 +1213,14 @@ class AppLocalizationsAr extends AppLocalizations {
       'عالم Minecraft Realm لا يدخله إلا اللاعبون المدعوون';
 
   @override
-  String get insightAlternativeOsraWebFilter => 'تصفية المواقع في أسرة';
+  String get insightAlternativeOsraWebFilter => 'تصفية المواقع في تطبيق أسرة';
 
   @override
   String get insightAlternativeSinglePlayerGames => 'ألعاب للاعب واحد';
 
   @override
   String get insightAlternativeKidsProfile =>
-      'ملف شخصي للأطفال، مع رقم PIN على الملفات الأخرى';
+      'ملف شخصي للأطفال، مع رمز PIN على الملفات الأخرى';
 
   @override
   String get noInsightsYet => 'لا توجد معلومات عن هذا التطبيق بعد';
