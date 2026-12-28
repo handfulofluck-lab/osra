@@ -34,10 +34,12 @@ export const SEND_NOW_WINDOW_SECONDS = 60 * 60;
 
 type AuthedUser = { sub: string; familyId: string };
 
+const withoutInternal = <T extends { recipientsUnknown?: boolean }>({ recipientsUnknown: _internal, ...prefs }: T) => prefs;
+
 /** Default prefs when no DigestPrefs row exists: everything on, delivered to the parent's email. */
 async function prefsOrDefault(familyId: string, parentId: string) {
   const row = await prisma.digestPrefs.findUnique({ where: { familyId } });
-  if (row) return row;
+  if (row) return withoutInternal(row);
   const parent = await prisma.parent.findUnique({ where: { id: parentId } });
   return {
     familyId,
@@ -182,14 +184,14 @@ export async function digestRoutes(app: FastifyInstance) {
     const { statuses, confirmations } = await stageRecipients(user.familyId, parsed.data.emails, parents);
     const prefs = await prisma.digestPrefs.upsert({
       where: { familyId: user.familyId },
-      update: parsed.data,
+      update: { ...parsed.data, recipientsUnknown: false },
       create: { familyId: user.familyId, ...parsed.data },
     });
     const failed = await mailConfirmations(user.familyId, confirmations, req.log);
     const recipients = statuses.map((status) =>
       failed.has(status.email) ? { email: status.email, status: "unsent" as const } : status,
     );
-    return reply.code(200).send({ ...prefs, recipients });
+    return reply.code(200).send({ ...withoutInternal(prefs), recipients });
   });
 
   /**

@@ -1993,6 +1993,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Değişiklikleriniz kaydedilemedi. Değişiklikleriniz hâlâ burada — tekrar deneyin.';
 
   @override
+  String unsavedChildChange(String child) {
+    return '$child için yaptığınız değişiklik kaydedilemedi.';
+  }
+
+  @override
+  String get unsavedChildChangeOpen => 'Aç';
+
+  @override
   String get saveMonitoring => 'İzlemeyi kaydet';
 
   @override
