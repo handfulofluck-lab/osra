@@ -3901,11 +3901,11 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.';
 
   @override
-  String get updateWindowsFirstTitle => 'حدِّث ويندوز أولًا';
+  String get updateWindowsFirstTitle => 'حدّث ويندوز أولًا';
 
   @override
   String get updateWindowsFirstBody =>
-      'لا يمكن تحديث تطبيق أسرة للأطفال على هذا الكمبيوتر حتى تُثبَّت جميع تحديثات ويندوز.';
+      'لا يمكن تحديث تطبيق أسرة للأطفال على هذا الكمبيوتر إلا بعد تثبيت كل تحديثات ويندوز.';
 
   @override
   String get phoneSetupRulesNotActive =>
