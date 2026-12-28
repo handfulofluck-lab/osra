@@ -1997,6 +1997,14 @@ class AppLocalizationsMs extends AppLocalizations {
       'Tidak dapat menyimpan perubahan anda. Perubahan anda masih di sini — cuba lagi.';
 
   @override
+  String unsavedChildChange(String child) {
+    return 'Tidak dapat menyimpan perubahan anda untuk $child.';
+  }
+
+  @override
+  String get unsavedChildChangeOpen => 'Buka';
+
+  @override
   String get saveMonitoring => 'Simpan pemantauan';
 
   @override

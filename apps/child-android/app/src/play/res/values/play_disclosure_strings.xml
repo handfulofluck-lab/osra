@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only the store edition says this (#2100, Ahmed 8112905379): the Full edition reads chat notifications. -->
+    <string name="disclosure_accessibility_point_calls">notice calls and media from other apps, to stop them in apps that are blocked at that time, to tell your parent if such a call goes on, and to let allowed calls ring. It doesn\'t read what the notification says</string>
+</resources>
