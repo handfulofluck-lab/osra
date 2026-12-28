@@ -578,14 +578,18 @@ try {
     Assert-Ok "IPv6: the network's own DNS list is back once the service stops ($took s; at first $first; now $(Get-Dns6); written down: $written)" ($took -gt 0)
     # The same ten times: once, after a VPN had gone, Windows brought our list back. Mutant: look only right after writing.
     if ($Windows11) {
-        $from = Get-Date; $wrong = @(); $rounds = 0
+        $from = Get-Date; $wrong = @(); $rounds = 0; $early = @(); $stops = @()
         foreach ($round in 1..10) {
             Start-Service $serviceName
             $on = Wait-Until 60 { (Get-Dns6) -like "::1,$ipv6,*" -and (Test-Blocked $blocked) }
             $vpn = Connect-Vpn "vpn-round-$round"
             $up = @(Get-NetIPAddress -IPAddress '10.62.4.2' -ErrorAction SilentlyContinue).Count -gt 0
             Disconnect-Vpn $vpn
+            $clock = [Diagnostics.Stopwatch]::StartNew()
             Stop-Service $serviceName
+            $stops += [int]$clock.ElapsedMilliseconds
+            $left = @((Get-Item 'HKLM:\SOFTWARE\OSRA\WebFilter\Dns' -ErrorAction SilentlyContinue).Property | Where-Object { $_ })
+            if ($left.Count -gt 0 -or $stops[-1] -lt 1000) { $early += "round ${round}: $($stops[-1]) ms, $($left.Count) lists still to put back" }
             if ($on -gt 0 -and $up) { $rounds++ }
             Start-Sleep 5
             $v4 = (Get-DnsClientServerAddress -InterfaceIndex $connection -AddressFamily IPv4).ServerAddresses -join ','
@@ -594,6 +598,8 @@ try {
         $again = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $from } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'brought our DNS list back' })
         Write-Host "  Windows brought our list back in $($again.Count) cases"; $again | ForEach-Object { Write-Host "  $($_.Message)" }
         Assert-Ok "the check itself: VPN on, VPN off, stop, ten times ($rounds)" ($rounds -eq 10)
+        # The service looks for a second whether its lists stay away. Mutant: let the process end before that.
+        Assert-Ok "the service has stopped only when the web filter has finished ($($stops -join ', ') ms; $($early -join ' | '))" ($early.Count -eq 0)
         Assert-Ok "VPN off, then stop: the computer's own DNS lists are back each time, IPv4 and IPv6 ($($wrong -join ' | '))" ($wrong.Count -eq 0)
     }
     & netsh.exe interface ipv6 set dnsservers name=$connection source=dhcp | Out-Null

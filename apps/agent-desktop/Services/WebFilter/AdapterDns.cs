@@ -225,7 +225,13 @@ internal sealed class AdapterDns(IMachineRegistry registry, IAdapterBackend back
         }
         if (back.Count > 0 || forGood) KeepBack();
         if (forGood)
-            foreach (var name in registry.Names(LastPath)) registry.Delete(LastPath, name);
+            foreach (var name in registry.Names(LastPath))
+            {
+                // One that Windows still refuses keeps its note, for whoever comes next.
+                if (name.Split('|') is [var id, var code] && Array.Find(DnsSlot.All, s => s.Code == code) is var slot
+                    && IsOurs(Fixed(id, slot), slot.V6)) continue;
+                registry.Delete(LastPath, name);
+            }
         _upstreams = [];
     }
 
