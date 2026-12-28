@@ -469,10 +469,10 @@ and the outcome is written once. `src/jobs/mfaResetExpiry.ts` expires the two 24
 seven-day post-window deadline, clears the plaintext from expired `show_reset_code` payloads, and
 deletes rows 12 months after `outcomeAt`.
 
-Not built in the API change that introduced this: the email and push templates (the send points are
-`[mfa-reset] ... hook` log lines), the 24-hour reminder, the parent-app screens and the Android
-`show_reset_code` screen. The parent-app screens and the Android screen are built since (the two
-paragraphs below); the templates, the reminder and the 12-month history read are not. Decision 8's read
+Not built in the API change that introduced this: the emails and push messages, the 24-hour reminder, the
+parent-app screens and the Android `show_reset_code` screen. The two screens are built since (the two
+paragraphs below), and so are the emails with the reminder (#2397, `src/lib/mfaResetNotices.ts`); the push
+messages and the 12-month history read are not. Decision 8's read
 is built in the two forms above: the requester's own request (`POST /mfa/reset/status`) and the family's
 open ones for an `owner`/`co-parent` (`GET /mfa/reset/pending`); the 12-month history read is still not
 built (amendment 2026-10-23, item 4).
