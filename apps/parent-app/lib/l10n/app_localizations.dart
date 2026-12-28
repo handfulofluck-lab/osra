@@ -864,6 +864,18 @@ abstract class AppLocalizations {
   /// **'Send resume to all devices again'**
   String get internetRetryResume;
 
+  /// No description provided for @internetRetryPauseSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Send pause to all devices again.'**
+  String get internetRetryPauseSentence;
+
+  /// No description provided for @internetRetryResumeSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Send resume to all devices again.'**
+  String get internetRetryResumeSentence;
+
   /// No description provided for @resumeInternetBody.
   ///
   /// In en, this message translates to:
@@ -6137,6 +6149,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This phone could not check for the latest OSRA Kids update.'**
   String get phoneSetupUpdateStale;
+
+  /// No description provided for @updateWindowsFirstTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Update Windows first'**
+  String get updateWindowsFirstTitle;
+
+  /// No description provided for @updateWindowsFirstBody.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids can\'t update on this computer until Windows has all its updates.'**
+  String get updateWindowsFirstBody;
 
   /// No description provided for @phoneSetupRulesNotActive.
   ///
