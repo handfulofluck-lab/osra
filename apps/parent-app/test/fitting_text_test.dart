@@ -242,6 +242,38 @@ void main() {
     }
   });
 
+  group('WholeWordText', () {
+    const bold = TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
+    const inner = ValueKey('inner');
+    Widget page(String text) => Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: WholeWordText(text, textKey: inner, style: bold),
+          ),
+        );
+    double? size(WidgetTester tester) => tester.widget<Text>(find.byKey(inner)).style?.fontSize;
+
+    testWidgets('keeps the size of a long text whose words fit', (tester) async {
+      await show(tester, (_) => page('Visited a website that may not suit their age'), width: 320, scale: 2);
+      // Breaks when the whole text is measured instead of its words.
+      expect(size(tester), 22);
+    });
+
+    for (final text in [
+      'Mengunjungi situs web yang mungkin tidak sesuai usianya',
+      'Yaşına uygun olmayabilecek bir web sitesini ziyaret etti',
+      // Breaks when a no-break space counts as the end of a word.
+      'Uygulamada 12\u00A0endişelendirici mesaj',
+    ]) {
+      testWidgets('breaks no word of "$text"', (tester) async {
+        await show(tester, (_) => page(text), width: 320, scale: 2);
+        // Breaks with a plain Text, or when the reader's text size is not measured.
+        expect(cut(tester), isEmpty);
+        expect(size(tester), inInclusiveRange(15, 21.9));
+      });
+    }
+  });
+
   group('LargeTextTheme', () {
     Future<(double, double)> dialogWidths(WidgetTester tester, double scale) async {
       late double field;
@@ -333,39 +365,6 @@ void main() {
       await tester.pumpAndSettle();
       // Breaks when the theme leaves Flutter's own limit, which measures the button without the large text.
       expect(tester.getTopLeft(find.text('Buat')).dy, greaterThan(tester.getBottomLeft(find.text('Disemak')).dy));
-    });
-  });
-
-  group('FittingTitle', () {
-    const style = TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
-    Future<double> sizeOf(WidgetTester tester, String text, double width) async {
-      await show(
-        tester,
-        (c) => Scaffold(body: SizedBox(width: width, child: FittingTitle(text, textKey: const ValueKey('title'), style: style))),
-        width: 320,
-        scale: 2,
-      );
-      return tester.widget<Text>(find.byKey(const ValueKey('title'))).style!.fontSize!;
-    }
-
-    testWidgets('keeps its size while every word fits, also over several lines', (tester) async {
-      // Breaks when the title is made to fit on one line instead of keeping its words whole.
-      expect(await sizeOf(tester, 'one two three four five six', 250), 20);
-    });
-
-    testWidgets('gets just small enough to keep a long word whole', (tester) async {
-      await sizeOf(tester, 'Kemungkinan', 3000);
-      final word = tester.renderObject<RenderParagraph>(find.text('Kemungkinan'));
-      final room = word.getMinIntrinsicWidth(double.infinity) * 0.8;
-      final size = await sizeOf(tester, 'Kemungkinan risiko', room);
-      // Breaks when the title keeps its size: the word is then broken in the middle.
-      expect(cut(tester), isEmpty);
-      // Breaks when it gets smaller than it needs to be.
-      expect(size, inInclusiveRange(15, 16));
-    });
-
-    testWidgets('never gets smaller than 60 % for a word without an end', (tester) async {
-      expect(await sizeOf(tester, 'a' * 80, 250), 12);
     });
   });
 

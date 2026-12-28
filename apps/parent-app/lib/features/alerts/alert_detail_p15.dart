@@ -274,10 +274,10 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
             ),
             const SizedBox(width: AppSpace.sm),
             Expanded(
-              child: FittingTitle(
+              child: WholeWordText(
                 title,
                 textKey: const ValueKey('p15Title'),
-                style: theme.textTheme.titleLarge!.copyWith(
+                style: theme.textTheme.titleLarge?.copyWith(
                   color: tokens.onSurface,
                   fontWeight: FontWeight.w700,
                 ),

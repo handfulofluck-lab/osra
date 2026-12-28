@@ -9,6 +9,7 @@ import '../../providers/family_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
+import 'optional_categories.dart';
 import 'rules_editor_screen.dart' show RulesEditorScreen, kLegacyWebCategories;
 import 'rules_overview_list.dart' show RulesSection;
 
@@ -408,7 +409,7 @@ class WebFilterP12Screen extends ConsumerWidget {
     // category turned on by an older build stays visible and switchable.
     final categories = [
       ...kRecommendedCategories,
-      ...kOptionalWebCategories,
+      ...offeredOptionalCategories(webFilter.blockedCategories),
       for (final c in kLegacyWebCategories)
         if (!kRecommendedCategories.contains(c)) c,
       for (final c in webFilter.blockedCategories)
@@ -629,7 +630,7 @@ class WebFilterP12Screen extends ConsumerWidget {
             SwitchListTile.adaptive(
               key: const ValueKey('p12-safe-search-switch'),
               contentPadding: EdgeInsets.zero,
-              title: FittingTitle(l10n.enforceSafeSearch, style: Theme.of(context).textTheme.bodyLarge!),
+              title: WholeWordText(l10n.enforceSafeSearch),
               value: wf.safeSearchEnforced,
               onChanged: (v) => _updateWebFilter((w) => w.copyWith(safeSearchEnforced: v)),
             ),

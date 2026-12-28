@@ -31,40 +31,6 @@ bool fitsOnOneLine(BuildContext context, String text, TextStyle? style, double w
 /// Whether the reader's text is large enough that things side by side need to go below each other.
 bool isLargeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(16) >= 16 * 1.3;
 
-/// A title or name that keeps every word whole: when its longest word is wider than the room, all of it gets smaller.
-///
-/// Flutter breaks such a word in the middle ("Kemungkina-n"). The title never gets smaller than 60 % of its size,
-/// so a word without an end, such as an app's technical name, still breaks.
-class FittingTitle extends StatelessWidget {
-  const FittingTitle(this.text, {super.key, this.textKey, required this.style});
-
-  final String text;
-
-  /// Key of the [Text] itself.
-  final Key? textKey;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) {
-          final whole = DefaultTextStyle.of(context).style.merge(style);
-          final size = whole.fontSize ?? 14;
-          var fitting = size;
-          while (fitting > size * 0.6 && _longestWord(context, whole.copyWith(fontSize: fitting)) > constraints.maxWidth) {
-            fitting -= 0.5;
-          }
-          return Text(text, key: textKey, style: fitting == size ? style : style.copyWith(fontSize: fitting));
-        },
-      );
-
-  double _longestWord(BuildContext context, TextStyle style) {
-    final painter = _layOut(context, text, style);
-    final width = painter.minIntrinsicWidth;
-    painter.dispose();
-    return width;
-  }
-}
-
 /// An [AppBar] whose title goes on to a second or third line instead of ending in "…".
 ///
 /// Flutter cuts a long title because the bar has a fixed height. This one measures the title in the reader's
@@ -215,6 +181,36 @@ class FittingDropdown<T> extends StatelessWidget {
       onChanged: onChanged,
     );
   }
+}
+
+/// A [Text] that wraps between words, never inside one.
+///
+/// With large text on a narrow phone the longest word can need more room than a line has, and Flutter then breaks
+/// it in the middle. Here the whole text gets just small enough for that word. [textKey] goes to the [Text].
+class WholeWordText extends StatelessWidget {
+  const WholeWordText(this.text, {super.key, this.textKey, this.style});
+
+  final String text;
+  final Key? textKey;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
+        final full = DefaultTextStyle.of(context).style.merge(style);
+        var widest = 0.0;
+        // Words joined by a no-break space stay on one line, so they count as one.
+        for (final word in text.split(RegExp(r'[ \n]+'))) {
+          final painter = _layOut(context, word, full);
+          widest = math.max(widest, painter.width);
+          painter.dispose();
+        }
+        final size = full.fontSize;
+        // One percent less, because the width of letters does not shrink exactly in step with their size.
+        final fitted = size == null || widest <= constraints.maxWidth
+            ? style
+            : full.copyWith(fontSize: size * constraints.maxWidth / widest * 0.99);
+        return Text(text, key: textKey, style: fitted);
+      });
 }
 
 /// Gives dialogs the width a large text needs: from 130 % text up, a dialog leaves 12 beside it instead of 40.

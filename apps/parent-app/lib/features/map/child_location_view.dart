@@ -169,7 +169,7 @@ class PlaceNameText extends ConsumerWidget {
       error: (_, __) => unavailable,
     );
     // The place is what the parent opened the page for: at large text it gets the lines it needs.
-    if (isLargeText(context)) return FittingTitle(text, style: style ?? const TextStyle());
+    if (isLargeText(context)) return WholeWordText(text, style: style);
     return Text(text, style: style, maxLines: maxLines, overflow: TextOverflow.ellipsis);
   }
 }

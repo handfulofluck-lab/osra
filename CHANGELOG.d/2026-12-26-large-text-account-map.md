@@ -4,3 +4,4 @@
 - "Address not available" and long place names are shown in full on the map and on a child's page.
 - The choices above a child's apps and the risks of an app keep their whole name, and the name of an app group stands above its switch.
 - In the question before the internet is paused again, a little space stands between its first line and the explanation.
+- A long label on a flagged search, such as "Kendine zarar verme" in Turkish, goes on to a second line; its end was cut off before.

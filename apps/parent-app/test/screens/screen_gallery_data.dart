@@ -93,6 +93,53 @@ class GalleryFamily {
         },
       };
 
+  /// Maya's computer, whose clock was changed. Two long names, so a text that is cut shows.
+  Map<String, dynamic> mayaComputer({bool kept = false}) => {
+        'id': 'dev-1',
+        'childId': 'child-1',
+        'platform': 'windows',
+        'model': 'Home laptop',
+        'osVersion': '11',
+        'status': 'online',
+        'lastSeen': at(const Duration(minutes: 1)),
+        'setupCompletedAt': at(const Duration(days: 60)),
+        'clientApp': 'child-windows',
+        'timeZoneQuestion': {
+          'asked': 'Asia/Ho_Chi_Minh',
+          'now': 'Asia/Ho_Chi_Minh',
+          'follows': 'America/Argentina/Buenos_Aires',
+          'nowOffset': 420,
+          'followsOffset': -180,
+          if (kept) 'kept': true,
+        },
+      };
+
+  Map<String, dynamic> get childRemovedAlert => {
+        ...alert('al-child-removed', 'warning', 'child_deleted', const Duration(hours: 1), title: 'Child removed', metadata: {
+          'bodyKey': 'alertBodyChildDeletedNoName',
+          'bodyParams': {'who': 'Nadia'},
+        }),
+        'childId': null,
+        'deviceId': null,
+      };
+
+  /// The server knows a kind of alert that this app has no text for.
+  Map<String, dynamic> get newerAlert => alert('al-newer', 'warning', 'child_deleted', const Duration(hours: 1),
+      body: "Maya's profile was moved to another family (a made-up text). Ask the other parent about it.",
+      metadata: {'bodyKey': 'alertBodyFromALaterVersion'});
+
+  Map<String, dynamic> get computerZoneAlert =>
+      alert('al-computer-zone', 'warning', 'tamper', const Duration(minutes: 4), metadata: {
+        'type': 'computer_zone_changed',
+        'bodyKey': 'alertBodyComputerZone',
+        'bodyParams': {
+          'newZone': 'Asia/Ho_Chi_Minh',
+          'oldZone': 'America/Argentina/Buenos_Aires',
+          'newOffset': 420,
+          'oldOffset': -180,
+        },
+      });
+
   /// Omar's tablet needs attention: two steps are missing, it has a second user, an update waits.
   Map<String, dynamic> get omarTablet => {
         'id': 'dev-2',

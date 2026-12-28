@@ -215,8 +215,8 @@ class AccessibilityUnbindRecovery1706Test {
 
     @Test
     fun delayedWorkNeverCombinesExpeditedFlagAndSourceWiringIsIntact() {
-        assertTrue(AccessibilityRecoveryPolicy.shouldUseExpeditedWork(0L))
-        assertFalse(AccessibilityRecoveryPolicy.shouldUseExpeditedWork(10L))
+        assertTrue(AccessibilityRecoveryPolicy.shouldUseExpeditedWork(0L, sdkInt = 34))
+        assertFalse(AccessibilityRecoveryPolicy.shouldUseExpeditedWork(10L, sdkInt = 34))
 
         val workerSrc = sourceFile("app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt")
         assertTrue("worker checks shouldSuppressUnbindAlert before posting", workerSrc.contains("shouldSuppressUnbindAlert"))

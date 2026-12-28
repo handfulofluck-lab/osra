@@ -108,4 +108,19 @@
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>OSRA Kids tarafından engellendi</value>
   </data>
+  <data name="ChildAccountTitle" xml:space="preserve">
+    <value>Çocuğunuzun hesabı</value>
+  </data>
+  <data name="ChildAccountIntro" xml:space="preserve">
+    <value>Çocuğunuzun bu bilgisayarda kullandığı Windows hesabını seçin.</value>
+  </data>
+  <data name="ChildAccountAdminNote" xml:space="preserve">
+    <value>Yönetici. Çocuğunuzun standart bir hesaba ihtiyacı var.</value>
+  </data>
+  <data name="ChildAccountNoAccountHint" xml:space="preserve">
+    <value>Çocuğunuz için henüz bir hesap yok mu? Windows Ayarları’nda standart bir hesap ekleyin, ardından buraya dönün.</value>
+  </data>
+  <data name="ChildAccountContinue" xml:space="preserve">
+    <value>Devam et</value>
+  </data>
 </root>

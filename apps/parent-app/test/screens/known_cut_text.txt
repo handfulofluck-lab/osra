@@ -26,7 +26,6 @@ fr | 320-200 | child-pair.expired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.pending | shortened | Connectez le téléphone de Maya
 fr | 320-200 | settings-delete-account | shortened | Saisissez votre adresse e-mail pour confirmer : parent@example.com
-fr | 320-200 | setup-done | wordBroken | Terminer la configuration de l’appareil de Maya
 fr | 320-200 | setup-done.how-dialog | boxTooSmall | Ouvrez OSRA Kids sur l’appareil de Maya et autorisez chaque élément. Cet écran se met à jour automatiquement à mesure que chacun est confirmé.
 fr | 320-200 | setup-done.steps-left | wordBroken | Terminer la configuration de l’appareil de Omar
 fr | 320-200 | setup-monitoring | shortened | Applications sociales
