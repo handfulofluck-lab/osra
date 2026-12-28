@@ -438,7 +438,8 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Eğitim uygulamaları çalışmaya devam eder.';
+  String get pauseInternetBody =>
+      'İnternet gerektiren siteler ve uygulamalar, siz devam ettirene kadar çalışmaz. Telefon ve tabletlerde “Her zaman izinli” listenizdeki uygulamalar çalışmaya devam eder. iPhone ve iPad\'de, Telefon dışındaki diğer tüm uygulamalar da kapanır.';
 
   @override
   String get internetRetryPause => 'Duraklatmayı tüm cihazlara tekrar gönder';
@@ -4612,6 +4613,27 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String webFilterIphoneCan(String device) {
+    return '$device cihazında OSRA yalnızca yetişkin sitelerini ve eklediğiniz siteleri engelleyebilir.';
+  }
+
+  @override
+  String get webCategoryNotOnIphone => 'iPhone\'da yok';
+
+  @override
+  String webSitesFirstOnly(int count, String device) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$device cihazında bu listenin yalnızca ilk $countString sitesi geçerlidir.';
+  }
+
+  @override
+  String get webFilterIphoneBrowsers =>
+      'iPhone\'da bu, Safari ve diğer tarayıcılarda çalışır. Güvenli Arama ve YouTube Kısıtlı Mod henüz iPhone\'da kullanılamıyor.';
+
+  @override
   String get p12NotBlockingYet => 'Henüz engellemiyor';
 
   @override
@@ -5736,8 +5758,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleAgentUpdated => 'OSRA Kids bir telefonda güncellendi';
 
   @override
-  String get alertTitleDeviceSilent =>
-      'Bir telefon bildirim göndermeyi durdurdu';
+  String get alertTitleDeviceSilent => 'Bir cihaz bildirim göndermeyi durdurdu';
 
   @override
   String get alertTitleProtectionOff => 'OSRA koruması kapatıldı';
