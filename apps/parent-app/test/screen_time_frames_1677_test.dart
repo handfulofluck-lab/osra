@@ -18,6 +18,7 @@ import 'test_app.dart';
 /// Two states per variant, because they are the two the fixes changed: a limited day (the switch off,
 /// steppers live) and a stored `kNoLimitMinutes` (the switch on, steppers greyed, ring reads No limit).
 /// EN and AR, light and dark, 390/100 % and 320/200 % — eight frames per state.
+/// #1960 added the states for a limit lifted today and for recorded time that isn't available.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadFrameFonts);
@@ -45,7 +46,20 @@ void main() {
     // Bureau 23:50: the ring after a rest-of-today grant, which is the one thing the other frames
     // cannot show.
     'granted': (daily: 120, weekend: 240),
+    // #1960: the limit lifted for the rest of today, and recorded time from a day that has passed.
+    'restoftoday': (daily: 120, weekend: 240),
+    'unavailable': (daily: 120, weekend: 240),
   };
+
+  // Alex, with recorded time dated yesterday in the family's own calendar.
+  Map<String, dynamic> staleFamily() {
+    final me = familyMeTwoChildren();
+    me['children'] = [
+      for (final child in me['children'] as List)
+        {...(child as Map<String, dynamic>), 'screenTimeUsageDay': '2026-12-10'},
+    ];
+    return me;
+  }
 
   for (final locale in const [Locale('en'), Locale('ar')]) {
     for (final dark in const [false, true]) {
@@ -60,17 +74,17 @@ void main() {
             tester.platformDispatcher.textScaleFactorTestValue = narrow ? 2.0 : 1.0;
             addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
             final api = FakeApiClient({
-              ...standardRoutes(),
+              ...standardRoutes(familyMe: entry.key == 'unavailable' ? staleFamily() : null),
               'GET /v1/rules/child-1': (_) => rules(daily: entry.value.daily, weekend: entry.value.weekend),
               'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
               'GET /v1/devices/dev-1/commands/history': (_) => {
-                    'items': entry.key == 'granted'
+                    'items': entry.key == 'granted' || entry.key == 'restoftoday'
                         ? [
                             {
                               'id': 'cmd-30',
                               'type': 'bonus_time',
                               'status': 'acked',
-                              'payload': {'minutes': 30},
+                              'payload': {'minutes': entry.key == 'granted' ? 30 : 1440},
                               'createdAt': '2026-12-11T09:00:00.000Z',
                               'ackedAt': '2026-12-11T09:00:00.000Z',
                             }

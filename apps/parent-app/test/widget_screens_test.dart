@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -17,9 +18,12 @@ import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
+import 'package:familyshield_parent/widgets/play_protect_update_card.dart' show debugFullChildHelp;
 
+import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 
 void main() {
   installNoopLocalNotifications();
@@ -261,6 +265,9 @@ void main() {
       expect(find.text('Child details'), findsOneWidget);
 
       await tester.enterText(fieldByLabel('Child name'), 'New Kid');
+      // #1372: the birth year has no default, so the parent has to type one.
+      final birthDate = DateTime(DateTime.now().year - 10, 1, 9);
+      await pickBirthDate(tester, const ValueKey('addChildBirthDate'), birthDate);
       final dialog = find.byType(AlertDialog);
       await tester.tap(find.descendant(of: dialog, matching: find.text('Add child')));
       await tester.pumpAndSettle();
@@ -268,6 +275,7 @@ void main() {
       final posts = api.calls('POST', '/v1/family/children');
       expect(posts, hasLength(1));
       expect(posts.single.body['displayName'], 'New Kid');
+      expect(posts.single.body['birthDate'], '${birthDate.year}-01-09');
       expect(posts.single.body['consent'], isA<Map>());
       expect((posts.single.body['consent'] as Map)['jurisdiction'], 'US');
       expect((posts.single.body['consent'] as Map)['method'], 'checkbox_attestation');
@@ -456,7 +464,7 @@ void main() {
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
 
       expect(
-        find.textContaining("The lock can't hold on your child's phone"),
+        find.textContaining("The lock can't hold on your child's device"),
         findsOneWidget,
       );
     });
@@ -643,7 +651,7 @@ void main() {
       await pumpScreen(tester, const AlertsScreen(), api);
 
       expect(severityIconColor(tester, 'SOS pressed'), Colors.red);
-      expect(severityIconColor(tester, 'Blocked site attempted'), Colors.amber);
+      expect(severityIconColor(tester, 'Blocked site'), Colors.amber);
       expect(severityIconColor(tester, 'Daily limit reached'), Colors.blue);
 
       // Grouped under one header per distinct local day.
@@ -668,7 +676,7 @@ void main() {
 
       expect(api.calls('POST', '/v1/alerts/a3/ack'), hasLength(1));
       expect(find.text('SOS pressed'), findsNothing);
-      expect(find.text('Blocked site attempted'), findsOneWidget);
+      expect(find.text('Blocked site'), findsOneWidget);
     });
 
     testWidgets('shows an empty state when there are no alerts', (tester) async {
@@ -688,6 +696,7 @@ void main() {
       final api = FakeApiClient(standardRoutes());
       await pumpRules(tester, api);
 
+      await openRule(tester, RulesSection.limits);
       expect(find.text('Daily limit: 2 hours'), findsOneWidget);
       // #1577: a 200 px drag now reaches the 24 h cap, where the label reads "No limit";
       // a small drag keeps this test about the label following the thumb.
@@ -864,15 +873,22 @@ void main() {
         await reveal(tester, categoryTile(c));
         expect(categoryChecked(tester, c), isTrue, reason: '$c should be checked');
       }
-      // Flip4, 11 Dec: recommended protection never switches on an optional category.
-      await reveal(tester, categoryTile('lgbt'));
-      expect(categoryChecked(tester, 'lgbt'), isFalse);
+      // Flip4, 11 Dec: recommended protection never switches on an optional category. Karim, 25 Dec: a normal
+      // build doesn't list one, so this also reads what is saved.
+      expect(categoryTile('lgbt'), findsNothing);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final saved = api.calls('PATCH', '/v1/rules/child-1').single.body['webFilter'] as Map;
+      expect(saved['blockedCategories'], unorderedEquals(kRecommendedCategories));
     });
 
     // Flip4, 11 Dec (Karim): LGBT is an optional category a parent turns on by itself, and it is saved.
-    // Mutant: dropping kOptionalWebCategories from the list fails the reveal; adding 'lgbt' to the
-    // recommended list fails the "stays unchecked" line above.
-    testWidgets('the optional LGBT category is listed, off by default, and saved when checked', (tester) async {
+    // Mutant: dropping the optional categories from the list fails the reveal; adding 'lgbt' to the
+    // recommended list fails the saved list above. Karim, 25 Dec: only in a build that goes with Full.
+    testWidgets('with Full, the optional LGBT category is listed, off by default, and saved when checked',
+        (tester) async {
+      debugFullChildHelp = true;
+      addTearDown(() => debugFullChildHelp = false);
       final api = FakeApiClient(standardRoutes(blockedCategories: kRecommendedCategories));
       await pumpWebFilter(tester, api);
 

@@ -62,6 +62,7 @@ So the current build is usually **in the database**, but:
    transaction, and a test fails on any fixture name or email in its output.
 6. **Self-update status** (Android Full): the capability report gains an `update` block (`channel`, `lastCheckAt`,
    `lastResult`, `failureCode`) beside `pendingUpdate` (#1646). The release channel stays outside our API.
+   *Since 2026-12-25 (#628):* the Mac sends the same block. `build` is new and optional: the build the result is about.
 7. **OS version is refreshed** from the capability report.
 8. **The parent can find it, quietly.** Karim (11 Dec, 21:45 UAE): "it shouldn't be very visible, might be added
    to check when i click on the 3 dots on the device card". The device card's three-dots menu gains one entry that
