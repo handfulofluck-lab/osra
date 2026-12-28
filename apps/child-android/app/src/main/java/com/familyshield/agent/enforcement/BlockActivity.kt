@@ -510,10 +510,14 @@ class BlockActivity : ComponentActivity() {
         }
     }
 
-    /** POSTs an app_blocked alert for the blocked package; shows the existing failure sentence if it cannot be sent (no queue). */
+    /** POSTs an app_blocked alert for the blocked package; shows the existing failure sentence if it cannot be sent (no queue) and reuses the request UUID on retry. */
     private fun requestAccess(pkg: String, reason: String) {
-        val token = requestTracker.beginSend() ?: return
-        val requestId = UUID.randomUUID().toString()
+        val attempt = requestTracker.beginAccessSend(
+            enrollmentKey = settings.durableEnrollmentKeySync(),
+            packageId = pkg,
+        ) { UUID.randomUUID().toString() } ?: return
+        val token = attempt.token
+        val requestId = attempt.requestId
         val appLabelSnapshot = appLabel
         accessRequestState = requestTracker.state
         scope.launch {
@@ -548,14 +552,16 @@ class BlockActivity : ComponentActivity() {
                 }
                 if (updated) {
                     accessRequestState = requestTracker.state
+                    if (sent) {
+                        refreshAccessRequestDecision()
+                    }
                 }
             }
         }
     }
 
-    /** C-02 (#1179, G2/G3, #1116): posts either a daily-limit time request (`requestType = "time"`) or an app access request (`requestType = "access"`), carrying the snapshotted `appName`. Enters WAITING only on HTTP success; otherwise enters FAILED with no queue. */
+    /** C-02 (#1179, G2/G3, #1116): posts either a daily-limit time request (`requestType = "time"`) or an app access request (`requestType = "access"`), carrying the snapshotted `appName`. Enters WAITING only on HTTP success; otherwise enters FAILED with no queue and reuses the pending access request UUID on retry. */
     private fun sendChildRequest(pkg: String, explanation: BlockExplanation, fallbackReason: String) {
-        val token = requestTracker.beginSend() ?: return
         val appLabelSnapshot = appLabel
         val payload = BlockExplainPolicy.buildRequestPayload(
             packageId = pkg,
@@ -564,15 +570,21 @@ class BlockActivity : ComponentActivity() {
             requestedMinutes = 15,
             appName = appLabelSnapshot,
         )
-        val requestMetadata = if (payload.metadata["requestType"] == "access") {
-            payload.metadata + ("requestId" to UUID.randomUUID().toString())
+        val token: Long
+        val requestMetadata: Map<String, String>
+        val requestIdForTracking: String?
+        if (payload.metadata["requestType"] == "access") {
+            val attempt = requestTracker.beginAccessSend(
+                enrollmentKey = settings.durableEnrollmentKeySync(),
+                packageId = pkg,
+            ) { UUID.randomUUID().toString() } ?: return
+            token = attempt.token
+            requestIdForTracking = attempt.requestId
+            requestMetadata = payload.metadata + ("requestId" to attempt.requestId)
         } else {
-            payload.metadata
-        }
-        val requestIdForTracking = if (requestMetadata["requestType"] == "access") {
-            requestMetadata["requestId"]
-        } else {
-            null
+            token = requestTracker.beginSend() ?: return
+            requestIdForTracking = null
+            requestMetadata = payload.metadata
         }
         accessRequestState = requestTracker.state
         scope.launch {
