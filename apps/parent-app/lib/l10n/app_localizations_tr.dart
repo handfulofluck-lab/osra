@@ -71,10 +71,6 @@ class AppLocalizationsTr extends AppLocalizations {
       'Şifre veya kod kabul edilmedi. Hiçbir şey silinmedi.';
 
   @override
-  String get deleteAccountMfaReenroll =>
-      'Hesabınız iki adımlı doğrulama gerektiriyor ancak kurulu bir kimlik doğrulayıcı yok. Önce bir tane kurun.';
-
-  @override
   String get deleteAccountConsentHeld =>
       'Başka bir ailedeki bir çocuk için onay kayıtlarınız bulunduğundan bu hesap henüz silinemez.';
 
@@ -3419,6 +3415,18 @@ class AppLocalizationsTr extends AppLocalizations {
       'Site adları henüz toplanmadığı için yalnızca engelleme bilgisi gösterilir.';
 
   @override
+  String get blockedSiteNameDeleted => 'Sitenin adı 90 gün sonra silinir.';
+
+  @override
+  String get blockedSiteNameWithheld =>
+      'Aile sahibiniz size site adlarına erişim verebilir.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName, yaşına uygun olmayabilecek bir site açtı.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Günlük sınıra ulaşıldı';
 
   @override
@@ -3458,6 +3466,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertTitleAppUninstalled => 'OSRA Kids kaldırıldı';
+
+  @override
+  String get alertTitleLockScreenMissing => 'Kilit ekranı gösterilmiyor';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -4294,6 +4305,11 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return '$childName için kullanılan $model cihazından OSRA Kids kaldırıldı.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA şu anda $model cihazında kilit ekranını gösteremiyor ve denemeyi sürdürüyor. Buna bir hata da neden olabilir. Lütfen bilgisayarı kendiniz kontrol edin.';
   }
 
   @override
@@ -5454,6 +5470,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertBodyChildDeletedNoName(String who) {
+    return '$who, OSRA\'daki ailenizden bir çocuğu kaldırdı. Çocuğun verileri silindi ve cihazları artık korunmuyor. Aile listenizde kimlerin hâlâ yer aldığı görünür. Bu bir hataysa $who, çocuğu yeniden ekleyip cihazlarını eşleştirebilir.';
+  }
+
+  @override
   String get alertTitleLocationDisabled => 'Konum kapatıldı';
 
   @override
@@ -5826,6 +5847,10 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertBodyGeneric => 'Bu uyarıyı incelemek için OSRA\'yı açın.';
 
   @override
+  String get alertOnlyInEnglish =>
+      'Bu uyarı henüz dilinizde mevcut olmadığı için İngilizce olarak gösteriliyor. OSRA uygulamasının bir güncellemesi bunu değiştirebilir.';
+
+  @override
   String alertBodyDeviceSilent(String model, int minutes) {
     return '$model, $minutes dakikadır bildirim göndermedi.';
   }
@@ -6003,6 +6028,14 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String alertBodyUnlockedByParentPin(String device) {
     return '$device, ebeveyn PIN\'iyle açıldı. Bunu bir ebeveyn yapmadıysa PIN\'i değiştirin.';
+  }
+
+  @override
+  String get alertTitleParentPinSet => 'Bir ebeveyn PIN\'i belirlendi';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return '$childName adlı çocuğun telefonundaki OSRA Kids uygulamasında bir ebeveyn PIN\'i belirlendi. Bunu bir ebeveyn yapmadıysa PIN\'i değiştirin.';
   }
 
   @override
@@ -6851,6 +6884,127 @@ class AppLocalizationsTr extends AppLocalizations {
       'Mevcut arama ayarı yüklenemedi.';
 
   @override
+  String get commandResetPin => 'PIN\'i sıfırla';
+
+  @override
+  String get statusUnconfirmed => 'Cihaz onaylamadı';
+
+  @override
+  String resetPinTitle(String device) {
+    return '$device cihazında PIN sıfırlama';
+  }
+
+  @override
+  String get resetPinIntro =>
+      'Çocuğunuzun telefonu için yeni bir ebeveyn PIN\'i seçin. Çocuğunuza PIN\'in sıfırlandığı bildirilir ancak PIN gösterilmez.';
+
+  @override
+  String get resetPinNew => 'Yeni PIN';
+
+  @override
+  String get showPin => 'PIN\'i göster';
+
+  @override
+  String get hidePin => 'PIN\'i gizle';
+
+  @override
+  String get resetPinRepeat => 'Yeni PIN\'i tekrar girin';
+
+  @override
+  String get resetPinRule => '4 ila 8 rakam kullanın.';
+
+  @override
+  String get resetPinWeak =>
+      'Bu PIN çok kolay tahmin edilir. Başka bir PIN seçin.';
+
+  @override
+  String get resetPinMismatch => 'İki PIN eşleşmiyor.';
+
+  @override
+  String get resetPinProof => 'Kimliğinizi doğrulayın';
+
+  @override
+  String get resetPinWrongProof => 'Şifre veya kod yanlış. PIN değiştirilmedi.';
+
+  @override
+  String get resetPinWaiting => 'Gönderildi. Çocuğunuzun telefonu bekleniyor';
+
+  @override
+  String get resetPinWaitingDetail =>
+      'Telefon açık ve internete bağlı olmalıdır. İstek 15 dakika sonra sona erer.';
+
+  @override
+  String get resetPinChanged => 'PIN değiştirildi';
+
+  @override
+  String get resetPinNotDelivered => 'Teslim edilmedi';
+
+  @override
+  String get resetPinNotDeliveredDetail =>
+      'Çocuğunuzun telefonu yeni PIN\'i zamanında almadı. Eski PIN hâlâ geçerli.';
+
+  @override
+  String get resetPinUnconfirmed => 'PIN\'in değişip değişmediği doğrulanamadı';
+
+  @override
+  String get resetPinUnconfirmedDetail =>
+      'Çocuğunuzun telefonu isteği aldı ancak yanıt vermedi. Önce telefonda yeni PIN\'i deneyin. Çalışmazsa eskisini kullanın.';
+
+  @override
+  String get resetPinReplaced => 'Daha yeni bir sıfırlamayla değiştirildi';
+
+  @override
+  String get resetPinUnknown => 'Sonuç kontrol edilemedi';
+
+  @override
+  String get resetPinCheckAgain => 'Yeniden kontrol et';
+
+  @override
+  String get resetPinNotSupported => 'Bu cihazda henüz desteklenmiyor';
+
+  @override
+  String get resetPinCannotCheck =>
+      'Çocuğunuzun telefonu kontrol edilemedi. O telefonda OSRA Kids uygulamasını açıp tekrar deneyin.';
+
+  @override
+  String get resetPinNotPaired =>
+      'Çocuğunuzun telefonu artık bağlı değil. Önce yeniden eşleştirin.';
+
+  @override
+  String resetPinRecentChange(String time) {
+    return 'Şifreniz veya giriş kodlarınız yakın zamanda değişti. Ailenizi korumak için PIN\'i şu zamandan sonra sıfırlayabilirsiniz: $time.';
+  }
+
+  @override
+  String resetPinLimit(String time) {
+    return 'Bu cihazda çok fazla PIN sıfırlama yapıldı. Şu zamandan sonra tekrar deneyin: $time.';
+  }
+
+  @override
+  String get commandRefusedPinNotChanged =>
+      'Çocuğunuzun telefonundaki PIN değişmedi. Mevcut PIN hâlâ geçerli.';
+
+  @override
+  String get commandRefusedPinExpired =>
+      'PIN değiştirilmedi. Çocuğunuzun telefonundaki tarih ve saati kontrol edip tekrar deneyin.';
+
+  @override
+  String get alertTitleDevicePinReset => 'PIN sıfırlama gönderildi';
+
+  @override
+  String get alertTitleDevicePinResetRefused => 'PIN sıfırlama reddedildi';
+
+  @override
+  String alertBodyDevicePinReset(String who, String device) {
+    return '$who, $device cihazına yeni bir PIN gönderdi. Telefon bunu aldığında eski PIN geçersiz olur.';
+  }
+
+  @override
+  String alertBodyDevicePinResetRefused(String who, String device) {
+    return '$who, $device cihazındaki PIN\'i sıfırlamaya çalıştı. Bu hesabın şifresi veya giriş kodları son 24 saat içinde değiştiği için OSRA isteği reddetti.';
+  }
+
+  @override
   String get childNotAvailableYet => 'OSRA bu çocuk için henüz kullanılamıyor.';
 
   @override
@@ -6989,6 +7143,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
 
   @override
+  String get noConnectionStaysSignedIn =>
+      'Bu telefonda oturumunuz açık kalır. OSRA tekrar bağlanmaya çalışıyor.';
+
+  @override
+  String get signOutFailed =>
+      'Çıkış yapılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
+
+  @override
   String get insightsTimeByAppTitle => 'Uygulama ve kategoriye göre süre';
 
   @override
@@ -7095,4 +7257,12 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz.';
+
+  @override
+  String get authenticatorNeeded =>
+      'Bu adım için bir kimlik doğrulayıcı uygulamasına ihtiyacınız var. Bir kez kurun, sonra buraya dönün.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.';
 }
