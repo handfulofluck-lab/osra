@@ -158,6 +158,27 @@ interface EmailCatalog {
   timeZoneCheckTitle: string;
   timeZoneCheckOwnerBody: string;
   timeZoneCheckBody: string;
+  mfaResetConfirmTitle: string;
+  mfaResetConfirmBody: string;
+  mfaResetConfirmCta: string;
+  mfaResetNotYou: string;
+  mfaResetCancelCta: string;
+  mfaResetStartedTitle: string;
+  mfaResetStartedBody: string;
+  mfaResetStartedNext: string;
+  mfaResetReminderTitle: string;
+  mfaResetReminderBody: string;
+  mfaResetDoneTitle: string;
+  mfaResetDoneBody: string;
+  mfaResetDoneNext: string;
+  mfaResetDoneNotYou: string;
+  mfaResetOtherStartedTitle: string;
+  mfaResetOtherReminderTitle: string;
+  mfaResetOtherBody: string;
+  mfaResetOtherNotThem: string;
+  mfaResetOtherDoneTitle: string;
+  mfaResetOtherDoneBody: string;
+  mfaResetOtherDoneNotThem: string;
 }
 
 function loadCatalog(lang: EmailLanguage): EmailCatalog {
@@ -197,7 +218,7 @@ function clip(value: string, max = MAX_OUTBOUND_TEXT): string {
 }
 
 type TextPart = string | { text: string; html: string };
-type EmailSection = { title: TextPart; body: TextPart[]; cta?: { label: string; href: string } };
+type EmailSection = { title: TextPart; body: TextPart[]; cta?: { label: string; href: string }; stop?: { body: TextPart; label: string; href: string } };
 
 function htmlPart(part: TextPart): string {
   return typeof part === "string" ? esc(part) : part.html;
@@ -264,9 +285,10 @@ function shell(buildSection: (lang: EmailLanguage) => EmailSection, locale: Loca
       <h2 style="margin:0 0 12px;font-size:20px">${htmlPart(t.title)}</h2>
       ${t.body.map((p) => `<p style="margin:0 0 12px;line-height:1.5">${htmlPart(p)}</p>`).join("")}
       ${t.cta ? `<p style="margin:20px 0"><a href="${esc(t.cta.href)}" style="background:#3949ab;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;display:inline-block">${esc(t.cta.label)}</a></p><p style="font-size:12px;color:#667">${esc(t.cta.href)}</p>` : ""}
+      ${t.stop ? `<p style="margin:0 0 12px;line-height:1.5">${htmlPart(t.stop.body)}</p><p style="margin:0"><a href="${esc(t.stop.href)}" style="display:inline-block;padding:10px 0;line-height:1.5">${esc(t.stop.label)}</a></p>` : ""}
     </div>`;
   const text = (t: EmailSection) =>
-    [textPart(t.title), "", ...t.body.map(textPart), ...(t.cta ? ["", `${t.cta.label}: ${t.cta.href}`] : [])].join("\n");
+    [textPart(t.title), "", ...t.body.map(textPart), ...(t.cta ? ["", `${t.cta.label}: ${t.cta.href}`] : []), ...(t.stop ? ["", textPart(t.stop.body), `${t.stop.label}: ${t.stop.href}`] : [])].join("\n");
 
   const langs = resolveLanguages(locale);
   const rendered = langs.map((lang) => ({
@@ -640,6 +662,61 @@ export function accountDeletedEmail(
   }, locale);
   return { to, subject: combineSubjects(locale, (lang) =>
     opts.family ? catalogFor(lang).accountDeletedFamilyTitle : catalogFor(lang).accountDeletedSubject), html, text };
+}
+
+/** ADR-0031 / #2397: the link that continues a reset of two-step verification, and the one that cancels it. */
+export function mfaResetConfirmEmail(
+  to: string,
+  opts: { link: string; cancelLink: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.mfaResetConfirmTitle,
+      body: [c.mfaResetConfirmBody],
+      cta: { label: c.mfaResetConfirmCta, href: opts.link },
+      stop: { body: c.mfaResetNotYou, label: c.mfaResetCancelCta, href: opts.cancelLink },
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).mfaResetConfirmTitle), html, text };
+}
+
+export type MfaResetStage = "started" | "reminder" | "done";
+
+/**
+ * ADR-0031 decision 4: the wait has started, it ends within a day, the reset is done. `about` is null for the
+ * parent it is about, and that parent's name for the other parents. No name in a subject, no email address anywhere.
+ */
+export function mfaResetNoticeEmail(
+  to: string,
+  opts: { stage: MfaResetStage; about: string | null; at: Date; timeZone?: string | null; daysToFinish: number; cancelLink: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const titleFor = (lang: EmailLanguage) => {
+    const c = catalogFor(lang);
+    if (opts.about === null) return { started: c.mfaResetStartedTitle, reminder: c.mfaResetReminderTitle, done: c.mfaResetDoneTitle }[opts.stage];
+    return { started: c.mfaResetOtherStartedTitle, reminder: c.mfaResetOtherReminderTitle, done: c.mfaResetOtherDoneTitle }[opts.stage];
+  };
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const when = timeWithZone(lang, opts.at, opts.timeZone);
+    const done = opts.stage === "done";
+    const lines = opts.about === null
+      ? {
+          started: [c.mfaResetStartedBody, c.mfaResetStartedNext, c.mfaResetNotYou],
+          reminder: [c.mfaResetReminderBody, c.mfaResetNotYou],
+          done: [c.mfaResetDoneBody, c.mfaResetDoneNext, c.mfaResetDoneNotYou],
+        }[opts.stage]
+      : done ? [c.mfaResetOtherDoneBody, c.mfaResetOtherDoneNotThem] : [c.mfaResetOtherBody, c.mfaResetOtherNotThem];
+    const who = isolatedNamePart(opts.about ?? "");
+    return {
+      title: titleFor(lang),
+      body: lines.map((line) => interpolatePart(line, { when, who, days: String(opts.daysToFinish) })),
+      ...(done ? {} : { cta: { label: c.mfaResetCancelCta, href: opts.cancelLink } }),
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, titleFor), html, text };
 }
 
 /** A moment in the family's time zone, with the zone's name: the page and the mail of a web deletion say it alike. */
