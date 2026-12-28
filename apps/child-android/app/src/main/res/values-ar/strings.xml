@@ -426,7 +426,7 @@
     <string name="c02_reason_school">ساعات المدرسة</string>
     <string name="c02_reason_paused_internet">الإنترنت متوقف مؤقتًا</string>
     <string name="c02_reason_blocked">محظور</string>
-    <string name="c02_subtitle_used_of">المستخدم: %1$s · الحد: %2$s</string>
+    <string name="c02_subtitle_used_of">المستخدَم: %1$s · الحد: %2$s</string>
     <string name="c02_subtitle_daily_limit">انتهى الوقت المحدد للشاشة اليوم.</string>
     <string name="c02_subtitle_app_limit">انتهى الوقت المحدد لتطبيق %1$s اليوم.</string>
     <string name="c02_subtitle_bedtime">حان وقت النوم الآن.</string>
@@ -484,9 +484,9 @@
     <string name="c01_adults_fallback_speaking">أهلي</string>
     <string name="c01_adults_fallback_addressing">أهلك</string>
     <string name="c01_time_left_today">المتبقي اليوم: %1$s</string>
-    <string name="c01_used_of_limit">المستخدم: %1$s · الحد: %2$s</string>
+    <string name="c01_used_of_limit">المستخدَم: %1$s · الحد: %2$s</string>
     <string name="c01_no_daily_limit">بلا حد</string>
-    <string name="c01_used_today_only">المستخدم اليوم: %1$s</string>
+    <string name="c01_used_today_only">المستخدَم اليوم: %1$s</string>
     <string name="c01_ring_unit_min">بالدقائق</string>
     <string name="c01_ask_more_time">طلب وقت إضافي</string>
     <string name="c01_wind_down_banner">الوقت المتبقي قبل قفل الشاشة: %1$s</string>
