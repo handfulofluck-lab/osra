@@ -101,6 +101,27 @@ foreach ($required in @('OSRA.Service.exe', 'OSRA.exe', 'OSRA.Agent.dll')) {
     }
 }
 
+# #2210: the package brings its own .NET, so Windows Update does not repair it on the family's computer. The SDK that
+# builds decides which one goes in. An older one than the packages in the project files stops the build here.
+$minimumRuntime = [version]'10.0.16'
+foreach ($name in @('OSRA.Service', 'OSRA')) {
+    $settings = Get-Content -Path (Join-Path $PublishDir "$name.runtimeconfig.json") -Raw | ConvertFrom-Json
+    $included = @()
+    if ($settings.runtimeOptions.PSObject.Properties['includedFrameworks']) {
+        $included = @($settings.runtimeOptions.includedFrameworks)
+    }
+    if ($included.Count -eq 0) {
+        throw "$name does not bring its own .NET. The family's computer may not have one."
+    }
+    foreach ($framework in $included) {
+        $runtime = [version]$framework.version
+        if ($runtime.Major -ne $minimumRuntime.Major -or $runtime -lt $minimumRuntime) {
+            throw "$name brings $($framework.name) $runtime. This build needs $minimumRuntime or a later $($minimumRuntime.Major).x."
+        }
+        Write-Host "$name brings $($framework.name) $runtime"
+    }
+}
+
 # WiX v5 resolves the harvested Files glob against the publish directory; an absolute path with
 # backslashes avoids a mixed-separator or relative-path glob silently matching nothing (#625).
 $PublishDir = (Resolve-Path -Path $PublishDir).Path
