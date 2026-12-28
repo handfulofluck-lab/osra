@@ -15,7 +15,8 @@ cat >"$work/bin/terraform" <<'STUB'
 echo "terraform $*" >>"$CALLS"
 case "$*" in
   *" show "*) printf '%b' "${PLAN:-}" ;;
-  *"state list"*) echo aws_ecs_service.api ;;
+  *"state list"*) echo "${STATE-aws_ecs_service.api}"; exit "${STATE_EXIT:-0}" ;;
+  *"output -raw db_admin_task_definition_arn"*) [ -z "${NO_DB_ADMIN:-}" ] && echo db_admin_task_definition_arn ;;
   *"output -raw allowed_account_id"*) echo 000000000000 ;;
   *"output -raw "*) echo "${*: -1}" ;;
 esac
@@ -26,7 +27,7 @@ echo "aws $*" >>"$CALLS"
 case "$*" in
   *get-caller-identity*) echo 000000000000 ;;
   *"--task-definition db_admin_task_definition_arn"*) echo "$DB_ADMIN_IMAGE" ;;
-  *"--task-definition task_definition_arn"*) echo registry/api:new ;;
+  *"--task-definition task_definition_arn"*) echo "${API_IMAGE-registry/api:new}" ;;
   *start-backup-job*) echo job ;;
   *describe-backup-job*) echo FAILED ;;
 esac
@@ -38,14 +39,41 @@ run() { # run <db-admin image> [VAR=value]
     bash "$work/up.sh" >"$work/out" 2>&1
 }
 
+# plans <what the env plan must carry beside its files>: nothing more, nothing less.
+plans() {
+  local got
+  got=$(sed -n 's/.*env plan.*-var environment=production *\(.*\)-out=production.tfplan$/\1/p' "$work/calls" | xargs)
+  [ "$got" = "$1" ] || fail "the env plan carries '$got', expected '$1'"
+}
 run - || fail "the plan step failed: $(cat "$work/out")"
-grep 'env plan' "$work/calls" | grep -- '-target=aws_ecs_task_definition.api ' | grep -q -- '-target=aws_ecs_task_definition.db_admin ' ||
-  fail "the schema plan does not name both task definitions: $(grep plan "$work/calls")"
+plans "-target=aws_ecs_task_definition.api -target=aws_ecs_task_definition.db_admin"
 
-apply() { touch "$work/env/production.tfplan"; echo schema >"$work/env/production.tfplan.phase"; run "$1" OSRA_PROD_APPLY=yes && fail "the stand-in backup fails, so up.sh must too"; true; }
-apply registry/api:old
-grep -q "have different images" "$work/out" || fail "an old db-admin image was not refused: $(cat "$work/out")"
-if grep -q start-backup-job "$work/calls"; then fail "the backup started before the refusal"; fi
+# No service yet, read from a good state: everything but the service. An unreadable state: no plan at all.
+run - STATE=aws_vpc.main || fail "an installation without a service was refused: $(cat "$work/out")"
+plans "-var api_service_enabled=false"
+missing="No state file was found!"
+run - STATE="$missing" STATE_EXIT=1 OSRA_PROD_FIRST=yes || fail "the first installation was refused: $(cat "$work/out")"
+plans "-var api_service_enabled=false"
+unread() {
+  if run - STATE_EXIT=1 "$@"; then fail "planned without a readable state: $*"; fi
+  grep -q "state can't be read" "$work/out" || fail "stopped for another reason: $(cat "$work/out")"
+  if grep -Eq 'env (plan|apply)' "$work/calls"; then fail "a plan or apply ran without a readable state"; fi
+}
+unread STATE=
+unread STATE="$missing"
+unread STATE="access denied" OSRA_PROD_FIRST=yes
+
+apply() { touch "$work/env/production.tfplan"; echo schema >"$work/env/production.tfplan.phase"; run "$1" OSRA_PROD_APPLY=yes "${@:2}" && fail "the stand-in backup fails, so up.sh must too"; true; }
+refused() { # refused <reason> <db-admin image> [VAR=value]
+  apply "${@:2}"
+  grep -q "$1" "$work/out" || fail "not refused with '$1': $(cat "$work/out")"
+  if grep -q start-backup-job "$work/calls"; then fail "the backup started before the refusal"; fi
+}
+refused "have different images" registry/api:old
+refused "can't be read" ""
+refused "can't be read" None API_IMAGE=None
+refused "can't be read" "" API_IMAGE=
+refused "no db-admin task definition" registry/api:new NO_DB_ADMIN=yes
 apply registry/api:new
 grep -q start-backup-job "$work/calls" || fail "equal images were refused: $(cat "$work/out")"
 # The database itself: a plan may change its settings, never its name, and never replace, delete or newly create it.
