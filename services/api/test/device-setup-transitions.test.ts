@@ -17,11 +17,11 @@ const ALL_REQUIRED = {
   device_admin: "granted",
   web_filter: "granted",
   location: "granted",
-  private_dns: "granted",
+  private_dns: "granted", battery: "granted",
 } as const;
 const COMPLETE = {
   client: { app: "child-android", version: "0.2.0", build: 42, flavour: "full" },
-  grants: { ...ALL_REQUIRED, battery: "missing", notification_listener: "granted" },
+  grants: { ...ALL_REQUIRED, usb_debugging: "missing", notification_listener: "granted" },
   features: {},
 };
 
