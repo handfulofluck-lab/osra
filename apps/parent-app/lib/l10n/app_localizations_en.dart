@@ -447,6 +447,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get internetRetryResume => 'Send resume to all devices again';
 
   @override
+  String get internetRetryPauseSentence => 'Send pause to all devices again.';
+
+  @override
+  String get internetRetryResumeSentence => 'Send resume to all devices again.';
+
+  @override
   String get resumeInternetBody => 'Saved app and website rules still apply.';
 
   @override
@@ -3701,6 +3707,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'This phone could not check for the latest OSRA Kids update.';
+
+  @override
+  String get updateWindowsFirstTitle => 'Update Windows first';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids can\'t update on this computer until Windows has all its updates.';
 
   @override
   String get phoneSetupRulesNotActive =>

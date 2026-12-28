@@ -260,7 +260,8 @@ describeDatabase("a computer's question waits for a command", () => {
   });
 
   it("a task that stops with waits open answers them first, then stops", async () => {
-    const port = 20_000 + Math.floor(Math.random() * 20_000);
+    // Below 32768: from there on Linux hands the ports to outgoing connections, and the task could not listen.
+    const port = 20_000 + Math.floor(Math.random() * 12_000);
     const task = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
       cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "ignore",
       env: { ...process.env, NODE_ENV: "test", DATABASE_URL: schemaUrl, PORT: String(port), JWT_SECRET, JOBS_ENABLED: "0", SKIP_PRISMA_SYNC_CHECK: "1" },
