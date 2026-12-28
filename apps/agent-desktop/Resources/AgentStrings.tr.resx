@@ -91,7 +91,22 @@
     <value>OSRA Kids bu bilgisayardaki ayarlarını okuyamıyor. Bir ebeveynden OSRA Kids’i kaldırıp yeniden yüklemesini isteyin.</value>
   </data>
   <data name="PinTypeAgain" xml:space="preserve">
-    <value>Başka bir program araya girdi. Biraz bekleyin, sonra PIN’i yeniden yazın.</value>
+    <value>Başka bir program araya girdi. Biraz bekleyin, sonra PIN’i yeniden girin.</value>
+  </data>
+  <data name="PinWrong" xml:space="preserve">
+    <value>Yanlış PIN.</value>
+  </data>
+  <data name="ReadAloud" xml:space="preserve">
+    <value>Sesli oku</value>
+  </data>
+  <data name="NoVoice" xml:space="preserve">
+    <value>Bu bilgisayarda bu dil için bir ses yok, bu nedenle bu sayfa sesli okunamıyor.</value>
+  </data>
+  <data name="DigitEntered" xml:space="preserve">
+    <value>Rakam girildi</value>
+  </data>
+  <data name="DigitDeleted" xml:space="preserve">
+    <value>Rakam silindi</value>
   </data>
   <data name="Accessibility" xml:space="preserve">
     <value>Erişilebilirlik</value>
@@ -146,5 +161,20 @@
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>OSRA Kids tarafından engellendi</value>
+  </data>
+  <data name="ChildAccountTitle" xml:space="preserve">
+    <value>Çocuğunuzun hesabı</value>
+  </data>
+  <data name="ChildAccountIntro" xml:space="preserve">
+    <value>Çocuğunuzun bu bilgisayarda kullandığı Windows hesabını seçin.</value>
+  </data>
+  <data name="ChildAccountAdminNote" xml:space="preserve">
+    <value>Yönetici. Çocuğunuzun standart bir hesaba ihtiyacı var.</value>
+  </data>
+  <data name="ChildAccountNoAccountHint" xml:space="preserve">
+    <value>Çocuğunuz için henüz bir hesap yok mu? Windows Ayarları’nda standart bir hesap ekleyin, ardından buraya dönün.</value>
+  </data>
+  <data name="ChildAccountContinue" xml:space="preserve">
+    <value>Devam et</value>
   </data>
 </root>

@@ -18,13 +18,14 @@ import org.junit.Test
 class OnboardingPolicyTest {
 
     @Test
-    fun `required set is the eight Full grants (seven on Play where notification listener is absent)`() {
+    fun `required set is the nine Full grants (eight on Play where notification listener is absent)`() {
         val required = Grant.values().filter { it.required }
         assertEquals(
             listOf(
                 Grant.ACCESSIBILITY,
                 Grant.USAGE_ACCESS,
                 Grant.OVERLAY,
+                Grant.BATTERY,
                 Grant.DEVICE_ADMIN,
                 Grant.WEB_FILTER,
                 Grant.LOCATION,
@@ -33,15 +34,14 @@ class OnboardingPolicyTest {
             ),
             required,
         )
-        assertFalse(Grant.BATTERY.required)
         assertTrue(Grant.NOTIFICATION_LISTENER.required)
     }
 
     @Test
     fun `cannot complete while a required grant is missing, can with only recommended ones missing`() {
-        val allButBattery = OnboardingPolicy.rows { it != Grant.BATTERY && it != Grant.USB_DEBUGGING }
-        assertTrue(OnboardingPolicy.canComplete(allButBattery))
-        assertEquals("All done. Your phone is protected.", OnboardingPolicy.progressLine(allButBattery))
+        val allRequired = OnboardingPolicy.rows { it != Grant.USB_DEBUGGING }
+        assertTrue(OnboardingPolicy.canComplete(allRequired))
+        assertEquals("All done. Your phone is protected.", OnboardingPolicy.progressLine(allRequired))
 
         val noNotificationOnFull = OnboardingPolicy.rows(notificationCaptureAvailable = true) { it != Grant.NOTIFICATION_LISTENER }
         assertFalse(OnboardingPolicy.canComplete(noNotificationOnFull))
@@ -50,24 +50,34 @@ class OnboardingPolicyTest {
         val noOverlay = OnboardingPolicy.rows { it != Grant.OVERLAY }
         assertFalse(OnboardingPolicy.canComplete(noOverlay))
         assertEquals(listOf(Grant.OVERLAY), OnboardingPolicy.missingRequired(noOverlay))
-        assertEquals("7 of 8 steps done", OnboardingPolicy.progressLine(noOverlay))
+        assertEquals("8 of 9 steps done", OnboardingPolicy.progressLine(noOverlay))
 
         val nothing = OnboardingPolicy.rows { false }
-        assertEquals(8, OnboardingPolicy.missingRequired(nothing).size)
+        assertEquals(9, OnboardingPolicy.missingRequired(nothing).size)
+    }
 
-        // osra-security#78: Xiaomi/Redmi/POCO promotes Grant.BATTERY (unrestricted + Autostart) to required.
-        val xiaomiMissingBattery = OnboardingPolicy.rows(notificationCaptureAvailable = true, manufacturer = "Xiaomi") {
-            it != Grant.BATTERY && it != Grant.USB_DEBUGGING
+    @Test
+    fun `the battery setting is required whoever made the phone, in both builds`() {
+        for (maker in listOf("samsung", "Google", "HUAWEI", "motorola", "Xiaomi", "Redmi", null)) {
+            for (full in listOf(true, false)) {
+                val rows = OnboardingPolicy.rows(full, maker) { it != Grant.BATTERY && it != Grant.USB_DEBUGGING }
+                assertEquals("$maker full=$full", listOf(Grant.BATTERY), OnboardingPolicy.missingRequired(rows))
+                assertFalse(OnboardingPolicy.canComplete(rows))
+            }
         }
-        assertFalse(OnboardingPolicy.canComplete(xiaomiMissingBattery))
-        assertEquals(listOf(Grant.BATTERY), OnboardingPolicy.missingRequired(xiaomiMissingBattery))
-        assertEquals("8 of 9 steps done", OnboardingPolicy.progressLine(xiaomiMissingBattery))
+    }
 
-        val xiaomiAllRequired = OnboardingPolicy.rows(notificationCaptureAvailable = true, manufacturer = "Redmi") {
-            it != Grant.USB_DEBUGGING
-        }
-        assertTrue(OnboardingPolicy.canComplete(xiaomiAllRequired))
-        assertEquals("All done. Your phone is protected.", OnboardingPolicy.progressLine(xiaomiAllRequired))
+    @Test
+    fun `a phone without the battery switch isn't asked for it and can finish`() {
+        val rows = OnboardingPolicy.rows(batterySwitchAvailable = false) { it != Grant.USB_DEBUGGING }
+        assertFalse(rows.any { it.grant == Grant.BATTERY })
+        assertTrue(OnboardingPolicy.canComplete(rows))
+    }
+
+    @Test
+    fun `battery comes before device admin, which greys the setting out`() {
+        val order = OnboardingPolicy.rows { false }.map { it.grant }
+        assertTrue(order.indexOf(Grant.BATTERY) < order.indexOf(Grant.DEVICE_ADMIN))
     }
 
     @Test
@@ -122,9 +132,9 @@ class OnboardingPolicyTest {
         val play = OnboardingPolicy.rows(notificationCaptureAvailable = false) { false }
         assertTrue(full.any { it.grant == OnboardingPolicy.Grant.NOTIFICATION_LISTENER })
         assertFalse(play.any { it.grant == OnboardingPolicy.Grant.NOTIFICATION_LISTENER })
-        // Full requires notification access (8 grants); Play omits it and stays at 7 required grants.
-        assertEquals("0 of 8 steps done", OnboardingPolicy.progressLine(full))
-        assertEquals("0 of 7 steps done", OnboardingPolicy.progressLine(play))
+        // Full requires notification access (9 grants); Play omits it and stays at 8 required grants.
+        assertEquals("0 of 9 steps done", OnboardingPolicy.progressLine(full))
+        assertEquals("0 of 8 steps done", OnboardingPolicy.progressLine(play))
         val playAllGranted = OnboardingPolicy.rows(notificationCaptureAvailable = false) { true }
         assertTrue(OnboardingPolicy.canComplete(playAllGranted))
         assertTrue(OnboardingPolicy.canComplete(OnboardingPolicy.rows(notificationCaptureAvailable = true) { true }))
@@ -132,22 +142,23 @@ class OnboardingPolicyTest {
 
     /** ADR-0021 B3: a build that cannot capture something says so, next to the grants. */
     @Test
-    fun `the capture notice names exactly what this build cannot do`() {
+    fun `the capture notice appears whenever this build misses a capture path`() {
         assertNull(OnboardingPolicy.captureNotice(notificationCaptureAvailable = true, callSmsCaptureAvailable = true))
-        val play = OnboardingPolicy.captureNotice(notificationCaptureAvailable = false, callSmsCaptureAvailable = false)
-        assertNotNull(play)
-        assertTrue(play!!.contains("notification"))
-        assertTrue(play.contains("call and SMS"))
-        val listenerOnly = OnboardingPolicy.captureNotice(notificationCaptureAvailable = false, callSmsCaptureAvailable = true)
-        assertTrue(listenerOnly!!.contains("notification"))
-        assertFalse(listenerOnly.contains("call and SMS"))
+        assertNull(OnboardingPolicy.captureNoticeRes(notificationCaptureAvailable = true, callSmsCaptureAvailable = true))
+        for ((notifications, callSms) in listOf(false to false, false to true, true to false)) {
+            assertEquals(
+                "This version captures messages from the screen only.",
+                OnboardingPolicy.captureNotice(notifications, callSms),
+            )
+            assertEquals(R.string.onboarding_capture_screen_only, OnboardingPolicy.captureNoticeRes(notifications, callSms))
+        }
     }
 
     @Test
-    fun `#81 - USB debugging off is recommended, not required, and listed after battery`() {
+    fun `#81 - USB debugging off is recommended, not required, and listed after the required steps`() {
         assertFalse(Grant.USB_DEBUGGING.required)
         val order = OnboardingPolicy.rows { true }.map { it.grant }
-        assertEquals(order.indexOf(Grant.BATTERY) + 1, order.indexOf(Grant.USB_DEBUGGING))
+        assertEquals(order.indexOf(Grant.PRIVATE_DNS) + 1, order.indexOf(Grant.USB_DEBUGGING))
         assertTrue("a missing USB row never blocks completion", OnboardingPolicy.canComplete(OnboardingPolicy.rows { it != Grant.USB_DEBUGGING }))
     }
 

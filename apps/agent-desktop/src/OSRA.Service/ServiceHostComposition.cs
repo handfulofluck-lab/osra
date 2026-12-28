@@ -13,7 +13,6 @@ internal static class ServiceHostComposition
 
     public static void ConfigureServices(
         IServiceCollection services,
-        AgentConfig? config,
         RuntimeCoordinator? coordinator = null,
         bool allowEnvironmentOverrides = DefaultAllowEnvironmentOverrides)
     {
@@ -41,15 +40,7 @@ internal static class ServiceHostComposition
         services.AddSingleton(serviceProvider => new ServicePairing(AppContext.BaseDirectory, allowEnvironmentOverrides,
             (sessionId, ct) => serviceProvider.GetRequiredService<RuntimeCoordinator>().StartPairedRuntime(sessionId, ct),
             serviceProvider.GetRequiredService<PinTries>(), serviceProvider.GetRequiredService<ILogger<ServicePairing>>()));
-        services.AddSingleton(serviceProvider => new TrayServerEvents
-        {
-            Pairing = serviceProvider.GetRequiredService<ServicePairing>(),
-            Capabilities = (report, ct) =>
-            {
-                serviceProvider.GetRequiredService<DesktopCapabilitiesStore>().Update(report);
-                return Task.CompletedTask;
-            },
-        });
+        services.AddSingleton(serviceProvider => DesktopRuntime.Events(serviceProvider, serviceProvider.GetRequiredService<ServicePairing>()));
         DesktopRuntime.AddServiceTransport(services, transportConfig);
         DesktopRuntime.AddPinTries(services);
         services.AddSingleton<LockScreenHost>();

@@ -31,5 +31,6 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 });
 // #1133: the tray never reads the pairing file. It only sees that there is one, which every account may.
 DesktopRuntime.AddTray(builder.Services, AgentConfig.Exists(AppContext.BaseDirectory), allowEnvironmentOverrides);
+SteadyLog.Use(builder.Services);
 await builder.Build().RunAsync();
 return Environment.ExitCode; // TrayPairing sets it when the pairing window was closed

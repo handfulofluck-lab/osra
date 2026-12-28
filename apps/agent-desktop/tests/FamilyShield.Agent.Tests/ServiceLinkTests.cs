@@ -99,11 +99,35 @@ public sealed class ServiceLinkTests
         using var worker = new TrayPairing(link, lifetime, NullLogger<TrayPairing>.Instance)
         {
             WaitForService = TimeSpan.FromMilliseconds(50),
-            ShowDialog = _ => { shown++; return Task.FromResult(result); },
+            ShowDialog = _ => { shown++; return Task.FromResult(result ? PairingEnd.PairedElsewhere : PairingEnd.Cancelled); },
+            AskForChildAccount = () => throw new InvalidOperationException("Only the window that has paired may ask."),
         };
         await worker.StartAsync(CancellationToken.None);
         await worker.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10));
         return (shown, lifetime.Stopped);
+    }
+
+    // osra-security#241. Mutants: don't ask; stay silent when the page is closed; end the tray after the page.
+    [Theory]
+    [InlineData("S-1-5-21-1-2-3-1001")]
+    [InlineData(null)]
+    public async Task TheWindowThatPairsAsksForTheChildsAccount(string? chosen)
+    {
+        var link = ServiceLinks.Told(pinSet: false, paired: false);
+        var sent = new List<TrayMessage>();
+        link.Send = message => { sent.Add(message); return true; };
+        var lifetime = new FakeLifetime();
+        using var worker = new TrayPairing(link, lifetime, NullLogger<TrayPairing>.Instance)
+        {
+            ShowDialog = _ => Task.FromResult(PairingEnd.PairedHere),
+            AskForChildAccount = () => chosen,
+        };
+        await worker.StartAsync(CancellationToken.None);
+        await worker.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(lifetime.Stopped);
+        var message = Assert.Single(sent);
+        Assert.Equal(chosen is null ? TrayMessageKind.child_account_skipped : TrayMessageKind.child_account, message.Kind);
+        Assert.Equal(chosen, message.Payload?.GetProperty("sid").GetString());
     }
 
     // Mutant: report before the service has spoken. The parent would read "unavailable" for five minutes.

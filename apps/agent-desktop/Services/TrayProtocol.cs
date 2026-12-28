@@ -32,6 +32,8 @@ public enum TrayMessageKind
     page_due,
     needs_parent,
     page,
+    child_account,
+    child_account_skipped,
 }
 
 public sealed record TrayMessage(TrayMessageKind Kind, JsonElement? Payload = null);
@@ -101,7 +103,8 @@ public static class TrayProtocol
                 or TrayMessageKind.needs_parent
             : kind is TrayMessageKind.hello or TrayMessageKind.foreground_sample or TrayMessageKind.sos
                 or TrayMessageKind.capabilities or TrayMessageKind.pin_check or TrayMessageKind.pair
-                or TrayMessageKind.page;
+                or TrayMessageKind.page or TrayMessageKind.child_account
+                or TrayMessageKind.child_account_skipped;
         if (!valid) throw new UnauthorizedAccessException("Tray message is not allowed in this direction.");
     }
 
@@ -112,7 +115,7 @@ public static class TrayProtocol
         {
             if (kind is TrayMessageKind.hello or TrayMessageKind.@lock or TrayMessageKind.unlock or TrayMessageKind.pause
                 or TrayMessageKind.resume or TrayMessageKind.ring or TrayMessageKind.pairing_reset
-                or TrayMessageKind.sos or TrayMessageKind.needs_parent) return;
+                or TrayMessageKind.sos or TrayMessageKind.needs_parent or TrayMessageKind.child_account_skipped) return;
             throw new InvalidDataException("Tray message requires a payload.");
         }
         // #1133: the only two messages that carry a PIN. It goes from the tray to the service, never the other way.
@@ -138,6 +141,12 @@ public static class TrayProtocol
             case TrayMessageKind.page:
                 _ = payload.Deserialize<PagePayload>(JsonOptions)
                     ?? throw new InvalidDataException("Invalid page report.");
+                break;
+            case TrayMessageKind.child_account:
+                var childAccount = payload.Deserialize<ChildAccountPayload>(JsonOptions)
+                    ?? throw new InvalidDataException("Invalid child-account payload.");
+                if (childAccount.Sid is null || !IsValidSid(childAccount.Sid))
+                    throw new InvalidDataException("Invalid child-account SID.");
                 break;
             case TrayMessageKind.sos_result:
                 _ = payload.Deserialize<SosResultPayload>(JsonOptions)
@@ -191,5 +200,23 @@ public static class TrayProtocol
     private sealed class ForegroundSamplePayload
     {
         public string? ProcessName { get; set; }
+    }
+
+    private sealed class ChildAccountPayload
+    {
+        [JsonRequired] public string? Sid { get; set; }
+    }
+
+    private static bool IsValidSid(string sid)
+    {
+        try
+        {
+            _ = new System.Security.Principal.SecurityIdentifier(sid);
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or SystemException)
+        {
+            return false;
+        }
     }
 }
