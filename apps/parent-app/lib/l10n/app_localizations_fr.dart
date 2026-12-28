@@ -454,6 +454,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Renvoyer la demande de reprise à tous les appareils';
 
   @override
+  String get internetRetryPauseSentence =>
+      'Renvoyer la demande de pause à tous les appareils.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Renvoyer la demande de reprise à tous les appareils.';
+
+  @override
   String get resumeInternetBody =>
       'Les règles définies pour les applications et les sites restent en vigueur.';
 
@@ -3770,6 +3778,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.';
 
   @override
+  String get updateWindowsFirstTitle => 'Mettez d’abord Windows à jour';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids ne peut pas se mettre à jour sur cet ordinateur tant que toutes les mises à jour de Windows ne sont pas installées.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.';
 
@@ -5323,6 +5338,11 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get verifyEmailResendFailed =>
       'Impossible d’envoyer le lien. Vérifiez votre connexion et réessayez.';
+
+  @override
+  String verifyEmailSendFailed(String email) {
+    return 'Nous n’avons pas pu envoyer l’e-mail à $email. Réessayez dans quelques minutes.';
+  }
 
   @override
   String get phoneSectionTitle => 'Codes par SMS';
