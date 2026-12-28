@@ -1,0 +1,1 @@
+- **Support copy & account deletion page:** Updated the in-app account deletion path from the old dashboard `⋮` menu wording to Settings → Account → Delete account across `docs/ops/support-account-access.md` (all 7 languages), `services/api/src/routes/account.ts` (EN/AR), and `site/delete-account/index.html`.
