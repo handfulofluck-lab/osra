@@ -91,6 +91,20 @@ EOC
     aws secretsmanager list-secrets --query 'SecretList[].[Name,LastChangedDate]' --output text | check_secret_dates
   )
 
+  # The live database is never renamed, replaced or deleted by a plan. A changed db_restored_as does one of these
+  # when the restored database was not imported first (README, "After a restore").
+  check_database_stays() {
+    local text part
+    text=$(terraform -chdir="$HERE/env" show -no-color production.tfplan) || return 1
+    part=$(printf '%s\n' "$text" | awk '/^  # /{on=/^  # aws_db_instance\.main[ :]/} on')
+    if printf '%s\n' "$part" | grep -Eq '^  # aws_db_instance\.main .*(destroyed|replaced)|^ +[-+~]+ identifier +='; then
+      # Only the very first apply creates it. A restored one exists already, so a plan that creates it lost the import.
+      printf '%s\n' "$part" | grep -q '^  # aws_db_instance\.main will be created' &&
+        printf '%s\n' "$part" | grep -Eq '^ +\+ identifier +=.*-postgres"$'
+      return
+    fi
+  }
+
   if [ "${OSRA_PROD_APPLY:-}" != yes ]; then
     echo "==> production base: plan -> base/production.tfplan"
     init_stack base
@@ -119,6 +133,7 @@ EOC
       check_stored_values || { echo "refusing: write the values above again before a start (README, step 6b)." >&2; exit 1; }
     fi
     terraform -chdir="$HERE/env" plan -input=false -var-file=production.tfvars -var environment=production "$@" -out=production.tfplan
+    check_database_stays || { rm -f "$HERE/env/production.tfplan"; echo "refusing: this plan renames, replaces or deletes the database." >&2; exit 1; }
     printf '%s\n' "$phase" >"$HERE/env/production.tfplan.phase"
     echo
     echo "Saved env/production.tfplan ($phase). Read it (terraform -chdir=infra/terraform/env show production.tfplan),"
@@ -142,6 +157,7 @@ EOC
   if [ "$saved_phase" = service ]; then
     check_stored_values || { echo "refusing: write the values above again before a start (README, step 6b)." >&2; exit 1; }
   fi
+  check_database_stays || { echo "refusing: this plan renames, replaces or deletes the database." >&2; exit 1; }
   terraform -chdir="$HERE/env" apply -input=false production.tfplan
   rm -f "$HERE/env/production.tfplan" "$HERE/env/production.tfplan.phase"
   if [ "$saved_phase" = service ]; then

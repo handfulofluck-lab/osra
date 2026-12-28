@@ -4086,6 +4086,31 @@ run "restore_record_needs_the_bucket_first" {
   expect_failures = [terraform_data.production_guard]
 }
 
+run "a_restored_database_keeps_its_new_name" {
+  command = plan
+
+  variables {
+    api_image      = "example/api:test"
+    db_restored_as = "r20270106"
+  }
+
+  assert {
+    condition     = endswith(aws_db_instance.main.identifier, "-postgres-r20270106")
+    error_message = "the restored database must keep the name it was restored under"
+  }
+}
+
+run "the_restored_name_is_one_short_word" {
+  command = plan
+
+  variables {
+    api_image      = "example/api:test"
+    db_restored_as = "-Old"
+  }
+
+  expect_failures = [var.db_restored_as]
+}
+
 run "restore_id_needs_the_record" {
   command = plan
 

@@ -2,7 +2,7 @@
 # production-secrets.sh — writes production's secret VALUES straight into Secrets Manager, so none of them
 # is ever in Terraform state, a file in the repository, a log or a terminal (#766 items 1 and 3).
 #
-#   AWS_PROFILE=<management profile> ./infra/terraform/production-secrets.sh [--rotate-all]
+#   AWS_PROFILE=<management profile> ./infra/terraform/production-secrets.sh [--rotate-all | --database-url]
 #
 # Run it after base and env are applied and before the first schema phase. Without a flag it is idempotent:
 # a secret that already has a current value is left alone, so a second run changes nothing.
@@ -13,6 +13,9 @@
 # db-admin task (up.sh's schema phase) so osra_api's password matches. Rotating JWT signs every user out and
 # rotating the vault key orphans data sealed with the old one, so on a stack with users this is a planned
 # operation, never a routine one.
+# --database-url writes only the database URL again, for the address env reports now and the password that is
+# already stored. It is the step after a restore (README, "After a restore"); --rotate-all there would lose the
+# vault key, and with it everything families have sealed.
 #
 # What it writes (names from base/env outputs):
 #   jwt-secret        64 random characters
@@ -31,10 +34,12 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/lib/secret-gen.sh"
 
 rotate_all=false
+only_dburl=false
 case "${1:-}" in
   "") ;;
+  --database-url) only_dburl=true ;;
   --rotate-all) rotate_all=true ;;
-  *) echo "usage: $0 [--rotate-all]" >&2; exit 2 ;;
+  *) echo "usage: $0 [--rotate-all | --database-url]" >&2; exit 2 ;;
 esac
 [ -n "${AWS_PROFILE:-}" ] || { echo "set AWS_PROFILE explicitly" >&2; exit 1; }
 export AWS_PAGER=""
@@ -79,6 +84,9 @@ if command -v cygpath >/dev/null 2>&1; then tmp=$(cygpath -m "$tmp"); fi
 
 # keep <arn>: true when the secret already has a value and this run must leave it alone.
 keep() {
+  if $only_dburl; then
+    [ "$1" != "$dburl_arn" ]; return
+  fi
   $rotate_all && return 1
   aws secretsmanager describe-secret --secret-id "$1" --query 'VersionIdsToStages' --output text 2>/dev/null | grep -q AWSCURRENT
 }
@@ -127,5 +135,7 @@ if keep "$dburl_arn"; then echo "    database-url: exists, unchanged"; else
   printf 'postgresql://osra_api:%s@%s:5432/osra?schema=public&sslmode=require&sslaccept=strict&sslcert=/app/certs/rds-eu-central-1-rsa2048-g1.pem&connection_limit=10' \
     "$(cat "$tmp/apidb2")" "$db_host" >"$tmp/dburl"
   put "$dburl_arn" "$tmp/dburl" database-url; fi
+
+if $only_dburl; then echo "Done. The servers read it when they start."; exit 0; fi
 
 echo "Done. Next: the schema phase (up.sh) runs the db-admin task, which sets osra_api's password from api-db-password."
