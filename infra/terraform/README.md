@@ -303,6 +303,54 @@ is a new task-definition revision, which is what the re-run path (*Everyday use*
 
 On later sessions only `up.sh` is needed: base already has the repository, secrets and certificate.
 
+## Turning store payments on (#620, #621, #685)
+
+Nothing here is a secret and no key file is created at any point. If a page offers to create a service account
+key, stop: this setup does not use one. Do staging now. **Production waits:** its API cannot reach Google, so
+the exit service will make these calls with its own role (#637). Until it does, a production plan with
+`play_billing` fails, and nobody should run step 1 for production.
+
+**1. Google Cloud** (project owner; replace the CAPITALS). `ROLE_NAME` is the last part of the
+staging stack's `api_task_role_arn` output: its SMS and WhatsApp role, or `<name prefix>-api-billing` when it has
+neither, once `play_billing` is set. For production it is `osra-production-exit`, never the API's e-mail role.
+
+```bash
+gcloud services enable iam.googleapis.com androidpublisher.googleapis.com iamcredentials.googleapis.com sts.googleapis.com pubsub.googleapis.com
+gcloud iam service-accounts create play-billing --display-name="OSRA Play billing"
+gcloud iam service-accounts create play-push --display-name="OSRA Play notices"
+gcloud iam workload-identity-pools create osra-STAGE --location=global
+gcloud iam workload-identity-pools providers create-aws aws-STAGE --location=global \
+  --workload-identity-pool=osra-STAGE --account-id=AWS_ACCOUNT_ID \
+  --attribute-mapping="google.subject=assertion.arn,attribute.aws_role=assertion.arn.extract('assumed-role/{role}/')" \
+  --attribute-condition="assertion.arn.startsWith('arn:aws:sts::AWS_ACCOUNT_ID:assumed-role/ROLE_NAME/')"
+gcloud iam service-accounts add-iam-policy-binding play-billing@PROJECT_ID.iam.gserviceaccount.com \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/osra-STAGE/attribute.aws_role/ROLE_NAME"
+```
+
+Google wants 4 to 32 characters in the pool and provider names, so `aws` alone is refused.
+
+`play-billing` gets no role on the project. Its only power comes from step 2.
+
+**2. Play Console** (account owner). Users and permissions, invite `play-billing@PROJECT_ID.iam.gserviceaccount.com`,
+for the Parent app only, with two rights: **View financial data** and **Manage orders and subscriptions**. Google adds
+two read-only ones by itself, **View app information** and **View app quality information**, and locks the second on.
+So four rights on one app is correct. Anything more is not: no account rights, no other app, no release rights. The
+orders right includes refunds and cancelling, and Play does not tell staging orders from live ones.
+
+**3. Play notices.** Create a Pub/Sub topic, let `google-play-developer-notifications@system.gserviceaccount.com`
+publish to it, name the topic in Play Console under Monetisation setup, and add a push subscription to
+`https://API_HOST/v1/billing/google/rtdn` that authenticates as `play-push` with that same address as audience.
+Play Console takes **one topic per app**. While staging's topic is entered there, notices about real purchases go to
+staging. **Before the first real sale**, enter the production topic instead and send Play's test notification to
+prove it arrives; staging then gets no notices.
+
+**4. App Store Connect** (account holder). Copy the Parent app's numeric Apple ID. Set the production and sandbox
+server URLs to `https://API_HOST/v1/billing/apple/notifications`, version 2. Switch on Billing Grace Period.
+
+**5. The stack.** Put `play_billing` and `apple_iap` in its tfvars (see `store_billing.tf`), never in the repo, and apply.
+With one missing, that store's routes answer 503 and everything else works.
+
 ## Publishing the image
 
 ECR stores images; it does not build them. `.github/workflows/api-publish.yml` builds the ARM64 image
@@ -588,7 +636,8 @@ Run from a **separate worktree** that has only `production.tfvars` files: `up.sh
 
 0. **Organisation trail (once, from the management account).** `aws organizations enable-aws-service-access
    --service-principal cloudtrail.amazonaws.com`, then `org-audit/` with `backend/org-audit.hcl` and
-   `org-audit/org-audit.tfvars` (copied from the examples): plan to a file, read it, apply it.
+   `org-audit/org-audit.tfvars` (copied from the examples): plan to a file, read it, apply it. This was done in
+   November 2026. From then on, see "The organisation stack is applied in named steps" below.
 1. **State bucket.** `cp bootstrap-state/production.tfvars.example bootstrap-state/production.tfvars`, fill it, then
    `terraform -chdir=bootstrap-state init` and `plan -var-file=production.tfvars`. Apply creates the versioned,
    encrypted, TLS-only bucket `osra-terraform-state-<prod-account-id>-eu-central-1`.
@@ -740,6 +789,16 @@ The locked gate step that ADR-0077 D2 asks for does not exist yet, so do not cha
 
 The endpoints for ECR and logs use private DNS, so the API's own image pulls and logs go through them as well.
 
+### Computers that wait for a command (`env/command_wait.tf`, #2354)
+
+Off unless `api_command_wait_max_open` is set (places per API task; a limit, so Karim agrees the number first).
+Set, it adds one target group and one rule per load balancer for `GET /v1/devices/*/commands?wait=1`, so that a
+wait of 50 s neither rings the answer-time alarm nor counts as ordinary work. A deployment then takes about 30 s
+longer. To stop the waiting at once, without a deployment, run the API image as a one-off task with
+`node dist/scripts/command-wait-switch.js off`; to stop it for good, set the number to 0. The production check
+(`scripts/check-production-taskdef.mjs`) allows only 0 until the agreed range is written there. An alarm rings when more than 10 computers a minute find
+no place for 10 minutes.
+
 ### Load balancer to task: plain HTTP inside the VPC (#766 item 4, proposed acceptance)
 
 TLS ends at the ALB (`ELBSecurityPolicy-TLS13-1-2-2021-06`). From the ALB to a task, traffic is HTTP on
@@ -843,6 +902,15 @@ Owner decision, rationale and runbook: osra-security#27 (private).
   **Apply order:** org-audit is applied once, at the head that carries all of this (not batch E first: its deny
   would stop this apply adding the boundary to the roles E created). The RDS replacement in batch D is applied
   before, because the policy forbids deleting the old instance afterwards.
+  **The organisation stack is applied in named steps.** Nobody applies it whole: a plan of everything stops at
+  `whole_stack_reviewed`, which is false. For a change, plan the approved resources with `-target`, check that the
+  plan holds only them, get the yes to that file's hash, and apply that file in the owner's session. For a read-only
+  trial plan of everything, add `-var whole_stack_reviewed=true` and don't apply it. A whole apply needs its
+  full change list approved first.
+  The switch stops an ordinary plan or apply of the whole stack, and that is all its test covers. It doesn't
+  promise to stop a plan that removes everything (`-destroy`), only refreshes (`-refresh-only`) or names targets.
+  Role names that the deployer user manages under other rules (`agent_role_exceptions`) stand only in the private
+  tfvars, each with its reason. The default is none.
 - `rotate-agent-key.sh` replaces the key without a gap: new key, written to the credentials file, proved,
   then the old one deleted; on any failure before that, the new key is deleted and the file restored.
 
@@ -886,9 +954,8 @@ The approved operating procedure and private evidence must address the applicabl
 requirements; these source files and unit tests do not establish live readiness.
 
 **Off by default.** `mac_agent_enabled` is false, and with it off the stack creates nothing for the Mac agent:
-no user, role, function, alarm or policy, as it is live today. The denies still protect the name. Don't apply
-the whole org-audit stack from a head without this switch; it would create the draft. Turning it on is a
-change of its own, with the owner's written approval.
+no user, role, function, alarm or policy, and the guards leave out the statements that came with it, as they are
+live today. Turning it on is a change of its own, with the owner's written approval.
 
 When it is on, supply the reviewed `mac_phase1_regions` and `mac_phase1_entry_role_names` alias mapping
 explicitly; an empty value is refused. The mapping resolves only into the existing configured production account.
