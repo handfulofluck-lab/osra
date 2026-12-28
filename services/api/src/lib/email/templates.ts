@@ -118,9 +118,20 @@ interface EmailCatalog {
   sosZoneSuffix: string;
   sosBodyPressedNamed: string;
   sosBodyPressedGeneric: string;
+  sosBodyReceivedNamed: string;
+  sosBodyReceivedGeneric: string;
   sosMapLinkLabel: string;
+  sosArrivedLate: string;
+  sosPositionTime: string;
+  sosPositionTimeUnknown: string;
   sosBodyAction: string;
   sosCta: string;
+  sosSmsNamed: string;
+  sosSmsGeneric: string;
+  sosSmsNamedLocation: string;
+  sosSmsGenericLocation: string;
+  sosSmsNamedInApp: string;
+  sosSmsGenericInApp: string;
   phoneChangedSubject: string;
   phoneChangedTitle: string;
   phoneChangedBody1: string;
@@ -625,8 +636,9 @@ function formatSosTimestamp(lang: EmailLanguage, triggeredAt: Date, timeZone: st
       day: "numeric",
       month: "long",
       year: "numeric",
-      hour: "numeric",
+      hour: "2-digit",
       minute: "2-digit",
+      hourCycle: "h23",
       timeZone,
     }).format(triggeredAt);
   }
@@ -646,9 +658,15 @@ export function sosAlertEmail(
   to: string,
   opts: {
     childName: string;
+    /** When the child pressed, or the arrival when that is not known. */
     triggeredAtIso: string;
+    /** `triggeredAtIso` is only the arrival: the text says "received" and never "pressed" (#2027). */
+    pressTimeUnknown?: boolean;
+    /** It reached OSRA well after the press, for example because the phone was offline. */
+    arrivedLate?: boolean;
     timeZone?: string | null;
-    location?: { lat: number; lng: number } | null;
+    /** `takenAt` is when the phone was there: a map link looks current even when the position is old (#2027). */
+    location?: { lat: number; lng: number; takenAt?: Date | null } | null;
     link: string;
   },
   locale: Locale = "both",
@@ -674,18 +692,27 @@ export function sosAlertEmail(
     const zoneSuffix = showZone ? interpolateText(c.sosZoneSuffix, { timeZone }) : "";
     const when = `${formattedWhen}${zoneSuffix}`;
 
+    const [named, generic] = opts.pressTimeUnknown
+      ? [c.sosBodyReceivedNamed, c.sosBodyReceivedGeneric]
+      : [c.sosBodyPressedNamed, c.sosBodyPressedGeneric];
     const pressedLine: TextPart = name
-      ? interpolatePart(c.sosBodyPressedNamed, { childName: isolatedNamePart(name), when })
-      : interpolateText(c.sosBodyPressedGeneric, { when });
+      ? interpolatePart(named, { childName: isolatedNamePart(name), when })
+      : interpolateText(generic, { when });
 
     const body: TextPart[] = [
       pressedLine,
+      ...(opts.arrivedLate ? [c.sosArrivedLate] : []),
       ...(mapUrl && coords
         ? [
             {
               text: `${c.sosMapLinkLabel}: ${mapUrl} (${rtl ? `\u2066${coords}\u2069` : coords})`,
               html: `<a href="${esc(mapUrl)}" style="color:#096a62;text-decoration:underline">${esc(c.sosMapLinkLabel)}</a> (${rtl ? `<bdi>${esc(coords)}</bdi>` : esc(coords)})`,
             },
+            opts.location?.takenAt
+              ? interpolateText(c.sosPositionTime, {
+                  when: `${formatSosTimestamp(lang, opts.location.takenAt, timeZone)}${interpolateText(c.sosZoneSuffix, { timeZone })}`,
+                })
+              : c.sosPositionTimeUnknown,
           ]
         : []),
       c.sosBodyAction,
@@ -704,6 +731,49 @@ export function sosAlertEmail(
   });
 
   return { to, subject, html, text };
+}
+
+/** 14:05 in the family's time zone, with the date when it was not today and "UTC" when the zone is unknown. */
+function formatSosPositionTime(lang: EmailLanguage, takenAt: Date, timeZone: string, now: Date): string {
+  const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone });
+  const text = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : `${lang}-u-nu-latn`, {
+    ...(day.format(takenAt) === day.format(now) ? {} : { day: "numeric", month: "short" }),
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone,
+  }).format(takenAt);
+  const arabicZone = () => interpolateText(catalogFor(lang).sosZoneSuffix, { timeZone });
+  const zone = timeZone !== "UTC" ? "" : lang === "ar" ? arabicZone() : " UTC";
+  // A narrow no-break space would push a French text out of the basic SMS alphabet and double its price.
+  return `${text.replace(/[\u00a0\u202f]/g, " ")}${zone}`;
+}
+
+/** Where the text says the child is: a dated map link, a hint that the app shows the place, or nothing. */
+export type SosSmsPlace = { mapUrl: string; takenAt: Date; timeZone?: string | null; now: Date } | "in_app" | null;
+
+/**
+ * #2027: the SOS text message. The words live with the SOS email's in `data/email-l10n/<lang>.json`, so a
+ * text is translated and reviewed with them. `"both"` is the English line, then the Arabic one, for a parent
+ * whose language the server does not know. A single language costs less: the provider bills per 160 Latin or
+ * 70 non-Latin characters.
+ */
+export function sosSmsText(opts: { childName: string | null; place: SosSmsPlace }, locale: Locale = "both"): string {
+  const { childName, place } = opts;
+  const line = (lang: EmailLanguage): string => {
+    const c = catalogFor(lang);
+    const name = childName ? (isRtlEmailLanguage(lang) ? `\u2068${childName}\u2069` : childName) : "";
+    if (place === null) return interpolateText(childName ? c.sosSmsNamed : c.sosSmsGeneric, { childName: name });
+    if (place === "in_app") {
+      return interpolateText(childName ? c.sosSmsNamedInApp : c.sosSmsGenericInApp, { childName: name });
+    }
+    return interpolateText(childName ? c.sosSmsNamedLocation : c.sosSmsGenericLocation, {
+      childName: name,
+      mapUrl: place.mapUrl,
+      time: formatSosPositionTime(lang, place.takenAt, resolveValidTimeZone(place.timeZone), place.now),
+    });
+  };
+  return locale === "both" ? `${line("en")}\n${line("ar")}` : line(locale);
 }
 
 /**

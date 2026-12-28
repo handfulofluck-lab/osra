@@ -437,7 +437,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Educational apps keep working.';
+  String get pauseInternetBody =>
+      'Websites and apps that need the internet stop working until you resume. On phones and tablets, apps on your “Always allowed” list keep working. On iPhone and iPad, all other apps except Phone close too.';
 
   @override
   String get internetRetryPause => 'Send pause to all devices again';
@@ -709,17 +710,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command was not sent to $device: the phone has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.';
+    return '$command was not sent to $device: the device has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command was not sent to $device: the phone has no location permission. Ask your child to open OSRA Kids and grant location.';
+    return '$command was not sent to $device: the device has no location permission. Ask your child to open OSRA Kids and grant location.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'The lock can\'t hold on your child\'s phone: turn on OSRA Kids\' accessibility service there.';
+      'The lock can\'t hold on your child\'s device: turn on OSRA Kids\' accessibility service there.';
 
   @override
   String get commandRefusedLockScreenIos =>
@@ -731,24 +732,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'The web filter is not set up on your child\'s phone, so the internet was not paused.';
+      'The web filter is not set up on your child\'s device, so the internet was not paused.';
 
   @override
   String get commandRefusedWebFilterStart =>
-      'The internet pause couldn\'t start on your child\'s phone. Open OSRA Kids there and try again.';
+      'The internet pause couldn\'t start on your child\'s device. Open OSRA Kids there and try again.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'This command needs a newer OSRA Kids on your child\'s phone.';
+      'This command needs a newer OSRA Kids on your child\'s device.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '$command isn\'t available on $device: this phone or app version cannot do it, so nothing was sent.';
+    return '$command isn\'t available on $device: this device or app version cannot do it, so nothing was sent.';
   }
 
   @override
   String get commandRefusedInvalidPayload =>
-      'The phone rejected this command\'s settings.';
+      'The device rejected this command\'s settings.';
 
   @override
   String get rulesBehindHint => 'The phone hasn\'t picked this change up yet.';
@@ -3503,6 +3504,75 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertSosBannerToday(String time) {
+    return 'At $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'At $time. Arrived late.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Yesterday at $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Yesterday at $time. Arrived late.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return '$date at $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return '$date at $time. Arrived late.';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return 'Received at $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'Received yesterday at $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'Received $date at $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS received $when.';
+  }
+
+  @override
+  String get alertSosLocationNoTime =>
+      'The time of this position is not known. Tap to see it on the map.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Last location: $coords. The time of this position is not known.';
+  }
+
+  @override
+  String alertSosPressedWhen(String when) {
+    return 'SOS pressed $when.';
+  }
+
+  @override
+  String alertSosPressedLate(String when) {
+    return 'SOS pressed $when. It arrived late.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,
@@ -4584,6 +4654,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String webCategoryNotBlockedOn(String device) {
+    return 'Not blocked on $device';
+  }
+
+  @override
   String get p12NotBlockingYet => 'Not blocking yet';
 
   @override
@@ -5472,7 +5547,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return '$command couldn\'t run because Location is turned off on $device. Turn Location on in the phone\'s settings and try again.';
+    return '$command couldn\'t run because Location is turned off on $device. Turn Location on in the device\'s settings and try again.';
   }
 
   @override
@@ -5704,7 +5779,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleAgentUpdated => 'OSRA Kids was updated on a phone';
 
   @override
-  String get alertTitleDeviceSilent => 'A phone stopped reporting';
+  String get alertTitleDeviceSilent => 'A device stopped reporting';
 
   @override
   String get alertTitleProtectionOff => 'OSRA\'s protection was turned off';
