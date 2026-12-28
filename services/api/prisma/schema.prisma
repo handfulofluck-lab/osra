@@ -75,6 +75,12 @@ model FamilyPurchase {
   storeRefHash   String   @map("store_ref") @db.Char(64)
   status         String
   expiresAt      DateTime? @map("expires_at") @db.Timestamptz(3)
+  /// SHA-256 of the store's reference of the paid period this row stands for, and when that period began. Apart
+  /// from `expiresAt`, which grace moves past the paid end. Null when the store names no periods (Google).
+  periodRefHash  String?   @map("period_ref") @db.Char(64)
+  periodStartedAt DateTime? @map("period_started_at") @db.Timestamptz(3)
+  /// Only while a refund holds the plan off: what the store last said about this period apart from the refund.
+  heldCoverage   Json?     @map("held_coverage")
   /// The first transition into a revoking state. Re-verification never moves this end forward.
   endedAt        DateTime? @map("ended_at") @db.Timestamptz(3)
   autoRenews     Boolean  @map("auto_renews")
@@ -90,10 +96,13 @@ model FamilyPurchase {
 
 /// A purchase the store took the money back for, remembered so it can never grant a plan again. A refund
 /// can arrive before any family is bound to the purchase, so this row names no family: only the store and
-/// the SHA-256 of the store's reference.
+/// the SHA-256 of the store's reference. A reversed refund keeps its row, so a late copy of the refund stays
+/// undone; `decidedAt` is the store's time of whichever came last.
 model RefundedPurchase {
   source       String
   storeRefHash String   @map("store_ref") @db.Char(64)
+  decidedAt    DateTime? @map("decided_at") @db.Timestamptz(3)
+  reversed     Boolean  @default(false)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@id([source, storeRefHash], name: "source_storeRefHash")
@@ -151,6 +160,9 @@ model Parent {
   phoneNumber     String?
   phoneVerifiedAt DateTime?
   mfaSmsEnabled   Boolean      @default(false)
+  /// #2027: the language this parent's app shows (`en`, `ar`, `tr`, `ur`, `id`, `ms` or `fr`), taken from
+  /// `Accept-Language`. An SOS email or text uses it. Null: not known yet, so both English and Arabic go out.
+  language        String?
   /// ADR-0032 / roadmap 2.7: the parent's sessions version, the durable record behind
   /// `auth:session-version:<parentId>`. Every revocation of this parent's sessions increments it;
   /// Redis is a cache of this column and is rebuilt from it on a miss. `default(0)` means "nothing
@@ -1073,9 +1085,12 @@ model LocationPing {
   lng       Float
   accuracyM Float
   timestamp DateTime @default(now())
+  /// When the server first got this position (#1867). NULL on rows stored before the column existed.
+  receivedAt DateTime?
   child     Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
   device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   @@index([childId, timestamp])
+  @@index([deviceId, timestamp])
 }
 
 model Geofence {
@@ -1230,6 +1245,15 @@ model DeviceClientBuild {
   device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
   @@index([deviceId, seq])
+}
+
+/// #2027: what this month's texts cost by our own estimate, in millionths of a US dollar, for all families
+/// together. One row per UTC month ("2026-12"). No family, parent or number. See `lib/sms/spend.ts`.
+model SmsSpend {
+  month        String    @id
+  micro        BigInt
+  /// When the limit first stopped an SOS text this month. Set once, so the team is alarmed once.
+  sosRefusedAt DateTime? @db.Timestamptz(3)
 }
 
 /// #2031 "Ask for help" (ADR-0081): a message the child wrote and sent by hand. Deleted for real by the
