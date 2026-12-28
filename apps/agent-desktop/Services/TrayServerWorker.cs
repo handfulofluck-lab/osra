@@ -15,7 +15,8 @@ public sealed class TrayPipeServerFactory : ITrayServerFactory
 public sealed class TrayServerEvents
 {
     public Func<int, CancellationToken, Task> PairingComplete { get; init; } = (_, _) => Task.CompletedTask;
-    public Func<JsonElement, CancellationToken, Task> Capabilities { get; init; } = (_, _) => Task.CompletedTask;
+    public Func<string, JsonElement, CancellationToken, Task> Capabilities { get; init; } = (_, _, _) => Task.CompletedTask;
+    public Func<int, string, CancellationToken, Task> ChildAccount { get; init; } = (_, _, _) => Task.CompletedTask;
 }
 
 public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
@@ -100,7 +101,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     {
                         _log.LogError(ex, "Could not create the tray pipe for session {SessionId}", session.SessionId);
                         if (_restrictions.RecordPipeFailure(session.SessionId))
-                            _ = PostTamperAlert("tray_pipe_create_failed",
+                            _ = PostTamperAlert("tray_pipe_create_failed", "Part of OSRA couldn't start on the computer",
                                 "Part of OSRA could not start on the computer. If a lock or limit is active and this continues, OSRA will lock the computer to keep it protected.");
                         continue;
                     }
@@ -167,8 +168,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 await _fallback.LockWorkstation(session.SessionId);
                 if (_restrictions.MarkFallback(session.SessionId, _clock()))
                 {
-                    await PostTamperAlert("tray_offline_fallback",
-                        "Part of OSRA stopped running on the computer while a lock or limit was active, so OSRA locked the computer. This can happen if someone closed it.");
+                    await PostTamperAlert("tray_offline_fallback", "OSRA locked the computer",
+                        "Part of OSRA stopped running on the computer while a lock or limit was active, so OSRA locked the computer. This can happen by itself or if someone closed it.");
                 }
             }
             catch (Exception ex)
@@ -192,11 +193,11 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     }
 
     private void ReportPersistenceFailure() => _ = PostTamperAlert("restriction_store_write_failed",
+        "A lock or limit couldn't be saved on the computer",
         "OSRA could not save the current lock or limit on the computer. It is still applied, and OSRA keeps trying to save it.",
-        _restrictions.RestoredUnreadable ? "critical" : "high", "OSRA could not save a setting on the computer");
+        _restrictions.RestoredUnreadable ? "critical" : "warning");
 
-    private Task PostTamperAlert(string type, string body, string severity = "critical",
-        string title = "Protection on the computer was interrupted") => _api.PostAlert(new AlertDto
+    private Task PostTamperAlert(string type, string title, string body, string severity = "critical") => _api.PostAlert(new AlertDto
     {
         DeviceId = _config.DeviceId,
         ChildId = _config.ChildId,
@@ -207,7 +208,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         Metadata = new Dictionary<string, object> { ["type"] = type },
     });
 
-    private async Task<TrayMessage?> HandleMessage(int sessionId, TrayMessage message, CancellationToken cancellationToken)
+    private async Task<TrayMessage?> HandleMessage(int sessionId, string userSid, TrayMessage message, CancellationToken cancellationToken)
     {
         switch (message.Kind)
         {
@@ -230,7 +231,17 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 await _events.PairingComplete(sessionId, cancellationToken);
                 break;
             case TrayMessageKind.capabilities:
-                await _events.Capabilities(message.Payload!.Value, cancellationToken);
+                await _events.Capabilities(userSid, message.Payload!.Value, cancellationToken);
+                break;
+            case TrayMessageKind.child_account:
+                // osra-security#241: the child's account can only be named before the service is paired;
+                // a paired service ignores the message.
+                if (!string.IsNullOrEmpty(_config.DeviceJwt))
+                {
+                    _log.LogWarning("child_account ignored: the service is already paired");
+                    break;
+                }
+                await _events.ChildAccount(sessionId, message.Payload!.Value.GetProperty("sid").GetString()!, cancellationToken);
                 break;
         }
         return null;
@@ -268,7 +279,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     {
         private readonly InteractiveSession _session;
         private readonly ITrayServer _server;
-        private readonly Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> _handle;
+        private readonly Func<int, string, TrayMessage, CancellationToken, Task<TrayMessage?>> _handle;
         private readonly ILogger<TrayServerWorker> _log;
         private readonly DesktopRestrictionState _restrictions;
         private readonly Func<DateTime> _clock;
@@ -285,7 +296,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         public bool IsCompleted => _completed;
 
         public SessionSlot(InteractiveSession session, ITrayServer server,
-            Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
+            Func<int, string, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
             DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null)
         {
             _session = session;
@@ -372,7 +383,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             {
                 var message = await TrayProtocol.ReadAsync(connection.Stream, TrayDirection.ToService,
                     Timeout.InfiniteTimeSpan, cancellationToken);
-                if (await _handle(_session.SessionId, message, cancellationToken) is { } response)
+                if (await _handle(_session.SessionId, _session.UserSid, message, cancellationToken) is { } response)
                     Enqueue(response);
             }
         }

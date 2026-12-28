@@ -66,6 +66,13 @@ variable at a dedicated `osra_test_*` database on loopback, with trust-only loca
 with passwords, runs the real migrations, seed and cleanup, and leaves an empty schema. Never point it
 at a shared, staging or production database.
 
+For location freshness (#1867), run `test/location-freshness-db.test.ts` with the same database
+settings. It uses the isolated `location_1867` schema and checks ten concurrent retries, a full upload of
+500 positions sent three times at once (499 rows, one geofence alert), an upload whose alert meets a
+temporary fault (503, nothing kept) or a lasting one (201, only that alert is missing), a place deleted meanwhile, legacy rows, device scope, server arrival
+times and an uncached latest-position response. Taking out the device lock (`storeOneUploadAtATime`) must turn red.
+The test does not require a handset or staging access.
+
 `test/social-feedback-db.test.ts` is a second, independently destructive integration suite for #1065. It
 requires the exact loopback database name `osra_feedback_1065`; CI creates that database in `api.yml` and
 sets `OSRA_FEEDBACK_DATABASE_URL`. For a local run, create that dedicated database once, then run:
@@ -329,7 +336,7 @@ params and generic lock-screen bodies. These are software gates, not a handset r
 
 | Need | Where it lives here |
 |---|---|
-| Node + pnpm | this host runs **node 24.19.0** on `PATH` with pnpm 9.0.0 (`packageManager`); CI pins node 20 (`.github/workflows/api.yml:64-66`), and `C:\KARIM\tools\node` holds 20.18.1 if you need that exact version |
+| Node + pnpm | this host runs **node 24.19.0** on `PATH` with pnpm 9.0.0 (`packageManager`); CI pins node 24 (`.github/workflows/api.yml`), the same major version as the server image |
 | PostgreSQL | Windows service `OSRA-Postgres` (auto-start) or `C:\KARIM\start-pg.bat` |
 | Redis | `C:\KARIM\tools\redis\redis-server.exe --port 6379` |
 | JDK 17 + Android SDK | `C:\KARIM\tools\jdk-17`, `C:\KARIM\tools\android-sdk` (`ANDROID_HOME` **must** be set, or gradle fails with "SDK location not found") |
@@ -1120,6 +1127,17 @@ signed-build checkout, inject the same secret into the environment and run
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
 
+**"Install anyway" help.** Google Play Protect asks about OSRA Kids Full, because it is installed outside the Play
+Store. The Parent app explains that only with `--dart-define=OSRA_FULL_CHILD_HELP=true`
+(`lib/widgets/play_protect_update_card.dart`); it is off by default, and the staging APK and the debug test APK set
+it. A store build stops with it on: on Android every build with `OSRA_UPLOAD_KEYSTORE` that isn't only an APK, on
+iPhone an `ipa`. Run `flutter test test/full_child_help_test.dart`.
+
+**Optional web-filter category.** `OPTIONAL_BLOCK_CATEGORIES` goes with OSRA Kids Full only. The Parent app offers it
+with the same `OSRA_FULL_CHILD_HELP` switch, so no store build does; one that a family turned on before stays listed
+until the parent switches it off. OSRA Kids from Google Play drops it from the rules it receives. Run
+`flutter test test/optional_categories_test.dart` and `RuleRepositoryRefreshTest` in both Android flavours.
+
 **Google's map only.** The privacy text names Google Maps only, so every Parent map screen draws Google's map
 or says that the map can't load and offers "Open in Maps" (`lib/features/map/map_engine.dart`). A test build
 without a Google key can draw OpenStreetMap with `--dart-define=OSRA_TEST_OSM_MAPS=true`; it is off by default.
@@ -1495,6 +1513,9 @@ command reports `unconfirmed` at that deadline if it received no acknowledgement
 newer request gets a new ID and that missing or newly paired devices show unknown. Check the actual
 allowed app and site separately after Resume.
 
+`services/api/test/command-taken-back-db.test.ts` holds the way back (ADR-0095): a Windows computer answers `lost` for a
+Lock or Pause it has confirmed, and `ok` when it holds again. It needs the same real database as the rows above.
+
 On both Parent dashboard variants, check the child card after Pause and Resume. The waiting state persists
 while the phones are queued or have only fetched the command. Verify that a recorded request with
 no devices or only unknown devices shows an unconfirmed result. A completed chip requires receipts
@@ -1582,10 +1603,16 @@ request (count, age of the newest and the oldest position, result). Neither has 
    position every 30 s and one upload a minute. In the parent app "Updated … ago" stays under 15 minutes throughout.
 2. **Rest** for an hour with the screen off. No two `queued=true` lines have the same `taken=`, `moving=false` is back
    3 to 5 minutes after the walk, and there is about one upload every 10 minutes. The whole phone stays at 3 requests per
-   10 minutes or fewer (#353). In deep sleep Android may run the service's one-minute check late, so write down the
+   10 minutes or fewer (#353). In deep sleep Android runs the service's one-minute check late, so write down the
    longest gap instead of expecting an exact 10 minutes.
 3. **Offline:** more than 500 saved positions go up as several `upload:` lines, the first with the smallest
    `newest_age_s`, all with `result=ok`.
+4. **A night (#2335):** unplugged, screen off, untouched for at least 8 hours. Uploads are also decided when a position
+   arrives and when a contact with the server ends. No pause between two `result=ok` lines is longer than 30 minutes.
+   Write down the battery level at both ends, the longest pause between two positions and between two uploads.
+   `upload: stopped after 9 s` means that the phone had no answer in the 10 seconds it stays awake for one upload: count
+   those lines. Afterwards turn the screen on and switch OSRA's accessibility off: the parent's alert comes within about
+   a minute.
 
 ## 5f. The ten-bypass probe (plan 1.9 — the Phase 1 gate)
 
@@ -1779,11 +1806,24 @@ delivery to a signed phone.
 
 On a dedicated staging family, use the signed Parent cut paired with the matching server cut and
 agree on the synthetic input and timing in the test record. Send five flagged events from one
-app to one child within two minutes. Count three immediate Parent notifications and one summary
-after the configured window. Repeat with a critical fourth event and record its immediate
+app to one child within two minutes, with different words. Count three immediate Parent notifications and
+one summary after the configured window, also when all five come from one person (ADR-0091). Repeat with a critical fourth event and record its immediate
 notification. Check an existing contact and a separate contact so their cards and the shared
 per-app budget are both covered. Record visible notifications and tap destinations for each
 Parent platform. Keep the raw notification content and device identifiers off the shared record.
+
+**Three per person, each message once (ADR-0091).** On the server run `test/three-per-person-1430-db.test.ts` (needs
+`OSRA_TEST_DATABASE_URL`) and `test/social-alert-window.test.ts`. On phones: five different messages of one person within
+two minutes give three notifications and, after ten minutes, one summary. The same message twice, or read from the
+notification and then in the open chat, gives one. In the ten minutes after the summary two more messages notify.
+
+**The summary skips what a parent saw (ADR-0088).** On the server run `test/summary-seen-lines-1139-db.test.ts` (needs
+`OSRA_TEST_DATABASE_URL`): the six cases of #1139 through the route, the sweep, the push and the alert list, and that nothing is recorded while
+`SUMMARY_SKIPS_SEEN_LINES_ENABLED` is off, which it is unless a test server sets it to `true`. In
+`apps/parent-app` run `flutter test test/seen_lines_1139_test.dart`: what counts as seen, and what is reported.
+On phones, with two parents A and B and a build with the final screens: send four messages that get flagged within two
+minutes. A opens the alert and reads all of them, B does nothing. After the window B gets one summary and A none, also
+not when a later alert wakes A's phone. Repeat with A leaving before the last message: both get the summary.
 
 ### Parent client identity header (#1305 item 16)
 
@@ -1804,12 +1844,47 @@ its count and has a later activity time: it rings once, a resent notification do
 more than 50 alerts arrive while the feed is open and the parent marks them read there, those beyond the
 first 50 stay on the bell until the next visit.
 
+**One act, one notification (ADR-0092).** On the server run `test/one-act-one-notice-2299-db.test.ts` (needs
+`OSRA_TEST_DATABASE_URL`) and `test/device-setup-one-notice-1208.test.ts`. The first covers both orders, the act and two
+reports at the same moment, pushes that reach no phone, and every case that must still ring. A new alert type for a required permission belongs in
+`TAMPER_GRANT` (`src/lib/deviceSetup.ts`), or it rings next to the notice.
+
 **What became of a review (#1908).** Run
 `flutter test test/alert_review_outcomes_1908_test.dart test/child_alerts_older_1824_test.dart`. Each failure has
 its own sentence in the footer, and Retry only where it can help. "Reviewed" shows after the server's answer.
 After the screen is closed only a failure that can be retried is told. Set `OSRA_FRAME_DIR` to a folder to
 write a picture of every state in all seven languages. `test/preview-cut.test.ts` in the API covers the cut of
 long previews.
+
+### Device alerts and the deletion of a child take turns
+
+From `services/api`, with `OSRA_TEST_DATABASE_URL` set, run
+`pnpm exec vitest run test/device-owner-lock-db.test.ts test/device-setup-order-db.test.ts`. On a real Postgres,
+every writer that changes a device and stores an alert for it (setup reminder, phone's setup notice, the two
+uninstall alerts, the silence alert) meets the deletion of the same child in both orders, and so does a grant of extra
+time. Expected: the deletion always finishes, no alert is left behind, no error is logged. A child deleted during the
+silence check, or an alert that cannot be stored, does not stop the check for the other devices. Rule for new code: call `lockDeviceWithOwner`
+(`src/lib/deviceOwnerLock.ts`) first in such a transaction. The control row takes the device first and must end in
+a Postgres deadlock; if it stops doing so, the other rows prove nothing.
+
+### Nightly removal of locations from old alerts (#2297)
+
+From `services/api`, with `OSRA_TEST_DATABASE_URL` set, run
+`pnpm exec vitest run test/retention-alert-pages-2297-db.test.ts`. On a real Postgres, with a session time zone that
+isn't UTC: more than two pages of old alerts are all cleaned with at most 500 rows held at once, a second run reads
+none of them, one row that fails doesn't stop the others and the run still fails, and an alert changed meanwhile keeps
+the change. Rule for new steps of `applyRetention` that read rows: use `cleanInPages`, and let the read select only
+rows that still need work.
+
+`test/alert-sender-names-2378-db.test.ts` checks ADR-0097 the same way: 90 days after its last message an alert no longer
+holds the sender's name, number or the digest of it anywhere in its row, and everything else in it is unchanged. New
+alerts in it are written by the server's own code, so a new place for the name turns the test red.
+It also covers alerts about a flagged video (channel, title, video id) and the deletion of ended "Not concerning" entries,
+and the name of a help service.
+
+`test/rollup-day-pages-2297-db.test.ts` does the same for the nightly summary of app minutes: one very full day gives
+exactly the minutes that one read of the whole day gives, every child is reached, and one that fails doesn't stop the
+others.
 
 ### Parent session identity boundary (ADR-0067)
 
@@ -2510,6 +2585,7 @@ screen reader behavior. The filter and bottom tabs are tracked in #1923.
 - **G5 daily time-left window:** `deviceCommandHistoryProvider` reads `limit=100` (matching the server `listDeviceCommands` cap). If more than 100 commands are sent to one device in a single day so an earlier same-day `acked` grant ages out of that slice, `computeHomeTimeSummary` conservatively drops the aged-out grant and clamps `remainingMinutes` at `0` rather than reading stale `ruleSet.bonusMinutesToday`.
 - **Home recorded time vs limit (#1929).** Run `flutter test test/home_recorded_time_1929_test.dart` from `apps/parent-app`. Its 24 cases cover recorded/limit wording with no "left"/"Over by", over-limit neutral bar, invalid/impossible/stale dates and missing amounts as unavailable, dated zero vs unavailable, unlimited vs unconfigured, failed and loaded-empty extra-time history, failed refresh with cached data and recovery, rules loading/failure, iPhone-only zero vs positive, Android zero, EN/AR 320 px / 200% stacking, and one ordered semantics label with no percentage node. On both signed Parent builds with TalkBack on Android and VoiceOver on iPhone, in English, Arabic and French, open Home for a child with a finite daily limit and recorded time: check the recorded amount, limit and caveat are each read once, the progress bar is skipped (no percentage), a zero shows as recorded zero, and unavailable states read their message plus limit without a zero; the next signed Parent pair carries the device row (AGENTS.md §6.6, R2).
 - **One number on Home, Screen time and Insights (#1960, #1977).** Run `flutter test test/one_number_everywhere_1960_test.dart test/screen_time_screen_test.dart` from `apps/parent-app`. The first file gives the same family to the three pages, in English and Arabic, with a 2 h limit, 30 extra minutes, the limit lifted for the rest of today, and a permanent No limit; then it checks that the Screen time page shows no "left today" when the amount, the rules or the extra time is unknown. For pictures, run `test/screen_time_frames_1677_test.dart` and `test/insights_v2_frames_test.dart` with `OSRA_FRAME_DIR` set. The Insights answer is written by the test, so the server's own calculation is not covered here. Phone row on the next signed Parent build: read the recorded time and the limit on the three pages one after the other, add 30 minutes, read them again, choose Rest of today, and read them a third time. Extra time sent just before midnight and received after it can still count on different days (#1184).
+- **A phone that doesn't send its screen time (#442).** Run `flutter test test/app_info_off_numbers_442_test.dart` from `apps/parent-app`. It covers one phone that is off, the same phone beside an iPhone, two phones with one off, minutes that arrived before it was off, and a phone that sends or never said. Home, Screen time and Insights must show no "0 min" and no "left today" when nothing arrives. Set `OSRA_FRAME_DIR` for the pictures. Phone row on the next signed pair: on a new Full install, leave the "Agree" step in OSRA Kids open and read the three pages; then finish the setup, use an app for a few minutes, and read them again.
 - **A10 live-arrival pairing claims:** while Home watches an unexpired pairing code in `status: waiting`, `activePairingClaimProvider` re-polls every 2 seconds until a claim arrives, `404` is returned, the code expires, or Home unmounts.
 ## Android search capture in Full and Play (ADR-0039 R6)
 
@@ -2660,3 +2736,18 @@ Native source controls (isolated fixture against `MainActivity.kt` / `AppDelegat
 - **Stale timer control:** start share A, finish it by return or let its 120 s bound clear `chooserLaunched`, then start share B and replay A's old 60 s and 120 s callbacks. B's pending result and chooser-in-hand state must survive; removing the launch-id guard must fail this control.
 - Also check focus loss/regain without pause, pause then resume, `ActivityNotFoundException` → `unavailable`, other launch errors → `failed`, destroy → `ambiguous`, and exactly one result per call. On iOS check the free/busy/dismissing/inactive-scene `sharePresentationBlocked` controls, Swift parse, and completion mapping; `copyToPasteboard` completes as `presented` without Dart copying again.
 - Still separate build/device rows: physical Android chooser and focus behavior on Android 7.0+ (minSdk 24), iOS/iPadOS 15.0+ cancellation/error behavior and real iPad popover placement, packaged builds and the live `https://osratech.com/install`.
+
+## Message previews without their own switch, server (#1981, ADR-0090)
+
+From `services/api`:
+
+1. `npx vitest run test/preview-permission-1981.test.ts test/market-gate.test.ts`: each condition alone turns the
+   permission off; the permission never returns to an earlier value in any history of up to four changes; the word the
+   parent gets; what a parent's answer must not contain.
+2. With `OSRA_TEST_DATABASE_URL` set: `npx vitest run --pool=forks test/incoming-previews-1981-db.test.ts
+   test/message-replay-1981-db.test.ts`: the new columns, a new pairing, reports that arrive at once, real saves.
+3. `node scripts/check-production-taskdef.mjs --selftest` from the root: production refuses `INCOMING_PREVIEWS_ENABLED`.
+
+To try it on a test server, set `INCOMING_PREVIEWS_ENABLED=true` and use a family with a known time zone outside the
+United States. A family in the United States gets no notice and no permission there either. Owed on a real phone, once
+the phone part exists: switch an app off while a preview waits on the phone, and nothing arrives.

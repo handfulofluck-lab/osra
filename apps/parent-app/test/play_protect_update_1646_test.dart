@@ -19,6 +19,10 @@ import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:familyshield_parent/widgets/play_protect_update_card.dart';
 
 void main() {
+  // The card exists only in builds that go with OSRA Kids Full.
+  setUp(() => debugFullChildHelp = true);
+  tearDown(() => debugFullChildHelp = false);
+
   late Map<String, AppLocalizations> catalogs;
 
   setUpAll(() async {

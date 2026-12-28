@@ -38,6 +38,7 @@ vi.mock("../src/redis.js", () => ({
 const { prisma } = await import("../src/db.js");
 const { authHeader, buildApp, deviceHeader } = await import("./helpers.js");
 const { activityV2Schema, purgeActivityReceipts, recordActivityV2 } = await import("../src/lib/activityV2.js");
+const { loadConsentPeriod } = await import("../src/lib/consentPeriod.js");
 const { eraseChildData } = await import("../src/lib/usageModel.js");
 const { activityV2Routes } = await import("../src/routes/activityV2.js");
 
@@ -355,6 +356,75 @@ describeDatabase("the v2 activity upload (real Postgres)", () => {
     for (const body of bodies) expect((await post(body)).statusCode, JSON.stringify(body).slice(0, 120)).toBe(400);
     expect(await state()).toEqual({ raw: 0, visits: 0, receipts: 0 });
     expect(await gap()).toBeNull();
+  });
+
+  describe("the settings period", () => {
+    const ENDED = "consent_period_ended";
+    const reference = async () => (await loadConsentPeriod(ids.child, prisma, NOW))!.reference;
+    /** Consent of three days ago, withdrawn two hours ago and given again one hour ago. */
+    const breakConsent = async () => {
+      const first = await prisma.consentRecord.findFirstOrThrow({ where: { childId: ids.child } });
+      const ago = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000);
+      await prisma.consentRecord.update({ where: { id: first.id }, data: { grantedAt: ago(72) } });
+      const old = await reference();
+      await prisma.consentRecord.update({ where: { id: first.id }, data: { revokedAt: ago(2) } });
+      await prisma.consentRecord.create({
+        data: { childId: ids.child, parentId: first.parentId, method: "checkbox_attestation", jurisdiction: "EU", grantedAt: ago(1) },
+      });
+      return { old, now: await reference() };
+    };
+    const HOURS_3 = "2026-12-15T02:01:00.000Z";
+    const MINUTES_30 = "2026-12-15T04:31:00.000Z";
+
+    it("refuses what an earlier period collected, whatever the time says, and stores the rest", async () => {
+      const { old, now } = await breakConsent();
+      expect(old).not.toBe(now);
+      const reply = await send({ events: [
+        { ...visit(uuid(1), "example.com", MINUTES_30), consentPeriod: old },
+        { ...lock(uuid(2)), consentPeriod: old },
+        // Collected in this period by a phone whose clock is behind: the reference decides alone.
+        { ...visit(uuid(3), "example.com", HOURS_3), consentPeriod: now },
+        { ...lock(uuid(4)), consentPeriod: now },
+        { ...visit(uuid(5), "example.com", MINUTES_30), consentPeriod: "x".repeat(5000) },
+      ] });
+      expect(outcomes(reply)).toEqual([ENDED, ENDED, "stored", "stored", ENDED]);
+      expect(reply.results[0]).toEqual({ eventId: uuid(1), outcome: "discarded", reason: ENDED });
+      expect(reply.accepted).toBe(2);
+      expect(await state()).toEqual({ raw: 2, visits: 1, receipts: 5 });
+      // A repeat gets the same answer, also when it now carries the right reference.
+      expect(outcomes(await send({ events: [{ ...visit(uuid(1), "example.com", MINUTES_30), consentPeriod: now }] }))).toEqual([ENDED]);
+      expect(await state()).toMatchObject({ raw: 2, visits: 1 });
+    });
+
+    it("goes by the event's time without a reference, and only after a break", async () => {
+      expect(outcomes(await send({ events: [visit(uuid(1), "example.com", HOURS_3), { ...visit(uuid(2), "example.com", HOURS_3), consentPeriod: null }] })))
+        .toEqual(["stored", "stored"]);
+      await breakConsent();
+      expect(outcomes(await send({ events: [visit(uuid(3), "example.com", HOURS_3), visit(uuid(4), "example.com", MINUTES_30)] })))
+        .toEqual([ENDED, "stored"]);
+    });
+
+    it("tells nothing else about an event from an earlier period", async () => {
+      const { old } = await breakConsent();
+      vi.stubEnv("SITE_NAMES_ENABLED", "");
+      const wrong = [visit(uuid(1)), visit(uuid(2), "https://example.com/path"), lock(uuid(3), { mode: "other" }), visit(uuid(4), "example.com", "2026-12-01T05:00:00.000Z")];
+      expect(outcomes(await send({ events: wrong.map((e) => ({ ...e, consentPeriod: old })) }))).toEqual([ENDED, ENDED, ENDED, ENDED]);
+    });
+
+    it("answers an event that was stored before the withdrawal as stored, so the phone can delete it", async () => {
+      const early = visit(uuid(1), "example.com", HOURS_3);
+      await send({ events: [early] });
+      const { old } = await breakConsent();
+      expect(outcomes(await send({ events: [{ ...early, consentPeriod: old }] }))).toEqual(["duplicate"]);
+      expect(await state()).toEqual({ raw: 1, visits: 1, receipts: 1 });
+    });
+
+    it("still counts the gap numbers when every event is refused", async () => {
+      const { old } = await breakConsent();
+      const reply = await send({ events: [{ ...visit(uuid(1)), consentPeriod: old }], counters: { seq: 1, ...ZERO, droppedUrl: 2 } });
+      expect(reply).toMatchObject({ accepted: 0, counters: { seq: 1, outcome: "applied" } });
+      expect(await gap()).toMatchObject({ droppedUrl: 2n });
+    });
   });
 
   it("without consent nothing is written and no earlier answer is given", async () => {
