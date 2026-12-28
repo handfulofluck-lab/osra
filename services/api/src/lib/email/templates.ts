@@ -134,6 +134,9 @@ interface EmailCatalog {
   familyWaitCancelCta: string;
   familyWaitStoppedTitle: string;
   familyWaitStoppedBody: string;
+  familyWaitStoppedChangedBody: string;
+  familyWaitStoppedFamilyBody: string;
+  familyWaitStoppedMemberBody: string;
   familyWaitCancelledTitle: string;
   familyWaitCancelledBody: string;
   familyWaitCancelledOtherBody: string;
@@ -701,10 +704,11 @@ export function familyDeletedEmail(
 }
 
 /**
- * #2400: the wait goes on ("waiting"), it is the last day ("last"), the server ended it ("stopped"), the owner cancelled it
- * or the cancel link was used ("cancelled"), or another parent cancelled it in the app ("cancelled_by_other").
+ * #2400: the wait goes on ("waiting"), it is the last day ("last"), the server ended it ("ended…", see
+ * FamilyWaitEnd), the owner cancelled it or the cancel link was used ("cancelled"), or another parent cancelled it in the
+ * app ("cancelled_by_other").
  */
-export type FamilyWaitStage = "waiting" | "last" | "stopped" | "cancelled" | "cancelled_by_other";
+export type FamilyWaitStage = "waiting" | "last" | "ended" | "ended_changed" | "ended_family" | "cancelled" | "cancelled_by_other";
 
 /**
  * #2400: the family will be deleted at `deleteAt`, or not any more. `cancelLink` is only for the owner. The other
@@ -718,11 +722,14 @@ export function familyWaitEmail(
   const over = opts.stage !== "waiting" && opts.stage !== "last";
   const words = (lang: EmailLanguage): [title: string, body: string] => {
     const c = catalogFor(lang);
+    if (opts.cancelLink === null && opts.stage.startsWith("ended")) return [c.familyWaitStoppedTitle, c.familyWaitStoppedMemberBody];
     if (opts.cancelLink === null) return over ? [c.familyWaitMemberStoppedTitle, c.familyWaitMemberStoppedBody] : [c.familyWaitMemberTitle, c.familyWaitMemberBody];
     return ({
       waiting: [c.familyWaitTitle, c.familyWaitBody],
       last: [c.familyWaitLastTitle, c.familyWaitLastBody],
-      stopped: [c.familyWaitStoppedTitle, c.familyWaitStoppedBody],
+      ended: [c.familyWaitStoppedTitle, c.familyWaitStoppedBody],
+      ended_changed: [c.familyWaitStoppedTitle, c.familyWaitStoppedChangedBody],
+      ended_family: [c.familyWaitStoppedTitle, c.familyWaitStoppedFamilyBody],
       cancelled: [c.familyWaitCancelledTitle, c.familyWaitCancelledBody],
       cancelled_by_other: [c.familyWaitCancelledTitle, c.familyWaitCancelledOtherBody],
     } satisfies Record<FamilyWaitStage, [string, string]>)[opts.stage];

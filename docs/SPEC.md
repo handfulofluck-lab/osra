@@ -139,8 +139,9 @@ the time from which it works. The start needs a first email that was sent. Every
 push at the start, after three and a half days, a day before and at the end; the stored phone number gets one text message
 at the start. `GET /v1/family/deletion` tells every signed-in parent about it, and `POST /v1/family/deletion/cancel {id}`
 and the link in the owner's emails (`/v1/account/delete/cancel?token=`, the button on that page) cancel it without a
-password. A five-minute job checks the conditions again at the end, then runs the same erase, or ends the request and says
-so. It never deletes less than 24 hours after the last reminder to the owner; `deleteAt` moves instead. No route starts,
+password. A five-minute job checks the conditions in every round. When one doesn't hold any more, or the password, phone or
+a second step changed since the start, it ends the request at once and says so by email and, for seven days, in the app
+(`ended` in the same answer; only the owner gets the `reason`). Otherwise it runs the same erase at the end. It never deletes less than 24 hours after the last reminder to the owner; `deleteAt` moves instead. No route starts,
 shortens or finishes it for somebody else (`lib/familyDeletionWait.ts`, table `FamilyDeletionRequest`).
 **When the owner deletes the family, every parent is told (#2401).** In the app and on the page alike: the owner gets
 the mail above, every other parent and guardian one that says the family and their account are gone and the

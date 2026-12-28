@@ -241,12 +241,24 @@ describe("#2400 the family is deleted after seven days", () => {
       await tick(6 * DAY);
       change();
       mails = [];
-      expect(await tick(7 * DAY)).toEqual({ deleted: 0, ended: 1, failed: 0 });
+      pushes = [];
+      // In the next round, not on day seven: nobody gets another "will be deleted", and the app stops showing it.
+      expect(await tick(6 * DAY + 5 * 60_000)).toEqual({ deleted: 0, ended: 1, failed: 0 });
+      const why = pairedDevices > 0 || parents[1]!.role === "co-parent" ? "Something in the family changed" : "Your password or a way to sign in was changed";
+      const reason = why.startsWith("Something") ? "ended_family" : "ended_changed";
+      expect((await inApp(OWNER.id)).json()).toEqual({ deletion: null, ended: { id: rows[0]!.id, byMe: true, reason } });
+      expect((await inApp(GUARDIAN.id)).json()).toEqual({ deletion: null, ended: { id: rows[0]!.id, byMe: false } });
+      for (const at of [7 * DAY, 8 * DAY]) expect(await tick(at)).toEqual({ deleted: 0, ended: 0, failed: 0 });
       expect(deleted()).toBe(false);
-      expect(to(OWNER.email)[0]!.subject).toContain("Your family was not deleted");
-      expect(to(GUARDIAN.email)[0]!.subject).toContain("The OSRA family will not be deleted");
-      expect(await tick(8 * DAY)).toEqual({ deleted: 0, ended: 0, failed: 0 });
-      expect(deleted()).toBe(false);
+      expect(pushes).toHaveLength(0);
+      expect(to(OWNER.email)).toHaveLength(1);
+      expect(to(OWNER.email)[0]!.subject).toContain("The deletion has ended");
+      expect(to(OWNER.email)[0]!.text).toContain(why);
+      expect(to(GUARDIAN.email)).toHaveLength(1);
+      expect(to(GUARDIAN.email)[0]!.text).toContain("Nothing was deleted.");
+      expect(to(GUARDIAN.email)[0]!.text).not.toContain("so we stopped it");
+      vi.setSystemTime(START.getTime() + 14 * DAY);
+      expect((await inApp(OWNER.id)).json()).toEqual({ deletion: null, ended: null });
     });
     it("a guardian deletes only their own account and is never offered this", async () => {
       parents = [parents[1]!]; // no other parent who could count as a way
@@ -288,6 +300,18 @@ describe("#2400 the family is deleted after seven days", () => {
       expect((await tick(7 * DAY)).ended).toBe(1);
       expect(deleted()).toBe(false);
     });
+    // Ahmed's example (osra-security#266): the reminder is late, so on the last day the change is older than seven days.
+    it.each(["lastSecurityChangeAt", "phoneVerifiedAt"] as const)("a change during the wait ends it, however old it is by then: %s", async (field) => {
+      await start();
+      mailResult = () => ({ ok: false, reason: "down", retryable: true });
+      for (const at of [6 * DAY, 7 * DAY]) await tick(at);
+      mailResult = () => ({ ok: true });
+      await tick(8 * DAY);
+      expect(rows[0]!.remindedAt).not.toBeNull();
+      parents[0]![field] = new Date(START.getTime() + DAY);
+      expect((await tick(9 * DAY)).ended).toBe(1);
+      expect(deleted()).toBe(false);
+    });
     it("also when it changes between the check and the deletion", async () => {
       await start();
       await tick(6 * DAY);
@@ -299,13 +323,13 @@ describe("#2400 the family is deleted after seven days", () => {
 
   describe("K3 the app shows it on every signed-in phone, and cancels without a proof", () => {
     it("the owner and a guardian see it, another family doesn't", async () => {
-      expect((await inApp(OWNER.id)).json()).toEqual({ deletion: null });
+      expect((await inApp(OWNER.id)).json()).toEqual({ deletion: null, ended: null });
       await start();
       const deletion = { id: rows[0]!.id, deleteAt: new Date(START.getTime() + 7 * DAY).toISOString() };
-      expect((await inApp(OWNER.id)).json()).toEqual({ deletion: { ...deletion, byMe: true } });
-      expect((await inApp(GUARDIAN.id)).json()).toEqual({ deletion: { ...deletion, byMe: false } });
+      expect((await inApp(OWNER.id)).json()).toEqual({ deletion: { ...deletion, byMe: true }, ended: null });
+      expect((await inApp(GUARDIAN.id)).json()).toEqual({ deletion: { ...deletion, byMe: false }, ended: null });
       parents.push({ ...OWNER, id: "parent-9", email: "other@example.com", familyId: "fam-9" });
-      expect((await inApp("parent-9")).json()).toEqual({ deletion: null });
+      expect((await inApp("parent-9")).json()).toEqual({ deletion: null, ended: null });
       expect((await cancelInApp("parent-9", rows[0]!.id)).statusCode).toBe(409);
       expect(rows[0]!.state).toBe("waiting");
       expect((await app.inject({ method: "POST", url: "/v1/family/deletion/cancel", payload: { id: rows[0]!.id } })).statusCode).toBe(401);
@@ -314,7 +338,7 @@ describe("#2400 the family is deleted after seven days", () => {
       await start();
       expect((await cancelInApp(id, rows[0]!.id)).statusCode).toBe(200);
       await settleFamilyWaits();
-      expect((await inApp(id)).json()).toEqual({ deletion: null });
+      expect((await inApp(id)).json()).toEqual({ deletion: null, ended: null });
       const told = to(OWNER.email).at(-1)!;
       expect(told.subject).toContain("The deletion was cancelled");
       // The owner reads who it was, and nothing about a password when it was another parent (Ahmed, #2400).
@@ -395,6 +419,9 @@ describe("#2400 the family is deleted after seven days", () => {
       mailResult = () => ({ ok: false, reason: "gone", retryable: false });
       for (let at = 6 * DAY; at <= 15 * DAY; at += 6 * HOUR) await tick(at);
       expect(rows[0]!.state).toBe("ended");
+      const link = await app.inject({ method: "GET", url: `/v1/account/delete/cancel?token=${cancelToken(to(OWNER.email)[0]!)}` });
+      expect(link.body).toContain("The deletion has ended");
+      expect(link.body).not.toContain("your password");
       expect(deleted()).toBe(false);
     });
   });
@@ -410,7 +437,7 @@ describe("#2400 the family is deleted after seven days", () => {
         const res = await form("/v1/account/delete/cancel", { token });
         expect(res.statusCode).toBe(200);
         expect(res.body).toContain("The deletion is cancelled");
-        expect(res.body).toContain("Choose a new one now");
+        expect(res.body).toContain("under Settings");
       }
       await settleFamilyWaits();
       expect(to(OWNER.email).filter((m) => m.subject.includes("cancelled"))).toHaveLength(1);

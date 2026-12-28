@@ -7026,6 +7026,21 @@ class AppLocalizationsUr extends AppLocalizations {
       'حذف کرنے کا عمل شروع ہو چکا ہے یا پہلے ہی مکمل ہو چکا ہے۔';
 
   @override
+  String get familyDeletionEnded => 'حذف کرنے کا عمل ختم ہو گیا';
+
+  @override
+  String get familyDeletionEndedBody =>
+      'کچھ بھی حذف نہیں کیا گیا۔ اگر آپ اب بھی خاندان حذف کرنا چاہتے ہیں تو نیا لنک مانگیں۔';
+
+  @override
+  String get familyDeletionEndedChanged =>
+      'آپ کا پاس ورڈ یا سائن اِن کا کوئی طریقہ تبدیل ہوا، اس لیے ہم نے اسے روک دیا۔ کچھ بھی حذف نہیں کیا گیا۔ اگر آپ اب بھی خاندان حذف کرنا چاہتے ہیں تو نیا لنک مانگیں۔';
+
+  @override
+  String get familyDeletionEndedFamily =>
+      'خاندان میں کچھ تبدیل ہوا، اس لیے ہم نے اسے روک دیا۔ کچھ بھی حذف نہیں کیا گیا۔ اگر آپ اب بھی خاندان حذف کرنا چاہتے ہیں تو نیا لنک مانگیں۔';
+
+  @override
   String resetPinRecentChange(String time) {
     return 'آپ کا پاس ورڈ یا سائن اِن کوڈز حال ہی میں تبدیل ہوئے ہیں۔ آپ کے خاندان کے تحفظ کے لیے، PIN $time کے بعد ری سیٹ کیا جا سکتا ہے۔';
   }

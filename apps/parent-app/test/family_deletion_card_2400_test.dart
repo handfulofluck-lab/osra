@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_api_client.dart';
 
@@ -17,6 +18,8 @@ Map<String, dynamic> _waiting({bool byMe = true, String id = 'fd-1'}) => {
 
 /// #2400: every parent sees the waiting deletion and cancels it with one tap.
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   Future<FakeApiClient> pump(WidgetTester tester, Map<String, FakeRoute> routes, {String language = 'en'}) async {
     final api = FakeApiClient(routes);
     final router = GoRouter(routes: [
@@ -65,7 +68,7 @@ void main() {
       },
     });
     final l10n = words(tester);
-    expect(shown(tester), contains('Your family will be deleted on Jan 4, 2027 15:30'));
+    expect(shown(tester), contains('Your family will be deleted on Jan 4, 2027 at 15:30'));
     expect(shown(tester), contains(l10n.familyDeletionMine));
     await tester.tap(cancel);
     await tester.pumpAndSettle();
@@ -128,6 +131,33 @@ void main() {
     expect(cancel, findsOneWidget);
     expect(password, findsNothing);
   });
+
+  for (final (reason, byMe) in [('ended_changed', true), ('ended_family', true), ('ended', true), (null, false)]) {
+    testWidgets('OSRA ended it ($reason, owner: $byMe): it says so until the parent takes it away', (tester) async {
+      final routes = <String, FakeRoute>{
+        _get: (_) => {
+              'deletion': null,
+              'ended': {'id': 'fd-1', 'byMe': byMe, if (reason != null) 'reason': reason},
+            },
+      };
+      await pump(tester, routes);
+      final l10n = words(tester);
+      final body = switch (reason) {
+        'ended_changed' => l10n.familyDeletionEndedChanged,
+        'ended_family' => l10n.familyDeletionEndedFamily,
+        'ended' => l10n.familyDeletionEndedBody,
+        _ => l10n.familyDeletionNothingDeleted,
+      };
+      expect(shown(tester), '${l10n.familyDeletionEnded}\n$body\n${l10n.dismiss}');
+      expect(cancel, findsNothing);
+      await tester.tap(find.byKey(const ValueKey('familyDeletionDismiss')));
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, routes);
+      expect(card, findsNothing);
+    });
+  }
 
   testWidgets('Arabic has the word for "at" between the day and the hour', (tester) async {
     await pump(tester, {_get: (_) => _waiting()}, language: 'ar');

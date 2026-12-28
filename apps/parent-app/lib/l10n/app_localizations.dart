@@ -11108,6 +11108,30 @@ abstract class AppLocalizations {
   /// **'The deletion has started or is already finished.'**
   String get familyDeletionTooLateBody;
 
+  /// No description provided for @familyDeletionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'The deletion has ended'**
+  String get familyDeletionEnded;
+
+  /// No description provided for @familyDeletionEndedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was deleted. If you still want to delete the family, ask for a new link.'**
+  String get familyDeletionEndedBody;
+
+  /// No description provided for @familyDeletionEndedChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.'**
+  String get familyDeletionEndedChanged;
+
+  /// No description provided for @familyDeletionEndedFamily.
+  ///
+  /// In en, this message translates to:
+  /// **'Something in the family changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.'**
+  String get familyDeletionEndedFamily;
+
   /// No description provided for @resetPinRecentChange.
   ///
   /// In en, this message translates to:

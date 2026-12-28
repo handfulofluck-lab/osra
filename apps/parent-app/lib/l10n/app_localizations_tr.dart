@@ -7008,6 +7008,21 @@ class AppLocalizationsTr extends AppLocalizations {
       'Silme işlemi başladı veya zaten tamamlandı.';
 
   @override
+  String get familyDeletionEnded => 'Silme işlemi sona erdi';
+
+  @override
+  String get familyDeletionEndedBody =>
+      'Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.';
+
+  @override
+  String get familyDeletionEndedChanged =>
+      'Şifreniz veya bir giriş yönteminiz değişti, bu yüzden silme işlemini durdurduk. Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.';
+
+  @override
+  String get familyDeletionEndedFamily =>
+      'Ailede bir şey değişti, bu yüzden silme işlemini durdurduk. Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.';
+
+  @override
   String resetPinRecentChange(String time) {
     return 'Şifreniz veya giriş kodlarınız yakın zamanda değişti. Ailenizi korumak için PIN\'i şu zamandan sonra sıfırlayabilirsiniz: $time.';
   }

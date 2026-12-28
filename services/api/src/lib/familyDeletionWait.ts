@@ -18,7 +18,9 @@ import { getSmsSender, normalizeE164Phone } from "./sms/index.js";
  * the family deleted after seven days. Karim agreed to it on 28 December 2026.
  *
  *  - It is offered only when there is no other way: no authenticator, no phone for a code, no recovery code, no paired
- *    child device, no other owner or co-parent. That is checked at the start and again right before the deletion.
+ *    child device, no other owner or co-parent. The job checks that in every round, before each message and right
+ *    before the deletion, and ends the request at once when it isn't so any more or when the password or a second step
+ *    changed since.
  *  - Not in the seven days after the password or a second step changed. (OSRA has no way to change the email address.)
  *  - Every signed-in parent of the family sees it in the app and can cancel, and the owner's emails have a cancel link.
  *    Neither asks for a proof. Cancelling and deleting are one conditional update each, so only one of them happens.
@@ -45,24 +47,27 @@ type Log = Pick<FastifyBaseLogger, "error">;
 type WaitRequest = NonNullable<Awaited<ReturnType<typeof prisma.familyDeletionRequest.findUnique>>>;
 type Owner = DeletionCodeParent & { familyId: string; role: string; lastSecurityChangeAt?: Date | null };
 
-export type FamilyWaitCheck = { ok: true } | { ok: false; reason: "other_way" } | { ok: false; reason: "recent_change"; from: Date };
+export type FamilyWaitCheck = { ok: true } | { ok: false; reason: "other_way"; because: "account" | "family" } | { ok: false; reason: "recent_change"; from: Date };
 
 /** May this parent's family be deleted after the wait? Call it only after the password was right: the answer says what the account has. */
 export async function checkFamilyWait(parent: Owner, now = new Date()): Promise<FamilyWaitCheck> {
   const phone = deletionPhone(parent, now);
-  if (parent.role !== "owner" || !needsDeletionCode(parent) || phone.ok || phone.reason !== "no_phone") return { ok: false, reason: "other_way" };
+  if (parent.role !== "owner") return { ok: false, reason: "other_way", because: "family" };
+  if (!needsDeletionCode(parent) || phone.ok || phone.reason !== "no_phone") return { ok: false, reason: "other_way", because: "account" };
   const [codes, witnesses] = await Promise.all([
     prisma.parentMfaRecoveryCode.count({ where: { parentId: parent.id, usedAt: null } }),
     familyWitnesses(parent.familyId, parent.id),
   ]);
-  if (codes > 0 || witnesses.any) return { ok: false, reason: "other_way" };
+  if (codes > 0 || witnesses.any) return { ok: false, reason: "other_way", because: codes > 0 ? "account" : "family" };
   const changed = Math.max(parent.lastSecurityChangeAt?.getTime() ?? 0, parent.phoneVerifiedAt ? new Date(parent.phoneVerifiedAt).getTime() : 0);
   if (changed + FAMILY_WAIT_MS > now.getTime()) return { ok: false, reason: "recent_change", from: new Date(changed + FAMILY_WAIT_MS) };
   return { ok: true };
 }
 
+/** Why the server ended it: "ended_changed" the password or a way to sign in, "ended_family" a device or a parent, "ended" the reminder never went out. */
+export type FamilyWaitEnd = "ended" | "ended_changed" | "ended_family";
 /** Nothing was deleted. "cancelled_by_other": another parent cancelled, so the owner reads that and nothing about a password. */
-const KEPT = ["cancelled", "cancelled_by_other", "ended"];
+const KEPT = ["cancelled", "cancelled_by_other", "ended", "ended_changed", "ended_family"];
 export const isKept = (state: string | undefined): boolean => state !== undefined && KEPT.includes(state);
 const isOpen = (request: WaitRequest | null): request is WaitRequest => request?.state === "waiting" || request?.state === "deleting";
 
@@ -70,6 +75,16 @@ const isOpen = (request: WaitRequest | null): request is WaitRequest => request?
 export async function openFamilyWait(familyId: string): Promise<WaitRequest | null> {
   const request = await prisma.familyDeletionRequest.findUnique({ where: { familyId } });
   return isOpen(request) ? request : null;
+}
+
+/** How long the app says that the server ended a request, unless the parent takes the message away. */
+const SHOW_ENDED_MS = 7 * DAY_MS;
+
+/** The request the server itself ended lately, for the message in the app. */
+export async function endedFamilyWait(familyId: string, now = new Date()): Promise<(WaitRequest & { state: FamilyWaitEnd }) | null> {
+  const request = await prisma.familyDeletionRequest.findUnique({ where: { familyId } });
+  if (!request?.outcomeAt || !request.state.startsWith("ended") || now.getTime() - request.outcomeAt.getTime() > SHOW_ENDED_MS) return null;
+  return request as WaitRequest & { state: FamilyWaitEnd };
 }
 
 /** Start the seven days. Without the first email to the owner nothing starts: null. Call it only after `checkFamilyWait`. */
@@ -110,8 +125,8 @@ export async function cancelFamilyWait(where: { id: string; familyId: string } |
   return isKept(request?.state) ? "cancelled" : "too_late";
 }
 
-type Notice = "start" | "middle" | "last" | "stopped" | "cancelled" | "cancelled_by_other";
-const STAGE: Record<Notice, FamilyWaitStage> = { start: "waiting", middle: "waiting", last: "last", stopped: "stopped", cancelled: "cancelled", cancelled_by_other: "cancelled_by_other" };
+type Notice = "start" | "middle" | Exclude<FamilyWaitStage, "waiting">;
+const stageOf = (notice: Notice): FamilyWaitStage => (notice === "start" || notice === "middle" ? "waiting" : notice);
 
 /** Do it once for this key, also with several servers. A failure that can be tried again frees the key. True when it is done, now or earlier. */
 async function once(key: string, work: () => Promise<"done" | "again" | "never">): Promise<boolean> {
@@ -139,7 +154,7 @@ async function tell(request: WaitRequest, notice: Notice, sign: SignFamilyWait, 
     )}`;
     const mailed = await once(key("mail", parent.id), async () => {
       const result = await getEmailSender().send(
-        familyWaitEmail(parent.email, { stage: STAGE[notice], deleteAt: request.deleteAt, timeZone: family?.timezone, cancelLink: isOwner ? cancelLink : null }, locale),
+        familyWaitEmail(parent.email, { stage: stageOf(notice), deleteAt: request.deleteAt, timeZone: family?.timezone, cancelLink: isOwner ? cancelLink : null }, locale),
       );
       if (result.ok) return "done";
       log.error({ notice, reason: result.reason }, "[family-wait] email failed");
@@ -166,17 +181,28 @@ async function tell(request: WaitRequest, notice: Notice, sign: SignFamilyWait, 
 }
 
 /** The server ends the request itself. Nothing is deleted. */
-async function end(request: WaitRequest, sign: SignFamilyWait, log: Log, now: Date): Promise<boolean> {
-  const { count } = await prisma.familyDeletionRequest.updateMany({ where: { id: request.id, state: "waiting" }, data: { state: "ended", outcomeAt: now } });
-  if (count === 1) await tell(request, "stopped", sign, log);
+async function end(request: WaitRequest, why: FamilyWaitEnd, sign: SignFamilyWait, log: Log, now: Date): Promise<boolean> {
+  const { count } = await prisma.familyDeletionRequest.updateMany({ where: { id: request.id, state: "waiting" }, data: { state: why, outcomeAt: now } });
+  if (count === 1) await tell(request, why, sign, log);
   return count === 1;
+}
+
+/** Does everything still hold? The same rule as at the start, seen from the start: so a later change always ends it, however old it is by now. */
+async function judge(request: WaitRequest): Promise<{ why: FamilyWaitEnd } | { why: null; changedAt: Date | null }> {
+  const owner = await prisma.parent.findUnique({ where: { id: request.parentId } });
+  if (!owner || owner.familyId !== request.familyId) return { why: "ended_family" };
+  const check = await checkFamilyWait(owner, request.createdAt);
+  if (!check.ok) return { why: check.reason === "other_way" && check.because === "family" ? "ended_family" : "ended_changed" };
+  const parents = await prisma.parent.findMany({ where: { familyId: request.familyId }, select: { id: true } });
+  if ((await consentHeldElsewhere(parents.map((p) => p.id), request.familyId)) > 0) return { why: "ended_family" };
+  return { why: null, changedAt: owner.lastSecurityChangeAt };
 }
 
 /** The last reminder. It names the time of the deletion, so that time is set first: never less than 24 hours from now. */
 async function remind(request: WaitRequest, sign: SignFamilyWait, log: Log, now: Date): Promise<void> {
   // The reminder could not be sent for another seven days. Without it nothing may be deleted, so the request ends.
   if (now.getTime() - request.createdAt.getTime() > 2 * FAMILY_WAIT_MS) {
-    await end(request, sign, log, now);
+    await end(request, "ended", sign, log, now);
     return;
   }
   const deleteAt = new Date(Math.max(request.deleteAt.getTime(), now.getTime() + DAY_MS));
@@ -188,35 +214,29 @@ async function remind(request: WaitRequest, sign: SignFamilyWait, log: Log, now:
   await tell(current, "last", sign, log);
 }
 
-/** The seven days are over: check everything again, then delete the family or end the request. */
-async function finish(request: WaitRequest, sign: SignFamilyWait, log: Log, now: Date): Promise<"deleted" | "ended" | null> {
+/** The seven days are over and `judge` has just said yes: delete the family. */
+async function finish(request: WaitRequest, changedAt: Date | null, log: Log, now: Date): Promise<boolean> {
   const parents = await prisma.parent.findMany({ where: { familyId: request.familyId }, select: { id: true } });
   if (request.state === "waiting") {
-    const owner = await prisma.parent.findUnique({ where: { id: request.parentId } });
-    const allowed = owner !== null && owner.familyId === request.familyId && (await checkFamilyWait(owner, now)).ok
-      && (await consentHeldElsewhere(parents.map((p) => p.id), request.familyId)) === 0;
-    if (!allowed) {
-      return (await end(request, sign, log, now)) ? "ended" : null;
-    }
     // Whoever changes `waiting` first wins, the parent who cancels or this. A change of the account since the check wins too.
     const { count } = await prisma.familyDeletionRequest.updateMany({
       where: {
         id: request.id, state: "waiting", deleteAt: { lte: now }, remindedAt: { not: null },
-        parent: { is: { lastSecurityChangeAt: owner.lastSecurityChangeAt, mfaSecret: null } },
+        parent: { is: { lastSecurityChangeAt: changedAt, mfaSecret: null } },
       },
       data: { state: "deleting", claimedAt: now },
     });
-    if (count === 0) return null;
+    if (count === 0) return false;
   } else {
     const { count } = await prisma.familyDeletionRequest.updateMany({ where: { id: request.id, state: "deleting", claimedAt: request.claimedAt }, data: { claimedAt: now } });
-    if (count === 0) return null;
+    if (count === 0) return false;
   }
   // Read before the deletion takes them away, like the addresses in eraseFamilyAndTell.
   const phones: { targets: PushTarget[]; locale: Awaited<ReturnType<typeof parentEmailLocale>> }[] = [];
   for (const { id } of parents) phones.push({ targets: await pushTargetsOf(prisma, id).catch(() => []), locale: await parentEmailLocale(id) });
   await eraseFamilyAndTell({ id: request.parentId, familyId: request.familyId, from: "web", locale: await parentEmailLocale(request.parentId) }, log);
   for (const { targets, locale } of phones) await sendResetPush(targets, buildFamilyWaitPushMessage("done", locale), log, "family-wait");
-  return "deleted";
+  return true;
 }
 
 export interface FamilyWaitRun { deleted: number; ended: number; failed: number }
@@ -236,10 +256,18 @@ export async function runFamilyWaits(sign: SignFamilyWait, now = new Date(), log
   for (const request of requests) {
     try {
       if (isKept(request.state)) {
-        await tell(request, request.state === "cancelled" || request.state === "cancelled_by_other" ? request.state : "stopped", sign, log);
-      } else if (request.state === "deleting" || (request.remindedAt && request.deleteAt <= now)) {
-        const result = await finish(request, sign, log, now);
-        if (result) run[result] += 1;
+        await tell(request, request.state as Notice, sign, log);
+        continue;
+      }
+      if (request.state === "deleting") {
+        if (await finish(request, null, log, now)) run.deleted += 1;
+        continue;
+      }
+      const verdict = await judge(request);
+      if (verdict.why !== null) {
+        if (await end(request, verdict.why, sign, log, now)) run.ended += 1;
+      } else if (request.remindedAt && request.deleteAt <= now) {
+        if (await finish(request, verdict.changedAt, log, now)) run.deleted += 1;
       } else if (request.deleteAt.getTime() - now.getTime() <= REMIND_BEFORE_MS) {
         if (request.remindedAt) await tell(request, "last", sign, log);
         else await remind(request, sign, log, now);

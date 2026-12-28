@@ -58,7 +58,7 @@ A parent whose second step is a text message could not finish the web deletion p
 
 An owner can have two steps on and no second step left: no authenticator, no phone for a code, no recovery code, no paired child device and no other owner or co-parent. The page above then had no way to delete the family. Karim agreed on 28 December 2026 to a wait of seven days, Ahmed set seven conditions on #2400.
 
-- The mailed link and the right password start the wait. The conditions are checked at the start and again right before the deletion; if one doesn't hold any more, the request ends and nothing is deleted.
+- The mailed link and the right password start the wait. The conditions are checked at the start, then every five minutes and right before the deletion. If one doesn't hold any more, the request ends at once and nothing is deleted. A password, phone number or second step changed during the wait always ends it, however long ago that was. The owner reads which kind of change it was, the other parents only that it has ended.
 - Not within seven days after a changed password, phone number or second step. OSRA has no way to change the email address.
 - Emails and push messages at the start, in the middle, a day before and at the end, to every parent. One text message to the stored number at the start. The wait goes on when the text message fails, but doesn't start without the first email.
 - Every signed-in parent, a guardian too, sees it in the app and can cancel without a password until the last minute. The owner's emails have a cancel link. When another parent cancels, the owner's email and the page behind the link say so. Starting to delete and cancelling are one conditional update each, so only one happens.

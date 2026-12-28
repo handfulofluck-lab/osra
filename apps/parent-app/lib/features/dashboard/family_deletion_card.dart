@@ -76,6 +76,11 @@ class _FamilyDeletionCardState extends ConsumerState<FamilyDeletionCard> {
     if (answer != null) ref.invalidate(familyDeletionProvider);
   }
 
+  Future<void> _dismiss(String id) async {
+    await dismissEndedFamilyDeletion(id);
+    if (mounted) ref.invalidate(familyDeletionProvider);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -85,19 +90,29 @@ class _FamilyDeletionCardState extends ConsumerState<FamilyDeletionCard> {
       if (id != null && before?.valueOrNull?.id != id && _answer != null) setState(() => _answer = null);
     });
     final deletion = ref.watch(familyDeletionProvider).valueOrNull;
+    final deleteAt = deletion?.deleteAt;
     final (String, String)? words = switch (_answer) {
       _Answer.cancelledMine => (l10n.familyDeletionCancelled, l10n.familyDeletionCancelledMine),
       _Answer.cancelled => (l10n.familyDeletionCancelled, l10n.familyDeletionNothingDeleted),
       _Answer.tooLate => (l10n.familyDeletionTooLate, l10n.familyDeletionTooLateBody),
-      null when deletion != null => (
-          l10n.familyDeletionTitle(firstStrongIsolate(_time(l10n, deletion.deleteAt))),
+      null when deletion != null && deleteAt != null => (
+          l10n.familyDeletionTitle(firstStrongIsolate(_time(l10n, deleteAt))),
           deletion.byMe ? l10n.familyDeletionMine : l10n.familyDeletionByOwner,
+        ),
+      null when deletion != null => (
+          l10n.familyDeletionEnded,
+          switch (deletion.reason) {
+            _ when !deletion.byMe => l10n.familyDeletionNothingDeleted,
+            'ended_changed' => l10n.familyDeletionEndedChanged,
+            'ended_family' => l10n.familyDeletionEndedFamily,
+            _ => l10n.familyDeletionEndedBody,
+          },
         ),
       null => null,
     };
     if (words == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    final waiting = _answer == null;
+    final waiting = _answer == null && deleteAt != null;
     final onColor = waiting ? theme.colorScheme.onErrorContainer : null;
     final card = Padding(
       padding: widget.margin,
@@ -137,6 +152,18 @@ class _FamilyDeletionCardState extends ConsumerState<FamilyDeletionCard> {
                   child: Text(l10n.familyDeletionCancel, textAlign: TextAlign.center),
                 ),
               ],
+              if (_answer == null && deletion != null && deleteAt == null) ...[
+                const SizedBox(height: AppSpace.sm),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    key: const ValueKey('familyDeletionDismiss'),
+                    style: TextButton.styleFrom(minimumSize: const Size(kMinInteractiveDimension, 48)),
+                    onPressed: () => _dismiss(deletion.id),
+                    child: Text(l10n.dismiss),
+                  ),
+                ),
+              ],
               if (_answer == _Answer.cancelledMine) ...[
                 const SizedBox(height: AppSpace.md),
                 FilledButton(
@@ -159,10 +186,11 @@ class _FamilyDeletionCardState extends ConsumerState<FamilyDeletionCard> {
   }
 }
 
-/// Arabic needs the word "at" between the day and the hour, or the hour reads like a part of the date.
-String _time(AppLocalizations l10n, DateTime at) {
-  final local = at.toLocal();
+/// English and Arabic have the word "at" between the day and the hour, or the hour reads like a part of the date.
+String _time(AppLocalizations l10n, DateTime when) {
+  final local = when.toLocal();
   final day = DateFormat.yMMMd(l10n.localeName);
-  if (l10n.localeName.startsWith('ar')) return '${day.format(local)} في ${DateFormat.Hm(l10n.localeName).format(local)}';
+  final at = switch (l10n.localeName.split('_').first) { 'ar' => 'في', 'en' => 'at', _ => null };
+  if (at != null) return '${day.format(local)} $at ${DateFormat.Hm(l10n.localeName).format(local)}';
   return day.add_Hm().format(local);
 }

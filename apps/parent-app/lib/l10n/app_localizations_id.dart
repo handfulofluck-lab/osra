@@ -7027,6 +7027,21 @@ class AppLocalizationsId extends AppLocalizations {
       'Penghapusan telah dimulai atau sudah selesai.';
 
   @override
+  String get familyDeletionEnded => 'Penghapusan telah berakhir';
+
+  @override
+  String get familyDeletionEndedBody =>
+      'Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
+
+  @override
+  String get familyDeletionEndedChanged =>
+      'Kata sandi atau cara masuk Anda berubah, jadi kami menghentikannya. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
+
+  @override
+  String get familyDeletionEndedFamily =>
+      'Ada yang berubah dalam keluarga, jadi kami menghentikannya. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
+
+  @override
   String resetPinRecentChange(String time) {
     return 'Kata sandi atau kode masuk Anda baru saja berubah. Untuk melindungi keluarga Anda, PIN dapat diatur ulang setelah $time.';
   }

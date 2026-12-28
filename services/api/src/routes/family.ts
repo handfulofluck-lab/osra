@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
-import { cancelFamilyWait, openFamilyWait } from "../lib/familyDeletionWait.js";
+import { cancelFamilyWait, endedFamilyWait, openFamilyWait } from "../lib/familyDeletionWait.js";
 import { refusedAfterReset } from "../lib/resetWait.js";
 import { childForParent, updateChildProfile } from "../lib/childProfile.js";
 import { awaitingTimeZoneAnswer, chooseFamilyTimeZone, fillFamilyTimeZone } from "../lib/familyTimeZone.js";
@@ -587,12 +587,17 @@ export async function familyRoutes(app: FastifyInstance) {
     };
   });
 
-  /** #2400: the deletion after seven days that waits for this family, or null. Every parent sees it, a guardian too. */
+  /** #2400: the deletion after seven days that waits for this family, or null. Every parent sees it, a guardian too.
+   *  `ended`: the server stopped one in the last seven days. Only its owner reads why. */
   app.get("/deletion", { preHandler: requireParent }, async (req) => {
     const user = req.user as AuthedUser;
     const parent = await prisma.parent.findUnique({ where: { id: user.sub }, select: { id: true, familyId: true } });
     const wait = parent ? await openFamilyWait(parent.familyId) : null;
-    return { deletion: wait ? { id: wait.id, deleteAt: wait.deleteAt.toISOString(), byMe: wait.parentId === parent?.id } : null };
+    const ended = parent && !wait ? await endedFamilyWait(parent.familyId) : null;
+    return {
+      deletion: wait ? { id: wait.id, deleteAt: wait.deleteAt.toISOString(), byMe: wait.parentId === parent?.id } : null,
+      ended: ended ? { id: ended.id, byMe: ended.parentId === parent?.id, ...(ended.parentId === parent?.id ? { reason: ended.state } : {}) } : null,
+    };
   });
 
   /** Any signed-in parent of the family can cancel it, without a password: cancelling only keeps what is there. */

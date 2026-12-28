@@ -7308,6 +7308,21 @@ class AppLocalizationsAr extends AppLocalizations {
   String get familyDeletionTooLateBody => 'بدأ الحذف أو اكتمل بالفعل.';
 
   @override
+  String get familyDeletionEnded => 'انتهى طلب الحذف';
+
+  @override
+  String get familyDeletionEndedBody =>
+      'لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
+
+  @override
+  String get familyDeletionEndedChanged =>
+      'تغيّرت كلمة مرورك أو إحدى طرق تسجيل الدخول، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
+
+  @override
+  String get familyDeletionEndedFamily =>
+      'تغيّر شيء في العائلة، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
+
+  @override
   String resetPinRecentChange(String time) {
     return 'تغيّرت كلمة مرورك أو رموز تسجيل الدخول مؤخرًا. لحماية عائلتك، يمكنك إعادة تعيين رمز PIN بعد $time.';
   }

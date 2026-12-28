@@ -28,7 +28,7 @@ import { appPublicUrl, getEmailSender } from "../lib/email/index.js";
 import { CODE_PATTERN, digitsSchema } from "../lib/digits.js";
 import { accountDeletedEmail, accountDeletionEmail, timeWithZone } from "../lib/email/templates.js";
 import {
-  FAMILY_WAIT_CANCEL_PURPOSE, cancelFamilyWait, checkFamilyWait, isKept, openFamilyWait, startFamilyWait, type SignFamilyWait,
+  FAMILY_WAIT_CANCEL_PURPOSE, cancelFamilyWait, checkFamilyWait, isKept, openFamilyWait, startFamilyWait, type FamilyWaitEnd, type SignFamilyWait,
 } from "../lib/familyDeletionWait.js";
 import { BUTTON, DANGER, INPUT, PRIMARY, err, esc, h, p, page, sendPage } from "../lib/htmlPage.js";
 import { safeMaskedPhone } from "../lib/phoneMfa.js";
@@ -458,8 +458,8 @@ function waitCancelPage(token: string, time: Copy): string {
 
 const waitCancelledPage = () =>
   page(
-    h("The deletion is cancelled") + p("Nothing was deleted. If you didn't ask for it, somebody knows your password. Choose a new one now."),
-    h("أُلغي الحذف") + p("لم يُحذف شيء. إن لم تكن أنت من طلب الحذف، فهناك من يعرف كلمة مرورك. اختر كلمة مرور جديدة الآن."),
+    h("The deletion is cancelled") + p("Nothing was deleted. If you didn't ask for it, somebody knows your password. Change it now in the OSRA app, under Settings."),
+    h("أُلغي الحذف") + p("لم يُحذف شيء. إن لم تكن أنت من طلب الحذف، فهناك من يعرف كلمة مرورك. غيّرها الآن في تطبيق أسرة، من الإعدادات."),
   );
 
 /** Another parent cancelled in the app: that explains it, so nothing about a password. */
@@ -468,6 +468,21 @@ const waitCancelledByOtherPage = () =>
     h("The deletion was cancelled") + p("Another parent in your family cancelled the deletion. Nothing was deleted. To delete the family, ask for a new link."),
     h("أُلغي الحذف") + p("ألغى ولي أمر آخر في عائلتك الحذف. لم يُحذف شيء. لحذف العائلة، اطلب رابطًا جديدًا."),
   );
+
+/** The server ended it itself. The same words as the email. */
+const WAIT_ENDED: Record<FamilyWaitEnd, Copy> = {
+  ended: { en: "Nothing was deleted. If you still want to delete the family, ask for a new link.", ar: "لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا." },
+  ended_changed: { en: "Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.", ar: "تغيّرت كلمة مرورك أو إحدى طرق تسجيل الدخول، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا." },
+  ended_family: { en: "Something in the family changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.", ar: "تغيّر شيء في العائلة، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا." },
+};
+const waitEndedPage = (why: FamilyWaitEnd) =>
+  page(h("The deletion has ended") + p(WAIT_ENDED[why].en), h("انتهى طلب الحذف") + p(WAIT_ENDED[why].ar));
+
+/** What the page behind the cancel link says when nothing will be deleted any more. */
+const waitKeptPage = (state: string | undefined) =>
+  state === "ended" || state === "ended_changed" || state === "ended_family" ? waitEndedPage(state)
+  : state === "cancelled_by_other" ? waitCancelledByOtherPage()
+  : waitCancelledPage();
 
 const waitTooLatePage = () =>
   page(
@@ -637,7 +652,7 @@ export async function accountRoutes(app: FastifyInstance) {
     const where = waitOf(token);
     if (!where) return sendPage(reply, 404, waitTooLatePage());
     const request = await prisma.familyDeletionRequest.findFirst({ where });
-    if (request && isKept(request.state)) return sendPage(reply, 200, request.state === "cancelled_by_other" ? waitCancelledByOtherPage() : waitCancelledPage());
+    if (request && isKept(request.state)) return sendPage(reply, 200, waitKeptPage(request.state));
     if (request?.state !== "waiting") return sendPage(reply, 409, waitTooLatePage());
     return sendPage(reply, 200, waitCancelPage(token, await pageTime(request.deleteAt, request.familyId)));
   });
@@ -648,7 +663,7 @@ export async function accountRoutes(app: FastifyInstance) {
     const done = await cancelFamilyWait(where, signWait, req.log);
     if (done !== "cancelled") return sendPage(reply, 409, waitTooLatePage());
     const state = (await prisma.familyDeletionRequest.findFirst({ where }))?.state;
-    return sendPage(reply, 200, state === "cancelled_by_other" ? waitCancelledByOtherPage() : waitCancelledPage());
+    return sendPage(reply, 200, waitKeptPage(state));
   });
 
   app.get("/delete", async (_req, reply) => sendPage(reply, 200, publicPage()));

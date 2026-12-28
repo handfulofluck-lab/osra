@@ -6964,6 +6964,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'The deletion has started or is already finished.';
 
   @override
+  String get familyDeletionEnded => 'The deletion has ended';
+
+  @override
+  String get familyDeletionEndedBody =>
+      'Nothing was deleted. If you still want to delete the family, ask for a new link.';
+
+  @override
+  String get familyDeletionEndedChanged =>
+      'Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
+
+  @override
+  String get familyDeletionEndedFamily =>
+      'Something in the family changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
+
+  @override
   String resetPinRecentChange(String time) {
     return 'Your password or sign-in codes changed recently. To protect your family, you can reset a PIN after $time.';
   }

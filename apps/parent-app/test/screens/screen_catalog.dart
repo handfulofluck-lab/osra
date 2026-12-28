@@ -195,6 +195,9 @@ final _home = [
       route: '/', routes: (f) => _familyDeletion(f), open: (d) => d.tap('familyDeletionCancel')),
   ScreenCase('home.family-deletion-cancelled-guardian',
       route: '/', routes: (f) => _familyDeletion(f, byMe: false), open: (d) => d.tap('familyDeletionCancel')),
+  ScreenCase('home.family-deletion-ended', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_changed')),
+  ScreenCase('home.family-deletion-ended-family', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_family')),
+  ScreenCase('home.family-deletion-ended-guardian', route: '/', routes: (f) => _familyDeletionEnded(f)),
   ScreenCase('home.family-deletion-too-late',
       route: '/', routes: (f) => _familyDeletion(f, tooLate: true), open: (d) => d.tap('familyDeletionCancel')),
   ScreenCase('home.time-zone-question',
@@ -290,6 +293,14 @@ final _alerts = [
 ];
 
 /// The server's answer in the 24 hours after a completed reset of two-step verification.
+Map<String, FakeRoute> _familyDeletionEnded(GalleryFamily f, {String? reason}) => {
+      ...f.routes(),
+      'GET /v1/family/deletion': (_) => {
+            'deletion': null,
+            'ended': {'id': 'fd-1', 'byMe': reason != null, if (reason != null) 'reason': reason},
+          },
+    };
+
 Map<String, FakeRoute> _familyDeletion(GalleryFamily f, {bool byMe = true, bool tooLate = false}) => {
       ...f.routes(),
       'GET /v1/family/deletion': (_) => {
