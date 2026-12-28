@@ -842,7 +842,14 @@ class AgentSettings internal constructor(
             publishDecision(runCatching { classifyReadOnly(saveLockHeld = true) }.getOrElse { cachedDecision })
             onBeforeCredentialWriteForTesting?.invoke()
 
+            // #442: before the credentials, so no upload can reach the new family under an answer from an earlier pairing.
+            // When the older answer could not be dropped it is not marked as given in this setup either.
+            if (testAfterSaveHook == null && !com.familyshield.agent.setup.AppInfoSharing.takeOverForPairing(context)) {
+                publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
+                return@withLock false
+            }
             if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) {
+                if (testAfterSaveHook == null) com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
                 tokenCache = null
                 tokenLoaded = false
                 publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
