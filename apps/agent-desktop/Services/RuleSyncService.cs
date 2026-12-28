@@ -191,17 +191,21 @@ public sealed class RuleSyncService : BackgroundService
         OnPaused(answer.Read.Paused, ct);
         foreach (var command in answer.Read.Value ?? [])
         {
-            // An old lock or pause from before the end is thrown away. Bonus time isn't confirmed, so it stays waiting.
-            if (!PausedAnswer.MayRun(_store.ProtectionEnded, command.Type)) continue;
-            if (command.Type == "bonus_time" && !string.IsNullOrEmpty(command.Id))
+            // The rules can bring the end at any moment. A lock goes to the tray before it or not at all.
+            lock (_pausedGate)
             {
-                var now = DateTime.Now;
-                _store.RecordBonusCommand(deviceId, command.Id, BonusMinutesFor(command.Payload, command.IssuedAt, now), now);
-            }
-            else
-            {
-                Dispatch(command.Type, command.Payload, command.IssuedAt);
-                Confirm(deviceId, command, ct);
+                // An old lock or pause from before the end is thrown away. Bonus time isn't confirmed, so it stays waiting.
+                if (!PausedAnswer.MayRun(_store.ProtectionEnded, command.Type)) continue;
+                if (command.Type == "bonus_time" && !string.IsNullOrEmpty(command.Id))
+                {
+                    var now = DateTime.Now;
+                    _store.RecordBonusCommand(deviceId, command.Id, BonusMinutesFor(command.Payload, command.IssuedAt, now), now);
+                }
+                else
+                {
+                    Dispatch(command.Type, command.Payload, command.IssuedAt);
+                    Confirm(deviceId, command, ct);
+                }
             }
         }
         foreach (var (commandId, applied) in _store.PendingBonusReceipts(deviceId))

@@ -206,6 +206,28 @@ public sealed class ProtectionEndTests : IDisposable
         Assert.False(store.ProtectionEnded);
     }
 
+    // Mutant: look whether protection has ended, and send the lock a moment later without holding the end back.
+    [Fact]
+    public async Task ALockNeverReachesTheTrayAfterTheEnd()
+    {
+        using var store = Store();
+        var sync = await AllOn(store);
+        _server.RulesAnswer = (428, $$"""{"error":"parental_consent_required",{{Mark}}}""");
+        _server.CommandsAnswer = (200, """[{"id":"c","type":"lock"}]""");
+        var end = Task.CompletedTask;
+        _tray.BeforeLock = () =>
+        {
+            _tray.BeforeLock = null;
+            end = Task.Run(() => sync.Tick(CancellationToken.None));
+            end.Wait(TimeSpan.FromSeconds(1)); // it gets every chance to come first
+        };
+        await sync.AskOnce(CancellationToken.None);
+        await end;
+        _web!.Tick(DateTime.UtcNow);
+        Assert.Equal([TrayMessageKind.@lock, TrayMessageKind.rules, TrayMessageKind.unlock], _tray.Sent.Select(m => m.Kind));
+        AssertFree(store);
+    }
+
     // Mutant: leave the field for the tray open to the server's rules.
     [Fact]
     public async Task RulesFromTheServerCannotCarryTheTraysField()
@@ -333,8 +355,12 @@ public sealed class ProtectionEndTests : IDisposable
         public DesktopRestrictionState Restrictions { get; set; } = new();
         public List<TrayMessage> Sent { get; } = [];
 
+        /// <summary>What happens at the moment in which a lock is on its way to the tray.</summary>
+        public Action? BeforeLock { get; set; }
+
         public Task SendAsync(TrayMessage message, CancellationToken cancellationToken = default)
         {
+            if (message.Kind == TrayMessageKind.@lock) BeforeLock?.Invoke();
             Restrictions.ObserveDevice(message, DateTime.UtcNow);
             Sent.Add(message);
             return Task.CompletedTask;

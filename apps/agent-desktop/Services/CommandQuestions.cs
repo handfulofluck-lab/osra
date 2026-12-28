@@ -21,7 +21,7 @@ internal sealed class CommandQuestions(Func<CancellationToken, Task<CommandAnswe
     internal static readonly TimeSpan BeforeTheFirst = TimeSpan.FromSeconds(10);
     /// <summary>Older than this, a question waits at the server and carries no command, so it can be dropped without losing one.</summary>
     internal static readonly TimeSpan SafeToDrop = TimeSpan.FromSeconds(5);
-    /// <summary>However often the server says "again": from here on once a minute.</summary>
+    /// <summary>Whatever the server says: from here on once a minute.</summary>
     internal const int MostInAMinute = 20;
 
     internal Func<TimeSpan> Clock = () => TimeSpan.FromMilliseconds(Environment.TickCount64);
@@ -75,9 +75,10 @@ internal sealed class CommandQuestions(Func<CancellationToken, Task<CommandAnswe
         }
         while (_asked.TryPeek(out var first) && began - first >= TimeSpan.FromMinutes(1)) _asked.Dequeue();
         _asked.Enqueue(began);
-        if (answer?.Again == true && _asked.Count < MostInAMinute) return TimeSpan.Zero;
+        var mayBeSoon = _asked.Count < MostInAMinute;
+        if (answer?.Again == true && mayBeSoon) return TimeSpan.Zero;
 
-        var next = answer?.After is { } after ? (after < Soonest ? Soonest : after > Usual ? Usual : after) : Usual;
+        var next = mayBeSoon && answer?.After is { } after ? (after < Soonest ? Soonest : after > Usual ? Usual : after) : Usual;
         // From the start of the question: one that died without a word has already cost its minute.
         var left = next - (Clock() - began);
         return (left > TimeSpan.Zero ? left : TimeSpan.Zero) + Shift();

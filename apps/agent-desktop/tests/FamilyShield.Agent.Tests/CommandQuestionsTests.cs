@@ -142,11 +142,13 @@ public sealed class CommandQuestionsTests
         });
     }
 
-    // Mutant: a faulty server that always says "again" gets thousands of questions.
-    [Fact]
-    public async Task AServerThatAlwaysSaysAgainIsNotAskedWithoutEnd()
+    // Mutants: a faulty server that always says "again" gets thousands of questions; its "after" counts beyond the limit too.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    public async Task AServerThatAlwaysSaysAgainIsNotAskedWithoutEnd(int? after)
     {
-        var world = new World { Server = (_, _) => Task.FromResult(Empty(true)) };
+        var world = new World { Server = (_, _) => Task.FromResult(Empty(true, after)) };
         await In(world, async () =>
         {
             await world.Pass(60);
