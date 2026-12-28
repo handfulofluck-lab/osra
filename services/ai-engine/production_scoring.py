@@ -33,7 +33,6 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from own_model_service import (
-    LABELS,
     MANIFEST_FILES,
     AdapterUnavailable,
     LoadedModel,
@@ -259,7 +258,13 @@ def load_pinned_model(tag: str, pin: ModelPin, config: ServingConfig) -> LoadedM
         tag, s3_bucket=bucket, s3_key=pin.archive_key, archive_sha256=pin.archive_sha256,
         s3_region=PRODUCTION_REGION,
     )
-    return load_hf_cpu_model(tag, model_dir, max_len=config.max_len, expected_manifest=pin.manifest)
+    return load_hf_cpu_model(
+        tag,
+        model_dir,
+        max_len=config.max_len,
+        labels=config.labels_for_tag(tag),
+        expected_manifest=pin.manifest,
+    )
 
 
 class ProductionScorer:
@@ -376,8 +381,9 @@ class ProductionScorer:
             raise RouteUnavailable("identity_mismatch")
         # The checkpoint supplies calibrated flags, not a severity. A flag is an ordinary warning, as on
         # the staging path (`staging_qa.py`); the API's own rules can still raise it.
+        labels = release.config.labels_for_tag(model.tag)
         return {
-            "categories": {**{label: round(probs[label], 6) for label in LABELS},
+            "categories": {**{label: round(probs[label], 6) for label in labels},
                            "safe": round(max(0.0, 1.0 - max(probs.values())), 6)},
             "flagged_categories": list(flagged),
             "severity": "warning" if flagged else "info",
@@ -457,12 +463,13 @@ def prove(target: ProductionScorer | None = None, directory: Path = RELEASES_DIR
     cases = []
     if target.release is not None and target.status()["ok"]:
         for route, texts in target.release.controls.items():
+            labels = target.release.config.labels_for_tag(target.release.config.model_by_lang[route])
             for case, text in texts.items():
                 started = monotonic()
                 result = target.score(text)
                 cases.append({
                     "route": route, "case": case, "flagged": result["flagged"],
-                    "top_score": max(result["categories"][label] for label in LABELS),
+                    "top_score": max(result["categories"][label] for label in labels),
                     "model_version": result["model_version"], "latency_ms": round((monotonic() - started) * 1000),
                 })
     status = target.status()
