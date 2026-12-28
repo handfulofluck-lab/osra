@@ -53,11 +53,14 @@ internal static class LockPageProgram
                 {
                     case ScreenMessageKind.show:
                         var (title, text) = Words(message.Reason!.Value);
-                        LockOverlay.Show(LockReason.Parent, title, text, link.Check);
+                        LockOverlay.Show(LockReason.Parent, title, text, link.Check, link.Open);
                         report.Change(0, 250);
                         break;
                     case ScreenMessageKind.pin_result:
                         link.Answer(message);
+                        break;
+                    case ScreenMessageKind.open_result:
+                        link.Opened(message);
                         break;
                     case ScreenMessageKind.sos_result:
                         LockOverlay.Post(() => SosHotkey.ShowAnswer(message.Accepted));
@@ -136,6 +139,7 @@ internal static class LockPageProgram
     {
         private readonly object _gate = new();
         private (string Id, TaskCompletionSource<PinReply> Reply)? _question;
+        private (string Id, TaskCompletionSource<bool> Reply)? _choice;
         private int _looking;
 
         public void Say(ScreenMessage message)
@@ -175,6 +179,33 @@ internal static class LockPageProgram
             {
                 return PinAnswer.NoAnswer;
             }
+        }
+
+        /// <summary>With the number of the question that was answered with "right"; the service takes no other.</summary>
+        public async Task<bool> Open(PinOpenChoice choice)
+        {
+            var reply = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            string id;
+            lock (_gate)
+            {
+                if (_question is not { } question) return false;
+                id = question.Id;
+                _choice = (id, reply);
+            }
+            Say(new ScreenMessage(ScreenMessageKind.open) { Id = id, Choice = choice });
+            try
+            {
+                return await reply.Task.WaitAsync(ServiceLink.PinTimeout);
+            }
+            catch (TimeoutException)
+            {
+                return false;
+            }
+        }
+
+        public void Opened(ScreenMessage message)
+        {
+            lock (_gate) if (_choice?.Id == message.Id) _choice?.Reply.TrySetResult(message.Accepted);
         }
 
         public void Answer(ScreenMessage message)

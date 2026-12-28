@@ -147,9 +147,46 @@ public sealed class DesktopRestrictionState
         Persist();
     }
 
+    /// <summary>What stands in this session, for the record of an opening. A parent's PIN is about to end it.</summary>
+    internal PinEnded Standing(int sessionId, DateTime utcNow) => PageFor(sessionId, utcNow) switch
+    {
+        null => PinEnded.Nothing,
+        PageReason.Paused => new PinEnded(Lock: IsLocked(sessionId), Pause: true),
+        _ => new PinEnded(Lock: true, Pause: false),
+    };
+
+    private bool IsLocked(int sessionId)
+    {
+        lock (_gate) return TryGet(sessionId, out var entry) && entry.Locked;
+    }
+
     /// <summary>
-    /// A parent has opened this session with the PIN. It stays open until the next Lock, Pause or wind-down. In memory only:
-    /// after a new start of the service the lock comes back, as before.
+    /// The time that a parent chose with the PIN is over (osra#2248): what the PIN had ended stands again, in every session
+    /// that a PIN had opened, so none can be forgotten. Returns the sessions with something to show. An end of the tray from
+    /// the open time doesn't count: it has its 20 seconds again.
+    /// </summary>
+    internal IReadOnlyList<int> CloseAgain(DateTime utcNow)
+    {
+        lock (_gate)
+        {
+            var back = new List<int>();
+            var opened = _entries.Where(pair => pair.Value.Opened).ToArray();
+            foreach (var (sessionId, own) in opened)
+            {
+                own.Opened = false;
+                if (!TryGet(sessionId, out var entry) || !(entry.Locked || entry.Paused || entry.WindDownAt is not null)) continue;
+                foreach (var each in _entries.TryGetValue(0, out var device) ? new[] { own, entry, device } : [own, entry])
+                    (each.ObservedAt, each.DisconnectedAt, each.FallbackAt) = (utcNow, null, null);
+                back.Add(sessionId);
+            }
+            if (opened.Length > 0) Persist();
+            return back;
+        }
+    }
+
+    /// <summary>
+    /// A parent has opened this session with the PIN. It stays open until the next Lock, Pause or wind-down, or until
+    /// <see cref="CloseAgain"/>. How long is in the record of <see cref="PinOpenings"/>.
     /// </summary>
     internal void OpenedWithPin(int sessionId)
     {

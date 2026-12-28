@@ -285,8 +285,12 @@ internal static class Api
         var path = text.Split(' ', 3) is [_, var asked, _] ? asked : "";
         var receipt = commands is not null && path.EndsWith("/ack", StringComparison.Ordinal);
         if (receipt) Console.WriteLine($"receipt={path.Split('/')[^2]} {text[(end + 4)..].ReplaceLineEndings(" ")}");
-        var body = commands is not null && path.Contains("/commands?", StringComparison.Ordinal) ? File.ReadAllText(commands).Trim() : "{}";
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(alert || receipt || body != "{}"
+        // "away" in the file: the computer has no internet, as far as OSRA can tell.
+        var away = commands is not null && File.ReadAllText(commands).Trim() == "away";
+        var pin = commands is not null && !away && (path.EndsWith("/pin-unlock", StringComparison.Ordinal) || path.EndsWith("/pin-relock", StringComparison.Ordinal));
+        if (pin) Console.WriteLine($"{path.Split('/')[^1]}={text[(end + 4)..].ReplaceLineEndings(" ")}");
+        var body = commands is not null && !away && path.Contains("/commands?", StringComparison.Ordinal) ? File.ReadAllText(commands).Trim() : "{}";
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(!away && (alert || receipt || pin || body != "{}")
             ? $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"
             : "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"), stop);
     }

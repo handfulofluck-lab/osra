@@ -103,6 +103,11 @@ internal static class AgentStrings
     internal static string AidNarrator(CultureInfo? c = null) => Get("AidNarrator", c);
     internal static string AidMagnifier(CultureInfo? c = null) => Get("AidMagnifier", c);
     internal static string AidKeyboard(CultureInfo? c = null) => Get("AidKeyboard", c);
+    internal static string PinOpenTitle(CultureInfo? c = null) => Get("PinOpenTitle", c);
+    internal static string PinOpenNote(CultureInfo? c = null) => Get("PinOpenNote", c);
+    internal static string PinOpen15Minutes(CultureInfo? c = null) => Get("PinOpen15Minutes", c);
+    internal static string PinOpen1Hour(CultureInfo? c = null) => Get("PinOpen1Hour", c);
+    internal static string PinOpenUntilLocked(CultureInfo? c = null) => Get("PinOpenUntilLocked", c);
     internal static string OverlayUnlockButton(CultureInfo? c = null) => Get("OverlayUnlockButton", c);
     internal static string OverlayLockedTitle(CultureInfo? c = null) => Get("OverlayLockedTitle", c);
     internal static string OverlayLockedMessage(CultureInfo? c = null) => Get("OverlayLockedMessage", c);

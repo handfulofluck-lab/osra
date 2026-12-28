@@ -126,11 +126,12 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
 
     internal void Look()
     {
-        var active = _sessions.List().Where(s => s.SessionId > 0 && s.IsActive).Select(s => s.SessionId).Distinct().ToArray();
+        var people = _sessions.List().Where(s => s.SessionId > 0 && s.IsActive).DistinctBy(s => s.SessionId).ToArray();
+        var active = people.Select(s => s.SessionId).ToArray();
         var pages = new List<object>();
-        foreach (var sessionId in active)
+        foreach (var (sessionId, userSid, _) in people)
         {
-            LookAt(sessionId);
+            LookAt(sessionId, userSid);
             if (LookAtTheTray(sessionId) is not { } tray) continue;
             pages.Add(new { session = sessionId, page = tray ? "tray" : "own", inFront = _worker.PageInFrontIn(sessionId) });
         }
@@ -187,9 +188,9 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
         }
     }
 
-    private void LookAt(int sessionId)
+    private void LookAt(int sessionId, string userSid)
     {
-        var reason = _worker.PageFor(sessionId);
+        var reason = _worker.PageFor(sessionId, userSid);
         // Never under the lock below: the worker asks for a page's state while it holds its own.
         if (IsDisturbed(sessionId)) _worker.ReportDisturbance();
         lock (_gate)
@@ -322,6 +323,9 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
             case ScreenMessageKind.pin:
                 _ = Task.Run(() => CheckPin(sessionId, message));
                 break;
+            case ScreenMessageKind.open:
+                _ = Task.Run(() => OpenWithPin(sessionId, message));
+                break;
             case ScreenMessageKind.sos:
                 _ = Task.Run(() => SendSos(sessionId));
                 break;
@@ -342,6 +346,25 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
         catch (Exception ex)
         {
             _log.LogError(ex, "Could not answer the lock page about a PIN");
+        }
+    }
+
+    /// <summary>
+    /// How long, after the right PIN. The page has nothing to do then: <see cref="Look"/> ends it. Only a "no" goes back.
+    /// </summary>
+    internal async Task OpenWithPin(int sessionId, ScreenMessage choice)
+    {
+        try
+        {
+            var answer = await _worker.FromScreen(sessionId, TrayMessages.PinOpen(choice.Id!, choice.Choice!.Value), CancellationToken.None);
+            Tell(sessionId, new ScreenMessage(ScreenMessageKind.open_result)
+            {
+                Id = choice.Id, Accepted = TrayMessages.Read<TrayMessages.PinOpenResultPayload>(answer!).Opened,
+            });
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Could not open the computer after a PIN on the lock page");
         }
     }
 

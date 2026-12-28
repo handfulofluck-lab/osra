@@ -64,8 +64,9 @@ internal static class PinOpenTime
     }
 
     /// <summary>True when the computer must go back to what the PIN ended.</summary>
-    public static bool IsOver(PinOpening opening, long nowMs, string start) =>
-        opening.Minutes is { } minutes && !(PassedMs(opening.AtMs, opening.Start, nowMs, start) is { } passed && passed < minutes * 60_000L);
+    public static bool IsOver(PinOpening opening, long nowMs, string start, int secondsInAMinute = 60) =>
+        opening.Minutes is { } minutes &&
+        !(PassedMs(opening.AtMs, opening.Start, nowMs, start) is { } passed && passed < minutes * secondsInAMinute * 1000L);
 
     /// <summary>
     /// What to put back when the time is over. A bedtime comes back only while that same night still runs, and a used-up day

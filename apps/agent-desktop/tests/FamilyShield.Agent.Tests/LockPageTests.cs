@@ -24,14 +24,14 @@ public sealed class LockPageTests
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
         var closed = 0;
-        using var page = new LockOverlay.OverlayForm(() => closed++, _ => Task.FromResult(new PinReply(PinAnswer.Wait, 15)),
+        using var page = new LockOverlay.OverlayForm(() => closed++, _ => Task.FromResult(new PinReply(PinAnswer.Wait, 15)), Choose,
             AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!.Bounds, showPinInput: true);
         page.Show();
         try
         {
             var box = Assert.Single(All(page).OfType<TextBox>());
             box.Text = "4821";
-            Assert.Single(All(page).OfType<Button>()).PerformClick();
+            Assert.Single(All(page).OfType<Button>(), button => button.Visible).PerformClick();
             Assert.Equal(0, closed);
             Assert.Equal("", box.Text);
             Assert.Contains(All(page).OfType<Label>(), label => label.Visible && label.Text == AgentStrings.PinWait(15));
@@ -51,7 +51,7 @@ public sealed class LockPageTests
         try
         {
             LockOverlay.Own = new OwnScreen { StartLoop = _ => { }, Toggle = _ => { }, Sos = () => { } };
-            page = new LockOverlay.OverlayForm(() => { }, _ => Task.FromResult<PinReply>(PinAnswer.Wrong),
+            page = new LockOverlay.OverlayForm(() => { }, _ => Task.FromResult<PinReply>(PinAnswer.Wrong), Choose,
                 "t", "m", Screen.PrimaryScreen!.Bounds, showPinInput: true);
         }
         finally
@@ -111,14 +111,14 @@ public sealed class LockPageTests
         static Task<PinReply> Check(string _) => Task.FromResult<PinReply>(PinAnswer.Wrong);
         try
         {
-            LockOverlay.Show(LockReason.ScreenTime, "time", "m", Check);
+            LockOverlay.Show(LockReason.ScreenTime, "time", "m", Check, Choose);
             Assert.All(Open(), title => Assert.Equal("time", title));
-            LockOverlay.Show(LockReason.Parent, "parent", "m", Check);
+            LockOverlay.Show(LockReason.Parent, "parent", "m", Check, Choose);
             Assert.All(Open(), title => Assert.Equal("parent", title));
 
             LockOverlay.Hide(LockReason.ScreenTime);
             Assert.All(Open(), title => Assert.Equal("parent", title));
-            LockOverlay.Show(LockReason.ScreenTime, "time", "m", Check);
+            LockOverlay.Show(LockReason.ScreenTime, "time", "m", Check, Choose);
             Assert.All(Open(), title => Assert.Equal("parent", title));
 
             LockOverlay.Hide(LockReason.Parent);
@@ -126,8 +126,8 @@ public sealed class LockPageTests
             LockOverlay.Hide(LockReason.ScreenTime);
             Assert.Empty(LockOverlay.OpenTitles());
 
-            LockOverlay.Show(LockReason.Parent, "parent", "m", Check);
-            LockOverlay.Show(LockReason.ScreenTime, "time", "m", Check);
+            LockOverlay.Show(LockReason.Parent, "parent", "m", Check, Choose);
+            LockOverlay.Show(LockReason.ScreenTime, "time", "m", Check, Choose);
             LockOverlay.HideAll();
             Assert.Empty(LockOverlay.OpenTitles());
         }
@@ -160,7 +160,7 @@ public sealed class LockPageTests
         {
             foreach (var (title, message) in new[] { first, second, first })
             {
-                LockOverlay.Show(reason, title, message, Check);
+                LockOverlay.Show(reason, title, message, Check, Choose);
                 Assert.Equal(Screen.AllScreens.Length, LockOverlay.OpenTitles().Length);
                 Assert.All(LockOverlay.OpenTitles(), open => Assert.Equal(title, open));
                 var other = message == first.Item2 ? second.Item2 : first.Item2;
@@ -183,7 +183,7 @@ public sealed class LockPageTests
         static Task<PinReply> Check(string _) => Task.FromResult<PinReply>(PinAnswer.Wrong);
         try
         {
-            LockOverlay.Show(LockReason.Parent, "parent", "m", Check);
+            LockOverlay.Show(LockReason.Parent, "parent", "m", Check, Choose);
             LockOverlay.Post(() => throw new InvalidOperationException("the page broke"));
             using var later = new ManualResetEventSlim();
             LockOverlay.Post(later.Set);
@@ -223,7 +223,7 @@ public sealed class LockPageTests
         try
         {
             LockOverlay.Areas = () => now;
-            LockOverlay.Show(LockReason.Parent, "parent", "m", Check);
+            LockOverlay.Show(LockReason.Parent, "parent", "m", Check, Choose);
             Assert.Equal(new[] { left }, Covered());
             LockOverlay.OnPages(pages => pages[0].Typed = "48");
 
@@ -252,22 +252,29 @@ public sealed class LockPageTests
         static Rectangle[] Covered() => LockOverlay.OnPages(pages => pages.Select(page => page.Bounds).ToArray());
     }
 
+    private static Task<bool> Choose(PinOpenChoice _) => Task.FromResult(false);
+
     private static void Try(string language)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
         var closed = 0;
         var asked = new List<string>();
-        var answers = new Queue<PinAnswer>([PinAnswer.NoAnswer, PinAnswer.Wrong, PinAnswer.Right]);
+        var chosen = new List<PinOpenChoice>();
+        var answers = new Queue<PinAnswer>([PinAnswer.NoAnswer, PinAnswer.Wrong, PinAnswer.Right, PinAnswer.Right]);
         using var page = new LockOverlay.OverlayForm(() => closed++, entered =>
         {
             asked.Add(entered);
             return Task.FromResult<PinReply>(answers.Dequeue());
+        }, choice =>
+        {
+            chosen.Add(choice);
+            return Task.FromResult(chosen.Count > 1); // the first time it can't be stored
         }, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!.Bounds, showPinInput: true);
         page.Show();
         try
         {
             var box = Assert.Single(All(page).OfType<TextBox>());
-            var button = Assert.Single(All(page).OfType<Button>());
+            var button = Assert.Single(All(page).OfType<Button>(), each => each.Visible);
             // Mutant: leave the button in the page's dark blue, with black words on it.
             Assert.True(button.BackColor.GetBrightness() - button.ForeColor.GetBrightness() > 0.5);
             box.Text = "4821";
@@ -285,8 +292,34 @@ public sealed class LockPageTests
             Assert.DoesNotContain(All(page).OfType<Label>(), label => label.Text == AgentStrings.ServiceNotAnswering());
             box.Text = "4821";
             button.PerformClick();
+
+            // osra#2248. Mutants: open with the PIN alone; choose a time beforehand; close although nothing was stored.
+            Assert.Equal(0, closed);
+            Assert.True(page.IsChoosing);
+            Assert.False(box.Visible || button.Visible);
+            Assert.Equal("", box.Text);
+            var choices = All(page).OfType<Button>().Where(each => each.Visible).ToArray();
+            Assert.Equal([AgentStrings.PinOpen15Minutes(), AgentStrings.PinOpen1Hour(), AgentStrings.PinOpenUntilLocked()], choices.Select(each => each.Text));
+            Assert.Contains(All(page).OfType<Label>(), label => label.Visible && label.Text == AgentStrings.PinOpenTitle());
+            Assert.Contains(All(page).OfType<Label>(), label => label.Visible && label.Text == AgentStrings.PinOpenNote());
+            Assert.False(page.ActiveControl is Button);
+            Assert.All(choices, each => Assert.True(each.Parent!.ClientRectangle.Contains(each.Bounds), each.Text + each.Bounds));
+            page.TypeAgain(byWindows: false);
+            Assert.True(page.IsChoosing);
+            Picture(page, $"lock-page-how-long-{language}");
+
+            choices[0].PerformClick();
+            Assert.Equal(0, closed);
+            Assert.False(page.IsChoosing);
+            Assert.True(box.Visible && button.Visible);
+            Assert.Contains(All(page).OfType<Label>(), label => label.Visible && label.Text == AgentStrings.ServiceNotAnswering());
+
+            box.Text = "4821";
+            button.PerformClick();
+            choices[2].PerformClick();
             Assert.Equal(1, closed);
-            Assert.Equal(["4821", "4821", "4821"], asked);
+            Assert.Equal([PinOpenChoice.minutes_15, PinOpenChoice.until_locked], chosen);
+            Assert.Equal(["4821", "4821", "4821", "4821"], asked);
         }
         finally
         {

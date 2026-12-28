@@ -249,15 +249,26 @@ public sealed class LockScreenTests : IDisposable
         await home.Lock();
         home.Host.Look();
         var page = home.Opened[0];
+        var id = "";
         async Task<PinAnswer?> Try(string entered)
         {
-            await home.Host.CheckPin(7, new ScreenMessage(ScreenMessageKind.pin) { Id = Guid.NewGuid().ToString("N"), Text = entered });
+            id = Guid.NewGuid().ToString("N");
+            await home.Host.CheckPin(7, new ScreenMessage(ScreenMessageKind.pin) { Id = id, Text = entered });
             home.Host.Look();
             return page.Told[^1].Answer;
         }
         Assert.Equal(PinAnswer.Wrong, await Try("4822"));
         Assert.False(page.Closed);
+        async Task<bool> Open()
+        {
+            await home.Host.OpenWithPin(7, new ScreenMessage(ScreenMessageKind.open) { Id = id, Choice = PinOpenChoice.minutes_15 });
+            home.Host.Look();
+            return page.Told[^1].Accepted;
+        }
+        Assert.False(await Open()); // nobody typed the right PIN
         Assert.Equal(PinAnswer.Right, await Try("4821"));
+        Assert.False(page.Closed); // the parent chooses how long first
+        Assert.True(await Open());
         Assert.True(page.Closed);
         home.Host.Look();
         Assert.Single(home.Opened);

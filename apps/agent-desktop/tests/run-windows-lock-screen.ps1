@@ -139,11 +139,23 @@ function ConvertTo-Keys([string]$Digits) { return ($Digits.ToCharArray() | ForEa
 function Start-Other([string[]]$Arguments) {
     $p = Start-Process $probe -ArgumentList (@('screen') + $Arguments) -PassThru -WindowStyle Hidden; $started.Add($p); return $p
 }
-function Unlock([string]$When) {
+# The three buttons after the right PIN (osra#2248). The page is still in front, on its own desktop.
+$choices = @('PinOpen15Minutes', 'PinOpen1Hour', 'PinOpenUntilLocked' | ForEach-Object { Get-Word 'en' $_ })
+function Test-Choices {
+    try { $look = Ask 'look'; $front = @($look.windows | Where-Object front) } catch { return $false }
+    return $look.input -like 'osra-*' -and $front.Count -eq 1 -and $front[0].program -eq 'OSRA' -and @($front[0].fields).Count -eq 0 -and @($choices | Where-Object { $_ -notin $front[0].buttons }).Count -eq 0
+}
+function Enter-Pin([string]$When) {
     Assert-Ok "${When}: the PIN field can be typed into" (Wait-Until 10 { (Test-Page) -and (Get-Front).words -notlike '*type the PIN again*' })
     $null = Ask "type 120 $(ConvertTo-Keys $digits) 0D"
+    Assert-Ok "${When}: after the right PIN the page asks how long" (Wait-Until 10 { Test-Choices })
+}
+# 15 minutes unless a row says something else: only that ends with the next start of the service.
+function Unlock([string]$When, [string]$Choice = $choices[0]) {
+    Enter-Pin $When
+    $null = Ask "press $Choice"
     $took = (Ask 'until Default 10').took
-    Assert-Ok "${When}: the right PIN leads to the ordinary desktop ($took ms)" ($took -ge 0)
+    Assert-Ok "${When}: the choice leads to the ordinary desktop ($took ms)" ($took -ge 0)
     Assert-Ok "${When}: the page and its helper have ended" (Wait-Until 10 { @(Get-Pages).Count -eq 0 -and @(Get-Helpers).Count -eq 0 })
 }
 
@@ -367,6 +379,45 @@ try {
     Write-Host "  all three were ended at once: the ordinary desktop is back after $took ms (-1: not within 30 seconds)"
     if ((Get-Service $service).Status -ne 'Running') { $null = Wait-Until 180 { (Get-Service $service).Status -eq 'Running' }; if ((Get-Service $service).Status -ne 'Running') { Start-Service $service } }
     Assert-Page 'with the service back' 60
+
+    # --- 5b. How long it stays open after the PIN (osra#2248) ------------------------------------------------------------
+    if (-not (Test-Path HKLM:\SOFTWARE\OSRA)) { New-Item HKLM:\SOFTWARE\OSRA | Out-Null }
+    Set-ItemProperty HKLM:\SOFTWARE\OSRA PinOpenSecondsInAMinute 2 -Type DWord # 15 minutes are 30 seconds here
+    $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page 'before the choice' 10
+    # Mutants: open with the PIN alone; let a held Enter key choose; keep the right PIN over a restart.
+    Enter-Pin 'without a choice'
+    $null = Ask 'type 60 0D 0D'; Start-Sleep 7
+    Assert-Ok 'the right PIN without a choice opens nothing, and Enter chooses nothing' (Test-Choices)
+    $alerts = Get-Alerts '"sos"'; $null = Ask 'type 100 10+7A'
+    Assert-Ok 'the SOS keys work while the page asks how long' (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
+    Restart-Service $service; Assert-Page 'the right PIN, no choice, and a restart: still locked' 60
+    # Mutants: count by the date; leave the computer open; send the reports in another order, or lose them without internet.
+    Assert-Ok 'the check itself: the reports of the earlier rows have arrived' (Wait-Until 90 { try { @((Get-Content "$env:ProgramData\OSRA\pin-open.json" -Raw | ConvertFrom-Json).reports).Count -eq 0 } catch { $false } })
+    $before = @(Get-Content "$LogDir\api.out.txt" | Where-Object { $_ -like 'pin-*' }).Count
+    Set-Content $commands 'away' -Encoding ascii
+    Unlock 'for 15 minutes'; $open = [Diagnostics.Stopwatch]::StartNew()
+    Set-Date (Get-Date).AddHours(2) | Out-Null; Start-Sleep 7; $forward = (Ask 'input').input
+    Set-Date (Get-Date).AddHours(-4) | Out-Null; Start-Sleep 7; $back = (Ask 'input').input
+    Set-Date (Get-Date).AddHours(2) | Out-Null
+    Assert-Ok "another date and time ends nothing ($forward, $back, $([Math]::Round($open.Elapsed.TotalSeconds)) seconds)" ($forward -eq 'Default' -and $back -eq 'Default' -and $open.Elapsed.TotalSeconds -lt 30)
+    $came = Wait-Until 45 { Test-Page }; $seconds = [Math]::Round($open.Elapsed.TotalSeconds, 1)
+    Assert-Ok "the time is over: the lock page is in front again ($seconds seconds)" ($came -and $seconds -ge 28 -and $seconds -le 45)
+    Assert-Ok "the check itself: no report arrived without internet" (@(Get-Content "$LogDir\api.out.txt" | Where-Object { $_ -like 'pin-*' }).Count -eq $before)
+    Set-Content $commands '[]' -Encoding ascii
+    $null = Wait-Until 90 { @(Get-Content "$LogDir\api.out.txt" | Where-Object { $_ -like 'pin-*' }).Count -ge $before + 2 }
+    $reports = @(Get-Content "$LogDir\api.out.txt" | Where-Object { $_ -like 'pin-*' } | Select-Object -Skip $before)
+    $reports | ForEach-Object { Write-Host "  $_" }
+    $ok = $reports.Count -eq 2 -and $reports[0] -like 'pin-unlock=*"openMinutes":15*' -and $reports[1] -like 'pin-relock=*"locked":true*' -and ([regex]::Matches(($reports -join ' '), '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}').Value | Select-Object -Unique).Count -eq 1
+    Assert-Ok 'both reports arrive afterwards, the opening first, with one id' $ok
+    # Mutants: go on after a restart with a time that nobody counted; end "until a parent locks it again" with it.
+    Unlock 'for one hour' $choices[1]
+    Restart-Service $service; Assert-Page 'a restart of the service ends the hour' 60
+    Unlock 'until a parent locks it again' $choices[2]
+    Restart-Service $service; Start-Sleep 25
+    Assert-Ok 'a restart of the service leaves this one open' ((Ask 'input').input -eq 'Default' -and @(Get-Pages).Count -eq 0 -and -not (Test-TrayPage))
+    $lock = Send-Command 'lock'
+    Assert-Ok "the phone's lock ends it, and is confirmed" (Wait-Receipt $lock 'ok'); Assert-Page "after the phone's lock" 5
+    Remove-ItemProperty HKLM:\SOFTWARE\OSRA PinOpenSecondsInAMinute
 
     # --- 6. Every language, with the real program ----------------------------------------------------------------------
     # The rule "only libraries signed by Microsoft" is on, so a library of ours that loads late would end the page.

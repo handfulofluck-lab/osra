@@ -17,7 +17,8 @@ internal enum LockReason
 /// <summary>
 /// Process-wide topmost full-screen PIN overlay used for parent-initiated locks, bedtime, and the
 /// screen-time limit. Covers all monitors (WIN-01), suppresses Alt+F4 / SC_CLOSE, and unlocks
-/// only when the service says that the parent PIN is right (#1133) or the parent sends an unlock command.
+/// only when the service says that the parent PIN is right (#1133) and a parent has chosen for how long (osra#2248), or the
+/// parent sends an unlock command.
 /// </summary>
 internal static class LockOverlay
 {
@@ -25,10 +26,11 @@ internal static class LockOverlay
 
     /// <summary>
     /// Shows the page for this reason across all screens (re-asserts when it is visible). The caller has made sure that a PIN is
-    /// set: a lock that no PIN opens must not arm. <paramref name="check"/> asks the service about each entry.
+    /// set: a lock that no PIN opens must not arm. <paramref name="check"/> asks the service about each entry,
+    /// and <paramref name="open"/> hands it the time that the parent has chosen; true once the computer is open.
     /// </summary>
-    public static void Show(LockReason reason, string title, string message, Func<string, Task<PinReply>> check) =>
-        Instance.Show(reason, new Page(title, message, check));
+    public static void Show(LockReason reason, string title, string message, Func<string, Task<PinReply>> check,
+        Func<PinOpenChoice, Task<bool>> open) => Instance.Show(reason, new Page(title, message, check, open));
 
     /// <summary>One reason is over. The page stays while there is another.</summary>
     public static void Hide(LockReason reason) => Instance.Hide(reason);
@@ -66,7 +68,7 @@ internal static class LockOverlay
     /// <summary>For tests: looks at the windows of the page on their own thread.</summary>
     internal static T OnPages<T>(Func<IReadOnlyList<OverlayForm>, T> look) => Instance.OnPages(look);
 
-    private sealed record Page(string Title, string Message, Func<string, Task<PinReply>> Check);
+    private sealed record Page(string Title, string Message, Func<string, Task<PinReply>> Check, Func<PinOpenChoice, Task<bool>> Open);
 
     /// <summary>
     /// When the page may close a menu that lies over it: at most once a second, and after ten tries once in three seconds. A
@@ -252,7 +254,7 @@ internal static class LockOverlay
 
         private void Add(Page page, Rectangle area)
         {
-            var form = new OverlayForm(Own is null ? CloseAll : () => { }, page.Check, page.Title, page.Message, area, showPinInput: _forms.Count == 0);
+            var form = new OverlayForm(Own is null ? CloseAll : () => { }, page.Check, page.Open, page.Title, page.Message, area, showPinInput: _forms.Count == 0);
             form.Deactivate += (_, _) =>
             {
                 if (form.IsHandleCreated && !form.IsDisposed) form.BeginInvoke(Watch);
@@ -385,8 +387,21 @@ internal static class LockOverlay
         private Label? _note;
         private System.Windows.Forms.Timer? _quiet;
         private bool _sosKeysTaken;
+        private readonly Heading _heading;
+        private readonly string _message;
+        private readonly List<Button> _choices = [];
+        private System.Windows.Forms.Timer? _choosing;
 
-        public OverlayForm(Action closeAll, Func<string, Task<PinReply>> check, string title, string message, Rectangle area, bool showPinInput)
+        /// <summary>A little less than the service's minute, so that no button is there that the service refuses.</summary>
+        internal static TimeSpan TimeToChoose = TrayServerWorker.TimeToChoose - TimeSpan.FromSeconds(5);
+
+        /// <summary>The words in the middle. It can take the keys, so that a held Enter key presses no button after the PIN.</summary>
+        private sealed class Heading : Label
+        {
+            public Heading() => SetStyle(ControlStyles.Selectable, true);
+        }
+
+        public OverlayForm(Action closeAll, Func<string, Task<PinReply>> check, Func<PinOpenChoice, Task<bool>> open, string title, string message, Rectangle area, bool showPinInput)
         {
             Text = title;
             FormBorderStyle = FormBorderStyle.None;
@@ -397,7 +412,8 @@ internal static class LockOverlay
             BackColor = Color.FromArgb(0x1F, 0x2A, 0x44);
             AgentStrings.ApplyFormDirection(this);
 
-            var messageLabel = new Label
+            _message = message;
+            _heading = new Heading
             {
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleCenter,
@@ -405,7 +421,7 @@ internal static class LockOverlay
                 Font = new Font(FontFamily.GenericSansSerif, 20f, FontStyle.Bold),
                 Text = message,
             };
-            Controls.Add(messageLabel);
+            Controls.Add(_heading);
 
             if (showPinInput)
             {
@@ -445,7 +461,8 @@ internal static class LockOverlay
                     switch (reply.Answer)
                     {
                         case PinAnswer.Right:
-                            closeAll();
+                            pinBox.Clear();
+                            AskHowLong();
                             break;
                         case PinAnswer.Wrong:
                             pinBox.Clear();
@@ -477,6 +494,7 @@ internal static class LockOverlay
                 };
                 inputPanel.Controls.Add(pinBox);
                 inputPanel.Controls.Add(unlockButton);
+                AddChoices(inputPanel, open, closeAll);
                 if (Own is { } own) AddAids(inputPanel, own);
                 Controls.Add(inputPanel);
                 _pinBox = pinBox;
@@ -484,6 +502,78 @@ internal static class LockOverlay
                 _note = note;
                 ActiveControl = pinBox;
             }
+        }
+
+        /// <summary>osra#2248: the three times after the right PIN. The computer opens with one of them, never before.</summary>
+        private void AddChoices(Control panel, Func<PinOpenChoice, Task<bool>> open, Action closeAll)
+        {
+            foreach (var (choice, name) in new[]
+                     {
+                         (PinOpenChoice.minutes_15, AgentStrings.PinOpen15Minutes()), (PinOpenChoice.hour_1, AgentStrings.PinOpen1Hour()),
+                         (PinOpenChoice.until_locked, AgentStrings.PinOpenUntilLocked()),
+                     })
+            {
+                var button = new Button { Text = name, AutoSize = true, BackColor = SystemColors.Control, Visible = false };
+                button.Click += async (_, _) =>
+                {
+                    foreach (var each in _choices) each.Enabled = false; // one choice
+                    bool opened;
+                    try
+                    {
+                        opened = await open(choice);
+                    }
+                    catch (Exception)
+                    {
+                        opened = false;
+                    }
+                    if (IsDisposed) return;
+                    if (opened) closeAll();
+                    else BackToThePin(AgentStrings.ServiceNotAnswering());
+                };
+                _choices.Add(button);
+                panel.Controls.Add(button);
+            }
+            var choosing = new System.Windows.Forms.Timer { Interval = (int)TimeToChoose.TotalMilliseconds };
+            choosing.Tick += (_, _) => BackToThePin("");
+            Disposed += (_, _) => choosing.Dispose();
+            _choosing = choosing;
+        }
+
+        internal bool IsChoosing { get; private set; }
+
+        private void AskHowLong()
+        {
+            IsChoosing = true;
+            _pinBox!.Visible = _unlock!.Visible = false;
+            foreach (var button in _choices) button.Visible = button.Enabled = true;
+            _heading.Text = AgentStrings.PinOpenTitle();
+            _note!.Text = AgentStrings.PinOpenNote();
+            _heading.AccessibleName = $"{_heading.Text} {_note.Text}";
+            _heading.TabStop = true;
+            ActiveControl = _heading; // no time is chosen beforehand
+            FitPanel();
+            _choosing!.Start();
+        }
+
+        private void BackToThePin(string note)
+        {
+            IsChoosing = false;
+            _choosing!.Stop();
+            foreach (var button in _choices) button.Visible = false;
+            _pinBox!.Visible = _unlock!.Visible = true;
+            _heading.Text = _message;
+            _heading.AccessibleName = null;
+            _heading.TabStop = false;
+            _note!.Text = note;
+            ActiveControl = _pinBox;
+            FitPanel();
+        }
+
+        /// <summary>Three long buttons may need a second line.</summary>
+        private void FitPanel()
+        {
+            var panel = _pinBox!.Parent!;
+            panel.Height = Math.Max(60, panel.GetPreferredSize(new Size(panel.Width, 0)).Height);
         }
 
         /// <summary>
@@ -538,7 +628,7 @@ internal static class LockOverlay
         /// <summary>Empties the PIN field and keeps it shut until no other desktop has come for two seconds.</summary>
         public void TypeAgain(bool byWindows)
         {
-            if (_pinBox is null || _note is null) return;
+            if (_pinBox is null || _note is null || IsChoosing) return;
             _pinBox.Clear();
             _pinBox.ReadOnly = true;
             if (!byWindows) _note.Text = AgentStrings.PinTypeAgain();
@@ -605,7 +695,7 @@ internal static class LockOverlay
             yield return new Point(area.Right - 10, area.Top + 10);
             yield return new Point(area.Left + 10, area.Bottom - 10);
             yield return new Point(area.Right - 10, area.Bottom - 10);
-            foreach (var part in new Control?[] { _pinBox, _unlock })
+            foreach (var part in IsChoosing ? [.. _choices] : new Control?[] { _pinBox, _unlock })
             {
                 if (part is not null) yield return part.PointToScreen(new Point(part.Width / 2, part.Height / 2));
             }

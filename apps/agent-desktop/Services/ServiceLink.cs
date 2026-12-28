@@ -51,6 +51,8 @@ public sealed class ServiceLink
     private readonly TaskCompletionSource _known = NewSignal();
     private readonly TaskCompletionSource _saysPaired = NewSignal();
     private (string Id, TaskCompletionSource<PinReply> Answer)? _pin;
+    private string? _rightPin;
+    private (string Id, TaskCompletionSource<bool> Answer)? _open;
     private (string Id, TaskCompletionSource<PairingAnswer> Answer, Action Waiting)? _pair;
     private volatile bool _pinSet;
 
@@ -87,11 +89,14 @@ public sealed class ServiceLink
         {
             _pin?.Answer.TrySetResult(PinAnswer.NoAnswer);
             _pin = (id, answer);
+            _rightPin = null;
         }
         if (!Send(TrayMessages.PinCheck(id, digits))) answer.TrySetResult(PinAnswer.NoAnswer);
         try
         {
-            return await answer.Task.WaitAsync(timeout);
+            var reply = await answer.Task.WaitAsync(timeout);
+            if (reply.Answer == PinAnswer.Right) lock (_gate) if (_pin?.Id == id) _rightPin = id;
+            return reply;
         }
         catch (TimeoutException)
         {
@@ -100,6 +105,31 @@ public sealed class ServiceLink
         finally
         {
             lock (_gate) if (_pin?.Id == id) _pin = null; // an answer that comes later opens nothing
+        }
+    }
+
+    /// <summary>
+    /// osra#2248: how long the computer stays open, right after the right PIN on this connection. True once the service has
+    /// stored it; only then may the page close.
+    /// </summary>
+    public async Task<bool> OpenAsync(PinOpenChoice choice)
+    {
+        string id;
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_gate)
+        {
+            if (_rightPin is not { } right) return false;
+            (id, _rightPin) = (right, null);
+            _open = (id, answer);
+        }
+        if (!Send(TrayMessages.PinOpen(id, choice))) return false;
+        try
+        {
+            return await answer.Task.WaitAsync(PinTimeout);
+        }
+        catch (TimeoutException)
+        {
+            return false;
         }
     }
 
@@ -142,6 +172,11 @@ public sealed class ServiceLink
                 lock (_gate)
                     if (_pin?.Id == pin.Id) _pin?.Answer.TrySetResult(new PinReply(pin.Answer, pin.Minutes));
                 return true;
+            case TrayMessageKind.pin_open_result:
+                var opened = TrayMessages.Read<TrayMessages.PinOpenResultPayload>(message);
+                lock (_gate)
+                    if (_open?.Id == opened.Id) _open?.Answer.TrySetResult(opened.Opened);
+                return true;
             case TrayMessageKind.pair_result:
                 var pair = TrayMessages.Read<TrayMessages.PairResultPayload>(message);
                 Action? waiting = null;
@@ -163,6 +198,8 @@ public sealed class ServiceLink
         lock (_gate)
         {
             _pin?.Answer.TrySetResult(PinAnswer.NoAnswer);
+            _open?.Answer.TrySetResult(false);
+            _rightPin = null;
             _pair?.Answer.TrySetResult(new PairingAnswer(PairingStatus.no_answer));
         }
     }
@@ -183,6 +220,11 @@ internal static class TrayMessages
 
     public static TrayMessage PinResult(string id, PinReply reply) =>
         Make(TrayMessageKind.pin_result, new { id, answer = reply.Answer.ToString(), minutes = reply.Minutes });
+
+    /// <param name="id">The one of the question whose answer was "right".</param>
+    public static TrayMessage PinOpen(string id, PinOpenChoice choice) => Make(TrayMessageKind.pin_open, new { id, choice = choice.ToString() });
+
+    public static TrayMessage PinOpenResult(string id, bool opened) => Make(TrayMessageKind.pin_open_result, new { id, opened });
 
     public static TrayMessage Pair(string id, string code, string entered, bool administrator) =>
         Make(TrayMessageKind.pair, new { id, code, entered, administrator });
@@ -216,6 +258,14 @@ internal static class TrayMessages
                 if (reply.Answer == PinAnswer.NoAnswer || !Enum.IsDefined(reply.Answer) || reply.Minutes is < 0 or > 60 ||
                     reply.Minutes > 0 != (reply.Answer == PinAnswer.Wait))
                     throw new InvalidDataException("Invalid answer about a PIN.");
+                return true;
+            case TrayMessageKind.pin_open:
+                var open = Read<PinOpenPayload>(message);
+                RequireId(open.Id);
+                if (!Enum.IsDefined(open.Choice)) throw new InvalidDataException("Invalid choice after a PIN.");
+                return true;
+            case TrayMessageKind.pin_open_result:
+                RequireId(Read<PinOpenResultPayload>(message).Id);
                 return true;
             case TrayMessageKind.pair:
                 var pair = Read<PairPayload>(message);
@@ -258,6 +308,18 @@ internal static class TrayMessages
         public string? Id { get; set; }
         [System.Text.Json.Serialization.JsonRequired] public PinAnswer Answer { get; set; }
         [System.Text.Json.Serialization.JsonRequired] public int Minutes { get; set; }
+    }
+
+    internal sealed class PinOpenPayload
+    {
+        public string? Id { get; set; }
+        [System.Text.Json.Serialization.JsonRequired] public PinOpenChoice Choice { get; set; }
+    }
+
+    internal sealed class PinOpenResultPayload
+    {
+        public string? Id { get; set; }
+        [System.Text.Json.Serialization.JsonRequired] public bool Opened { get; set; }
     }
 
     internal sealed class PairPayload

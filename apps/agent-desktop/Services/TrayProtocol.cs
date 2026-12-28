@@ -28,6 +28,8 @@ public enum TrayMessageKind
     state,
     pin_check,
     pin_result,
+    pin_open,
+    pin_open_result,
     pair,
     pair_result,
     page,
@@ -59,6 +61,7 @@ public static class TrayProtocol
             new JsonStringEnumConverter<TrayMessageKind>(allowIntegerValues: false),
             new JsonStringEnumConverter<PairingStatus>(allowIntegerValues: false),
             new JsonStringEnumConverter<PinAnswer>(allowIntegerValues: false),
+            new JsonStringEnumConverter<PinOpenChoice>(allowIntegerValues: false),
         },
     };
 
@@ -105,8 +108,9 @@ public static class TrayProtocol
             ? kind is TrayMessageKind.rules or TrayMessageKind.@lock or TrayMessageKind.unlock or TrayMessageKind.pause
                 or TrayMessageKind.resume or TrayMessageKind.ring or TrayMessageKind.wind_down or TrayMessageKind.pairing_reset
                 or TrayMessageKind.sos_result or TrayMessageKind.state or TrayMessageKind.pin_result or TrayMessageKind.pair_result
+                or TrayMessageKind.pin_open_result
             : kind is TrayMessageKind.hello or TrayMessageKind.foreground_sample or TrayMessageKind.sos
-                or TrayMessageKind.capabilities or TrayMessageKind.pin_check or TrayMessageKind.pair
+                or TrayMessageKind.capabilities or TrayMessageKind.pin_check or TrayMessageKind.pin_open or TrayMessageKind.pair
                 or TrayMessageKind.page or TrayMessageKind.child_account
                 or TrayMessageKind.child_account_skipped;
         if (!valid) throw new UnauthorizedAccessException("Tray message is not allowed in this direction.");

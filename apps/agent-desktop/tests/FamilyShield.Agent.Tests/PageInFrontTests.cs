@@ -242,8 +242,12 @@ public sealed class PageInFrontTests : IDisposable
             (_, _) => Task.CompletedTask, tries, NullLogger.Instance, (_, _, _, _, _) => throw new InvalidOperationException()));
         async Task<bool?> After(string entered)
         {
-            await TrayProtocol.WriteAsync(pipe.Tray, TrayMessages.PinCheck(Guid.NewGuid().ToString("N"), entered), TrayDirection.ToService);
+            var id = Guid.NewGuid().ToString("N");
+            await TrayProtocol.WriteAsync(pipe.Tray, TrayMessages.PinCheck(id, entered), TrayDirection.ToService);
             await pipe.Hear(TrayMessageKind.pin_result);
+            Assert.False(pipe.Worker.LockPageHolds);
+            await TrayProtocol.WriteAsync(pipe.Tray, TrayMessages.PinOpen(id, PinOpenChoice.until_locked), TrayDirection.ToService);
+            await pipe.Hear(TrayMessageKind.pin_open_result);
             return pipe.Worker.LockPageHolds;
         }
         Assert.False(await After("4822"));

@@ -90,6 +90,13 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     private DateTime? _lastSosUtc;
     private readonly SemaphoreSlim _oneSos = new(1, 1); // the page and the tray may both hear the keys, at the same moment
     private bool _openedWithPin;
+    // osra#2248: a page that was left with its three buttons open for others must not still open the computer later.
+    internal static readonly TimeSpan TimeToChoose = TimeSpan.FromMinutes(1);
+    private readonly PinOpenings _openings;
+    private readonly Dictionary<int, RightPin> _rightPins = new();
+
+    /// <param name="Id">Known only to the page that asked.</param>
+    private sealed record RightPin(string Id, CancellationToken Connection, TimeSpan At);
     // osra-security#241: a parent may be called away from the page, and the window may stay open for days.
     internal static readonly TimeSpan TimeToName = TimeSpan.FromMinutes(30);
     private (int SessionId, CancellationToken Connection, TimeSpan Since)? _mayName;
@@ -111,8 +118,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         AgentConfig config, TrayServerEvents events, ITrayProcessRegistry? processRegistry = null,
         DesktopRestrictionState? restrictions = null, IDesktopSessionFallback? fallback = null,
         Func<DateTime>? clock = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
-        IPipeSquatProbe? squatProbe = null, IReadOnlyList<TimeSpan>? pipeRetryBackoff = null)
+        IPipeSquatProbe? squatProbe = null, IReadOnlyList<TimeSpan>? pipeRetryBackoff = null, PinOpenings? openings = null)
     {
+        _openings = openings ?? PinOpenings.InMemory(log);
         _sessions = sessions;
         _factory = factory;
         _log = log;
@@ -135,6 +143,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         var sessions = ListSessions();
         lock (_gate)
         {
+            _openings.OnCommand(message.Kind);
+            if (message.Kind is TrayMessageKind.@lock or TrayMessageKind.pause or TrayMessageKind.unlock or TrayMessageKind.resume
+                or TrayMessageKind.wind_down) _rightPins.Clear();
             _restrictions.ObserveDevice(message, _clock());
             foreach (var session in sessions.Where(session => session.SessionId > 0 && session.IsActive))
                 _restrictions.Observe(session.SessionId, message, _clock());
@@ -153,18 +164,71 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     internal ILockScreens? Screens { get; set; }
 
     /// <summary>What a person's lock page has to say now; null when nothing is locked, or when no PIN could open it.</summary>
-    internal PageReason? PageFor(int sessionId) =>
-        _restrictions.PageFor(sessionId, _clock()) is { } reason && _events.Pairing?.PinIsSet() == true ? reason : null;
+    internal PageReason? PageFor(int sessionId, string? userSid = null)
+    {
+        if (_restrictions.PageFor(sessionId, _clock()) is not { } reason || _events.Pairing?.PinIsSet() != true) return null;
+        return userSid is not null && OpenStill(sessionId, userSid) ? null : reason;
+    }
+
+    /// <summary>
+    /// The service has started again, or this person has signed in again, while the computer is open for this account. Asked
+    /// before anything shows a lock.
+    /// </summary>
+    private bool OpenStill(int sessionId, string userSid)
+    {
+        lock (_gate)
+        {
+            if (!_openings.IsFor(userSid)) return false;
+            _restrictions.OpenedWithPin(sessionId);
+            _openedWithPin = true;
+            return true;
+        }
+    }
+
+    public PinOpenings Openings => _openings;
+
+    /// <summary>What the PIN had ended comes back once the parent's time is over, on every page.</summary>
+    internal void EndOpenTime()
+    {
+        lock (_gate)
+        {
+            if (_openings.TakeIfOver() is null) return;
+            _log.LogInformation("The open time after the parent PIN is over");
+            _openedWithPin = false;
+            foreach (var sessionId in _restrictions.CloseAgain(_clock()))
+            {
+                if (!_slots.TryGetValue(sessionId, out var slot)) continue;
+                slot.ForgetPage();
+                foreach (var message in _restrictions.MessagesFor(sessionId, _clock())) slot.Enqueue(message);
+            }
+        }
+    }
 
     /// <summary>A PIN or an SOS from a page on a desktop of its own. It goes the same way as one from the tray.</summary>
     internal async Task<TrayMessage?> FromScreen(int sessionId, TrayMessage message, CancellationToken cancellationToken)
     {
-        var answer = await HandleMessage(sessionId, "", message, cancellationToken); // only a report needs to know whose it is
-        // The tray's own page lies on the ordinary desktop meanwhile, and the PIN opens both.
-        if (answer?.Kind == TrayMessageKind.pin_result &&
-            TrayMessages.Read<TrayMessages.PinResultPayload>(answer).Answer == PinAnswer.Right)
-            lock (_gate) if (_slots.TryGetValue(sessionId, out var slot)) slot.Enqueue(new TrayMessage(TrayMessageKind.unlock));
+        var userSid = ListSessions().FirstOrDefault(session => session.SessionId == sessionId)?.UserSid ?? "";
+        var answer = await HandleMessage(sessionId, userSid, message, cancellationToken);
         return answer;
+    }
+
+    /// <summary>The parent has chosen how long. It counts once, and only from the page that gave the right PIN a moment ago.</summary>
+    private TrayMessage OpenWithPin(int sessionId, string userSid, TrayMessages.PinOpenPayload choice, CancellationToken connection)
+    {
+        lock (_gate)
+        {
+            var may = _rightPins.Remove(sessionId, out var right) && right.Id == choice.Id && right.Connection == connection &&
+                      Uptime() - right.At < TimeToChoose;
+            if (!may) _log.LogWarning("A choice of the open time was refused: no right PIN came right before it");
+            // First on the disk, then open.
+            if (!may || userSid.Length == 0 || !_openings.Open(choice.Choice, _restrictions.Standing(sessionId, _clock()), userSid))
+                return TrayMessages.PinOpenResult(choice.Id!, opened: false);
+            _restrictions.OpenedWithPin(sessionId);
+            _openedWithPin = true;
+            // One person can have two pages, the tray's and the one on its own desktop. The choice opens both.
+            if (_slots.TryGetValue(sessionId, out var slot)) slot.Enqueue(new TrayMessage(TrayMessageKind.unlock));
+            return TrayMessages.PinOpenResult(choice.Id!, opened: true);
+        }
     }
 
     /// <summary>What the parent's phone goes by: true, false, or null for a page of Windows itself.</summary>
@@ -326,6 +390,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                         existing.Dispose();
                         _slots.Remove(session.SessionId);
                     }
+                    OpenStill(session.SessionId, session.UserSid);
                     var slot = new SessionSlot(session, server, HandleMessage, _log, _restrictions, _clock,
                         _events.Pairing is { } pairing ? pairing.State : null, () => WindowsShowsItsOwnPage(session.SessionId));
                     if (pending is not null)
@@ -356,6 +421,14 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 _log.LogError(ex, "Could not supervise tray pipe sessions");
             }
             RestartSilentTrays();
+            try
+            {
+                EndOpenTime();
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Could not end the open time after the parent PIN");
+            }
             try
             {
                 await EnforceFallback(stoppingToken);
@@ -496,12 +569,15 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             case TrayMessageKind.pin_check:
                 var check = TrayMessages.Read<TrayMessages.PinCheckPayload>(message);
                 var reply = _events.Pairing?.CheckPin(check.Entered!) ?? PinAnswer.Wrong;
-                if (reply.Answer == PinAnswer.Right)
+                lock (_gate)
                 {
-                    _restrictions.OpenedWithPin(sessionId);
-                    lock (_gate) _openedWithPin = true;
+                    // Nothing opens yet: the parent chooses how long first (osra#2248).
+                    if (reply.Answer == PinAnswer.Right) _rightPins[sessionId] = new RightPin(check.Id!, cancellationToken, Uptime());
+                    else _rightPins.Remove(sessionId);
                 }
                 return TrayMessages.PinResult(check.Id!, reply);
+            case TrayMessageKind.pin_open:
+                return OpenWithPin(sessionId, userSid, TrayMessages.Read<TrayMessages.PinOpenPayload>(message), cancellationToken);
             case TrayMessageKind.pair:
                 // The parent may take minutes to decide, and the pipe goes on meanwhile.
                 _ = Pair(sessionId, TrayMessages.Read<TrayMessages.PairPayload>(message), cancellationToken);
@@ -567,6 +643,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
         void Stored()
         {
+            _openings.NewPairing();
             _events.NewPairing(sessionId);
             lock (_gate) _mayName = (sessionId, cancellationToken, Uptime());
             TellEverybody();
@@ -735,7 +812,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             lock (_gate)
             {
                 if (message.Kind is TrayMessageKind.sos_result or TrayMessageKind.state or TrayMessageKind.pin_result
-                    or TrayMessageKind.pair_result)
+                    or TrayMessageKind.pin_open_result or TrayMessageKind.pair_result)
                 {
                     _responses.Enqueue(message);
                     return;
