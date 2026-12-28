@@ -121,12 +121,12 @@ internal static class Screen
             GetWindowRect(window, out var box);
             if (!IsWindowVisible(window) || box.Right - box.Left < 20 || box.Bottom - box.Top < 20) return true;
             GetWindowThreadProcessId(window, out var pid);
-            var parts = new List<(string Kind, string Text, bool On)>();
+            var parts = new List<(string Kind, string Text, bool On, bool Enabled)>();
             EnumChildWindows(window, (part, _) =>
             {
                 var kind = new StringBuilder(256);
                 GetClassName(part, kind, 256);
-                parts.Add((kind.ToString().ToUpperInvariant(), Read(part), IsWindowVisible(part)));
+                parts.Add((kind.ToString().ToUpperInvariant(), Read(part), IsWindowVisible(part), IsWindowEnabled(part)));
                 return true;
             }, IntPtr.Zero);
             string[] Of(string kind, bool visible) =>
@@ -135,6 +135,7 @@ internal static class Screen
             {
                 pid, program = ProgramOf(pid), front = window == front, width = box.Right - box.Left, height = box.Bottom - box.Top,
                 fields = Of("EDIT", true), words = string.Join(" | ", Of("STATIC", true)), buttons = Of("BUTTON", true),
+                off = parts.Where(p => p.Kind.Contains(".BUTTON.") && p.On && !p.Enabled).Select(p => p.Text).ToArray(),
             });
             return true;
         }
@@ -304,25 +305,26 @@ internal static class Screen
     /// <summary>A real click with the mouse, in the middle of the button with these words.</summary>
     private static object ClickOn(string name)
     {
-        var done = false;
+        var (done, on) = (false, false);
         EnumDesktopWindows(IntPtr.Zero, (window, _) =>
         {
             EnumChildWindows(window, (part, _) =>
             {
                 if (done || !IsWindowVisible(part) || Read(part) != name) return true;
                 GetWindowRect(part, out var box);
+                on = IsWindowEnabled(part);
                 done = SetCursorPos((box.Left + box.Right) / 2, (box.Top + box.Bottom) / 2);
                 return true;
             }, IntPtr.Zero);
             return true;
         }, IntPtr.Zero);
-        if (!done) return new { done };
+        if (!done) return new { done, on };
         Thread.Sleep(80);
         mouse_event(2, 0, 0, 0, UIntPtr.Zero);
         Thread.Sleep(60);
         mouse_event(4, 0, 0, 0, UIntPtr.Zero);
         Thread.Sleep(60);
-        return new { done };
+        return new { done, on };
     }
 
     /// <summary>Which part of the window in front gets the keys.</summary>
@@ -769,6 +771,7 @@ internal static class Screen
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, Found found, IntPtr unused);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Box box);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr window);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetClassNameW")] private static extern int GetClassName(IntPtr window, StringBuilder name, int length);
