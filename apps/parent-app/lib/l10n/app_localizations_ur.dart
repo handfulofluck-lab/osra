@@ -451,6 +451,14 @@ class AppLocalizationsUr extends AppLocalizations {
       'بحالی کی درخواست تمام آلات کو دوبارہ بھیجیں';
 
   @override
+  String get internetRetryPauseSentence =>
+      'روکنے کی درخواست تمام آلات کو دوبارہ بھیجیں۔';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'بحالی کی درخواست تمام آلات کو دوبارہ بھیجیں۔';
+
+  @override
   String get resumeInternetBody =>
       'ایپس اور ویب سائٹس کے محفوظ کردہ اصول لاگو رہیں گے۔';
 
