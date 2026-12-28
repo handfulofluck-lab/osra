@@ -8,6 +8,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -28,10 +33,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.familyshield.agent.ui.pairing.ChecklistCopy
@@ -76,6 +83,7 @@ import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.security.Digits
 import com.familyshield.agent.security.EnrolmentOutcome
 import com.familyshield.agent.security.ParentPin
+import com.familyshield.agent.security.ParentPinSetReport
 import com.familyshield.agent.security.ParentPinStatus
 import com.familyshield.agent.security.ParentPinStore
 import com.familyshield.agent.security.ProtectionStatusNote
@@ -216,18 +224,27 @@ class PairingActivity : ComponentActivity() {
         awaitingExternalSetupReturn = true
         ownPromptResultPending = true
         disclosureAsked = topic
+        disclosureOpenedWithoutPairing = hasNoPairing()
         disclosureLauncher.launch(topic)
     }
 
     /** The topic on screen: Not now and Back return no topic, and only [DisclosureTopic.APP_INFO] keeps a no. */
     private var disclosureAsked: DisclosureTopic? = null
 
+    /** #442: the pairing can be removed while the question is on screen, see [AppInfoSharing.answerCounts]. */
+    private var disclosureOpenedWithoutPairing = false
+
     /** #442: app information stays on the phone until someone agrees. The setup list can ask again. */
     private fun declineAppInfo() {
-        AppInfoSharing.decline(this)
+        val noPairing = hasNoPairing()
+        if (!AppInfoSharing.answerCounts(disclosureOpenedWithoutPairing, noPairing)) return
+        AppInfoSharing.decline(this, beforePairing = noPairing)
         skippedPermissionSteps.add(OnboardingPolicy.Grant.USAGE_ACCESS)
         sendAppInfoState()
     }
+
+    /** Only a clear "no pairing" counts: an answer on a phone that can't tell is not carried into the next pairing. */
+    private fun hasNoPairing(): Boolean = PairingClassifier.canStartSave(settings.currentDecisionSnapshot())
 
     /** #442: tells the server now, and after Agree sends the first list, instead of at the next 15-minute tick. */
     private fun sendAppInfoState() {
@@ -406,7 +423,11 @@ class PairingActivity : ComponentActivity() {
     private val grants: GrantChecks by lazy { GrantChecks(this, deviceAdmin) }
 
     private fun currentOnboardingRows(): List<OnboardingPolicy.Row> {
-        val rows = OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS, Build.MANUFACTURER) { grants.isGranted(it) }
+        val rows = OnboardingPolicy.rows(
+            BuildConfig.CAPTURE_NOTIFICATIONS,
+            Build.MANUFACTURER,
+            batterySwitchAvailable = grants.batterySwitchAvailable(),
+        ) { grants.isGranted(it) }
             .let { OnboardingPolicy.withAppInfoChoice(it, AppInfoSharing.choice(this)) }
         val update = ChildUpdateSchedule.reportState(this) ?: return rows
         return rows + OnboardingPolicy.Row(OnboardingPolicy.Grant.INSTALL_UPDATES, update.installPermission)
@@ -439,22 +460,24 @@ class PairingActivity : ComponentActivity() {
     private var shownUpdate: String? = null
     private lateinit var root: LinearLayout
 
+    /** The page's own margin inside the bars; Compose pages bring their own and use 0. */
+    private var pagePadding = 0
+    private var systemBars = androidx.core.graphics.Insets.NONE
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = (16 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
             // #440 follow-up: Android 15 is edge to edge at targetSdk 35; keep the title clear of the clock.
-            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
-                val bars = insets.getInsets(
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+                systemBars = insets.getInsets(
                     androidx.core.view.WindowInsetsCompat.Type.systemBars() or
                         androidx.core.view.WindowInsetsCompat.Type.displayCutout() or
                         androidx.core.view.WindowInsetsCompat.Type.ime(),
                 )
-                val p = SystemBarPadding.of(pad, bars.left, bars.top, bars.right, bars.bottom)
-                view.setPadding(p.left, p.top, p.right, p.bottom)
-                insets
+                padRoot(pagePadding)
+                // The root has made the room, so a Compose page inside must not add it a second time.
+                androidx.core.view.WindowInsetsCompat.CONSUMED
             }
         }
         setContentView(root)
@@ -476,10 +499,12 @@ class PairingActivity : ComponentActivity() {
         guidedFirstRun = savedInstanceState?.getBoolean(KEY_GUIDED_FIRST_RUN, true) ?: true
         forceChecklistView = savedInstanceState?.getBoolean(KEY_FORCE_CHECKLIST_VIEW, false) ?: false
         awaitingExternalSetupReturn = savedInstanceState?.getBoolean(KEY_AWAITING_EXTERNAL_RETURN, false) ?: false
+        pairedInThisVisit = savedInstanceState?.getBoolean(KEY_PAIRED_IN_THIS_VISIT, false) ?: false
         accessibilitySettingsOpened = savedInstanceState?.getBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, false) ?: false
         pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
             ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
         disclosureAsked = DisclosureTopic.fromName(savedInstanceState?.getString(KEY_DISCLOSURE_ASKED))
+        disclosureOpenedWithoutPairing = savedInstanceState?.getBoolean(KEY_DISCLOSURE_WITHOUT_PAIRING, false) ?: false
         savedInstanceState?.getStringArrayList(KEY_SKIPPED_GRANTS)?.forEach { name ->
             OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { skippedPermissionSteps.add(it) }
         }
@@ -653,6 +678,9 @@ class PairingActivity : ComponentActivity() {
     private var restoredParentSettingsFromConfigChange = false
     private var repairButtonView: Button? = null
     private var repairErrorView: TextView? = null
+    /** The pairing was saved since this page came to the front: the parent who paired is still here. */
+    private var pairedInThisVisit = false
+
     /**
      * True while a prompt this screen opened itself is on top. osra-security#143: setting it also stamps the
      * monotonic clock, because a return is only trusted for a bounded time (see [closeParentSettingsIfReturnIsStale]).
@@ -799,6 +827,7 @@ class PairingActivity : ComponentActivity() {
         if (!isChangingConfigurations) {
             // #1754: Clear any stale Re-pair inline error when leaving the app; fold/rotation keeps it visible.
             RepairHandoffCoordinator.clearFailed()
+            pairedInThisVisit = false
         }
         if (!isChangingConfigurations && SetupResumePolicy.shouldResetToChildHomeOnBackground(
                 paired = settings.isManagedWhenAlreadyActiveSync(),
@@ -830,6 +859,7 @@ class PairingActivity : ComponentActivity() {
             ParentSettingsConfigChangeCarry.arm(settings.deviceIdSync())
             outState.putBoolean(KEY_LEGACY_STATUS_VISIBLE, true)
         }
+        if (isChangingConfigurations) outState.putBoolean(KEY_PAIRED_IN_THIS_VISIT, pairedInThisVisit)
         outState.putBoolean(KEY_AWAITING_EXTERNAL_RETURN, awaitingExternalSetupReturn)
         pendingGuideGrant?.let { outState.putString(KEY_PENDING_GUIDE_GRANT, it.name) }
         outState.putBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, accessibilitySettingsOpened)
@@ -837,6 +867,7 @@ class PairingActivity : ComponentActivity() {
             outState.putStringArrayList(KEY_SKIPPED_GRANTS, ArrayList(skippedPermissionSteps.map { it.name }))
         }
         disclosureAsked?.let { outState.putString(KEY_DISCLOSURE_ASKED, it.name) }
+        outState.putBoolean(KEY_DISCLOSURE_WITHOUT_PAIRING, disclosureOpenedWithoutPairing)
         val review = scanFlow.state as? PairingScanFlow.State.Review
         if (review != null) outState.putString(KEY_SCANNED_QR, review.payload.encode())
         (formServer?.text?.toString() ?: composeServer.takeIf { it.isNotEmpty() })?.let {
@@ -1617,6 +1648,7 @@ class PairingActivity : ComponentActivity() {
             result.onSuccess { pairing ->
                 if (settings.savePairing(pairing.baseUrl, pairing.token, pairing.deviceId, pairing.childId, pairing.hmacSecret)) {
                     com.familyshield.agent.network.UnlinkedNotice.cancel(this@PairingActivity)
+                    pairedInThisVisit = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
                     val pinStatus = resolvePinStatusOnce(pairing.deviceId)
                     val rows = currentOnboardingRows()
                     if (pinStatus == ParentPinStatus.SET && OnboardingPolicy.canComplete(rows)) {
@@ -1693,12 +1725,31 @@ class PairingActivity : ComponentActivity() {
                             error.visibility = View.VISIBLE
                             return@setOnClickListener
                         }
-                        val saved = pinStore.set(p, settings.deviceIdSync())
-                        if (!saved) {
+                        val deviceId = settings.deviceIdSync()
+                        val tellParents = !pairedInThisVisit
+                        val note = if (tellParents) ParentPinSetReport.prepare(this@PairingActivity, deviceId) else null
+                        val result = if (tellParents && note == null) {
+                            ParentPinStore.SetFirstResult.WRITE_FAILED
+                        } else {
+                            pinStore.setFirst(p, deviceId, SetupCompletionStore.isCompletedForDevice(this@PairingActivity, deviceId))
+                        }
+                        if (result != ParentPinStore.SetFirstResult.SAVED && tellParents) {
+                            ParentPinSetReport.discard(this@PairingActivity)
+                        }
+                        if (result == ParentPinStore.SetFirstResult.UNREADABLE) {
+                            showTemporarilyUnavailableRetry()
+                            return@setOnClickListener
+                        }
+                        if (result == ParentPinStore.SetFirstResult.WRITE_FAILED) {
                             error.text = getString(R.string.pairing_secure_store_failed)
                             error.visibility = View.VISIBLE
                             return@setOnClickListener
                         }
+                        if (result == ParentPinStore.SetFirstResult.ALREADY_SET) {
+                            requirePin(TamperGuardActivity.REASON_ALREADY_SET) { showProtectionSetup() }
+                            return@setOnClickListener
+                        }
+                        note?.let { ParentPinSetReport.saved(this@PairingActivity, it) }
                         if (OnboardingPolicy.canComplete(currentOnboardingRows())) {
                             SetupCompletionStore.markCompleted(this@PairingActivity, settings.deviceIdSync())
                         }
@@ -1927,6 +1978,7 @@ class PairingActivity : ComponentActivity() {
                         !row.required -> getString(R.string.setup_recommended)
                         else -> null
                     },
+                    listHint = listHint(g),
                     oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) },
                     grantLabel = when {
                         overlayPart2 -> getString(R.string.overlay_part2_button)
@@ -2023,19 +2075,23 @@ class PairingActivity : ComponentActivity() {
         // ("Background pop-ups") and, if the OS still reads the switch as off, say why.
         val miuiStillOff = overlayPart2 &&
             MiuiBackgroundPopupPolicy.currentState(this) == MiuiPopupState.DENIED
+        // On a Xiaomi phone without the maker's own battery screen the second part opens Android's list, which has no
+        // "No restrictions". The page then keeps the usual words, and the hint names the list's.
+        val listHint = listHint(g)
+        val miuiSaverNext = miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT && listHint == null
         val copy = PermissionStepCopy(
             brandLabel = brand,
             progressLine = progressLine(rows),
             title = when {
                 overlayPart2 -> getString(R.string.overlay_part2_title)
-                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                miuiSaverNext ->
                     getString(R.string.miui_battery_saver_title)
                 c05 -> getString(g.c05TitleRes)
                 else -> getString(g.titleRes)
             },
             whyOneSentence = when {
                 overlayPart2 -> getString(R.string.overlay_part2_why)
-                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                miuiSaverNext ->
                     getString(R.string.miui_battery_saver_why)
                 miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
                     getString(R.string.miui_battery_confirm_why)
@@ -2058,6 +2114,7 @@ class PairingActivity : ComponentActivity() {
                 !row.required -> getString(R.string.setup_recommended)
                 else -> null
             },
+            listHint = listHint,
             oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) },
             restrictedSettingsGuide = restrictedGuide,
             confirmHint = when {
@@ -2167,7 +2224,12 @@ class PairingActivity : ComponentActivity() {
             DisclosureTopic.ACCESSIBILITY ->
                 grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)
             DisclosureTopic.APP_INFO -> {
-                AppInfoSharing.agree(this, minutesToday = rules.totalMinutesUsedToday())
+                val noPairing = hasNoPairing()
+                if (!AppInfoSharing.answerCounts(disclosureOpenedWithoutPairing, noPairing)) {
+                    onPermissionOrActionReturned()
+                    return
+                }
+                AppInfoSharing.agree(this, minutesToday = rules.totalMinutesUsedToday(), beforePairing = noPairing)
                 sendAppInfoState()
                 if (grants.isGranted(OnboardingPolicy.Grant.USAGE_ACCESS)) {
                     onPermissionOrActionReturned()
@@ -2259,6 +2321,10 @@ class PairingActivity : ComponentActivity() {
         }
     }
 
+    private fun listHint(g: OnboardingPolicy.Grant): String? =
+        if (g != OnboardingPolicy.Grant.BATTERY) null
+        else OnboardingPolicy.batteryListHintRes(grants.batteryButtonOpensList(), Build.MANUFACTURER)?.let { getString(it) }
+
     private fun addGrantRow(container: LinearLayout, row: OnboardingPolicy.Row) {
         val g = row.grant
         val mark = if (row.granted) "✓" else if (row.required) "⚠️" else "○"
@@ -2270,6 +2336,7 @@ class PairingActivity : ComponentActivity() {
         )
         if (row.granted) return
         container.addView(label(getString(g.whyRes)))
+        listHint(g)?.let { container.addView(label(it)) }
         OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { container.addView(label(getString(it))) }
         val button = Button(this).apply {
             text = getString(R.string.setup_grant_button, getString(g.titleRes))
@@ -2382,7 +2449,7 @@ class PairingActivity : ComponentActivity() {
                 val initialCopy = buildChildHomeCopy()
                 childHomeCopyState.value = initialCopy
                 startChildHomeRefresh()
-                replaceWithCompose {
+                replaceWithCompose(tabBar = true) {
                     com.familyshield.agent.ui.home.ChildHomeScreen(
                         copy = childHomeCopyState.value ?: initialCopy,
                         onCallParent = ::openParentDialer,
@@ -2633,6 +2700,7 @@ class PairingActivity : ComponentActivity() {
             // Captured once: the claim body and the fingerprint recorded after Allow must describe the
             // same report, or a resume would re-send one the server already stored.
             val capabilityReport = capabilityReporter.report()
+                ?.let(com.familyshield.agent.capabilities.CapabilitiesPolicy::forPairingClaim)
             val deviceFingerprint = DeviceInstallationFingerprint.forContext(applicationContext)
             val body = JSONObject()
                 .put("code", code)
@@ -3244,19 +3312,56 @@ class PairingActivity : ComponentActivity() {
         repairButtonView = null
         repairErrorView = null
         val pad = (16 * resources.displayMetrics.density).toInt()
-        root.setPadding(pad, pad, pad, pad)
+        padRoot(pad)
         root.removeAllViews()
+        // These pages use the plain light window theme, also when the phone is in dark mode.
+        val background = obtainStyledAttributes(intArrayOf(android.R.attr.colorBackground))
+        paintBars(background.getColor(0, Color.WHITE), light = true)
+        background.recycle()
         root.build()
     }
 
-    private fun replaceWithCompose(content: @androidx.compose.runtime.Composable () -> Unit) {
+    /** Also used when a page is replaced: Android reports the bars only when they change, not for each page. */
+    private fun padRoot(pad: Int) {
+        pagePadding = pad
+        val p = SystemBarPadding.of(pad, systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
+        root.setPadding(p.left, p.top, p.right, p.bottom)
+    }
+
+    /**
+     * The bars take the colour of the page, with icons that can be read on it. Up to Android 14 they had colours of
+     * their own, grey and black (UI/UX Bureau, #1992). From Android 15 they are see-through and show [root], which
+     * is padded by their height. [bottom] differs from [color] only on child home, where it continues the tab bar.
+     */
+    @Suppress("DEPRECATION")
+    private fun paintBars(color: Int, light: Boolean, bottom: Int = color) {
+        root.background = object : ColorDrawable(color) {
+            private val strip = Paint().apply { this.color = bottom }
+
+            override fun draw(canvas: Canvas) {
+                super.draw(canvas)
+                val b = bounds
+                canvas.drawRect(b.left.toFloat(), (b.bottom - root.paddingBottom).toFloat(), b.right.toFloat(), b.bottom.toFloat(), strip)
+            }
+        }
+        window.statusBarColor = color
+        window.navigationBarColor = bottom
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = light
+        controller.isAppearanceLightNavigationBars = light
+    }
+
+    private fun replaceWithCompose(tabBar: Boolean = false, content: @androidx.compose.runtime.Composable () -> Unit) {
         accessibilityBindObserver.stop()
         retryScreenShown = false
         pinPageShown = false
         repairButtonView = null
         repairErrorView = null
-        root.setPadding(0, 0, 0, 0)
+        padRoot(0)
         root.removeAllViews()
+        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val palette = OsraTheme.paletteFor(dark)
+        paintBars(palette.page.toArgb(), light = !dark, bottom = (if (tabBar) palette.card else palette.page).toArgb())
         root.addView(
             ComposeView(this).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -3452,6 +3557,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_TYPED_SERVER = "typed_pair_server"
         private const val KEY_TYPED_CODE = "typed_pair_code"
         private const val KEY_DISCLOSURE_ASKED = "disclosure_asked"
+        private const val KEY_DISCLOSURE_WITHOUT_PAIRING = "disclosure_without_pairing"
         private const val KEY_TYPED_NAME = "typed_pair_name"
         private const val KEY_WELCOME_COMPLETED = "welcome_completed"
         private const val KEY_GUIDED_STAGE = "guided_stage"
@@ -3459,6 +3565,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_FORCE_CHECKLIST_VIEW = "force_checklist_view"
         private const val KEY_LEGACY_STATUS_VISIBLE = "legacy_status_visible"
         private const val KEY_AWAITING_EXTERNAL_RETURN = "awaiting_external_return"
+        private const val KEY_PAIRED_IN_THIS_VISIT = "paired_in_this_visit"
         private const val KEY_PENDING_GUIDE_GRANT = "pending_guide_grant"
         private const val KEY_ACCESSIBILITY_SETTINGS_OPENED = "accessibility_settings_opened"
         private const val KEY_SKIPPED_GRANTS = "skipped_permission_grants"

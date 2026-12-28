@@ -242,6 +242,38 @@ void main() {
     }
   });
 
+  group('WholeWordText', () {
+    const bold = TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
+    const inner = ValueKey('inner');
+    Widget page(String text) => Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: WholeWordText(text, textKey: inner, style: bold),
+          ),
+        );
+    double? size(WidgetTester tester) => tester.widget<Text>(find.byKey(inner)).style?.fontSize;
+
+    testWidgets('keeps the size of a long text whose words fit', (tester) async {
+      await show(tester, (_) => page('Visited a website that may not suit their age'), width: 320, scale: 2);
+      // Breaks when the whole text is measured instead of its words.
+      expect(size(tester), 22);
+    });
+
+    for (final text in [
+      'Mengunjungi situs web yang mungkin tidak sesuai usianya',
+      'Yaşına uygun olmayabilecek bir web sitesini ziyaret etti',
+      // Breaks when a no-break space counts as the end of a word.
+      'Uygulamada 12\u00A0endişelendirici mesaj',
+    ]) {
+      testWidgets('breaks no word of "$text"', (tester) async {
+        await show(tester, (_) => page(text), width: 320, scale: 2);
+        // Breaks with a plain Text, or when the reader's text size is not measured.
+        expect(cut(tester), isEmpty);
+        expect(size(tester), inInclusiveRange(15, 21.9));
+      });
+    }
+  });
+
   group('LargeTextTheme', () {
     Future<(double, double)> dialogWidths(WidgetTester tester, double scale) async {
       late double field;
@@ -265,6 +297,20 @@ void main() {
       expect(width, 320 - 2 * 12 - 2 * 8);
       // Breaks when `dialogFieldWidth` counts Flutter's margins instead of the theme's, or the padding of normal text.
       expect(field, width);
+    });
+
+    testWidgets('a dialog with a short title is as wide as the others at large text', (tester) async {
+      await show(
+        tester,
+        (c) => const LargeTextTheme(
+          child: Scaffold(body: AlertDialog(title: Text('Hi'), content: SizedBox(width: 10, height: 10))),
+        ),
+        width: 320,
+        scale: 2,
+      );
+      final sheet = find.descendant(of: find.byType(AlertDialog), matching: find.byType(Material)).first;
+      // Breaks when the theme leaves Flutter's own least width of 280: field names are cut then.
+      expect(tester.getSize(sheet).width, 320 - 2 * 12);
     });
 
     testWidgets('normal text keeps the usual margins', (tester) async {
@@ -334,4 +380,30 @@ void main() {
       expect(cut(tester), isEmpty, reason: 'width $width');
     }
   });
+
+  for (final (scale, above) in [(1.0, false), (2.0, true)]) {
+    testWidgets('FittingSwitchTile at $scale× text: one switch for a screen reader, that works', (tester) async {
+      var on = false;
+      await show(
+        tester,
+        (c) => Scaffold(
+          body: FittingSwitchTile(
+            title: 'Résumé hebdomadaire',
+            subtitle: const Text('Un résumé'),
+            value: false,
+            onChanged: (v) => on = v,
+          ),
+        ),
+        width: 320,
+        scale: scale,
+      );
+      // Breaks when the name stays beside the switch at large text, or leaves it at normal text.
+      expect(tester.getRect(find.text('Résumé hebdomadaire')).bottom <= tester.getRect(find.byType(Switch)).top, above);
+      // Breaks when the name that stands above is no longer read with its switch.
+      expect(tester.getSemantics(find.byType(Switch)).label, contains('Résumé hebdomadaire'));
+      expect(cut(tester), isEmpty);
+      await tester.tap(find.byType(Switch));
+      expect(on, isTrue);
+    });
+  }
 }
