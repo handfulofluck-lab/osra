@@ -1467,6 +1467,7 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
               childName: childName,
               followRequest: _followRequest,
             ),
+            RoughLocationNote(childId: childId, childName: childName),
             const SizedBox(height: AppSpace.md),
           ],
           // Feature #15: today's location history with a time scrubber.

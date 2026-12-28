@@ -1995,5 +1995,7 @@
   "alertTitlePinPaused": "PIN ibu bapa dihentikan sementara pada komputer ini",
   "alertBodyPinPaused": "OSRA Kids tidak dapat membaca bilangan cubaan PIN. Demi keselamatan, PIN ibu bapa akan berfungsi semula dalam 1 jam. Anda boleh membuka kunci komputer daripada telefon anda pada bila-bila masa.",
   "authenticatorNeeded": "Untuk langkah ini, anda memerlukan apl pengesah. Sediakan sekali sahaja, kemudian kembali ke sini.",
-  "resetPinAfterAuthenticator": "Anda boleh menetapkan semula PIN 24 jam selepas pengesah disediakan."
+  "resetPinAfterAuthenticator": "Anda boleh menetapkan semula PIN 24 jam selepas pengesah disediakan.",
+  "roughLocationNote": "Telefon {child} hanya berkongsi lokasi anggaran. Anda mungkin tidak menerima amaran apabila {child} tiba atau keluar. Pada telefon itu, hidupkan lokasi tepat untuk OSRA Kids.",
+  "alertBodyGeofenceRoughBefore": "Hanya lokasi anggaran selama {duration} sebelum ini."
 }

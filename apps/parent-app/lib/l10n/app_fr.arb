@@ -4120,5 +4120,7 @@
   "alertTitlePinPaused": "Le code parental est en pause sur cet ordinateur",
   "alertBodyPinPaused": "OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment.",
   "authenticatorNeeded": "Pour cette étape, il vous faut une application d’authentification. Configurez-la une seule fois, puis revenez ici.",
-  "resetPinAfterAuthenticator": "Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification."
+  "resetPinAfterAuthenticator": "Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.",
+  "roughLocationNote": "Le téléphone de {child} ne partage qu’une position approximative. Vous risquez de ne pas recevoir d’alertes lorsque {child} arrive ou part. Sur ce téléphone, activez la position exacte pour OSRA Kids.",
+  "alertBodyGeofenceRoughBefore": "Position approximative uniquement pendant {duration} avant cela."
 }

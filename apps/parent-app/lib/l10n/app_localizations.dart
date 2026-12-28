@@ -11701,6 +11701,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You can reset a PIN 24 hours after you set up the authenticator app.'**
   String get resetPinAfterAuthenticator;
+
+  /// At the saved places and on the child's page, while the phone has sent only rough positions for 3 hours. 'Precise' is the word on the phone's own location switch (#1867).
+  ///
+  /// In en, this message translates to:
+  /// **'{child}\'s phone shares only a rough location. You may not get alerts when {child} arrives or leaves. On that phone, turn on precise location for OSRA Kids.'**
+  String roughLocationNote(String child);
+
+  /// Second sentence of alertBodyGeofenceEnter and alertBodyGeofenceExit, when no clear position came for a while before. {duration} is durationMinutes, durationHours or durationHoursMinutes (#1867).
+  ///
+  /// In en, this message translates to:
+  /// **'Only a rough location for {duration} before this.'**
+  String alertBodyGeofenceRoughBefore(String duration);
 }
 
 class _AppLocalizationsDelegate

@@ -7768,4 +7768,14 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'يمكنك إعادة تعيين رمز PIN بعد 24 ساعة من إعداد تطبيق المصادقة.';
+
+  @override
+  String roughLocationNote(String child) {
+    return 'يشارك هاتف $child موقعًا تقريبيًا فقط. وقد لا يصلك تنبيه عند وصول $child إلى مكان محفوظ أو عند المغادرة. على ذلك الهاتف، فعّل الموقع الدقيق لتطبيق أسرة للأطفال.';
+  }
+
+  @override
+  String alertBodyGeofenceRoughBefore(String duration) {
+    return 'قبل ذلك كان الموقع تقريبيًا فقط (المدة: $duration).';
+  }
 }
