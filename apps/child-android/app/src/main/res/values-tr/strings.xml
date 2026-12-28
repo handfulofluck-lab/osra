@@ -357,7 +357,7 @@
     <string name="overlay_part2_title">Arka plan açılır pencereleri ve kilit ekranı</string>
     <string name="overlay_part2_why">Diğer uygulamaların üzerinde göster açık. Şimdi OSRA ekranlarının telefon kilitliyken bile görünebilmesi için arka plan açılır pencerelerine ve Kilit ekranında göster seçeneğine izin verin.</string>
     <string name="overlay_part2_button">Açılır pencerelere ve kilit ekranına izin ver</string>
-    <string name="notification_paused_internet_body">İnternet duraklatılmışken çevrimdışı uygulamalar çalışmaya devam eder.</string>
+    <string name="notification_paused_internet_body">Çevrimdışı uygulamalar ve ebeveyninin her zaman izin verdiği uygulamalar çalışmaya devam eder.</string>
     <string name="lock_always_allowed_heading">Her zaman izinli</string>
     <string name="lock_emergency_call">Acil arama</string>
 
@@ -463,6 +463,8 @@
     <string name="c01_transparency_safety">Güvenlik uyarıları (%1$s tarafından açıldığında)</string>
     <string name="c01_open_device_setup">Cihaz kurulumu ve durumu</string>
     <string name="c01_activity_empty">Bugün henüz kaydedilen bir uygulama etkinliği yok.</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">Diğer uygulamalar</string>
     <string name="c01_close">Kapat</string>
     <string name="c01_request_failed">İsteğin şu anda gönderilemedi. Bağlantını kontrol edip tekrar dene.</string>
     <plurals name="c01_hours">
