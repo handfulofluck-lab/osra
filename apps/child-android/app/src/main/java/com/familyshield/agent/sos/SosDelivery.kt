@@ -53,6 +53,7 @@ internal class SosDelivery(
     private val enqueue: suspend (AlertDto, Long, SosDeliveryProgress) -> Boolean,
     private val finish: (AlertDto, delivered: Boolean) -> Unit,
     private val wait: suspend (Long) -> Unit = { delay(it) },
+    private val armSecondWake: (String) -> Unit = SosReconnect::armSecondWake,
 ) {
     suspend fun deliver(alert: AlertDto, sentAtMs: Long, delivery: SosDeliveryProgress) {
         when (pairing(alert)) {
@@ -63,6 +64,7 @@ internal class SosDelivery(
         // #1507: persist the SOS before the first try. A multi-minute outage (3 Dec failover: ~5 min of 503s)
         // outlasts the fast tries below, and the app can be closed mid-send; the WorkManager queue keeps
         // posting this same AlertDto until the server has it, and is cancelled when a fast try succeeds.
+        alert.dedupeKey?.let(armSecondWake)
         var queued = enqueue(alert, sentAtMs, delivery)
         var attempt = 0
         while (true) {
