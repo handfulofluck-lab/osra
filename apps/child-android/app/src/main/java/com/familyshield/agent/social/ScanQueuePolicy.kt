@@ -1,5 +1,7 @@
 package com.familyshield.agent.social
 
+import com.familyshield.agent.data.WaitingData
+
 /**
  * Plan 2.6 — the pure rules of the durable scan queue: how many rows a flush takes, when a row is
  * given up on, and which notification fields make a capture. JVM-tested; [SocialScanQueue] and
@@ -22,12 +24,9 @@ object ScanQueuePolicy {
      */
     const val MAX_ATTEMPTS: Int = 8
 
-    /** A capture older than this is no longer worth a scan: the parent would get a stale alert. */
-    const val MAX_AGE_MS: Long = 48 * 60 * 60 * 1000
-
-    /** Whether a row with [attempts] refusals created at [createdAtMs] should still be sent at [nowMs]. */
+    /** Whether a row with [attempts] refusals created at [createdAtMs] should still be sent at [nowMs], both on the waiting clock. */
     fun shouldKeep(attempts: Int, createdAtMs: Long, nowMs: Long): Boolean =
-        attempts < MAX_ATTEMPTS && nowMs - createdAtMs <= MAX_AGE_MS
+        attempts < MAX_ATTEMPTS && nowMs - createdAtMs < WaitingData.MAX_AGE_MS
 
     /** Flush is retried later when any row failed for a reason that can heal (network); 4xx counts against the row. */
     fun retryLater(anyNetworkFailure: Boolean, remaining: Int): Boolean = anyNetworkFailure && remaining > 0
@@ -35,6 +34,17 @@ object ScanQueuePolicy {
     /** #1900: a full flush that got rows settled and left more behind goes on, so a backlog does not wait for the next line. */
     fun continueBacklog(taken: Int, settled: Int, anyNetworkFailure: Boolean, remaining: Int): Boolean =
         !anyNetworkFailure && taken >= BATCH_SIZE && settled > 0 && remaining > 0
+
+    /**
+     * The rows of the next flush. [waiting] is in the order of time, with the troubled rows ([isAside]) last. When more
+     * wait than fit, the first request takes the newest ones, so a new line never waits behind a backlog, and the other
+     * places go to the oldest.
+     */
+    fun <R> nextBatch(waiting: List<R>, isAside: (R) -> Boolean): List<R> {
+        if (waiting.size <= BATCH_SIZE) return waiting
+        val newest = waiting.filterNot(isAside).takeLast(ITEMS_PER_REQUEST)
+        return newest + (waiting - newest.toSet()).take(BATCH_SIZE - newest.size)
+    }
 
     /**
      * Whether an HTTP status means the server refused what the request carries. 408 and 429 only ask to come back

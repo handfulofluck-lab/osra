@@ -5,6 +5,7 @@ import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.data.WaitingData
 import com.familyshield.agent.data.db.PendingScanDao
 import com.familyshield.agent.data.db.PendingScanEntity
 import com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity
@@ -89,8 +90,8 @@ class SocialScanOutageTest {
     }
 
     @Test
-    fun `lines older than 48 hours are still deleted unsent`() = runBlocking {
-        val old = System.currentTimeMillis() - ScanQueuePolicy.MAX_AGE_MS - 60_000L
+    fun `lines older than seven days are deleted unsent`() = runBlocking {
+        val old = System.currentTimeMillis() - WaitingData.MAX_AGE_MS - 60_000L
         val rig = Rig(rows = listOf(row(1, "stale", old)))
         rig.queue.flush()
         assertTrue(rig.posts.isEmpty())
@@ -119,7 +120,7 @@ class SocialScanOutageTest {
 
     @Test
     fun `one line the server always fails on holds nobody else up`() = runBlocking {
-        // Without the count, such a line would otherwise block the queue until its 48 hours end.
+        // Without the count, such a line would otherwise block the queue until its seven days end.
         val faults = mapOf<String, () -> SocialScanBatchResultDto>(
             "http 500" to { throw http(500) },
             "other number of answers" to { SocialScanBatchResultDto(emptyList()) },
@@ -154,17 +155,19 @@ class SocialScanOutageTest {
         rig.queue.flush()
         assertEquals(50, rig.delivered.size)
         withTimeout(10_000) { while (rig.dao.rows().isNotEmpty()) delay(50) }
-        assertEquals((1..55).map { "line-$it" }, rig.delivered)
+        assertEquals("the newest request first", ((50..55) + (1..49)).map { "line-$it" }, rig.delivered)
     }
 
     @Test
     fun `sending a backlog leaves room for the lines that arrive now`() = runBlocking {
-        // Mutant: counting old lines against the per-minute cap turns new lines away for a minute.
+        // Mutant: counting old lines against the per-minute pace makes the new line wait for a minute.
         val rig = Rig(rows = lines(40, createdAt = System.currentTimeMillis() - 3_600_000L))
         rig.queue.flush()
         assertEquals(40, rig.delivered.size)
         assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "new line", source = "notification", occurrenceId = "n-1"))
         assertEquals(listOf("new line"), rig.dao.rows().map { it.text })
+        rig.queue.flush()
+        assertEquals("new line", rig.delivered.last())
     }
 
     @Test
@@ -214,6 +217,20 @@ class SocialScanOutageTest {
     }
 
     @Test
+    fun `offline for three days, then protection ends for good, the way back sends nothing, not even a try`() = runBlocking {
+        // ADR-0094, row 11. No request ever went out for these lines, so nothing but the end itself can delete them.
+        val rig = Rig(rows = lines(20, createdAt = System.currentTimeMillis() - 3 * 24 * 3_600_000L))
+        rig.pause()
+        rig.end(ProtectionEnd.Kind.FINAL)
+        withTimeout(1_500) { while (rig.dao.rows().isNotEmpty()) delay(20) }
+        rig.resume()
+        rig.queue.flush()
+        delay(200)
+        assertEquals("no request at all", 0, rig.posts.size)
+        assertTrue(rig.dao.rows().isEmpty())
+    }
+
+    @Test
     fun `any other pause keeps the waiting lines, and they go out when it ends`() = runBlocking {
         // Mutant: deleting at every pause loses what was read while everything was allowed.
         for (kind in listOf(null, ProtectionEnd.Kind.PAUSE, ProtectionEnd.Kind.UNKNOWN)) {
@@ -233,9 +250,9 @@ class SocialScanOutageTest {
     }
 
     @Test
-    fun `the 48 hours go on during a pause`() = runBlocking {
+    fun `the seven days go on during a pause`() = runBlocking {
         val now = System.currentTimeMillis()
-        val rig = Rig(rows = listOf(row(1, "stale", now - ScanQueuePolicy.MAX_AGE_MS - 60_000L), row(2, "young", now)))
+        val rig = Rig(rows = listOf(row(1, "stale", now - WaitingData.MAX_AGE_MS - 60_000L), row(2, "young", now)))
         rig.pause()
         rig.queue.flush()
         assertEquals(listOf("young"), rig.dao.rows().map { it.text })
@@ -494,6 +511,8 @@ class SocialScanOutageTest {
         override suspend fun insertOnce(occurrenceId: String, scan: PendingScanEntity, committedAtMs: Long): Long? = insert(scan)
         override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
         override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows().sortedBy { it.createdAt }.take(limit)
+        override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
+            rows().filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()
         override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> =
             rows().filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
 
@@ -505,6 +524,8 @@ class SocialScanOutageTest {
         override suspend fun count(): Int = data.size
         override suspend fun countForScope(scope: String): Int = rows().count { it.scanScope == scope }
         override suspend fun deleteOtherScopes(scope: String): Int = deleteWhere { it.scanScope != scope }
+        override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
+        override suspend fun newestOf(app: String): Long? = null
         override suspend fun deleteForApp(app: String): Int = deleteWhere { it.app == app }
         private fun deleteWhere(match: (PendingScanEntity) -> Boolean): Int = synchronized(data) {
             val before = data.size
@@ -517,9 +538,11 @@ class SocialScanOutageTest {
             return synchronized(data) { data.size.also { data.clear() } }
         }
 
+        override suspend fun deleteOldestOfFullestChat(): Int = 0
+        override suspend fun apps(): List<String> = emptyList()
         override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = synchronized(data) {
             val before = data.size
-            data.removeAll { it.createdAt < olderThanMs || it.attempts >= maxAttempts }
+            data.removeAll { it.createdAt <= olderThanMs || it.attempts >= maxAttempts }
             before - data.size
         }
     }

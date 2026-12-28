@@ -114,6 +114,20 @@ class GalleryFamily {
         },
       };
 
+  Map<String, dynamic> get childRemovedAlert => {
+        ...alert('al-child-removed', 'warning', 'child_deleted', const Duration(hours: 1), title: 'Child removed', metadata: {
+          'bodyKey': 'alertBodyChildDeletedNoName',
+          'bodyParams': {'who': 'Nadia'},
+        }),
+        'childId': null,
+        'deviceId': null,
+      };
+
+  /// The server knows a kind of alert that this app has no text for.
+  Map<String, dynamic> get newerAlert => alert('al-newer', 'warning', 'child_deleted', const Duration(hours: 1),
+      body: "Maya's profile was moved to another family (a made-up text). Ask the other parent about it.",
+      metadata: {'bodyKey': 'alertBodyFromALaterVersion'});
+
   Map<String, dynamic> get computerZoneAlert =>
       alert('al-computer-zone', 'warning', 'tamper', const Duration(minutes: 4), metadata: {
         'type': 'computer_zone_changed',
@@ -189,10 +203,12 @@ class GalleryFamily {
           'features': {
             'app_blocking': 'ready',
             'screen_time': 'ready',
-            'web_filter': 'ready',
+            // What every iPhone says: one category only (#2288).
+            'web_filter': 'degraded',
             'location': 'degraded',
           },
           'missing': <String>[],
+          'webFilter': {'adultFilter': true, 'maxBlockedSites': 50, 'maxAllowedSites': 27},
           'groups': [
             {'id': 'g1', 'label': 'Games', 'apps': 4, 'categories': 1, 'sites': 0},
           ],

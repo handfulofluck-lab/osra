@@ -12,7 +12,12 @@ import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } 
 import { storeOneUploadAtATime, withoutStoredEvents } from "../lib/repeatedUpload.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
-import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands, takeBackConfirmation } from "../lib/deviceCommands.js";
+import { COMMAND_WAIT_HEADER, commandWaits, mayWait } from "../lib/commandWait.js";
+import { noteWaited } from "../lib/requestLog.js";
+import { leaveInFlight } from "../middleware/loadShedding.js";
+import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, commandReceipt, enqueueDeviceCommand, enqueueFailedDeviceCommand, enqueueResetPin, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands, takeBackConfirmation } from "../lib/deviceCommands.js";
+import { hashParentPin, parentPinRefusalCode } from "../lib/parentPin.js";
+import { recentSecurityChange } from "../lib/securityChange.js";
 import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingAdult.js";
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
@@ -23,7 +28,7 @@ import {
 } from "../lib/deviceSetup.js";
 import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
 import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
-import { childAccountSinceUpdate, commandRefusal, parseCapabilities, setupFor, withStoredAlwaysOpen, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
+import { childAccountSinceUpdate, commandRefusal, parseCapabilities, resetPinRefusal, setupFor, withStoredAlwaysOpen, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
   PUSH_TOKEN_HEADER,
@@ -109,6 +114,9 @@ const CommandSchema = z.object({
   ]),
   payload: z.record(z.unknown()).optional(),
 });
+
+/** #1108: the body of `POST /:id/reset-pin`. The PIN's own rules are `parentPinRefusalCode`'s, not this shape's. */
+const ResetPinSchema = z.object({ pin: z.string().min(1).max(32) }).merge(ReauthSchema).strict();
 
 const AckSchema = z.object({
   // `lost`: a Windows computer takes back the `ok` it gave to a Lock or Pause.
@@ -1053,6 +1061,109 @@ export async function deviceRoutes(app: FastifyInstance) {
     const message = await enqueueDeviceCommand(id, parsed.data.command, payload, { requestedBy: user.sub });
     return { published: true, status: "pending", ...message };
   });
+
+  /**
+   * #1108 / #894: "Reset child's PIN". A parent who forgot the OSRA PIN on a child's phone types a new one here;
+   * nobody can read the old one, in this API or anywhere (threat model #894, Ahmed's R3 ruling on #1108).
+   *
+   * - Its own route, not `CommandSchema`: a parent supplies a PIN, never a payload. The API derives the hash.
+   * - Order matters. The device check comes before anything is hashed or stored, so a phone that cannot take
+   *   the command never has a row (`resetPinRefusal`). Then re-auth (password, plus a fresh code when MFA is
+   *   on): the parent phone's own lock is not enough, because children often know it. A failed re-auth writes
+   *   nothing and never touches the child phone's own PIN lockout.
+   * - An account whose password or second factor changed in the last 24 hours is refused, and every parent is
+   *   told. It is checked only after re-auth, so a wrong password learns nothing about the account.
+   * - The PIN lives only in this handler's memory. Its hash lives in one 15-minute row (`enqueueResetPin`) and
+   *   never in a response, the history, pub/sub, a push or a log.
+   * - Every parent gets a `device_pin_reset` alert, the sender included, that no setting can silence.
+   */
+  app.post(
+    "/:id/reset-pin",
+    {
+      preHandler: [requireParent, requirePermission("devices"), requireFamily({ model: "device", hidePending: true })],
+      config: { rateLimit: AUTH_RATE_LIMIT },
+    },
+    async (req, reply) => {
+      const parsed = ResetPinSchema.safeParse(req.body);
+      // The zod error is not echoed: its issues can quote the value, and the value here is a PIN or a password.
+      if (!parsed.success) return reply.code(400).send({ error: "invalid_body" });
+      const { id } = req.params as { id: string };
+      const user = req.user as AuthedUser & { sub: string };
+      const device = (req as unknown as {
+        device: {
+          id: string;
+          childId: string;
+          platform: string;
+          model?: string | null;
+          pairedAt: Date | string | null;
+          capabilities?: unknown;
+          capabilitiesReportedAt?: Date | string | null;
+          child?: { familyId?: string };
+        };
+      }).device;
+      const unsupported = resetPinRefusal({
+        platform: device.platform,
+        pairedAt: device.pairedAt,
+        capabilities: device.capabilities ?? null,
+        capabilitiesReportedAt: device.capabilitiesReportedAt ?? null,
+      });
+      if (unsupported) return reply.code(409).send({ error: unsupported });
+      const weak = parentPinRefusalCode(parsed.data.pin);
+      if (weak) return reply.code(400).send({ error: weak });
+      // A new PIN keeps protection on, so it needs active consent like `lock`.
+      if (!(await assertProcessingAllowed(device.childId, reply))) return;
+      const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
+      if (!parent) return reply.code(404).send({ error: "parent_not_found" });
+      const reauth = await checkReauth(parent, { password: parsed.data.password, mfaCode: parsed.data.mfaCode });
+      if (reauth) return reply.code(401).send({ error: reauth });
+
+      const familyId = device.child?.familyId ?? user.familyId;
+      const who = parent.displayName?.trim() || "A parent";
+      const phone = device.model?.trim() || "a phone";
+      const alertBase = { childId: device.childId, familyId, deviceId: id, severity: "warning" as const, category: "device_pin_reset" };
+
+      const waitUntil = recentSecurityChange(parent.lastSecurityChangeAt);
+      if (waitUntil) {
+        try {
+          await raiseAlertOnce({
+            ...alertBase,
+            title: "PIN reset refused",
+            body: `${who} tried to reset the PIN on ${phone}. OSRA refused because the password or sign-in codes on that account changed in the last 24 hours.`,
+            bodyKey: "alertBodyDevicePinResetRefused",
+            params: { who, device: phone },
+            metadata: { type: "device_pin_reset_refused", requestedBy: user.sub },
+            // One notice per phone and account change: repeated tries say nothing new.
+            dedupeKey: `pin_reset_refused|${user.sub}|${parent.lastSecurityChangeAt!.toISOString()}`,
+          });
+        } catch (err) {
+          req.log.error({ err, metric: "pin_reset_alert_not_recorded" }, "refused PIN reset alert not recorded");
+        }
+        return reply.code(409).send({ error: "recent_account_change", retryAt: waitUntil.toISOString() });
+      }
+
+      const queued = await enqueueResetPin(id, await hashParentPin(parsed.data.pin), { requestedBy: user.sub });
+      if (!queued.ok) {
+        if (queued.error === "device_not_paired") return reply.code(409).send({ error: queued.error });
+        reply.header("retry-after", String(queued.retryAfterSeconds));
+        return reply.code(429).send({ error: queued.error, retryAfterSeconds: queued.retryAfterSeconds });
+      }
+      try {
+        await raiseAlertOnce({
+          ...alertBase,
+          title: "PIN reset sent",
+          body: `${who} sent a new PIN to ${phone}. The old PIN stops working when the phone receives it.`,
+          bodyKey: "alertBodyDevicePinReset",
+          params: { who, device: phone },
+          metadata: { type: "device_pin_reset", requestedBy: user.sub, commandId: queued.message.id },
+          dedupeKey: `pin_reset|${queued.message.id}`,
+        });
+      } catch (err) {
+        // The command has committed; failing the request would make the parent send a second one.
+        req.log.error({ err, metric: "pin_reset_alert_not_recorded" }, "PIN reset alert not recorded");
+      }
+      return reply.code(202).send({ command: { id: queued.message.id, status: "pending", expiresAt: queued.message.expiresAt } });
+    },
+  );
   /**
    * Agent drain (Phase 2b). Device JWT only — a parent token used to be able to consume the queue
    * (probe note B11); parents read `/commands/history` instead. `?ack=1` declares an ack-capable
@@ -1065,6 +1176,10 @@ export async function deviceRoutes(app: FastifyInstance) {
    * #760 device row: `?peek=1` returns pending rows without claiming them, so the notification service
    * extension can look for a `ring` before it commits AlarmKit. A peek still counts as a poll, so the
    * cadence headers and last-seen refresh behave the same way.
+   *
+   * #2354: `?wait=1` from a computer lets a question with nothing to fetch wait (`lib/commandWait.ts`). The answer
+   * carries `X-Command-Wait`: `again` = ask once more now, `off` = after `X-Poll-After`. No header, from an older
+   * server or with any other status, means `off` too.
    */
   app.get("/:id/commands", { preHandler: requireFamily({ model: "device" }) }, async (req, reply) => {
     const { id } = req.params as { id: string };
@@ -1074,13 +1189,21 @@ export async function deviceRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: an agent polling for commands learns from a 428 that monitoring is paused. The same answer
     // carries the parent's waiting safe commands (Unlock and the like), so no phone stays locked. `?release=1` says
     // that this build runs them from there. Without it they stay waiting: an older build would throw them away.
-    const device = (req as unknown as { device: PolledDevice & { childId: string; updateChannel: string | null } }).device;
+    const device = (req as unknown as { device: PolledDevice & { childId: string; updateChannel: string | null; pairedAt: Date | null } }).device;
     const peek = (req.query as { peek?: string })?.peek === "1";
     const runsReleases = (req.query as { release?: string })?.release === "1";
     const waiting = async () => {
       if (peek) return { releaseCommands: await peekReleaseCommands(id) };
       return runsReleases ? { releaseCommands: await claimReleaseCommands(id) } : {};
     };
+    // It listens before consent and queue are read, so a change in between ends the wait. It waits after them.
+    const asksToWait = !peek && (req.query as { wait?: string })?.wait === "1" && mayWait(device);
+    const wait = asksToWait ? await commandWaits.open(id) : null;
+    // Sent, failed or hung up: the place is free again.
+    if (wait) {
+      if (reply.raw.destroyed) wait.close();
+      else reply.raw.once("close", () => wait.close());
+    }
     if (device?.childId && !(await assertDeviceReadAllowed(device.childId, reply, waiting))) return;
     // ADR-0047: lazy timeout even with JOBS_ENABLED=0; completion itself is never inferred from this poll.
     if (device) {
@@ -1125,6 +1248,14 @@ export async function deviceRoutes(app: FastifyInstance) {
       reply.header(UPDATE_CHANNEL_HEADER, "test");
     }
     if (device) await touchLastSeen(device);
+    if (wait && commands.length === 0) {
+      const since = performance.now();
+      leaveInFlight(req);
+      reply.header(COMMAND_WAIT_HEADER, await wait.over);
+      noteWaited(req, performance.now() - since);
+    } else if (asksToWait) {
+      reply.header(COMMAND_WAIT_HEADER, wait?.answerNow() ?? "off");
+    }
     return commands;
   });
 
@@ -1224,6 +1355,17 @@ export async function deviceRoutes(app: FastifyInstance) {
     const limit = Number((req.query as { limit?: string })?.limit ?? 20);
     const items = await listDeviceCommands(id, Number.isFinite(limit) ? limit : 20);
     return { items };
+  });
+
+  /**
+   * #1108: one command's receipt by id, for a parent waiting on it. The history above stops at 100 rows, so a
+   * command that fell out of it would otherwise look lost. Never the payload; an id of another device is 404.
+   */
+  app.get("/:id/commands/:commandId", { preHandler: [requireParent, requireFamily({ model: "device", hidePending: true })] }, async (req, reply) => {
+    const { id, commandId } = req.params as { id: string; commandId: string };
+    const command = await commandReceipt(id, commandId);
+    if (!command) return reply.code(404).send({ error: "command_not_found" });
+    return { command };
   });
 
   /**
