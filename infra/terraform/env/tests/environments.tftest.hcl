@@ -178,6 +178,11 @@ run "staging_defaults_are_unchanged" {
   }
 
   assert {
+    condition     = length(aws_cloudwatch_metric_alarm.email_volume) == 0 && length(aws_cloudwatch_log_metric_filter.sos_email) == 0 && length(aws_cloudwatch_metric_alarm.sos_email) == 0
+    error_message = "with alarms_enabled false there are no e-mail alarms (#637)"
+  }
+
+  assert {
     condition     = length(aws_cloudwatch_log_metric_filter.retention) == 0 && length(aws_cloudwatch_metric_alarm.retention_failed) == 0 && length(aws_cloudwatch_metric_alarm.retention_missing) == 0
     error_message = "with alarms_enabled false there are no deletion-job filters or alarms (#1377)"
   }
@@ -1304,6 +1309,16 @@ run "production_settings" {
   assert {
     condition     = alltrue([for a in aws_cloudwatch_metric_alarm.family_plan : length(a.alarm_actions) == 1 && length(coalesce(a.ok_actions, [])) == 0])
     error_message = "family plan alarms mail on ALARM only, not on every return to OK (#816 R3)"
+  }
+  # SES counts the e-mails itself. The day number stays below the 200 a day of an SES sandbox, or it could never ring there.
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.email_volume) == 2 && alltrue([for a in aws_cloudwatch_metric_alarm.email_volume : a.namespace == "AWS/SES" && a.metric_name == "Send" && a.statistic == "Sum" && length(coalesce(a.dimensions, {})) == 0 && length(a.alarm_actions) == 1]) && aws_cloudwatch_metric_alarm.email_volume["day"].threshold < 200 && aws_cloudwatch_metric_alarm.email_volume["day"].period == 86400 && aws_cloudwatch_metric_alarm.email_volume["hour"].period == 3600
+    error_message = "production must ring when unusually many e-mails leave (#637)"
+  }
+  # The texts must match the lines of services/api/src/lib/sosDelivery.ts, which sos-delivery.test.ts pins.
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.sos_email["sos-email-refused"].pattern == "\"[sos] out-of-band outcome\" -\"emailFailed=0\"" && aws_cloudwatch_log_metric_filter.sos_email["sos-email-not-set-up"].pattern == "\"[sos] out-of-band outcome\" -\"emailUnconfigured=0\"" && aws_cloudwatch_log_metric_filter.sos_email["sos-email-dispatch-failed"].pattern == "\"[sos] out-of-band dispatch failed\"" && alltrue([for a in aws_cloudwatch_metric_alarm.sos_email : a.threshold == 0 && a.period == 60 && length(a.alarm_actions) == 1])
+    error_message = "production must ring on the first SOS e-mail that was refused or not sent (#2027)"
   }
   assert {
     condition     = aws_cloudwatch_log_metric_filter.retention["retention-run-failed"].pattern == "{ $.event = \"retention_run_failed\" }" && aws_cloudwatch_log_metric_filter.retention["retention-run-completed"].pattern == "{ $.event = \"retention_run_completed\" }"
