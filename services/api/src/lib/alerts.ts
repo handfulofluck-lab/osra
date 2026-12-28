@@ -111,6 +111,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyAccessibilityRestored: [],
   alertBodyBatteryExemptionLost: [],
   alertBodyNotificationsOff: [],
+  alertBodyPreciseLocationOff: ["childName"],
   alertBodyPermissionMissing: ["childName", "steps"],
   alertBodyPhoneBlockedScreen: [],
   alertBodyComputerPartNotStarted: [],

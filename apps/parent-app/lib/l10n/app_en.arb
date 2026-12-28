@@ -181,15 +181,48 @@
   "internetResumeUnconfirmed": "Resume not confirmed",
   "internetConfirmAll": "Confirmed on all devices",
   "internetConfirmCount": "Confirmed on {done} of {total} devices",
-  "@internetConfirmCount": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+  "@internetConfirmCount": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "internetExcluded": "{device} is not included",
-  "@internetExcluded": {"placeholders": {"device": {"type": "String"}}},
+  "@internetExcluded": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "internetUnavailable": "{device} has not confirmed yet",
-  "@internetUnavailable": {"placeholders": {"device": {"type": "String"}}},
+  "@internetUnavailable": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "internetWaitingOn": "Waiting for {device} to confirm",
-  "@internetWaitingOn": {"placeholders": {"device": {"type": "String"}}},
+  "@internetWaitingOn": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "internetNotConfirmed": "{device} did not confirm",
-  "@internetNotConfirmed": {"placeholders": {"device": {"type": "String"}}},
+  "@internetNotConfirmed": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "pauseInternetTitle": "Pause internet for {name}?",
   "@pauseInternetTitle": {
     "placeholders": {
@@ -209,6 +242,8 @@
   "pauseInternetBody": "Websites and apps that need the internet stop working until you resume. On phones and tablets, apps on your “Always allowed” list keep working. On iPhone and iPad, all other apps except Phone close too.",
   "internetRetryPause": "Send pause to all devices again",
   "internetRetryResume": "Send resume to all devices again",
+  "internetRetryPauseSentence": "Send pause to all devices again.",
+  "internetRetryResumeSentence": "Send resume to all devices again.",
   "resumeInternetBody": "Saved app and website rules still apply.",
   "pause": "Pause",
   "resume": "Resume",
@@ -1338,10 +1373,10 @@
   "forgotPasswordNetwork": "Couldn't reach OSRA. Check your connection and try again.",
   "mfaEnabledOtherDevicesSignedOut": "Two-step verification is on. Your other devices were signed out.",
   "mfaReauthTitle": "Confirm it is you",
-  "mfaReauthExplanation": "Enter your password or a current authenticator code.",
   "mfaReauthCode": "Authenticator code",
   "mfaReauthRequired": "Enter your password or a current authenticator code.",
   "mfaReauthFailed": "That password or code was not accepted.",
+  "mfaReauthBoth": "Enter your password and a current authenticator code.",
   "mfaReauthPasswordExplanation": "Enter your account password to create new recovery codes.",
   "mfaReauthPasswordRequired": "Enter your password.",
   "mfaReauthPasswordFailed": "That password was not accepted.",
@@ -1358,7 +1393,7 @@
   "mfaVerify": "Turn on two-step verification",
   "mfaVerifying": "Checking…",
   "mfaInvalidCode": "That code was not accepted. Check the clock on your phone and try the next code.",
-  "mfaNotEnrolled": "Start the setup again — no authenticator is enrolled yet.",
+  "mfaNotEnrolled": "This setup no longer works. Start again.",
   "mfaSessionError": "Your session ended. Sign in again and retry.",
   "mfaRecoveryExpired": "This recovery session has ended. Start recovery again.",
   "mfaTooManyAttempts": "Too many attempts. Wait a minute and try again.",
@@ -1751,7 +1786,7 @@
   "mfaResetLinkExpired": "That link has expired or was already used.",
   "mfaResetEntry": "No recovery code left? Request a reset",
   "mfaResetSettingsEntry": "Lost your authenticator and recovery codes?",
-  "mfaResetSetupNote": "If you lose the authenticator and every one of these codes, you can only get back in with a family witness: a paired child device or another owner or co-parent.",
+  "mfaResetSetupNote": "If you lose your sign-in method and all of these codes, you can only get back in with the help of your family: a code on a paired child's phone, or another owner or co-parent who approves it.",
   "mfaResetWaitingTitle": "Reset in progress",
   "mfaResetStageMailboxTitle": "Check your email",
   "mfaResetStageMailboxBody": "Open the reset link sent to this account's email within 30 minutes. Opening the link puts an 8-digit code on your child's phone. If another parent is going to approve instead, they must do it from their app.",
@@ -2119,6 +2154,8 @@
   "grantUsbDebugging": "USB debugging off",
   "grantInstallUpdates": "Allow OSRA Kids to install its updates",
   "phoneSetupUpdateStale": "This phone could not check for the latest OSRA Kids update.",
+  "updateWindowsFirstTitle": "Update Windows first",
+  "updateWindowsFirstBody": "OSRA Kids can't update on this computer until Windows has all its updates.",
   "phoneSetupRulesNotActive": "Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.",
   "grantNotificationListener": "Notification access",
   "grantNotifications": "OSRA Kids notifications",
@@ -2231,7 +2268,7 @@
   "errorServerUnavailable": "OSRA is not responding right now. Try again in a few minutes.",
   "errorSomethingWentWrong": "Something went wrong. Try again.",
   "authSignInFailed": "Something went wrong. Try again.",
-  "authMfaReenrollRequired": "Two-step verification was reset but not finished. Open \"Lost your authenticator?\" if you still have the setup screen open; otherwise contact support.",
+  "authMfaReenrollRequired": "Your two-step verification was reset, but the new authenticator isn't set up yet. Tap \"Lost your authenticator?\" and request a reset again.",
   "familyInviteFailed": "Couldn't send invite. Check the email and try again.",
   "digestPrefsTimezonePickerTitle": "Choose time zone",
   "digestPrefsTimezoneSearchHint": "Search city or offset (for example Dubai, +4)",
@@ -3168,8 +3205,12 @@
   "homeRecordedOfLimit": "{used} recorded · Limit {limit}",
   "@homeRecordedOfLimit": {
     "placeholders": {
-      "used": { "type": "String" },
-      "limit": { "type": "String" }
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
     }
   },
   "homeRecordedOnly": "{used} recorded",
@@ -3360,10 +3401,18 @@
   "insightsRingRecordedOnly": "{used} recorded",
   "insightsRingLimitOnly": "Limit {limit}",
   "@insightsRingRecordedOnly": {
-    "placeholders": { "used": { "type": "String" } }
+    "placeholders": {
+      "used": {
+        "type": "String"
+      }
+    }
   },
   "@insightsRingLimitOnly": {
-    "placeholders": { "limit": { "type": "String" } }
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
   },
   "insightsAttributedToApps": "Time attributed to apps",
   "insightsAttributedCenterCaption": "across apps",
@@ -3376,28 +3425,45 @@
   "insightsTrendDayPointA11y": "{date}, {amount} recorded",
   "@insightsTrendDayPointA11y": {
     "placeholders": {
-      "date": { "type": "String" },
-      "amount": { "type": "String" }
+      "date": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
     }
   },
-
   "@insightsBreakdownHeaderA11y": {
     "placeholders": {
-      "basis": { "type": "String" },
-      "total": { "type": "String" }
+      "basis": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
     }
   },
   "@insightsAppShareA11y": {
     "placeholders": {
-      "app": { "type": "String" },
-      "amount": { "type": "String" },
-      "pct": { "type": "int" }
+      "app": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "pct": {
+        "type": "int"
+      }
     }
   },
   "@insightsTrendRecordedPeakAndAvg": {
     "placeholders": {
-      "peak": { "type": "String" },
-      "avg": { "type": "String" }
+      "peak": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      }
     }
   },
   "insightsCategoriesTitle": "Time by category",
@@ -3487,6 +3553,15 @@
   "verifyEmailResendFailed": "Couldn't send that. Check your connection and try again.",
   "@verifyEmailResendFailed": {
     "description": "#1305 item 12: the resend request itself failed (network)."
+  },
+  "verifyEmailSendFailed": "We couldn't send the email to {email}. Try again in a few minutes.",
+  "@verifyEmailSendFailed": {
+    "description": "#2251: our server could not send the confirmation email. The address stands in the sentence.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
   },
   "phoneSectionTitle": "Text-message codes",
   "phoneSectionBody": "Get a 6-digit sign-in code by text message. If you also set up an authenticator app, OSRA asks for its code instead.",
@@ -4302,6 +4377,16 @@
   "aboutDeviceAppKids": "OSRA Kids",
   "alertTitleNotificationsOff": "OSRA Kids notifications are off",
   "alertBodyNotificationsOff": "OSRA Kids can't show its notice on your child's phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.",
+  "alertTitlePreciseLocationOff": "Precise location was switched off",
+  "alertBodyPreciseLocationOff": "{childName}'s phone now shares only a rough location. You may not get alerts when {childName} arrives or leaves. On that phone, turn on precise location for OSRA Kids.",
+  "@alertBodyPreciseLocationOff": {
+    "description": "Alert body when the exact location was switched off on the child's phone after the setup.",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
   "alertTitleBatteryExemptionLost": "Battery setting needs attention",
   "alertBodyBatteryExemptionLost": "This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".",
   "alertTitlePermissionMissing": "A permission is missing",
@@ -4671,6 +4756,246 @@
   "@setupMonitoringInAppSearchLoadFailed": {
     "description": "Recoverable error line on the setup search disclosure when the child's ruleset fails to load (#1856 / #1882)."
   },
+  "planTitle": "Family plan",
+  "@planTitle": {
+    "description": "Settings row and title of the family plan screen."
+  },
+  "planIntro": "One plan covers every child and device in your family.",
+  "@planIntro": {
+    "description": "What the plan covers."
+  },
+  "planActive": "Your family plan is active.",
+  "@planActive": {
+    "description": "The plan is running."
+  },
+  "planRenewsOn": "Renews on {date}",
+  "@planRenewsOn": {
+    "description": "Next automatic payment.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "12 January 2027"
+      }
+    }
+  },
+  "planEndsOn": "Ends on {date}",
+  "@planEndsOn": {
+    "description": "The plan will not renew.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "12 January 2027"
+      }
+    }
+  },
+  "planAppStoreName": "the App Store",
+  "@planAppStoreName": {
+    "description": "Apple’s store as it reads inside a sentence (\"in the App Store\"). It fills {store} in the other plan strings. Keep the brand App Store in Latin letters."
+  },
+  "planGrace": "Your last payment didn’t go through. Update your payment method in {store} soon, or OSRA will pause and stop protecting your children’s devices.",
+  "@planGrace": {
+    "description": "Renewal payment failed; service still runs for a short time. Warning before a pause.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planGraceCoParent": "The last payment for your family plan didn’t go through. Ask the family owner to update the payment method soon, or OSRA will pause and stop protecting your children’s devices.",
+  "@planGraceCoParent": {
+    "description": "Same moment as planGrace, for a parent who is not the family owner and cannot change the payment."
+  },
+  "planOnHold": "OSRA is paused because your payment didn’t go through. Your children’s devices are not protected. Update your payment method in {store} to start again. The devices stay paired.",
+  "@planOnHold": {
+    "description": "Service is paused because the renewal payment failed. Nothing is unpaired.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planOnHoldCoParent": "OSRA is paused because a payment didn’t go through. Your children’s devices are not protected. Ask the family owner to update the payment method. The devices stay paired.",
+  "@planOnHoldCoParent": {
+    "description": "Same moment as planOnHold, for a parent who is not the family owner."
+  },
+  "planPaused": "OSRA is paused because the subscription is paused in {store}. Your children’s devices are not protected. Resume the subscription there to start again.",
+  "@planPaused": {
+    "description": "The parent paused the subscription in the store.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planPausedCoParent": "OSRA is paused because the subscription is paused. Your children’s devices are not protected. Ask the family owner to resume it.",
+  "@planPausedCoParent": {
+    "description": "Same moment as planPaused, for a parent who is not the family owner."
+  },
+  "planPending": "Your payment is still being processed by {store}. The plan starts when it goes through.",
+  "@planPending": {
+    "description": "First payment has not cleared yet.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planEnding": "Your family plan ends on {date}. After that, OSRA stops protecting your children’s devices.",
+  "@planEnding": {
+    "description": "Warning in the last 7 days of a plan that will not renew.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "January 12, 2027"
+      }
+    }
+  },
+  "planEnded": "Your family plan has ended. Your children’s devices are not protected.",
+  "@planEnded": {
+    "description": "The family had a plan and it ended."
+  },
+  "planNone": "Your family does not have a plan yet.",
+  "@planNone": {
+    "description": "The family never had a plan."
+  },
+  "planUnknown": "This version of the app can’t show your plan. Update the OSRA app.",
+  "@planUnknown": {
+    "description": "The app cannot read the plan status, usually because it is out of date."
+  },
+  "planMonthly": "Monthly",
+  "@planMonthly": {
+    "description": "Name of the monthly choice."
+  },
+  "planYearly": "Yearly",
+  "@planYearly": {
+    "description": "Name of the yearly choice."
+  },
+  "planPricePerMonth": "{price} per month",
+  "@planPricePerMonth": {
+    "description": "Price as the store formats it, per month.",
+    "placeholders": {
+      "price": {
+        "type": "String",
+        "example": "$4.99"
+      }
+    }
+  },
+  "planPricePerYear": "{price} per year",
+  "@planPricePerYear": {
+    "description": "Price as the store formats it, per year.",
+    "placeholders": {
+      "price": {
+        "type": "String",
+        "example": "$49.99"
+      }
+    }
+  },
+  "planSubscribe": "Subscribe",
+  "@planSubscribe": {
+    "description": "Button that opens the store purchase sheet."
+  },
+  "planResubscribe": "Subscribe again",
+  "@planResubscribe": {
+    "description": "Same button for a family whose plan ended."
+  },
+  "planAutoRenewNote": "The subscription renews automatically until you cancel. You can cancel at any time in {store}.",
+  "@planAutoRenewNote": {
+    "description": "Renewal terms next to the price. Both stores require this.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planTermsLink": "Terms of use",
+  "@planTermsLink": {
+    "description": "Link to the terms of use."
+  },
+  "planPrivacyLink": "Privacy policy",
+  "@planPrivacyLink": {
+    "description": "Link to the privacy policy."
+  },
+  "planRestore": "Restore purchases",
+  "@planRestore": {
+    "description": "Button that looks for a purchase already made. Never charges."
+  },
+  "planRestoreNone": "No purchase was found for this store account.",
+  "@planRestoreNone": {
+    "description": "Restore found nothing."
+  },
+  "planManage": "Manage in {store}",
+  "@planManage": {
+    "description": "Button that opens the subscription page of the store.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planUpdatePayment": "Update payment",
+  "@planUpdatePayment": {
+    "description": "Button on the warning that a payment failed."
+  },
+  "planOtherStore": "This plan was bought in {store} and is managed there.",
+  "@planOtherStore": {
+    "description": "Bought on the other kind of phone. No link to a payment page.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "App Store"
+      }
+    }
+  },
+  "planOwnerOnly": "Only the family owner can subscribe or change the plan.",
+  "@planOwnerOnly": {
+    "description": "Shown to a parent who is not the family owner."
+  },
+  "planConfirmEmail": "Confirm your email address first, then subscribe. You have not been charged.",
+  "@planConfirmEmail": {
+    "description": "Asked before any money is taken."
+  },
+  "planStoreUnavailable": "We can’t reach {store} right now. Try again later.",
+  "@planStoreUnavailable": {
+    "description": "The store cannot sell right now.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planPurchaseFailed": "That didn’t work. If you see a payment in {store}, tap Restore purchases.",
+  "@planPurchaseFailed": {
+    "description": "The store reported a failed purchase or restore.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planConfirming": "Your payment went through and we are still confirming it. Do not pay again.",
+  "@planConfirming": {
+    "description": "Paid in the store, not yet confirmed by our server."
+  },
+  "planCheckAgain": "Check again",
+  "@planCheckAgain": {
+    "description": "Button beside planConfirming."
+  },
+  "planOtherFamily": "This purchase belongs to another family account.",
+  "@planOtherFamily": {
+    "description": "The store account already pays for a different family."
+  },
+  "planLoadFailed": "Couldn’t load your plan.",
+  "@planLoadFailed": {
+    "description": "The plan could not be read from the server."
+  },
   "commandResetPin": "Reset PIN",
   "statusUnconfirmed": "Not confirmed by the device",
   "resetPinTitle": "Reset the PIN on {device}",
@@ -4688,6 +5013,9 @@
   "resetPinWaiting": "Sent. Waiting for your child's phone",
   "resetPinWaitingDetail": "The phone needs to be on and online. The request ends after 15 minutes.",
   "resetPinChanged": "PIN changed",
+  "resetPinStillOpen": "{name}'s phone was opened with the old PIN and may still be open. You can lock it now.",
+  "@resetPinStillOpen": {"description": "On the page after a PIN reset, only while the phone is still open from an unlock with the parent PIN. {name} is the child.", "placeholders": {"name": {"type": "String"}}},
+  "resetPinLockNow": "Lock now",
   "resetPinNotDelivered": "Not delivered",
   "resetPinNotDeliveredDetail": "Your child's phone didn't receive the new PIN in time. The old PIN still works.",
   "resetPinUnconfirmed": "Couldn't confirm whether the PIN changed",
@@ -5033,5 +5361,17 @@
   "resetPinAfterAuthenticator": "You can reset a PIN 24 hours after you set up the authenticator app.",
   "@resetPinAfterAuthenticator": {
     "description": "Only on Reset PIN, below authenticatorNeeded: a new authenticator starts a 24-hour wait."
-  }
+  },
+  "alertTitleAfterRestore": "Please check your family's settings",
+  "@alertTitleAfterRestore": {"description": "An alert to every parent, once after a restore from a backup. The words are the email's (services/api/data/email-l10n)."},
+  "alertBodyAfterRestoreCheckSettings": "We had to restore OSRA from a backup. Changes made between {from} and {to} may be missing. Please look at these once:",
+  "@alertBodyAfterRestoreCheckSettings": {"description": "Then the lines alertAfterRestoreRules, …Notifications, …BirthDates and …Devices.", "placeholders": {"from": {"type": "String"}, "to": {"type": "String"}}},
+  "alertAfterRestoreRules": "Rules, time limits and blocked sites: is everything as you set it?",
+  "alertAfterRestoreNotifications": "Notifications and message checks: are the right people and alerts switched on?",
+  "alertAfterRestoreBirthDates": "Dates of birth: are they still right for each child?",
+  "alertAfterRestoreDevices": "Devices: if you connected a device in that time, connect it again. Open your child's page and tap Pair a device.",
+  "alertAfterRestoreTime": "{time} ({zone})",
+  "@alertAfterRestoreTime": {"description": "{from} and {to} of alertBodyAfterRestoreCheckSettings: date and time, then the family's time zone, like the email.", "placeholders": {"time": {"type": "String"}, "zone": {"type": "String"}}},
+  "alertAfterRestoreButton": "Check settings",
+  "@alertAfterRestoreButton": {"description": "Below the alert. Opens Settings."}
 }
