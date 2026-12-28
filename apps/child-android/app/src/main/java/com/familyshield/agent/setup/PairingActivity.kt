@@ -340,6 +340,8 @@ class PairingActivity : ComponentActivity() {
         if (activeGuidedStage == GuidedStage.COMPLETE) showComplete()
     }
 
+    /** `elapsedRealtime` of the last question to Android about location or notifications. */
+    private var askedAndroidAtMs = 0L
     private var askedForPreciseLocation = false
     private var couldExplainPreciseLocation = false
 
@@ -355,6 +357,7 @@ class PairingActivity : ComponentActivity() {
                 hasFineNow = grants.holds(android.Manifest.permission.ACCESS_FINE_LOCATION),
                 couldExplainBefore = couldExplainPreciseLocation,
                 couldExplainAfter = shouldShowRequestPermissionRationale(android.Manifest.permission.ACCESS_FINE_LOCATION),
+                answeredAfterMs = android.os.SystemClock.elapsedRealtime() - askedAndroidAtMs,
             )
         ) {
             askedForPreciseLocation = false
@@ -397,6 +400,7 @@ class PairingActivity : ComponentActivity() {
             answeredBefore = notificationsAnsweredBefore,
             couldExplainBefore = couldExplainNotifications,
             couldExplainAfter = shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS),
+            answeredAfterMs = android.os.SystemClock.elapsedRealtime() - askedAndroidAtMs,
         )
         NotificationQuestion.markAnswered(this)
         skippedPermissionSteps.add(OnboardingPolicy.Grant.NOTIFICATIONS)
@@ -413,6 +417,7 @@ class PairingActivity : ComponentActivity() {
         couldExplainNotifications = shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)
         awaitingExternalSetupReturn = true
         TamperState.beginOwnPermissionPrompt()
+        askedAndroidAtMs = android.os.SystemClock.elapsedRealtime()
         runCatching { notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
             .onFailure { TamperState.endOwnPermissionPrompt() }
     }
@@ -2856,6 +2861,7 @@ class PairingActivity : ComponentActivity() {
         )
         awaitingExternalSetupReturn = true
         TamperState.beginOwnPermissionPrompt()
+        askedAndroidAtMs = android.os.SystemClock.elapsedRealtime()
         runCatching { locationPermissionLauncher.launch(perms) }
             .onFailure { TamperState.endOwnPermissionPrompt() }
     }
