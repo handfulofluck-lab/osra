@@ -214,3 +214,65 @@ jobs:
           name: windows-11-${{ matrix.rid }}-${{ matrix.part }}
           path: apps/agent-desktop/artifacts/logs
           if-no-files-found: ignore
+
+  # #2287: GitHub has no Windows 10. Windows Server 2022 is the oldest Windows it offers, so this is a hint and not a check
+  # of Windows 10, which is done by hand. The installer refuses this server, as it should; the registry says Windows 10 here.
+  oldest-windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [lifecycle, web-filter]
+    env:
+      DOTNET_ROLL_FORWARD: Major
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: apps/agent-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build the packages
+        run: |
+          foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
+            dotnet publish $project -c Release -r win-x64 --self-contained true -o artifacts/new
+            if ($LASTEXITCODE -ne 0) { throw "$project did not publish." }
+          }
+          dotnet publish tests/WebFilterProbe -c Release -r win-x64 --self-contained true -o artifacts/web-filter-probe
+          if ($LASTEXITCODE -ne 0) { throw 'The test helper did not publish.' }
+          dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
+          ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
+          Copy-Item -Recurse artifacts/new artifacts/old
+          Add-Content -Path artifacts/old/OSRA.Service.deps.json -Value ' '
+          Set-Content -Path artifacts/old/obsolete-0.0.9-test-only.txt -Value 'old-only test file; must not survive the update' -Encoding utf8
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+      - name: Say which machine this is, then let the registry say Windows 10 at the limit
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Format-List Caption, Version, BuildNumber, ProductType
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+          Set-ItemProperty $key CurrentBuild '19045'
+          Set-ItemProperty $key UBR 6456 -Type DWord
+      - name: Install, crash, update and remove
+        if: matrix.part == 'lifecycle'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
+          ./tests/run-windows-msi-lifecycle.ps1 -MsiPath $msi -PublishDir artifacts/new -OldMsiPath $oldMsi -LogDir artifacts/logs
+      - name: Web filter
+        if: matrix.part == 'web-filter'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
+          ./tests/run-windows-web-filter.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: oldest-windows-${{ matrix.part }}
+          path: apps/agent-desktop/artifacts/logs
+          if-no-files-found: ignore
