@@ -21,6 +21,7 @@ import { getRedis } from "../redis.js";
 import { dayKey, eraseChildData, familyUsageCalendar, screenTimeTodayFromDb, usageDay } from "../lib/usageModel.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
 import { isValidTimeZone, utcOffsetMinutes } from "../lib/digestSchedule.js";
+import { confirmedOutside } from "../lib/restoreRecord.js";
 import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseFamilyData } from "../lib/accountDeletion.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { getEmailSender } from "../lib/email/index.js";
@@ -418,7 +419,7 @@ export async function familyRoutes(app: FastifyInstance) {
       }
     }
 
-    return reply.code(200).send(erased);
+    return reply.code(200).send({ ...erased, ...(await confirmedOutside(id)) });
   });
 
   /** Record a parental-consent event (VPC) for an existing child. */
@@ -537,6 +538,7 @@ export async function familyRoutes(app: FastifyInstance) {
       count: updated.count,
       devicesNotified: devices.length,
       revokedAt: now.toISOString(),
+      ...(await confirmedOutside(id)),
     });
   });
 
@@ -608,6 +610,6 @@ export async function familyRoutes(app: FastifyInstance) {
     if ((await consentHeldElsewhere(parentIds, parent.familyId)) > 0) {
       return reply.code(409).send({ error: "consent_records_held" });
     }
-    return reply.code(200).send(await eraseFamilyData(parent.familyId));
+    return reply.code(200).send({ ...(await eraseFamilyData(parent.familyId)), ...(await confirmedOutside(parent.familyId)) });
   });
 }

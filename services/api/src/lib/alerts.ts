@@ -51,6 +51,8 @@ export interface RaiseAlertInput {
    * first-N budget is spent; its summary sweep pushes later.
    */
   skipPush?: boolean;
+  /** Runs after a stored alert's dispatch if the push service accepted the push for at least one parent phone. Must not throw. */
+  onPushed?: (alert: Alert) => Promise<void>;
   /** Optional acting parent id to exclude from push notifications (e.g. #1129 co-parent notice). */
   excludeParentId?: string;
 }
@@ -75,6 +77,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodySetupIncomplete: ["childName", "count"],
   alertBodyDataCleared: ["model"],
   alertBodyAppUninstalled: ["childName", "model"],
+  alertBodyLockScreenMissing: ["model"],
   alertBodyProtectionRemovedForUninstall: [],
   alertBodyProtectionEnded: ["who", "child"],
   alertBodyTimeZoneEnded: ["child"],
@@ -82,7 +85,9 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyConsentWithdrawnNoName: ["childName"],
   alertBodyTimeZoneCheck: ["child", "zone"],
   alertBodyProtectionOnAgain: ["child"],
+  alertBodyAfterRestoreCheckSettings: ["from", "to", "timeZone", "notifications", "datesOfBirth"],
   alertBodyUnpairedByParentPin: ["childName"],
+  alertBodyParentPinSet: ["childName"],
   alertBodyUnlockedByParentPin: ["model"],
   alertBodyChildDeleted: ["who", "child"],
   alertBodyRingChildDismissed: ["ringId", "dismissalCount"],
@@ -194,7 +199,8 @@ function defaultAlertBodyFields(input: RaiseAlertInput): { bodyKey: AlertBodyKey
  */
 const RESERVED_ALERT_BODY_FIELDS = ["titleKey", "bodyKey", "bodyParams"] as const;
 
-function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> | null | undefined): boolean {
+/** An alert that rings even when the family switched notifications off. */
+export function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> | null | undefined): boolean {
   if (!alert) return false;
   // #1108 (P7): the notice to every parent is what catches a misused parent phone, so whoever holds that
   // phone cannot switch it off for the family first.
@@ -206,6 +212,7 @@ function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> 
   return (
     record.type === "app_uninstalled" ||
     record.type === "unpaired_by_parent_pin" ||
+    record.type === "parent_pin_set" ||
     record.type === "protection_ended" ||
     record.type === "consent_withdrawn" ||
     record.type === "time_zone_check" ||
@@ -409,10 +416,11 @@ export function newAlertDispatch(input: RaiseAlertInput, alert: Alert): () => Pr
             ...(input.excludeParentId ? { excludeParentId: input.excludeParentId } : {}),
           }
         : undefined;
-    await notifyParentsOfAlert(input.familyId, alert, childName, notifyOpts);
+    const outcome = await notifyParentsOfAlert(input.familyId, alert, childName, notifyOpts);
     if (isSos) {
       await dispatchSosOutOfBandChannels(input.familyId, alert, childName);
     }
+    if (outcome?.delivered > 0) await input.onPushed?.(alert);
   };
 }
 
