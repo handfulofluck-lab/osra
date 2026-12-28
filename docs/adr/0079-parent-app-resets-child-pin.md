@@ -63,6 +63,8 @@ holding a parent's unlocked phone, or a parent's stolen password, would use.
 - A phone that has been offline for more than 15 minutes cannot be reset until it is online again.
 - A parent whose only second factor is SMS, or who has none left after a factor reset, has to set up an authenticator
   first when the account requires one, and then wait 24 hours, because that changes the account's second factor.
-- A child's phone whose clock is wrong by more than 15 minutes refuses the reset. The parent is told to check the clock.
+- A child's phone judges the 15 minutes by the server: the `Date` of the answer that brought the command, carried on by
+  the clock that runs since the phone started (amended 2026-12-27 for Android; the iPhone does the same). Only an answer
+  without a readable `Date` leaves the phone's own clock, and then a clock wrong by more than 15 minutes still refuses.
 - The alert goes out when the reset is sent, not when the phone applies it, so it can describe a PIN that never changed.
 - A PIN hash with 4 to 8 digits can be searched offline by whoever holds it. That is why it is short-lived and unread.
