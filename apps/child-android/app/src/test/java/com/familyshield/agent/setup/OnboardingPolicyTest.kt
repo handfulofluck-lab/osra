@@ -29,7 +29,6 @@ class OnboardingPolicyTest {
                 Grant.DEVICE_ADMIN,
                 Grant.WEB_FILTER,
                 Grant.LOCATION,
-                Grant.NOTIFICATIONS,
                 Grant.PRIVATE_DNS,
                 Grant.NOTIFICATION_LISTENER,
             ),

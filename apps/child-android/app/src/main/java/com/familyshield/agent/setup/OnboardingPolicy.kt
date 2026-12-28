@@ -91,14 +91,14 @@ object OnboardingPolicy {
             R.string.c05_grant_location_why,
             R.string.c05_grant_location_button,
         ),
-        // osra-security#219: OSRA's own notices. NOTIFICATION_LISTENER below is a different setting, for other apps'.
+        // OSRA Kids' own notices. NOTIFICATION_LISTENER below is a different setting, for other apps' notifications.
         NOTIFICATIONS(
             R.string.c05_grant_notifications_title,
             R.string.c05_grant_notifications_why,
-            true,
+            false,
             R.string.c05_grant_notifications_title,
             R.string.c05_grant_notifications_why,
-            R.string.c05_grant_notifications_button,
+            R.string.pin_gate_continue,
         ),
         PRIVATE_DNS(
             R.string.onboarding_grant_private_dns_title,
@@ -118,20 +118,20 @@ object OnboardingPolicy {
         ),
         // osra-security#78: required on the Full build (rows() omits it on Play via BuildConfig.CAPTURE_NOTIFICATIONS).
         NOTIFICATION_LISTENER(
-            R.string.onboarding_grant_notification_title,
-            R.string.onboarding_grant_notification_why,
+            FullSetupTexts.notificationAccessTitle,
+            FullSetupTexts.notificationAccessWhy,
             true,
-            R.string.c05_grant_notification_title,
-            R.string.c05_grant_notification_why,
-            R.string.c05_grant_notification_button,
+            FullSetupTexts.c05NotificationAccessTitle,
+            FullSetupTexts.c05NotificationAccessWhy,
+            FullSetupTexts.c05NotificationAccessButton,
         ),
         INSTALL_UPDATES(
-            R.string.onboarding_grant_updates_title,
-            R.string.onboarding_grant_updates_why,
+            FullSetupTexts.updatesTitle,
+            FullSetupTexts.updatesWhy,
             false,
-            R.string.onboarding_grant_updates_title,
-            R.string.onboarding_grant_updates_why,
-            R.string.onboarding_grant_updates_button,
+            FullSetupTexts.updatesTitle,
+            FullSetupTexts.updatesWhy,
+            FullSetupTexts.updatesButton,
         ),
     }
 

@@ -12,6 +12,7 @@ import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.monitoring.MonitoringNotice
 import com.familyshield.agent.monitoring.MonitoringNoticeWatch
 import com.familyshield.agent.setup.GrantChecks
+import com.familyshield.agent.setup.NotificationQuestion
 import com.familyshield.agent.setup.OnboardingPolicy
 import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.telemetry.TelemetryWorker
@@ -83,13 +84,16 @@ class NoticeOffPhasesInstrumentedTest {
         try {
             val grants = GrantChecks(app, entry.deviceAdminManager())
             val rows = OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS, Build.MANUFACTURER) { grants.isGranted(it) }
-            assertEquals("only this step is open", listOf(OnboardingPolicy.Grant.NOTIFICATIONS), OnboardingPolicy.missingRequired(rows))
+            assertEquals(
+                "only this question is open",
+                listOf(OnboardingPolicy.Grant.NOTIFICATIONS),
+                OnboardingPolicy.missingRequired(NotificationQuestion.withAnswer(rows, open = true)),
+            )
             checks.allWork("refused at setup", rulesVersion = 11)
         } finally {
             VpnState.setEstablished(app, false)
             VpnState.setEnabled(app, false)
         }
-        assertFalse("setup stays open", SetupCompletionStore.isCompletedForDevice(app, DEVICE_ID))
     }
 
     /** Before: the permission is given. Setup ends here, and the notice is up. */
@@ -113,16 +117,18 @@ class NoticeOffPhasesInstrumentedTest {
         checks.allWork("off for the whole app", rulesVersion = 21)
     }
 
-    /** Before: the phone is restarted, still off. */
+    /**
+     * Before: the phone is restarted, still off. Whether limits, Lock and SOS all work right after a restart is a row of
+     * its own that comes with #2053; here it is the notice, the record of the loss and what the parent is told.
+     */
     @Test
-    fun phase4_restartedWhileOff() {
+    fun phase4_restartKeepsTheLoss() {
         assertFalse(MonitoringNotice.canShow(app))
         MonitoringNoticeWatch.check(app, "test")
         val since = checks.eventually("the loss is still known") { MonitoringNoticeWatch.offSinceMs(app) }
         val bootedAt = System.currentTimeMillis() - SystemClock.elapsedRealtime()
         assertTrue("the first time is kept over a restart ($since, started $bootedAt)", since < bootedAt)
         parentSeesMissing()
-        checks.allWork("restarted while off", rulesVersion = 31)
         assertTrue("one loss, one alert", server.alertBodies.none { it.contains("notifications_off") })
     }
 

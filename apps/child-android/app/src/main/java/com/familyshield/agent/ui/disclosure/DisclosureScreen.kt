@@ -51,7 +51,7 @@ data class DisclosureCopy(
     val intro: String,
     val points: List<String>,
     val closing: String?,
-    val privacyPolicy: String,
+    val privacyPolicy: String?,
     /** Speaks to whoever holds the phone: often the parent, not the child (Karim, 23 Dec). */
     val whoAgrees: String?,
     val agree: String,
@@ -117,21 +117,23 @@ fun DisclosureScreen(
                 }
             }
             copy.closing?.let { Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink) }
-            TextButton(
-                onClick = onPrivacyPolicy,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                // The button's own round corners cut letters off a label of two or more lines.
-                shape = RectangleShape,
-                contentPadding = PaddingValues(0.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = palette.primary),
-            ) {
-                Text(
-                    text = copy.privacyPolicy,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        textDirection = TextDirection.Unspecified,
-                        textDecoration = TextDecoration.Underline,
-                    ),
-                )
+            copy.privacyPolicy?.let { policy ->
+                TextButton(
+                    onClick = onPrivacyPolicy,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    // The button's own round corners cut letters off a label of two or more lines.
+                    shape = RectangleShape,
+                    contentPadding = PaddingValues(0.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = palette.primary),
+                ) {
+                    Text(
+                        text = policy,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            textDirection = TextDirection.Unspecified,
+                            textDecoration = TextDecoration.Underline,
+                        ),
+                    )
+                }
             }
             if (footerScrolls) Footer(copy, onAgree, onNotNow)
         }

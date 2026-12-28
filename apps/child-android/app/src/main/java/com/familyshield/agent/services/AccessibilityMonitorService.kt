@@ -152,7 +152,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
         val suppressed = com.familyshield.agent.setup.FirstRunOrderPolicy.shouldSuppressEnforcement(
             paired = true,
-            requiredGrantsReady = com.familyshield.agent.setup.FirstRunOrderPolicy.grantsReadyForEnforcement(missing),
+            requiredGrantsReady = ready,
             setupCompletedOnce = alreadyCompleted || (ready && deviceId != null),
         )
         if (!ready && deviceId != null) {

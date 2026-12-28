@@ -32,13 +32,14 @@
         <intent>
             <action android:name="android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS" />
         </intent>
-        <intent>
-            <action android:name="android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-            <data android:scheme="package" />
-        </intent>
+        <!-- Xiaomi's own battery screen. Without this line Android hides it from the store edition, and the
+             battery step on a Xiaomi phone opens the wrong page (MiuiAutostartPolicy). -->
+        <package android:name="com.miui.powerkeeper" />
     </queries>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <!-- Asked together with the exact one: since Android 12 a parent may choose "Approximate". -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
