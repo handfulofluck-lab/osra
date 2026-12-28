@@ -35,8 +35,8 @@ export type GeofencePoint = { lat: number; lng: number; accuracyM?: number | nul
 const INSIDE_ACCURACY_AT_LEAST_M = 100;
 /** Worse than this is never inside, however large the place: the phone may share only an approximate location. */
 const INSIDE_ACCURACY_AT_MOST_M = 500;
-/** From this long on, a time with only unclear positions is worth a sentence in the notice (#1867). */
-const ROUGH_NOTE_MINUTES = 180;
+/** From this long on, a time with only unclear positions is named in the notice: the crossing itself may be that old (#1867). */
+const ROUGH_NOTE_MINUTES = 60;
 
 /**
  * What a position says about one place (#1867). `unclear` raises nothing: a rough middle that jumps out of the

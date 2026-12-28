@@ -306,8 +306,10 @@ LocationPing, Geofence, Alert, ConsentRecord (exact shapes as originally specifi
     allowed). **Outside**: it would be outside even if it were twice as wrong as it says. **Unclear**:
     everything else; it raises nothing and is skipped, so "before" and "now" above are always clear positions
     of the same device. The last clear one is searched in the device's newest 500 stored positions; if there is
-    none, the next clear position is a baseline. After 3 h or more with only unclear positions in between, the
-    body says "Only a rough location for 7 h before this." with `roughMinutes` instead of `gapMinutes`.
+    none, the next clear position is a baseline. After 60 min or more with only unclear positions in between, the
+    body says "Only a rough location for 7 h before this." with `roughMinutes` instead of `gapMinutes`. Known
+    limit: a phone that is exact to between 100 m and 500 m for hours raises nothing at a place of 100 m, and the
+    Parent app shows no line, because that line is about positions worse than 500 m.
     `routineId` is accepted and stored on a fence for compatibility, but it has **no effect** yet:
     nothing carries fence state to the agent, whose school rule is time-only. The create-fence
     dialog therefore offers no routine switch (issue #245) — a control that does nothing is worse

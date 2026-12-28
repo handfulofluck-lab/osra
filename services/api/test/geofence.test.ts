@@ -492,8 +492,8 @@ describe("a rough position and a saved place (#1867)", () => {
     const home = (minute: number) => at(3000, 20, minute);
     expect(judgePlace(place(250), [at(2000, 2000, 60), school], [home(420)]))
       .toEqual({ kind: "exited", gapMinutes: null, roughMinutes: 420 });
-    expect(judgePlace(place(250), [school], [at(2000, 2000, 60), home(180)])).toMatchObject({ roughMinutes: 180 });
-    expect(judgePlace(place(250), [at(2000, 2000, 60), school], [home(179)])).toMatchObject({ gapMinutes: null, roughMinutes: null });
+    expect(judgePlace(place(250), [school], [at(2000, 2000, 30), home(60)])).toMatchObject({ roughMinutes: 60 });
+    expect(judgePlace(place(250), [at(2000, 2000, 30), school], [home(59)])).toMatchObject({ gapMinutes: null, roughMinutes: null });
     expect(judgePlace(place(250), [school, at(2000, 2000, -60)], [home(420), at(2000, 2000, 430)]))
       .toMatchObject({ gapMinutes: 420, roughMinutes: null });
   });
