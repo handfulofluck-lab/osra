@@ -836,8 +836,8 @@ console.log("\n── G2. location & rules authorization ──");
 // #1127 / ADR-0047: the server, not the phone, decides the bounded setup window. A grant-matched
 // tamper is persisted quietly, an unrelated SOS remains visible, and authenticated all-ready
 // telemetry completes setup once. The parent list is the same surface a family would read.
-// osra-security#82 / #1230: a Full build requires notification access as its eighth grant.
-const setupCapabilities = (accessibility, notificationListener = "granted") => ({
+// osra-security#82 / #1230: a Full build requires notification access; ADR-0098: every phone requires battery.
+const setupCapabilities = (accessibility, notificationListener = "granted", battery = "granted") => ({
   client: { app: "child-android", version: "0.2.0", build: 42, flavour: "full" },
   grants: {
     accessibility,
@@ -847,6 +847,7 @@ const setupCapabilities = (accessibility, notificationListener = "granted") => (
     web_filter: "granted",
     location: "granted",
     private_dns: "granted",
+    battery,
     notification_listener: notificationListener,
   },
   features: {},
@@ -873,13 +874,19 @@ const setupSosBody = JSON.stringify({ childId: kidA2, deviceId: d2.deviceId, sev
 const setupSos = await call("POST", "/v1/alerts/internal", { rawBody: setupSosBody, headers: signV2(d2.secret, setupSosBody) });
 const setupSosList = await call("GET", `/v1/alerts?childId=${kidA2}&category=sos`, { token: tokenA });
 check("G31 SOS remains visible during the same setup window", setupSos.status === 201 && (setupSosList.data?.items ?? []).some((row) => row.category === "sos" && row.heldDuringSetup === false), `alert=${setupSos.status} listed=${setupSosList.data?.items?.length}`);
-// The seven older grants alone no longer complete a Full build: it stays open until notification access.
+// Without notification access the other grants no longer complete a Full build: it stays open until notification access.
 const setupSevenReport = await call("POST", `/v1/devices/${d2.deviceId}/telemetry`, {
   token: d2.token,
   body: { capabilities: setupCapabilities("granted", "missing") },
 });
 const setupSevenDevice = await call("GET", `/v1/devices/${d2.deviceId}`, { token: tokenA });
 check("G32a a Full report with seven grants but no notification access stays incomplete", setupSevenReport.status === 202 && setupSevenDevice.status === 200 && setupSevenDevice.data?.device != null && setupSevenDevice.data.device.setupCompletedAt === null, `telemetry=${setupSevenReport.status} read=${setupSevenDevice.status} completed=${setupSevenDevice.data?.device?.setupCompletedAt}`);
+const setupBatteryReport = await call("POST", `/v1/devices/${d2.deviceId}/telemetry`, {
+  token: d2.token,
+  body: { capabilities: setupCapabilities("granted", "granted", "missing") },
+});
+const setupBatteryDevice = await call("GET", `/v1/devices/${d2.deviceId}`, { token: tokenA });
+check("G32b a report without the battery setting stays incomplete (ADR-0098)", setupBatteryReport.status === 202 && setupBatteryDevice.status === 200 && setupBatteryDevice.data?.device?.setupCompletedAt === null, `telemetry=${setupBatteryReport.status} read=${setupBatteryDevice.status} completed=${setupBatteryDevice.data?.device?.setupCompletedAt}`);
 const setupCompleteReport = await call("POST", `/v1/devices/${d2.deviceId}/telemetry`, {
   token: d2.token,
   body: { capabilities: setupCapabilities("granted") },
@@ -1019,7 +1026,9 @@ const lockBlocked = dJ.deviceId ? await call("POST", `/v1/devices/${dJ.deviceId}
 const unlockOpen = dJ.deviceId ? await call("POST", `/v1/devices/${dJ.deviceId}/command`, { token: tokenA, body: { command: "unlock" } }) : { status: 0 };
 const regrant = await call("POST", `/v1/family/children/${kidA}/consent`, { token: tokenA, body: { method: "credit_card", jurisdiction: "US" } });
 const unblockedWrite = await call("PUT", `/v1/rules/${kidA}`, { token: tokenA, body: rulesBody });
-const unblockedPing = dJ.token ? await call("POST", "/v1/location/ping", { token: dJ.token, body: pingBody }) : { status: 0 };
+// The position taken while consent was withdrawn stays out for good; one taken after the new consent is stored.
+const latePing = dJ.token ? await call("POST", "/v1/location/ping", { token: dJ.token, body: pingBody }) : { status: 0 };
+const unblockedPing = dJ.token ? await call("POST", "/v1/location/ping", { token: dJ.token, body: { ...pingBody, timestamp: new Date().toISOString() } }) : { status: 0 };
 const drainAfter = dJ.token ? await call("GET", `/v1/devices/${dJ.deviceId}/commands`, { token: dJ.token }) : { status: 0, data: [] };
 const drainTypes = Array.isArray(drainAfter.data) ? drainAfter.data.map((c) => c.type) : [];
 
@@ -1030,8 +1039,9 @@ check(
 );
 check(
   "J3b consent revocation stops device processing (ping/rules/commands -> 428; parent read stays 200)",
-  blockedPing.status === 428 && blockedRules.status === 428 && blockedDrain.status === 428 && parentRules.status === 200 && unblockedPing.status === 201,
-  `ping=${blockedPing.status} rules=${blockedRules.status} drain=${blockedDrain.status} parentRules=${parentRules.status} pingAfterRegrant=${unblockedPing.status}`,
+  blockedPing.status === 428 && blockedRules.status === 428 && blockedDrain.status === 428 && parentRules.status === 200 &&
+    latePing.status === 200 && latePing.data?.count === 0 && latePing.data?.refusedReasons?.consent_period_ended === 1 && unblockedPing.status === 201,
+  `ping=${blockedPing.status} rules=${blockedRules.status} drain=${blockedDrain.status} parentRules=${parentRules.status} oldPing=${latePing.status}/${latePing.data?.count} pingAfterRegrant=${unblockedPing.status}`,
 );
 check(
   "J3c safe-direction actions stay open while revoked (resume/unlock 200, lock 428)",
@@ -1782,6 +1792,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     ["GET", `/v1/devices/${dev}/commands/history`],
     ["POST", `/v1/devices/${Z}/push-token`, { token: "q".repeat(24) }],
     ["POST", `/v1/devices/${Z}/telemetry`, { batteryPct: 50 }], ["POST", `/v1/devices/${Z}/activity`, { events: [] }],
+    ["POST", `/v2/devices/${Z}/activity`, { events: [] }],
     ["DELETE", `/v1/devices/${Z}`],
     ["GET", "/v1/family/me"], ["PATCH", "/v1/family/me", { timezone: "UTC" }],
     ["POST", "/v1/family/children", { displayName: "q", birthDate: "2015-06-15" }],
@@ -1893,6 +1904,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     ...(mrDeviceId ? [
       ["POST", `/v1/devices/${mrDeviceId}/telemetry`, { batteryPct: 50 }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/activity`, { events: [] }, 403, "device_role_required"],
+      ["POST", `/v2/devices/${mrDeviceId}/activity`, { events: [] }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/apps`, { version: 1, apps: [] }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/push-token`, { token: "q".repeat(24) }, 403, "device_role_required"],
       ["GET", `/v1/devices/${mrDeviceId}/commands`, undefined, 403, "device_role_required"],
@@ -2112,7 +2124,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     const deviceAllowed = new Set([
       `GET /v1/devices/${dev}`, `POST /v1/devices/${Z}/apps`, `GET /v1/devices/${dev}/commands`,
       `POST /v1/devices/${Z}/commands/${Z}/ack`, `POST /v1/devices/${Z}/push-token`,
-      `POST /v1/devices/${Z}/telemetry`, `POST /v1/devices/${Z}/activity`,
+      `POST /v1/devices/${Z}/telemetry`, `POST /v1/devices/${Z}/activity`, `POST /v2/devices/${Z}/activity`,
       `POST /v1/family/invites/${Z}/accept`,
       "POST /v1/location/ping", `GET /v1/location/${kid}/latest`, `GET /v1/location/${kid}/history`,
       `GET /v1/location/geofences/${kid}`, `GET /v1/rules/${kid}`,

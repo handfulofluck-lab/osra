@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_RULESET } from "../src/lib/defaultRules.js";
+import { DEFAULT_RULESET, NEW_CHILD_IN_APP_SEARCH_ENABLED } from "../src/lib/defaultRules.js";
 import { signV2 } from "../src/lib/internalAuth.js";
 import { familyRoutes } from "../src/routes/family.js";
 import { socialRoutes } from "../src/routes/social.js";
@@ -94,7 +94,11 @@ describe("new-child default persistence to first scan (#1142 review)", () => {
         },
       });
       expect(created.statusCode).toBe(201);
-      expect(persistedMonitoring).toEqual(DEFAULT_RULESET.socialMonitoring);
+      // #1856: newly created child profiles persist in_app_search: true while DEFAULT_RULESET keeps false for existing/missing rows.
+      expect(persistedMonitoring).toEqual({
+        ...DEFAULT_RULESET.socialMonitoring,
+        in_app_search: NEW_CHILD_IN_APP_SEARCH_ENABLED,
+      });
 
       const raw = JSON.stringify({
         deviceId: DEVICE_ID,

@@ -6,10 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../api/models.dart';
 import '../../providers/family_provider.dart';
 
+/// A replaced PIN reset (#1108) is never sent again, so there is nothing left to wait for.
+bool _inFlight(DeviceCommand c) =>
+    c.supersededAt == null && (c.status == 'pending' || c.status == 'delivered');
+
 /// Whether any durable command in [commands] is still awaiting device confirmation.
 bool hasInFlightCommands(Iterable<DeviceCommand> commands) {
   for (final c in commands) {
-    if (c.status == 'pending' || c.status == 'delivered') return true;
+    if (_inFlight(c)) return true;
   }
   return false;
 }
@@ -121,7 +125,7 @@ class _PendingCommandWatcherState extends ConsumerState<PendingCommandWatcher>
               const <DeviceCommand>[];
       if (hasInFlightCommands(commands)) {
         final newest = commands.firstWhere(
-          (c) => c.status == 'pending' || c.status == 'delivered',
+          _inFlight,
         );
         inFlightIds.add('$deviceId:${newest.id}');
       }

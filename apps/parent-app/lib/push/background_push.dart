@@ -126,6 +126,7 @@ const kWakeRetryPauses = [
 ];
 const kWakeLevelsTimeout = Duration(seconds: 3);
 const kWakeStorageTimeout = Duration(seconds: 2);
+const _settingsTimeout = Duration(seconds: 1);
 
 Future<bool> _sessionAlwaysCurrent() async => true;
 
@@ -507,6 +508,46 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await (await buildWake()).run(sos: isSosWakeData(message.data));
 }
 
+/// The app's settings file, or null when it can't be opened. The background wake starts with a fresh read, so one
+/// failure is tried again.
+Future<SharedPreferences?> _openSettings() async {
+  for (var attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    try {
+      final prefs =
+          await SharedPreferences.getInstance().timeout(_settingsTimeout);
+      await prefs.reload().timeout(_settingsTimeout);
+      return prefs;
+    } catch (_) {
+      // Tried once more, then the caller goes on without the settings.
+    }
+  }
+  return null;
+}
+
+/// The wake for a phone whose settings file can't be opened (osra#2088). The file holds the number of the current
+/// session and the parent's server, so the alert itself can't be fetched. Unless the phone is signed out, the notice
+/// is posted: it says nothing about the family.
+BackgroundAlertWake _wakeWithoutSettings(FlutterSecureStorage storage) {
+  final l10n = lookupAppLocalizations(
+      Locale(resolveAlertLanguage(null, PlatformDispatcher.instance.locale)));
+  return BackgroundAlertWake(
+    readJwt: () => readSessionAccessToken(storage),
+    fetchAlerts: (_) async => const AlertFetchFailed('no_settings'),
+    retryPauses: const [],
+    unreadNotice: defaultTargetPlatform == TargetPlatform.iOS
+        ? null
+        : ({required bool sos}) => VisibleAlert.unread(l10n: l10n, sos: sos),
+    // A session number, because the notifier would otherwise look it up in the same file.
+    notifier: FlutterLocalNotifier(sessionGeneration: 0),
+    readShown: (_) async => {},
+    writeShown: (_) async {},
+    toVisible: (alert) => VisibleAlert.from(alert, l10n: l10n, isEnglish: false),
+  );
+}
+
 /// The real seams, in one place so [firebaseMessagingBackgroundHandler] stays a
 /// three-line entry point and a test can build the same object.
 Future<BackgroundAlertWake> buildWake({
@@ -516,7 +557,8 @@ Future<BackgroundAlertWake> buildWake({
   Future<int?> Function()? readSessionGeneration,
 }) async {
   const storage = FlutterSecureStorage();
-  final prefs = await SharedPreferences.getInstance();
+  final prefs = await _openSettings();
+  if (prefs == null) return _wakeWithoutSettings(storage);
   final sessionGeneration = await readPersistedSessionGeneration(
     read: readSessionGeneration,
   );
