@@ -32,7 +32,7 @@ void main() {
     });
   });
 
-  const required = ['accessibility', 'usage_access', 'overlay', 'device_admin', 'web_filter', 'location', 'private_dns'];
+  const required = ['accessibility', 'usage_access', 'overlay', 'device_admin', 'web_filter', 'location', 'private_dns', 'battery'];
   FakeApiClient api() => FakeApiClient(standardRoutes(familyMe: {
         ...familyMeTwoChildren(),
         'children': [
