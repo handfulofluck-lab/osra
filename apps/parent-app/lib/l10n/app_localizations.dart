@@ -11875,6 +11875,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Before you pay, {store} shows the final price with any tax.'**
   String planFinalPrice(String store);
+
+  /// Field for a code a parent heard in a YouTuber's video, on Create account and Family plan.
+  ///
+  /// In en, this message translates to:
+  /// **'Code from a video (optional)'**
+  String get creatorCodeLabel;
+
+  /// Below that field. The code gives no discount.
+  ///
+  /// In en, this message translates to:
+  /// **'The code doesn\'t change the price.'**
+  String get creatorCodeHint;
+
+  /// Below that field when we never gave out this code.
+  ///
+  /// In en, this message translates to:
+  /// **'We don\'t know this code. Check it, or leave the field empty.'**
+  String get creatorCodeUnknown;
+
+  /// In its place once the code is saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Code saved.'**
+  String get creatorCodeSaved;
+
+  /// In its place when the family entered one before. Only the first counts.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family has already entered a code.'**
+  String get creatorCodeUsed;
 }
 
 class _AppLocalizationsDelegate

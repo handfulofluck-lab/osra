@@ -2073,5 +2073,10 @@
   "trialEnding": "Ücretsiz denemenizin bitiş tarihi: {date}. Abonelik yoksa OSRA bu tarihten sonra çocuklarınızın cihazlarını korumayı bırakır.",
   "trialEnded": "Ücretsiz denemeniz sona erdi. OSRA’nın çocuklarınızın cihazlarını koruması için abonelik gerekir.",
   "pairNeedsPlan": "İlk cihazınızı bağlamak için ailenizin bir aboneliği olmalı.",
-  "planFinalPrice": "Ödeme yapmadan önce {store} varsa vergi dahil son fiyatı gösterir."
+  "planFinalPrice": "Ödeme yapmadan önce {store} varsa vergi dahil son fiyatı gösterir.",
+  "creatorCodeLabel": "Videodaki kod (isteğe bağlı)",
+  "creatorCodeHint": "Kod fiyatı değiştirmez.",
+  "creatorCodeUnknown": "Bu kodu tanımıyoruz. Kontrol edin veya alanı boş bırakın.",
+  "creatorCodeSaved": "Kod kaydedildi.",
+  "creatorCodeUsed": "Aileniz daha önce bir kod girdi."
 }

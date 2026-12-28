@@ -7609,4 +7609,20 @@ class AppLocalizationsMs extends AppLocalizations {
   String planFinalPrice(String store) {
     return 'Sebelum anda membayar, $store memaparkan harga akhir termasuk cukai, jika ada.';
   }
+
+  @override
+  String get creatorCodeLabel => 'Kod daripada video (pilihan)';
+
+  @override
+  String get creatorCodeHint => 'Kod ini tidak mengubah harga.';
+
+  @override
+  String get creatorCodeUnknown =>
+      'Kami tidak mengenali kod ini. Semak semula atau biarkan ruangan ini kosong.';
+
+  @override
+  String get creatorCodeSaved => 'Kod disimpan.';
+
+  @override
+  String get creatorCodeUsed => 'Keluarga anda sudah memasukkan kod.';
 }

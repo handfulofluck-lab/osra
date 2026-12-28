@@ -4142,5 +4142,10 @@
   "trialEnding": "Votre essai gratuit se termine le {date}. Sans abonnement, OSRA ne protégera plus ensuite les appareils de vos enfants.",
   "trialEnded": "Votre essai gratuit est terminé. OSRA a besoin d’un abonnement pour protéger les appareils de vos enfants.",
   "pairNeedsPlan": "Pour connecter votre premier appareil, votre famille a besoin d’un abonnement.",
-  "planFinalPrice": "Avant le paiement, {store} affiche le prix final, taxes éventuelles comprises."
+  "planFinalPrice": "Avant le paiement, {store} affiche le prix final, taxes éventuelles comprises.",
+  "creatorCodeLabel": "Code d’une vidéo (facultatif)",
+  "creatorCodeHint": "Le code ne change pas le prix.",
+  "creatorCodeUnknown": "Nous ne connaissons pas ce code. Vérifiez-le ou laissez le champ vide.",
+  "creatorCodeSaved": "Code enregistré.",
+  "creatorCodeUsed": "Votre famille a déjà saisi un code."
 }

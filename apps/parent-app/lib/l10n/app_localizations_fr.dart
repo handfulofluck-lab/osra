@@ -7689,4 +7689,20 @@ class AppLocalizationsFr extends AppLocalizations {
   String planFinalPrice(String store) {
     return 'Avant le paiement, $store affiche le prix final, taxes éventuelles comprises.';
   }
+
+  @override
+  String get creatorCodeLabel => 'Code d’une vidéo (facultatif)';
+
+  @override
+  String get creatorCodeHint => 'Le code ne change pas le prix.';
+
+  @override
+  String get creatorCodeUnknown =>
+      'Nous ne connaissons pas ce code. Vérifiez-le ou laissez le champ vide.';
+
+  @override
+  String get creatorCodeSaved => 'Code enregistré.';
+
+  @override
+  String get creatorCodeUsed => 'Votre famille a déjà saisi un code.';
 }

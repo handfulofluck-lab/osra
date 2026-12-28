@@ -7614,4 +7614,20 @@ class AppLocalizationsUr extends AppLocalizations {
   String planFinalPrice(String store) {
     return 'ادائیگی سے پہلے $store آپ کو کسی بھی ٹیکس سمیت حتمی قیمت دکھاتا ہے۔';
   }
+
+  @override
+  String get creatorCodeLabel => 'ویڈیو سے ملا کوڈ (اختیاری)';
+
+  @override
+  String get creatorCodeHint => 'کوڈ سے قیمت تبدیل نہیں ہوتی۔';
+
+  @override
+  String get creatorCodeUnknown =>
+      'ہم اس کوڈ کو نہیں پہچانتے۔ اسے دوبارہ دیکھیں یا خانہ خالی چھوڑ دیں۔';
+
+  @override
+  String get creatorCodeSaved => 'کوڈ محفوظ ہو گیا۔';
+
+  @override
+  String get creatorCodeUsed => 'آپ کا خاندان پہلے ہی ایک کوڈ درج کر چکا ہے۔';
 }

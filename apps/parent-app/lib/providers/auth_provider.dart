@@ -235,6 +235,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     required String region,
     required String consentTextVersion,
     required String consentLocale,
+    String creatorCode = '',
   }) async {
     var accepted = false;
     await _authenticate(() async {
@@ -244,6 +245,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         'displayName': displayName,
         'familyName': familyName,
         'region': region,
+        if (creatorCode.isNotEmpty) 'creatorCode': creatorCode,
         'consents': {
           'termsPrivacy': true,
           'textVersion': consentTextVersion,
@@ -803,6 +805,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         }
         if (err == 'invalid_credentials' ||
             err == 'email_taken' ||
+            err == 'unknown_code' ||
             err == 'consent_text_outdated') {
           return err;
         }

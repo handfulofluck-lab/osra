@@ -7919,4 +7919,20 @@ class AppLocalizationsAr extends AppLocalizations {
   String planFinalPrice(String store) {
     return 'يعرض لك $store السعر النهائي مع أي ضريبة قبل أن تدفع.';
   }
+
+  @override
+  String get creatorCodeLabel => 'رمز من فيديو (اختياري)';
+
+  @override
+  String get creatorCodeHint => 'لا يغيّر الرمز السعر.';
+
+  @override
+  String get creatorCodeUnknown =>
+      'لا نعرف هذا الرمز. تحقّق منه أو اترك الخانة فارغة.';
+
+  @override
+  String get creatorCodeSaved => 'تم حفظ الرمز.';
+
+  @override
+  String get creatorCodeUsed => 'سبق أن أدخلت عائلتك رمزًا.';
 }

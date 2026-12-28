@@ -5436,5 +5436,25 @@
         "type": "String"
       }
     }
+  },
+  "creatorCodeLabel": "Code from a video (optional)",
+  "@creatorCodeLabel": {
+    "description": "Field for a code a parent heard in a YouTuber's video, on Create account and Family plan."
+  },
+  "creatorCodeHint": "The code doesn't change the price.",
+  "@creatorCodeHint": {
+    "description": "Below that field. The code gives no discount."
+  },
+  "creatorCodeUnknown": "We don't know this code. Check it, or leave the field empty.",
+  "@creatorCodeUnknown": {
+    "description": "Below that field when we never gave out this code."
+  },
+  "creatorCodeSaved": "Code saved.",
+  "@creatorCodeSaved": {
+    "description": "In its place once the code is saved."
+  },
+  "creatorCodeUsed": "Your family has already entered a code.",
+  "@creatorCodeUsed": {
+    "description": "In its place when the family entered one before. Only the first counts."
   }
 }

@@ -60,6 +60,7 @@ class FamilyPlan {
     this.storeAccountId,
     this.trialUntil,
     this.onTrial = false,
+    this.creatorCodeOpen = false,
   });
 
   final PlanStatus status;
@@ -77,6 +78,9 @@ class FamilyPlan {
 
   /// The free days are what covers the family now, not a subscription.
   final bool onTrial;
+
+  /// #2484: the owner may still enter a YouTuber's code. False while there are none.
+  final bool creatorCodeOpen;
 
   bool get isOwner => storeAccountId != null;
 
@@ -120,6 +124,7 @@ class FamilyPlan {
       storeAccountId: id is String && id.isNotEmpty ? id : null,
       trialUntil: DateTime.tryParse('${json['trial_until']}')?.toLocal(),
       onTrial: json['source'] == 'trial' && json['status'] == 'active',
+      creatorCodeOpen: json['creator_code_open'] == true,
     );
   }
 }

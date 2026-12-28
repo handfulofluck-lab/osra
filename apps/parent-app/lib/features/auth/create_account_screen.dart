@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/mfa_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../plan/creator_code_field.dart';
 import 'auth_messages.dart';
 import 'consent_copy.dart';
 import 'free_trial_card.dart';
@@ -41,6 +42,10 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
   /// Antigravity). The button keeps its tap target and its screen-reader label.
   final _familyNameFocus = FocusNode();
 
+  final _creatorCode = TextEditingController();
+  final _creatorCodeKey = GlobalKey();
+  String? _creatorCodeError;
+
   String _region = 'US';
   bool _accepted = false;
 
@@ -68,6 +73,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
     _displayName.dispose();
     _email.dispose();
     _password.dispose();
+    _creatorCode.dispose();
     super.dispose();
   }
 
@@ -128,9 +134,21 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
           consentLocale: (copy.approval1?.locale.isNotEmpty ?? false)
               ? copy.approval1!.locale
               : Localizations.localeOf(context).languageCode,
+          creatorCode: copy.creatorCodeOpen ? _creatorCode.text.trim() : '',
         );
     if (!mounted) return;
     final error = ref.read(authProvider).error;
+    if (error == 'unknown_code') {
+      // Said at the field itself, which the parent may also empty.
+      ref.read(authProvider.notifier).clearError();
+      setState(() {
+        _submitting = false;
+        _creatorCodeError = l10n.creatorCodeUnknown;
+      });
+      final field = _creatorCodeKey.currentContext;
+      if (field != null) Scrollable.ensureVisible(field, alignment: 0.5);
+      return;
+    }
     if (error == 'consent_text_outdated') {
       // The wording changed under us. Untick, drop the cached copy and ask again against the new version;
       // the server's code is never shown (R-ID-1).
@@ -351,6 +369,15 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                     onChanged: (v) => setState(() => _region = v ?? 'US'),
                   ),
                   const SizedBox(height: AppSpace.lg),
+                  if (data.creatorCodeOpen) ...[
+                    CreatorCodeField(
+                      key: _creatorCodeKey,
+                      controller: _creatorCode,
+                      error: _creatorCodeError,
+                      onChanged: () => setState(() => _creatorCodeError = null),
+                    ),
+                    const SizedBox(height: AppSpace.lg),
+                  ],
                   if (data.freeTrialDays > 0) ...[
                     FreeTrialCard(days: data.freeTrialDays),
                     const SizedBox(height: AppSpace.lg),
