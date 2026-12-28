@@ -101,7 +101,7 @@ describe("when an SOS was pressed (#2027)", () => {
   it("says received, never pressed, in all seven languages when only the arrival is known", () => {
     const received = {
       en: "OSRA received an SOS alert from",
-      ar: "وصل إلى أسرة تنبيه استغاثة",
+      ar: "وصل إلى تطبيق أسرة تنبيه استغاثة",
       fr: "a été reçue par OSRA le",
       id: "OSRA menerima peringatan SOS dari",
       ms: "OSRA menerima amaran SOS daripada",
