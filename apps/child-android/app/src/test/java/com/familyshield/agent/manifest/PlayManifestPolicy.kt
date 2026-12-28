@@ -31,7 +31,6 @@ object PlayManifestPolicy {
         "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" to "src/main — FilterVpnService foregroundServiceType=specialUse (#128)",
         "android.permission.WAKE_LOCK" to "src/main — command polling",
         "android.permission.RECEIVE_BOOT_COMPLETED" to "src/main — BootReceiver",
-        "android.permission.SCHEDULE_EXACT_ALARM" to "src/main — schedule windows",
         "android.permission.PACKAGE_USAGE_STATS" to "src/main — usage/app-limit statistics (user-granted; ADR-0021 keeps it)",
         "android.permission.SYSTEM_ALERT_WINDOW" to "src/main — block/tamper overlays (ADR-0010)",
         "android.permission.POST_NOTIFICATIONS" to "src/main — API 33+ foreground notification",
@@ -53,6 +52,10 @@ object PlayManifestPolicy {
         // Play artefact keeps the settings-list route (ADR-0016 flavour split), so a merge that pulls it in
         // from a library must fail here rather than at review.
         "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" to "#1636 — battery Allow dialog is Full-only; Play keeps the settings-list route",
+        // Both exact-alarm permissions: OSRA Kids sets only inexact alarms (ServiceRevivalScheduler), and Play
+        // asks for a reason for each. Nothing may bring one back without a use for it.
+        "android.permission.SCHEDULE_EXACT_ALARM" to "no exact alarm is set; Play asks for a declared use",
+        "android.permission.USE_EXACT_ALARM" to "no exact alarm is set; Play limits it to alarm and calendar apps",
         "android.permission.READ_PHONE_STATE" to "not allowed by ADR-0021 (no listed exception) and not needed by ADR-0003 device auth",
         "android.permission.RECEIVE_SMS" to "same Play SMS policy as READ_SMS — Full-only",
         "android.permission.SEND_SMS" to "same Play SMS policy as READ_SMS — Full-only",
