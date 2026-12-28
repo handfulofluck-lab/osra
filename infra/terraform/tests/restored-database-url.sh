@@ -13,7 +13,8 @@ case "${*: -1}" in
   allowed_account_id) echo 000000000000 ;;
   rds_identifier) echo x-postgres-r1 ;;
   rds_endpoint) echo "${ENDPOINT-x-postgres-r1.abc.example:5432}" ;;
-  database_url_secret_arn) echo "${TARGET-database_url_secret_arn}" ;;
+  region) echo "${REGION-eu-central-1}" ;;
+  database_url_secret_arn) echo "${TARGET-$ARN}" ;;
   *) echo "${*: -1}" ;;
 esac
 STUB
@@ -24,14 +25,17 @@ all="$*"
 case "$all" in
   *assume-role*) echo id key token ;;
   *get-caller-identity*) echo 000000000000 ;;
+  *describe-secret*ARN,Name*) [ -z "${KNOWN_FAILS:-}" ] || exit 1; printf '%s\r\n' "${KNOWN-$ARN	osra-production/database-url}" ;;
   *describe-secret*) echo AWSCURRENT ;;
   *describe-db-instances*) printf '%s\t%s\r\n' "${STATUS-available}" "${LIVE-x-postgres-r1.abc.example}" ;;
-  *get-secret-value*database_url*) printf '%s\r\n' "${READ_BACK-$(cat "$WRITTEN")}" ;;
+  *get-secret-value*database-url*) printf '%s\r\n' "${READ_BACK-$(cat "$WRITTEN")}" ;;
   *get-secret-value*) printf '%s\r\n' "${PASSWORD-$PW}" ;;
   *put-secret-value*) cat "${all##*file://}" >"$WRITTEN" ;;
 esac
 STUB
 chmod +x "$work"/bin/*
+P=arn:aws:secretsmanager:eu-central-1:000000000000:secret
+export ARN=$P:osra-production/database-url-AbC123
 export PW=storedPasswordOfFortySigns00000000000000
 run() { # run "<arguments>" [VAR=value]
   : >"$work/calls"
@@ -43,7 +47,7 @@ puts() { grep -c put-secret-value "$work/calls" || true; }
 
 run --database-url || fail "it failed: $(cat "$work/out")"
 [ "$(puts)" = 1 ] || fail "not exactly one value was written: $(cat "$work/out")"
-grep put-secret-value "$work/calls" | grep -q database_url_secret_arn || fail "another value was written: $(cat "$work/out")"
+grep put-secret-value "$work/calls" | grep -q -- "--secret-id $ARN " || fail "another value was written: $(cat "$work/out")"
 grep -q "^postgresql://osra_api:$PW@x-postgres-r1.abc.example:5432/osra?" "$work/written" || fail "the new address or the stored password is missing"
 if grep -q elasticache "$work/calls"; then fail "the cache was touched"; fi
 if grep -q "$PW" "$work/out"; then fail "the password was printed"; fi
@@ -67,7 +71,16 @@ stops "$address" LIVE=x-postgres.abc.example
 stops "$address" LIVE=None
 stops "$address" STATUS=creating
 for bad in "" None null short; do stops "no usable api-db-password" PASSWORD="$bad"; done
-stops "missing or belongs to another value" TARGET=null
-stops "missing or belongs to another value" TARGET=vault_key_secret_arn
+for bad in "" None null vault_key_secret_arn fcm_service_account_secret_arn apns_key_p8_secret_arn demo_password_secret_arn \
+  $P:osra-production/{vault-key,jwt-secret,api-db-password,redis-url,fcm-service-account,apns-key-p8,demo-password,other}-AbC123 \
+  $P:osra-staging/database-url-AbC123 $P:osra-production/database-url $P:osra-production/database-url-old-AbC123 "$ARN $ARN" \
+  "${ARN/000000000000/111111111111}" "${ARN/eu-central-1/eu-north-1}"; do
+  stops "is not osra-production/database-url in this account and region" TARGET="$bad"
+done
+stops "is not osra-production/database-url in this account and region" REGION=
+for bad in "" None "$ARN	osra-production/vault-key" "$P:osra-production/vault-key-AbC123	osra-production/database-url"; do
+  stops "AWS does not know" KNOWN="$bad"
+done
+stops "AWS does not know" KNOWN_FAILS=yes
 if run --database-url READ_BACK=other; then fail "a wrong value read back was accepted"; fi
 echo "restored database url: ok"

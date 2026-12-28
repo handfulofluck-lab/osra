@@ -67,10 +67,13 @@ for v in apidb_arn token_arn redis_url_arn hmac_arn; do
   case "${!v}" in ""|null) echo "base has no $v: secrets_out_of_band must be true" >&2; exit 1 ;; esac
 done
 
-case "$dburl_arn" in
-  ""|null|"$apidb_arn"|"$vault_arn"|"$jwt_arn"|"$hmac_arn"|"$token_arn"|"$redis_url_arn")
-    echo "refusing: base's address of the database-url secret is missing or belongs to another value." >&2; exit 1 ;;
-esac
+# database-url is the one value that is written again on a running stack, so its target is proven, not assumed:
+# this account, this region and base's own name for it (base/secrets.tf), with the six signs AWS adds.
+dburl_name=osra-production/database-url
+if ! [[ "$want_account" =~ ^[0-9]{12}$ && "$region" =~ ^[a-z0-9-]+$ &&
+  "$dburl_arn" =~ ^arn:aws:secretsmanager:$region:$want_account:secret:$dburl_name-[A-Za-z0-9]{6}$ ]]; then
+  echo "refusing: base's database_url_secret_arn is not $dburl_name in this account and region." >&2; exit 1
+fi
 
 # Act as the production role, and prove the account, exactly as up.sh does.
 creds=$(aws sts assume-role --role-arn "$role" --role-session-name osra-production-secrets \
@@ -137,6 +140,8 @@ if keep "$redis_url_arn"; then echo "    redis-url: exists, unchanged"; else
   put "$redis_url_arn" "$tmp/redis_url" redis-url; fi
 
 if keep "$dburl_arn"; then echo "    database-url: exists, unchanged"; else
+  target=$(aws secretsmanager describe-secret --secret-id "$dburl_arn" --query '[ARN,Name]' --output text | tr -s '[:space:]' ' ' | sed 's/ $//') || target=""
+  [ "$target" = "$dburl_arn $dburl_name" ] || { echo "refusing: AWS does not know $dburl_name under this address." >&2; exit 1; }
   # The address must be that of the database Terraform knows, as AWS reports it now, and that one must be up.
   live=$(aws rds describe-db-instances --db-instance-identifier "$db_id" \
     --query 'DBInstances[0].[DBInstanceStatus,Endpoint.Address]' --output text | tr -s '[:space:]' ' ' | sed 's/ $//')

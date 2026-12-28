@@ -15,6 +15,7 @@ cat >"$work/bin/terraform" <<'STUB'
 echo "terraform $*" >>"$CALLS"
 case "$*" in
   *" show "*) printf '%s' "${PLAN-$(printf '{"resource_changes":[]}')}" ;;
+  *"env plan -input"*) touch "$(dirname "$0")/../env/production.tfplan" ;;
   *"state list"*) echo "${STATE-aws_ecs_service.api}"; exit "${STATE_EXIT:-0}" ;;
   *"output -raw db_admin_task_definition_arn"*) [ -z "${NO_DB_ADMIN:-}" ] && echo db_admin_task_definition_arn ;;
   *"output -raw allowed_account_id"*) echo 000000000000 ;;
@@ -103,7 +104,6 @@ refuses() { # refuses <reason> <plan> [VAR=value]
   if grep -q "env apply" "$work/calls"; then fail "the apply ran before the refusal"; fi
   rm -f "$work/env/production.tfplan"
 }
-sed -i 's/^\( *\*"state list"\)/  *"env plan -input"*) touch "$(dirname "$0")\/..\/env\/production.tfplan" ;;\n\1/' "$work/bin/terraform"
 new=$(change '["create"]' "" x-postgres)
 takes "$(change '["update"]' x-postgres-r1 x-postgres-r1)"
 takes "$(change '["no-op"]' x-postgres x-postgres)"
