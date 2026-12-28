@@ -87,6 +87,8 @@
   "sosZoneSuffix": " ({timeZone})",
   "sosBodyPressedNamed": "{childName} a appuyé sur le bouton SOS dans OSRA le {when}.",
   "sosBodyPressedGeneric": "Votre enfant a appuyé sur le bouton SOS dans OSRA le {when}.",
+  "sosBodyReceivedNamed": "Une alerte SOS de {childName} a été reçue par OSRA le {when}.",
+  "sosBodyReceivedGeneric": "Une alerte SOS de votre enfant a été reçue par OSRA le {when}.",
   "sosMapLinkLabel": "Voir la position sur la carte",
   "sosArrivedLate": "L’alerte est arrivée en retard.",
   "sosPositionTime": "Position relevée le {when}.",

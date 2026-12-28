@@ -87,6 +87,8 @@
   "sosZoneSuffix": " ({timeZone})",
   "sosBodyPressedNamed": "{childName} menekan butang SOS di OSRA pada {when}.",
   "sosBodyPressedGeneric": "Anak anda menekan butang SOS di OSRA pada {when}.",
+  "sosBodyReceivedNamed": "OSRA menerima amaran SOS daripada {childName} pada {when}.",
+  "sosBodyReceivedGeneric": "OSRA menerima amaran SOS daripada anak anda pada {when}.",
   "sosMapLinkLabel": "Lihat lokasi pada peta",
   "sosArrivedLate": "Amaran tiba lewat.",
   "sosPositionTime": "Kedudukan diambil pada {when}.",
