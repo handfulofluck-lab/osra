@@ -102,17 +102,20 @@ def sign_in():
         if b: tap(b)
         else: time.sleep(5)
         ns = log("to-sign-in")
-    show_fields("before", ns)
-    fill(lambda n: n.get("password") != "true" and "http" not in " ".join(words([n])), "demo@osratech.com")
-    fill(lambda n: n.get("password") == "true", os.environ["SEED_DEMO_PASSWORD"])
-    show_fields("filled", nodes())
-    ns = nodes()
-    button = find(ns, "Sign in")
-    if not button:
-        shell("input keyevent 4"); time.sleep(2); button = find(nodes(), "Sign in")
-    print("  button", button["bounds"], "enabled", button.get("enabled"), flush=True)
-    tap(button); time.sleep(10)
-    ns = log("signed-in")
+    for attempt in range(1, 4):
+        show_fields("before", ns)
+        fill(lambda n: n.get("password") != "true" and "http" not in " ".join(words([n])), "demo@osratech.com")
+        fill(lambda n: n.get("password") == "true", os.environ["SEED_DEMO_PASSWORD"])
+        ns = nodes(); show_fields("filled", ns)
+        button = find(ns, "Sign in")
+        adb("logcat", "-c")
+        tap(button)
+        for wait in range(4):
+            shot(f"try-{attempt}-{wait}"); time.sleep(2)
+        ns = log(f"after-sign-in-try-{attempt}")
+        print("  app log:", adb("logcat", "-d", "-s", "flutter:V", "AndroidRuntime:E")[-1500:], flush=True)
+        print("  server log:", "".join(open(f"{TMP}/server.log").readlines()[-6:])[:1800], flush=True)
+        if not edits(ns): break
     for label in ("Allow", "Not now", "Later", "OK", "Continue"):
         b = find(ns, label)
         if b: tap(b); ns = log("after-" + label.replace(" ", "-"))
