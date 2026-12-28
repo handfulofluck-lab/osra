@@ -239,6 +239,24 @@ void main() {
     }
   });
 
+  // Mutants: leave the second sentence out of one of the two; show it without a time or for 0 minutes.
+  test('#1867: a place alert after only rough positions says for how long, in every language', () {
+    for (final code in kSupportedLanguageCodes) {
+      final l10n = catalogs[code]!;
+      for (final key in ['alertBodyGeofenceEnter', 'alertBodyGeofenceExit']) {
+        String body(Object? minutes) => formatGeneralAlertBody(
+              keyedAlert(category: 'geofence', bodyKey: key, bodyParams: {'label': 'School', 'roughMinutes': minutes}),
+              l10n: l10n,
+              localeName: code,
+            );
+        final plain = body(null);
+        expect(body(270), '$plain ${l10n.alertBodyGeofenceRoughBefore(l10n.durationHoursMinutes(4, 30))}', reason: '$code $key');
+        expect(body(0), plain, reason: '$code $key');
+      }
+    }
+    expect(catalogs['en']!.alertBodyGeofenceRoughBefore('4 hours'), 'Only a rough location for 4 hours before this.');
+  });
+
   // Mutant: drop the case or the title mapping -> a parent reads the English line or "tampering".
   test('a first parent PIN on a connected phone names the child in every language', () {
     final alert = keyedAlert(

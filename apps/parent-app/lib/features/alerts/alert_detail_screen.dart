@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart' show LaunchMode, launchUrl;
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
+import '../../core/limit_duration.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../social/social_direction.dart';
@@ -218,6 +219,12 @@ String formatGeneralAlertBody(
     'alertBodyDevicePinResetRefused',
     'alertBodyUnlockedByParentPin',
   };
+
+  /// A place alert after a time with only rough positions says how long that was (#1867).
+  String withRoughBefore(String body) {
+    final minutes = positiveIntParam('roughMinutes');
+    return minutes == null ? body : '$body ${l10n.alertBodyGeofenceRoughBefore(formatLimitDuration(l10n, minutes))}';
+  }
 
   String fallback() => isEnglish || !parameterizedNonEnglishFailClosed.contains(bodyKey)
       ? alert.body
@@ -492,12 +499,12 @@ String formatGeneralAlertBody(
     case 'alertBodyGeofenceEnter':
       final label = stringParam('label');
       if (label.isNotEmpty) {
-        return l10n.alertBodyGeofenceEnter(firstStrongIsolate(label));
+        return withRoughBefore(l10n.alertBodyGeofenceEnter(firstStrongIsolate(label)));
       }
     case 'alertBodyGeofenceExit':
       final label = stringParam('label');
       if (label.isNotEmpty) {
-        return l10n.alertBodyGeofenceExit(firstStrongIsolate(label));
+        return withRoughBefore(l10n.alertBodyGeofenceExit(firstStrongIsolate(label)));
       }
     case 'alertBodySocialConcern':
       final app = stringParam('app');
