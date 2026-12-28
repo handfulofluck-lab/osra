@@ -111,6 +111,10 @@ object TamperAlertDedupe {
     fun batteryExemptionLostKey(deviceId: String?, eventAtMs: Long): String =
         "${deviceId ?: "unknown"}|${TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST}|$eventAtMs"
 
+    /** ADR-0098: one alert for each use of the parent PIN for the battery steps. */
+    fun batterySettingOpenedKey(deviceId: String?, eventAtMs: Long): String =
+        "${deviceId ?: "unknown"}|${TamperAlertWorker.TYPE_BATTERY_SETTING_OPENED}|$eventAtMs"
+
     /**
      * #1438: one recovery alert when location is turned back on after an off episode.
      */

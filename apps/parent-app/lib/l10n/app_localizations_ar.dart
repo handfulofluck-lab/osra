@@ -6562,6 +6562,22 @@ class AppLocalizationsAr extends AppLocalizations {
       'هذا الهاتف لا يسمح لتطبيق أسرة للأطفال بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضبط البطارية على «بلا قيود».';
 
   @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'لا يمكن لتطبيق أسرة للأطفال مواصلة العمل في الخلفية على هذا الهاتف، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضغط على «إكمال الإعداد» وأدخل رمز PIN للوالدين. سيعرض لك التطبيق الخطوات.';
+
+  @override
+  String get alertTitleBatterySettingOpened =>
+      'تم فتح إعداد البطارية لتطبيق أسرة للأطفال';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'استُخدم رمز PIN للوالدين على جهاز طفلك لتغيير إعداد البطارية لتطبيق أسرة للأطفال. صلاحية «مسؤول الجهاز»، التي تحمي التطبيق من الإزالة، متوقفة حتى تكتمل الخطوة الأخيرة. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'استُخدم رمز PIN للوالدين على جهاز طفلك لتغيير إعداد البطارية لتطبيق أسرة للأطفال. صلاحية «مسؤول الجهاز» مفعّلة من جديد. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.';
+
+  @override
   String get alertTitlePermissionMissing => 'أحد الأذونات ناقص';
 
   @override

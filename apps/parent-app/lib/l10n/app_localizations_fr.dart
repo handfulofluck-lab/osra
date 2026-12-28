@@ -6315,6 +6315,22 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».';
 
   @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'OSRA Kids ne peut pas rester actif en arrière-plan sur ce téléphone : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids, touchez « Terminer la configuration » et saisissez votre code parental. L’app vous montre les étapes.';
+
+  @override
+  String get alertTitleBatterySettingOpened =>
+      'Le réglage de batterie d’OSRA a été ouvert';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'Le code parental a été utilisé sur l’appareil de votre enfant pour modifier le réglage de batterie d’OSRA. L’administrateur de l’appareil, qui empêche la suppression d’OSRA, est désactivé jusqu’à la dernière étape. Si ni vous ni un autre parent ne l’avez fait, vérifiez l’appareil.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'Le code parental a été utilisé sur l’appareil de votre enfant pour modifier le réglage de batterie d’OSRA. L’administrateur de l’appareil est de nouveau activé. Si ni vous ni un autre parent ne l’avez fait, vérifiez l’appareil.';
+
+  @override
   String get alertTitlePermissionMissing => 'Une autorisation est manquante';
 
   @override

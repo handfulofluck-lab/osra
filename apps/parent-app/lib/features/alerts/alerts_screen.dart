@@ -566,7 +566,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                     Builder(
                       builder: (_) {
                         final formatted = formatAlertDetailTime(
-                          alert.createdAt!,
+                          alertHappenedAt(alert)!,
                           l10n: l10n,
                           localeName: dialogContext.localeName,
                           now: widget.nowProvider?.call(),
