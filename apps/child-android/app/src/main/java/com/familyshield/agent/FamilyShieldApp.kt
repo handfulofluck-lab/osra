@@ -69,6 +69,9 @@ class FamilyShieldApp : Application() {
             )
         }
         appScope.launch {
+            // A pairing that was interrupted is finished, and a report that still waits is sent.
+            runCatching { entry.agentSettings().finishSavedPairing() }
+            runCatching { com.familyshield.agent.security.ParentPinSetReport.enqueue(this@FamilyShieldApp) }
             val unlinkPending = entry.agentSettings().unlinkPending()
             if (unlinkPending) {
                 com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(this@FamilyShieldApp)
