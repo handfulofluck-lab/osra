@@ -133,6 +133,11 @@ class BlockRequestSendTrackerTest {
             assertTrue("$name must record success via requestTracker.onSendSuccess", body.contains("requestTracker.onSendSuccess("))
             assertTrue("$name must record failure via requestTracker.onSendFailure", body.contains("requestTracker.onSendFailure("))
             assertTrue("$name must guard unpaired/paused sends", body.contains("isSignAndUploadAllowed()") && body.contains("consent.isPaused()"))
+            val updatedBlock = body.substringAfter("if (updated) {")
+            assertTrue(
+                "$name must refresh cached decisions immediately on current-token send success",
+                updatedBlock.contains("if (sent)") && updatedBlock.contains("refreshAccessRequestDecision()"),
+            )
         }
 
         assertTrue("buildC02Copy must reuse existing c01_request_failed", activity.contains("R.string.c01_request_failed"))
@@ -172,6 +177,73 @@ class BlockRequestSendTrackerTest {
         assertTrue(tracker.onSendSuccess(retry.token, retry.requestId, 1_798_444_800_000L))
         assertEquals(AccessRequestUiState.WAITING, tracker.state)
         assertEquals("uuid-1", tracker.activeRequestId)
+    }
+
+    @Test
+    fun `cached kept_blocked decision for retried UUID resolves to DENIED on send success while non-matching UUID stays WAITING`() {
+        val tracker = BlockRequestSendTracker()
+        val first = tracker.beginAccessSend("child-1:dev-1", "com.example.game") { "uuid-retry-1" }!!
+        assertTrue(tracker.onSendFailure(first.token))
+        assertEquals(AccessRequestUiState.FAILED, tracker.state)
+
+        val matchingDecision = listOf(
+            RequestDecisionDto(
+                requestType = "access",
+                decision = "kept_blocked",
+                packageId = "com.example.game",
+                requestId = "uuid-retry-1",
+                resolvedAt = "2026-12-28T09:00:00Z",
+            ),
+        )
+        // Cached decision is ignored while the screen is still in FAILED.
+        assertEquals(
+            AccessRequestUiState.FAILED,
+            RequestReplyPolicy.resolveAccessRequestState(
+                currentState = tracker.state,
+                activePackageId = "com.example.game",
+                activeRequestId = tracker.activeRequestId,
+                requestSentAtMs = tracker.activeRequestSentAtMs,
+                decisions = matchingDecision,
+            ),
+        )
+
+        // Retry succeeds with the same UUID -> immediate post-success refresh resolves to DENIED.
+        val retry = tracker.beginAccessSend("child-1:dev-1", "com.example.game") { "uuid-unused" }!!
+        assertEquals("uuid-retry-1", retry.requestId)
+        // Stale first-attempt completion is ignored (current-token-only guard).
+        assertFalse(tracker.onSendSuccess(first.token, first.requestId, 1_798_444_800_000L))
+        assertTrue(tracker.onSendSuccess(retry.token, retry.requestId, 1_798_444_800_000L))
+        assertEquals(AccessRequestUiState.WAITING, tracker.state)
+
+        val resolvedMatching = RequestReplyPolicy.resolveAccessRequestState(
+            currentState = tracker.state,
+            activePackageId = "com.example.game",
+            activeRequestId = tracker.activeRequestId,
+            requestSentAtMs = tracker.activeRequestSentAtMs,
+            decisions = matchingDecision,
+        )
+        assertEquals(AccessRequestUiState.DENIED, resolvedMatching)
+        assertTrue(tracker.onDecisionResolved(resolvedMatching))
+        assertEquals(AccessRequestUiState.DENIED, tracker.state)
+
+        // Non-matching cached decision on a fresh block -> stays WAITING after retry succeeds.
+        tracker.onBlockChanged()
+        val second = tracker.beginAccessSend("child-1:dev-1", "com.example.game") { "uuid-retry-2" }!!
+        assertTrue(tracker.onSendFailure(second.token))
+        val secondRetry = tracker.beginAccessSend("child-1:dev-1", "com.example.game") { "uuid-unused-2" }!!
+        assertEquals("uuid-retry-2", secondRetry.requestId)
+        assertTrue(tracker.onSendSuccess(secondRetry.token, secondRetry.requestId, 1_798_444_900_000L))
+
+        val resolvedOther = RequestReplyPolicy.resolveAccessRequestState(
+            currentState = tracker.state,
+            activePackageId = "com.example.game",
+            activeRequestId = tracker.activeRequestId,
+            requestSentAtMs = tracker.activeRequestSentAtMs,
+            decisions = matchingDecision, // carries uuid-retry-1 != uuid-retry-2
+        )
+        assertEquals(AccessRequestUiState.WAITING, resolvedOther)
+        assertFalse(tracker.onDecisionResolved(resolvedOther))
+        assertEquals(AccessRequestUiState.WAITING, tracker.state)
     }
 
     @Test

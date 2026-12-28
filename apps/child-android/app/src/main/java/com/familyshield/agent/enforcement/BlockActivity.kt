@@ -542,6 +542,9 @@ class BlockActivity : ComponentActivity() {
                 }
                 if (updated) {
                     accessRequestState = requestTracker.state
+                    if (sent) {
+                        refreshAccessRequestDecision()
+                    }
                 }
             }
         }
