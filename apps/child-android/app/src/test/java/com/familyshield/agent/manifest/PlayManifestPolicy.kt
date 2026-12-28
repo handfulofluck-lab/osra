@@ -25,6 +25,7 @@ object PlayManifestPolicy {
     val ALLOWED_PERMISSIONS: Map<String, String> = linkedMapOf(
         "android.permission.INTERNET" to "src/main — API calls",
         "android.permission.ACCESS_FINE_LOCATION" to "src/main — locate (plan 1.7); Play location declaration at release",
+        "android.permission.ACCESS_COARSE_LOCATION" to "src/main — Android 12+ lets the person choose approximate location; asked together with the exact one",
         "android.permission.ACCESS_BACKGROUND_LOCATION" to "src/main — locate while backgrounded; its own Play declaration (ADR-0021, Not decided here)",
         "android.permission.FOREGROUND_SERVICE" to "src/main — LocationService / FilterVpnService (#128)",
         "android.permission.FOREGROUND_SERVICE_LOCATION" to "src/main — LocationService foregroundServiceType=location (#128)",
