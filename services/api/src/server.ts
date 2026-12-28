@@ -51,6 +51,7 @@ import { emailVerificationReadGuard } from "./middleware/requireVerifiedEmail.js
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
 import { registerLoadShedding } from "./middleware/loadShedding.js";
+import { commandWaits } from "./lib/commandWait.js";
 import { registerBodyShapeCheck } from "./middleware/bodyShape.js";
 import { consentCopyRoutes } from "./routes/consentCopy.js";
 import { registerErrorHandler } from "./lib/errorHandler.js";
@@ -216,6 +217,8 @@ await app.register(billingRoutes, { prefix: "/v1/billing" });
 await app.register(appleBillingRoutes, { prefix: "/v1/billing" });
 
 registerRealtime(app);
+// #2354: off unless COMMAND_WAIT_MAX_OPEN is set.
+commandWaits.start(app.log);
 
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: "0.0.0.0" });

@@ -11,6 +11,7 @@ import java.time.Instant
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -145,6 +146,44 @@ class PositionUploadsTest {
         uploads = newUploads()
         assertEquals(Outcome.UPLOADED, flush())
         assertEquals(listOf(3), sent.map { it.size })
+    }
+
+    /**
+     * Seen on a simulated phone: without a server, each start of the app stored the last position once more.
+     * Mutant: leave out the `drop` of what is stored already, and it is stored and sent twice.
+     */
+    @Test
+    fun `the same position given again after a restart is stored and sent once`() {
+        val last = now
+        add(last)
+        onPost = { throw IOException("offline") }
+        assertEquals(Outcome.FAILED, flush())
+        uploads = newUploads()
+        assertTrue(add(last).queued)
+        assertEquals(Outcome.FAILED, flush())
+        assertEquals(1, rows.rows.size)
+        uploads = newUploads()
+        add(last)
+        now += 60_000L
+        add()
+        onPost = {}
+        assertEquals(Outcome.UPLOADED, flush())
+        assertEquals(listOf(now, last).map { Instant.ofEpochMilli(BOOT_WALL_MS + it).toString() }, sent.single().map { it.timestamp })
+        assertTrue(uploads.isOnServer(last))
+        assertTrue(rows.rows.isEmpty())
+    }
+
+    /** Mutant: compare only the time, and the second place is lost. */
+    @Test
+    fun `another place with the same time is another position`() {
+        add(lat = 1.0)
+        onPost = { throw IOException("offline") }
+        flush()
+        uploads = newUploads()
+        add(lat = 1.5)
+        onPost = {}
+        flush()
+        assertEquals(setOf(1.0, 1.5), sent.single().map { it.lat }.toSet())
     }
 
     /** The lead's decision, osra-security#250. Mutants: count them as ours; send them when deleting them fails. */
@@ -452,6 +491,15 @@ class PositionUploadsTest {
         now += 600_000L
         assertNull(flushIfDue())
         assertEquals(listOf(3), sent.map { it.size })
+    }
+
+    /** #1867. Mutant: ignore the caller's limit, and the caller's own end comes first and nothing is saved. */
+    @Test(timeout = 10_000L)
+    fun `a caller with less time gets its positions saved within it`() {
+        add()
+        asleep = true
+        runBlocking { withTimeoutOrNull(80L) { PositionUploads.afterContact(uploads, limitMs = 20L) {} } }
+        assertEquals(1, rows.rows.size)
     }
 
     /** #2335. Mutant: give up all parts together, and what arrived is sent twice. */

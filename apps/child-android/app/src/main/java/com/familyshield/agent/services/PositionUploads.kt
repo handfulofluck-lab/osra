@@ -179,11 +179,12 @@ class PositionUploads internal constructor(
      *
      * The phone stays awake for it, because what woke it lets go within moments. The upload gets [awakeUploadMs], so it
      * ends while the phone is still awake: one that stood still in the middle would keep every later one out. What did
-     * not arrive is kept. When another upload is running, it gets that time to finish.
+     * not arrive is kept. When another upload is running, it gets that time to finish. A caller with less time says so
+     * in [limitMs]: cut off from outside, an upload would not save what is left.
      */
-    suspend fun flushIfDue(): Outcome? = awake {
+    suspend fun flushIfDue(limitMs: Long = awakeUploadMs): Outcome? = awake {
         if (!flushMutex.tryLock()) {
-            withTimeoutOrNull(awakeUploadMs) { flushMutex.withLock { } }
+            withTimeoutOrNull(limitMs) { flushMutex.withLock { } }
             return@awake null
         }
         try {
@@ -199,7 +200,7 @@ class PositionUploads internal constructor(
                     nowMs = nowMs(),
                 )
             }
-            if (due) flushLocked(awakeUploadMs) else null
+            if (due) flushLocked(limitMs) else null
         } finally {
             flushMutex.unlock()
         }
@@ -224,9 +225,13 @@ class PositionUploads internal constructor(
         val started = period()
         if (paused()) return discard()
         val owner = ownerName() ?: return Outcome.FAILED // not paired, or the keys can't be read right now
+        val stored = storedFor(owner).map(PingUpload::fromStore)
+        // After a restart of the app Android may give the last position again, while the one before is still stored.
+        val storedPings = stored.map { it.ping }.toSet()
+        withMemory { memory -> memory.pings.removeAll { it in storedPings } }
         val waiting = withMemory { ArrayList(it.pings) }
         val unsent = ArrayList(waiting)
-        val all = waiting.map(PingUpload::fromMemory) + storedFor(owner).map(PingUpload::fromStore)
+        val all = waiting.map(PingUpload::fromMemory) + stored
         if (all.isEmpty()) return Outcome.NOTHING
         withMemory { it.lastTryMs = nowMs() }
         return try {
@@ -334,9 +339,9 @@ class PositionUploads internal constructor(
          * #2335: the end of a contact with the server outside the service, for a push and for the worker behind it.
          * Never throws: a failed upload must not make a good contact look failed.
          */
-        suspend fun afterContact(positions: PositionUploads, recordUpload: suspend () -> Unit) {
+        suspend fun afterContact(positions: PositionUploads, limitMs: Long = AWAKE_UPLOAD_MS, recordUpload: suspend () -> Unit) {
             try {
-                if (positions.flushIfDue() == Outcome.UPLOADED) recordUpload()
+                if (positions.flushIfDue(limitMs) == Outcome.UPLOADED) recordUpload()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
