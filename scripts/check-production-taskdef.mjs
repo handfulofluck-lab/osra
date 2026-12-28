@@ -66,7 +66,7 @@ const REQUIRED_LAUNCH = {
   APNS_TEAM_ID: null,
   APNS_BUNDLE_ID: null,
   PLAY_PACKAGE_NAME: null,
-  // Names, not secrets: the API proves its own AWS role to Google and no Google key exists (#685).
+  // Names, not secrets: the task proves its own AWS role to Google and no Google key exists (#685).
   PLAY_WIF_PROVIDER: (v) => (/^projects\/\d+\/locations\/global\/workloadIdentityPools\/[a-z0-9-]+\/providers\/[a-z0-9-]+$/.test(v) ? null : 'must be a workload identity provider name (#685)'),
   PLAY_SERVICE_ACCOUNT_EMAIL: (v) => (/^[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/.test(v) ? null : 'must be a Google service account (#685)'),
   PLAY_RTDN_AUDIENCE: null,
@@ -76,6 +76,7 @@ const REQUIRED_LAUNCH = {
   APPLE_IAP_APP_ID: (v) => (/^[1-9]\d{5,14}$/.test(v) ? null : 'must be the numeric Apple ID from App Store Connect'),
 };
 const LAUNCH_SECRETS = ['APNS_KEY_P8', 'FCM_SERVICE_ACCOUNT_JSON'];
+const PUSH_SENDER_OWNS = [...LAUNCH_SECRETS, 'APNS_KEY_ID', 'APNS_TEAM_ID', 'APNS_BUNDLE_ID', 'PLAY_WIF_PROVIDER', 'PLAY_SERVICE_ACCOUNT_EMAIL'];
 
 /** Development, staging and test switches. Present at all = a finding, whatever the value. */
 const FORBIDDEN = {
@@ -158,6 +159,8 @@ const OPTIONAL = {
   // ADR-0077 D2: the serving configurations whose answers the API accepts. Two at most: a rolling update
   // accepts the previous and the next release, never an open list.
   OSRA_AI_ACCEPTED_CONFIG_SHA256: (v) => (/^[0-9a-f]{64}(,[0-9a-f]{64})?$/.test(v) ? null : 'one or two serving configuration SHA-256 digests, separated by a comma (ADR-0077)'),
+  // ADR-0077 D1: the service that sends the pushes. A public address would hand it every family's push tokens.
+  OSRA_PUSH_SENDER_URL: (v) => (/^http:\/\/exit\.[a-z0-9-]+\.internal:3128$/.test(v) ? null : 'must be the push sender inside the VPC, http://exit.<stack>.internal:3128 (ADR-0077 D1)'),
   INTERNAL_SERVICE_CALLERS: null,
   JOBS_ENABLED: null,
   DIGEST_HOUR: null,
@@ -165,6 +168,11 @@ const OPTIONAL = {
   ROLLUP_HOUR_UTC: null,
   // Load shedding (1 Dec 2026 load test): 0 turns it off, which would bring back 60 s queueing under overload.
   LOAD_SHED_MAX_IN_FLIGHT: (v) => (Number.isInteger(Number(v)) && Number(v) >= 20 && Number(v) <= 2000 ? null : 'requests in flight per task before a fast 503: a whole number 20 to 2000 (0 = off is not allowed in production)'),
+  // #2354: computers that wait for a command. A usage limit: Karim agrees the number, then its range goes here.
+  COMMAND_WAIT_MAX_OPEN: (v) => (v === '0' ? null : 'waiting for commands stays off in production until its number is agreed (#2354): leave it out or set 0'),
+  // Where the acts go that a restore must not undo, and the word of the last restore. Both only with the restore steps.
+  RESTORE_RECORD_BUCKET: (v) => (/^osra-production-[a-z0-9-]{3,46}[a-z0-9]$/.test(v) ? null : "must be production's own bucket, osra-production-..."),
+  RESTORE_ID: (v) => (/^[A-Za-z0-9._:-]{1,64}$/.test(v) ? null : 'a new word for each restore: 1 to 64 letters, digits, dots, colons, dashes or underscores'),
   PUSH_MIN_SEVERITY: null,
   DEVICE_SILENT_MINUTES: null,
   DEVICE_SILENT_MINUTES_APPLE: null,
@@ -198,6 +206,7 @@ const OPTIONAL = {
   AWS_SMS_REGION: (v) => (/^eu-[a-z]+-[0-9]$/.test(v) ? null : 'production SMS region must be an EU region (ADR-0030)'),
   AWS_SMS_CONFIGURATION_SET: null,
   AWS_SMS_MAX_PRICE: (v) => (/^\d+(\.\d{1,4})?$/.test(v) && Number(v) > 0 && Number(v) <= 5 ? null : 'AWS SMS max price per message must be a positive USD decimal <= 5 (#1305 B3)'),
+  SOS_SMS_ENABLED: (v) => (['true', 'false'].includes(v) ? null : 'must be "true" or "false" (#2027; omit to keep SOS texts off)'),
   SOS_SMS_HOURLY_CAP_PER_FAMILY: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 50 ? null : 'per-family hourly SOS SMS cap: a whole number 1 to 50 (#1305 item 10)'),
   SOS_REMINDER_INTERVAL_SECONDS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 30 && Number(v) <= 600 ? null : 'SOS reminder cadence: a whole number 30 to 600 seconds (#1305 item 10)'),
   SOS_REMINDER_MAX_WINDOW_MINUTES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 180 ? null : 'SOS reminder max window: a whole number 5 to 180 minutes (#1305 item 10)'),
@@ -365,7 +374,13 @@ export function checkTaskDefinition(doc, { preLaunch = false, account = null } =
     findings.push('REDIS_URL: missing');
   }
 
+  // ADR-0077 D1: with a push sender, the push keys and the way into Google Play live there, not in the API as well.
+  const behindSender = env.has('OSRA_PUSH_SENDER_URL');
+  for (const name of behindSender ? PUSH_SENDER_OWNS : []) {
+    if (env.has(name) || secrets.has(name)) findings.push(`${name}: belongs to the push sender only, when OSRA_PUSH_SENDER_URL is set (ADR-0077 D1)`);
+  }
   for (const name of [...Object.keys(REQUIRED_LAUNCH), ...LAUNCH_SECRETS]) {
+    if (behindSender && PUSH_SENDER_OWNS.includes(name)) continue;
     if (env.has(name) || secrets.has(name)) continue; // present; a wrong place for it is a finding above
     (preLaunch ? pending : findings).push(`${name}: missing${preLaunch ? '' : ' (needed at launch; --pre-launch reports it as pending)'}`);
   }
@@ -672,6 +687,9 @@ function selftest() {
     ['debug logging', (t) => setEnv(t, 'LOG_LEVEL', 'debug'), 'LOG_LEVEL: must be info'],
     ['load shedding off', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '0'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
     ['load shedding too high', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '9999'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
+    ['waiting for commands', (t) => setEnv(t, 'COMMAND_WAIT_MAX_OPEN', '500'), 'COMMAND_WAIT_MAX_OPEN: waiting for commands stays off'],
+    ['restore record in another bucket', (t) => setEnv(t, 'RESTORE_RECORD_BUCKET', 'osra-staging-restore-record'), "RESTORE_RECORD_BUCKET: must be production's own bucket"],
+    ['restore word with a space', (t) => setEnv(t, 'RESTORE_ID', 'two words'), 'RESTORE_ID: a new word'],
     ['TRUST_PROXY=true', (t) => setEnv(t, 'TRUST_PROXY', 'true'), 'TRUST_PROXY: must be exactly 1'],
     ['TRUST_PROXY=9', (t) => setEnv(t, 'TRUST_PROXY', '9'), 'TRUST_PROXY: must be exactly 1'],
     ['database TLS switch missing', (t) => dropEnv(t, 'DATABASE_TLS_VERIFY'), 'DATABASE_TLS_VERIFY: missing'],
@@ -772,6 +790,7 @@ function selftest() {
     ['SMS staging email mirror forbidden in production', (t) => setEnv(t, 'OSRA_STAGING_SMS_EMAIL_MIRROR', '{}'), 'OSRA_STAGING_SMS_EMAIL_MIRROR: not allowed'],
     ['AWS SMS region outside EU', (t) => setEnv(t, 'AWS_SMS_REGION', 'us-east-1'), 'AWS_SMS_REGION: production SMS region must be an EU region'],
     ['AWS SMS max price out of range', (t) => setEnv(t, 'AWS_SMS_MAX_PRICE', '99'), 'AWS_SMS_MAX_PRICE: AWS SMS max price per message'],
+    ['SOS SMS switch invalid', (t) => setEnv(t, 'SOS_SMS_ENABLED', 'yes'), 'SOS_SMS_ENABLED: must be "true" or "false"'],
     ['SOS SMS hourly cap out of range', (t) => setEnv(t, 'SOS_SMS_HOURLY_CAP_PER_FAMILY', '999'), 'SOS_SMS_HOURLY_CAP_PER_FAMILY: per-family hourly SOS SMS cap'],
     ['SOS reminder interval out of range', (t) => setEnv(t, 'SOS_REMINDER_INTERVAL_SECONDS', '5'), 'SOS_REMINDER_INTERVAL_SECONDS: SOS reminder cadence'],
     ['SOS reminder window out of range', (t) => setEnv(t, 'SOS_REMINDER_MAX_WINDOW_MINUTES', '500'), 'SOS_REMINDER_MAX_WINDOW_MINUTES: SOS reminder max window'],
@@ -824,6 +843,19 @@ function selftest() {
       `${name}: absent, "0" and "1" are accepted`,
     );
   }
+
+  const behindSender = goodTask();
+  setEnv(behindSender, 'OSRA_PUSH_SENDER_URL', 'http://exit.osra-production.internal:3128');
+  for (const name of ['APNS_KEY_P8', 'FCM_SERVICE_ACCOUNT_JSON']) dropSecret(behindSender, name);
+  for (const name of ['APNS_KEY_ID', 'APNS_TEAM_ID', 'APNS_BUNDLE_ID', 'PLAY_WIF_PROVIDER', 'PLAY_SERVICE_ACCOUNT_EMAIL']) dropEnv(behindSender, name);
+  say(checkTaskDefinition(behindSender).findings.length === 0, 'an API without push keys and Google sign-in is complete when a push sender holds them');
+  setEnv(behindSender, 'OSRA_PUSH_SENDER_URL', 'http://proxy.example.com:3128');
+  const outside = checkTaskDefinition(behindSender).findings;
+  say(outside.length === 1 && outside[0].startsWith('OSRA_PUSH_SENDER_URL: must be the push sender'), 'a push sender outside the VPC is refused');
+  const keyLeft = goodTask();
+  setEnv(keyLeft, 'OSRA_PUSH_SENDER_URL', 'http://exit.osra-production.internal:3128');
+  const kept = checkTaskDefinition(keyLeft).findings;
+  say(kept.length === 7 && kept.every((f) => f.includes('belongs to the push sender only')), 'push keys and Google sign-in left in the API next to a push sender are refused');
 
   // --pre-launch waives the LAUNCH group and nothing else.
   const pre = goodTask();

@@ -343,7 +343,7 @@
     <string name="lock_locked_body">سيُفتح القفل عندما يسمح أهلك بذلك.</string>
     <string name="lock_paused_internet_title">أوقف أهلك الإنترنت مؤقتًا</string>
     <string name="lock_paused_internet_body">تظل التطبيقات التعليمية تعمل.</string>
-    <string name="notification_paused_internet_body">تظل التطبيقات التي لا تحتاج إلى إنترنت تعمل أثناء إيقاف الإنترنت مؤقتًا.</string>
+    <string name="notification_paused_internet_body">ما زال بإمكانك استخدام التطبيقات التي لا تحتاج إلى الإنترنت والتطبيقات التي يسمح بها أهلك دائمًا.</string>
     <string name="lock_always_allowed_heading">المسموح به دائمًا</string>
     <string name="lock_emergency_call">مكالمة طوارئ</string>
 
@@ -520,6 +520,8 @@
     <string name="c01_transparency_safety">تنبيهات السلامة حسب إعدادات %1$s</string>
     <string name="c01_open_device_setup">إعداد الهاتف وحالته</string>
     <string name="c01_activity_empty">لم يُسجَّل استخدام للتطبيقات اليوم بعد.</string>
+    <string name="c01_activity_own_app">تطبيق أسرة للأطفال</string>
+    <string name="c01_activity_other_apps">تطبيقات أخرى</string>
     <string name="c01_close">إغلاق</string>
     <string name="c01_request_failed">تعذّر إرسال طلبك الآن. تحقّق من الاتصال وحاول مرة أخرى.</string>
     <plurals name="c01_hours">
