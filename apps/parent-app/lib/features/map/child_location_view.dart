@@ -241,14 +241,20 @@ bool sharesOnlyRoughLocation(List<LocationPing> pings) {
 /// Whether the parent has to know that place alerts may not come (#1867). Asked again with every new position. Without
 /// an answer from the server it is an error, and [RoughLocationNote] says nothing.
 ///
-/// An iPhone is left out: it reports only after a large movement, and such a position can be rough with precise location
-/// on. So is a device that is no longer the child's.
+/// An iPhone's positions don't count: it reports only after a large movement, and such a position can be rough with precise
+/// location on. It says itself whether the switch is on (#2100). A device that is no longer the child's doesn't count.
 final roughLocationProvider = FutureProvider.autoDispose.family<bool, String>((ref, childId) async {
   // The ids as one string, because `select` compares by value.
-  final (count: devices, asked: askedIds) = ref.watch(familyProvider.select((f) {
+  final (count: devices, asked: askedIds, :switchedOff) = ref.watch(familyProvider.select((f) {
     final own = f.valueOrNull?.devicesFor(childId) ?? const <Device>[];
-    return (count: own.length, asked: own.where((d) => d.platform.toLowerCase() != 'ios').map((d) => d.id).join(','));
+    bool isIphone(Device d) => d.platform.toLowerCase() == 'ios';
+    return (
+      count: own.length,
+      asked: own.where((d) => !isIphone(d)).map((d) => d.id).join(','),
+      switchedOff: own.any((d) => isIphone(d) && !d.protectionRemoved && d.setup?.preciseLocation == false),
+    );
   }));
+  if (switchedOff) return true;
   if (askedIds.isEmpty) return false;
   final newest = await ref.watch(locationProvider(childId).future);
   final at = newest?.timestamp;
