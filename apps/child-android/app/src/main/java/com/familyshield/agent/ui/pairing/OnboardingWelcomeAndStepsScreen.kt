@@ -240,7 +240,7 @@ fun OnboardingWelcomeScreen(
             }
             OsraBrandMark(brandLabel = copy.brandLabel, compact = copy.transparencyCard != null)
             Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
-            Text(
+            SetupTitle(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineMedium.copy(
                     textDirection = TextDirection.Unspecified,
@@ -517,7 +517,7 @@ fun OnboardingPermissionStepScreen(
                         }
                     }
 
-                    Text(
+                    SetupTitle(
                         text = copy.title,
                         style = MaterialTheme.typography.titleLarge.copy(
                             textDirection = TextDirection.Unspecified,
@@ -908,7 +908,7 @@ fun OnboardingLoadingScreen(
     ) {
         OsraBrandMark(brandLabel = brandLabel)
         Spacer(modifier = Modifier.height(OsraTokens.spaces.lg))
-        Text(
+        SetupTitle(
             text = title,
             style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Unspecified),
             color = palette.ink,
@@ -985,7 +985,7 @@ fun OnboardingChecklistScreen(
         ) {
             OsraBrandMark(brandLabel = copy.brandLabel)
             Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
-            Text(
+            SetupTitle(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Unspecified),
                 color = palette.ink,
@@ -1293,7 +1293,7 @@ fun OnboardingPairingStepScreen(
         ) {
             SetupStageLine(stage = copy.stage)
             OsraBrandMark(brandLabel = copy.brandLabel, compact = true)
-            Text(
+            SetupTitle(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineSmall.copy(
                     textDirection = TextDirection.Unspecified,
@@ -1323,7 +1323,7 @@ fun OnboardingPairingStepScreen(
                             .padding(OsraTokens.spaces.md),
                         verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.xs),
                     ) {
-                        Text(
+                        SetupTitle(
                             text = title,
                             style = MaterialTheme.typography.titleMedium.copy(
                                 textDirection = TextDirection.Unspecified,
@@ -1795,7 +1795,7 @@ fun OnboardingFamilyAgreementScreen(
         ) {
             SetupStageLine(stage = copy.stage)
             OsraBrandMark(brandLabel = copy.brandLabel, compact = true)
-            Text(
+            SetupTitle(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineSmall.copy(
                     textDirection = TextDirection.Unspecified,

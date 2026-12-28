@@ -324,7 +324,7 @@ private fun SetupFinishPage(
                             .padding(OsraTokens.spaces.md),
                         verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.md),
                     ) {
-                        Text(
+                        SetupTitle(
                             text = title,
                             style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Unspecified),
                             color = if (titleIsProblem) palette.danger else palette.ink,
