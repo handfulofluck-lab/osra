@@ -10,7 +10,9 @@ package com.familyshield.agent.social
  */
 object TextRedaction {
 
-    private val EMAIL = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+    // An address starts where its letters start, or right behind the address before (\G). Without this every letter of a
+    // long word is tried as a start, and a message of 40,000 letters without a space took most of a minute.
+    private val EMAIL = Regex("(?:\\G|(?<![A-Za-z0-9._%+-]))[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
     // NOTE: needs at least 8 chars (start digit + 6 separators/digits + end digit); short codes survive.
     private val PHONE = Regex("\\+?\\d[\\d().\\-\\s]{6,}\\d")
     private val DIGIT_RUN = Regex("\\d{4,}")
