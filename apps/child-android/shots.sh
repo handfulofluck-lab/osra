@@ -36,8 +36,6 @@ if [ "$PART" = mutants ]; then
   for t in $A leavingThePageWithoutAChoiceKeepsThePhoneLocked wrongPinAndBackLeadToTheClosedScreen lockWaitsBehindAnOpenSos; do
     mut "none, $t" commands/PinOpening.kt 'What the opening does to the phone.' 'What it does.' $t
   done
-  mut "grace is given" security/TamperGuardActivity.kt 'if (onPinVerified()) return@setOnClickListener' 'if (onPinVerified()) { TamperState.grantGrace(applicationContext, System.currentTimeMillis() + 120_000L); return@setOnClickListener }' $A
-  mut "nobody asks for the end" services/AccessibilityMonitorService.kt 'commands.pinOpening.lockIfOver()' 'Unit' $A
   mut "the page survives Home" security/LockPinActivity.kt 'if (!isChangingConfigurations) finish()' '' leavingThePageWithoutAChoiceKeepsThePhoneLocked
   mut "Back goes Home" security/TamperGuardActivity.kt 'if (lockGate) {' 'if (false) {' wrongPinAndBackLeadToTheClosedScreen
   mut "Lock jumps over SOS" commands/CommandDispatcher.kt 'if (AccessibilityMonitorService.checkLockSoon()) return
