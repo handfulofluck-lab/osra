@@ -84,6 +84,7 @@ class ArabicChildAppName1814Test {
             "pair_consent",
             "pair_qr_invalid",
             "call_parent_no_number_body",
+            "pin_gate_reason_already_set",
         )
         val offenders = mutableListOf<String>()
         for (path in listOf("src/full/res/values-ar/full_update_strings.xml", MAIN_AR)) {
