@@ -454,6 +454,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Renvoyer la demande de reprise à tous les appareils';
 
   @override
+  String get internetRetryPauseSentence =>
+      'Renvoyer la demande de pause à tous les appareils.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'Renvoyer la demande de reprise à tous les appareils.';
+
+  @override
   String get resumeInternetBody =>
       'Les règles définies pour les applications et les sites restent en vigueur.';
 
@@ -3768,6 +3776,13 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.';
+
+  @override
+  String get updateWindowsFirstTitle => 'Mettez d’abord Windows à jour';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids ne peut pas se mettre à jour sur cet ordinateur tant que toutes les mises à jour de Windows ne sont pas installées.';
 
   @override
   String get phoneSetupRulesNotActive =>

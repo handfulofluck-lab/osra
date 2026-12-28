@@ -139,6 +139,7 @@ resource "aws_ecs_task_definition" "api" {
         local.device_host_enabled ? [{ name = "DEVICE_API_HOST", value = local.device_domain_name }] : [],
         # #2354: how many computers may wait for a command at one task. Unset = nobody waits.
         local.command_wait_enabled ? [{ name = "COMMAND_WAIT_MAX_OPEN", value = tostring(var.api_command_wait_max_open) }] : [],
+        local.restore_record_env,
         # Behind the closed exit the API needs only to know whether a child iPhone can be woken.
         var.closed_exit ? [for e in local.apns_env : e if e.name == "APNS_DEVICE_BUNDLE_ID"] : local.apns_env,
       )

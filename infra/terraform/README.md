@@ -832,7 +832,8 @@ logged. A request that is not valid HTTP counts as refused too. The resolver's o
 
 **The one exception to "our own account only".** ECR hands out image layers from a bucket that AWS owns. The S3
 endpoint therefore allows `s3:GetObject` on `prod-eu-central-1-starport-layer-bucket`, next to our own release bucket,
-and nothing else: no write and no list. Without it no task starts.
+and nothing else: no write and no list. Without it no task starts. With `restore_record_enabled` it also allows list, read
+and write on the restore record's bucket, which is our own.
 
 **Adding a call to another provider** means adding a named operation to the sender, with its own
 fixed address and fields. There is no general tunnel.
@@ -863,6 +864,33 @@ and security group, and a `node` command. Post the results on #637:
     when it asks for a sign-in, and `/play/verify` with words in place of a token gets 400.
 11. `aws ec2 describe-route-tables` shows no `0.0.0.0/0` route for the private subnets, and
     `aws ec2 describe-security-group-rules` shows no address range in the API group's outbound rules.
+
+### The restore record (production, `base/restore_record.tf` and `env/restore_record.tf`)
+
+A restored database holds again what families had deleted or withdrawn since the backup. With `restore_record_enabled`
+in base and then in env, the API copies each such act into numbered files in its own bucket, and does not start on a
+database that is older than these files (`services/api/src/lib/restoreRecord.ts`). Only the API's role may read and
+write files, and nobody may overwrite or delete, administrators included. Files go after 21 days. It works with and
+without the closed exit. If the roles have an upper limit (`permissions_boundary_arn`), it must allow this bucket first.
+
+**After a restore.** Each step has its own check, and its result is written down before the next one:
+
+1. Automatic scaling off (both limits 0), then the API at 0 running tasks. Nothing may still talk to the old database.
+2. Choose the new word for `restore_id`, 1 to 64 letters, digits, dots, colons, dashes or underscores. Set it in env and
+   read it back from the task definition **before** `DATABASE_URL` points anywhere else.
+3. Restore the database under a **new** address and never give it the old name: the address is one of the signs by which
+   the API knows a restored database. Write down how long the restore took. It must be more than 10 minutes.
+4. Point `DATABASE_URL` at it and run the migrations with the db-admin task. Then take a fresh copy of this database.
+5. Run `node dist/scripts/restore-replay.js check --lost-at <time>` as a one-off task from the **API's** task definition,
+   in its subnets and security group. The db-admin task has neither Redis nor the role.
+6. A person compares the numbers of each kind and says go.
+7. The same task with `replay --lost-at <time> --acts <number from check> --by <who>`. The script's own text explains
+   when it asks for `--everybody`.
+8. Scaling back on, start the API. A deleted test family stays deleted, one phone checks in, and an SOS from a made-up
+   phone arrives.
+
+**A rehearsal** uses its own bucket, its own Redis and its own role. The live bucket refuses every other role. If a copy of
+the live database did write there, the API says so in the log, and `restore-replay.js ignore` opens it again.
 
 ### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
 
