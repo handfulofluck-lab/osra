@@ -1,7 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
+import 'package:intl/intl.dart';
 
+import '../core/digits.dart';
+import '../core/ltr_isolate.dart';
+import '../core/owner_presence.dart';
+import '../core/phone_clock.dart';
 import '../l10n/l10n.dart';
 
 /// A read the caller's invite does not cover (ADR-0014 amendment, decision 7).
@@ -102,6 +107,21 @@ String? childNotAvailableText(AppLocalizations l10n, Object error) {
   };
 }
 
+/// ADR-0031: after a completed reset of two-step verification, the server answers some steps with `409` and
+/// the time from which they work again. Null when [error] is anything else.
+String? waitAfterResetText(AppLocalizations l10n, Object error) {
+  if (error is! DioException || error.response?.statusCode != 409) return null;
+  final body = error.response?.data;
+  if (body is! Map || body['error'] != 'recent_two_step_reset') return null;
+  final until = DateTime.tryParse('${body['retryAt']}');
+  if (until == null) return null;
+  // The next full minute, so the wait is over at the time shown.
+  final minute = DateTime.fromMillisecondsSinceEpoch((until.millisecondsSinceEpoch / 60000).ceil() * 60000);
+  final day = normalizeDigits(DateFormat.yMMMd(l10n.localeName).format(minute));
+  final clock = phoneClockText(minute, localeName: l10n.localeName, use24Hour: phoneUses24HourNow());
+  return l10n.waitAfterReset(firstStrongIsolate('$day $clock'));
+}
+
 /// Issue #437 A2: the region a consent refusal names, already mapped to the app's own label.
 ///
 /// The server sends a code (`EU`); an Arabic sentence must not carry it. Null when the refusal is not a
@@ -138,6 +158,14 @@ void logParentError(Object error) {
   debugPrint('OSRA parent error: $error');
 }
 
+/// True when the server gave no verdict on the request: no answer at all, or an answer that says "not now"
+/// (a server error, too many requests). Nothing it says about the sign-in can be read from it (osra#2243).
+bool isUnansweredDioError(DioException error) {
+  if (error.type == DioExceptionType.cancel) return false;
+  final status = error.response?.statusCode;
+  return status == null || status >= 500 || status == 429 || status == 408;
+}
+
 /// True when [error] looks like an offline socket, DNS, or timeout failure.
 bool isNetworkDioError(DioException error) {
   if (error.type == DioExceptionType.connectionError ||
@@ -155,17 +183,32 @@ bool isNetworkDioError(DioException error) {
       lower.contains('failed host lookup');
 }
 
-/// Maps [error] to a plain localized sentence (R-ID-1): permission refusal,
+/// The short line for a request the phone's own unlock window held back (#742): the parent closed it, or the
+/// phone has no screen lock to ask for. Nothing was sent, so this is never about the connection, and it never
+/// carries an identifier. Null when [error] is something else.
+String? ownerPresenceErrorText(AppLocalizations l10n, Object error) {
+  final refusal = error is DioException ? error.error : error;
+  if (refusal is! OwnerPresenceRequired) return null;
+  return refusal.result == OwnerPresence.unavailable
+      ? l10n.ownerPresenceNoLockTitle
+      : l10n.ownerPresenceCancelled;
+}
+
+/// Maps [error] to a plain localized sentence (R-ID-1): a refused unlock window, permission refusal,
 /// consent refusal, network/timeout failure, rate limit (429), or [fallback].
 String friendlyErrorText(
   AppLocalizations l10n,
   Object error,
   String Function() fallback,
 ) {
+  final notConfirmed = ownerPresenceErrorText(l10n, error);
+  if (notConfirmed != null) return notConfirmed;
   final refusal = error is DioException ? ReadPermissionRequired.from(error) : null;
   if (refusal != null) return l10n.readPermissionRequired;
   final consent = consentWriteError(l10n, error);
   if (consent != null) return consent;
+  final wait = waitAfterResetText(l10n, error);
+  if (wait != null) return wait;
   logParentError(error);
   if (error is DioException) {
     if (isNetworkDioError(error)) return l10n.errorNoConnection;
@@ -179,6 +222,8 @@ String friendlyErrorText(
 /// while server refusals / non-network failures show [AppLocalizations.saveFailedServer]
 /// so server errors are never blamed on the parent's connection.
 String saveErrorText(AppLocalizations l10n, Object error) {
+  final notConfirmed = ownerPresenceErrorText(l10n, error);
+  if (notConfirmed != null) return notConfirmed;
   final refusal = error is DioException ? ReadPermissionRequired.from(error) : null;
   if (refusal != null) return l10n.readPermissionRequired;
   final consent = consentWriteError(l10n, error);
@@ -190,6 +235,9 @@ String saveErrorText(AppLocalizations l10n, Object error) {
   logParentError(error);
   if (error is DioException && isNetworkDioError(error)) {
     return l10n.saveFailed;
+  }
+  if (error is DioException && error.response?.statusCode == 429) {
+    return l10n.mfaTooManyAttempts;
   }
   return l10n.saveFailedServer;
 }

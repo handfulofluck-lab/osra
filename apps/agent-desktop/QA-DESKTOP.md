@@ -8,6 +8,8 @@ plus a feature-correctness gap (routines) that the parent app can send but the a
 ## Per-service checklist
 
 ### WebFilterProxy.cs — local filtering proxy (127.0.0.1:8877)
+> Removed on 2026-12-24 (#624). `Services/WebFilter/` replaced it, see ADR-0083. The review below is history.
+
 - Purpose: block listed hosts with a 200 text/html page, SafeSearch-rewrite google/bing/youtube,
   log URLs to SQLite, own the WinINET system proxy while running.
 - Reviewed: block-page response (200 + `Content-Type: text/html`, per spec); system-proxy

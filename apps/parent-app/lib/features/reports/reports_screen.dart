@@ -181,14 +181,18 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
         child: _WebSection(summary: summary),
       );
 
-  Widget _socialRow(BuildContext context, ReportSummary summary) =>
+  Widget _socialRow(
+    BuildContext context,
+    ReportSummary summary, {
+    bool calls = true,
+  }) =>
       InsightsSectionRow(
         key: const ValueKey('insightsSection-social'),
         icon: Icons.chat_outlined,
         title: context.l10n.socialAndCommunication,
         summary: context.l10n.socialConcerns(summary.socialConcerns),
         controller: _sections[InsightsSection.social],
-        child: _SocialSection(summary: summary),
+        child: _SocialSection(summary: summary, calls: calls),
       );
 
   /// Roadmap 3.5: the durable per-day trend and full browsing history remain one
@@ -297,7 +301,15 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
           : body;
     }
 
+    // #442: OSRA Kids from Google Play reads no calls or texts. What a phone sent before it changed to that
+    // edition stays open to the parent.
+    bool showsCalls(ReportSummary summary) =>
+        !noDeviceReportsCalls(devices) || summary.calls > 0 || summary.sms > 0;
+
     Widget buildInsightsBody() {
+      // The server sends this reader no single rows and zeros for calls and social concerns. A row that says
+      // "none" would be wrong, so these rows aren't there.
+      final withheld = insightsData!.timelineWithheld;
       if (iphoneOnly) {
         // #1046 (UI/UX Bureau 7120870405): never show "0 min" or an empty app-usage chart
         // for an iPhone-only child on Reports; show the neutral "stays on {child}'s iPhone" card.
@@ -306,10 +318,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
           const SizedBox(height: AppSpace.md),
           InsightsSectionsCard(
             rows: [
-              if (insightsData!.summary.blockedDomainsVisible)
+              if (insightsData.summary.blockedDomainsVisible)
                 _webRow(context, insightsData.summary),
-              _callsAndTextsRow(context, null),
-              if (!insightsData.summary.isEmpty)
+              if (!withheld) _callsAndTextsRow(context, null),
+              if (!withheld && !insightsData.summary.isEmpty)
                 _socialRow(context, insightsData.summary),
               _historyRow(context),
             ],
@@ -317,7 +329,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
         ]);
       }
       final placeholder = deviceKnown ? null : familyPlaceholder();
-      if (placeholder != null && insightsData!.isEmpty) {
+      if (placeholder != null && insightsData.isEmpty) {
         return statusBody(
           familyPending
               ? _pendingIndicator()
@@ -325,7 +337,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
         );
       }
       return InsightsV2View(
-        insights: insightsData!,
+        insights: insightsData,
         days: _days,
         onDaysChanged: (d) => setState(() => _days = d),
         sectionControllers: _sections,
@@ -337,11 +349,19 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
         webRow: insightsData.summary.blockedDomainsVisible
             ? _webRow(context, insightsData.summary)
             : null,
-        callsAndTextsRow: _callsAndTextsRow(
-          context,
-          deviceKnown ? insightsData.summary : null,
-        ),
-        socialRow: _socialRow(context, insightsData.summary),
+        callsAndTextsRow: !withheld && showsCalls(insightsData.summary)
+            ? _callsAndTextsRow(
+                context,
+                deviceKnown ? insightsData.summary : null,
+              )
+            : null,
+        socialRow: withheld
+            ? null
+            : _socialRow(
+                context,
+                insightsData.summary,
+                calls: showsCalls(insightsData.summary),
+              ),
         historyRow: _historyRow(context),
       );
     }
@@ -393,8 +413,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
         InsightsSectionsCard(
           rows: [
             if (!data.isEmpty) _webRow(context, data),
-            _callsAndTextsRow(context, data),
-            if (!data.isEmpty) _socialRow(context, data),
+            if (showsCalls(data)) _callsAndTextsRow(context, data),
+            if (!data.isEmpty)
+              _socialRow(context, data, calls: showsCalls(data)),
             _historyRow(context),
           ],
         ),
@@ -1048,7 +1069,11 @@ class _BlockedDomainTile extends StatelessWidget {
 /// Social-monitoring concerns plus call/SMS counts as compact chips.
 class _SocialSection extends StatelessWidget {
   final ReportSummary summary;
-  const _SocialSection({required this.summary});
+
+  /// Whether the child's devices can report calls and texts (#442).
+  final bool calls;
+
+  const _SocialSection({required this.summary, required this.calls});
 
   @override
   Widget build(BuildContext context) {
@@ -1061,14 +1086,16 @@ class _SocialSection extends StatelessWidget {
           icon: Icons.flag_outlined,
           label: l10n.socialConcerns(summary.socialConcerns),
         ),
-        _CountPill(
-          icon: Icons.call_outlined,
-          label: l10n.callsCount(summary.calls),
-        ),
-        _CountPill(
-          icon: Icons.sms_outlined,
-          label: l10n.smsCount(summary.sms),
-        ),
+        if (calls) ...[
+          _CountPill(
+            icon: Icons.call_outlined,
+            label: l10n.callsCount(summary.calls),
+          ),
+          _CountPill(
+            icon: Icons.sms_outlined,
+            label: l10n.smsCount(summary.sms),
+          ),
+        ],
       ],
     );
   }

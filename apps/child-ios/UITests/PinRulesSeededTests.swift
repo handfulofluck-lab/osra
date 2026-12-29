@@ -54,17 +54,27 @@ final class PinRulesSeededTests: XCTestCase {
         return element.exists && element.isHittable
     }
 
-    /// Taps `field` and waits for the software keyboard to settle before typing or opening a Paste callout.
+    /// Taps `field`, waits until it has the focus itself, then for the software keyboard to settle. The keyboard alone
+    /// says nothing for a second field: it is still up from the first one, so a lost tap went unnoticed.
     private func focus(_ field: XCUIElement, in app: XCUIApplication) {
+        func hasFocus(within seconds: TimeInterval) -> Bool {
+            let deadline = Date().addingTimeInterval(seconds)
+            while Date() < deadline {
+                if (field.value(forKey: "hasKeyboardFocus") as? Bool) ?? false { return true }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            }
+            return false
+        }
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the field never appeared")
         XCTAssertTrue(waitForHittable(field, timeout: 5), "the field never became hittable")
         field.tap()
-        if !app.keyboards.element.waitForExistence(timeout: 3) {
+        if !hasFocus(within: 3) {
             // Without the focus animation the first tap can land before the field is ready to take it. One more tap
             // is the smallest remedy, and it cannot hide a wrong value — only a tap that never registered.
             field.tap()
-            _ = app.keyboards.element.waitForExistence(timeout: 3)
+            _ = hasFocus(within: 3)
         }
+        _ = app.keyboards.element.waitForExistence(timeout: 3)
     }
 
     private func type(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
@@ -74,7 +84,14 @@ final class PinRulesSeededTests: XCTestCase {
         let typed = Date().addingTimeInterval(3)
         while ((field.value as? String) ?? "") == before && Date() < typed { usleep(100_000) }
         XCTAssertNotEqual((field.value as? String) ?? "", before,
-                          "no character reached the field: the tap did not give it focus")
+                          "no character reached the field; the focus is on: \(focusedFields(in: app))")
+    }
+
+    /// Which PIN field has the focus, for the message of a red run. Never a value, only the identifier.
+    private func focusedFields(in app: XCUIApplication) -> String {
+        let names = app.secureTextFields.matching(NSPredicate(format: "hasKeyboardFocus == true"))
+            .allElementsBoundByIndex.map(\.identifier)
+        return names.isEmpty ? "no PIN field" : names.joined(separator: ", ")
     }
 
     private func save(_ app: XCUIApplication) {
@@ -93,6 +110,7 @@ final class PinRulesSeededTests: XCTestCase {
     /// The repair action sits at the bottom of the status screen; four swipes is what it took at the iPhone 13 size.
     /// Shared by the lock rows below, so a change to how the gate is reached reaches every row that needs it.
     private func openGate(in app: XCUIApplication) {
+        app.openParentSettings()
         let repair = app.buttons["status.repair"]
         for _ in 0..<4 {
             if repair.exists { break }
@@ -196,6 +214,7 @@ final class PinRulesSeededTests: XCTestCase {
         setUpPin(app)
 
         func openGate() {
+            app.openParentSettings()
             let repair = app.buttons["status.repair"]
             for _ in 0..<4 {
                 if repair.exists { break }
@@ -226,6 +245,7 @@ final class PinRulesSeededTests: XCTestCase {
         XCTAssertTrue(relaunched.staticTexts["status.paired"].waitForExistence(timeout: 30),
                       "the unseeded relaunch did not come back to the paired status screen")
 
+        relaunched.openParentSettings()
         let repair = relaunched.buttons["status.repair"]
         for _ in 0..<4 {
             if repair.exists { break }
@@ -253,6 +273,7 @@ final class PinRulesSeededTests: XCTestCase {
         setUpPin(app)
 
         func openGate() {
+            app.openParentSettings()
             let repair = app.buttons["status.repair"]
             for _ in 0..<4 {
                 if repair.exists { break }

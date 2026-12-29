@@ -299,12 +299,12 @@ class ChildHomePolicyTest {
         assertTrue(arStrings.contains("المستخدم اليوم: %1\$s"))
         assertTrue(arStrings.contains("الوقت المتبقي قبل قفل الشاشة: %1\$s"))
         assertTrue(arStrings.contains("التالي: %1\$s %2\$s · الوقت المتبقي: %3\$s"))
-        assertTrue(arStrings.contains("بالدقائق"))
+        assertTrue(arStrings.contains("المتبقي بالدقائق"))
         assertFalse(arStrings.contains("الدقائق المتبقية"))
         assertTrue(arStrings.contains("إرسال استغاثة إلى %1\$s"))
         assertTrue(arStrings.contains("الاتصال بأهلي"))
         assertTrue(arStrings.contains("ما الذي يُعرض على %1\$s؟"))
-        assertTrue(screen.contains("ChildHomePolicy.shouldShowRingCaption(fontScale)"))
+        assertTrue(screen.contains("ChildHomePolicy.shouldShowRingCaption(density.fontScale)"))
     }
 
     @Test
@@ -367,7 +367,7 @@ class ChildHomePolicyTest {
             }
         }
 
-        assertEquals("بالدقائق", arStrings["c01_ring_unit_min"])
+        assertEquals("المتبقي بالدقائق", arStrings["c01_ring_unit_min"])
 
         // Format under an Arabic locale that uses Arabic-Indic digits for `%d`, proving Western digits win.
         val arIndicLocale = java.util.Locale.forLanguageTag("ar-AE-u-nu-arab")
