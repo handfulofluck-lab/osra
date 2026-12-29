@@ -93,6 +93,41 @@ public static class Ui {
         return (front == page ? "page" : "window " + front + " of program " + owner) + ", keys go to " +
             (!known ? "an unknown part" : state.Focus == field ? "the field" : state.Focus == IntPtr.Zero ? "no part" : kind.ToString());
     }
+    [StructLayout(LayoutKind.Sequential)] struct Message { public IntPtr Window; public uint Number; public IntPtr First, Second; public uint Time; public Place At; public uint Private; }
+    [DllImport("user32.dll")] static extern bool PeekMessage(out Message message, IntPtr window, uint from, uint to, uint remove);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool AttachThreadInput(uint one, uint other, bool attach);
+    [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr GetFocus();
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    // The page stays in front, and none of its parts gets the keys any more. Says what was found and what was done.
+    public static string TakeTheKeysAway(IntPtr page) {
+        Message none; PeekMessage(out none, IntPtr.Zero, 0, 0, 0); // Windows joins only threads that have a queue
+        uint owner; uint its = GetWindowThreadProcessId(page, out owner), mine = GetCurrentThreadId();
+        if (!AttachThreadInput(mine, its, true)) return "not joined: " + Marshal.GetLastWin32Error();
+        try {
+            if (GetForegroundWindow() != page) return "the page was not in front";
+            if (GetFocus() == IntPtr.Zero) return "no part had them before";
+            SetFocus(IntPtr.Zero);
+            return GetFocus() == IntPtr.Zero && GetForegroundWindow() == page ? "taken" : "not taken";
+        }
+        finally { AttachThreadInput(mine, its, false); }
+    }
+    // Writes down each change of what is in front and of the part that gets the keys, as kinds only.
+    static volatile bool watching; static System.Threading.Thread watcher; static List<string> changes;
+    public static void Watch(IntPtr page, IntPtr field) {
+        changes = new List<string>(); watching = true; uint our; GetWindowThreadProcessId(page, out our);
+        watcher = new System.Threading.Thread(() => {
+            var clock = System.Diagnostics.Stopwatch.StartNew(); var last = "";
+            while (watching) {
+                var front = GetForegroundWindow(); uint owner; GetWindowThreadProcessId(front, out owner); var now = Front(page, field);
+                if (front != page) now = (front == IntPtr.Zero ? "no window" : owner == our ? "another window of OSRA" : "a window of another program") + now.Substring(now.IndexOf(','));
+                if (now != last && changes.Count < 200) changes.Add(clock.ElapsedMilliseconds + " ms: " + now);
+                last = now; System.Threading.Thread.Sleep(5);
+            }
+        });
+        watcher.IsBackground = true; watcher.Start();
+    }
+    public static string[] Watched() { if (watcher == null) return new string[0]; watching = false; watcher.Join(); watcher = null; return changes.ToArray(); }
     public static uint HasTheKeys() { return OwnerOf(GetForegroundWindow()); }
     public static int[] Screen() { return new[] { GetSystemMetrics(0), GetSystemMetrics(1) }; }
     public static int[] Area(IntPtr window) { Box b; GetWindowRect(window, out b); return new[] { b.Left, b.Top, b.Right - b.Left, b.Bottom - b.Top }; }
@@ -390,6 +425,39 @@ try {
     Send-Keys Windows, Control, Left; Start-Sleep 2
     Assert-InFront 'back on the first virtual desktop'
 
+    # The page is in front, and Windows gives the keys to none of its parts. Mutants: ask only which window is in front; give
+    # them to the PIN field although the person was on the button; empty or select what is typed.
+    $over = Get-InFrontOfThePage
+    if ($over) { Write-Host "NOT TESTED: the keys of the page, because something else is in front ($over)" }
+    else {
+        $typing = @(Get-TypingWindows)[0]; $field = @([Ui]::Parts($typing, 'EDIT'))[0]
+        function Wait-Keys([string]$Part) {
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            while ($watch.Elapsed.TotalSeconds -lt 2) { if ([Ui]::Front($typing, $field) -like "page, keys go to $Part") { return "$([int]$watch.ElapsedMilliseconds) ms" }; Start-Sleep -Milliseconds 20 }
+            return ''
+        }
+        Assert-Ok 'the check itself: the PIN field has the keys' ([bool](Wait-Keys 'the field'))
+        [Ui]::Watch($typing, $field)
+        foreach ($digit in $digits.Substring(0, 3).ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 100 }
+        $taken = [Ui]::TakeTheKeysAway($typing)
+        Assert-Ok "the check itself: the keys are taken from the page while it stays in front ($taken)" ($taken -eq 'taken')
+        $took = Wait-Keys 'the field'
+        Assert-Ok "the page gives the keys back to the PIN field ($(if ($took) { $took } else { [Ui]::Front($typing, $field) }))" ([bool]$took)
+        foreach ($digit in $digits.Substring(3).ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 100 }
+        Assert-Ok "what was typed before it and after it is in the field ($([Ui]::Read($field).Length) of $($digits.Length) characters)" ([Ui]::Read($field) -ceq $digits)
+        [Ui]::Keys([byte]0x09) # Tab, to the button
+        Assert-Ok 'the check itself: the button has the keys' ([bool](Wait-Keys '*BUTTON*'))
+        Start-Sleep 1
+        Assert-Ok 'the button keeps the keys while the person is there' ([Ui]::Front($typing, $field) -like 'page, keys go to *BUTTON*')
+        $taken = [Ui]::TakeTheKeysAway($typing)
+        Assert-Ok "the check itself: the keys are taken from the button ($taken)" ($taken -eq 'taken')
+        $took = Wait-Keys '*BUTTON*'
+        Assert-Ok "the page gives the keys back to the button ($(if ($took) { $took } else { [Ui]::Front($typing, $field) }))" ([bool]$took)
+        Write-Host '  each change:'; [Ui]::Watched() | ForEach-Object { Write-Host "    $_" }
+        [Ui]::Type($field, '')
+        [Ui]::Keys([byte]0x09) # and back to the field
+    }
+
     # SOS. Its answer lies over the page and doesn't take the keys. Mutants: cover it; let it take the keys.
     Test-Sos 'on the lock page'
 
@@ -418,6 +486,8 @@ try {
 
     # The PIN with real keys, at the speed of a person, while another program wants the front all the time.
     # Mutants: empty the field or open a new window when the page takes the front back.
+    $typing = @(Get-TypingWindows)[0]
+    if ($typing) { [Ui]::Watch($typing, @([Ui]::Parts($typing, 'EDIT'))[0]) }
     Open-Window "`$f.TopMost = `$true; `$t = [Windows.Forms.Timer]::new(); `$t.Interval = 300; `$t.Add_Tick({ `$f.TopMost = `$false; `$f.TopMost = `$true }); `$t.Start()"
     Assert-InFront 'while another window wants to be in front all the time'
     $before = Get-CountedPins; $seen = @()
@@ -435,6 +505,9 @@ try {
     }
     $opened20 = Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 }
     Write-Host "  the PIN went $way"
+    # Also when it is green: how often the front changed, and whether a part had the keys each time.
+    $changes = @([Ui]::Watched()); Write-Host "  each change until the PIN was in ($($changes.Count)):"
+    $changes | Select-Object -Last 60 | ForEach-Object { Write-Host "    $_" }
     if (-not $opened20) { if ($seen) { $seen | ForEach-Object { Write-Host "  $_" } }; Show-Entry $before }
     Assert-Ok 'the PIN that was typed meanwhile is complete and opens the page' $opened20
     Close-Windows
