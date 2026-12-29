@@ -90,8 +90,8 @@ public static class Ui {
         var front = GetForegroundWindow(); uint owner; var thread = GetWindowThreadProcessId(front, out owner);
         var state = new ThreadState(); state.Size = Marshal.SizeOf(typeof(ThreadState));
         var known = GetGUIThreadInfo(thread, ref state); var kind = new StringBuilder(256); GetClassName(state.Focus, kind, 256);
-        return (front == page ? "page" : "window " + front + " of program " + owner) + ", keys go to " +
-            (!known ? "an unknown part" : state.Focus == field ? "the field" : state.Focus == IntPtr.Zero ? "no part" : kind.ToString());
+        return (front == page && page != IntPtr.Zero ? "page" : "window " + front + " of program " + owner) + ", keys go to " +
+            (!known ? "an unknown part" : state.Focus == IntPtr.Zero ? "no part" : state.Focus == field ? "the field" : kind.ToString());
     }
     [StructLayout(LayoutKind.Sequential)] struct Message { public IntPtr Window; public uint Number; public IntPtr First, Second; public uint Time; public Place At; public uint Private; }
     [DllImport("user32.dll")] static extern bool PeekMessage(out Message message, IntPtr window, uint from, uint to, uint remove);
@@ -427,16 +427,24 @@ try {
 
     # The page is in front, and Windows gives the keys to none of its parts. Mutants: ask only which window is in front; give
     # them to the PIN field although the person was on the button; empty or select what is typed.
-    $over = Get-InFrontOfThePage
-    if ($over) { Write-Host "NOT TESTED: the keys of the page, because something else is in front ($over)" }
-    else {
-        $typing = @(Get-TypingWindows)[0]; $field = @([Ui]::Parts($typing, 'EDIT'))[0]
+    # Mutant of the test: go on without the page. When it can't take a PIN in time, that is red and no key is sent.
+    $typing = $field = [IntPtr]::Zero; $state = 'not looked'
+    $ready = Wait-Until 30 {
+        $script:state = 'there is no page'
+        $script:typing = @(Get-TypingWindows)[0]; if (-not $script:typing) { return $false }
+        $script:field = @([Ui]::Parts($script:typing, 'EDIT'))[0]; if (-not $script:field) { $script:state = 'the page has no PIN field'; return $false }
+        $script:state = [Ui]::Front($script:typing, $script:field)
+        if ($script:state -ne 'page, keys go to the field') { return $false }
+        $over = Get-InFrontOfThePage; if ($over) { $script:state = "in front: $over" }
+        return -not $over
+    }
+    Assert-Ok "the check itself: the page is in front and its PIN field has the keys ($state)" $ready
+    if ($ready) {
         function Wait-Keys([string]$Part) {
             $watch = [Diagnostics.Stopwatch]::StartNew()
             while ($watch.Elapsed.TotalSeconds -lt 2) { if ([Ui]::Front($typing, $field) -like "page, keys go to $Part") { return "$([int]$watch.ElapsedMilliseconds) ms" }; Start-Sleep -Milliseconds 20 }
             return ''
         }
-        Assert-Ok 'the check itself: the PIN field has the keys' ([bool](Wait-Keys 'the field'))
         [Ui]::Watch($typing, $field)
         foreach ($digit in $digits.Substring(0, 3).ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 100 }
         $taken = [Ui]::TakeTheKeysAway($typing)
