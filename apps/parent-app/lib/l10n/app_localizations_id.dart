@@ -949,6 +949,21 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertTitleConsentWithdrawn(String child) {
+    return 'OSRA telah berhenti untuk $child';
+  }
+
+  @override
+  String alertBodyConsentWithdrawn(String who, String child) {
+    return '$who mencabut persetujuan untuk $child. SOS, peringatan, lokasi, aturan, dan Kunci berhenti berfungsi di perangkat $child. OSRA tidak mengumpulkan data baru tentang $child. Data yang sudah dikumpulkan tidak terhapus karena hal ini. $who dapat memberikan persetujuan lagi di aplikasi OSRA, lalu OSRA berjalan kembali.';
+  }
+
+  @override
+  String alertBodyConsentWithdrawnNoName(String child) {
+    return 'Pemilik keluarga mencabut persetujuan untuk $child. SOS, peringatan, lokasi, aturan, dan Kunci berhenti berfungsi di perangkat $child. OSRA tidak mengumpulkan data baru tentang $child. Data yang sudah dikumpulkan tidak terhapus karena hal ini. Pemilik keluarga dapat memberikan persetujuan lagi di aplikasi OSRA, lalu OSRA berjalan kembali.';
+  }
+
+  @override
   String get p04AddTitle => 'Tambah anak';
 
   @override
@@ -6010,6 +6025,16 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertCrossingWasAt(String time) {
+    return 'Ini terjadi pukul $time.';
+  }
+
+  @override
+  String alertCrossingWasOn(String date, String time) {
+    return 'Ini terjadi pada $date pukul $time.';
+  }
+
+  @override
   String alertBodySocialConcern(String app) {
     return 'Masalah keamanan terdeteksi di $app.';
   }
@@ -7297,6 +7322,11 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get resetPinNotPaired =>
       'Ponsel anak Anda tidak lagi terhubung. Pasangkan lagi terlebih dahulu.';
+
+  @override
+  String waitAfterReset(String time) {
+    return 'Verifikasi dua langkah akun Anda telah diatur ulang. Untuk melindungi keluarga Anda, ini dapat dilakukan setelah $time.';
+  }
 
   @override
   String resetPinRecentChange(String time) {
