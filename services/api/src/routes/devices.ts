@@ -2005,13 +2005,14 @@ export async function deviceRoutes(app: FastifyInstance) {
 
     const { id } = req.params as { id: string };
     const target = (
-      req as unknown as { device?: { id?: string; childId?: string; pushToken?: string | null; platform?: string | null } }
+      req as unknown as { device?: { id?: string; childId?: string; pushToken?: string | null; platform?: string | null; pairedAt?: Date | null } }
     ).device;
     await prisma.$transaction(async (tx) => {
       if (target?.childId) {
         await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${target.childId} FOR UPDATE`;
       }
       await tx.device.delete({ where: { id } });
+      if (target?.pairedAt) await tx.family.updateMany({ where: { id: parent.familyId }, data: { membersChangedAt: new Date() } });
     });
     // Security state, not residue (#56, ADR-0032): once the row is gone, the row's absence is what
     // makes the device's 10-year JWT answer 401 (server.ts preHandler, and the hook below). The keys
