@@ -425,6 +425,10 @@ final _child = [
     await d.tap('deviceActionsMenu-dev-1');
     await d.tap('resetPinMenuItem-dev-1');
   }),
+  ScreenCase('child.reset-pin-iphone', route: '/child/child-2', routes: _iphoneOnly, open: (d) async {
+    await d.tap('deviceActionsMenu-dev-3');
+    await d.tap('resetPinMenuItem-dev-3');
+  }),
   // #2375: this parent has no authenticator, so the page says what to do instead of asking for a code.
   ScreenCase('child.reset-pin-text-codes-only', route: '/child/child-1', routes: _textCodesOnly, open: (d) async {
     await d.tap('deviceActionsMenu-dev-1');

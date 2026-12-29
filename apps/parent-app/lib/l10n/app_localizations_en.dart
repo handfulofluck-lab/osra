@@ -7201,6 +7201,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resetPinMismatch => 'The two PINs don\'t match.';
 
   @override
+  String resetPinOpenIphone(String button) {
+    return 'Open OSRA Kids on your child\'s iPhone, then tap \"$button\" here.';
+  }
+
+  @override
   String get resetPinProof => 'Confirm it\'s you';
 
   @override
