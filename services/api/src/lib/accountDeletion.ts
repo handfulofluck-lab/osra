@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
+import { accountUseMark } from "./accountUse.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "./deviceToken.js";
 import { verifyTotpFresh } from "./mfaVerify.js";
 import { digitsSchema } from "./digits.js";
@@ -86,6 +87,7 @@ export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> 
   alertSummarySkip: (s) => ({ parentId: { in: s.parentIds } }),
   parentMfaRecoveryCode: (s) => ({ parentId: { in: s.parentIds } }),
   accountDeletionToken: (s) => ({ parentId: { in: s.parentIds } }),
+  familyDeletionRequest: (s) => ({ familyId: s.familyId }),
   emailVerificationToken: (s) => ({ parentId: { in: s.parentIds } }),
   trainingFeedbackSample: (s) => ({ parentId: { in: s.parentIds } }),
   socialEventFeedback: (s) => ({ parentId: { in: s.parentIds } }),
@@ -107,6 +109,7 @@ export const PARENT_SCOPED_DELETES: Record<string, (s: ParentScope) => unknown> 
   parentMfaRecoveryCode: (s) => ({ parentId: s.parentId }),
   familyInvite: (s) => ({ familyId: s.familyId, email: s.email }),
   accountDeletionToken: (s) => ({ parentId: s.parentId }),
+  familyDeletionRequest: (s) => ({ parentId: s.parentId }),
   emailVerificationToken: (s) => ({ parentId: s.parentId }),
   // ADR-0059 D2: the adult's own consent rows. The FK cascades from `Parent` anyway, so this line only
   // makes the decision explicit to the §4 coverage guard — and it is the decision that matches the
@@ -215,9 +218,10 @@ export async function eraseParentAccount(parent: { id: string; familyId: string;
   await invalidateSessionsBefore(parent.id);
   const scope = { parentId: parent.id, familyId: parent.familyId, email: parent.email };
   const names = Object.keys(PARENT_SCOPED_DELETES);
-  const results = await prisma.$transaction(
-    names.map((name) => deleteManyOf(name)({ where: PARENT_SCOPED_DELETES[name](scope) })) as never[],
-  );
+  const results = await prisma.$transaction([
+    ...names.map((name) => deleteManyOf(name)({ where: PARENT_SCOPED_DELETES[name](scope) })),
+    prisma.family.updateMany({ where: { id: parent.familyId }, data: { membersChangedAt: new Date() } }),
+  ] as never[]);
   const rows: Record<string, number> = {};
   names.forEach((name, i) => {
     const r = results[i] as { count?: number } | undefined;
@@ -242,7 +246,7 @@ async function forgetParentKeys(parentId: string): Promise<void> {
     const hashes = await redis.smembers(`refresh:index:${parentId}`);
     for (const hash of hashes) await redis.del(`refresh:${hash}`, `refresh:jwt:${hash}`, `refresh:owner:${hash}`);
     // `auth:invalid-before:<id>` stays: it is what refuses a pre-#117 token (no `sv`) until it expires.
-    await redis.del(`refresh:index:${parentId}`, `mfa:lastcounter:${parentId}`, `reset:latest:${parentId}`);
+    await redis.del(`refresh:index:${parentId}`, `mfa:lastcounter:${parentId}`, `reset:latest:${parentId}`, accountUseMark(parentId));
   } catch {
     /* expires on its own; the tombstone is what refuses the tokens */
   }

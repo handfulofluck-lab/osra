@@ -7245,6 +7245,11 @@ class AppLocalizationsTr extends AppLocalizations {
   String get resetPinMismatch => 'İki PIN eşleşmiyor.';
 
   @override
+  String resetPinOpenIphone(String button) {
+    return 'Çocuğunuzun iPhone\'unda OSRA Kids\'i açın, ardından burada \"$button\" düğmesine dokunun.';
+  }
+
+  @override
   String get resetPinProof => 'Kimliğinizi doğrulayın';
 
   @override
@@ -7306,6 +7311,63 @@ class AppLocalizationsTr extends AppLocalizations {
   String waitAfterReset(String time) {
     return 'Hesabınızın iki adımlı doğrulaması sıfırlandı. Ailenizi korumak için bunu şu zamandan sonra yapabilirsiniz: $time.';
   }
+
+  @override
+  String familyDeletionTitle(String time) {
+    return 'Aileniz $time tarihinde silinecek';
+  }
+
+  @override
+  String get familyDeletionMine =>
+      'Şifrenizi bilen biri web üzerinden bunu istedi. Bunu istemiyorsanız buradan iptal edin.';
+
+  @override
+  String get familyDeletionByOwner =>
+      'Aile sahibi web üzerinden bunu istedi. Bu sizi şaşırttıysa aile sahibiyle konuşun veya buradan iptal edin.';
+
+  @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'Aile sahibi web üzerinden bunu tekrar istedi. Bu kez yalnızca aile sahibi iptal edebilir. Bunu aile sahibinin istemediğini düşünüyorsanız $email adresine yazın.';
+  }
+
+  @override
+  String get familyDeletionCancel => 'Silmeyi iptal et';
+
+  @override
+  String get familyDeletionCancelled => 'Silme işlemi iptal edildi';
+
+  @override
+  String get familyDeletionCancelledMine =>
+      'Hiçbir şey silinmedi. Bunu siz istemediyseniz birisi şifrenizi biliyor demektir. Hemen yeni bir şifre seçin.';
+
+  @override
+  String get familyDeletionNothingDeleted => 'Hiçbir şey silinmedi.';
+
+  @override
+  String get familyDeletionTooLate => 'Bu işlem artık iptal edilemez';
+
+  @override
+  String get familyDeletionTooLateBody =>
+      'Silme işlemi başladı veya zaten tamamlandı.';
+
+  @override
+  String get familyDeletionEnded => 'Silme işlemi durduruldu';
+
+  @override
+  String get familyDeletionEndedBody =>
+      'Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.';
+
+  @override
+  String get familyDeletionEndedChanged =>
+      'Şifreniz veya bir giriş yönteminiz değişti, bu yüzden silme işlemini durdurduk. Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.';
+
+  @override
+  String get familyDeletionEndedUsed =>
+      'Birisi OSRA uygulamasında hesabınızı kullandığı için silme işlemini durdurduk. Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.';
+
+  @override
+  String get familyDeletionEndedFamily =>
+      'Ailede bir şey değişti, bu yüzden silme işlemini durdurduk. Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.';
 
   @override
   String resetPinRecentChange(String time) {

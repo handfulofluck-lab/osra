@@ -1,4 +1,5 @@
 import { prisma } from "../db.js";
+import { isHomeScreenLauncher, isSocialConcernSeverity, socialConcernWhere } from "./activitySummary.js";
 import { isAutoBlockedAppDomainHidden } from "./appDomains.js";
 import { effectiveDeviceStatus } from "./deviceStatus.js";
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
@@ -94,6 +95,8 @@ export interface ChildInsightsV2 {
     apps: InsightsAppLimitRing[];
   };
   timeline: InsightsTimelineItem[];
+  /** Only for a reader without `social`: the list is empty because it is held back, not because nothing happened. */
+  timelineWithheld?: true;
   summary: {
     totalAppMinutes: number;
     urlVisits: number;
@@ -373,8 +376,9 @@ async function acknowledgedDailyExtraTime(childId: string, now: Date): Promise<n
  * Preserves the exact privacy & authorization invariants of `/v1/reports/*`:
  * - When `siteNames` is false or `includeSocial` is false, `webVisit.findMany` is never called
  *   and zero hostnames appear in `timeline` or `summary.topBlockedDomains`.
- * - When `includeSocial` is false, social/call/sms/url events are stripped from `timeline` and
- *   `summary.topBlockedDomains` is omitted (matching `GET /v1/reports/summary`).
+ * - When `includeSocial` is false, `timeline` is empty and `timelineWithheld` says so: its rows are the single
+ *   events that `GET /v1/reports/activity` refuses the same reader (ADR-0014 amendment, decision 2). The sums per
+ *   app and day stay. `summary.topBlockedDomains` is omitted (matching `GET /v1/reports/summary`).
  * - Reconciles durable `AppUsageDaily` rollups with `ActivityEvent` using `Math.max` so batches
  *   that wrote both tables are never double-counted.
  */
@@ -417,7 +421,7 @@ export async function buildChildInsights(
       : Promise.resolve([]),
     includeSocial
       ? prisma.socialEvent.findMany({
-          where: { childId, createdAt: { gte: since } },
+          where: socialConcernWhere(childId, since),
           select: { id: true, app: true, severity: true, createdAt: true },
           orderBy: { createdAt: "desc" },
           take: 100,
@@ -576,7 +580,7 @@ export async function buildChildInsights(
       const rawApp = typeof payload.app === "string" && payload.app.trim() ? payload.app.trim() : "unknown";
       const key = ensureMeta(rawApp);
       const meta = appMeta.get(key)!;
-      if (minutes > 0) {
+      if (minutes > 0 && includeSocial && !isHomeScreenLauncher(meta.packageId)) {
         timelineItems.push({
           id,
           ts: tsIso,
@@ -589,6 +593,7 @@ export async function buildChildInsights(
         });
       }
     } else if (event.type === "lock_period") {
+      if (!includeSocial) continue;
       const minutes =
         typeof payload.minutes === "number" && Number.isFinite(payload.minutes)
           ? Math.max(0, Math.round(payload.minutes))
@@ -701,8 +706,11 @@ export async function buildChildInsights(
   }
 
   // Fold SocialEvent rows only when includeSocial (metadata only, zero message text).
+  // #2518: guard in memory as well as in the DB query so `info` rows never count or enter timeline.
   const socialList = includeSocial
-    ? ((socialRows ?? []) as Array<{ id?: string; app?: string; severity?: string; createdAt?: Date | string }>)
+    ? ((socialRows ?? []) as Array<{ id?: string; app?: string; severity?: string; createdAt?: Date | string }>).filter(
+        (row) => isSocialConcernSeverity(row?.severity),
+      )
     : [];
   const socialConcerns = socialList.length;
   for (let i = 0; i < socialList.length; i += 1) {
@@ -749,6 +757,9 @@ export async function buildChildInsights(
     if (todayMinutes > 0) reconciledTodayByApp.set(key, todayMinutes);
     if (minutes <= 0) continue;
     const meta = appMeta.get(key)!;
+    // #2518: the home screen launcher is not an app a child uses; omit from "Time by app" and categories
+    // while keeping the measured daily total (`recordedWindow.minutes`) unchanged.
+    if (isHomeScreenLauncher(meta.packageId)) continue;
     const limit = limitByKey.get(key)?.rule.dailyLimitMinutes ?? null;
     apps.push({
       packageId: meta.packageId,
@@ -871,6 +882,7 @@ export async function buildChildInsights(
       apps: appLimitRings,
     },
     timeline,
+    ...(includeSocial ? {} : { timelineWithheld: true as const }),
     summary,
   };
 }

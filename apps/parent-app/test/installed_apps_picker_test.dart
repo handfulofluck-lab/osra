@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
+import 'package:familyshield_parent/features/social/social_app_catalog.dart' show kSocialApps;
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/l10n/app_localizations_ar.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -803,5 +804,88 @@ void main() {
       // Breaks when the row does not switch the filter.
       expect(tester.widget<SwitchListTile>(filter).value, isTrue);
     });
+  });
+
+  group('#2515 preinstalled common child apps visible without Show system apps', () {
+    test('every social monitoring package and major browsers qualify; Settings/Phone/Contacts do not', () {
+      for (final app in kSocialApps) {
+        for (final pkg in app.packageIds) {
+          expect(isCommonlyUsedChildSystemApp(pkg), isTrue, reason: '$pkg from kSocialApps must qualify');
+        }
+      }
+      for (final pkg in const [
+        'com.android.chrome',
+        'com.sec.android.app.sbrowser',
+        'org.mozilla.firefox',
+        'com.microsoft.emmx',
+        'com.opera.browser',
+        'com.brave.browser',
+        'com.google.android.apps.youtube.music',
+      ]) {
+        expect(isCommonlyUsedChildSystemApp(pkg), isTrue, reason: '$pkg should qualify');
+      }
+      for (final pkg in const [
+        'com.android.settings',
+        'com.android.dialer',
+        'com.android.contacts',
+        'com.android.systemui',
+      ]) {
+        expect(isCommonlyUsedChildSystemApp(pkg), isFalse, reason: '$pkg must stay behind Show system apps');
+      }
+    });
+
+    // Mutant: remove `isCommonlyUsedChildSystemApp(app.packageId)` from `AppPicker._visible` ->
+    // preinstalled YouTube, Chrome, Samsung Internet, and Facebook disappear until Show system apps is toggled.
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      testWidgets('preinstalled YouTube & browsers show without the switch, Settings/Phone/Contacts stay hidden (${locale.languageCode})',
+          (tester) async {
+        final routes = {
+          ...standardRoutes(),
+          'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(
+                apps: [
+                  installedAppJson('com.google.android.youtube', 'YouTube', isSystem: true),
+                  installedAppJson('com.android.chrome', 'Chrome', isSystem: true),
+                  installedAppJson('com.sec.android.app.sbrowser', 'Samsung Internet', isSystem: true),
+                  installedAppJson('com.facebook.katana', 'Facebook', isSystem: true),
+                  installedAppJson('org.khanacademy.android', 'Khan Academy'),
+                  installedAppJson('com.android.settings', 'Settings', isSystem: true),
+                  installedAppJson('com.android.dialer', 'Phone', isSystem: true),
+                  installedAppJson('com.android.contacts', 'Contacts', isSystem: true),
+                ],
+                reportedAt: '2026-12-29T10:00:00.000Z',
+              ),
+        };
+        await tester.pumpWidget(ProviderScope(
+          overrides: [apiClientProvider.overrideWithValue(FakeApiClient(routes))],
+          child: localizedTestApp(
+            const AppPicker(childId: 'child-1', childName: 'Maya'),
+            locale: locale,
+            textDirection: locale.languageCode == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+          ),
+        ));
+        await flushFakeHttp(tester);
+        await tester.pumpAndSettle();
+
+        // Commonly used preinstalled apps appear immediately without touching Show system apps.
+        expect(tile('com.google.android.youtube'), findsOneWidget);
+        expect(tile('com.android.chrome'), findsOneWidget);
+        expect(tile('com.sec.android.app.sbrowser'), findsOneWidget);
+        expect(tile('com.facebook.katana'), findsOneWidget);
+        expect(tile('org.khanacademy.android'), findsOneWidget);
+
+        // System utilities stay hidden until Show system apps is turned on.
+        expect(tile('com.android.settings'), findsNothing);
+        expect(tile('com.android.dialer'), findsNothing);
+        expect(tile('com.android.contacts'), findsNothing);
+
+        await tester.tap(find.byKey(const ValueKey('appPickerSystemFilter')));
+        await tester.pumpAndSettle();
+
+        expect(tile('com.android.settings'), findsOneWidget);
+        expect(tile('com.android.dialer'), findsOneWidget);
+        expect(tile('com.android.contacts'), findsOneWidget);
+        expect(drainExceptions(tester), isEmpty);
+      });
+    }
   });
 }

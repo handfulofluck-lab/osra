@@ -4,9 +4,10 @@ import { raiseAlertOnce } from "./alerts.js";
 import { getEmailSender } from "./email/index.js";
 import { consentWithdrawnEmail } from "./email/templates.js";
 import { parentEmailLocale } from "./mfaResetNotices.js";
+import { MAY_READ_ALERTS } from "./push/notify.js";
 
 /**
- * Every parent hears that a child's consent was withdrawn, the one who did it too: without it nothing on that child's
+ * Every parent who may read alerts hears that a child's consent was withdrawn, the one who did it too: without it nothing on that child's
  * devices protects them, and somebody else may be holding that parent's phone.
  *
  * The withdrawal is stored before this starts. The route never waits for it, and a failed message changes nothing.
@@ -19,7 +20,7 @@ export interface ConsentWithdrawal { childId: string; familyId: string; parentId
 export async function tellConsentWithdrawn({ childId, familyId, parentId }: ConsentWithdrawal, log: Log, req?: FastifyRequest): Promise<void> {
   const [child, parents] = await Promise.all([
     prisma.child.findUnique({ where: { id: childId }, select: { displayName: true } }),
-    prisma.parent.findMany({ where: { familyId }, select: { id: true, email: true, displayName: true } }),
+    prisma.parent.findMany({ where: { familyId, ...MAY_READ_ALERTS }, select: { id: true, email: true, displayName: true } }),
   ]);
   const childName = child?.displayName?.trim() || "Your child";
   const who = parents.find((parent) => parent.id === parentId)?.displayName?.trim() || null;

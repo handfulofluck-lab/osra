@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:familyshield_parent/api/models.dart' as models;
 import 'package:familyshield_parent/api/phone_mfa_api.dart';
 import 'package:familyshield_parent/core/owner_presence.dart';
+import 'package:familyshield_parent/features/alerts/alerts_p14_screen.dart' show p14AlertsEnabledProvider;
 import 'package:familyshield_parent/features/auth/forgot_password_screen.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/auth/mfa_recovery_screen.dart';
@@ -231,6 +232,21 @@ final _home = [
                   'requests': [f.resetRequest('mailbox_confirmed')],
                 },
           }),
+  // #2400: seven days before the family is deleted.
+  ScreenCase('home.family-deletion', route: '/', routes: (f) => _familyDeletion(f)),
+  ScreenCase('home.family-deletion-guardian', route: '/', routes: (f) => _familyDeletion(f, byMe: false)),
+  ScreenCase('home.family-deletion-owner-only',
+      route: '/', routes: (f) => _familyDeletion(f, byMe: false, canCancel: false)),
+  ScreenCase('home.family-deletion-cancelled',
+      route: '/', routes: (f) => _familyDeletion(f), open: (d) => d.tap('familyDeletionCancel')),
+  ScreenCase('home.family-deletion-cancelled-guardian',
+      route: '/', routes: (f) => _familyDeletion(f, byMe: false), open: (d) => d.tap('familyDeletionCancel')),
+  ScreenCase('home.family-deletion-ended', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_changed')),
+  ScreenCase('home.family-deletion-ended-used', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_used')),
+  ScreenCase('home.family-deletion-ended-family', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_family')),
+  ScreenCase('home.family-deletion-ended-guardian', route: '/', routes: (f) => _familyDeletionEnded(f)),
+  ScreenCase('home.family-deletion-too-late',
+      route: '/', routes: (f) => _familyDeletion(f, tooLate: true), open: (d) => d.tap('familyDeletionCancel')),
   ScreenCase('home.time-zone-question',
       route: '/',
       routes: (f) => f.routes(me: {
@@ -329,6 +345,25 @@ final _alerts = [
       route: '/alerts/al-after-restore', routes: (f) => f.routes(alerts: [f.afterRestoreAlert])),
   ScreenCase('alert-newer', route: '/alerts/al-newer', routes: (f) => f.routes(alerts: [f.newerAlert])),
   ScreenCase('alerts.newer', route: '/alerts', routes: (f) => f.routes(alerts: [f.newerAlert])),
+  // #2517: repeated blocked app and blocked site attempts in P-14 list, legacy list, detail pages, and legacy dialog.
+  ScreenCase('alerts.blocked-grouped',
+      route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),
+  // #2519 (UI/UX 8182778483): P-14 Alerts list showing a blocked site with a visible site name and 3 tries.
+  ScreenCase('alerts.web-site-three-tries',
+      route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedSiteThreeTries])),
+  ScreenCase('alerts.blocked-grouped-legacy',
+      route: '/alerts',
+      overrides: [p14AlertsEnabledProvider.overrideWithValue(false)],
+      routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),
+  ScreenCase('alert-app-blocked.grouped',
+      route: '/alerts/al-app-grouped', routes: (f) => f.routes(alerts: [f.blockedAppGrouped])),
+  ScreenCase('alert-web.grouped',
+      route: '/alerts/al-web-grouped', routes: (f) => f.routes(alerts: [f.blockedSiteGrouped])),
+  ScreenCase('alerts.web-grouped-dialog',
+      route: '/alerts',
+      overrides: [p14AlertsEnabledProvider.overrideWithValue(false)],
+      routes: (f) => f.routes(alerts: [f.blockedSiteGrouped]),
+      open: (d) => d.tap('alert-card-al-web-grouped')),
   const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
   // The advice for parents, one card after another as they look once opened.
   for (final (part, cards) in [CoachCardId.values.take(6), CoachCardId.values.skip(6)].indexed)
@@ -346,6 +381,28 @@ final _alerts = [
 ];
 
 /// The server's answer in the 24 hours after a completed reset of two-step verification.
+Map<String, FakeRoute> _familyDeletionEnded(GalleryFamily f, {String? reason}) => {
+      ...f.routes(),
+      'GET /v1/family/deletion': (_) => {
+            'deletion': null,
+            'ended': {'id': 'fd-1', 'byMe': reason != null, if (reason != null) 'reason': reason},
+          },
+    };
+
+Map<String, FakeRoute> _familyDeletion(GalleryFamily f, {bool byMe = true, bool tooLate = false, bool canCancel = true}) => {
+      ...f.routes(),
+      'GET /v1/family/deletion': (_) => {
+            'deletion': {
+              'id': 'fd-1',
+              'deleteAt': f.now.add(const Duration(days: 7)).toUtc().toIso8601String(),
+              'byMe': byMe,
+              'canCancel': canCancel,
+            },
+          },
+      'POST /v1/family/deletion/cancel': (_) =>
+          tooLate ? const FakeHttpError(409, {'error': 'deletion_not_waiting'}) : {'ok': true},
+    };
+
 Map<String, FakeRoute> _waitAfterReset(GalleryFamily f) {
   Object wait(RecordedRequest _) => FakeHttpError(409, {
         'error': 'recent_two_step_reset',
@@ -427,6 +484,10 @@ final _child = [
   ScreenCase('child.reset-pin', route: '/child/child-1', open: (d) async {
     await d.tap('deviceActionsMenu-dev-1');
     await d.tap('resetPinMenuItem-dev-1');
+  }),
+  ScreenCase('child.reset-pin-iphone', route: '/child/child-2', routes: _iphoneOnly, open: (d) async {
+    await d.tap('deviceActionsMenu-dev-3');
+    await d.tap('resetPinMenuItem-dev-3');
   }),
   // #2375: this parent has no authenticator, so the page says what to do instead of asking for a code.
   ScreenCase('child.reset-pin-text-codes-only', route: '/child/child-1', routes: _textCodesOnly, open: (d) async {
@@ -630,6 +691,24 @@ final _rules = [
   }),
   const ScreenCase('child-rules.apps-tab', route: '/child/child-1/rules?tab=apps'),
   ScreenCase('child-rules.app-picker', screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya')),
+  // #2515: preinstalled YouTube and browsers appear without tapping "Show system apps"; Settings/Phone stay hidden.
+  ScreenCase(
+    'child-rules.app-picker.preinstalled',
+    screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya'),
+    routes: (f) => {
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(
+            apps: [
+              installedAppJson('com.google.android.youtube', 'YouTube', isSystem: true),
+              installedAppJson('com.android.chrome', 'Chrome', isSystem: true),
+              installedAppJson('com.sec.android.app.sbrowser', 'Samsung Internet', isSystem: true),
+              installedAppJson('org.khanacademy.android', 'Khan Academy'),
+              installedAppJson('com.android.settings', 'Settings', isSystem: true),
+              installedAppJson('com.android.dialer', 'Phone', isSystem: true),
+            ],
+            reportedAt: f.at(const Duration(minutes: 12)),
+          ),
+    },
+  ),
   ScreenCase('child-rules.routines-tab',
       route: '/child/child-1/rules', open: (d) => d.tap('rulesRow-routines')),
   ScreenCase('child-rules.routine-dialog', route: '/child/child-1/rules', open: (d) async {
