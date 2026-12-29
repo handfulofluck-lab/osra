@@ -1,6 +1,8 @@
+using System.Text;
 using FamilyShield.Agent.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace FamilyShield.Agent.Tests;
@@ -103,6 +105,143 @@ public sealed class UrlLogUpgradeCleanup231Tests : IDisposable
             Assert.Equal("", pending[1].Host);
             Assert.True(pending[1].Blocked);
         }
+    }
+
+    // Ahmed 8179932561 point 1: SQLite leaves the old text in free pages. After the clean-up the file itself is
+    // vacuumed, so none of the old search words can be read in the bytes of agent.db.
+    [Fact]
+    public void TheOldAddressesAreGoneFromTheFileBytes()
+    {
+        var dbPath = Path.Combine(_dir, "many.db");
+        var statusPath = Path.Combine(_dir, "status.json");
+        const int count = 400;
+        using (var conn = new SqliteConnection($"Data Source={dbPath}"))
+        {
+            conn.Open();
+            using var tx = conn.BeginTransaction();
+            using (var create = conn.CreateCommand())
+            {
+                create.Transaction = tx;
+                create.CommandText = """
+                    CREATE TABLE url_log (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ts TEXT NOT NULL,
+                        host TEXT NOT NULL,
+                        url TEXT NOT NULL,
+                        category TEXT,
+                        blocked INTEGER NOT NULL,
+                        uploaded INTEGER NOT NULL DEFAULT 0
+                    );
+                    """;
+                create.ExecuteNonQuery();
+            }
+            using (var insert = conn.CreateCommand())
+            {
+                insert.Transaction = tx;
+                insert.CommandText = "INSERT INTO url_log (ts, host, url, category, blocked, uploaded) VALUES ($ts, $host, $url, 'custom', $blocked, $uploaded)";
+                var ts = insert.Parameters.Add("$ts", SqliteType.Text);
+                var host = insert.Parameters.Add("$host", SqliteType.Text);
+                var url = insert.Parameters.Add("$url", SqliteType.Text);
+                var blocked = insert.Parameters.Add("$blocked", SqliteType.Integer);
+                var uploaded = insert.Parameters.Add("$uploaded", SqliteType.Integer);
+                for (var i = 0; i < count; i++)
+                {
+                    ts.Value = "2026-12-20T10:00:00.0000000Z";
+                    host.Value = $"site{i}.example";
+                    url.Value = $"https://site{i}.example/private/page?q=oldsearchword{i}z";
+                    blocked.Value = i % 2;
+                    uploaded.Value = i % 3 == 0 ? 1 : 0;
+                    insert.ExecuteNonQuery();
+                }
+            }
+            tx.Commit();
+        }
+
+        var pendingExpected = Enumerable.Range(0, count).Count(i => i % 3 != 0);
+        using (var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, dbPath, statusPath))
+        {
+            store.Initialize();
+            Assert.Equal(pendingExpected, store.GetUnuploadedTelemetry().Urls.Count);
+        }
+
+        var text = Encoding.UTF8.GetString(ReadFileBytes(dbPath));
+        for (var i = 0; i < count; i++)
+            Assert.DoesNotContain($"oldsearchword{i}z", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("private/page", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("?q=", text, StringComparison.Ordinal);
+        Assert.Contains("site0.example", text); // the domain itself is kept
+
+        for (var reopen = 0; reopen < 2; reopen++)
+        {
+            using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, dbPath, statusPath);
+            store.Initialize();
+        }
+        Assert.DoesNotContain("oldsearchword", Encoding.UTF8.GetString(ReadFileBytes(dbPath)), StringComparison.Ordinal);
+    }
+
+    // SQLite's connection pool keeps the file handle open after the store is disposed, so the bytes are read with sharing.
+    private static byte[] ReadFileBytes(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
+    }
+
+    // Ahmed 8179932561 point 2: a fault in the clean-up must not take the rules away. The store opens as usual, one
+    // content-free line says the clean-up failed, and the next start tries again.
+    [Fact]
+    public void AFailedCleanupDoesNotTakeTheRulesAwayAndRetriesAtTheNextStart()
+    {
+        var dbPath = Path.Combine(_dir, "rules.db");
+        var statusPath = Path.Combine(_dir, "status.json");
+        using (var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, dbPath, statusPath))
+        {
+            store.Initialize();
+            store.Sync(new RuleSetDto { WebFilter = new WebFilterRuleDto { BlockedDomains = ["kid-blocked.example"] } });
+        }
+        using (var conn = new SqliteConnection($"Data Source={dbPath}"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                DELETE FROM agent_state WHERE key = 'url_log_domain_only_v1';
+                INSERT INTO url_log (ts, host, url, category, blocked, uploaded) VALUES
+                    ('2026-12-20T10:00:00.0000000Z', 'bad.example', 'https://bad.example/private/page?q=secret', 'custom', 1, 0);
+                CREATE TRIGGER refuse_url_log_change BEFORE UPDATE ON url_log BEGIN SELECT RAISE(ABORT, 'refused for the test'); END;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        // First open after the upgrade: the clean-up throws, the store opens as usual and the rules are there.
+        var firstLog = new RecordingLogger<LocalRuleStore>();
+        using (var store = new LocalRuleStore(firstLog, dbPath, statusPath))
+        {
+            store.Initialize();
+            Assert.Contains(firstLog.Lines, l => l.Contains("url_log_domain_only_cleanup_failed", StringComparison.Ordinal));
+            Assert.DoesNotContain(firstLog.Lines, l => l.Contains("url_log_domain_only_cleanup rewritten=", StringComparison.Ordinal));
+            Assert.True(store.ShouldBlock("kid-blocked.example"));
+        }
+        Assert.NotEmpty(SnapshotUrlLog(dbPath)); // nothing changed by the failed attempt
+
+        using (var conn = new SqliteConnection($"Data Source={dbPath}"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DROP TRIGGER refuse_url_log_change;";
+            cmd.ExecuteNonQuery();
+        }
+
+        // The next start tries again: with the fault gone the clean-up finishes.
+        var secondLog = new RecordingLogger<LocalRuleStore>();
+        using (var store = new LocalRuleStore(secondLog, dbPath, statusPath))
+        {
+            store.Initialize();
+            Assert.Contains(secondLog.Lines, l => l.Contains("rewritten=1 dropped=0 kept_without_address=0", StringComparison.Ordinal));
+            Assert.True(store.ShouldBlock("kid-blocked.example"));
+        }
+        var only = Assert.Single(SnapshotUrlLog(dbPath));
+        Assert.Contains("|bad.example|https://bad.example/|custom|1|0", only);
     }
 
     public void Dispose()

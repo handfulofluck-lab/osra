@@ -238,7 +238,15 @@ public sealed class LocalRuleStore : IDisposable
                 _db = conn;
                 Exec(SchemaSql);
                 RetireLegacyPendingAppUsageOnce();
-                NormalizeStoredUrlLogOnce();
+                try
+                {
+                    NormalizeStoredUrlLogOnce();
+                }
+                catch (Exception ex)
+                {
+                    // osra-security#231: the clean-up is never worth the rules. The store opens as usual and the next start tries again.
+                    _log.LogWarning(ex, "url_log_domain_only_cleanup_failed retry_next_start");
+                }
                 using (var stateCmd = _db.CreateCommand())
                 {
                     stateCmd.CommandText = "SELECT value FROM agent_state WHERE key = 'paused'";
@@ -988,65 +996,76 @@ public sealed class LocalRuleStore : IDisposable
     {
         if (ReadAgentState(UrlLogDomainOnlyStateKey) == "1") return;
 
-        using var tx = _db!.BeginTransaction();
-        var toUpdate = new List<(long Id, string Host, string Url)>();
-        var toBlank = new List<long>();
-        var toDelete = new List<long>();
-        using (var read = _db.CreateCommand())
-        {
-            read.Transaction = tx;
-            read.CommandText = "SELECT id, host, url, blocked, uploaded FROM url_log ORDER BY id";
-            using var reader = read.ExecuteReader();
-            while (reader.Read())
-            {
-                var id = reader.GetInt64(0);
-                var storedHost = reader.GetString(1);
-                var storedUrl = reader.GetString(2);
-                var blocked = reader.GetInt32(3) != 0;
-                var uploaded = reader.GetInt32(4) != 0;
-                var domain = DomainOnly(storedHost, storedUrl);
-                if (domain.Length == 0)
-                {
-                    if (!uploaded && blocked) toBlank.Add(id);
-                    else toDelete.Add(id);
-                    continue;
-                }
-                var url = $"https://{domain}/";
-                if (!string.Equals(storedHost, domain, StringComparison.Ordinal) || !string.Equals(storedUrl, url, StringComparison.Ordinal))
-                    toUpdate.Add((id, domain, url));
-            }
-        }
         var rewritten = 0;
         var kept = 0;
         var dropped = 0;
-        foreach (var (id, host, url) in toUpdate)
+        using (var tx = _db!.BeginTransaction())
         {
-            using var cmd = _db.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText = "UPDATE url_log SET host = $host, url = $url WHERE id = $id";
-            cmd.Parameters.AddWithValue("$host", host);
-            cmd.Parameters.AddWithValue("$url", url);
-            cmd.Parameters.AddWithValue("$id", id);
-            rewritten += cmd.ExecuteNonQuery();
+            var toUpdate = new List<(long Id, string Host, string Url)>();
+            var toBlank = new List<long>();
+            var toDelete = new List<long>();
+            using (var read = _db.CreateCommand())
+            {
+                read.Transaction = tx;
+                read.CommandText = "SELECT id, host, url, blocked, uploaded FROM url_log ORDER BY id";
+                using var reader = read.ExecuteReader();
+                while (reader.Read())
+                {
+                    var id = reader.GetInt64(0);
+                    var storedHost = reader.GetString(1);
+                    var storedUrl = reader.GetString(2);
+                    var blocked = reader.GetInt32(3) != 0;
+                    var uploaded = reader.GetInt32(4) != 0;
+                    var domain = DomainOnly(storedHost, storedUrl);
+                    if (domain.Length == 0)
+                    {
+                        if (!uploaded && blocked) toBlank.Add(id);
+                        else toDelete.Add(id);
+                        continue;
+                    }
+                    var url = $"https://{domain}/";
+                    if (!string.Equals(storedHost, domain, StringComparison.Ordinal) || !string.Equals(storedUrl, url, StringComparison.Ordinal))
+                        toUpdate.Add((id, domain, url));
+                }
+            }
+            foreach (var (id, host, url) in toUpdate)
+            {
+                using var cmd = _db.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = "UPDATE url_log SET host = $host, url = $url WHERE id = $id";
+                cmd.Parameters.AddWithValue("$host", host);
+                cmd.Parameters.AddWithValue("$url", url);
+                cmd.Parameters.AddWithValue("$id", id);
+                rewritten += cmd.ExecuteNonQuery();
+            }
+            foreach (var id in toBlank)
+            {
+                using var cmd = _db.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = "UPDATE url_log SET host = '', url = '' WHERE id = $id AND (host <> '' OR url <> '')";
+                cmd.Parameters.AddWithValue("$id", id);
+                kept += cmd.ExecuteNonQuery();
+            }
+            foreach (var id in toDelete)
+            {
+                using var cmd = _db.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = "DELETE FROM url_log WHERE id = $id";
+                cmd.Parameters.AddWithValue("$id", id);
+                dropped += cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
         }
-        foreach (var id in toBlank)
+
+        // SQLite leaves the old text in free pages. Vacuum so no old address stays anywhere in the file; it cannot run
+        // inside a transaction. The done mark is written only after it, so a computer switched off in between simply
+        // does the clean-up again at the next start.
+        using (var vacuum = _db.CreateCommand())
         {
-            using var cmd = _db.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText = "UPDATE url_log SET host = '', url = '' WHERE id = $id AND (host <> '' OR url <> '')";
-            cmd.Parameters.AddWithValue("$id", id);
-            kept += cmd.ExecuteNonQuery();
+            vacuum.CommandText = "VACUUM";
+            vacuum.ExecuteNonQuery();
         }
-        foreach (var id in toDelete)
-        {
-            using var cmd = _db.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText = "DELETE FROM url_log WHERE id = $id";
-            cmd.Parameters.AddWithValue("$id", id);
-            dropped += cmd.ExecuteNonQuery();
-        }
-        WriteAgentState(UrlLogDomainOnlyStateKey, "1", tx);
-        tx.Commit();
+        WriteAgentState(UrlLogDomainOnlyStateKey, "1");
 
         if (rewritten > 0 || dropped > 0 || kept > 0)
         {
