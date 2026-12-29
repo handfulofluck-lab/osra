@@ -3,7 +3,7 @@ import { connect, type AddressInfo, type Server } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSender, type SenderLogEntry, type SenderOptions } from "../src/egress/sender.js";
 import { ApnsProvider, type ApnsTransport } from "../src/lib/push/apns.js";
-import { MFA_RESET_PUSHES, SUPPORTED_EMAIL_LOCALES } from "../src/lib/email/templates.js";
+import { FAMILY_WAIT_PUSHES, MFA_RESET_PUSHES, SUPPORTED_EMAIL_LOCALES } from "../src/lib/email/templates.js";
 import * as messages from "../src/lib/push/messages.js";
 import { FcmProvider } from "../src/lib/push/fcm.js";
 import {
@@ -34,6 +34,8 @@ const REAL: [string, PushPlatform, PushMessage][] = [
   ["iPhone child ring", "ios", buildDeviceRingMessage()],
   ...MFA_RESET_PUSHES.flatMap((about) => (["both", ...SUPPORTED_EMAIL_LOCALES] as const).map(
     (locale): [string, PushPlatform, PushMessage] => [`Reset of two-step verification, ${about}, ${locale}`, "android", messages.buildResetPushMessage(about, locale)])),
+  ...FAMILY_WAIT_PUSHES.flatMap((about) => (["both", ...SUPPORTED_EMAIL_LOCALES] as const).map(
+    (locale): [string, PushPlatform, PushMessage] => [`Deletion of a family, ${about}, ${locale}`, "android", messages.buildFamilyWaitPushMessage(about, locale)])),
 ];
 
 const { privateKey: rsa } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
@@ -106,7 +108,7 @@ describe("a new push message cannot be forgotten", () => {
   it("has every builder in the table above", () => {
     const builders = Object.entries(messages).filter(([name]) => name.startsWith("build")).map(([name]) => name).sort();
     expect(builders, "add the new builder to REAL, and to knownMessage in lib/push/messages.ts").toEqual(
-      ["buildDeviceRingMessage", "buildDeviceWakeMessage", "buildParentAlertMessage", "buildResetPushMessage"],
+      ["buildDeviceRingMessage", "buildDeviceWakeMessage", "buildFamilyWaitPushMessage", "buildParentAlertMessage", "buildResetPushMessage"],
     );
   });
 

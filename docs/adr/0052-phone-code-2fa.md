@@ -53,3 +53,17 @@ A parent whose second step is a text message could not finish the web deletion p
 - A phone number verified less than 24 hours ago gets no code (`recentSecurityChange`, the same check as the other security changes).
 - One unused recovery code works in place of the message, with the password. Wrong recovery codes on this page count in the same budget.
 - An account with an authenticator still needs its code. A text message never replaces it.
+
+## Amendment 2026-12-28: seven days when nothing else is left (#2400)
+
+An owner can have two steps on and no second step left: no authenticator, no phone for a code, no recovery code, no paired child device and no other owner or co-parent. The page above then had no way to delete the family. Karim agreed on 28 December 2026 to a wait of seven days, Ahmed set seven conditions on #2400.
+
+- The mailed link and the right password start the wait. The conditions are checked at the start, then every five minutes and right before the deletion. If one doesn't hold any more, the request ends at once and nothing is deleted. A password, phone number or second step changed during the wait always ends it, however long ago that was. The owner reads which kind of change it was, the other parents only that it has ended.
+- Not within seven days after a changed password, phone number or second step. OSRA has no way to change the email address.
+- Emails and push messages at the start, in the middle, a day before and at the end, to every parent. One text message to the stored number at the start. The wait goes on when the text message fails, but doesn't start without the first email.
+- Every signed-in parent, a guardian too, sees it in the app and can cancel without a password until the last minute. The owner's emails have a cancel link. When another parent cancels, the owner's email and the page behind the link say so. Starting to delete and cancelling are one conditional update each, so only one happens.
+- **After another parent has cancelled a request, the next one waits 14 days, with one reminder more, and only its owner or support can stop it** (Karim, 28 December 2026). Otherwise one parent could keep the owner from ever deleting the family. The other parents read that, with the address of support. The request after that one is a normal one again.
+- Nothing is deleted less than 24 hours after the last reminder went to the owner. If it could not be sent, the time moves; after another seven days without it the request ends.
+- An authenticator that is set up is never replaced by the wait, also when its phone is lost.
+- **After a restore from a backup every open request ends** and the parents get the email that it was stopped. A parent may have stopped it since the backup. The job starts only after the server has compared its database with the restore record.
+- The row holds ids and times only and is removed 12 months after the outcome, like a reset request, or with the family.

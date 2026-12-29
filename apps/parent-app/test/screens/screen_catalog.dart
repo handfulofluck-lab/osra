@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:familyshield_parent/api/models.dart' as models;
 import 'package:familyshield_parent/api/phone_mfa_api.dart';
 import 'package:familyshield_parent/core/owner_presence.dart';
+import 'package:familyshield_parent/features/alerts/alerts_p14_screen.dart' show p14AlertsEnabledProvider;
 import 'package:familyshield_parent/features/auth/forgot_password_screen.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/auth/mfa_recovery_screen.dart';
@@ -231,6 +232,20 @@ final _home = [
                   'requests': [f.resetRequest('mailbox_confirmed')],
                 },
           }),
+  // #2400: seven days before the family is deleted.
+  ScreenCase('home.family-deletion', route: '/', routes: (f) => _familyDeletion(f)),
+  ScreenCase('home.family-deletion-guardian', route: '/', routes: (f) => _familyDeletion(f, byMe: false)),
+  ScreenCase('home.family-deletion-owner-only',
+      route: '/', routes: (f) => _familyDeletion(f, byMe: false, canCancel: false)),
+  ScreenCase('home.family-deletion-cancelled',
+      route: '/', routes: (f) => _familyDeletion(f), open: (d) => d.tap('familyDeletionCancel')),
+  ScreenCase('home.family-deletion-cancelled-guardian',
+      route: '/', routes: (f) => _familyDeletion(f, byMe: false), open: (d) => d.tap('familyDeletionCancel')),
+  ScreenCase('home.family-deletion-ended', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_changed')),
+  ScreenCase('home.family-deletion-ended-family', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_family')),
+  ScreenCase('home.family-deletion-ended-guardian', route: '/', routes: (f) => _familyDeletionEnded(f)),
+  ScreenCase('home.family-deletion-too-late',
+      route: '/', routes: (f) => _familyDeletion(f, tooLate: true), open: (d) => d.tap('familyDeletionCancel')),
   ScreenCase('home.time-zone-question',
       route: '/',
       routes: (f) => f.routes(me: {
@@ -326,6 +341,22 @@ final _alerts = [
       route: '/alerts/al-after-restore', routes: (f) => f.routes(alerts: [f.afterRestoreAlert])),
   ScreenCase('alert-newer', route: '/alerts/al-newer', routes: (f) => f.routes(alerts: [f.newerAlert])),
   ScreenCase('alerts.newer', route: '/alerts', routes: (f) => f.routes(alerts: [f.newerAlert])),
+  // #2517: repeated blocked app and blocked site attempts in P-14 list, legacy list, detail pages, and legacy dialog.
+  ScreenCase('alerts.blocked-grouped',
+      route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),
+  ScreenCase('alerts.blocked-grouped-legacy',
+      route: '/alerts',
+      overrides: [p14AlertsEnabledProvider.overrideWithValue(false)],
+      routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),
+  ScreenCase('alert-app-blocked.grouped',
+      route: '/alerts/al-app-grouped', routes: (f) => f.routes(alerts: [f.blockedAppGrouped])),
+  ScreenCase('alert-web.grouped',
+      route: '/alerts/al-web-grouped', routes: (f) => f.routes(alerts: [f.blockedSiteGrouped])),
+  ScreenCase('alerts.web-grouped-dialog',
+      route: '/alerts',
+      overrides: [p14AlertsEnabledProvider.overrideWithValue(false)],
+      routes: (f) => f.routes(alerts: [f.blockedSiteGrouped]),
+      open: (d) => d.tap('alert-card-al-web-grouped')),
   const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
   // The advice for parents, one card after another as they look once opened.
   for (final (part, cards) in [CoachCardId.values.take(6), CoachCardId.values.skip(6)].indexed)
@@ -343,6 +374,28 @@ final _alerts = [
 ];
 
 /// The server's answer in the 24 hours after a completed reset of two-step verification.
+Map<String, FakeRoute> _familyDeletionEnded(GalleryFamily f, {String? reason}) => {
+      ...f.routes(),
+      'GET /v1/family/deletion': (_) => {
+            'deletion': null,
+            'ended': {'id': 'fd-1', 'byMe': reason != null, if (reason != null) 'reason': reason},
+          },
+    };
+
+Map<String, FakeRoute> _familyDeletion(GalleryFamily f, {bool byMe = true, bool tooLate = false, bool canCancel = true}) => {
+      ...f.routes(),
+      'GET /v1/family/deletion': (_) => {
+            'deletion': {
+              'id': 'fd-1',
+              'deleteAt': f.now.add(const Duration(days: 7)).toUtc().toIso8601String(),
+              'byMe': byMe,
+              'canCancel': canCancel,
+            },
+          },
+      'POST /v1/family/deletion/cancel': (_) =>
+          tooLate ? const FakeHttpError(409, {'error': 'deletion_not_waiting'}) : {'ok': true},
+    };
+
 Map<String, FakeRoute> _waitAfterReset(GalleryFamily f) {
   Object wait(RecordedRequest _) => FakeHttpError(409, {
         'error': 'recent_two_step_reset',
