@@ -2159,11 +2159,9 @@ class AlertTile extends ConsumerWidget {
           formatSuggestiveSiteBody(alert, l10n, childName: child?.displayName),
         _ => '',
       };
-      genericSubtitleText = blockedAttemptLine != null
-          ? null
-          : detail.isEmpty
-              ? (isTimeRequest && when.isEmpty ? category : '$category · $when')
-              : (when.isEmpty ? detail : '$detail · $when');
+      genericSubtitleText = detail.isEmpty
+          ? (isTimeRequest && when.isEmpty ? category : '$category · $when')
+          : (when.isEmpty ? detail : '$detail · $when');
     }
 
     final Widget? newBadge = newSinceCount > 0

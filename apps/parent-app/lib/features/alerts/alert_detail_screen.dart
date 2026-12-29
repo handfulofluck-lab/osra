@@ -746,6 +746,7 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
   /// detail screen stays mounted so a subsequent loading/error/stale reload never
   /// regresses back to an older `initialAlert` snapshot.
   Alert? _retainedSocialAlert;
+  Alert? _retainedBlockedAlert;
 
   @override
   void initState() {
@@ -762,6 +763,7 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
         widget.initialAlert?.childId != oldWidget.initialAlert?.childId ||
         widget.initialAlert?.category != oldWidget.initialAlert?.category) {
       _retainedSocialAlert = null;
+      _retainedBlockedAlert = null;
     }
   }
 
@@ -834,14 +836,24 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
               AlertLookupResult.found(_retainedSocialAlert!),
             );
           }
-          if (initial != null &&
-              isGroupedBlockedAlertCategory(initial.category) &&
-              result.status == AlertLookupStatus.found &&
-              result.alert != null) {
+          final blockedBaseline = _retainedBlockedAlert ??
+              (initial != null && isGroupedBlockedAlertCategory(initial.category)
+                  ? initial
+                  : null);
+          if (result.status == AlertLookupStatus.found &&
+              result.alert != null &&
+              isGroupedBlockedAlertCategory(result.alert!.category)) {
+            final selected = blockedBaseline != null
+                ? selectFresherBlockedAlert(blockedBaseline, result.alert)
+                : result.alert!;
+            _retainedBlockedAlert = selected;
             return AsyncValue<AlertLookupResult>.data(
-              AlertLookupResult.found(
-                selectFresherBlockedAlert(initial, result.alert),
-              ),
+              AlertLookupResult.found(selected),
+            );
+          }
+          if (blockedBaseline != null) {
+            return AsyncValue<AlertLookupResult>.data(
+              AlertLookupResult.found(blockedBaseline),
             );
           }
           return AsyncValue<AlertLookupResult>.data(
@@ -851,7 +863,8 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
           );
         },
         loading: () {
-          final fallback = _retainedSocialAlert ?? initial;
+          final fallback =
+              _retainedSocialAlert ?? _retainedBlockedAlert ?? initial;
           return fallback == null
               ? const AsyncValue<AlertLookupResult>.loading()
               : AsyncValue<AlertLookupResult>.data(
@@ -859,7 +872,11 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
                 );
         },
         error: (error, stackTrace) {
-          final fallback = _retainedSocialAlert ?? initial;
+          if (ReadPermissionRequired.from(error) != null) {
+            return AsyncValue<AlertLookupResult>.error(error, stackTrace);
+          }
+          final fallback =
+              _retainedSocialAlert ?? _retainedBlockedAlert ?? initial;
           return fallback == null
               ? AsyncValue<AlertLookupResult>.error(error, stackTrace)
               : AsyncValue<AlertLookupResult>.data(
@@ -1624,17 +1641,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.xs),
         ],
-        if (blockedAttemptLine != null) ...[
-          Text(
-            blockedAttemptLine,
-            key: const ValueKey('alertDetailAttemptCount'),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: tokens.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: AppSpace.md),
-        ] else if (alert.createdAt != null) ...[
+        if (alert.createdAt != null) ...[
           Text(
             sosPressedText(alert, l10n: l10n, now: nowProvider?.call()) ??
                 (isTimeRequest
@@ -1656,6 +1663,19 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             key: const ValueKey('alertDetailTime'),
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: tokens.onSurfaceVariant),
+          ),
+          SizedBox(
+            height: blockedAttemptLine != null ? AppSpace.xs : AppSpace.md,
+          ),
+        ],
+        if (blockedAttemptLine != null) ...[
+          Text(
+            blockedAttemptLine,
+            key: const ValueKey('alertDetailAttemptCount'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: tokens.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: AppSpace.md),
         ],

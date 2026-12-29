@@ -1,6 +1,11 @@
+import 'dart:async';
+
+import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/core/date_formatting.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
+import 'package:familyshield_parent/features/alerts/alerts_p14_screen.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
+import 'package:familyshield_parent/features/alerts/blocked_attempt_text.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -17,27 +22,45 @@ import 'fake_api_client.dart';
 /// #2517 regression & mutant-backed tests:
 /// - Mutant 1: omit `blockedAttemptCountLine` from `AlertTile` -> fails the active Alerts list and
 ///   ChildDetailScreen card assertions for 4-try `app_blocked` and `web_threat`.
-/// - Mutant 2: omit `blockedAttemptCountLine` from `AlertDetailScreen` or `AlertsScreen._showDetail`
+/// - Mutant 2: omit `blockedAttemptCountLine` from `AlertDetailScreen` or `_AlertDetailDialogContent`
 ///   -> fails the full detail page or inline blocked-site dialog assertions.
 /// - Mutant 3: read `updatedAt` or `createdAt` instead of `lastActivityAt` -> fails the `11:48`
-///   vs `11:42`/`11:55` timestamp assertions.
-/// - Mutant 4: omit `web_threat` from `AlertDetailScreen` remote refresh -> fails the refresh update
-///   test on `AlertDetailScreen` for `web_threat`.
-/// - Mutant 5: drop the `attemptCount > 1` or category/request guards -> fails the 1-try control or
+///   vs `11:42`/`11:55` assertions on the count line.
+/// - Mutant 4: compare each refresh against `initialAlert` instead of the retained newest snapshot,
+///   or accept an equal-count response missing `lastActivityAt` -> fails the 4 -> 5 -> loading ->
+///   stale 4 -> equal-count-missing-time assertions on both detail page and inline dialog.
+/// - Mutant 5: replace instead of keeping the original dated line -> fails the 3-day-old alert test
+///   across list, detail, and dialog.
+/// - Mutant 6: omit the local-calendar cross-day `MMMd` prefix -> fails the 23:50 -> 00:10 midnight
+///   test (both legacy and P-14 routes).
+/// - Mutant 7: drop the `attemptCount > 1` or category/request guards -> fails the 1-try control or
 ///   unrelated-category/time-request control tests.
+/// - Mutant 8: swallow `ReadPermissionRequired` or drop site-name redaction on refresh -> fails the
+///   access-loss and redaction assertions.
 
-String _localIso(int hour, int minute) =>
-    DateTime(2026, 12, 29, hour, minute).toUtc().toIso8601String();
+Future<void> _flush(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  await tester.pumpAndSettle();
+}
+
+String _localIso(int year, int month, int day, int hour, int minute) =>
+    DateTime(year, month, day, hour, minute).toUtc().toIso8601String();
 
 Map<String, dynamic> _appBlockedJson({
   String id = 'al-app-4',
   int attemptCount = 4,
+  int createdDay = 29,
   int createdHour = 11,
   int createdMinute = 42,
-  int lastHour = 11,
-  int lastMinute = 48,
+  int? lastDay = 29,
+  int? lastHour = 11,
+  int? lastMinute = 48,
+  int updatedDay = 29,
   int updatedHour = 11,
   int updatedMinute = 55,
+  bool acknowledged = false,
 }) =>
     {
       'id': id,
@@ -52,22 +75,28 @@ Map<String, dynamic> _appBlockedJson({
         'appName': 'YouTube',
         'bodyKey': 'alertBodyAppBlocked',
       },
-      'createdAt': _localIso(createdHour, createdMinute),
-      'lastActivityAt': _localIso(lastHour, lastMinute),
-      'updatedAt': _localIso(updatedHour, updatedMinute),
-      'acknowledged': false,
+      'createdAt': _localIso(2026, 12, createdDay, createdHour, createdMinute),
+      if (lastDay != null && lastHour != null && lastMinute != null)
+        'lastActivityAt': _localIso(2026, 12, lastDay, lastHour, lastMinute),
+      'updatedAt': _localIso(2026, 12, updatedDay, updatedHour, updatedMinute),
+      'acknowledged': acknowledged,
       'attemptCount': attemptCount,
     };
 
 Map<String, dynamic> _webThreatJson({
   String id = 'al-web-4',
   int attemptCount = 4,
+  int createdDay = 29,
   int createdHour = 11,
   int createdMinute = 42,
-  int lastHour = 11,
-  int lastMinute = 48,
+  int? lastDay = 29,
+  int? lastHour = 11,
+  int? lastMinute = 48,
+  int updatedDay = 29,
   int updatedHour = 11,
   int updatedMinute = 55,
+  bool acknowledged = false,
+  Map<String, dynamic>? metadataOverride,
 }) =>
     {
       'id': id,
@@ -77,36 +106,42 @@ Map<String, dynamic> _webThreatJson({
       'category': 'web_threat',
       'title': 'Blocked site opened',
       'body': 'Your child tried to open a blocked site.',
-      'metadata': {
-        'domain': 'casino.example.com',
-        'bodyKey': 'alertBodyWebThreat',
-      },
-      'createdAt': _localIso(createdHour, createdMinute),
-      'lastActivityAt': _localIso(lastHour, lastMinute),
-      'updatedAt': _localIso(updatedHour, updatedMinute),
-      'acknowledged': false,
+      'metadata': metadataOverride ??
+          {
+            'domain': 'casino.example.com',
+            'bodyKey': 'alertBodyWebThreat',
+          },
+      'createdAt': _localIso(2026, 12, createdDay, createdHour, createdMinute),
+      if (lastDay != null && lastHour != null && lastMinute != null)
+        'lastActivityAt': _localIso(2026, 12, lastDay, lastHour, lastMinute),
+      'updatedAt': _localIso(2026, 12, updatedDay, updatedHour, updatedMinute),
+      'acknowledged': acknowledged,
       'attemptCount': attemptCount,
     };
 
-FakeApiClient _buildApi(List<Map<String, dynamic>> Function() alertsGetter) {
+FakeApiClient _buildApi(Object? Function(RecordedRequest req) alertsHandler) {
   final base = standardRoutes();
   return FakeApiClient({
     ...base,
-    'GET /v1/alerts': (req) {
-      final all = alertsGetter();
-      final childId = req.query['childId'];
-      final items = [
-        for (final a in all)
-          if (childId == null || a['childId'] == childId) a,
-      ];
-      return {
-        'items': items,
-        'total': items.length,
-        'page': 1,
-        'limit': 50,
-      };
-    },
+    'GET /v1/alerts': alertsHandler,
   });
+}
+
+Map<String, dynamic> _alertsPage(
+  List<Map<String, dynamic>> all,
+  RecordedRequest req,
+) {
+  final childId = req.query['childId'];
+  final items = [
+    for (final a in all)
+      if (childId == null || a['childId'] == childId) a,
+  ];
+  return {
+    'items': items,
+    'total': items.length,
+    'page': 1,
+    'limit': 50,
+  };
 }
 
 Widget _wrap(
@@ -114,11 +149,13 @@ Widget _wrap(
   required FakeApiClient api,
   Locale locale = const Locale('en'),
   double textScale = 1.0,
+  List<Override> extraOverrides = const [],
 }) {
   return ProviderScope(
     overrides: [
       apiClientProvider.overrideWithValue(api),
       wsProvider.overrideWith((_) async => null),
+      ...extraOverrides,
     ],
     child: MaterialApp(
       locale: locale,
@@ -149,11 +186,140 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  test(
+    '#2517 selectFresherBlockedAlert retains count & lastActivityAt on stale/missing-time refresh, preserves #1708 ties, and keeps review & redaction authoritative',
+    () {
+      final at4 = Alert.fromJson(_appBlockedJson());
+      final at5 = Alert.fromJson(
+        _appBlockedJson(attemptCount: 5, lastHour: 11, lastMinute: 51),
+      );
+      final stale4Acked = Alert.fromJson(
+        _appBlockedJson(attemptCount: 4, acknowledged: true),
+      );
+      final equal5NoActivity = Alert.fromJson(
+        _appBlockedJson(
+          attemptCount: 5,
+          lastDay: null,
+          lastHour: null,
+          lastMinute: null,
+          acknowledged: true,
+        ),
+      );
+
+      final step1 = selectFresherBlockedAlert(at4, at5);
+      expect(step1.attemptCount, 5);
+      expect(blockedAttemptLatestAt(step1), at5.lastActivityAt);
+
+      final step2 = selectFresherBlockedAlert(step1, stale4Acked);
+      expect(step2.attemptCount, 5);
+      expect(blockedAttemptLatestAt(step2), at5.lastActivityAt);
+      expect(step2.acknowledged, isTrue);
+
+      final step3 = selectFresherBlockedAlert(step1, equal5NoActivity);
+      expect(step3.attemptCount, 5);
+      expect(blockedAttemptLatestAt(step3), at5.lastActivityAt);
+      expect(step3.acknowledged, isTrue);
+
+      // #1708 tie preservation: same count, same timestamp, same ack/redaction keeps original snapshot.
+      final siteOrig = Alert.fromJson(_webThreatJson(
+        id: 'al-tie',
+        attemptCount: 1,
+        lastDay: null,
+        lastHour: null,
+        lastMinute: null,
+        metadataOverride: const {'domain': 'original-example.test'},
+      ));
+      final siteReplaced = Alert.fromJson(_webThreatJson(
+        id: 'al-tie',
+        attemptCount: 1,
+        lastDay: null,
+        lastHour: null,
+        lastMinute: null,
+        metadataOverride: const {'domain': 'replaced-example.test'},
+      ));
+      expect(
+        selectFresherBlockedAlert(siteOrig, siteReplaced).metadata['domain'],
+        'original-example.test',
+      );
+
+      // Site-name redaction stays authoritative even on a stale count.
+      final siteAt5 = Alert.fromJson(_webThreatJson(attemptCount: 5, lastHour: 11, lastMinute: 51));
+      final stale4Redacted = Alert.fromJson(_webThreatJson(
+        attemptCount: 4,
+        metadataOverride: const {'siteNameWithheld': true, 'bodyKey': 'alertBodyWebThreat'},
+      ));
+      final redacted = selectFresherBlockedAlert(siteAt5, stale4Redacted);
+      expect(redacted.attemptCount, 5);
+      expect(redacted.metadata['siteNameWithheld'], isTrue);
+      expect(redacted.metadata.containsKey('domain'), isFalse);
+    },
+  );
+
   testWidgets(
-    '#2517 blocked app with 4 tries shows 4 and lastActivityAt (11:48, not 11:42 or later updatedAt) in active Alerts list, detail page, and after refresh',
+    '#2517 shipping P-14 AlertsRouteEntry shows grouped count (and cross-midnight date) and opens AlertDetailScreen with count and dated line',
+    (tester) async {
+      final alerts = [
+        _webThreatJson(
+          id: 'al-web-p14',
+          createdDay: 29,
+          createdHour: 23,
+          createdMinute: 50,
+          lastDay: 30,
+          lastHour: 0,
+          lastMinute: 10,
+          updatedDay: 30,
+          updatedHour: 0,
+          updatedMinute: 15,
+        ),
+      ];
+      final api = _buildApi((req) => _alertsPage(alerts, req));
+
+      await tester.pumpWidget(_wrap(
+        AlertsP14Screen(
+          nowProvider: () => DateTime(2026, 12, 30, 8, 0),
+          liveRefreshInterval: Duration.zero,
+        ),
+        api: api,
+        extraOverrides: [p14AlertsEnabledProvider.overrideWithValue(true)],
+      ));
+      await _flush(tester);
+
+      final p14Row = find.byKey(const ValueKey('p14-row-al-web-p14'));
+      expect(p14Row, findsOneWidget);
+      final p14Subtitle = find.textContaining('4 times');
+      expect(p14Subtitle, findsOneWidget);
+      final p14SubtitleText = tester.widget<Text>(p14Subtitle).data!;
+      expect(p14SubtitleText, contains('Dec 30'));
+      expect(p14SubtitleText, contains('00:10'));
+
+      await tester.tap(p14Row);
+      await _flush(tester);
+
+      expect(find.byType(AlertDetailScreen), findsOneWidget);
+      final detailTime =
+          tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data!;
+      expect(detailTime, contains('Yesterday'));
+      expect(detailTime, contains('23:50'));
+      final detailCount = tester
+          .widget<Text>(find.byKey(const ValueKey('alertDetailAttemptCount')))
+          .data!;
+      expect(detailCount, contains('4 times'));
+      expect(detailCount, contains('Dec 30'));
+      expect(detailCount, contains('00:10'));
+    },
+  );
+
+  testWidgets(
+    '#2517 blocked app keeps dated line above count line, retains 5@11:51 across loading/stale/missing-time refreshes, and respects 403 access loss',
     (tester) async {
       var alerts = [_appBlockedJson()];
-      final api = _buildApi(() => alerts);
+      Completer<Object?>? pending;
+      FakeHttpError? nextError;
+      final api = _buildApi((req) {
+        if (nextError != null) return nextError;
+        if (pending != null) return FakeDeferred(pending!.future);
+        return _alertsPage(alerts, req);
+      });
 
       await tester.pumpWidget(_wrap(
         AlertsScreen(
@@ -162,28 +328,38 @@ void main() {
         ),
         api: api,
       ));
-      await tester.pumpAndSettle();
+      await _flush(tester);
 
       expect(find.byType(AlertTile), findsOneWidget);
+      expect(find.textContaining('11:42'), findsOneWidget);
       final tileCount = find.byKey(const ValueKey('alert-attempt-count-al-app-4'));
       expect(tileCount, findsOneWidget);
-      expect(tester.widget<Text>(tileCount).data, contains('4 times'));
-      expect(tester.widget<Text>(tileCount).data, contains('11:48'));
-      expect(find.textContaining('11:42'), findsNothing);
-      expect(find.textContaining('11:55'), findsNothing);
+      final tileCountText = tester.widget<Text>(tileCount).data!;
+      expect(tileCountText, contains('4 times'));
+      expect(tileCountText, contains('11:48'));
+      expect(tileCountText, isNot(contains('11:42')));
+      expect(tileCountText, isNot(contains('11:55')));
 
       // Tap the actual Alerts tile to open the full detail page.
       await tester.tap(find.byKey(const ValueKey('alert-card-al-app-4')));
-      await tester.pumpAndSettle();
+      await _flush(tester);
 
+      final detailTime = find.byKey(const ValueKey('alertDetailTime'));
+      expect(detailTime, findsOneWidget);
+      expect(tester.widget<Text>(detailTime).data, contains('11:42'));
       final detailCount = find.byKey(const ValueKey('alertDetailAttemptCount'));
       expect(detailCount, findsOneWidget);
-      expect(tester.widget<Text>(detailCount).data, contains('4 times'));
-      expect(tester.widget<Text>(detailCount).data, contains('11:48'));
-      expect(find.textContaining('11:42'), findsNothing);
-      expect(find.textContaining('11:55'), findsNothing);
+      final initialDetailCountText = tester.widget<Text>(detailCount).data!;
+      expect(initialDetailCountText, contains('4 times'));
+      expect(initialDetailCountText, contains('11:48'));
+      expect(initialDetailCountText, isNot(contains('11:42')));
+      expect(initialDetailCountText, isNot(contains('11:55')));
 
-      // Refresh with a 5th attempt at 11:51 and an even later unrelated updatedAt 11:59.
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AlertDetailScreen)),
+      );
+
+      // 1st refresh: 4 -> 5 at 11:51 (unrelated updatedAt 11:59 ignored).
       alerts = [
         _appBlockedJson(
           attemptCount: 5,
@@ -193,24 +369,69 @@ void main() {
           updatedMinute: 59,
         ),
       ];
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(AlertDetailScreen)),
-      );
       container.invalidate(alertsProvider);
       container.invalidate(alertByIdProvider('al-app-4'));
-      await tester.pumpAndSettle();
+      await _flush(tester);
 
       expect(tester.widget<Text>(detailCount).data, contains('5 times'));
       expect(tester.widget<Text>(detailCount).data, contains('11:51'));
-      expect(find.textContaining('11:59'), findsNothing);
+      expect(tester.widget<Text>(detailCount).data, isNot(contains('11:59')));
+
+      // Transient reload while open must keep 5@11:51 (not fall back to initial 4@11:48).
+      pending = Completer<Object?>();
+      container.invalidate(alertsProvider);
+      container.invalidate(alertByIdProvider('al-app-4'));
+      await tester.pump();
+      expect(tester.widget<Text>(detailCount).data, contains('5 times'));
+      expect(tester.widget<Text>(detailCount).data, contains('11:51'));
+
+      // 2nd refresh completes with stale 4@11:48 -> must stay 5@11:51.
+      final completer = pending!;
+      pending = null;
+      completer.complete(
+        _alertsPage(
+          [_appBlockedJson(attemptCount: 4, acknowledged: true)],
+          RecordedRequest(method: 'GET', path: '/v1/alerts'),
+        ),
+      );
+      await _flush(tester);
+      expect(tester.widget<Text>(detailCount).data, contains('5 times'));
+      expect(tester.widget<Text>(detailCount).data, contains('11:51'));
+
+      // 3rd refresh: equal count 5 without lastActivityAt -> must stay 5@11:51 (not 11:42).
+      alerts = [
+        _appBlockedJson(
+          attemptCount: 5,
+          lastDay: null,
+          lastHour: null,
+          lastMinute: null,
+        ),
+      ];
+      container.invalidate(alertsProvider);
+      container.invalidate(alertByIdProvider('al-app-4'));
+      await _flush(tester);
+      expect(tester.widget<Text>(detailCount).data, contains('5 times'));
+      expect(tester.widget<Text>(detailCount).data, contains('11:51'));
+      expect(tester.widget<Text>(detailCount).data, isNot(contains('11:42')));
+
+      // 4th refresh: 403 permission_required (access loss) is never hidden behind retained state.
+      nextError = const FakeHttpError(403, {'error': 'permission_required'});
+      container.invalidate(alertsProvider);
+      container.invalidate(alertByIdProvider('al-app-4'));
+      await _flush(tester);
+      expect(find.byKey(const ValueKey('alertDetailAttemptCount')), findsNothing);
     },
   );
 
   testWidgets(
-    '#2517 blocked site with 4 tries shows 4 and 11:48 in active Alerts list and its inline dialog (tapping actual tile), including after refresh',
+    '#2517 blocked site in legacy Alerts list opens inline dialog keeping dated line and retaining 5@11:51 across loading, stale 4, and missing-time refreshes',
     (tester) async {
       var alerts = [_webThreatJson()];
-      final api = _buildApi(() => alerts);
+      Completer<Object?>? pending;
+      final api = _buildApi((req) {
+        if (pending != null) return FakeDeferred(pending!.future);
+        return _alertsPage(alerts, req);
+      });
 
       await tester.pumpWidget(_wrap(
         AlertsScreen(
@@ -219,31 +440,37 @@ void main() {
         ),
         api: api,
       ));
-      await tester.pumpAndSettle();
+      await _flush(tester);
 
       expect(find.byType(AlertTile), findsOneWidget);
+      expect(find.textContaining('11:42'), findsOneWidget);
       final tileCount = find.byKey(const ValueKey('alert-attempt-count-al-web-4'));
       expect(tileCount, findsOneWidget);
       expect(tester.widget<Text>(tileCount).data, contains('4 times'));
       expect(tester.widget<Text>(tileCount).data, contains('11:48'));
-      expect(find.textContaining('11:42'), findsNothing);
-      expect(find.textContaining('11:55'), findsNothing);
 
       // Tap the actual Alerts tile to open the inline AlertDialog.
       await tester.tap(find.byKey(const ValueKey('alert-card-al-web-4')));
-      await tester.pumpAndSettle();
+      await _flush(tester);
 
       expect(find.byType(AlertDialog), findsOneWidget);
+      final dialogTime = find.byKey(const ValueKey('alert-detail-time'));
+      expect(dialogTime, findsOneWidget);
+      expect(tester.widget<Text>(dialogTime).data, contains('11:42'));
       final dialogCount =
           find.byKey(const ValueKey('alert-detail-attempt-count'));
       expect(dialogCount, findsOneWidget);
-      expect(tester.widget<Text>(dialogCount).data, contains('4 times'));
-      expect(tester.widget<Text>(dialogCount).data, contains('11:48'));
-      expect(find.byKey(const ValueKey('alert-detail-time')), findsNothing);
-      expect(find.textContaining('11:42'), findsNothing);
-      expect(find.textContaining('11:55'), findsNothing);
+      final initialDialogCountText = tester.widget<Text>(dialogCount).data!;
+      expect(initialDialogCountText, contains('4 times'));
+      expect(initialDialogCountText, contains('11:48'));
+      expect(initialDialogCountText, isNot(contains('11:42')));
+      expect(initialDialogCountText, isNot(contains('11:55')));
 
-      // Refresh updates the open dialog to 5 times / 11:51 and still ignores updatedAt 11:59.
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AlertDialog)),
+      );
+
+      // 1st refresh: 4 -> 5 at 11:51.
       alerts = [
         _webThreatJson(
           attemptCount: 5,
@@ -253,68 +480,245 @@ void main() {
           updatedMinute: 59,
         ),
       ];
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(AlertDialog)),
-      );
       container.invalidate(alertsProvider);
       container.invalidate(alertByIdProvider('al-web-4'));
-      await tester.pumpAndSettle();
-
+      await _flush(tester);
       expect(tester.widget<Text>(dialogCount).data, contains('5 times'));
       expect(tester.widget<Text>(dialogCount).data, contains('11:51'));
-      expect(find.textContaining('11:59'), findsNothing);
+
+      // Transient reload while dialog stays open must keep 5@11:51.
+      pending = Completer<Object?>();
+      container.invalidate(alertsProvider);
+      container.invalidate(alertByIdProvider('al-web-4'));
+      await tester.pump();
+      expect(tester.widget<Text>(dialogCount).data, contains('5 times'));
+      expect(tester.widget<Text>(dialogCount).data, contains('11:51'));
+
+      // 2nd refresh returns stale 4@11:48 -> must stay 5@11:51.
+      final completer = pending!;
+      pending = null;
+      completer.complete(
+        _alertsPage(
+          [_webThreatJson(attemptCount: 4)],
+          RecordedRequest(method: 'GET', path: '/v1/alerts'),
+        ),
+      );
+      await _flush(tester);
+      expect(tester.widget<Text>(dialogCount).data, contains('5 times'));
+      expect(tester.widget<Text>(dialogCount).data, contains('11:51'));
+
+      // 3rd refresh: equal count 5 missing lastActivityAt -> must stay 5@11:51.
+      alerts = [
+        _webThreatJson(
+          attemptCount: 5,
+          lastDay: null,
+          lastHour: null,
+          lastMinute: null,
+        ),
+      ];
+      container.invalidate(alertsProvider);
+      container.invalidate(alertByIdProvider('al-web-4'));
+      await _flush(tester);
+      expect(tester.widget<Text>(dialogCount).data, contains('5 times'));
+      expect(tester.widget<Text>(dialogCount).data, contains('11:51'));
+      expect(tester.widget<Text>(dialogCount).data, isNot(contains('11:42')));
     },
   );
 
   testWidgets(
-    '#2517 blocked site with 4 tries from ChildDetailScreen alerts tab opens full AlertDetailScreen showing 4 and 11:48 and updates on refresh',
+    '#2517 blocked site from ChildDetailScreen alerts tab opens full AlertDetailScreen and retains fresher count on refresh',
     (tester) async {
       var alerts = [_webThreatJson()];
-      final api = _buildApi(() => alerts);
+      final api = _buildApi((req) => _alertsPage(alerts, req));
 
       await tester.pumpWidget(_wrap(
         const ChildDetailScreen(childId: 'child-1', initialTab: 4),
         api: api,
       ));
-      await tester.pumpAndSettle();
+      await _flush(tester);
 
       final tileCount = find.byKey(const ValueKey('alert-attempt-count-al-web-4'));
       expect(tileCount, findsOneWidget);
       expect(tester.widget<Text>(tileCount).data, contains('4 times'));
       expect(tester.widget<Text>(tileCount).data, contains('11:48'));
 
-      // Tap the actual tile in the child's Alerts tab -> opens AlertDetailScreen.
       await tester.tap(tileCount);
-      await tester.pumpAndSettle();
+      await _flush(tester);
 
       expect(find.byType(AlertDetailScreen), findsOneWidget);
+      expect(find.byKey(const ValueKey('alertDetailTime')), findsOneWidget);
       final detailCount = find.byKey(const ValueKey('alertDetailAttemptCount'));
       expect(detailCount, findsOneWidget);
       expect(tester.widget<Text>(detailCount).data, contains('4 times'));
       expect(tester.widget<Text>(detailCount).data, contains('11:48'));
-      expect(find.textContaining('11:42'), findsNothing);
-      expect(find.textContaining('11:55'), findsNothing);
 
-      // Refresh updates the full web_threat detail page as well.
-      alerts = [
-        _webThreatJson(
-          attemptCount: 6,
-          lastHour: 11,
-          lastMinute: 52,
-          updatedHour: 11,
-          updatedMinute: 59,
-        ),
-      ];
       final container = ProviderScope.containerOf(
         tester.element(find.byType(AlertDetailScreen)),
       );
+      alerts = [_webThreatJson(attemptCount: 6, lastHour: 11, lastMinute: 52)];
       container.invalidate(alertsProvider);
       container.invalidate(alertByIdProvider('al-web-4'));
-      await tester.pumpAndSettle();
-
+      await _flush(tester);
       expect(tester.widget<Text>(detailCount).data, contains('6 times'));
       expect(tester.widget<Text>(detailCount).data, contains('11:52'));
-      expect(find.textContaining('11:59'), findsNothing);
+
+      // Stale 4 after 6 must stay 6@11:52.
+      alerts = [_webThreatJson(attemptCount: 4, lastHour: 11, lastMinute: 48)];
+      container.invalidate(alertsProvider);
+      container.invalidate(alertByIdProvider('al-web-4'));
+      await _flush(tester);
+      expect(tester.widget<Text>(detailCount).data, contains('6 times'));
+      expect(tester.widget<Text>(detailCount).data, contains('11:52'));
+    },
+  );
+
+  testWidgets(
+    '#2517 three-day-old grouped alert keeps its date visible in active list, full detail page, and inline site dialog',
+    (tester) async {
+      final now = DateTime(2026, 12, 29, 12, 0);
+      final alerts = [
+        _appBlockedJson(
+          id: 'al-app-old',
+          createdDay: 26,
+          lastDay: 26,
+          updatedDay: 26,
+        ),
+        _webThreatJson(
+          id: 'al-web-old',
+          createdDay: 26,
+          lastDay: 26,
+          updatedDay: 26,
+        ),
+      ];
+      final api = _buildApi((req) => _alertsPage(alerts, req));
+
+      await tester.pumpWidget(_wrap(
+        AlertsScreen(
+          nowProvider: () => now,
+          liveRefreshInterval: Duration.zero,
+        ),
+        api: api,
+      ));
+      await _flush(tester);
+
+      // List: both cards show Dec 26 above the count line.
+      expect(find.textContaining('Dec 26'), findsAtLeastNWidgets(2));
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('alert-attempt-count-al-app-old')))
+            .data,
+        contains('4 times'),
+      );
+
+      // Inline dialog (blocked site): shows 26 Dec on alert-detail-time and 4 times · last 11:48 below it.
+      await tester.tap(find.byKey(const ValueKey('alert-card-al-web-old')));
+      await _flush(tester);
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('alert-detail-time'))).data,
+        contains('26 Dec'),
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('alert-detail-attempt-count')))
+            .data,
+        contains('11:48'),
+      );
+      Navigator.of(tester.element(find.byType(AlertDialog))).pop();
+      await _flush(tester);
+
+      // Full detail page (blocked app): shows 26 Dec on alertDetailTime and 4 times · last 11:48 below it.
+      await tester.tap(find.byKey(const ValueKey('alert-card-al-app-old')));
+      await _flush(tester);
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data,
+        contains('26 Dec'),
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('alertDetailAttemptCount')))
+            .data,
+        contains('11:48'),
+      );
+    },
+  );
+
+  testWidgets(
+    '#2517 cross-midnight tries (23:50 to 00:10 local) show both local days in list, full detail, and inline dialog',
+    (tester) async {
+      final now = DateTime(2026, 12, 30, 8, 0);
+      final alerts = [
+        _appBlockedJson(
+          id: 'al-app-midnight',
+          createdDay: 29,
+          createdHour: 23,
+          createdMinute: 50,
+          lastDay: 30,
+          lastHour: 0,
+          lastMinute: 10,
+          updatedDay: 30,
+          updatedHour: 0,
+          updatedMinute: 15,
+        ),
+        _webThreatJson(
+          id: 'al-web-midnight',
+          createdDay: 29,
+          createdHour: 23,
+          createdMinute: 50,
+          lastDay: 30,
+          lastHour: 0,
+          lastMinute: 10,
+          updatedDay: 30,
+          updatedHour: 0,
+          updatedMinute: 15,
+        ),
+      ];
+      final api = _buildApi((req) => _alertsPage(alerts, req));
+
+      await tester.pumpWidget(_wrap(
+        AlertsScreen(
+          nowProvider: () => now,
+          liveRefreshInterval: Duration.zero,
+        ),
+        api: api,
+      ));
+      await _flush(tester);
+
+      // List shows first day (Dec 29 23:50) on the original line and next day (Dec 30 00:10) in the count line.
+      expect(find.textContaining('Dec 29'), findsAtLeastNWidgets(2));
+      final appTileCount = tester
+          .widget<Text>(find.byKey(const ValueKey('alert-attempt-count-al-app-midnight')))
+          .data!;
+      expect(appTileCount, contains('4 times'));
+      expect(appTileCount, contains('Dec 30'));
+      expect(appTileCount, contains('00:10'));
+
+      // Inline dialog (blocked site): Yesterday 23:50 above, Dec 30 00:10 below.
+      await tester.tap(find.byKey(const ValueKey('alert-card-al-web-midnight')));
+      await _flush(tester);
+      final dialogTime =
+          tester.widget<Text>(find.byKey(const ValueKey('alert-detail-time'))).data!;
+      expect(dialogTime, contains('Yesterday'));
+      expect(dialogTime, contains('23:50'));
+      final dialogCount = tester
+          .widget<Text>(find.byKey(const ValueKey('alert-detail-attempt-count')))
+          .data!;
+      expect(dialogCount, contains('Dec 30'));
+      expect(dialogCount, contains('00:10'));
+      Navigator.of(tester.element(find.byType(AlertDialog))).pop();
+      await _flush(tester);
+
+      // Full detail page (blocked app): Yesterday 23:50 above, Dec 30 00:10 below.
+      await tester.tap(find.byKey(const ValueKey('alert-card-al-app-midnight')));
+      await _flush(tester);
+      final detailTime =
+          tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data!;
+      expect(detailTime, contains('Yesterday'));
+      expect(detailTime, contains('23:50'));
+      final detailCount = tester
+          .widget<Text>(find.byKey(const ValueKey('alertDetailAttemptCount')))
+          .data!;
+      expect(detailCount, contains('Dec 30'));
+      expect(detailCount, contains('00:10'));
     },
   );
 
@@ -325,7 +729,7 @@ void main() {
         _appBlockedJson(id: 'al-app-1', attemptCount: 1, lastMinute: 42),
         _webThreatJson(id: 'al-web-1', attemptCount: 1, lastMinute: 42),
       ];
-      final api = _buildApi(() => alerts);
+      final api = _buildApi((req) => _alertsPage(alerts, req));
 
       await tester.pumpWidget(_wrap(
         AlertsScreen(
@@ -334,24 +738,22 @@ void main() {
         ),
         api: api,
       ));
-      await tester.pumpAndSettle();
+      await _flush(tester);
 
       expect(find.byKey(const ValueKey('alert-attempt-count-al-app-1')), findsNothing);
       expect(find.byKey(const ValueKey('alert-attempt-count-al-web-1')), findsNothing);
       expect(find.textContaining('time · last'), findsNothing);
       expect(find.textContaining('times · last'), findsNothing);
 
-      // Tap 1-try web_threat -> inline dialog keeps normal timestamp line and no count.
       await tester.tap(find.byKey(const ValueKey('alert-card-al-web-1')));
-      await tester.pumpAndSettle();
+      await _flush(tester);
       expect(find.byKey(const ValueKey('alert-detail-attempt-count')), findsNothing);
       expect(find.byKey(const ValueKey('alert-detail-time')), findsOneWidget);
       Navigator.of(tester.element(find.byType(AlertDialog))).pop();
-      await tester.pumpAndSettle();
+      await _flush(tester);
 
-      // Tap 1-try app_blocked -> detail page keeps normal timestamp line and no count.
       await tester.tap(find.byKey(const ValueKey('alert-card-al-app-1')));
-      await tester.pumpAndSettle();
+      await _flush(tester);
       expect(find.byKey(const ValueKey('alertDetailAttemptCount')), findsNothing);
       expect(find.byKey(const ValueKey('alertDetailTime')), findsOneWidget);
     },
@@ -370,8 +772,8 @@ void main() {
           'title': 'Protection paused',
           'body': 'Accessibility was turned off.',
           'metadata': {'bodyKey': 'alertBodyTamper'},
-          'createdAt': _localIso(11, 42),
-          'lastActivityAt': _localIso(11, 48),
+          'createdAt': _localIso(2026, 12, 29, 11, 42),
+          'lastActivityAt': _localIso(2026, 12, 29, 11, 48),
           'acknowledged': false,
           'attemptCount': 4,
         },
@@ -388,8 +790,8 @@ void main() {
             'bodyKey': 'alertBodySuggestiveSite',
             'bodyParams': {'childName': 'Maya'},
           },
-          'createdAt': _localIso(11, 42),
-          'lastActivityAt': _localIso(11, 48),
+          'createdAt': _localIso(2026, 12, 29, 11, 42),
+          'lastActivityAt': _localIso(2026, 12, 29, 11, 48),
           'acknowledged': false,
           'attemptCount': 4,
         },
@@ -406,13 +808,13 @@ void main() {
             'reason': 'daily_limit',
             'minutes': '30',
           },
-          'createdAt': _localIso(11, 42),
-          'lastActivityAt': _localIso(11, 48),
+          'createdAt': _localIso(2026, 12, 29, 11, 42),
+          'lastActivityAt': _localIso(2026, 12, 29, 11, 48),
           'acknowledged': false,
           'attemptCount': 4,
         },
       ];
-      final api = _buildApi(() => alerts);
+      final api = _buildApi((req) => _alertsPage(alerts, req));
 
       await tester.pumpWidget(_wrap(
         AlertsScreen(
@@ -421,7 +823,7 @@ void main() {
         ),
         api: api,
       ));
-      await tester.pumpAndSettle();
+      await _flush(tester);
 
       expect(find.byKey(const ValueKey('alert-attempt-count-al-tamper')), findsNothing);
       expect(find.byKey(const ValueKey('alert-attempt-count-al-suggestive')), findsNothing);
@@ -434,7 +836,7 @@ void main() {
     '#2517 Arabic RTL at 2.0x text scale renders 4 مرات · آخرها with Western digits and RTL direction in list and detail',
     (tester) async {
       final alerts = [_appBlockedJson()];
-      final api = _buildApi(() => alerts);
+      final api = _buildApi((req) => _alertsPage(alerts, req));
 
       await tester.pumpWidget(_wrap(
         AlertsScreen(
@@ -445,7 +847,7 @@ void main() {
         locale: const Locale('ar'),
         textScale: 2.0,
       ));
-      await tester.pumpAndSettle();
+      await _flush(tester);
 
       final tileCount = find.byKey(const ValueKey('alert-attempt-count-al-app-4'));
       expect(tileCount, findsOneWidget);
@@ -458,7 +860,7 @@ void main() {
       );
 
       await tester.tap(find.byKey(const ValueKey('alert-card-al-app-4')));
-      await tester.pumpAndSettle();
+      await _flush(tester);
 
       final detailCount = find.byKey(const ValueKey('alertDetailAttemptCount'));
       expect(detailCount, findsOneWidget);

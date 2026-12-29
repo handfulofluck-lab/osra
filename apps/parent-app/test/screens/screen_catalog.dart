@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:familyshield_parent/api/models.dart' as models;
 import 'package:familyshield_parent/api/phone_mfa_api.dart';
 import 'package:familyshield_parent/core/owner_presence.dart';
+import 'package:familyshield_parent/features/alerts/alerts_p14_screen.dart' show p14AlertsEnabledProvider;
 import 'package:familyshield_parent/features/auth/forgot_password_screen.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/auth/mfa_recovery_screen.dart';
@@ -326,15 +327,20 @@ final _alerts = [
       route: '/alerts/al-after-restore', routes: (f) => f.routes(alerts: [f.afterRestoreAlert])),
   ScreenCase('alert-newer', route: '/alerts/al-newer', routes: (f) => f.routes(alerts: [f.newerAlert])),
   ScreenCase('alerts.newer', route: '/alerts', routes: (f) => f.routes(alerts: [f.newerAlert])),
-  // #2517: repeated blocked app and blocked site attempts in list, detail page, and inline dialog.
+  // #2517: repeated blocked app and blocked site attempts in P-14 list, legacy list, detail pages, and legacy dialog.
   ScreenCase('alerts.blocked-grouped',
       route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),
+  ScreenCase('alerts.blocked-grouped-legacy',
+      route: '/alerts',
+      overrides: [p14AlertsEnabledProvider.overrideWithValue(false)],
+      routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),
   ScreenCase('alert-app-blocked.grouped',
       route: '/alerts/al-app-grouped', routes: (f) => f.routes(alerts: [f.blockedAppGrouped])),
   ScreenCase('alert-web.grouped',
       route: '/alerts/al-web-grouped', routes: (f) => f.routes(alerts: [f.blockedSiteGrouped])),
   ScreenCase('alerts.web-grouped-dialog',
       route: '/alerts',
+      overrides: [p14AlertsEnabledProvider.overrideWithValue(false)],
       routes: (f) => f.routes(alerts: [f.blockedSiteGrouped]),
       open: (d) => d.tap('alert-card-al-web-grouped')),
   const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
