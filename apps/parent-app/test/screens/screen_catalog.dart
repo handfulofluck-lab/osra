@@ -231,6 +231,20 @@ final _home = [
                   'requests': [f.resetRequest('mailbox_confirmed')],
                 },
           }),
+  // #2400: seven days before the family is deleted.
+  ScreenCase('home.family-deletion', route: '/', routes: (f) => _familyDeletion(f)),
+  ScreenCase('home.family-deletion-guardian', route: '/', routes: (f) => _familyDeletion(f, byMe: false)),
+  ScreenCase('home.family-deletion-owner-only',
+      route: '/', routes: (f) => _familyDeletion(f, byMe: false, canCancel: false)),
+  ScreenCase('home.family-deletion-cancelled',
+      route: '/', routes: (f) => _familyDeletion(f), open: (d) => d.tap('familyDeletionCancel')),
+  ScreenCase('home.family-deletion-cancelled-guardian',
+      route: '/', routes: (f) => _familyDeletion(f, byMe: false), open: (d) => d.tap('familyDeletionCancel')),
+  ScreenCase('home.family-deletion-ended', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_changed')),
+  ScreenCase('home.family-deletion-ended-family', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_family')),
+  ScreenCase('home.family-deletion-ended-guardian', route: '/', routes: (f) => _familyDeletionEnded(f)),
+  ScreenCase('home.family-deletion-too-late',
+      route: '/', routes: (f) => _familyDeletion(f, tooLate: true), open: (d) => d.tap('familyDeletionCancel')),
   ScreenCase('home.time-zone-question',
       route: '/',
       routes: (f) => f.routes(me: {
@@ -343,6 +357,28 @@ final _alerts = [
 ];
 
 /// The server's answer in the 24 hours after a completed reset of two-step verification.
+Map<String, FakeRoute> _familyDeletionEnded(GalleryFamily f, {String? reason}) => {
+      ...f.routes(),
+      'GET /v1/family/deletion': (_) => {
+            'deletion': null,
+            'ended': {'id': 'fd-1', 'byMe': reason != null, if (reason != null) 'reason': reason},
+          },
+    };
+
+Map<String, FakeRoute> _familyDeletion(GalleryFamily f, {bool byMe = true, bool tooLate = false, bool canCancel = true}) => {
+      ...f.routes(),
+      'GET /v1/family/deletion': (_) => {
+            'deletion': {
+              'id': 'fd-1',
+              'deleteAt': f.now.add(const Duration(days: 7)).toUtc().toIso8601String(),
+              'byMe': byMe,
+              'canCancel': canCancel,
+            },
+          },
+      'POST /v1/family/deletion/cancel': (_) =>
+          tooLate ? const FakeHttpError(409, {'error': 'deletion_not_waiting'}) : {'ok': true},
+    };
+
 Map<String, FakeRoute> _waitAfterReset(GalleryFamily f) {
   Object wait(RecordedRequest _) => FakeHttpError(409, {
         'error': 'recent_two_step_reset',

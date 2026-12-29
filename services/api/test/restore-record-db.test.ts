@@ -78,6 +78,7 @@ const { digestRoutes } = await import("../src/routes/digests.js");
 const { rulesRoutes } = await import("../src/routes/rules.js");
 const { defaultRuleSetRow } = await import("../src/lib/defaultRules.js");
 const { setEmailSender } = await import("../src/lib/email/index.js");
+const { cancelFamilyWait, runFamilyWaits } = await import("../src/lib/familyDeletionWait.js");
 const { updateChildProfile } = await import("../src/lib/childProfile.js");
 const { chooseFamilyTimeZone } = await import("../src/lib/familyTimeZone.js");
 const { checkActiveConsent } = await import("../src/lib/consent.js");
@@ -593,6 +594,36 @@ describeDatabase("after a restore from a backup", () => {
       expect(await prisma.familyInvite.findFirst()).toMatchObject({ status: "revoked" });
       expect(await redis.exists(...links)).toBe(0);
       expect(await redis.get("refresh:made-up")).toBe("stays");
+    });
+
+    // #2400, asked for by Ahmed (osra-security#266).
+    it("the deletion of a family that a parent stopped after the backup doesn't come back", async () => {
+      setEmailSender({ name: "stub", send: async () => ({ ok: true }) });
+      const day = 86_400_000;
+      const f = await family();
+      // Nothing else would end this request: two steps are on, and nothing is left to prove who the owner is.
+      await prisma.device.delete({ where: { id: f.device.id } });
+      await prisma.parent.update({ where: { id: f.parent.id }, data: { mfaEnabled: true } });
+      const { id } = await prisma.familyDeletionRequest.create({
+        data: { familyId: f.familyId, parentId: f.parent.id, createdAt: new Date(Date.now() - 8 * day), deleteAt: new Date(Date.now() - 1000), remindedAt: new Date(Date.now() - 2 * day) },
+      });
+      await seal();
+      await backup();
+      expect(await cancelFamilyWait({ id, parentId: f.parent.id }, () => "made-up", console)).toBe("cancelled");
+      await seal();
+      await restore();
+      expect(await prisma.familyDeletionRequest.findFirst()).toMatchObject({ state: "waiting" });
+      const before = new Date();
+      await replay();
+      expect(await runFamilyWaits(() => "made-up")).toEqual({ deleted: 0, ended: 0, failed: 0 });
+      expect(await prisma.familyDeletionRequest.findFirst()).toMatchObject({ state: "ended" });
+      const kept = await prisma.family.findUniqueOrThrow({ where: { id: f.familyId } });
+      expect(kept.membersChangedAt.getTime()).toBeGreaterThanOrEqual(before.getTime());
+      // The proof that this row tests something: with the request still open, the same round deletes the family.
+      await prisma.familyDeletionRequest.updateMany({ data: { state: "waiting", outcomeAt: null } });
+      expect(await runFamilyWaits(() => "made-up")).toEqual({ deleted: 1, ended: 0, failed: 0 });
+      expect(await prisma.family.count({ where: { id: f.familyId } })).toBe(0);
+      setEmailSender(null);
     });
 
     it.each(["lock", "unlock", "ring", "reset_pin"])("a waiting %s isn't sent again", async (type) => {
