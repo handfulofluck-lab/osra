@@ -6,6 +6,7 @@
 /* %1$@ is the window (Bedtime, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "Blocked by %1$@ until %2$@";
 "block_window_bedtime" = "Bedtime";
+"block_window_school" = "School hours";
 /* U105: the daily-limit shield (UI/UX Bureau, 27 Nov). %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
 "daily_title_time_up" = "Daily time is up";
 "daily_resets_at" = "Your time resets at %@";
@@ -91,6 +92,14 @@
 "groups_error_choose" = "Choose at least one app, category or website.";
 "groups_error_name" = "Give the group a name.";
 "groups_error_max" = "There can be at most 20 groups.";
+"always_open" = "Always-open apps";
+"always_open_status_footer" = "Parents only: choose apps that stay open on this iPhone.";
+"always_open_count" = "%1$d of %2$d";
+"always_open_footer" = "These apps stay open during a Lock, bedtime, school hours and routines, and after the daily limit. An app in a blocked group stays blocked. Pausing the internet closes them too.";
+"always_open_remove" = "Remove all";
+"always_open_error_single" = "Choose single apps, not categories or websites.";
+"always_open_error_max" = "Choose at most %d apps.";
+"always_open_error_save" = "The apps couldn't be saved. Try again.";
 
 /* #602 Status screen: child name, last sync, Sync now (Bureau, approved by Karim 2026-11-12 12:55Z). */
 "status_child_name" = "Child";
@@ -117,3 +126,53 @@
 "ring_pin_title" = "Parent PIN";
 "ring_notification_title" = "Your parent is ringing this phone";
 "ring_notification_body" = "Open OSRA Kids so your parent can enter the parent PIN.";
+
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "Stage %1$@ of %2$@: %3$@";
+"setup_stage_child_phone" = "Child's phone";
+"setup_stage_finish" = "Finish";
+"setup_connect_title" = "Connect to your parent";
+"setup_connect_button" = "Connect";
+"setup_skip" = "Skip for now";
+"setup_ringing" = "Ringing";
+"setup_done_title" = "This device is protected";
+"setup_done_missing" = "Some things are still off";
+"setup_finish" = "Done";
+
+/* #2030 SOS: the Android child app's approved lines, word for word (values/strings.xml). %@ is the seconds left, digits 0-9. */
+"sos_need_help" = "Need help right now?";
+"sos_button" = "SOS";
+"sos_sending" = "Sending SOS in %@…";
+"sos_stay_calm" = "Stay calm — tap Cancel if this was accidental.";
+"sos_cancel" = "Cancel";
+"sos_cancelled" = "SOS cancelled.";
+"sos_sending_title" = "Sending SOS…";
+"sos_queued_title" = "Queued. Will send when online.";
+"sos_sent_title" = "Alert sent";
+"sos_sent_body" = "OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.";
+"sos_failed_title" = "SOS could not be sent.";
+"sos_retry" = "Try again";
+"sos_close" = "Close";
+
+/* #2031 Ask for help. Drafts until the UI/UX, Arabic and language reviewers have read them. */
+"help_title" = "Ask for help";
+"help_not_emergency" = "This is not for emergencies. If you are in danger, use SOS.";
+"help_readers" = "Who can read this";
+"help_about_reader" = "If the problem is about one of these people, talk to another adult you trust.";
+"help_message" = "Your message";
+"help_next" = "Next";
+"help_check" = "Check before you send";
+"help_send" = "Send";
+"help_change" = "Change message";
+"help_sending" = "Sending…";
+"help_sent" = "Sent";
+"help_sent_body" = "OSRA has your message. The people on the list can read it for up to 30 days.";
+"help_not_sent" = "Not sent. Try again.";
+"help_changed" = "The list of people changed. Check the names, then send again.";
+"help_too_many" = "You have sent a lot of messages. Try again later. If you are in danger, use SOS.";
+"help_refused" = "This message can't be sent from this phone right now.";
+"help_unavailable" = "This can't be opened right now. Check your connection and try again.";
+"help_earlier" = "Messages you sent";
+"help_take_back" = "Take back";
+"help_take_back_note" = "Taking a message back deletes it. Someone may already have read it.";
+"help_not_deleted" = "Not deleted. Try again.";

@@ -1,7 +1,10 @@
+import 'dart:io' show HttpDate;
+
 import 'package:dio/dio.dart';
 
 import 'package:familyshield_parent/api/client.dart';
 import 'package:familyshield_parent/api/session_token_store.dart';
+import 'package:familyshield_parent/core/owner_presence.dart';
 
 /// One HTTP request recorded by [FakeApiClient].
 class RecordedRequest {
@@ -37,6 +40,19 @@ class FakeNetworkError {
   const FakeNetworkError();
 }
 
+/// An answer with a `Date` header, for what is judged by the server's clock.
+class FakeDated {
+  final Object? body;
+  final DateTime date;
+  const FakeDated(this.body, this.date);
+}
+
+/// The phone's own unlock window was closed or is missing, so the app held the request back (#742).
+class FakeNotConfirmed {
+  final OwnerPresence result;
+  const FakeNotConfirmed(this.result);
+}
+
 /// A response that arrives when the row says so, for "still loading" rows. Complete [result] before
 /// the row ends, so no request is left in flight when the tree is disposed (#469 review).
 class FakeDeferred {
@@ -56,6 +72,9 @@ class FakeApiClient extends ApiClient {
 
   final Map<String, FakeRoute> _routes;
   final List<RecordedRequest> requests = [];
+
+  /// Whether somebody wrote an answer for this request; without one it fails as `no_fake_route`.
+  bool hasRoute(String method, String path) => _routes.containsKey('$method $path');
 
   late final Dio _dio = _buildDio();
 
@@ -107,12 +126,24 @@ class FakeApiClient extends ApiClient {
               data: result.body),
           type: DioExceptionType.badResponse,
         ));
+      } else if (result is FakeNotConfirmed) {
+        handler.reject(DioException(
+          requestOptions: options,
+          type: DioExceptionType.cancel,
+          error: OwnerPresenceRequired(result.result),
+        ));
       } else if (result is FakeNetworkError) {
         handler.reject(DioException(
           requestOptions: options,
           type: DioExceptionType.connectionError,
           error: 'connection refused',
           message: 'The connection errored: Connection refused',
+        ));
+      } else if (result is FakeDated) {
+        handler.resolve(Response(
+          requestOptions: options,
+          data: result.body,
+          headers: Headers.fromMap({'date': [HttpDate.format(result.date)]}),
         ));
       } else {
         handler.resolve(Response(requestOptions: options, data: result));
@@ -171,6 +202,8 @@ Map<String, dynamic> familyMeTwoChildren({
   // #643: an iOS child never reports an app list, so a screen that offers the Android picker is a dead end.
   String alexPlatform = 'android',
   Duration samLastSeen = const Duration(hours: 2),
+  // #442: what Alex's phone says about its app list and screen time; null is a phone that never said.
+  bool? alexAppInfoShared,
 }) {
   final now = DateTime.now().toUtc();
   return {
@@ -193,14 +226,14 @@ Map<String, dynamic> familyMeTwoChildren({
         'id': 'child-1',
         'familyId': 'fam-1',
         'displayName': alexName,
-        'birthYear': 2013,
+        'birthDate': '2013-06-15',
         'screenTimeTodayMinutes': 45
       },
       {
         'id': 'child-2',
         'familyId': 'fam-1',
         'displayName': 'Sam',
-        'birthYear': 2016,
+        'birthDate': '2016-06-15',
         'screenTimeTodayMinutes': 10
       },
     ],
@@ -210,6 +243,7 @@ Map<String, dynamic> familyMeTwoChildren({
         'childId': 'child-1',
         'platform': alexPlatform,
         'model': alexModel,
+        if (alexAppInfoShared != null) 'appInfoShared': alexAppInfoShared,
         'osVersion': '14',
         'status': 'online',
         'batteryPct': 55,

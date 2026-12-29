@@ -63,6 +63,13 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Maven Central answers "429 Too Many Requests" when many jobs run at once. Gradle tries again by itself, but
+  # by default only three times within three seconds. Seven tries, waiting 2, 4, 8, 16, 32 and 64 seconds.
+  GRADLE_OPTS: >-
+    -Dorg.gradle.internal.repository.max.tentatives=7
+    -Dorg.gradle.internal.repository.initial.backoff=2000
+
 # **Do not rename this file.** Play's versionCode comes from this workflow's `run_number`; renaming or
 # recreating the workflow restarts the counter at 1, and Play then refuses every upload until the new count
 # passes the old one again. See the `OSRA_VERSION_CODE` line on the build step.
@@ -87,6 +94,23 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      # The unit tests need Robolectric's large Android 14 file. setup-gradle often restores the Parent app's or
+      # the emulator job's downloads, which don't contain it, so it was fetched again in every run. It gets a
+      # saved copy of its own. The version comes from the build file, so a new version starts a new copy.
+      - name: Read the version of Robolectric's Android file
+        id: robolectric
+        run: |
+          version="$(sed -n 's/.*org\.robolectric:android-all-instrumented:\([^"]*\)".*/\1/p' app/build.gradle.kts)"
+          if [ -z "$version" ]; then
+            echo "::error::No android-all-instrumented version found in app/build.gradle.kts"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Keep Robolectric's Android file between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
+          key: robolectric-android-${{ steps.robolectric.outputs.version }}
       # Plan 1.8: same upload keystore as the parent app, materialised from the secret when present.
       # The build refuses a signed release without google-services.json (#409), and refuses a half-configured
       # one (any of the four OSRA_UPLOAD_* variables without the rest). So the keystore and its three passwords
@@ -154,7 +178,8 @@ jobs:
             https://*) echo "built-in server: $OSRA_API_BASE" ;;
             *) echo "::error::OSRA_API_BASE must start with https://"; exit 1 ;;
           esac
-          ./gradlew testPlayDebugUnitTest testFullDebugUnitTest lintPlayDebug lintFullDebug lintPlayRelease lintFullRelease assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease bundlePlayRelease --console=plain
+          # Four lint variants and the dex merges run at the same time here and ran out of the project's 2 GB.
+          ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" testPlayDebugUnitTest testFullDebugUnitTest lintPlayDebug lintFullDebug lintPlayRelease lintFullRelease assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease bundlePlayRelease --console=plain
       - name: Debug APKs have the expected CI-test signer on main
         env:
           OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
@@ -404,7 +429,9 @@ jobs:
     # and inherits the workflow's path filter + weekly Monday 02:11 cron (#613 guardrails).
     if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The 96 tests alone take about 20 minutes, the build before them 6 to 8. On a slow runner the whole
+    # job needs more than 30, and then it was cut off although every test had passed.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -446,7 +473,7 @@ jobs:
           import os, pathlib, sys, xml.etree.ElementTree as ET
 
           mode = os.environ.get("E06_MODE", "").strip()
-          min_tests = 1 if mode else 52
+          min_tests = 1 if mode else 65
           root = pathlib.Path("apps/child-android/app/build/outputs/androidTest-results/connected")
           xml_files = sorted(root.rglob("TEST-*.xml")) if root.exists() else []
           if not xml_files:

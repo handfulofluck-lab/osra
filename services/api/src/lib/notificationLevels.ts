@@ -25,7 +25,7 @@ export const NOTIFICATION_LEVELS = ["alert", "quiet", "app_only"] as const;
 export type NotificationLevel = (typeof NOTIFICATION_LEVELS)[number];
 
 /** Categories that always notify with sound and can never be lowered. */
-export const LOCKED_NOTIFICATION_CATEGORIES = ["sos", "tamper"] as const;
+export const LOCKED_NOTIFICATION_CATEGORIES = ["sos", "tamper", "device_pin_reset"] as const;
 
 /**
  * The categories a parent can set, in the order the app shows them (most serious first). These are the
