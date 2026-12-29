@@ -1,0 +1,2 @@
+### Changed
+- Windows agent tests: raised short hang-guard waits (250 ms–2 s) to 30 s across `RuntimeCoordinatorRecoveryTests.cs` (including `TheEndStopsANewHostWhoseChangeHasNotFinished` barrier margin `TestWatchdog * 5` + closed-barrier assertions before `release.Set()`), `TrayServerResilienceTests.cs` (preserving the exact 5 s retry-period assertion), `DesktopAlertSeverityTests.cs`, `DesktopOfflineFallbackTests.cs`, `TrayClientLifecycleTests.cs`, and `TrayServerWorkerTests.cs` so loaded CI runners do not fail deterministic tests by chance.

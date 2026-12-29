@@ -55,8 +55,24 @@
                   Execute="deferred"
                   Impersonate="no"
                   Return="ignore" />
+    <!-- #624: neither the service nor Windows Installer ends the tray program (OSRA.exe). It ran on after a removal, and a
+         removal with a window stopped to ask about it. So Windows Installer does not look for programs that use the files,
+         and OSRA closes the tray for everybody who is signed in while the service is stopped. An update removes the old
+         version first, so it closes the tray too, and the new service starts it again. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <SetProperty Id="CloseTray"
+                 Value='&quot;[INSTALLFOLDER]OSRA.Service.exe&quot; --close-tray'
+                 Before="CloseTray"
+                 Sequence="execute" />
+    <CustomAction Id="CloseTray"
+                  BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)"
+                  DllEntry="WixQuietExec"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
     <InstallExecuteSequence>
       <Custom Action="WebFilterCleanup" After="StopServices" Condition="REMOVE=&quot;ALL&quot;" />
+      <Custom Action="CloseTray" After="WebFilterCleanup" Condition="REMOVE=&quot;ALL&quot;" />
       <!-- First install and each upgrade install only: never repair or removal. WixQuietExec runs reg.exe
            with no console window. -->
       <Custom Action="ConfigureServiceRecovery" After="InstallServices" Condition="NOT Installed" />

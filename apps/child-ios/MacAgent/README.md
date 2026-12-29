@@ -1,8 +1,8 @@
-# OSRA Agent for the Mac (roadmap 5.9, build steps ii and iii)
+# OSRA Agent for the Mac (roadmap 5.9, build steps ii to iv)
 
-The Mac's background agent: a launch daemon that runs as root with no window. It **pairs** with the server,
+The Mac's background agent: a launch daemon that runs as root with no window, and the OSRA menu with the child's SOS. It **pairs** with the server,
 **syncs the child's rules** and **sends heartbeats**. The web filter (step iii) is a separate system extension,
-built here but not yet run on a signed Mac; the lock screen and app blocking are step (iv) of [ADR-0036](../../../docs/adr/0036-macos-child-agent-on-macos-27.md).
+built here but not yet run on a signed Mac; the lock screen and app blocking are the rest of step (iv) of [ADR-0036](../../../docs/adr/0036-macos-child-agent-on-macos-27.md).
 Issues #775 and #988.
 
 ## Where the code is, and why
@@ -13,7 +13,9 @@ Issues #775 and #988.
 | `Sources/OSRAMacAgentCore/` | Everything testable: the cycle (`AgentLoop`), the System keychain store, the secret proof, the heartbeat, the capability report, the child-account check, the commands |
 | `Sources/OSRAMacAgentFilter/` | The web filter's decisions: the rules, a connection's name, the policy file, the liveness file. No Network Extension, so all of it is unit-tested |
 | `Sources/OSRAMacAgentFilterProvider/`, `SystemExtension/`, `FilterExtension/` | The system extension: the class macOS calls, its entry point, its Info.plist and entitlements |
-| `Host/`, `project.yml` | The app that carries the extension and turns the filter on, and the Xcode project that assembles both |
+| `Sources/OSRAMacMenu/` | The OSRA menu: the SOS panel, its words in seven languages, the line to the daemon |
+| `Sources/OSRAMacMenuLink/` | What the menu and the daemon say to each other, and nothing else |
+| `Host/`, `project.yml` | The app that carries the extension, turns the filter on and shows the menu, and the Xcode project that assembles it |
 | `Sources/osra-agent/` | The binary, one line: it hands its arguments to `AgentCLI` |
 | `Tests/OSRAMacAgentCoreTests/` | Unit tests; each names the fault that would break it |
 | `launchd/com.osratech.agent.plist` | The launch daemon: `RunAtLoad`, `KeepAlive` |
@@ -138,6 +140,39 @@ the profiles and signs. `scripts/check-filter-bundle.sh` checks the shape of the
 | Read the next heartbeat in the parent app | web filter `degraded` |
 | Run `OSRAMacHost deactivate` | `result: extension_removed`; within 5 minutes `web_filter` is `unavailable` |
 
+## SOS (#2032)
+
+Opened without a command, `OSRAMacHost` is the OSRA menu in the menu bar. The menu only draws. **The daemon owns the
+SOS** (`SosDesk`): it counts down, sends and keeps trying, so an SOS also goes out when the menu is closed or crashes,
+the child logs out or the Mac restarts.
+
+| The child reads | When |
+|---|---|
+| Sending SOS in 5… | the five seconds in which Cancel stops it |
+| Sending SOS… | until the first answer, 10 seconds at most |
+| Alert sent | only after the server confirmed that it stored the alert |
+| Not sent yet | no answer; the daemon tries for 24 hours (#1507), and at once when the connection returns |
+| Alert not sent | at once when the server refuses, when the Mac has no family or the daemon does not answer; and after 24 hours |
+
+- Every try carries the same key, so the server stores one alert. A press within 60 seconds of one that is waiting
+  or sent changes nothing; later it is a second alert.
+- `sos-pending.json` (root, `0600`) holds what is on its way, and goes when nothing is. No position: the Mac agent has
+  no location service.
+- The menu asks over XPC (`com.osratech.agent.sos`). A signed daemon answers only the OSRA app of its own team. The
+  daemon takes the account from macOS, so one account never sees another's SOS.
+- An internet pause does not stop an SOS: OSRA's server stays reachable, and the daemon never asks the rules first.
+
+| Test-Mac row | Expect |
+|---|---|
+| Open the app as the child, press SOS, wait | countdown, "Sending SOS…", "Alert sent"; one alert in the parent app |
+| Press SOS, then Cancel; again with Escape | nothing arrives |
+| Press SOS, then hit Return, Space and SOS during the countdown | the countdown goes on; one alert arrives |
+| Press SOS and end the app during the countdown | the alert arrives |
+| Wi-Fi off, press SOS, restart the Mac, Wi-Fi on | "Not sent yet", the warning icon in the menu bar after the restart, then "Alert sent"; one alert |
+| Pause the internet, then press SOS | "Alert sent" |
+| As the child: `cat "/Library/Application Support/OSRA/sos-pending.json"` | refused |
+| Signed build: `log show` after the start | `event=sos_listening peer_check=on` |
+
 ## Build and test
 
 ```bash
@@ -172,5 +207,5 @@ log stream --predicate 'subsystem == "com.osratech.agent"' --level info
 ## Not in this step
 
 The pairing window and the parent PIN (step iv), the lock overlay and app blocking
-(iv), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), push wake, and
+(iv), starting the menu at login (vi), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), push wake, and
 the `child_account_admin` capability.
