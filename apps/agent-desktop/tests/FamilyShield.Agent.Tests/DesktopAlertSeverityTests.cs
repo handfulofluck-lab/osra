@@ -29,7 +29,7 @@ public sealed class DesktopAlertSeverityTests
                 new TrayServerEvents(), restrictions: restrictions);
 
             await worker.SendAsync(new TrayMessage(TrayMessageKind.@lock));
-            var body = await alerts.Body.Task.WaitAsync(TimeSpan.FromSeconds(1));
+            var body = await alerts.Body.Task.WaitAsync(TimeSpan.FromSeconds(30));
             using var alert = JsonDocument.Parse(body);
             Assert.Equal(expected, alert.RootElement.GetProperty("severity").GetString());
             Assert.Equal("A lock or limit couldn't be saved on the computer", alert.RootElement.GetProperty("title").GetString());

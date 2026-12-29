@@ -6,7 +6,6 @@ import {
   ReauthSchema,
   checkReauth,
   consentHeldElsewhere,
-  eraseFamilyData,
   eraseParentAccount,
 } from "../lib/accountDeletion.js";
 import {
@@ -30,6 +29,7 @@ import { CODE_PATTERN, digitsSchema } from "../lib/digits.js";
 import { accountDeletedEmail, accountDeletionEmail, timeWithZone } from "../lib/email/templates.js";
 import { BUTTON, DANGER, INPUT, PRIMARY, err, esc, h, p, page, sendPage } from "../lib/htmlPage.js";
 import { safeMaskedPhone } from "../lib/phoneMfa.js";
+import { SUPPORT_EMAIL, eraseFamilyAndTell } from "../lib/familyDeletedMail.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 
 /**
@@ -46,19 +46,17 @@ import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
  *  - `GET  /v1/account/delete/confirm?token=` — the page the link opens. It asks for the password (and
  *    the authenticator code when MFA is on) and spends nothing.
  *  - `POST /v1/account/delete/confirm` — checks the password with `checkReauth`, spends the link, and
- *    runs the same erase as the app: the owner deletes the whole family (`eraseFamilyData`, as
+ *    runs the same erase as the app: the owner deletes the whole family (`eraseFamilyAndTell`, as
  *    `DELETE /v1/family`), anyone else only their own account (`eraseParentAccount`, as `DELETE /v1/me`).
  *  - #2379: a parent with two steps but no authenticator has a second page after the password. It takes a
  *    code sent to the phone they sign in with (`step=code`), or the password and one recovery code
  *    (`step=recovery`). Rules and reasons are in `lib/accountDeletionCode.ts`.
- *  - After any deletion here the account's address gets one mail saying what was deleted and when.
+ *  - After any deletion here the account's address gets one mail saying what was deleted and when. When it was the
+ *    whole family, every other parent gets one too (#2401, `lib/familyDeletedMail.ts`).
  *
  * No route takes a session. The two POSTs carry `AUTH_RATE_LIMIT` (fails closed), the same brake as
  * `/login` and the in-app deletion, so the confirm page is no faster a password oracle than `/login`.
  */
-
-/** Where a parent writes to us: the address in the privacy policy and on the website. */
-const SUPPORT_EMAIL = "support@osratech.com";
 
 const RequestSchema = z.object({
   // `/login`'s normalisation (routes/auth.ts LoginSchema): validated, then trimmed and lower-cased.
@@ -448,20 +446,22 @@ async function finishDeletion(req: FastifyRequest, reply: FastifyReply, c: Confi
 
   if (!(await consumeDeletionLink(link.id))) return sendPage(reply, 404, expiredPage());
   try {
-    if (who.owner) await eraseFamilyData(parent.familyId);
+    // The owner's email and the ones to the other parents are sent beside the answer (#2401).
+    if (who.owner) await eraseFamilyAndTell({ id: parent.id, familyId: parent.familyId, from: "web", locale: "both" }, req.log);
     else await eraseParentAccount(parent);
   } catch (e) {
     req.log.error({ err: e }, "account deletion from the web link failed after the link was spent");
     return sendPage(reply, 500, failedPage());
   }
+  if (who.owner) return sendPage(reply, 200, deletedPage(true));
   // The deletion is done either way: a mail that fails is logged without the address.
   await getEmailSender()
     .send(accountDeletedEmail(parent.email, {
-      family: who.owner, deletedAt: new Date(), timeZone: family?.timezone, supportEmail: SUPPORT_EMAIL,
+      family: false, deletedAt: new Date(), timeZone: family?.timezone, supportEmail: SUPPORT_EMAIL,
     }))
     .then((r) => { if (!r.ok) req.log.error("account deleted email failed"); })
     .catch(() => req.log.error("account deleted email failed"));
-  return sendPage(reply, 200, deletedPage(who.owner));
+  return sendPage(reply, 200, deletedPage(false));
 }
 
 /**

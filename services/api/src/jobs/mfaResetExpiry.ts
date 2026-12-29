@@ -1,3 +1,4 @@
+import { sendDueSecurityChangeNotices } from "../lib/securityNotices.js";
 import { prisma } from "../db.js";
 import { scrubExpiredPinHashes } from "../lib/deviceCommands.js";
 import { type SignCancelToken, sendDueResetNotices } from "../lib/mfaResetNotices.js";
@@ -111,7 +112,9 @@ export function startMfaResetExpiryScheduler(signCancelToken: SignCancelToken, e
       .catch((err) => console.error("[mfa-reset] expiry tick failed", err))
       // After the sweep, so a request that has just ended gets no notice.
       .then(() => sendDueResetNotices(signCancelToken))
-      .catch((err) => console.error("[mfa-reset] notice tick failed", err));
+      .catch((err) => console.error("[mfa-reset] notice tick failed", err))
+      .then(() => sendDueSecurityChangeNotices())
+      .catch((err) => console.error("[security-change] notice tick failed", err));
   timer = setInterval(tick, TICK_MS);
   timer.unref();
   console.log(`[mfa-reset] expiry scheduler started (tick=${TICK_MS / 60000}m)`);

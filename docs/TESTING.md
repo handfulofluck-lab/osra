@@ -230,6 +230,20 @@ covers accepted UTC/Z history bounds. These are fictional transport fixtures, no
 child uploaded a point, Locate completed, or staging C5 passed. Keep #869 open for current-build
 runtime evidence; #871 owns the shared friendly-error and Retry UI.
 
+For the parent map after a dropped live connection and the age of a shown position (#1867, #1357), run
+`flutter test test/location_reconnect_1867_test.dart test/freshness_ticks_1357_test.dart test/location_p13_test.dart test/ios_location_resume_test.dart`
+from `apps/parent-app`. The reconnect rows open a loopback WebSocket and fake the HTTP routes. The
+missed position is never announced over the socket: expect one extra latest-location read for the watched
+child after the reconnect, none for an unwatched child, a failed retry, a first connection or a session that
+ended, and no Locate command. On Windows the client can be ready before the server's accept callback, so the
+row waits up to three seconds for it. The age rows move only the clock: "Updated just now" must count up
+on an open screen, turn to the warning after 30 minutes, and read the clock again when the app comes
+back. Removing the timer or the resume listener must turn them red. After ten failed tries an
+open app tries once a minute, a hidden one not at all; coming back to the app reconnects, on Android only when
+the connection is down. For pictures set `OSRA_FRAME_DIR` and run `test/location_freshness_frames_1867_test.dart`. The guard for a pending reconnect timer
+is defensive and has no red row. None of this proves how old a position is on a real phone: that needs
+the fix, upload and shown times from a handset (§5e).
+
 For the child card’s saved-place labels and pin action (#984), run
 `flutter test test/child_location_row_test.dart test/child_location_view_test.dart test/ltr_isolates_test.dart test/p07_home_screen_test.dart test/family_map_l10n_test.dart`
 from `apps/parent-app`. The widget checks cover the exact reported pin, expiry of saved-place labels,
@@ -341,7 +355,7 @@ params and generic lock-screen bodies. These are software gates, not a handset r
 | Redis | `C:\KARIM\tools\redis\redis-server.exe --port 6379` |
 | JDK 17 + Android SDK | `C:\KARIM\tools\jdk-17`, `C:\KARIM\tools\android-sdk` (`ANDROID_HOME` **must** be set, or gradle fails with "SDK location not found") |
 | Flutter | `C:\KARIM\tools\flutter\bin` (3.47.1) — **not** on this host's `PATH`: `export PATH="/c/KARIM/tools/flutter/bin:$PATH"` before any `flutter` command |
-| .NET 8 SDK | `C:\KARIM\tools\dotnet` |
+| .NET SDK | `C:\KARIM\tools\dotnet` (still .NET 8 on 25 Dec 2026; the Windows app needs a .NET 10 SDK since #2210) |
 | Python 3.11+ | system python; AI tests need `services/ai-engine/requirements-dev.txt` |
 
 Stack + secrets: the host launcher is `C:\KARIM\familyshield\dist\start-backend.bat` — **outside this
@@ -748,7 +762,7 @@ detached signature that does not match `OSRA_FULL_UPDATE_STAGING_KEY` before any
 set through `GITHUB_ENV`, not the unavailable job-level `runner.temp` expression context.
 `scripts/staging-update-manifest.mjs` requires the named CI-test key for signing and the built-in `GITHUB_TOKEN`
 only for publication on `refs/heads/main`; local contract tests never create a release or use real key material. |
-| `agent-desktop.yml` | `apps/agent-desktop/**` | Debug and Release `dotnet test`, co-located self-contained win-x64 service/tray publishes and the unsigned `OSRA.Windows-W1-unsigned` artifact, on a Windows runner (billed above the Linux rate, about 1.67× at the 2026 rates). A second job, `web-filter`, runs `run-windows-web-filter.ps1` on a machine of its own |
+| `agent-desktop.yml` | `apps/agent-desktop/**` | Debug and Release `dotnet test`, co-located self-contained win-x64 service/tray publishes and the unsigned `OSRA.Windows-W1-unsigned` artifact, on a Windows runner (billed above the Linux rate, about 1.67× at the 2026 rates). A second job, `web-filter`, runs `run-windows-web-filter.ps1` on a machine of its own. `windows-11` runs the unit tests, the pipe check, the installer rows and the web filter rows on GitHub's Windows 11 (`windows-11-arm`), once with the win-arm64 and once with the win-x64 package. That machine has an Arm processor, so win-x64 runs there through Windows' own translation. `oldest-windows` runs the installer and web filter rows on `windows-2022`, the oldest Windows GitHub offers, whose registry says Windows 10 meanwhile. It is a hint for Windows 10, not a check of it (#2287) |
 | `ai-engine.yml` | `services/ai-engine/**` | `pytest`, then the evaluation banks, the generated-set check and the regex-scorer evaluation |
 | `ios-ci.yml` | six path patterns: `apps/child-ios/**`, `apps/parent-app/ios/**`, the workflow itself, and the three API contract files (`services/api/src/routes/devices.ts`, `services/api/src/routes/alerts.ts`, `services/api/src/lib/internalAuth.ts`); `push` runs on `main` only, plus weekly Monday 01:23 and `workflow_dispatch` | The **child** agent's iOS gate (SwiftPM build + `generic/platform=iOS Simulator`). Since 2026-10-24 it is no longer the only iOS gate: the parent app's Flutter iOS build is the `parent-app-ios` job in `parent-app.yml` |
 | `api-image.yml` | PRs touching what the image is built from: `services/api/**`, `packages/**`, the root package files, `.dockerignore` | Builds `services/api/Dockerfile` from the repo root (`docker/build-push-action`, `push: false`, `linux/arm64` on GitHub's arm64 runner) and runs `services/api/scripts/verify-image.sh` inside the result, then migrates, seeds twice and boots the image against Postgres and Redis. `verify-image.sh` also checks that the single `eu-central-1` RDS root CA is at `/app/certs/rds-eu-central-1-rsa2048-g1.pem` (exactly one certificate, readable and not writable by the API's user, #919), that with `DATABASE_TLS_VERIFY=required` the image refuses to boot on an unverified database URL or on a multi-certificate `sslcert` bundle (`/app/certs/rds-global-bundle.pem`) without printing the URL (#766 item 3, #919), and runs `scripts/check-db-tls.mjs` inside the `linux/arm64` image against a local TLS PostgreSQL wire server to prove right-first 2-cert bundles connect while wrong-first 2-cert bundles are refused on OpenSSL (#924 review). The Dockerfile has no `|| true`, so a failed install or build fails the PR, and a build that cannot migrate or seed fails it too. ECR stores images rather than building them; publishing needs an OIDC role scoped to the one repository (#258) |
@@ -929,7 +943,7 @@ node scripts/check-ci-cost-guardrails.mjs   # the #613 cheaper-CI structural con
 
 ### Windows W1 service and tray (#623)
 
-Run from `apps/agent-desktop` with the .NET 8 SDK installed:
+Run from `apps/agent-desktop` with the .NET 10 SDK installed (`global.json` there refuses any other):
 
 ```bash
 dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo
@@ -1024,7 +1038,30 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 - the family's plan is paused (#2024): nothing is filtered and every setting is as before OSRA, also after a stop and
   after the process is killed; the filter is back when the plan runs again. That nothing about visited sites is recorded
   or reported during the pause is a unit test (`NothingAboutVisitedSitesIsKeptOrSentWhileThePlanIsPaused`), not a row here;
+- a DNS server on IPv6: Windows asks the filter first, the blocked site stays closed, and the earlier list is back after a
+  stop. Nobody answers at that address, so the row goes by Windows' own firewall record: it must name OSRA's rule as what
+  stopped a question from the child's account. The same row runs against an IPv4 server outside, and both run before the
+  installation, where the record must name nothing;
+- on Windows 11 only: the three browsers with open windows, and an SSTP VPN that the child makes in Windows' own settings
+  with a DNS server of its own that would open the blocked site. The other end is `WebFilterProbe`. Only the VPN's own network
+  goes through the tunnel, not all traffic;
+- ten stops of the service: in the moment in which Windows calls it stopped, every DNS list is back;
+- five stops that are cut off between IPv4 and IPv6, as Windows may do when the computer shuts down: the next start and a normal
+  stop bring both back. A real restart in the middle of a stop is part of the check by hand;
 - removal right after a crash: every DNS list and browser policy is as it was before OSRA.
+
+##### A Windows that is too old (#2287)
+
+`tests/run-windows-tray.ps1` runs after the web filter test, on the same machine. Two accounts run the tray program while
+OSRA is updated and then removed, each with Windows Installer's own small window. It fails when Windows stops to ask
+which applications to close, when a tray program or a file is left, or when the tray does not come back after the update.
+The two accounts share one desktop there; two people signed in at once are part of the check by hand.
+
+The installer accepts Windows 11, and Windows 10 22H2 with KB5066791 (build 19045.6456) or later. `run-windows-msi-lifecycle.ps1`
+changes the two version numbers in the runner's registry while the installer runs: seven versions below the limit are refused and
+leave nothing behind, and the limit itself, a five-digit update number and Windows 11 install. A refused update leaves the older
+OSRA running in the same process, and a removal works on every Windows. What the page looks like is a hand check, because the
+runner installs without windows.
 
 ##### Hand check on a real computer with Windows 11 (about an hour)
 
@@ -1085,7 +1122,7 @@ swift test list
 swift test
 ```
 
-The discovery step requires 494 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
+The discovery step requires 495 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
 localisation, the school-week regressions from #1694, the six native shield tests from #1320, the seven
 helpline sync tests from #1828, the four Screen Time capability reporting tests from #1805 and the fourteen
 decimal-digit, PIN, pairing-code and keycap input tests from #771. Removing
@@ -2048,6 +2085,16 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    already active still apply after release. The Swift tests cover explicit exemptions. Verify Apple's automatic
    exemption for Kids on the handset.
 
+9. **School hours and routines (#1627).** On the signed test iPhone, with Karim's own yes for the run. No build goes
+   to a family before these four rows are green:
+   - School hours run: Phone opens (don't place a call), and OSRA Kids opens with SOS in reach. Record the family's
+     always-allowed list too, because it adds exceptions.
+   - A routine runs and gets a new end time in the Parent app: the phone is still blocked two minutes later. iOS may
+     send the end of the replaced interval late, and that end clears the shield.
+   - The window ends without internet, after a restart, and after a new time zone. Removing the phone from the family
+     ends the block at once.
+   - School hours end while bedtime, a routine or a Lock runs: the phone stays blocked.
+
 ### iPhone ring (#750): KR01 and the §1 escape rows
 
 The Mac test bed owns these physical rows on the signed test iPhone; the author does not claim them from a simulator.
@@ -2660,6 +2707,7 @@ screen reader behavior. The filter and bottom tabs are tracked in #1923.
 - **Home recorded time vs limit (#1929).** Run `flutter test test/home_recorded_time_1929_test.dart` from `apps/parent-app`. Its 24 cases cover recorded/limit wording with no "left"/"Over by", over-limit neutral bar, invalid/impossible/stale dates and missing amounts as unavailable, dated zero vs unavailable, unlimited vs unconfigured, failed and loaded-empty extra-time history, failed refresh with cached data and recovery, rules loading/failure, iPhone-only zero vs positive, Android zero, EN/AR 320 px / 200% stacking, and one ordered semantics label with no percentage node. On both signed Parent builds with TalkBack on Android and VoiceOver on iPhone, in English, Arabic and French, open Home for a child with a finite daily limit and recorded time: check the recorded amount, limit and caveat are each read once, the progress bar is skipped (no percentage), a zero shows as recorded zero, and unavailable states read their message plus limit without a zero; the next signed Parent pair carries the device row (AGENTS.md §6.6, R2).
 - **One number on Home, Screen time and Insights (#1960, #1977).** Run `flutter test test/one_number_everywhere_1960_test.dart test/screen_time_screen_test.dart` from `apps/parent-app`. The first file gives the same family to the three pages, in English and Arabic, with a 2 h limit, 30 extra minutes, the limit lifted for the rest of today, and a permanent No limit; then it checks that the Screen time page shows no "left today" when the amount, the rules or the extra time is unknown. For pictures, run `test/screen_time_frames_1677_test.dart` and `test/insights_v2_frames_test.dart` with `OSRA_FRAME_DIR` set. The Insights answer is written by the test, so the server's own calculation is not covered here. Phone row on the next signed Parent build: read the recorded time and the limit on the three pages one after the other, add 30 minutes, read them again, choose Rest of today, and read them a third time. Extra time sent just before midnight and received after it can still count on different days (#1184).
 - **A phone that doesn't send its screen time (#442).** Run `flutter test test/app_info_off_numbers_442_test.dart` from `apps/parent-app`. It covers one phone that is off, the same phone beside an iPhone, two phones with one off, minutes that arrived before it was off, and a phone that sends or never said. Home, Screen time and Insights must show no "0 min" and no "left today" when nothing arrives. Set `OSRA_FRAME_DIR` for the pictures. Phone row on the next signed pair: on a new Full install, leave the "Agree" step in OSRA Kids open and read the three pages; then finish the setup, use an app for a few minutes, and read them again.
+- **What an iPhone's web filter can block (#2288).** Run `flutter test test/iphone_web_filter_2288_test.dart` from `apps/parent-app`. It covers an iPhone that reports Apple's adult filter, an older OSRA Kids that doesn't (today's banner stays), an iPhone beside an Android phone, categories an iPhone can't block (never green, never "Blocked"), and lists longer than the iPhone takes. Pictures: `OSRA_SCREENS_ONLY='^child-web-filter' tool/screen_pictures.sh`. The phone's own rows are AF1 to AF6 in `apps/child-ios/QA-IOS.md`.
 - **A10 live-arrival pairing claims:** while Home watches an unexpired pairing code in `status: waiting`, `activePairingClaimProvider` re-polls every 2 seconds until a claim arrives, `404` is returned, the code expires, or Home unmounts.
 ## Android search capture in Full and Play (ADR-0039 R6)
 
@@ -2731,6 +2779,41 @@ Include the Full updater R8 fix (#1538) in the first combined build with this ch
 Run `node --test scripts/check-staging-update-manifest.mjs` for synthetic promotion receipts and
 failure cases. For the updater crash regression, inspect the minified Full candidate's Moshi adapter
 target, then record a signed-manifest parse and worker result on the approved pilot.
+
+### Self-update status in the capability report (#1684)
+
+The Full capability report carries an `update` block beside `pendingUpdate`: the actual `production`,
+`stable` or `test` channel, the terminal `lastCheckAt`, one of `up_to_date`, `downloaded`, `prompted`,
+`installed` or `failed`, and an enum-only `failureCode` when failed. Play omits the block; there is no
+Android `source` field. `downloaded` means verified, retained and installer-session committed, not
+installed. Only the Full package-replacement receiver reports `installed`, after the existing tamper
+alert and with the new build in `client.build`. A verified APK that cannot be retained stops before
+installer commit and reports `failed/storage`, never a false `downloaded`.
+
+The terminal check tuple is committed atomically and read from one preference snapshot under the same
+lock. A process death before commit leaves the previous result; a death after commit but before upload
+leaves the accepted fingerprint unchanged so a later worker retries. A failed worker-state commit retries
+with WorkManager backoff and never triggers an upload. A worker's `downloaded` write is skipped when an
+installer callback has already recorded a newer outcome. Installer broadcasts persist first, show their
+existing prompt/alert, then upload through `goAsync()` on IO, never by blocking the broadcast main thread.
+A missing manifest is `failed/bad_manifest`; only a verified `NOT_NEWER` is `up_to_date`.
+
+Changed channel/result/failure code triggers an immediate report; a `lastCheckAt`-only change waits for
+periodic telemetry. Run `testFullDebugUnitTest` for atomic recovery, commit failure, callback ordering,
+exact failure codes and the non-blocking broadcast row, and both `testFullDebugUnitTest` and
+`testPlayDebugUnitTest` for the report shapes and Retrofit enumeration that asserts every `ApiService`
+method sends the client header. Device proof remains the ADR-0060 over-the-air row on the Redmi and
+Flip4, not a claim from these JVM tests.
+
+### Update alerts that name the build (#1799)
+
+A refused update (`update_blocked` with `targetBuild`) names the waiting build and the child phone's own
+button, `full_update_guide_continue`; if that button's text changes, change the seven
+`alertBodyUpdateBlockedVersioned` and `alertBodyUpdateNotificationsBlockedVersioned` lines too. The
+`replaced` alert carries `metadata.build`. A missing or unusable number keeps the older wording. Run
+`flutter test test/update_blocked_1704_test.dart test/update_blocked_frames_1704_test.dart` in the parent
+app and `vitest run test/update-blocked-1704.test.ts` in the API; the API file also covers closing
+`update_blocked` and `update_overdue` alerts once the phone reports the build.
 
 ## Which build is a device on (ADR-0060, #1683)
 
