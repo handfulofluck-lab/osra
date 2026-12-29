@@ -1,5 +1,7 @@
+import { sendDueSecurityChangeNotices } from "../lib/securityNotices.js";
 import { prisma } from "../db.js";
 import { scrubExpiredPinHashes } from "../lib/deviceCommands.js";
+import { type SignCancelToken, sendDueResetNotices } from "../lib/mfaResetNotices.js";
 import {
   MFA_RESET_RETENTION_MS,
   MFA_RESET_WINDOW_GRACE_MS,
@@ -27,9 +29,8 @@ import {
  * (claim 6). Ack and a passed/cancelled witness clear it earlier; this is the backstop for a phone
  * that never acknowledged.
  *
- * It deliberately does **not** send the 24-hour reminder (ADR-0031 decision 4, "24 hours before the
- * window ends"): the email and push templates are not built in this change, and inventing a sender
- * here would make the job look finished when the notification half is not.
+ * The same tick sends the reminder "24 hours before the window ends" (decision 4) and repeats an email that
+ * could not be sent earlier (#2397, `lib/mfaResetNotices.ts`).
  */
 
 const TICK_MS = 5 * 60_000;
@@ -91,7 +92,7 @@ export async function runMfaResetExpiry(now: Date = new Date()): Promise<MfaRese
 
 let timer: NodeJS.Timeout | null = null;
 
-export function startMfaResetExpiryScheduler(env: NodeJS.ProcessEnv = process.env): void {
+export function startMfaResetExpiryScheduler(signCancelToken: SignCancelToken, env: NodeJS.ProcessEnv = process.env): void {
   if (env.JOBS_ENABLED === "0" || env.NODE_ENV === "test") return;
   if (timer) return;
   const tick = () =>
@@ -108,10 +109,15 @@ export function startMfaResetExpiryScheduler(env: NodeJS.ProcessEnv = process.en
             `${run.witnessPassedExpired} missed windows expired; ${run.codesCleared} codes cleared, ${run.pinHashesCleared} PIN hashes cleared, ${run.retentionDeleted} rows deleted by retention`,
         );
       })
-      .catch((err) => console.error("[mfa-reset] expiry tick failed", err));
+      .catch((err) => console.error("[mfa-reset] expiry tick failed", err))
+      // After the sweep, so a request that has just ended gets no notice.
+      .then(() => sendDueResetNotices(signCancelToken))
+      .catch((err) => console.error("[mfa-reset] notice tick failed", err))
+      .then(() => sendDueSecurityChangeNotices())
+      .catch((err) => console.error("[security-change] notice tick failed", err));
   timer = setInterval(tick, TICK_MS);
   timer.unref();
-  console.log(`[mfa-reset] expiry scheduler started (tick=${TICK_MS / 60000}m; the 24-hour reminder is not sent — templates deferred)`);
+  console.log(`[mfa-reset] expiry scheduler started (tick=${TICK_MS / 60000}m)`);
 }
 
 export function stopMfaResetExpiryScheduler(): void {

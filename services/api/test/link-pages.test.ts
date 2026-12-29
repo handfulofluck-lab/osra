@@ -11,7 +11,7 @@ import { linkPageRoutes } from "../src/routes/linkPages.js";
 import { DANGER, PRIMARY } from "../src/lib/htmlPage.js";
 import { setEmailSender, type EmailMessage } from "../src/lib/email/index.js";
 import { verifyTotpFresh } from "../src/lib/mfaVerify.js";
-import { AUTH_RATE_LIMIT, registerRateLimits } from "../src/lib/rateLimits.js";
+import { AUTH_RATE_LIMIT, registerRateLimits, trustProxyFromEnv } from "../src/lib/rateLimits.js";
 import { getRedis } from "../src/redis.js";
 import { FakeRateLimitRedis, MockRedis, authHeader, buildApp, evalSessionVersionScript, prismaMock, resetPrismaMock } from "./helpers.js";
 
@@ -400,7 +400,7 @@ describe("MFA reset pages (ADR-0031)", () => {
  */
 describe("how the pages read the JSON routes' answers", () => {
   type Answer = { status: number; body: Record<string, unknown> };
-  async function stubApp(answer: Answer, seen: { ip?: string; payload?: unknown } = {}, trustProxy: number | false = false) {
+  async function stubApp(answer: Answer, seen: { ip?: string; payload?: unknown } = {}, trustProxy: ReturnType<typeof trustProxyFromEnv> = false) {
     const app = Fastify({ logger: false, trustProxy });
     await app.register(fastifyJwt, { secret: "test-secret" });
     for (const url of ["/v1/auth/reset/confirm", "/v1/auth/mfa/reset/confirm", "/v1/auth/mfa/reset/cancel"]) {
@@ -451,7 +451,7 @@ describe("how the pages read the JSON routes' answers", () => {
     expect(direct.ip).toBe("203.0.113.7");
 
     const proxied: { ip?: string } = {};
-    const b = await stubApp({ status: 200, body: { ok: true, witness: "parent" } }, proxied, 1);
+    const b = await stubApp({ status: 200, body: { ok: true, witness: "parent" } }, proxied, trustProxyFromEnv("1"));
     await b.inject({
       method: "POST",
       url: "/mfa/reset/confirm",
@@ -822,11 +822,9 @@ describe("dashboard page and wiring", () => {
     expect(res.body).toContain("Open the OSRA app");
 
     const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
-    const sources = ["../src/routes/auth.ts", "../src/routes/me.ts", "../src/routes/invites.ts", "../src/jobs/digestScheduler.ts"].map(read).join("\n");
+    const sources = ["../src/routes/auth.ts", "../src/routes/me.ts", "../src/routes/invites.ts", "../src/lib/mfaResetNotices.ts", "../src/jobs/digestScheduler.ts"].map(read).join("\n");
     const mailed = new Set<string>();
     for (const m of sources.matchAll(/\$\{appPublicUrl\(\)\}(\/[a-z/-]+)/g)) mailed.add(m[1]);
-    // auth.ts builds the two MFA links from one base.
-    if (mailed.delete("/mfa/reset")) for (const tail of ["/confirm", "/cancel"]) mailed.add(`/mfa/reset${tail}`);
     expect([...mailed].sort()).toEqual(["/dashboard", "/invite/accept", "/mfa/reset/cancel", "/mfa/reset/confirm", "/reset", "/verify-email"]);
     const pages = read("../src/routes/linkPages.ts");
     for (const path of mailed) expect(pages).toContain(`app.get("${path}"`);
