@@ -124,6 +124,7 @@
 "ring_pin_title" = "PIN ibu bapa";
 "ring_notification_title" = "Ibu bapa anda sedang membunyikan telefon ini";
 "ring_notification_body" = "Buka OSRA Kids supaya ibu bapa anda boleh memasukkan PIN ibu bapa.";
+"pin_reset_notice" = "Ibu bapa anda telah menetapkan semula PIN";
 
 /* Setup, one permission at a time: the same four stages as the Parent app and Android. */
 "setup_stage_line" = "Peringkat %1$@ daripada %2$@: %3$@";

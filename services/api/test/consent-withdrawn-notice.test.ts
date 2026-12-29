@@ -51,6 +51,15 @@ describe("a parent withdraws the consent for a child", () => {
     app.inject({ method: "POST", url: "/v1/family/children/child-1/consent/revoke", headers: { ...authHeader(app, "fam-1"), ...headers } });
   const alerts = () => prismaMock.alert.create.mock.calls.map(([arg]: [{ data: Record<string, unknown> }]) => arg.data);
 
+  it("asks for the parents the push may reach, so the mail goes no further", async () => {
+    // Mutant: read every parent; a guardian without `alerts` gets the mail and no push.
+    expect((await withdraw()).statusCode).toBe(200);
+    await settleConsentWithdrawnNotices();
+    expect(prismaMock.parent.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { familyId: "fam-1", OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }] },
+    }));
+  });
+
   it("one alert for the family, a push to every parent also when the family muted them, and one email to each", async () => {
     const pushed: string[] = [];
     setPushProviders([{ platform: "android", canWakeDevices: true, send: async (token) => { pushed.push(token); return { ok: true }; } }]);
