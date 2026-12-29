@@ -392,6 +392,12 @@ the broader mode. Mixed versions or mismatched settings use local rules.
 
 ## 3. Running the gates
 
+To check the privacy assertions for restore records and account deletion, run
+`pnpm --filter @familyshield/api exec vitest run test/restore-record-db.test.ts test/account-deletion-code-2379.test.ts`.
+The synthetic controls run without a database. The restore integration cases still require the isolated API test databases and Redis.
+A year in a generated UUID or four matching digits in the issued link token must pass. Plant the year in an action detail,
+add an unexpected field, or put the phone suffix next to the form and the corresponding check must reject it.
+
 ```bash
 # from the repo root, once per checkout — CI runs this before its type-check and suite (api.yml)
 pnpm --filter @familyshield/api exec prisma generate

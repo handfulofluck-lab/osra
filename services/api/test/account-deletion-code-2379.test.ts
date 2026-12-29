@@ -147,6 +147,26 @@ const expectKept = () => {
   expect(prismaMock.child.delete).not.toHaveBeenCalled();
 };
 
+// The random link token can contain the last four digits. Only its two exact HTML slots are exempt.
+function checkNoPhoneHint(body: string, token: string) {
+  expect(token).toMatch(/^[0-9a-f]{64}$/);
+  const page = body
+    .replaceAll('<input type="hidden" name="token" value="' + token + '">', "")
+    .replaceAll('href="/v1/account/delete/confirm?token=' + token + '"', "")
+    .replaceAll('href="/v1/account/delete/confirm?token=' + token + '&amp;way=recovery"', "");
+  expect(page).not.toMatch(/\*{2}|0001/);
+}
+
+it("accepts the digits only inside the issued token in the form and recovery links", () => {
+  const token = "a".repeat(60) + "0001";
+  const page = '<input type="hidden" name="token" value="' + token + '">' +
+    '<a href="/v1/account/delete/confirm?token=' + token + '&amp;way=recovery">Recovery</a>';
+  checkNoPhoneHint(page, token);
+  // A visible hint, a mask, a visible copy of this token or a different token must still fail.
+  for (const hint of ["0001", "**", token]) expect(() => checkNoPhoneHint(page + hint, token)).toThrow();
+  expect(() => checkNoPhoneHint(page, "b".repeat(64))).toThrow();
+});
+
 describe("#2379 deleting the account on the web page without an authenticator", () => {
   it("link, password and the code from the phone delete the family", async () => {
     const a = await app();
@@ -348,7 +368,7 @@ describe("#2379 Ahmed's conditions", () => {
     parent.phoneVerifiedAt = null;
     parent.mfaSmsEnabled = false;
     expect(await pages()).toEqual(withPhone);
-    for (const body of withPhone) expect(body).not.toMatch(/\*{2}|0001/);
+    for (const body of withPhone) checkNoPhoneHint(body, token);
     expect(codes).toHaveLength(0);
     const right = await password(a, token);
     expect(right.statusCode).toBe(409);
