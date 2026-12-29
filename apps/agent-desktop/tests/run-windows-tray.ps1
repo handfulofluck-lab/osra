@@ -96,21 +96,47 @@ public static class Ui {
     [StructLayout(LayoutKind.Sequential)] struct Message { public IntPtr Window; public uint Number; public IntPtr First, Second; public uint Time; public Place At; public uint Private; }
     [DllImport("user32.dll")] static extern bool PeekMessage(out Message message, IntPtr window, uint from, uint to, uint remove);
     [DllImport("user32.dll", SetLastError = true)] static extern bool AttachThreadInput(uint one, uint other, bool attach);
-    [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr window);
-    [DllImport("user32.dll")] static extern IntPtr GetFocus();
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetFocus(IntPtr window);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
-    // The page stays in front, and none of its parts gets the keys any more. Says what was found and what was done.
-    public static string TakeTheKeysAway(IntPtr page) {
+    // The part of the page that gets the keys, or nothing where Windows doesn't say so.
+    static bool Focus(uint thread, out IntPtr part) {
+        var state = new ThreadState(); state.Size = Marshal.SizeOf(typeof(ThreadState));
+        var known = GetGUIThreadInfo(thread, ref state); part = state.Focus; return known;
+    }
+    public static IntPtr PartWithKeys(IntPtr page) { uint owner; IntPtr part; return Focus(GetWindowThreadProcessId(page, out owner), out part) ? part : IntPtr.Zero; }
+    static string Kind(IntPtr part) { if (part == IntPtr.Zero) return "no part"; var kind = new StringBuilder(256); GetClassName(part, kind, 256); return kind.ToString(); }
+    public sealed class Loss { public bool Taken; public int Back = -1; public List<string> Log = new List<string>(); }
+    // The page stays in front, and none of its parts gets the keys any more. The page may give them back before anybody has
+    // looked, so only the taking is tried again, until one look has seen it. What the page does after that look counts once.
+    public static Loss TakeTheKeysAway(IntPtr page, IntPtr part, int most) {
+        var loss = new Loss(); var clock = System.Diagnostics.Stopwatch.StartNew(); var since = new System.Diagnostics.Stopwatch();
         Message none; PeekMessage(out none, IntPtr.Zero, 0, 0, 0); // Windows joins only threads that have a queue
-        uint owner; uint its = GetWindowThreadProcessId(page, out owner), mine = GetCurrentThreadId();
-        if (!AttachThreadInput(mine, its, true)) return "not joined: " + Marshal.GetLastWin32Error();
-        try {
-            if (GetForegroundWindow() != page) return "the page was not in front";
-            if (GetFocus() == IntPtr.Zero) return "no part had them before";
-            SetFocus(IntPtr.Zero);
-            return GetFocus() == IntPtr.Zero && GetForegroundWindow() == page ? "taken" : "not taken";
+        uint owner; uint its = GetWindowThreadProcessId(page, out owner), mine = GetCurrentThreadId(); IntPtr now;
+        for (var number = 1; number <= 10 && !loss.Taken; number++) {
+            if (number > 1) System.Threading.Thread.Sleep(50);
+            var what = "try " + number + ", " + clock.ElapsedMilliseconds + " ms: ";
+            if (!AttachThreadInput(mine, its, true)) { loss.Log.Add(what + "not joined, error " + Marshal.GetLastWin32Error()); continue; }
+            try {
+                if (GetForegroundWindow() != page) { loss.Log.Add(what + "the page was not in front"); continue; }
+                if (!Focus(its, out now)) { loss.Log.Add(what + "Windows didn't say who has the keys"); continue; }
+                if (part == IntPtr.Zero || now != part) { loss.Log.Add(what + "before it the keys went to " + Kind(now)); continue; }
+                var before = SetFocus(IntPtr.Zero); var error = Marshal.GetLastWin32Error();
+                var known = Focus(its, out now); since.Restart();
+                loss.Taken = known && now == IntPtr.Zero && GetForegroundWindow() == page;
+                loss.Log.Add(what + (before == IntPtr.Zero ? "refused, error " + error : "taken from " + Kind(before)) + "; right after it: " + (known ? Kind(now) : "not known"));
+            }
+            finally { AttachThreadInput(mine, its, false); }
         }
-        finally { AttachThreadInput(mine, its, false); }
+        while (loss.Taken && since.ElapsedMilliseconds <= most) {
+            var known = Focus(its, out now);
+            if (known && now != IntPtr.Zero) {
+                if (now == part && GetForegroundWindow() == page) loss.Back = (int)since.ElapsedMilliseconds;
+                loss.Log.Add("after " + since.ElapsedMilliseconds + " ms the keys go to " + Kind(now) + (now == part ? "" : ", another part"));
+                break;
+            }
+            System.Threading.Thread.Sleep(5);
+        }
+        return loss;
     }
     // Writes down each change of what is in front and of the part that gets the keys, as kinds only.
     static volatile bool watching; static System.Threading.Thread watcher; static List<string> changes;
@@ -487,22 +513,23 @@ try {
             while ($watch.Elapsed.TotalSeconds -lt 2) { if ([Ui]::Front($typing, $field) -like "page, keys go to $Part") { return "$([int]$watch.ElapsedMilliseconds) ms" }; Start-Sleep -Milliseconds 20 }
             return ''
         }
+        # Without a loss that was seen there is nothing to say about the way back, so then the first row is red and the second is not written.
+        function Test-Loss([string]$Part, [IntPtr]$Handle) {
+            $loss = [Ui]::TakeTheKeysAway($typing, $Handle, 2000); $loss.Log | ForEach-Object { Write-Host "    $_" }
+            Assert-Ok "the check itself: the keys are taken from $Part while the page stays in front" $loss.Taken
+            if (-not $loss.Taken) { return }
+            Assert-Ok "the page gives the keys back to $Part ($(if ($loss.Back -lt 0) { "not within two seconds: $([Ui]::Front($typing, $field))" } else { "$($loss.Back) ms" }))" ($loss.Back -ge 0)
+        }
         [Ui]::Watch($typing, $field)
         foreach ($digit in $digits.Substring(0, 3).ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 100 }
-        $taken = [Ui]::TakeTheKeysAway($typing)
-        Assert-Ok "the check itself: the keys are taken from the page while it stays in front ($taken)" ($taken -eq 'taken')
-        $took = Wait-Keys 'the field'
-        Assert-Ok "the page gives the keys back to the PIN field ($(if ($took) { $took } else { [Ui]::Front($typing, $field) }))" ([bool]$took)
+        Test-Loss 'the PIN field' $field
         foreach ($digit in $digits.Substring(3).ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 100 }
         Assert-Ok "what was typed before it and after it is in the field ($([Ui]::Read($field).Length) of $($digits.Length) characters)" ([Ui]::Read($field) -ceq $digits)
         [Ui]::Keys([byte]0x09) # Tab, to the button
         Assert-Ok 'the check itself: the button has the keys' ([bool](Wait-Keys '*BUTTON*'))
         Start-Sleep 1
         Assert-Ok 'the button keeps the keys while the person is there' ([Ui]::Front($typing, $field) -like 'page, keys go to *BUTTON*')
-        $taken = [Ui]::TakeTheKeysAway($typing)
-        Assert-Ok "the check itself: the keys are taken from the button ($taken)" ($taken -eq 'taken')
-        $took = Wait-Keys '*BUTTON*'
-        Assert-Ok "the page gives the keys back to the button ($(if ($took) { $took } else { [Ui]::Front($typing, $field) }))" ([bool]$took)
+        Test-Loss 'the button' ([Ui]::PartWithKeys($typing))
         Write-Host '  each change:'; [Ui]::Watched() | ForEach-Object { Write-Host "    $_" }
         [Ui]::Type($field, '')
         [Ui]::Keys([byte]0x09) # and back to the field
