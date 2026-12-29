@@ -1367,7 +1367,7 @@ const recReg = await registerSignInVerify(
   { email: recEmail, password: PASSWORD, displayName: "QA Recovery", familyName: "QA Recovery Family", region: "US", consents: SIGNUP_CONSENTS },
 );
 let recToken = recReg.token;
-const recEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: recToken, body: {} });
+const recEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: recToken, body: { password: PASSWORD } });
 const recSecret = recEnroll.data?.secret ?? "";
 const recVerify = await call("POST", "/v1/auth/mfa/verify", {
   token: recToken,
@@ -1385,7 +1385,7 @@ const recLogin = await call("POST", "/v1/auth/login", {
 let recSession = recLogin.data?.token;
 const genNoAuth = await call("POST", "/v1/auth/mfa/recovery-codes", { token: recSession, body: {} });
 const genWrongPw = await call("POST", "/v1/auth/mfa/recovery-codes", { token: recSession, body: { password: "WrongPassw0rd!" } });
-check("O2 generating recovery codes needs the password or a current TOTP, never the session alone (401 reauth_required)", recLogin.status === 200 && genNoAuth.status === 401 && genNoAuth.data?.error === "reauth_required" && genWrongPw.status === 401 && genWrongPw.data?.error === "reauth_required", `login=${recLogin.status} noBody=${genNoAuth.status}/${genNoAuth.data?.error} wrongPw=${genWrongPw.status}/${genWrongPw.data?.error}`);
+check("O2 generating recovery codes needs the password and a current TOTP, never the session alone (401 reauth_required)", recLogin.status === 200 && genNoAuth.status === 401 && genNoAuth.data?.error === "reauth_required" && genWrongPw.status === 401 && genWrongPw.data?.error === "reauth_required", `login=${recLogin.status} noBody=${genNoAuth.status}/${genNoAuth.data?.error} wrongPw=${genWrongPw.status}/${genWrongPw.data?.error}`);
 
 const recWrongCode = await call("POST", "/v1/auth/mfa/recover", { body: { email: recEmail, password: PASSWORD, code: "0000-0000-0000-0000" } });
 const recWrongPassword = await call("POST", "/v1/auth/mfa/recover", { body: { email: recEmail, password: "WrongPassw0rd!", code: recCodes[0] } });
@@ -1438,10 +1438,12 @@ const recLogin2 = await call("POST", "/v1/auth/login", {
   body: { email: recEmail, password: PASSWORD, code: newSecret ? nextTotp(newSecret) : "000000" },
 });
 recSession = recLogin2.data?.token;
-const regen = await call("POST", "/v1/auth/mfa/recovery-codes", { token: recSession, body: { password: PASSWORD } });
+// #894: the password and a current code, and the login just used this window's.
+await waitForNextTotpWindow();
+const regen = await call("POST", "/v1/auth/mfa/recovery-codes", { token: recSession, body: { password: PASSWORD, code: newSecret ? nextTotp(newSecret) : "000000" } });
 const regenCodes = Array.isArray(regen.data?.recoveryCodes) ? regen.data.recoveryCodes : [];
 const oldAfterRegen = await call("POST", "/v1/auth/mfa/recover", { body: { email: recEmail, password: PASSWORD, code: newCodes[0] } });
-check("O11 regenerating with the password replaces the batch: the old set is refused, ten new codes are issued", recLogin2.status === 200 && regen.status === 200 && regenCodes.length === 10 && newCodes.every((c) => !regenCodes.includes(c)) && oldAfterRegen.status === 401, `login=${recLogin2.status} regen=${regen.status} new=${regenCodes.length} oldCode=${oldAfterRegen.status}`);
+check("O11 regenerating with the password and a code replaces the batch: the old set is refused, ten new codes are issued", recLogin2.status === 200 && regen.status === 200 && regenCodes.length === 10 && newCodes.every((c) => !regenCodes.includes(c)) && oldAfterRegen.status === 401, `login=${recLogin2.status} regen=${regen.status} new=${regenCodes.length} oldCode=${oldAfterRegen.status}`);
 
 // #183: recovery clears the authenticator, not the policy. The password alone must not produce a
 // session — nor the re-enrolment credential that would let it bind one — and the account must still
@@ -1546,7 +1548,7 @@ const mrCoParentAccept = mrCoParentInviteId && mrCoParentToken
   : { status: 0 };
 if (mrCoParentAccept.data?.token) mrCoParentToken = mrCoParentAccept.data.token;
 
-const mrEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: mrToken, body: {} });
+const mrEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: mrToken, body: { password: PASSWORD } });
 const mrSecret = mrEnroll.data?.secret ?? "";
 // One window back, so the login below can present a strictly newer counter (the replay guard refuses
 // a counter it has already seen).
@@ -1709,7 +1711,7 @@ const nwEmail = `qa-mfa-nowitness-${stamp}@example.com`;
 const nwReg = await registerSignInVerify(
   { email: nwEmail, password: PASSWORD, displayName: "QA No Witness", familyName: "QA No Witness Family", region: "US", consents: SIGNUP_CONSENTS },
 );
-const nwEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: nwReg.token, body: {} });
+const nwEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: nwReg.token, body: { password: PASSWORD } });
 const nwSecret = nwEnroll.data?.secret ?? "";
 const nwVerify = await call("POST", "/v1/auth/mfa/verify", { token: nwReg.token, body: { code: nwSecret ? totpCode(nwSecret) : "000000" } });
 // A second refusal alone proves nothing: `no_witness` is answered before any row is read, so it would
