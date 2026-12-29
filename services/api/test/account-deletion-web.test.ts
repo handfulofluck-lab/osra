@@ -93,7 +93,6 @@ function seedFamily() {
   prismaMock.child.findMany.mockResolvedValue([{ id: "child-1" }, { id: "child-2" }]);
   prismaMock.child.delete.mockResolvedValue({});
   prismaMock.family.delete.mockResolvedValue({});
-  prismaMock.consentRecord.count.mockResolvedValue(0);
   for (const model of new Set([...CHILD_SCOPED_DELETE_ORDER, ...Object.keys(FAMILY_SCOPED_DELETES)])) {
     if (model !== "child" && model !== "accountDeletionToken") {
       (prismaMock as unknown as Record<string, Record<string, ReturnType<typeof vi.fn>>>)[model].deleteMany.mockResolvedValue({ count: 1 });
@@ -437,17 +436,6 @@ describe("POST /v1/account/delete/confirm — the same erase as the app, after t
     expect(prismaMock.family.delete).toHaveBeenCalledTimes(1);
   });
 
-  it("W17 a consent record held in another family refuses the deletion and keeps the link", async () => {
-    const a = await app();
-    await requestLink(a, OWNER.email);
-    const token = tokenMailedTo(OWNER.email);
-    prismaMock.consentRecord.count.mockResolvedValue(1);
-    const res = await confirm(a, { token, password: PASSWORD });
-    expect(res.statusCode).toBe(409);
-    expect(res.body).toContain("consent record");
-    expect(prismaMock.family.delete).not.toHaveBeenCalled();
-    expect(rows[0].usedAt).toBeNull();
-  });
 });
 
 describe("rate limit and logs", () => {

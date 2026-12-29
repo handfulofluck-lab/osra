@@ -6,19 +6,22 @@ import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.sos.SosSecondWake
 import dagger.hilt.android.EntryPointAccessors
 
 /**
  * Internal (`android:exported="false"`) broadcast receiver woken by [ServiceRevivalScheduler] on:
  * - [ServiceRevivalPolicy.ACTION_REVIVE_SERVICES] (fast post-exit revival), or
  * - [ServiceRevivalPolicy.ACTION_STANDING_WATCHDOG] (pre-armed standing non-wakeup `ELAPSED_REALTIME`
- *   check that recovers after a raw kernel `SIGKILL` where exit callbacks never ran).
+ *   check that recovers after a raw kernel `SIGKILL` where exit callbacks never ran), or
+ * - [SosSecondWake.ACTION], which only looks after one waiting SOS and starts nothing else here.
  */
 class ServiceRevivalReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         val appContext = context.applicationContext
         val action = intent?.action
+        if (action == SosSecondWake.ACTION) return SosSecondWake.onAlarm(appContext, intent, goAsync())
         val plan = handleBroadcast(action) {
             ServiceRecovery.run(appContext)
         } ?: return

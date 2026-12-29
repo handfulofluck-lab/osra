@@ -49,6 +49,7 @@ $sharedProject = Join-Path $agentDesktopRoot 'FamilyShield.Agent.csproj'
 $serviceProject = Join-Path $agentDesktopRoot 'src/OSRA.Service/OSRA.Service.csproj'
 $trayProject = Join-Path $agentDesktopRoot 'src/OSRA/OSRA.csproj'
 $wxsPath = Join-Path $installerDir 'OSRA.wxs'
+$wayOutProject = Join-Path $installerDir 'WayOut/OSRA.WayOut.csproj'
 $signScript = (Resolve-Path -Path (Join-Path $agentDesktopRoot '..\..\scripts\windows-release\sign-msi.ps1')).Path
 $signing = -not [string]::IsNullOrWhiteSpace($SignHelperPath) -or -not [string]::IsNullOrWhiteSpace($Publisher)
 if ($signing -and ([string]::IsNullOrWhiteSpace($SignHelperPath) -or [string]::IsNullOrWhiteSpace($Publisher))) {
@@ -101,6 +102,27 @@ foreach ($required in @('OSRA.Service.exe', 'OSRA.exe', 'OSRA.Agent.dll')) {
     }
 }
 
+# #2210: the package brings its own .NET, so Windows Update does not repair it on the family's computer. The SDK that
+# builds decides which one goes in. An older one than the packages in the project files stops the build here.
+$minimumRuntime = [version]'10.0.16'
+foreach ($name in @('OSRA.Service', 'OSRA')) {
+    $settings = Get-Content -Path (Join-Path $PublishDir "$name.runtimeconfig.json") -Raw | ConvertFrom-Json
+    $included = @()
+    if ($settings.runtimeOptions.PSObject.Properties['includedFrameworks']) {
+        $included = @($settings.runtimeOptions.includedFrameworks)
+    }
+    if ($included.Count -eq 0) {
+        throw "$name does not bring its own .NET. The family's computer may not have one."
+    }
+    foreach ($framework in $included) {
+        $runtime = [version]$framework.version
+        if ($runtime.Major -ne $minimumRuntime.Major -or $runtime -lt $minimumRuntime) {
+            throw "$name brings $($framework.name) $runtime. This build needs $minimumRuntime or a later $($minimumRuntime.Major).x."
+        }
+        Write-Host "$name brings $($framework.name) $runtime"
+    }
+}
+
 # WiX v5 resolves the harvested Files glob against the publish directory; an absolute path with
 # backslashes avoids a mixed-separator or relative-path glob silently matching nothing (#625).
 $PublishDir = (Resolve-Path -Path $PublishDir).Path
@@ -109,6 +131,18 @@ $OutputDir = (Resolve-Path -Path $OutputDir).Path
 if ($signing) {
     & $signScript -HelperPath $SignHelperPath -Publisher $Publisher -PublishDir $PublishDir
 }
+
+# #624: the removal's own steps lie inside the installer file, not in the folder of the app.
+$wayOutDir = Join-Path $artifactsRoot 'way-out'
+& $DotnetPath build $wayOutProject -c $Configuration -o $wayOutDir --nologo
+if ($LASTEXITCODE -ne 0) {
+    throw "dotnet build failed for OSRA.WayOut ($LASTEXITCODE)"
+}
+$wayOut = Join-Path $wayOutDir 'OSRA.WayOut.CA.dll'
+if (-not (Test-Path -Path $wayOut -PathType Leaf)) {
+    throw "Missing the removal's own steps: $wayOut"
+}
+$wayOut = (Resolve-Path -Path $wayOut).Path
 
 $msiName = "OSRA-Kids-$Version-$RuntimeIdentifier-unsigned.msi"
 $msiPath = Join-Path $OutputDir $msiName
@@ -126,6 +160,7 @@ if (-not ($extensions -match 'WixToolset\.Util\.wixext')) {
     -arch $arch `
     -d "PublishDir=$PublishDir" `
     -d "ProductVersion=$Version" `
+    -d "WayOut=$wayOut" `
     -o $msiPath
 
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -Path $msiPath -PathType Leaf)) {

@@ -17,6 +17,7 @@ import '../../providers/family_provider.dart';
 import '../../push/app_read_alerts.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/time_entry.dart';
+import '../../widgets/english_text.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/child_detail_screen.dart' show AlertTile;
 import '../settings/notification_levels_screen.dart' show NotificationLevelsScreen;
@@ -25,6 +26,7 @@ import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'alerts_screen.dart' show AlertsScreen, mergeAlertsInPlace;
 import 'app_alert_presentation.dart';
+import 'late_crossing_text.dart';
 import 'suggestive_site_action.dart';
 
 /// Feature flag for P-14 Alerts list (#1231).
@@ -849,7 +851,7 @@ class _P14AlertRowCard extends ConsumerWidget {
         viewerIsOwner:
             ref.watch(familyProvider).valueOrNull?.parent.role == 'owner',
       );
-      if (body.isNotEmpty) subtitle = body;
+      if (body.isNotEmpty) subtitle = withCrossingTime(context, alert, body, now: now);
     }
 
     final level = p14LevelForSeverity(alert.severity);
@@ -951,15 +953,21 @@ class _P14AlertRowCard extends ConsumerWidget {
               ),
               if (subtitle != null && subtitle.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  // Same rule as AlertTile: only the ring line keeps its two-line limit.
-                  maxLines: alert.category == 'ring' ? 2 : null,
-                  overflow: alert.category == 'ring' ? TextOverflow.ellipsis : null,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                if (isAlertTextOnlyInEnglish(alert, subtitle, context.localeName))
+                  EnglishText(
+                    subtitle,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  )
+                else
+                  Text(
+                    subtitle,
+                    // Same rule as AlertTile: only the ring line keeps its two-line limit.
+                    maxLines: alert.category == 'ring' ? 2 : null,
+                    overflow: alert.category == 'ring' ? TextOverflow.ellipsis : null,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
               ],
               if (suggestiveSiteDomain(alert) != null)
                 Padding(

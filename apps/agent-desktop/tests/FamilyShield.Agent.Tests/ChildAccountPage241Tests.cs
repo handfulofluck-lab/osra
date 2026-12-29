@@ -15,7 +15,7 @@ namespace FamilyShield.Agent.Tests;
 /// list — nothing chosen beforehand, built-in and disabled accounts left out, an administrator account can be
 /// chosen and carries the agreed note. The page's five lines are the lead's English wording (and stay English in
 /// the other six languages until the Bureaus supply them). The tray sends the chosen SID on the pipe, and the
-/// service accepts it only while it is unpaired. Mutants are named beside each row.
+/// service accepts it only from the window that has just paired the computer, once. Mutants are named beside each row.
 /// </summary>
 public sealed class ChildAccountPage241Tests
 {
@@ -320,43 +320,66 @@ public sealed class ChildAccountPage241Tests
         Assert.Equal(ChildSid, form.ChosenSid);
     }
 
-    [Fact]
-    public async Task TheUnpairedServiceRemembersTheChosenSidAndAPairedOneIgnoresIt()
+    // Ahmed (osra-security#241, 26 Dec): a paired service ignores child_account. Since #1133 the service pairs the computer
+    // itself, so there is one exception: the window that has just paired it, on the same connection, once. Mutants: take it
+    // before a pairing; from another session; from another connection of the same session; a second time; after 30 minutes;
+    // after the page was closed without a choice.
+    [Theory]
+    [InlineData(29.9, false, true)]
+    [InlineData(30.0, false, false)]
+    [InlineData(0.0, true, false)]
+    public async Task OnlyTheWindowThatHasJustPairedNamesTheAccountAndOnlyOnce(double minutes, bool closed, bool named)
     {
-        // Mutant: accepting child_account after pairing lets a later message change the named account.
         var directory = Path.Combine(Path.GetTempPath(), "osra-child-account-page-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,
             Path.Combine(directory, "rules.db"), Path.Combine(directory, "status.json"));
         try
         {
-            var remembered = new List<string>();
-            var events = new TrayServerEvents { ChildAccount = (sessionId, sid, _) => { remembered.Add($"{sessionId}:{sid}"); return Task.CompletedTask; } };
-            var payload = System.Text.Json.JsonSerializer.SerializeToElement(new { sid = ChildSid });
+            var seen = new List<string>();
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var tries = new PinTries(new ProtectedDataFile(Path.Combine(directory, "tries", "pin-tries.json"), directoryIsTrusted: _ => true),
+                () => Environment.TickCount64, () => "this start", new PinCountMark(() => false, () => { }), NullLogger.Instance);
+            var events = new TrayServerEvents
+            {
+                Pairing = new ServicePairing(directory, false, (_, _) => { started.TrySetResult(); return Task.CompletedTask; }, tries,
+                    NullLogger.Instance, (_, _, _, _, _) => Task.FromResult<AgentConfig?>(new AgentConfig
+                    {
+                        DeviceJwt = "made-up", DeviceId = "device-1", ChildId = "child-1", HmacSecret = "made-up",
+                        LocalEnrollmentId = "enrollment-1", ParentPin = ParentPinPolicy.Hash("4821"),
+                    })),
+                NewPairing = session => seen.Add($"{session}: new"),
+                ChildAccount = (session, sid, _) => { seen.Add($"{session}: {sid}"); return Task.CompletedTask; },
+            };
+            var config = new AgentConfig { ApiBase = AgentConfig.ProductionApiBase };
+            using var connection = new CancellationTokenSource();
+            using var later = new CancellationTokenSource();
+            using var worker = new TrayServerWorker(
+                new FakeSessions([new InteractiveSession(7, "user", true)]), new FakeServerFactory(),
+                NullLogger<TrayServerWorker>.Instance, new ForegroundActivityAccumulator(store),
+                new ApiClient(new HttpClient(), config), config, events, new FakeProcessRegistry(),
+                new DesktopRestrictionState(), new FakeSessionFallback());
+            var time = TimeSpan.FromHours(5);
+            worker.Uptime = () => time;
             var handle = typeof(TrayServerWorker).GetMethod("HandleMessage", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            Task Say(int session, TrayMessage message, CancellationTokenSource from) =>
+                (Task<TrayMessage?>)handle.Invoke(worker, [session, "user", message, from.Token])!;
 
-            var unpairedConfig = new AgentConfig { ApiBase = AgentConfig.ProductionApiBase };
-            using (var unpaired = new TrayServerWorker(
-                       new FakeSessions([new InteractiveSession(7, "user", true)]), new FakeServerFactory(),
-                       NullLogger<TrayServerWorker>.Instance, new ForegroundActivityAccumulator(store),
-                       new ApiClient(new HttpClient(), unpairedConfig), unpairedConfig, events, new FakeProcessRegistry(),
-                       new DesktopRestrictionState(), new FakeSessionFallback()))
-            {
-                await (Task<TrayMessage?>)handle.Invoke(unpaired, [7, "user", new TrayMessage(TrayMessageKind.child_account, payload), CancellationToken.None])!;
-            }
-            Assert.Equal(new[] { $"7:{ChildSid}" }, remembered);
+            var name = TrayMessages.ChildAccount(ChildSid);
+            await Say(7, name, connection);
+            Assert.Empty(seen);
 
-            remembered.Clear();
-            var pairedConfig = new AgentConfig { ApiBase = AgentConfig.ProductionApiBase, DeviceJwt = "paired-jwt" };
-            using (var paired = new TrayServerWorker(
-                       new FakeSessions([new InteractiveSession(7, "user", true)]), new FakeServerFactory(),
-                       NullLogger<TrayServerWorker>.Instance, new ForegroundActivityAccumulator(store),
-                       new ApiClient(new HttpClient(), pairedConfig), pairedConfig, events, new FakeProcessRegistry(),
-                       new DesktopRestrictionState(), new FakeSessionFallback()))
-            {
-                await (Task<TrayMessage?>)handle.Invoke(paired, [7, "user", new TrayMessage(TrayMessageKind.child_account, payload), CancellationToken.None])!;
-            }
-            Assert.Empty(remembered);
+            await Say(7, TrayMessages.Pair("0123456789abcdef0123456789abcdef", "123456", "4821", administrator: false), connection);
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            await Say(8, name, connection);
+            await Say(7, name, later);
+            await Say(8, new TrayMessage(TrayMessageKind.child_account_skipped), connection);
+            Assert.Equal(new[] { "7: new" }, seen);
+            if (closed) await Say(7, new TrayMessage(TrayMessageKind.child_account_skipped), connection);
+            time += TimeSpan.FromMinutes(minutes);
+            await Say(7, name, connection);
+            await Say(7, TrayMessages.ChildAccount(AdminSid), connection);
+            Assert.Equal(named ? ["7: new", $"7: {ChildSid}"] : new[] { "7: new" }, seen);
         }
         finally
         {
@@ -365,12 +388,10 @@ public sealed class ChildAccountPage241Tests
         }
     }
 
+    // Mutants: keep the account of an earlier pairing when nobody names one; hold the choice only in memory.
     [Fact]
-    public async Task TheComposedServiceStagesTheChoiceAndAdoptsItOnlyForTheSameSessionsPairing()
+    public async Task TheComposedServiceForgetsTheEarlierAccountAndStoresTheNewOne()
     {
-        // Ahmed (osra-security#241, 26 Dec): the composed service stages child_account in memory and adopts it at
-        // pairing completion only when the same sign-in session paired; another session's pairing drops it.
-        // Mutant: remembering child_account directly, or adopting a choice staged from another session.
         var dir = Path.Combine(Path.GetTempPath(), "osra-child-composed-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,
@@ -380,24 +401,17 @@ public sealed class ChildAccountPage241Tests
             var path = Path.Combine(dir, "child-account.json");
             FileChildAccountSource Open() => new(path, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
 
-            var (same, sameSource) = ComposeWithChildSource(Open(), dir, store);
-            await using (same)
+            var (provider, source) = ComposeWithChildSource(Open(), dir, store);
+            await using (provider)
             {
-                var sameEvents = same.GetRequiredService<TrayServerEvents>();
-                await sameEvents.ChildAccount(7, ChildSid, CancellationToken.None);
-                Assert.Null(Open().ChildSid);
-                await sameEvents.PairingComplete(7, CancellationToken.None);
-                Assert.Equal(ChildSid, sameSource.ChildSid);
+                var events = provider.GetRequiredService<TrayServerEvents>();
+                events.NewPairing(7);
+                await events.ChildAccount(7, ChildSid, CancellationToken.None);
+                Assert.Equal(ChildSid, source.ChildSid);
                 Assert.Equal(ChildSid, Open().ChildSid);
-            }
 
-            var (other, otherSource) = ComposeWithChildSource(Open(), dir, store);
-            await using (other)
-            {
-                var otherEvents = other.GetRequiredService<TrayServerEvents>();
-                await otherEvents.ChildAccount(7, ChildSid, CancellationToken.None);
-                await otherEvents.PairingComplete(8, CancellationToken.None);
-                Assert.Null(otherSource.ChildSid);
+                events.NewPairing(8); // paired again, and the window for the account is closed without a choice
+                Assert.Null(source.ChildSid);
                 Assert.Null(Open().ChildSid);
             }
         }
@@ -422,7 +436,7 @@ public sealed class ChildAccountPage241Tests
                 HmacSecret = "hmac-test",
             }, _ => new FakeHost());
         var services = new ServiceCollection().AddLogging();
-        ServiceHostComposition.ConfigureServices(services, null, coordinator);
+        ServiceHostComposition.ConfigureServices(services, coordinator);
         foreach (var descriptor in services.Where(d => d.ServiceType == typeof(LocalRuleStore)).ToArray()) services.Remove(descriptor);
         services.AddSingleton(store);
         foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IRestrictionStore)).ToArray()) services.Remove(descriptor);
