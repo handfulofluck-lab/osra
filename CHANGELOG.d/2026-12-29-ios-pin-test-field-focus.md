@@ -1,2 +1,2 @@
 ### Changed
-- iPhone: the PIN test on the simulated iPhone now checks that the field it tapped has the focus, not only that a keyboard is on screen, and says which field had it when it fails. The app is unchanged.
+- iPhone: when the PIN test on the simulated iPhone can't type into a field, it now says which field had the focus. The app is unchanged.
