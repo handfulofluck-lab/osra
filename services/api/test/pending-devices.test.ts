@@ -102,8 +102,9 @@ describe("a device request that is ACTED ON clears pending (#790)", () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     const second = await app.inject({ method: "GET", url: "/v1/devices/dev-1", headers: deviceHeader(app) });
     expect(second.statusCode).toBe(200);
-    expect(prismaMock.device.updateMany).toHaveBeenCalledTimes(2);
-    expect(prismaMock.device.updateMany.mock.calls[1]?.[0]?.where).toEqual({ id: "dev-1", pairedAt: null });
+    // Not even asked for: this hook runs after every device request, and the write locks the child's row.
+    expect(prismaMock.device.updateMany).toHaveBeenCalledTimes(1);
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     expect(devices[0]!.pairedAt).toBe(provenAt);
     await app.close();
   });
