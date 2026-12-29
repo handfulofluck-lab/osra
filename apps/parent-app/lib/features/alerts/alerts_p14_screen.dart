@@ -19,7 +19,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/time_entry.dart';
 import '../../widgets/english_text.dart';
 import '../../widgets/error_retry_view.dart';
-import '../children/child_detail_screen.dart' show AlertTile;
+import '../children/child_detail_screen.dart' show AlertTile, visibleBlockedSiteForTile;
 import '../settings/notification_levels_screen.dart' show NotificationLevelsScreen;
 import '../social/social_screen.dart' show socialAppLabel;
 import 'alert_detail_screen.dart';
@@ -834,6 +834,13 @@ class _P14AlertRowCard extends ConsumerWidget {
 
     final blockedAttemptLine = blockedAttemptCountLine(context, alert);
     final groupCount = p14GroupCount(alert);
+    final isGroupedBlockedSite = alert.category == 'web_threat' &&
+        (blockedAttemptLine != null || (groupCount > 1 && latestClock != null));
+    // #2519 (UI/UX 8182778483): on a grouped blocked-site card (2+ tries), show the canonical
+    // site on its own line under the title above the count line; for 1 try the sentence already
+    // carries the name, and withheld/deleted/off names stay hidden via visibleBlockedSiteForTile.
+    final blockedSiteLine =
+        isGroupedBlockedSite ? visibleBlockedSiteForTile(alert) : null;
     String? subtitle;
     if (blockedAttemptLine != null) {
       subtitle = blockedAttemptLine;
@@ -850,6 +857,7 @@ class _P14AlertRowCard extends ConsumerWidget {
         alert,
         l10n: l10n,
         localeName: context.localeName,
+        use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
         now: now,
         childName: childName,
         viewerIsOwner:
@@ -900,11 +908,13 @@ class _P14AlertRowCard extends ConsumerWidget {
                           ),
                           const SizedBox(width: 5),
                         ],
-                        Text(
-                          levelLabel,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: levelColor,
-                            fontWeight: FontWeight.w700,
+                        Flexible(
+                          child: Text(
+                            levelLabel,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: levelColor,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
@@ -955,6 +965,16 @@ class _P14AlertRowCard extends ConsumerWidget {
                         fontWeight: unreviewed ? FontWeight.w700 : FontWeight.w600,
                       ),
               ),
+              if (blockedSiteLine != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  blockedSiteLine,
+                  key: ValueKey('p14-blocked-site-${alert.id}'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
               if (subtitle != null && subtitle.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 if (isAlertTextOnlyInEnglish(alert, subtitle, context.localeName))

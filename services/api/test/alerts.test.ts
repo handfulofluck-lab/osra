@@ -267,7 +267,7 @@ describe("alerts routes", () => {
     const meta = stored.metadata as Record<string, unknown>;
     expect(meta).toMatchObject({ reason: "blocked_domain", day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
     for (const k of ["domain", "host", "url", "site"]) expect(meta).not.toHaveProperty(k);
-    expect(stored.dedupeKey).toMatch(/^grp:web::\d{4}-\d{2}-\d{2}:\d+$/);
+    expect(stored.dedupeKey).toMatch(/^grp:web::\d{4}-\d{2}-\d{2}:$/);
     expect(JSON.stringify(stored)).not.toContain("tiktok");
     // No client text either: a title or body could carry the name.
     expect(stored.title).toBe("Blocked site");
@@ -302,7 +302,7 @@ describe("alerts routes", () => {
     expect(res.statusCode).toBe(201);
     const stored = (prismaMock.alert.create.mock.calls[0][0] as { data: Record<string, unknown> }).data;
     expect(stored.metadata).toMatchObject({ domain: "tiktok.com", reason: "blocked_domain:tiktok.com" });
-    expect(stored.dedupeKey).toMatch(/^grp:web:tiktok\.com:\d{4}-\d{2}-\d{2}:\d+$/);
+    expect(stored.dedupeKey).toMatch(/^grp:web:tiktok\.com:\d{4}-\d{2}-\d{2}:$/);
     delete process.env.SITE_NAMES_ENABLED;
     await app.close();
   });

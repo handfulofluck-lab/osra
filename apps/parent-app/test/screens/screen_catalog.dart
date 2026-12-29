@@ -242,6 +242,7 @@ final _home = [
   ScreenCase('home.family-deletion-cancelled-guardian',
       route: '/', routes: (f) => _familyDeletion(f, byMe: false), open: (d) => d.tap('familyDeletionCancel')),
   ScreenCase('home.family-deletion-ended', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_changed')),
+  ScreenCase('home.family-deletion-ended-used', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_used')),
   ScreenCase('home.family-deletion-ended-family', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_family')),
   ScreenCase('home.family-deletion-ended-guardian', route: '/', routes: (f) => _familyDeletionEnded(f)),
   ScreenCase('home.family-deletion-too-late',
@@ -344,6 +345,9 @@ final _alerts = [
   // #2517: repeated blocked app and blocked site attempts in P-14 list, legacy list, detail pages, and legacy dialog.
   ScreenCase('alerts.blocked-grouped',
       route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),
+  // #2519 (UI/UX 8182778483): P-14 Alerts list showing a blocked site with a visible site name and 3 tries.
+  ScreenCase('alerts.web-site-three-tries',
+      route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedSiteThreeTries])),
   ScreenCase('alerts.blocked-grouped-legacy',
       route: '/alerts',
       overrides: [p14AlertsEnabledProvider.overrideWithValue(false)],
@@ -684,6 +688,24 @@ final _rules = [
   }),
   const ScreenCase('child-rules.apps-tab', route: '/child/child-1/rules?tab=apps'),
   ScreenCase('child-rules.app-picker', screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya')),
+  // #2515: preinstalled YouTube and browsers appear without tapping "Show system apps"; Settings/Phone stay hidden.
+  ScreenCase(
+    'child-rules.app-picker.preinstalled',
+    screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya'),
+    routes: (f) => {
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(
+            apps: [
+              installedAppJson('com.google.android.youtube', 'YouTube', isSystem: true),
+              installedAppJson('com.android.chrome', 'Chrome', isSystem: true),
+              installedAppJson('com.sec.android.app.sbrowser', 'Samsung Internet', isSystem: true),
+              installedAppJson('org.khanacademy.android', 'Khan Academy'),
+              installedAppJson('com.android.settings', 'Settings', isSystem: true),
+              installedAppJson('com.android.dialer', 'Phone', isSystem: true),
+            ],
+            reportedAt: f.at(const Duration(minutes: 12)),
+          ),
+    },
+  ),
   ScreenCase('child-rules.routines-tab',
       route: '/child/child-1/rules', open: (d) => d.tap('rulesRow-routines')),
   ScreenCase('child-rules.routine-dialog', route: '/child/child-1/rules', open: (d) async {
