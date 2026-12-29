@@ -267,10 +267,11 @@ jobs:
           # The step-by-step setup (#2116) adds six setup-order, missing-permission and restart cases (577 -> 583).
           # The SOS button in a reopened setup adds one case (583 -> 584).
           # #2031 adds 17 Ask-for-help cases (584 -> 601).
+          # #1627 adds seven cases for the always-open apps (601 -> 608).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 601:
-              print(f"macOS test count changed: expected 601, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 601:
+          if len(tests) != 608:
+              print(f"macOS test count changed: expected 608, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 608:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
@@ -800,11 +801,13 @@ jobs:
                 -derivedDataPath .build/ringScreenshotData \
                 -testLanguage "$LANGUAGE" \
                 -only-testing:OSRAAgentHostedTests/RingScreenshotsTests \
-                -only-testing:OSRAAgentHostedTests/SosScreenshotsTests
+                -only-testing:OSRAAgentHostedTests/SosScreenshotsTests \
+                -only-testing:OSRAAgentHostedTests/AlwaysOpenScreenshotsTests
           done
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'ring-*.png' | wc -l)" -eq 8
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 30
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'help-*.png' | wc -l)" -eq 92
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'apps-*.png' | wc -l)" -eq 12
       - name: Capture the setup pages in all seven languages
         working-directory: apps/child-ios
         run: |
