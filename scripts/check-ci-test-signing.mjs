@@ -407,12 +407,27 @@ test("the publish hold file stops both publication and promotion, and holds noth
   assert.equal(answer(false), "active=false\n");
 });
 
+// The first real step of a job: comments in front of it left out, cut off where the next step starts.
+const firstStep = (job) => job.split("    steps:\n")[1].replace(/^(?: *#[^\n]*\n|\n)+/, "").split(/^(?=      - )/m)[0];
+const assertRefusalComesFirst = (workflow) => {
+  const first = firstStep(workflowJob(workflow, "publish-hold"));
+  assert.ok(first.startsWith("      - name: Refuse a version together with an emulator series\n"), "the refusal is the first step");
+  // Nothing but these three keys: an `if`, `shell` or `continue-on-error` could pass it over.
+  assert.deepEqual([...first.matchAll(/^(?:      - |        )([\w-]+):/gm)].map((key) => key[1]), ["name", "env", "run"]);
+  return first;
+};
+
 test("a version together with an emulator series is refused before anything is promoted", () => {
   const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
   const hold = workflowJob(workflow, "publish-hold");
-  const first = hold.split("    steps:\n")[1].split(/^      - (?=uses:|id:)/m)[0];
-  // Mutants: move it behind another step, take one input out, or let promotion run without this job.
-  assert.match(first, /^      - name: Refuse a version together with an emulator series$/m);
+  // Mutants: take one input out, or let promotion run without this job.
+  const first = assertRefusalComesFirst(workflow);
+  // Codex's two mutants: a condition that skips the step, and another step in front of it.
+  const start = "      - name: Refuse a version together with an emulator series\n";
+  assert.equal(workflow.split(start).length, 2);
+  for (const altered of [`${start}        if: false\n`, `      - name: Something else\n        run: echo first\n${start}`]) {
+    assert.throws(() => assertRefusalComesFirst(workflow.replace(start, () => altered)), assert.AssertionError);
+  }
   for (const [name, input] of [["VERSION_CODE", "version_code"], ["EMULATOR_ONLY", "emulator_only"], ["E06_MODE", "e06_mode"]]) {
     assert.ok(first.includes(`          ${name}: \${{ inputs.${input} }}\n`), name);
   }
