@@ -13,6 +13,8 @@ struct AppProcess: Equatable {
     var name: String
     /// The one identifier the parent knows the app by: the bundle's, as in the list of apps.
     var bundleIdentifier: String?
+    /// The file it runs from. It is read at every look: when it changes, the rest is read again.
+    var path = ""
 
     /// What usage is reported under; nil when the server would not take it.
     var reportedIdentifier: String? {
@@ -27,7 +29,7 @@ final class AppProcesses {
         var startedAt: Date
     }
 
-    /// Reading a signature costs time, and it cannot change while the program runs.
+    /// Reading a signature costs time, so it is read once for each program and file.
     private var known: [Key: AppProcess] = [:]
 
     /// The programs of the accounts that `covers` names. macOS's own parts are left out: they are never closed.
@@ -40,11 +42,7 @@ final class AppProcesses {
             accounts[user] = isCovered
             guard isCovered else { continue }
             let key = Key(pid: pid, startedAt: startedAt)
-            if let process = known[key] {
-                next[key] = process
-            } else {
-                next[key] = Self.process(pid: pid, user: user, startedAt: startedAt)
-            }
+            next[key] = Self.process(pid: pid, user: user, startedAt: startedAt, last: known[key])
         }
         known = next
         return next.values.filter { !$0.identifiers.isEmpty }
@@ -53,16 +51,20 @@ final class AppProcesses {
     /// One program; `last` saves reading the same one again. macOS's own parts have no identifiers.
     static func process(pid: pid_t, last: AppProcess?) -> AppProcess? {
         guard let (user, startedAt) = owner(of: pid) else { return nil }
-        if let last, last.pid == pid, last.startedAt == startedAt { return last }
-        return process(pid: pid, user: user, startedAt: startedAt)
+        let isSame = last?.pid == pid && last?.startedAt == startedAt
+        return process(pid: pid, user: user, startedAt: startedAt, last: isSame ? last : nil)
     }
 
-    private static func process(pid: pid_t, user: uid_t, startedAt: Date) -> AppProcess? {
-        guard let path = Self.path(of: pid) else { return nil }
+    private static func process(pid: pid_t, user: uid_t, startedAt: Date, last: AppProcess?) -> AppProcess? {
+        guard let path = Self.path(of: pid), !path.isEmpty else {
+            // No path at this look: an app that was recognised before stays the app it was.
+            return last.flatMap { $0.identifiers.isEmpty ? nil : $0 }
+        }
+        if let last, last.path == path { return last }
         let inBundle = bundle(path: path).flatMap { Bundle(url: $0)?.bundleIdentifier }
         let identifiers = isPartOfMacOS(path) ? [] : Set([inBundle, signingIdentifier(of: pid)].compactMap { $0 })
         return AppProcess(pid: pid, user: user, startedAt: startedAt, identifiers: identifiers, name: name(path: path),
-                          bundleIdentifier: inBundle)
+                          bundleIdentifier: inBundle, path: path)
     }
 
     /// Ends a program, but only while that number still belongs to it.
@@ -98,9 +100,10 @@ final class AppProcesses {
     // MARK: - What it is
 
     /// The Finder, the Dock, the login window: a standard account cannot write there. Apple's apps, such as Safari
-    /// and Chess, are elsewhere and can be blocked.
+    /// and Chess, are elsewhere and can be blocked. `/usr/local/` holds what people install themselves.
     static func isPartOfMacOS(_ path: String) -> Bool {
-        ["/System/Library/", "/usr/", "/bin/", "/sbin/", "/Library/Apple/"].contains { path.hasPrefix($0) }
+        let parts = ["/System/Library/", "/usr/", "/bin/", "/sbin/", "/Library/Apple/"]
+        return !path.hasPrefix("/usr/local/") && parts.contains { path.hasPrefix($0) }
     }
 
     /// The app whose main program this is; nil for a helper inside an app and for a program outside one.

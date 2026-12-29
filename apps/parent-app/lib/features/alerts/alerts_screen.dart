@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:url_launcher/url_launcher.dart' show launchUrl, LaunchMode;
@@ -14,7 +14,7 @@ import 'package:intl/intl.dart';
 import '../../api/models.dart';
 import '../../core/date_formatting.dart';
 import '../../core/digits.dart';
-import '../../core/ltr_isolate.dart';
+import '../../core/session_scope.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -31,6 +31,7 @@ import 'alert_review.dart';
 import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'app_alert_presentation.dart';
+import 'blocked_attempt_text.dart';
 import 'late_crossing_text.dart';
 import 'sos_alert_actions.dart';
 import 'suggestive_site_action.dart';
@@ -40,19 +41,22 @@ import '../../push/app_read_alerts.dart';
 import '../../push/sos_fix_text.dart';
 import '../../push/sos_pressed_text.dart';
 import '../social/social_direction.dart';
+import '../../core/phone_clock.dart';
 
 /// U45: formats the alert detail dialog timestamp using the #889 time keys
-/// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), 24-hour
-/// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation. The SOS notification (#2027)
+/// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), the phone's own
+/// 12 or 24-hour clock without seconds, Western `0-9` digits, and isolation. The SOS notification (#2027)
 /// and a late notification (osra#2088) use it too, so all say the same time.
 String formatAlertDetailTime(
   DateTime createdAt, {
   required AppLocalizations l10n,
   required String localeName,
+  required bool use24Hour,
   DateTime? now,
 }) =>
     alertTimeByDay(createdAt,
         localeName: localeName,
+        use24Hour: use24Hour,
         now: now,
         today: l10n.alertAtTime,
         yesterday: l10n.alertYesterdayAtTime,
@@ -62,6 +66,7 @@ String formatAlertDetailTime(
 String alertTimeByDay(
   DateTime createdAt, {
   required String localeName,
+  required bool use24Hour,
   required DateTime? now,
   required String Function(String time) today,
   required String Function(String time) yesterday,
@@ -74,8 +79,8 @@ String alertTimeByDay(
   final dayBefore =
       DateTime.utc(refLocal.year, refLocal.month, refLocal.day - 1);
 
-  final clock = normalizeDigits(DateFormat('HH:mm', 'en').format(localTime));
-  final isolatedClock = ltrIsolate(clock);
+  final isolatedClock =
+      phoneClockText(localTime, localeName: localeName, use24Hour: use24Hour);
 
   if (localDay == refDay) {
     return today(isolatedClock);
@@ -478,138 +483,10 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                       style: Theme.of(dialogContext).textTheme.titleMedium)),
             ],
           ),
-          content: Consumer(
-            builder: (dialogContext, dialogRef, _) {
-              final childName = dialogRef
-                  .watch(familyProvider)
-                  .valueOrNull
-                  ?.children
-                  .where((c) => c.id == alert.childId)
-                  .firstOrNull
-                  ?.displayName;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // #1128: an alert is not a rule change, so no RulesBehindBanner belongs here.
-                  // #755 Arabic Bureau (6868533968): SOS already states the event in its localized title and
-                  // place lines, so never repeat the child agent's raw English sentence.
-                  // #889 Arabic Bureau (6997818132): an unkeyed restart row in Arabic renders no body at all
-                  // inside the app dialog (the title already states it), never raw English or the push prompt.
-                  Builder(builder: (_) {
-                    final localizedBody = formatGeneralAlertBody(
-                      alert,
-                      l10n: l10n,
-                      localeName: dialogContext.localeName,
-                      now: widget.nowProvider?.call(),
-                      childName: childName,
-                      viewerIsOwner: dialogRef
-                              .watch(familyProvider)
-                              .valueOrNull
-                              ?.parent
-                              .role ==
-                          'owner',
-                    );
-                    if (localizedBody.isEmpty) return const SizedBox.shrink();
-                    if (!isAlertTextOnlyInEnglish(alert, localizedBody, dialogContext.localeName)) {
-                      return Text(withCrossingTime(dialogContext, alert, localizedBody, now: widget.nowProvider?.call()));
-                    }
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        EnglishText(localizedBody),
-                        const SizedBox(height: AppSpace.sm),
-                        Text(
-                          l10n.alertOnlyInEnglish,
-                          style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
-                                color: Theme.of(dialogContext).hintColor,
-                              ),
-                        ),
-                      ],
-                    );
-                  }),
-                  // #672: where, in words and in the Bureau's sentence, in the alert the parent opened
-                  // deliberately — the lock screen carries neither. The coordinates are isolated (LRI/PDI)
-                  // so they keep their order in Arabic; the accuracy clause only when the fix has one.
-                  if (alert.category == 'sos' && alert.location != null) ...[
-                    const SizedBox(height: AppSpace.sm),
-                    Builder(builder: (_) {
-                      final fix = alert.location!;
-                      final text = SosFixText.of(alert, fix, DateTime.now());
-                      final accuracy = text.accuracyClause(l10n, fix);
-                      return Column(
-                        key: const ValueKey('alert-sos-location'),
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // #743 UI/UX: the place is a sentence a parent reads, so it takes the dialog's
-                          // default body style — the same weight as the alert's own body. Only the accuracy
-                          // is a detail, and it stays small and muted under it.
-                          Text(
-                            text.locationLine(l10n, fix.isolatedCoords),
-                            key: const ValueKey('alert-sos-location-line'),
-                          ),
-                          if (accuracy != null)
-                            Text(accuracy,
-                                style: Theme.of(dialogContext)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(
-                                      color: Theme.of(dialogContext).hintColor,
-                                    )),
-                        ],
-                      );
-                    }),
-                  ],
-                  // #444: the agent cannot end another app's VoIP call, so this alert must say the call
-                  // kept going rather than let the parent assume the block ended it. Only for the call
-                  // layout: a split-screen or PiP bypass already reads correctly from the body.
-                  if (alert.category == 'tamper' &&
-                      alert.metadata['type']?.toString() == 'block_bypass' &&
-                      alert.metadata['layout']?.toString() == 'call') ...[
-                    const SizedBox(height: AppSpace.sm),
-                    Text(
-                      l10n.alertCallBypassNote,
-                      key: const ValueKey('alert-call-bypass-note'),
-                      style: Theme.of(dialogContext)
-                          .textTheme
-                          .bodyMedium
-                          ?.copyWith(
-                            color: Theme.of(dialogContext).colorScheme.error,
-                          ),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpace.sm),
-                  if (childName != null && childName.isNotEmpty)
-                    Text(l10n.alertChildLabel(childName)),
-                  Text(l10n.categoryLabel(l10n.alertCategory(alert.category))),
-                  if (alert.createdAt != null) ...[
-                    Builder(
-                      builder: (_) {
-                        final formatted = formatAlertDetailTime(
-                          alert.createdAt!,
-                          l10n: l10n,
-                          localeName: dialogContext.localeName,
-                          now: widget.nowProvider?.call(),
-                        );
-                        return Text(
-                          sosPressedText(alert,
-                                  l10n: l10n,
-                                  now: widget.nowProvider?.call()) ??
-                              (isParentDecisionAlert(alert)
-                              ? l10n.alertDetailSent(formatted)
-                              : l10n.alertDetailRecorded(formatted)),
-                          key: const ValueKey('alert-detail-time'),
-                        );
-                      },
-                    ),
-                  ],
-                  if (coachCard != null) ...[
-                    const Divider(),
-                    CoachCardSection(card: coachCard, compact: true),
-                  ],
-                ],
-              );
-            },
+          content: _AlertDetailDialogContent(
+            alert: alert,
+            coachCard: coachCard,
+            nowProvider: widget.nowProvider,
           ),
           actions: [
             if (alert.category == 'install_request') ...[
@@ -906,5 +783,278 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     final d = DateTime.tryParse(key);
     if (d == null) return key;
     return formatDayHeader(d, context.localeName);
+  }
+}
+
+/// Test seam exposing [_AlertDetailDialogContent] so same-key widget-update
+/// transitions (e.g. permitted -> withheld/deleted) can be verified directly.
+@visibleForTesting
+Widget buildAlertDetailDialogContentForTest({
+  Key? key,
+  required Alert alert,
+  CoachCard? coachCard,
+  DateTime Function()? nowProvider,
+}) =>
+    _AlertDetailDialogContent(
+      key: key,
+      alert: alert,
+      coachCard: coachCard,
+      nowProvider: nowProvider,
+    );
+
+/// Stateful dialog body for inline alert details so grouped blocked-site alerts retain their
+/// freshest accepted count and activity time across subsequent refreshes, loading reloads, and
+/// stale responses while still respecting access loss (#2517).
+class _AlertDetailDialogContent extends ConsumerStatefulWidget {
+  const _AlertDetailDialogContent({
+    super.key,
+    required this.alert,
+    required this.coachCard,
+    required this.nowProvider,
+  });
+
+  final Alert alert;
+  final CoachCard? coachCard;
+  final DateTime Function()? nowProvider;
+
+  @override
+  ConsumerState<_AlertDetailDialogContent> createState() =>
+      _AlertDetailDialogContentState();
+}
+
+class _AlertDetailDialogContentState
+    extends ConsumerState<_AlertDetailDialogContent> {
+  Alert? _retainedBlockedAlert;
+  AlertsNetworkEpoch? _openedReadEpoch;
+  int _openedAtReadSeq = 0;
+
+  void _captureReadBaseline() {
+    final epoch = ref.read(alertsNetworkEpochProvider);
+    _openedReadEpoch = epoch;
+    _openedAtReadSeq = epoch.current;
+  }
+
+  bool _isPostOpenFreshLookup(AlertLookupResult result) =>
+      result.readProvenance?.isPostOpenNetworkRead(
+        openedEpoch: _openedReadEpoch,
+        openedAtSeq: _openedAtReadSeq,
+        currentSessionGeneration:
+            ref.read(sessionScopeControllerProvider).generation,
+      ) ??
+      false;
+
+  @override
+  void initState() {
+    super.initState();
+    _captureReadBaseline();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AlertDetailDialogContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.alert.id != oldWidget.alert.id ||
+        widget.alert.childId != oldWidget.alert.childId ||
+        widget.alert.category != oldWidget.alert.category) {
+      _retainedBlockedAlert = null;
+      _captureReadBaseline();
+    } else {
+      final next = widget.alert;
+      if (isGroupedBlockedAlert(next)) {
+        final changedSnapshot = !identical(next, oldWidget.alert);
+        final nextWithheld = next.metadata['siteNameWithheld'] == true;
+        final nextDeleted = next.metadata['siteNameDeleted'] == true;
+        final prevWithheld = oldWidget.alert.metadata['siteNameWithheld'] == true;
+        final prevDeleted = oldWidget.alert.metadata['siteNameDeleted'] == true;
+        final retainedWasWithheld =
+            _retainedBlockedAlert?.metadata['siteNameWithheld'] == true;
+        final retainedWasDeleted =
+            _retainedBlockedAlert?.metadata['siteNameDeleted'] == true;
+        final becameWithheld = nextWithheld &&
+            (!prevWithheld ||
+                (changedSnapshot &&
+                    _retainedBlockedAlert != null &&
+                    !retainedWasWithheld));
+        final becameDeleted = nextDeleted &&
+            (!prevDeleted ||
+                (changedSnapshot &&
+                    _retainedBlockedAlert != null &&
+                    !retainedWasDeleted));
+        if (becameWithheld) {
+          _captureReadBaseline();
+        }
+        if ((becameWithheld || becameDeleted) && _retainedBlockedAlert != null) {
+          _retainedBlockedAlert = selectFresherBlockedAlert(
+            _retainedBlockedAlert!,
+            next,
+            allowWithheldRestore: false,
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final Alert activeAlert;
+    if (isGroupedBlockedAlert(widget.alert)) {
+      final remote = ref.watch(alertByIdProvider(widget.alert.id));
+      final baseline = _retainedBlockedAlert ?? widget.alert;
+      if (remote.hasError) {
+        final remoteError = remote.error;
+        if (remoteError is DioException &&
+            ReadPermissionRequired.from(remoteError) != null) {
+          return Text(l10n.readPermissionRequired);
+        }
+        activeAlert = baseline;
+      } else if (remote.isLoading) {
+        activeAlert = baseline;
+      } else if (remote.hasValue &&
+          remote.value?.status == AlertLookupStatus.found &&
+          remote.value?.alert != null) {
+        final lookup = remote.value!;
+        final selected = selectFresherBlockedAlert(
+          baseline,
+          lookup.alert,
+          allowWithheldRestore: _isPostOpenFreshLookup(lookup),
+        );
+        _retainedBlockedAlert = selected;
+        activeAlert = selected;
+      } else {
+        activeAlert = baseline;
+      }
+    } else {
+      activeAlert = widget.alert;
+    }
+
+    final blockedAttemptLine = blockedAttemptCountLine(context, activeAlert);
+    final family = ref.watch(familyProvider).valueOrNull;
+    final childName = family?.children
+        .where((c) => c.id == activeAlert.childId)
+        .firstOrNull
+        ?.displayName;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // #1128: an alert is not a rule change, so no RulesBehindBanner belongs here.
+        // #755 Arabic Bureau (6868533968): SOS already states the event in its localized title and
+        // place lines, so never repeat the child agent's raw English sentence.
+        // #889 Arabic Bureau (6997818132): an unkeyed restart row in Arabic renders no body at all
+        // inside the app dialog (the title already states it), never raw English or the push prompt.
+        Builder(builder: (_) {
+          final localizedBody = formatGeneralAlertBody(
+            activeAlert,
+            l10n: l10n,
+            localeName: context.localeName,
+            use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+            now: widget.nowProvider?.call(),
+            childName: childName,
+            viewerIsOwner: family?.parent.role == 'owner',
+          );
+          if (localizedBody.isEmpty) return const SizedBox.shrink();
+          if (!isAlertTextOnlyInEnglish(
+              activeAlert, localizedBody, context.localeName)) {
+            return Text(withCrossingTime(
+                context, activeAlert, localizedBody,
+                now: widget.nowProvider?.call()));
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              EnglishText(localizedBody),
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                l10n.alertOnlyInEnglish,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).hintColor,
+                    ),
+              ),
+            ],
+          );
+        }),
+        // #672: where, in words and in the Bureau's sentence, in the alert the parent opened
+        // deliberately — the lock screen carries neither. The coordinates are isolated (LRI/PDI)
+        // so they keep their order in Arabic; the accuracy clause only when the fix has one.
+        if (activeAlert.category == 'sos' && activeAlert.location != null) ...[
+          const SizedBox(height: AppSpace.sm),
+          Builder(builder: (_) {
+            final fix = activeAlert.location!;
+            final text = SosFixText.of(activeAlert, fix, DateTime.now());
+            final accuracy = text.accuracyClause(l10n, fix);
+            return Column(
+              key: const ValueKey('alert-sos-location'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // #743 UI/UX: the place is a sentence a parent reads, so it takes the dialog's
+                // default body style — the same weight as the alert's own body. Only the accuracy
+                // is a detail, and it stays small and muted under it.
+                Text(
+                  text.locationLine(l10n, fix.isolatedCoords),
+                  key: const ValueKey('alert-sos-location-line'),
+                ),
+                if (accuracy != null)
+                  Text(accuracy,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context).hintColor,
+                          )),
+              ],
+            );
+          }),
+        ],
+        // #444: the agent cannot end another app's VoIP call, so this alert must say the call
+        // kept going rather than let the parent assume the block ended it. Only for the call
+        // layout: a split-screen or PiP bypass already reads correctly from the body.
+        if (activeAlert.category == 'tamper' &&
+            activeAlert.metadata['type']?.toString() == 'block_bypass' &&
+            activeAlert.metadata['layout']?.toString() == 'call') ...[
+          const SizedBox(height: AppSpace.sm),
+          Text(
+            l10n.alertCallBypassNote,
+            key: const ValueKey('alert-call-bypass-note'),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                ),
+          ),
+        ],
+        const SizedBox(height: AppSpace.sm),
+        if (childName != null && childName.isNotEmpty)
+          Text(l10n.alertChildLabel(childName)),
+        Text(l10n.categoryLabel(l10n.alertCategory(activeAlert.category))),
+        if (activeAlert.createdAt != null) ...[
+          Builder(
+            builder: (_) {
+              final formatted = formatAlertDetailTime(
+                activeAlert.createdAt!,
+                l10n: l10n,
+                localeName: context.localeName,
+                use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+                now: widget.nowProvider?.call(),
+              );
+              return Text(
+                sosPressedText(activeAlert,
+                        l10n: l10n,
+                        use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+                        now: widget.nowProvider?.call()) ??
+                    (isParentDecisionAlert(activeAlert)
+                        ? l10n.alertDetailSent(formatted)
+                        : l10n.alertDetailRecorded(formatted)),
+                key: const ValueKey('alert-detail-time'),
+              );
+            },
+          ),
+        ],
+        if (blockedAttemptLine != null)
+          Text(
+            blockedAttemptLine,
+            key: const ValueKey('alert-detail-attempt-count'),
+          ),
+        if (widget.coachCard != null) ...[
+          const Divider(),
+          CoachCardSection(card: widget.coachCard!, compact: true),
+        ],
+      ],
+    );
   }
 }

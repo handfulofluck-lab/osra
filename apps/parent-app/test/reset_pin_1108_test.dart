@@ -335,8 +335,23 @@ void main() {
       expect(server.reads, 0);
     });
 
-    testWidgets('an iPhone, Windows or Mac says it is not supported yet, and offers no form', (tester) async {
-      for (final platform in ['ios', 'windows', 'macos']) {
+    testWidgets('an iPhone gets the same form as an Android phone', (tester) async {
+      await pump(tester, _Server(), ResetPinScreen(device: _device(platform: 'ios')));
+      expect(find.text(en.resetPinNotSupported), findsNothing);
+      expect(find.byType(TextField), findsWidgets);
+      final hint = tester.getBottomLeft(find.text(en.resetPinOpenIphone(en.commandResetPin))).dy;
+      expect(hint, lessThan(tester.getTopLeft(find.byKey(const ValueKey('resetPinSend'))).dy), reason: 'before Send');
+      await close(tester);
+    });
+
+    testWidgets('an Android phone is not asked to be opened first', (tester) async {
+      await pump(tester, _Server(), ResetPinScreen(device: _device()));
+      expect(find.byKey(const ValueKey('resetPinOpenIphone')), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('a Windows or Mac computer says it is not supported yet, and offers no form', (tester) async {
+      for (final platform in ['windows', 'macos']) {
         final server = _Server();
         await pump(tester, server, ResetPinScreen(key: ValueKey(platform), device: _device(platform: platform)));
         expect(find.text(en.resetPinNotSupported), findsOneWidget);
