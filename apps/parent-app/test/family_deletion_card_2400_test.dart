@@ -195,6 +195,7 @@ void main() {
     ('ar', false, 'في 3:30\u00A0م'),
     ('ar', true, 'في 15:30'),
     ('id', true, 'pukul 15.30'),
+    ('ms', false, 'jam 3:30\u00A0PTG'),
     ('ms', true, 'jam 15:30'),
   ]) {
     testWidgets('$language has its own word for "at" between the day and the hour, 24-hour phone: $use24', (tester) async {

@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart' show DateFormat;
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 
 import '../core/digits.dart';
 import '../core/ltr_isolate.dart';
@@ -27,6 +29,59 @@ Future<TimeOfDay?> showOsraTimeEntry(
     context: context,
     builder: (_) => _TimeEntryDialog(initial: initial),
   );
+}
+
+/// Material's own time picker, with AM and PM as the phone writes them: in Malay "PTG", not Flutter's "P/M".
+Future<TimeOfDay?> showPhoneTimePicker(BuildContext context, TimeOfDay initial) => showTimePicker(
+      context: context,
+      initialTime: initial,
+      builder: (context, child) => Localizations.localeOf(context).languageCode == 'ms'
+          ? Localizations.override(
+              context: context,
+              delegates: const [_MalayMaterialDelegate()],
+              child: child,
+            )
+          : child!,
+    );
+
+class _MalayMaterialDelegate extends LocalizationsDelegate<MaterialLocalizations> {
+  const _MalayMaterialDelegate();
+
+  @override
+  bool isSupported(Locale locale) => locale.languageCode == 'ms';
+
+  @override
+  Future<MaterialLocalizations> load(Locale locale) => SynchronousFuture(_MalayMaterial(
+        fullYearFormat: DateFormat.y('ms'),
+        compactDateFormat: DateFormat.yMd('ms'),
+        shortDateFormat: DateFormat.yMMMd('ms'),
+        mediumDateFormat: DateFormat.MMMEd('ms'),
+        longDateFormat: DateFormat.yMMMMEEEEd('ms'),
+        yearMonthFormat: DateFormat.yMMMM('ms'),
+        shortMonthDayFormat: DateFormat.MMMd('ms'),
+        decimalFormat: NumberFormat.decimalPattern('ms'),
+        twoDigitZeroPaddedFormat: NumberFormat('00', 'ms'),
+      ));
+
+  @override
+  bool shouldReload(_MalayMaterialDelegate old) => false;
+}
+
+class _MalayMaterial extends MaterialLocalizationMs {
+  const _MalayMaterial({
+    required super.fullYearFormat,
+    required super.compactDateFormat,
+    required super.shortDateFormat,
+    required super.mediumDateFormat,
+    required super.longDateFormat,
+    required super.yearMonthFormat,
+    required super.shortMonthDayFormat,
+    required super.decimalFormat,
+    required super.twoDigitZeroPaddedFormat,
+  });
+
+  @override
+  String get postMeridiemAbbreviation => phoneMeridiem(super.postMeridiemAbbreviation);
 }
 
 /// One clock decision, shared by the tile and the entry (#1613, Codex 21:19).

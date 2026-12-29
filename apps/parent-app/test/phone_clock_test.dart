@@ -94,6 +94,29 @@ void main() {
     expect(find.textContaining('P/M'), findsNothing);
   });
 
+  // A routine's own hours and the first setup use Flutter's picker. Mutant: call `showTimePicker` there.
+  for (final (locale, afternoon) in [(const Locale('ms'), 'PTG'), (const Locale('en'), 'PM')]) {
+    testWidgets('$locale: the time picker writes $afternoon', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final context = await pump(tester, locale, false);
+      final picked = showPhoneTimePicker(context, TimeOfDay.fromDateTime(at));
+      await tester.pumpAndSettle();
+      expect(find.text(afternoon), findsOneWidget);
+      expect(find.textContaining('P/M'), findsNothing);
+      await tester.tap(find.text(MaterialLocalizations.of(context).okButtonLabel));
+      await tester.pumpAndSettle();
+      expect(await picked, const TimeOfDay(hour: 21, minute: 5));
+    });
+  }
+
+  test('no page calls the picker of Flutter directly', () {
+    final found = [
+      for (final file in Directory('lib').listSync(recursive: true).whereType<File>())
+        if (file.path.endsWith('.dart') && RegExp(r'\bshowTimePicker\(').hasMatch(file.readAsStringSync())) file.path,
+    ];
+    expect(found, [endsWith('widgets/time_entry.dart')]);
+  });
+
   group('a notification is written without a screen', () {
     // Mutant: read the setting from the engine in the background, where Android answers "12-hour" on every phone.
     testWidgets('the app saves the clock of the phone, and saves it again when it changes', (tester) async {
@@ -196,6 +219,7 @@ void main() {
           'timeZone': 'Asia/Dubai',
         }, l10n, l10n.localeName, use24Hour: use24);
         expect(restored, contains(clock), reason: '$locale, 13:20 in the family\'s zone');
+        if (locale.languageCode == 'ms' && !use24) expect(clock, contains('1:20\u00A0PTG'));
       }
     });
   }
