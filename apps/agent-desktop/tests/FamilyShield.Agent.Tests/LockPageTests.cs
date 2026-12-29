@@ -210,7 +210,7 @@ public sealed class LockPageTests
         {
             asked.Add(entered);
             return Task.FromResult<PinReply>(PinAnswer.Wrong);
-        }, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!.Bounds, showPinInput: true);
+        }, Choose, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!.Bounds, showPinInput: true);
         page.Show();
         try
         {
@@ -277,11 +277,11 @@ public sealed class LockPageTests
         }
         try
         {
-            LockOverlay.Show(LockReason.Parent, "pause", "m", Check);
+            LockOverlay.Show(LockReason.Parent, "pause", "m", Check, Choose);
             LockOverlay.OnPages(pages => { pages[0].Typed = "48"; return pages[0].Missed = true; });
-            LockOverlay.Show(LockReason.Parent, "lock", "m", Check);
+            LockOverlay.Show(LockReason.Parent, "lock", "m", Check, Choose);
             Assert.Equal("48", LockOverlay.OnPages(pages => pages[0].Typed));
-            LockOverlay.OnPages(pages => { All(pages[0]).OfType<Button>().Single().PerformClick(); return 0; });
+            LockOverlay.OnPages(pages => { All(pages[0]).OfType<Button>().Single(button => button.Text == AgentStrings.OverlayUnlockButton()).PerformClick(); return 0; });
             Assert.Equal("", LockOverlay.OnPages(pages => pages[0].Typed));
             Assert.Equal(0, asked);
         }
