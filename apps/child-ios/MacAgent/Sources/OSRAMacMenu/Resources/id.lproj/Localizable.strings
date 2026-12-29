@@ -15,6 +15,8 @@
 "sos_refused_body" = "Orang tuamu mungkin tidak tahu bahwa kamu butuh bantuan. Jika kamu dalam bahaya, pergilah ke tempat yang aman dan minta bantuan orang dewasa, atau hubungi nomor darurat.";
 "sos_expired_body" = "Komputer ini terlalu lama tidak terhubung ke internet. Jika kamu masih butuh bantuan, tekan SOS lagi atau hubungi nomor darurat.";
 "sos_close" = "Tutup";
+"block_title_blocked" = "Aplikasi ini diblokir oleh orang tuamu";
+"closed_app_save_now" = "Simpan pekerjaanmu sekarang. Aplikasi akan ditutup dalam beberapa detik.";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
 "lock_locked_title" = "Perangkat ini dikunci oleh orang tuamu";
 "lock_locked_body" = "Akan terbuka kembali saat orang tuamu mengizinkannya.";

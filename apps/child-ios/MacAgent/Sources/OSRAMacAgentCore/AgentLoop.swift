@@ -64,6 +64,8 @@ public final class AgentLoop {
         /// Asks the server whether this Mac was removed, when it refuses the secret; true when this Mac let go.
         public var confirmRemoval: () async -> Bool
         public var childAccount: () -> ChildAccount.Kind?
+        /// Sends the list of apps when it changed, so the parent can choose which to block.
+        public var reportApps: (AgentIdentity) async -> Void
         /// Brings the filter in line with what the parent last asked for: after a restart, when a pause has run
         /// out, when a confirmation arrived late (#990).
         public var reconcilePause: () -> Void
@@ -78,6 +80,7 @@ public final class AgentLoop {
                     heartbeat: @escaping (AgentIdentity) async -> Int,
                     confirmRemoval: @escaping () async -> Bool = { false },
                     childAccount: @escaping () -> ChildAccount.Kind? = { nil },
+                    reportApps: @escaping (AgentIdentity) async -> Void = { _ in },
                     reconcilePause: @escaping () -> Void = {},
                     release: @escaping () -> Void = {},
                     log: @escaping (String) -> Void) {
@@ -88,6 +91,7 @@ public final class AgentLoop {
             self.heartbeat = heartbeat
             self.confirmRemoval = confirmRemoval
             self.childAccount = childAccount
+            self.reportApps = reportApps
             self.reconcilePause = reconcilePause
             self.release = release
             self.log = log
@@ -153,7 +157,10 @@ public final class AgentLoop {
 
         if isDue(lastRuleSync, every: Cadence.ruleSync, now: now) {
             switch await deps.syncRules() {
-            case .synced, .consentWithdrawn:
+            case .synced:
+                lastRuleSync = now
+                await deps.reportApps(identity)
+            case .consentWithdrawn:
                 lastRuleSync = now
             case .notPaired:
                 deps.release()
@@ -232,6 +239,9 @@ extension AgentLoop.Dependencies {
             },
             confirmRemoval: { await AgentRuntime.askWhetherRemoved() },
             childAccount: { MacAgentState.childUser().map(ChildAccount.kind(ofUser:)) },
+            reportApps: { identity in
+                if let status = await AppInventoryReporter().send(identity) { log("event=apps_reported status=\(status)") }
+            },
             reconcilePause: { pause.reconcile() },
             release: {
                 pause.release()
