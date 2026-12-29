@@ -56,7 +56,7 @@ type NoPhone = { ok: false; reason: "no_phone" } | { ok: false; reason: "new_pho
 type PhoneState = { ok: true; phone: string } | NoPhone;
 
 /** The number a code may go to: the one this parent signs in with, verified more than 24 hours ago. */
-function deletionPhone(parent: DeletionCodeParent, now: Date): PhoneState {
+export function deletionPhone(parent: DeletionCodeParent, now: Date): PhoneState {
   const phone = parent.mfaSmsEnabled && parent.phoneVerifiedAt && parent.phoneNumber
     ? normalizeE164Phone(parent.phoneNumber)
     : null;
