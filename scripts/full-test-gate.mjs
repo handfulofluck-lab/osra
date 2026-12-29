@@ -360,13 +360,20 @@ export function checkBody(a) {
 export function postWith(call, repo, a, old) {
   const body = checkBody(a);
   // One check per head, brought up to date, so an old answer never stands beside a new one.
-  const now = old ? call("PATCH", `repos/${repo}/check-runs/${old.id}`, body) : call("POST", `repos/${repo}/check-runs`, { ...body, head_sha: a.head });
-  // If GitHub doesn't open a finished check again, waiting must not leave the old green standing.
-  if (now.status !== body.status || (body.conclusion && now.conclusion !== body.conclusion)) {
-    const red = call("PATCH", `repos/${repo}/check-runs/${now.id}`, { ...body, status: "completed", conclusion: "failure" });
-    if (red.conclusion !== "failure") throw new Error("GitHub didn't take the answer");
-  }
+  const took = (now) => now?.status === body.status && (now.conclusion ?? null) === (body.conclusion ?? null);
+  let now = null, why = "GitHub's reply shows another answer";
+  try { now = old ? call("PATCH", `repos/${repo}/check-runs/${old.id}`, body) : call("POST", `repos/${repo}/check-runs`, { ...body, head_sha: a.head }); }
+  catch (e) { why = String(e.message).split("\n")[0]; }
+  if (took(now)) return;
+  // GitHub refused it, or didn't open a finished check again. The old green must not stand: make it red.
+  const id = old?.id ?? now?.id;
+  if (!id) throw new Error(`the answer wasn't posted: ${why}`);
+  const red = call("PATCH", `repos/${repo}/check-runs/${id}`, { ...body, status: "completed", conclusion: "failure" });
+  if (red?.status !== "completed" || red.conclusion !== "failure") throw new Error(`check ${id} may still show an old answer: ${why}`);
 }
+
+/** The answer when the look itself broke off. */
+export const unread = (p, e) => ({ state: "red", number: p.number, head: p.head.sha, rows: [], changes: [], blocks: [], ends: null, why: `the results can't be read now (${String(e.message).split("\n")[0].slice(0, 200)}); start the report again` });
 
 function post(repo, a) {
   const call = (method, path, body) => JSON.parse(run("gh", ["api", "-X", method, path, "--input", "-"], { input: JSON.stringify(body) }));
@@ -432,11 +439,20 @@ function main(args) {
     const no = args.includes("--post") ? notPostable(p, repo) : "";
     if (no) { console.error(`#${p.number}: nothing is posted, ${no}`); process.exitCode = 1; continue; }
     if (!fetched(p)) { console.log(`#${p.number} has a newer head; its own run answers`); continue; }
-    const a = evaluate(repo, p, lookBack);
+    let a;
+    try { a = evaluate(repo, p, lookBack); } catch (e) {
+      if (!args.includes("--post")) throw e;
+      // An old green must not stand because the results can't be read now.
+      a = unread(p, e);
+      process.exitCode = 1;
+    }
     console.log(report(a));
     answers.set(a.head, [...(answers.get(a.head) ?? []), a]);
   }
-  if (args.includes("--post")) for (const same of answers.values()) post(repo, worst(same));
+  if (args.includes("--post")) for (const same of answers.values()) {
+    // One that fails doesn't keep the others from being posted, but the job is red.
+    try { post(repo, worst(same)); } catch (e) { console.error(`::error::${same[0].head}: ${e.message}`); process.exitCode = 1; }
+  }
 }
 
 /** main and the pull request's head, freshly fetched. False when the head has moved on. */
@@ -672,11 +688,20 @@ cat "${dir}/log"
   const answerOf = (state, more = {}) => ({ state, number: 7, head: H, why: "", rows: [], changes: [], blocks: [], ...more });
   const shown = (state) => { const b = checkBody(answerOf(state)); return `${b.status} ${b.conclusion ?? "-"}`; };
   const END = Date.parse("2026-12-31T12:00:00Z");
-  const talk = (old, a, stuck = false) => {
+  // `replies`: what GitHub answers to each call in turn; "ok" takes it, "throw" refuses it, else the record it returns.
+  const talk = (old, a, ...replies) => {
     const said = [];
-    postWith((m, path, b) => { said.push(`${m} ${b.status} ${b.conclusion ?? "-"}`); return { id: 9, status: stuck && b.status !== "completed" ? "completed" : b.status, conclusion: b.conclusion ?? (stuck ? "success" : null) }; }, repo, a, old);
+    try {
+      postWith((m, path, b) => {
+        said.push(`${m} ${b.status} ${b.conclusion ?? "-"}`);
+        const reply = replies.shift() ?? "ok";
+        if (reply === "throw") throw new Error("HTTP 422");
+        return reply === "ok" ? { id: 9, status: b.status, conclusion: b.conclusion ?? null } : { id: 9, ...reply };
+      }, repo, a, old);
+    } catch { said.push("ERROR"); }
     return said.join(", ");
   };
+  const OLD = { id: 9 }, kept = { status: "completed", conclusion: "success" }, half = { status: "in_progress", conclusion: "success" };
   const pull = (over = {}) => ({ state: "open", head: { sha: H }, base: { ref: "main", repo: { full_name: repo } }, auto_merge: null, ...over });
   const last = (over) => mergeStop({ repo, head: H, before: pull(), after: pull(), mainRead: O, mainNow: O, answer: answerOf("green"), now: END - 1, ...over }) || "go";
   const excepted = answerOf("excepted", { ends: END });
@@ -689,8 +714,17 @@ cat "${dir}/log"
     ["posted: an unknown state is red", shown("other"), "completed failure"],
     ["the end of an exception is in the answer", String(checkBody(excepted).output.summary.startsWith("Valid until: 2026-12-31T12:00:00.000Z")), "true"],
     ["a new answer", talk(null, answerOf("green")), "POST completed success"],
-    ["waiting again after a green", talk({ id: 9 }, answerOf("waiting")), "PATCH in_progress -"],
-    ["GitHub keeps the old green: it is made red", talk({ id: 9 }, answerOf("waiting"), true), "PATCH in_progress -, PATCH completed failure"],
+    ["waiting again after a green", talk(OLD, answerOf("waiting")), "PATCH in_progress -"],
+    ["GitHub keeps the old green: it is made red", talk(OLD, answerOf("waiting"), kept), "PATCH in_progress -, PATCH completed failure"],
+    ["GitHub refuses to open it again: it is made red", talk(OLD, answerOf("waiting"), "throw"), "PATCH in_progress -, PATCH completed failure"],
+    ["open again but still a success: it is made red", talk(OLD, answerOf("waiting"), half), "PATCH in_progress -, PATCH completed failure"],
+    ["the red is refused too: the job fails", talk(OLD, answerOf("waiting"), "throw", "throw"), "PATCH in_progress -, PATCH completed failure, ERROR"],
+    ["the red isn't taken: the job fails", talk(OLD, answerOf("waiting"), "throw", kept), "PATCH in_progress -, PATCH completed failure, ERROR"],
+    ["the red isn't finished: the job fails", talk(OLD, answerOf("waiting"), kept, { status: "in_progress", conclusion: "failure" }), "PATCH in_progress -, PATCH completed failure, ERROR"],
+    ["a red answer that is refused once is tried again", talk(OLD, answerOf("red"), "throw"), "PATCH completed failure, PATCH completed failure"],
+    ["a first answer that is refused: the job fails", talk(null, answerOf("green"), "throw"), "POST completed success, ERROR"],
+    ["a first waiting answer that comes back as success is made red", talk(null, answerOf("waiting"), kept), "POST in_progress -, PATCH completed failure"],
+    ["results that can't be read are posted red", checkBody(unread({ number: 7, head: { sha: H } }, new Error("HTTP 502"))).conclusion, "failure"],
     ["two pull requests, one head: the worst stands", worst([answerOf("green"), answerOf("red"), answerOf("waiting")]).state, "red"],
     ["two pull requests, one head: waiting before excepted", worst([excepted, answerOf("waiting")]).state, "waiting"],
     ["by hand: a closed pull request", notPostable(pull({ state: "closed" }), repo), "it isn't open"],
