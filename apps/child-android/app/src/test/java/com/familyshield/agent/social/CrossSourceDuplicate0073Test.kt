@@ -180,6 +180,10 @@ class CrossSourceDuplicate0073Test {
             source("full/java/com/familyshield/agent/services/NotificationCaptureService.kt")
                 .substringAfter("queue.enqueue(").substringBefore("\n            )").contains("admittedAtMs = System.currentTimeMillis()"),
         )
+        assertTrue(
+            source("full/java/com/familyshield/agent/services/NotificationCaptureService.kt")
+                .substringAfter("queue.enqueue(").substringBefore("\n            )").contains("writtenAtMs = capture.writtenAtMs"),
+        )
         assertTrue(source("main/java/com/familyshield/agent/social/SocialCapture.kt").contains("arrivedAfterMs = assessed.arrivedAfterMs"))
         assertTrue(source("main/java/com/familyshield/agent/social/SocialCapture.kt").contains("maybeReadSince = assessed.maybeReadSince"))
     }
