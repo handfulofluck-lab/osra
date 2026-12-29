@@ -10,6 +10,7 @@ import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
+import '../../core/session_scope.dart';
 import '../../l10n/l10n.dart';
 import '../social/social_direction.dart';
 import '../../providers/family_provider.dart';
@@ -747,11 +748,28 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
   /// regresses back to an older `initialAlert` snapshot.
   Alert? _retainedSocialAlert;
   Alert? _retainedBlockedAlert;
-  bool _sawBlockedLoading = false;
+  AlertsNetworkEpoch? _openedReadEpoch;
+  int _openedAtReadSeq = 0;
+
+  void _captureReadBaseline() {
+    final epoch = ref.read(alertsNetworkEpochProvider);
+    _openedReadEpoch = epoch;
+    _openedAtReadSeq = epoch.current;
+  }
+
+  bool _isPostOpenFreshLookup(AlertLookupResult result) =>
+      result.readProvenance?.isPostOpenNetworkRead(
+        openedEpoch: _openedReadEpoch,
+        openedAtSeq: _openedAtReadSeq,
+        currentSessionGeneration:
+            ref.read(sessionScopeControllerProvider).generation,
+      ) ??
+      false;
 
   @override
   void initState() {
     super.initState();
+    _captureReadBaseline();
     final opened = widget.initialAlert;
     if (opened != null) noteAlertsSeen([opened]);
   }
@@ -765,7 +783,10 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
         widget.initialAlert?.category != oldWidget.initialAlert?.category) {
       _retainedSocialAlert = null;
       _retainedBlockedAlert = null;
-      _sawBlockedLoading = false;
+      _captureReadBaseline();
+    } else if (widget.initialAlert?.metadata['siteNameWithheld'] == true &&
+        oldWidget.initialAlert?.metadata['siteNameWithheld'] != true) {
+      _captureReadBaseline();
     }
   }
 
@@ -815,82 +836,89 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
       alertAsync = AsyncValue<AlertLookupResult>.data(
         AlertLookupResult.found(initial),
       );
-    } else {
-      alertAsync = remoteAlert.when(
-        data: (result) {
-          if (initial == null &&
-              result.status == AlertLookupStatus.found &&
-              result.alert != null &&
-              isSocialAlertCategory(result.alert!.category)) {
-            final baseline = _retainedSocialAlert ?? result.alert!;
-            final selected = selectFreshSocialAlert(
-              baseline: baseline,
-              candidate: result.alert,
-              alertId: widget.alertId,
+    } else if (remoteAlert.hasError) {
+      final error = remoteAlert.error!;
+      final stackTrace = remoteAlert.stackTrace ?? StackTrace.current;
+      final dioError = error;
+      if (dioError is DioException &&
+          ReadPermissionRequired.from(dioError) != null) {
+        alertAsync = AsyncValue<AlertLookupResult>.error(error, stackTrace);
+      } else {
+        final fallback =
+            _retainedSocialAlert ?? _retainedBlockedAlert ?? initial;
+        alertAsync = fallback == null
+            ? AsyncValue<AlertLookupResult>.error(error, stackTrace)
+            : AsyncValue<AlertLookupResult>.data(
+                AlertLookupResult.found(fallback),
+              );
+      }
+    } else if (remoteAlert.isLoading) {
+      final fallback =
+          _retainedSocialAlert ?? _retainedBlockedAlert ?? initial;
+      alertAsync = fallback == null
+          ? const AsyncValue<AlertLookupResult>.loading()
+          : AsyncValue<AlertLookupResult>.data(
+              AlertLookupResult.found(fallback),
             );
-            _retainedSocialAlert = selected;
-            return AsyncValue<AlertLookupResult>.data(
-              AlertLookupResult.found(selected),
-            );
-          }
-          if (initial == null && _retainedSocialAlert != null) {
-            return AsyncValue<AlertLookupResult>.data(
-              AlertLookupResult.found(_retainedSocialAlert!),
-            );
-          }
-          final blockedBaseline = _retainedBlockedAlert ??
-              (initial != null && isGroupedBlockedAlertCategory(initial.category)
-                  ? initial
-                  : null);
-          if (result.status == AlertLookupStatus.found &&
-              result.alert != null &&
-              isGroupedBlockedAlertCategory(result.alert!.category)) {
-            final selected = blockedBaseline != null
-                ? selectFresherBlockedAlert(
-                    blockedBaseline,
-                    result.alert,
-                    allowWithheldRestore: _sawBlockedLoading,
-                  )
-                : result.alert!;
-            _retainedBlockedAlert = selected;
-            return AsyncValue<AlertLookupResult>.data(
-              AlertLookupResult.found(selected),
-            );
-          }
-          if (blockedBaseline != null) {
-            return AsyncValue<AlertLookupResult>.data(
-              AlertLookupResult.found(blockedBaseline),
-            );
-          }
-          return AsyncValue<AlertLookupResult>.data(
+    } else if (remoteAlert.hasValue) {
+      final result = remoteAlert.requireValue;
+      if (initial == null &&
+          result.status == AlertLookupStatus.found &&
+          result.alert != null &&
+          isSocialAlertCategory(result.alert!.category)) {
+        final baseline = _retainedSocialAlert ?? result.alert!;
+        final selected = selectFreshSocialAlert(
+          baseline: baseline,
+          candidate: result.alert,
+          alertId: widget.alertId,
+        );
+        _retainedSocialAlert = selected;
+        alertAsync = AsyncValue<AlertLookupResult>.data(
+          AlertLookupResult.found(selected),
+        );
+      } else if (initial == null && _retainedSocialAlert != null) {
+        alertAsync = AsyncValue<AlertLookupResult>.data(
+          AlertLookupResult.found(_retainedSocialAlert!),
+        );
+      } else {
+        final blockedBaseline = _retainedBlockedAlert ??
+            (initial != null && isGroupedBlockedAlertCategory(initial.category)
+                ? initial
+                : null);
+        if (result.status == AlertLookupStatus.found &&
+            result.alert != null &&
+            isGroupedBlockedAlertCategory(result.alert!.category)) {
+          final selected = blockedBaseline != null
+              ? selectFresherBlockedAlert(
+                  blockedBaseline,
+                  result.alert,
+                  allowWithheldRestore: _isPostOpenFreshLookup(result),
+                )
+              : result.alert!;
+          _retainedBlockedAlert = selected;
+          alertAsync = AsyncValue<AlertLookupResult>.data(
+            AlertLookupResult.found(selected),
+          );
+        } else if (blockedBaseline != null) {
+          alertAsync = AsyncValue<AlertLookupResult>.data(
+            AlertLookupResult.found(blockedBaseline),
+          );
+        } else {
+          alertAsync = AsyncValue<AlertLookupResult>.data(
             initial != null && result.status != AlertLookupStatus.found
                 ? AlertLookupResult.found(initial)
                 : result,
           );
-        },
-        loading: () {
-          _sawBlockedLoading = true;
-          final fallback =
-              _retainedSocialAlert ?? _retainedBlockedAlert ?? initial;
-          return fallback == null
-              ? const AsyncValue<AlertLookupResult>.loading()
-              : AsyncValue<AlertLookupResult>.data(
-                  AlertLookupResult.found(fallback),
-                );
-        },
-        error: (error, stackTrace) {
-          if (ReadPermissionRequired.from(error) != null) {
-            return AsyncValue<AlertLookupResult>.error(error, stackTrace);
-          }
-          final fallback =
-              _retainedSocialAlert ?? _retainedBlockedAlert ?? initial;
-          return fallback == null
-              ? AsyncValue<AlertLookupResult>.error(error, stackTrace)
-              : AsyncValue<AlertLookupResult>.data(
-                  AlertLookupResult.found(fallback),
-                );
-        },
-      );
+        }
+      }
+    } else {
+      final fallback =
+          _retainedSocialAlert ?? _retainedBlockedAlert ?? initial;
+      alertAsync = fallback == null
+          ? const AsyncValue<AlertLookupResult>.loading()
+          : AsyncValue<AlertLookupResult>.data(
+              AlertLookupResult.found(fallback),
+            );
     }
 
     void openAllAlerts() {

@@ -15,6 +15,7 @@ import '../../api/models.dart';
 import '../../core/date_formatting.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
+import '../../core/session_scope.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -804,7 +805,29 @@ class _AlertDetailDialogContent extends ConsumerStatefulWidget {
 class _AlertDetailDialogContentState
     extends ConsumerState<_AlertDetailDialogContent> {
   Alert? _retainedBlockedAlert;
-  bool _sawBlockedLoading = false;
+  AlertsNetworkEpoch? _openedReadEpoch;
+  int _openedAtReadSeq = 0;
+
+  void _captureReadBaseline() {
+    final epoch = ref.read(alertsNetworkEpochProvider);
+    _openedReadEpoch = epoch;
+    _openedAtReadSeq = epoch.current;
+  }
+
+  bool _isPostOpenFreshLookup(AlertLookupResult result) =>
+      result.readProvenance?.isPostOpenNetworkRead(
+        openedEpoch: _openedReadEpoch,
+        openedAtSeq: _openedAtReadSeq,
+        currentSessionGeneration:
+            ref.read(sessionScopeControllerProvider).generation,
+      ) ??
+      false;
+
+  @override
+  void initState() {
+    super.initState();
+    _captureReadBaseline();
+  }
 
   @override
   void didUpdateWidget(covariant _AlertDetailDialogContent oldWidget) {
@@ -813,7 +836,10 @@ class _AlertDetailDialogContentState
         widget.alert.childId != oldWidget.alert.childId ||
         widget.alert.category != oldWidget.alert.category) {
       _retainedBlockedAlert = null;
-      _sawBlockedLoading = false;
+      _captureReadBaseline();
+    } else if (widget.alert.metadata['siteNameWithheld'] == true &&
+        oldWidget.alert.metadata['siteNameWithheld'] != true) {
+      _captureReadBaseline();
     }
   }
 
@@ -823,20 +849,24 @@ class _AlertDetailDialogContentState
     final Alert activeAlert;
     if (isGroupedBlockedAlertCategory(widget.alert.category)) {
       final remote = ref.watch(alertByIdProvider(widget.alert.id));
-      if (remote.hasError && ReadPermissionRequired.from(remote.error!) != null) {
-        return Text(l10n.readPermissionRequired);
-      }
       final baseline = _retainedBlockedAlert ?? widget.alert;
-      if (remote.isLoading) {
-        _sawBlockedLoading = true;
+      if (remote.hasError) {
+        final remoteError = remote.error;
+        if (remoteError is DioException &&
+            ReadPermissionRequired.from(remoteError) != null) {
+          return Text(l10n.readPermissionRequired);
+        }
+        activeAlert = baseline;
+      } else if (remote.isLoading) {
         activeAlert = baseline;
       } else if (remote.hasValue &&
           remote.value?.status == AlertLookupStatus.found &&
           remote.value?.alert != null) {
+        final lookup = remote.value!;
         final selected = selectFresherBlockedAlert(
           baseline,
-          remote.value!.alert,
-          allowWithheldRestore: _sawBlockedLoading,
+          lookup.alert,
+          allowWithheldRestore: _isPostOpenFreshLookup(lookup),
         );
         _retainedBlockedAlert = selected;
         activeAlert = selected;

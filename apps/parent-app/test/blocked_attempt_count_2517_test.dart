@@ -456,7 +456,7 @@ void main() {
       expect(find.byType(AlertDetailScreen), findsOneWidget);
       final detailTime =
           tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data!;
-      expect(detailTime, contains('Yesterday'));
+      expect(detailTime, contains('yesterday'));
       expect(detailTime, contains('23:50'));
       final detailCount = tester
           .widget<Text>(find.byKey(const ValueKey('alertDetailAttemptCount')))
@@ -475,7 +475,8 @@ void main() {
       FakeHttpError? nextError;
       final api = _buildApi((req) {
         if (nextError != null) return nextError;
-        if (pending != null) return FakeDeferred(pending!.future);
+        final deferred = pending;
+        if (deferred != null) return FakeDeferred(deferred.future);
         return _alertsPage(alerts, req);
       });
 
@@ -544,7 +545,7 @@ void main() {
       expect(tester.widget<Text>(detailCount).data, contains('11:51'));
 
       // 2nd refresh completes with stale 4@11:48 -> must stay 5@11:51.
-      final completer = pending!;
+      final completer = pending;
       pending = null;
       completer.complete(
         _alertsPage(
@@ -573,7 +574,10 @@ void main() {
       expect(tester.widget<Text>(detailCount).data, isNot(contains('11:42')));
 
       // 4th refresh: 403 permission_required (access loss) is never hidden behind retained state.
-      nextError = const FakeHttpError(403, {'error': 'permission_required'});
+      nextError = const FakeHttpError(403, {
+        'error': 'permission_required',
+        'permission': 'alerts',
+      });
       container.invalidate(alertsProvider);
       container.invalidate(alertByIdProvider('al-app-4'));
       await _flush(tester);
@@ -587,7 +591,8 @@ void main() {
       var alerts = [_webThreatJson()];
       Completer<Object?>? pending;
       final api = _buildApi((req) {
-        if (pending != null) return FakeDeferred(pending!.future);
+        final deferred = pending;
+        if (deferred != null) return FakeDeferred(deferred.future);
         return _alertsPage(alerts, req);
       });
 
@@ -653,7 +658,7 @@ void main() {
       expect(tester.widget<Text>(dialogCount).data, contains('11:51'));
 
       // 2nd refresh returns stale 4@11:48 -> must stay 5@11:51.
-      final completer = pending!;
+      final completer = pending;
       pending = null;
       completer.complete(
         _alertsPage(
@@ -793,7 +798,10 @@ void main() {
       expect(find.textContaining('stale-leaked.test'), findsNothing);
 
       // 403 access loss on legacy dialog drops cached alert body/domain.
-      nextError = const FakeHttpError(403, {'error': 'permission_required'});
+      nextError = const FakeHttpError(403, {
+        'error': 'permission_required',
+        'permission': 'alerts',
+      });
       dialogContainer.invalidate(alertsProvider);
       dialogContainer.invalidate(alertByIdProvider('al-web-del'));
       await _flush(tester);
@@ -979,7 +987,254 @@ void main() {
       detailContainer.invalidate(alertsProvider);
       detailContainer.invalidate(alertByIdProvider('al-web-withheld'));
       await _flush(tester);
-      expect(find.textContaining('restored-permitted.test'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('alertDetailBody'))).data,
+        contains('restored-permitted.test'),
+      );
+    },
+  );
+
+  testWidgets(
+    '#2517 preloaded cache hit (newReads=0) and failed revalidation (hasError+hasValue) never restore a withheld site, while a fresh post-open read does and deletion still wins',
+    (tester) async {
+      // 1) AlertDetailScreen: preload page 1 with permitted 5@11:51, open withheld 5@11:51.
+      var alertReadCount = 0;
+      FakeHttpError? nextError;
+      var alerts = [
+        _webThreatJson(
+          id: 'al-web-cache',
+          attemptCount: 5,
+          lastHour: 11,
+          lastMinute: 51,
+          metadataOverride: const {
+            'domain': 'cached-leaked.test',
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      final api = _buildApi((req) {
+        alertReadCount++;
+        if (nextError != null) return nextError;
+        return _alertsPage(alerts, req);
+      });
+
+      final detailContainer = ProviderContainer(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          wsProvider.overrideWith((_) async => null),
+        ],
+      );
+      addTearDown(detailContainer.dispose);
+
+      // Preload page 1 into alertsProvider cache BEFORE opening the view.
+      final detailPreload =
+          detailContainer.read(alertsProvider(const AlertFilter()).future);
+      await _flush(tester);
+      await detailPreload;
+      final detailReadsBeforeOpen = alertReadCount;
+
+      final withheldBaseline = Alert.fromJson(
+        _webThreatJson(
+          id: 'al-web-cache',
+          attemptCount: 5,
+          lastHour: 11,
+          lastMinute: 51,
+          metadataOverride: const {
+            'siteNameWithheld': true,
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: detailContainer,
+          child: MaterialApp(
+            locale: const Locale('en'),
+            theme: AppTheme.light,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: AlertDetailScreen(
+              alertId: 'al-web-cache',
+              initialAlert: withheldBaseline,
+              nowProvider: () => DateTime(2026, 12, 29, 12, 0),
+            ),
+          ),
+        ),
+      );
+      await _flush(tester);
+
+      // Case 1: cache hit with 0 new HTTP reads must NOT reveal cached-leaked.test.
+      expect(alertReadCount - detailReadsBeforeOpen, 0);
+      expect(find.textContaining('cached-leaked.test'), findsNothing);
+
+      // Case 2: failed revalidation (ordinary offline error) retaining previous hasValue must NOT reveal.
+      nextError = const FakeHttpError(503, {'error': 'service_unavailable'});
+      detailContainer.invalidate(alertsProvider);
+      detailContainer.invalidate(alertByIdProvider('al-web-cache'));
+      await _flush(tester);
+      final detailRemote = detailContainer.read(alertByIdProvider('al-web-cache'));
+      expect(detailRemote.hasError, isTrue);
+      expect(detailRemote.hasValue, isTrue);
+      expect(find.textContaining('cached-leaked.test'), findsNothing);
+
+      // Control: successful post-open live network read restores the permitted domain.
+      nextError = null;
+      alerts = [
+        _webThreatJson(
+          id: 'al-web-cache',
+          attemptCount: 5,
+          lastHour: 11,
+          lastMinute: 51,
+          metadataOverride: const {
+            'domain': 'fresh-permitted.test',
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      detailContainer.invalidate(alertsProvider);
+      detailContainer.invalidate(alertByIdProvider('al-web-cache'));
+      await _flush(tester);
+      expect(alertReadCount, greaterThan(detailReadsBeforeOpen));
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('alertDetailBody'))).data,
+        contains('fresh-permitted.test'),
+      );
+
+      // 2) Legacy AlertDialog: same 3 checks (cache hit, offline hasError+hasValue, fresh control).
+      alertReadCount = 0;
+      nextError = null;
+      alerts = [
+        _webThreatJson(
+          id: 'al-web-cache-dlg',
+          attemptCount: 5,
+          lastHour: 11,
+          lastMinute: 51,
+          metadataOverride: const {
+            'domain': 'cached-leaked.test',
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      final dialogContainer = ProviderContainer(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          wsProvider.overrideWith((_) async => null),
+        ],
+      );
+      addTearDown(dialogContainer.dispose);
+
+      // Preload alertsProvider page 1 with permitted cached-leaked.test.
+      final dialogPreload =
+          dialogContainer.read(alertsProvider(const AlertFilter()).future);
+      await _flush(tester);
+      await dialogPreload;
+
+      // Now AlertsScreen loads a withheld baseline for the same alert id.
+      alerts = [
+        _webThreatJson(
+          id: 'al-web-cache-dlg',
+          attemptCount: 5,
+          lastHour: 11,
+          lastMinute: 51,
+          metadataOverride: const {
+            'siteNameWithheld': true,
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: dialogContainer,
+          child: MaterialApp(
+            locale: const Locale('en'),
+            theme: AppTheme.light,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: AlertsScreen(
+              nowProvider: () => DateTime(2026, 12, 29, 12, 0),
+              liveRefreshInterval: Duration.zero,
+            ),
+          ),
+        ),
+      );
+      await _flush(tester);
+
+      final dialogReadsBeforeOpen = alertReadCount;
+      await tester.tap(find.byKey(const ValueKey('alert-card-al-web-cache-dlg')));
+      await _flush(tester);
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      // Case 1: cache hit with 0 new HTTP reads must NOT reveal cached-leaked.test in dialog.
+      expect(alertReadCount - dialogReadsBeforeOpen, 0);
+      expect(find.textContaining('cached-leaked.test'), findsNothing);
+
+      // Case 2: offline refresh error retaining hasValue must NOT reveal cached-leaked.test in dialog.
+      nextError = const FakeHttpError(503, {'error': 'service_unavailable'});
+      dialogContainer.invalidate(alertsProvider);
+      dialogContainer.invalidate(alertByIdProvider('al-web-cache-dlg'));
+      await _flush(tester);
+      final dlgRemote = dialogContainer.read(alertByIdProvider('al-web-cache-dlg'));
+      expect(dlgRemote.hasError, isTrue);
+      expect(dlgRemote.hasValue, isTrue);
+      expect(find.textContaining('cached-leaked.test'), findsNothing);
+
+      // Control: successful post-open live read restores permitted domain in dialog.
+      nextError = null;
+      alerts = [
+        _webThreatJson(
+          id: 'al-web-cache-dlg',
+          attemptCount: 5,
+          lastHour: 11,
+          lastMinute: 51,
+          metadataOverride: const {
+            'domain': 'fresh-permitted.test',
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      dialogContainer.invalidate(alertsProvider);
+      dialogContainer.invalidate(alertByIdProvider('al-web-cache-dlg'));
+      await _flush(tester);
+      expect(alertReadCount, greaterThan(dialogReadsBeforeOpen));
+      expect(find.textContaining('fresh-permitted.test'), findsOneWidget);
+
+      // 3) Deletion still wins permanently even after a fresh post-open permitted read.
+      final deletedBaseline = Alert.fromJson(
+        _webThreatJson(
+          id: 'al-web-del-fresh',
+          attemptCount: 5,
+          lastHour: 11,
+          lastMinute: 51,
+          metadataOverride: const {
+            'siteNameDeleted': true,
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      );
+      alerts = [
+        _webThreatJson(
+          id: 'al-web-del-fresh',
+          attemptCount: 6,
+          lastHour: 11,
+          lastMinute: 55,
+          metadataOverride: const {
+            'domain': 'must-stay-deleted.test',
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      await tester.pumpWidget(_wrap(
+        AlertDetailScreen(
+          alertId: 'al-web-del-fresh',
+          initialAlert: deletedBaseline,
+          nowProvider: () => DateTime(2026, 12, 29, 12, 0),
+        ),
+        api: api,
+      ));
+      await _flush(tester);
+      expect(find.textContaining('must-stay-deleted.test'), findsNothing);
     },
   );
 
@@ -1108,7 +1363,7 @@ void main() {
       await _flush(tester);
       final dialogTime =
           tester.widget<Text>(find.byKey(const ValueKey('alert-detail-time'))).data!;
-      expect(dialogTime, contains('Yesterday'));
+      expect(dialogTime, contains('yesterday'));
       expect(dialogTime, contains('23:50'));
       final dialogCount = tester
           .widget<Text>(find.byKey(const ValueKey('alert-detail-attempt-count')))
@@ -1123,7 +1378,7 @@ void main() {
       await _flush(tester);
       final detailTime =
           tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data!;
-      expect(detailTime, contains('Yesterday'));
+      expect(detailTime, contains('yesterday'));
       expect(detailTime, contains('23:50'));
       final detailCount = tester
           .widget<Text>(find.byKey(const ValueKey('alertDetailAttemptCount')))
@@ -1283,6 +1538,101 @@ void main() {
         TextDirection.rtl,
       );
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    '#2517 non-Dio refresh error preserves retained 5@11:51 on both AlertDetailScreen and legacy AlertDialog',
+    (tester) async {
+      var failNonDio = false;
+      final appInitial = Alert.fromJson(_appBlockedJson());
+      final appUpdated = Alert.fromJson(
+        _appBlockedJson(attemptCount: 5, lastHour: 11, lastMinute: 51),
+      );
+      final webInitial = Alert.fromJson(_webThreatJson());
+      final webUpdated = Alert.fromJson(
+        _webThreatJson(attemptCount: 5, lastHour: 11, lastMinute: 51),
+      );
+      final api = _buildApi((req) => _alertsPage([_webThreatJson()], req));
+
+      // 1) AlertDetailScreen: 4 -> 5@11:51, then non-Dio StateError keeps 5@11:51.
+      await tester.pumpWidget(_wrap(
+        AlertDetailScreen(
+          alertId: 'al-app-4',
+          initialAlert: appInitial,
+          nowProvider: () => DateTime(2026, 12, 29, 12, 0),
+        ),
+        api: api,
+        extraOverrides: [
+          alertByIdProvider('al-app-4').overrideWith((ref) async {
+            if (failNonDio) throw StateError('non-dio failure');
+            return AlertLookupResult.found(appUpdated);
+          }),
+        ],
+      ));
+      await _flush(tester);
+
+      final detailCount = find.byKey(const ValueKey('alertDetailAttemptCount'));
+      expect(detailCount, findsOneWidget);
+      expect(tester.widget<Text>(detailCount).data, contains('5 times'));
+      expect(tester.widget<Text>(detailCount).data, contains('11:51'));
+
+      failNonDio = true;
+      final detailContainer = ProviderScope.containerOf(
+        tester.element(find.byType(AlertDetailScreen)),
+      );
+      detailContainer.invalidate(alertByIdProvider('al-app-4'));
+      await _flush(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(detailCount, findsOneWidget);
+      expect(tester.widget<Text>(detailCount).data, contains('5 times'));
+      expect(tester.widget<Text>(detailCount).data, contains('11:51'));
+
+      // 2) Legacy AlertsScreen -> inline AlertDialog: 4 -> 5@11:51, then non-Dio StateError keeps 5@11:51.
+      failNonDio = false;
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: const ValueKey('non-dio-dialog-scope'),
+          child: _wrap(
+            AlertsScreen(
+              nowProvider: () => DateTime(2026, 12, 29, 12, 0),
+              liveRefreshInterval: Duration.zero,
+            ),
+            api: api,
+            extraOverrides: [
+              alertByIdProvider('al-web-4').overrideWith((ref) async {
+                if (failNonDio) throw StateError('non-dio failure');
+                return AlertLookupResult.found(webUpdated);
+              }),
+            ],
+          ),
+        ),
+      );
+      await _flush(tester);
+
+      await tester.tap(find.byKey(const ValueKey('alert-card-al-web-4')));
+      await _flush(tester);
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      final dialogCount =
+          find.byKey(const ValueKey('alert-detail-attempt-count'));
+      expect(dialogCount, findsOneWidget);
+      expect(tester.widget<Text>(dialogCount).data, contains('5 times'));
+      expect(tester.widget<Text>(dialogCount).data, contains('11:51'));
+
+      failNonDio = true;
+      final dialogContainer = ProviderScope.containerOf(
+        tester.element(find.byType(AlertDialog)),
+      );
+      dialogContainer.invalidate(alertByIdProvider('al-web-4'));
+      await _flush(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(dialogCount, findsOneWidget);
+      expect(tester.widget<Text>(dialogCount).data, contains('5 times'));
+      expect(tester.widget<Text>(dialogCount).data, contains('11:51'));
+      expect(webInitial.id, 'al-web-4');
     },
   );
 }
