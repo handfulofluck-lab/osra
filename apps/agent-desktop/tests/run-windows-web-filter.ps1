@@ -1217,6 +1217,8 @@ try {
 
     # --- 7c. The new version crashes at each start, before it can try its filter a second time -------------------------
     # Mutants: count only in the process, or only from the second failure on. The second failure comes after a minute.
+    # Only the first start is by hand. Windows makes the others, 15 s and 60 s after a crash, as on a family's computer. A start
+    # by hand between them crosses with Windows' own one, and what looks like the second start is already the third.
     function Get-UpdateStarts { $key = Get-Item 'HKLM:\SOFTWARE\OSRA\WebFilter' -ErrorAction SilentlyContinue; if ($key) { return $key.GetValue('UpdateStarts') } }
     Stop-Service $serviceName
     Start-Hold
@@ -1224,17 +1226,24 @@ try {
     $holder = Start-Process $probe @('listen', '127.0.0.1', '600') -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\holder-crash.out.txt"
     $started.Add($holder)
     Assert-Ok 'update, crashes: a program of an administrator has port 53' ((Wait-Until 30 { [string](Get-Content "$LogDir\holder-crash.out.txt" -Raw) -match 'udp=taken tcp=taken' }) -gt 0)
+    $crashes = Get-Date
+    Start-Service $serviceName
     foreach ($crash in 1, 2) {
-        Start-Service $serviceName
-        Assert-Ok "the check itself, update, crash ${crash}: the start is counted ($(Get-UpdateStarts))" ((Wait-Until 20 { (Get-UpdateStarts) -eq $crash }) -gt 0)
+        $took = Wait-Until 60 { (Get-UpdateStarts) -ge $crash -and (Get-Service4).State -eq 'Running' }
+        $counted = Get-UpdateStarts
+        Assert-Ok "the check itself, update, crash ${crash}: the start is counted ($counted, after $took s)" ($took -gt 0 -and $counted -eq $crash)
         & taskkill.exe /F /PID (Get-Service4).ProcessId | Out-Null
         if ((Wait-Until 20 { (Get-Service4).State -eq 'Stopped' }) -eq 0) { throw "Windows did not notice crash $crash after the update" }
         Clear-DnsClientCache
         Assert-Ok "the check itself, update, crash ${crash}: the rules are still there and no name is answered" ((Get-HoldRules) -eq 8 -and -not (Test-Open $open))
     }
-    Start-Service $serviceName
-    $took = Wait-Until 40 { (Get-HoldRules) -eq 0 }
+    $took = Wait-Until 120 { (Get-HoldRules) -eq 0 }
+    $counted = Get-UpdateStarts
     Assert-Ok "update, crashes: the third start gives the computer its internet back ($took s)" ($took -gt 0 -and (Test-Open $open) -and (Test-Open $blocked))
+    Assert-Ok "the check itself, update, crashes: that was Windows' own start, and the third ($counted)" ($counted -eq 3 -and (Wait-Until 20 { (Get-Service4).State -eq 'Running' }) -gt 0)
+    Write-Host "What Windows wrote about the crashes:"
+    Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; Id = 7031, 7034; StartTime = $crashes } -ErrorAction SilentlyContinue |
+        Sort-Object TimeCreated | ForEach-Object { Write-Host "  $($_.TimeCreated.ToString('HH:mm:ss')) $($_.Message)" }
     $took = Wait-Until 150 { [regex]::Matches([string](Get-Content "$LogDir\api.out.txt" -Raw), 'alert=.*"proxy_failed"').Count -gt $told }
     Assert-Ok "update, crashes: the parent is told that the filter is off ($took s)" ($took -gt 0)
     & taskkill.exe /F /PID $holder.Id | Out-Null
