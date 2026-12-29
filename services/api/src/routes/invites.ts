@@ -62,8 +62,8 @@ export async function inviteIdForSecret(secret: string): Promise<string | null> 
 /** Strip credential material from a parent row before it leaves the API. */
 const sanitizeParent = ({ passwordHash: _ph, mfaSecret: _ms, lastSecurityChangeAt: _lsc, ...rest }: Record<string, unknown>) => rest;
 
-/** An owner whose own family still needs them: a child, another parent, or a plan that is paid for. */
-type OwnFamilyRefusal = "own_family_in_use" | "own_plan_running";
+/** An owner who stays: they own the inviting family itself, or their own family has a child, another parent or a paid plan. */
+type OwnFamilyRefusal = "already_in_this_family" | "own_family_in_use" | "own_plan_running";
 type AcceptRefusal = { ok: false; status: 401 | 403 | 404 | 409; error: string };
 type AcceptDone = { ok: true; familyId: string; role: string; parent: { id: string } & Record<string, unknown> };
 
@@ -79,15 +79,9 @@ export async function findOpenInvite(id: string): Promise<{ email: string } | nu
   return invite && invite.status === "pending" ? { email: token.email } : null;
 }
 
-/**
- * May this owner leave `familyId`? Holds the rows of both families, in the order of their ids so that two owners who
- * invited each other queue. Until the transaction ends nobody can add a child, a parent or a purchase to them.
- */
-async function ownFamilyRefusal(tx: Prisma.TransactionClient, parentId: string, familyId: string, target: string): Promise<OwnFamilyRefusal | "invite_not_found_or_expired" | null> {
-  await tx.$queryRaw`SELECT "id" FROM "Family" WHERE "id" IN (${familyId}, ${target}) ORDER BY "id" FOR UPDATE`;
-  // They are in it already, as its owner.
-  if (familyId === target) return "own_family_in_use";
-  if ((await tx.family.count({ where: { id: target } })) === 0) return "invite_not_found_or_expired";
+/** May this owner leave `familyId`? The caller holds both families, so nobody adds a child, a parent or a purchase now. */
+async function ownFamilyRefusal(tx: Prisma.TransactionClient, parentId: string, familyId: string, target: string): Promise<OwnFamilyRefusal | null> {
+  if (familyId === target) return "already_in_this_family";
   const children = await tx.child.count({ where: { familyId } });
   const others = await tx.parent.count({ where: { familyId, id: { not: parentId } } });
   if (children > 0 || others > 0) return "own_family_in_use";
@@ -139,6 +133,11 @@ export async function acceptInvite(
     if (!mover) return { refused: "unauthorized" as const };
     const left = mover.familyId;
     const owner = mover.role === "owner";
+    // Both families, in the order of their ids, so that two owners who invited each other queue. A deletion takes the
+    // parents first and then the family as well (`lib/accountDeletion.ts`).
+    await tx.$queryRaw`SELECT "id" FROM "Family" WHERE "id" IN (${left}, ${token.familyId}) ORDER BY "id" FOR UPDATE`;
+    // The inviting family may have gone since the invitation was read.
+    if ((await tx.family.count({ where: { id: token.familyId } })) === 0) return { refused: "invite_not_found_or_expired" as const };
     const refused = owner ? await ownFamilyRefusal(tx, parent.id, left, token.familyId) : null;
     if (refused) return { refused };
     // Before the move, so that an open reset of two-step verification never belongs to the family this parent left.

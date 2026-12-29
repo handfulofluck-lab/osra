@@ -586,6 +586,21 @@ describe("family invite page", () => {
     expect(invite.status).toBe("pending");
   });
 
+  it("L15d an owner who opens an invitation to the family they own reads that they are in it, and nothing changes", async () => {
+    // Mutants: give it the words for a family in use, or the heading "You have not joined the family".
+    prismaMock.parent.findUnique.mockResolvedValue({ ...PARENT, role: "owner", familyId: TOKEN.familyId });
+    const res = await (await app()).inject({ method: "POST", url: "/invite/accept", ...form({ token: SECRET, password: PASSWORD }) });
+    expect(res.statusCode).toBe(409);
+    for (const words of ["You are already in this family", "أنت بالفعل في هذه العائلة", "Nothing was changed."]) expect(res.body).toContain(words);
+    expect(res.body).not.toContain("not joined");
+    expect(invite.status).toBe("pending");
+  });
+
+  it("L15e the page says before the button what happens to the family they are in now", async () => {
+    const page = (await (await app()).inject({ method: "GET", url: `/invite/accept?token=${SECRET}` })).body;
+    for (const words of ["you leave the family you are in now", "it is empty, we delete it", "وستغادر العائلة التي أنت فيها الآن"]) expect(page).toContain(words);
+  });
+
   it("L15b the mailed secret together with the password confirms the address; the page or the secret alone doesn't", async () => {
     // Mutants: confirm on GET; confirm before the password is checked; refuse an unconfirmed address here.
     prismaMock.parent.findUnique.mockResolvedValue({ ...PARENT, emailVerifiedAt: null, emailVerificationRequiredAt: new Date(0) });

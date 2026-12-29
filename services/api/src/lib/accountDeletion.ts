@@ -140,6 +140,15 @@ export const KEPT_ON_PARENT_DELETION: Record<string, string> = {
   consentRecord: KEPT_ON_DELETION.consentRecord,
 };
 
+/**
+ * The first step of both deletions: hold the parents, then the family. Accepting an invitation takes them in the same order
+ * (`routes/invites.ts`), so the two queue. Without it each could hold a row that the other needs.
+ */
+const holdForDeletion = (parentIds: string[], familyId: string) => [
+  prisma.$queryRaw`SELECT "id" FROM "Parent" WHERE "id" = ANY(${parentIds}) ORDER BY "id" FOR UPDATE`,
+  prisma.$queryRaw`SELECT "id" FROM "Family" WHERE "id" = ${familyId} FOR UPDATE`,
+];
+
 const deleteManyOf = (model: string, db: Prisma.TransactionClient = prisma): DeleteMany =>
   (db as unknown as Record<string, { deleteMany: DeleteMany }>)[model].deleteMany.bind(
     (db as unknown as Record<string, unknown>)[model],
@@ -191,7 +200,8 @@ export async function eraseFamilyData(familyId: string, onErased: () => void = (
 
   const scope = { familyId, parentIds };
   const names = Object.keys(FAMILY_SCOPED_DELETES);
-  const results = await prisma.$transaction([
+  const [, , ...results] = await prisma.$transaction([
+    ...holdForDeletion(parentIds, familyId),
     ...names.map((name) => deleteManyOf(name)({ where: FAMILY_SCOPED_DELETES[name](scope) })),
     prisma.family.delete({ where: { id: familyId } }),
   ] as never[]);
@@ -230,7 +240,8 @@ export async function eraseParentAccount(parent: { id: string; familyId: string;
   await invalidateSessionsBefore(parent.id);
   const scope = { parentId: parent.id, familyId: parent.familyId, email: parent.email };
   const names = Object.keys(PARENT_SCOPED_DELETES);
-  const results = await prisma.$transaction([
+  const [, , ...results] = await prisma.$transaction([
+    ...holdForDeletion([parent.id], parent.familyId),
     ...names.map((name) => deleteManyOf(name)({ where: PARENT_SCOPED_DELETES[name](scope) })),
     prisma.family.updateMany({ where: { id: parent.familyId }, data: { membersChangedAt: new Date() } }),
   ] as never[]);

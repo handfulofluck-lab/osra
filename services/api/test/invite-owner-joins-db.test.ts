@@ -13,7 +13,7 @@ import { requireDataUrl } from "./prisma-test-urls.js";
  *
  * Mutants: leave out the children, the other parents or the purchases in `ownFamilyRefusal`; count a grant or an ended
  * purchase as paid; end the open reset before the check; leave out `FOR UPDATE` on the families; leave out
- * `eraseEmptyFamily`. Each turns the row of its name red.
+ * `eraseEmptyFamily`; look for the inviting family only for owners; leave out `holdForDeletion`. Each turns the row of its name red.
  */
 const databaseUrl = requireDataUrl(process.env.OSRA_TEST_DATABASE_URL);
 if (process.env.OSRA_REQUIRE_DATABASE_TESTS === "1" && !databaseUrl) {
@@ -40,6 +40,7 @@ vi.mock("ioredis", async () => ({ Redis: (await import("./helpers.js")).MockRedi
 
 const { prisma } = await import("../src/db.js");
 const { acceptInvite } = await import("../src/routes/invites.js");
+const { eraseFamilyData, eraseParentAccount } = await import("../src/lib/accountDeletion.js");
 const { invalidateSessionsBefore } = await import("../src/lib/sessions.js");
 
 const DAY = 24 * 60 * 60_000;
@@ -126,10 +127,10 @@ describeDatabase("an owner accepts an invitation to another family", () => {
     await expectUntouched(own, id);
   });
 
-  it("is refused for an invitation to the family they own", async () => {
+  it("is told that they are in it already, for an invitation to the family they own", async () => {
     const own = await family();
     const id = await invite(own.id, own.parent.email);
-    expect(await accept(id, own)).toEqual({ ok: false, status: 409, error: "own_family_in_use" });
+    expect(await accept(id, own)).toEqual({ ok: false, status: 409, error: "already_in_this_family" });
     await expectUntouched(own, id);
   });
 
@@ -239,5 +240,72 @@ describeDatabase("an owner accepts an invitation to another family", () => {
       const [left] = await prisma.family.findMany({ where: { id: { in: [a.id, b.id] } }, include: { parents: true } });
       expect(left!.parents.map((p) => p.role).sort()).toEqual(["co-parent", "owner"]);
     }
+  });
+
+  it.each(["owner", "co-parent"])("the family that invited goes at the same moment: the invitation of the %s is over, and they stay where they are", async (role) => {
+    const [own, target] = [await family(role), await family()];
+    const id = await invite(target.id, own.parent.email);
+    // The deletion has everything in its hand except this one row.
+    const last = await prisma.alert.create({ data: { familyId: target.id, severity: "info", category: "system", title: "Made-up", body: "Made-up" } });
+    const release = await hold((tx) => tx.$queryRaw`SELECT "id" FROM "Alert" WHERE "id" = ${last.id} FOR UPDATE`);
+    const deleting = eraseFamilyData(target.id);
+    await waiting(1);
+    const joining = accept(id, own);
+    await waiting(2);
+    await release();
+    await deleting;
+    vi.mocked(invalidateSessionsBefore).mockClear();
+    expect(await joining).toEqual({ ok: false, status: 404, error: "invite_not_found_or_expired" });
+    expect(await prisma.parent.findUnique({ where: { id: own.parent.id } })).toEqual(own.parent);
+    expect(await prisma.family.count({ where: { id: { in: [own.id, target.id] } } })).toBe(1);
+  });
+
+  it("an owner deletes the family and joins another at the same moment: the first one counts, nobody waits in a circle", async () => {
+    for (const first of ["deletion", "join"]) {
+      const [own, target] = [await family(), await family()];
+      const id = await invite(target.id, own.parent.email);
+      const old = await purchase(own.id, { status: "expired", expiresAt: new Date(Date.now() - DAY) });
+      const last = await prisma.alert.create({ data: { familyId: own.id, severity: "info", category: "system", title: "Made-up", body: "Made-up" } });
+      const release = await hold((tx) => first === "join"
+        ? tx.$queryRaw`SELECT "id" FROM "family_purchases" WHERE "id" = ${old.id} FOR UPDATE`
+        : tx.$queryRaw`SELECT "id" FROM "Alert" WHERE "id" = ${last.id} FOR UPDATE`);
+      const outcome = (work: Promise<unknown>) => work.then((value) => value, (error: { code?: string }) => error.code);
+      const run = { deletion: () => outcome(eraseFamilyData(own.id)), join: () => outcome(accept(id, own)) };
+      const one = run[first as keyof typeof run]();
+      await waiting(1);
+      const two = run[first === "join" ? "deletion" : "join"]();
+      await waiting(2);
+      await release();
+      if (first === "deletion") {
+        expect(await one).toMatchObject({ deleted: "family" });
+        expect(await two).toMatchObject({ ok: false, status: 401 });
+        expect(await prisma.parent.count({ where: { id: own.parent.id } })).toBe(0);
+      } else {
+        expect(await one).toMatchObject({ ok: true });
+        // Nothing left to delete ("record not found"): the whole deletion is taken back.
+        expect(await two).toBe("P2025");
+        await expectJoined(own, target);
+      }
+      expect(await prisma.family.count({ where: { id: { in: [own.id, target.id] } } })).toBe(1);
+    }
+  });
+
+  it("a co-parent deletes the account and joins another family at the same moment: the account goes", async () => {
+    const [left, target] = [await family(), await family()];
+    const parent = await parentIn(left.id, "co-parent");
+    const reset = await prisma.mfaResetRequest.create({ data: { parentId: parent.id, familyId: left.id } });
+    const id = await invite(target.id, parent.email);
+    const token = await prisma.parentPushToken.create({ data: { parentId: parent.id, token: randomUUID(), platform: "android" } });
+    const release = await hold((tx) => tx.$queryRaw`SELECT "id" FROM "ParentPushToken" WHERE "id" = ${token.id} FOR UPDATE`);
+    // It has deleted the open reset already, which the join wants to end.
+    const deleting = eraseParentAccount(parent);
+    await waiting(1);
+    const joining = accept(id, { id: left.id, parent });
+    await waiting(2);
+    await release();
+    expect(await deleting).toMatchObject({ deleted: "parent" });
+    expect(await joining).toMatchObject({ ok: false, status: 401 });
+    expect(await prisma.parent.count({ where: { id: parent.id } })).toBe(0);
+    expect(await prisma.mfaResetRequest.count({ where: { id: reset.id } })).toBe(0);
   });
 });

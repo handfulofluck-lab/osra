@@ -245,13 +245,13 @@ function invitePage(token: string, error?: InviteError): string {
     h("You are invited to a family on OSRA") +
       err(copy?.en) +
       p("Enter your OSRA password to join the family.") +
-      p("Your account moves to this family. If you set up a family of your own in OSRA, you will no longer see it.") +
+      p("Your account moves to this family, and you leave the family you are in now. If that family is your own and it is empty, we delete it.") +
       p("No OSRA account yet? First install the OSRA app and create an account with the email address this invitation was sent to. Then open this link again to join the family. The invitation is valid for 7 days.") +
       form(true),
     h("دعوة للانضمام إلى عائلة في تطبيق أسرة") +
       err(copy?.ar) +
       p("أدخل كلمة مرور حسابك في تطبيق أسرة للانضمام إلى العائلة.") +
-      p("سينتقل حسابك إلى هذه العائلة. وإن كنت قد أنشأت عائلة خاصة بك في تطبيق أسرة، فلن تراها بعد ذلك.") +
+      p("سينتقل حسابك إلى هذه العائلة، وستغادر العائلة التي أنت فيها الآن. وإذا كانت تلك العائلة عائلتك الخاصة وكانت فارغة، فسنحذفها.") +
       p("ليس لديك حساب بعد؟ أولًا، ثبّت تطبيق أسرة وأنشئ فيه حسابًا بالبريد الإلكتروني الذي وصلتك عليه هذه الدعوة. ثم افتح هذا الرابط مرة أخرى للانضمام إلى العائلة. الدعوة صالحة لمدة 7 أيام.") +
       form(false),
   );
@@ -273,6 +273,13 @@ const inviteOwnFamilyPage = (copy: Copy) =>
   page(
     h("You have not joined the family") + p(copy.en) + p("Nothing was changed."),
     h("لم تنضم إلى العائلة") + p(copy.ar) + p("لم يتغيّر شيء."),
+  );
+
+/** Only after the password was right, too: the invited person owns the family that invited them. */
+const inviteAlreadyInPage = () =>
+  page(
+    h("You are already in this family") + p("Nothing was changed."),
+    h("أنت بالفعل في هذه العائلة") + p("لم يتغيّر شيء."),
   );
 
 const inviteDonePage = () =>
@@ -493,6 +500,7 @@ export async function linkPageRoutes(app: FastifyInstance) {
 
     const result = await acceptInvite(found.id, parent, "mailed_secret", req.log);
     if (!result.ok) {
+      if (result.error === "already_in_this_family") return sendPage(reply, 409, inviteAlreadyInPage());
       const own = INVITE_OWN_FAMILY[result.error];
       return own ? sendPage(reply, 409, inviteOwnFamilyPage(own)) : sendPage(reply, 404, inviteExpiredPage());
     }
