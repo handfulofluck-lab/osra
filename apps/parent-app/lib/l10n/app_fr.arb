@@ -212,13 +212,7 @@
   "searchSafetyTooltip": "Recherche & sécurité web",
   "editRules": "Modifier les règles",
   "bornOn": "Date de naissance : {date}",
-  "@bornOn": {
-    "placeholders": {
-      "date": {
-        "type": "String"
-      }
-    }
-  },
+  "@bornOn": {"placeholders": {"date": {"type": "String"}}},
   "socialMonitoringTitle": "Suivi social",
   "devices": "Appareils",
   "pairADevice": "Associer un appareil",

@@ -345,6 +345,9 @@ final _alerts = [
   ScreenCase('alert-iphone-access-request',
       route: '/alerts/al-iphone-access',
       routes: (f) => f.routes(alerts: [f.iphoneAccessRequest])),
+  ScreenCase('alerts.iphone-access-request',
+      route: '/alerts',
+      routes: (f) => f.routes(alerts: [f.iphoneAccessRequest])),
   // #2517: repeated blocked app and blocked site attempts in P-14 list, legacy list, detail pages, and legacy dialog.
   ScreenCase('alerts.blocked-grouped',
       route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),
