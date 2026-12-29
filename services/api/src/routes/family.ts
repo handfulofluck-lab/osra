@@ -22,12 +22,13 @@ import { getRedis } from "../redis.js";
 import { dayKey, eraseChildData, familyUsageCalendar, screenTimeTodayFromDb, usageDay } from "../lib/usageModel.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
 import { isValidTimeZone, utcOffsetMinutes } from "../lib/digestSchedule.js";
-import { ReauthSchema, checkReauth, consentHeldElsewhere } from "../lib/accountDeletion.js";
+import { ReauthSchema, checkReauth } from "../lib/accountDeletion.js";
 import { eraseFamilyAndTell } from "../lib/familyDeletedMail.js";
 import { parentEmailLocale } from "../lib/mfaResetNotices.js";
 import { confirmedOutside } from "../lib/restoreRecord.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { getEmailSender } from "../lib/email/index.js";
+import { emailVerificationSent } from "../lib/emailVerification.js";
 import { childDeletedEmail } from "../lib/email/templates.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
@@ -144,7 +145,10 @@ export async function familyRoutes(app: FastifyInstance) {
     const caller = parents.find((p) => p.id === user.sub);
     if (caller && caller.emailVerificationRequired && !caller.emailVerified) {
       const { parents: _p, storeAccountId: _s, children: _c, membersChangedAt: _m, ...familyBare } = family;
-      return { family: { ...familyBare, children: [] }, parent, parents, children: [], devices: [], childDataWithheld: true };
+      // #2251: registration answers the same for every address, so the signed-in parent learns here that the
+      // confirmation email did not go out. Older apps ignore the field.
+      const waiting = { ...caller, emailVerificationSent: await emailVerificationSent(user.sub) };
+      return { family: { ...familyBare, children: [] }, parent: waiting, parents, children: [], devices: [], childDataWithheld: true };
     }
     // Strip internal secrets and push tokens from parent-facing payloads, and include screenTimeTodayMinutes (FLT-02)
     const redis = getRedis();
@@ -623,7 +627,6 @@ export async function familyRoutes(app: FastifyInstance) {
    * The body is required: `{ password, mfaCode? }`, the code when MFA is on. A wrong value is
    * `401 reauth_failed`, counted with the auth routes' limits (`AUTH_RATE_LIMIT`, fails closed), so a
    * stolen session cannot guess the password through this route faster than through `/login`.
-   * `409 consent_records_held`: see `consentHeldElsewhere`.
    *
    * Every parent of the family gets one email about it (#2401); the answer doesn't wait for them.
    */
@@ -637,10 +640,6 @@ export async function familyRoutes(app: FastifyInstance) {
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
     if (await refusedAfterReset(parent.id, reply)) return reply;
-    const parentIds = (await prisma.parent.findMany({ where: { familyId: parent.familyId }, select: { id: true } })).map((p) => p.id);
-    if ((await consentHeldElsewhere(parentIds, parent.familyId)) > 0) {
-      return reply.code(409).send({ error: "consent_records_held" });
-    }
     const locale = await parentEmailLocale(parent.id, req);
     const erased = await eraseFamilyAndTell({ id: parent.id, familyId: parent.familyId, from: "app", locale }, req.log);
     return reply.code(200).send({ ...erased, ...(await confirmedOutside(parent.familyId)) });

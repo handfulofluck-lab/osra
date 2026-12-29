@@ -266,13 +266,15 @@ describe("#2400 the family is deleted after seven days", () => {
       expect((await step(await newLink(GUARDIAN.email), "wait")).body).not.toContain("will be deleted on");
       expect(rows).toHaveLength(0);
     });
-    it("ends when a parent holds a consent for a child in another family, or the owner has left the family", async () => {
+    it("doesn't end because a parent gave consent for a child in an earlier family", async () => {
       await start();
       await tick(6 * DAY);
       prismaMock.consentRecord.count.mockResolvedValue(1);
-      expect((await tick(7 * DAY)).ended).toBe(1);
-      rows[0]!.state = "waiting";
-      prismaMock.consentRecord.count.mockResolvedValue(0);
+      expect(await tick(7 * DAY)).toMatchObject({ deleted: 1, ended: 0 });
+    });
+    it("ends when the owner has left the family", async () => {
+      await start();
+      await tick(6 * DAY);
       parents[0]!.familyId = "fam-9";
       expect((await tick(7 * DAY)).ended).toBe(1);
       expect(deleted()).toBe(false);

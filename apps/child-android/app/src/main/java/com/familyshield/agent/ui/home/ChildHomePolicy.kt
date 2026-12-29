@@ -75,13 +75,36 @@ object ChildHomePolicy {
     /** U83 / Arabic Bureau 7207285631: hide the inside-ring unit caption above 1.3x text scale. */
     const val RING_CAPTION_MAX_FONT_SCALE: Float = 1.3f
 
+    private const val RING_NUMBER_MAX_SP = 48f
+
+    /** Room for the number inside the 172 dp ring, clear of its 16 dp stroke. */
+    private const val RING_NUMBER_WIDTH_DP = 120f
+
+    /** Width of one bold digit as a part of the text size, rounded up so other phone fonts fit too. */
+    private const val WIDEST_DIGIT_EM = 0.7f
+
     private val HH_MM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
     /** Formats an integer with Western ASCII digits (`0-9`) regardless of the active device locale (#1191). */
     fun formatWesternInt(value: Int): String = String.format(Locale.US, "%d", value)
 
-    /** True when the ring's unit caption fits inside the 96 dp ring without colliding with the number or stroke. */
+    /** True when the ring's unit caption fits inside the ring without colliding with the number or stroke. */
     fun shouldShowRingCaption(fontScale: Float): Boolean = fontScale <= RING_CAPTION_MAX_FONT_SCALE
+
+    /** Room for the caption, which sits lower than the number, where the ring is narrower. */
+    private const val RING_CAPTION_WIDTH_DP = 110f
+
+    /** True when a caption this wide stays clear of the ring's stroke on one line. */
+    fun ringCaptionFits(widthDp: Float): Boolean = widthDp <= RING_CAPTION_WIDTH_DP
+
+    /**
+     * The size of the number inside the ring. It is as big as the design allows (48 sp), and smaller when more
+     * digits or larger text would run past the ring: a clipped "1380" reads "138", which is a wrong answer.
+     */
+    fun ringNumberSp(number: String, fontScale: Float): Float {
+        val digits = number.count { it.isDigit() }.coerceAtLeast(1)
+        return (RING_NUMBER_WIDTH_DP / (digits * WIDEST_DIGIT_EM * fontScale)).coerceAtMost(RING_NUMBER_MAX_SP)
+    }
 
     fun timeBudget(
         ruleSet: RuleSetDto?,
@@ -153,6 +176,14 @@ object ChildHomePolicy {
         if (s == e) return null
         return s.format(HH_MM)
     }
+
+    /**
+     * True when a "more time" answer received at [answerAtMs] belongs to the request sent at [requestSentAtMs].
+     * Both are this phone's own clock. Extra time given before the request was sent, or with no request at all,
+     * is not an answer to it.
+     */
+    fun isAnswerTo(requestSentAtMs: Long?, answerAtMs: Long): Boolean =
+        requestSentAtMs != null && answerAtMs >= requestSentAtMs
 
     /** Classifies a local pending request under the G10 age-out rule. */
     fun pendingStatus(pending: PendingChildRequest?, nowMs: Long): PendingRequestStatus {

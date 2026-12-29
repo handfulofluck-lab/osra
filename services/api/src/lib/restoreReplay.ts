@@ -123,9 +123,7 @@ const STEPS: Record<string, Step> = {
       where: { id: subjectId, protectionEndConfirmedAt: null },
       data: { protectionEndConfirmedAt: new Date(at), protectionEndConfirmedBy: by },
     });
-    await closeWithoutBirthDate(subjectId);
     await prisma.ruleSet.updateMany({ where: { childId: subjectId }, data: { rulesVersion: { increment: 1 } } });
-    await expireEndedCommands(subjectId);
   },
   previews_off: ({ subjectId, at }) => prisma.family.updateMany({
     where: { id: subjectId, incomingPreviewsEnabled: true },
@@ -344,6 +342,19 @@ export interface ReplayOptions {
   env?: NodeJS.ProcessEnv;
 }
 
+/**
+ * Only after the last act, because a time zone that changed later in the record can open or close a child too. And only the
+ * children of this record: an older mark stays on a child whom a birthday has opened since, and that child is protected.
+ */
+async function keepEndedClosed(acts: readonly RecordedAct[]): Promise<void> {
+  const id = { in: [...new Set(acts.filter((act) => act.kind === "protection_ended").map((act) => act.subjectId))] };
+  const ended = await prisma.child.findMany({ where: { id, protectionEndConfirmedAt: { not: null } }, select: { id: true } });
+  for (const { id } of ended) {
+    await closeWithoutBirthDate(id);
+    await expireEndedCommands(id);
+  }
+}
+
 export async function replayRestoreRecord(store: RestoreRecordStore, opts: ReplayOptions): Promise<ReplayPlan> {
   const log = opts.log ?? (() => undefined);
   const plan = await readReplayPlan(store, opts.lostAt);
@@ -359,6 +370,7 @@ export async function replayRestoreRecord(store: RestoreRecordStore, opts: Repla
     }
     if ((i + 1) % 500 === 0) log(`${i + 1} of ${plan.acts.length} acts done again`);
   }
+  await keepEndedClosed(plan.acts);
   const now = new Date();
   await endLinksAndCodes(now);
   await endWaitingCommands(now);

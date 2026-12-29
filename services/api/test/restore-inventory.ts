@@ -162,6 +162,8 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
   DeviceApp: { safe: { [REPORTED]: "packageId label isSystem essential icon" }, fact: "id deviceId updatedAt" },
   // Written by the server or a phone, never by a parent. They go with the family, parent, child or device that is in the record.
   AiScanUsage: { fact: "id familyId day scans aiCalls" },
+  // The running total of the monthly SMS limit. After a restore it lacks only the texts sent after the backup.
+  SmsSpend: { fact: "month micro sosRefusedAt" },
   DigestSend: { fact: "id familyId kind period sentAt failedReason" },
   ChildBirthYearChange: { fact: "id familyId childId parentId fromYear toYear fromDate toDate createdAt" },
   PinOpening: { fact: "deviceId reportId openedAt openUntil ended wokenAt lockedAgainAt closedAt" },

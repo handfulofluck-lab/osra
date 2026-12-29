@@ -157,7 +157,10 @@ interface EmailCatalog {
   sosZoneSuffix: string;
   sosBodyPressedNamed: string;
   sosBodyPressedGeneric: string;
+  sosBodyReceivedNamed: string;
+  sosBodyReceivedGeneric: string;
   sosMapLinkLabel: string;
+  sosArrivedLate: string;
   sosPositionTime: string;
   sosPositionTimeUnknown: string;
   sosBodyAction: string;
@@ -214,6 +217,12 @@ interface EmailCatalog {
   mfaResetPushOtherStarted: string;
   mfaResetPushOtherReminder: string;
   mfaResetPushOtherDone: string;
+  afterRestoreTitle: string;
+  afterRestoreBody: string;
+  afterRestoreRules: string;
+  afterRestoreNotifications: string;
+  afterRestoreBirthDates: string;
+  afterRestoreDevices: string;
 }
 
 function loadCatalog(lang: EmailLanguage): EmailCatalog {
@@ -917,7 +926,12 @@ export function sosAlertEmail(
   to: string,
   opts: {
     childName: string;
+    /** When the child pressed, or the arrival when that is not known. */
     triggeredAtIso: string;
+    /** `triggeredAtIso` is only the arrival: the text says "received" and never "pressed" (#2027). */
+    pressTimeUnknown?: boolean;
+    /** It reached OSRA well after the press, for example because the phone was offline. */
+    arrivedLate?: boolean;
     timeZone?: string | null;
     /** `takenAt` is when the phone was there: a map link looks current even when the position is old (#2027). */
     location?: { lat: number; lng: number; takenAt?: Date | null } | null;
@@ -946,12 +960,16 @@ export function sosAlertEmail(
     const zoneSuffix = showZone ? interpolateText(c.sosZoneSuffix, { timeZone }) : "";
     const when = `${formattedWhen}${zoneSuffix}`;
 
+    const [named, generic] = opts.pressTimeUnknown
+      ? [c.sosBodyReceivedNamed, c.sosBodyReceivedGeneric]
+      : [c.sosBodyPressedNamed, c.sosBodyPressedGeneric];
     const pressedLine: TextPart = name
-      ? interpolatePart(c.sosBodyPressedNamed, { childName: isolatedNamePart(name), when })
-      : interpolateText(c.sosBodyPressedGeneric, { when });
+      ? interpolatePart(named, { childName: isolatedNamePart(name), when })
+      : interpolateText(generic, { when });
 
     const body: TextPart[] = [
       pressedLine,
+      ...(opts.arrivedLate ? [c.sosArrivedLate] : []),
       ...(mapUrl && coords
         ? [
             {
@@ -1095,6 +1113,33 @@ export function timeZoneProtectionEndedEmail(
     };
   }, locale);
   return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).protectionEndedTitle), html, text };
+}
+
+/** Once after a restore from a backup: what may be missing and what to look at. It names no reason and no child. */
+export function afterRestoreEmail(
+  to: string,
+  opts: { from: Date; to: Date; timeZone?: string | null; notifications: boolean; datesOfBirth: boolean },
+  locale: Locale = "both",
+): EmailMessage {
+  const timeZone = resolveValidTimeZone(opts.timeZone);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const zone = interpolateText(c.sosZoneSuffix, { timeZone });
+    // The Arabic sentence says "day" before each time, so the name of the day has to follow.
+    const day = (at: Date) => (lang === "ar" ? `${new Intl.DateTimeFormat("ar", { weekday: "long", timeZone }).format(at)} ` : "");
+    const when = (at: Date) => `${day(at)}${formatSosTimestamp(lang, at, timeZone)}${zone}`;
+    return {
+      title: c.afterRestoreTitle,
+      body: [
+        interpolateText(c.afterRestoreBody, { from: when(opts.from), to: when(opts.to) }),
+        c.afterRestoreRules,
+        ...(opts.notifications ? [c.afterRestoreNotifications] : []),
+        ...(opts.datesOfBirth ? [c.afterRestoreBirthDates] : []),
+        c.afterRestoreDevices,
+      ],
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).afterRestoreTitle), html, text };
 }
 
 /** The server filled the zone and nobody has confirmed it. Only the owner's email has `zone`, and asks. */

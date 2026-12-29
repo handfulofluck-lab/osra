@@ -112,6 +112,36 @@ public sealed class Installer625Tests
         Assert.Contains("Return=\"ignore\"", action);
     }
 
+    // #624. Whether the tray ends and comes back is tried on a real installation. Mutants: close it only for the person who
+    // removes OSRA; close it after the files; let a failure block the removal; let Windows Installer ask about it.
+    [Fact]
+    public void RemovalAndUpdateCloseTheTrayForEverybody()
+    {
+        var wxs = ReadWxs();
+        Assert.Contains("<Custom Action=\"CloseTray\" After=\"WebFilterCleanup\" Condition=\"REMOVE=&quot;ALL&quot;\" />", wxs);
+        Assert.Contains("<Property Id=\"MSIRESTARTMANAGERCONTROL\" Value=\"Disable\" />", wxs);
+        var action = wxs[wxs.IndexOf("<CustomAction Id=\"CloseTray\"", StringComparison.Ordinal)..];
+        action = action[..action.IndexOf("/>", StringComparison.Ordinal)];
+        Assert.Contains("Execute=\"deferred\"", action);
+        Assert.Contains("Impersonate=\"no\"", action);
+        Assert.Contains("Return=\"ignore\"", action);
+    }
+
+    // #2287. The limit itself is tried on a real installation in run-windows-msi-lifecycle.ps1. Mutants: other words; a build
+    // number on the page; ask only one of the two numbers.
+    [Fact]
+    public void AWindowsThatIsTooOldIsToldInPlainWordsWhatToDo()
+    {
+        var launch = System.Xml.Linq.XDocument.Parse(ReadWxs()).Descendants().Single(element => element.Name.LocalName == "Launch");
+        var message = launch.Attribute("Message")!.Value;
+        Assert.Equal("Update Windows first\r\n\r\nOSRA Kids needs Windows 11, or Windows 10 with all its updates. "
+            + "Open Windows Update, install everything it offers, then start this installer again.", message);
+        var condition = launch.Attribute("Condition")!.Value;
+        Assert.StartsWith("Installed OR ", condition);
+        Assert.Contains("OSRAWINDOWSBUILD >= 22000", condition);
+        Assert.Contains("OSRAWINDOWSBUILD = 19045 AND OSRAWINDOWSUPDATE AND", condition);
+    }
+
     [Fact]
     public void CiBuildsBothUnsignedArchitecturesRunsTheLifecycleAndTheSigningScriptTest()
     {

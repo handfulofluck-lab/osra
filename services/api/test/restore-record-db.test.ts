@@ -481,8 +481,11 @@ describeDatabase("after a restore from a backup", () => {
         bucket.down = false;
         bucket.files.clear(); // only the comparison looks at the files of before
         complaints.mockClear();
-        vi.advanceTimersByTime(2_000);
-        await vi.waitFor(() => expect(said()).toContain("missing or different"), { interval: 20 });
+        // A copy that began while the bucket was away can still be running, and the server skips a turn meanwhile.
+        await vi.waitFor(() => {
+          vi.advanceTimersByTime(2_000);
+          expect(said()).toContain("missing or different");
+        }, { interval: 20 });
         expect(closed).not.toHaveBeenCalled();
       });
 
@@ -653,7 +656,7 @@ describeDatabase("after a restore from a backup", () => {
       await prisma.alert.update({ where: { id: closed.id }, data: { acknowledged: true } });
       await seal();
       await restore();
-      await getRedis().set(`jobs:sos-reminder:${stillOpen.id}:2`, "sent before the loss, which the backup doesn't know");
+      await getRedis().set(`jobs:sos-reminder:${stillOpen.id}:${10 * 60_000}`, "sent before the loss, which the backup doesn't know");
       await replay(lostAt);
       await open(RESTORED);
       const opened = lostAt.getTime() + 3 * hour; // the server was away for three hours
@@ -947,6 +950,43 @@ describeDatabase("after a restore from a backup", () => {
         expect((await prisma.child.findUniqueOrThrow({ where: { id: byZone.child.id } })).birthDate).toEqual(born(11));
         expect((await prisma.ruleSet.findUniqueOrThrow({ where: { childId: before.child.id } })).rulesVersion).toBeGreaterThan(2);
       });
+
+      it("a child whose protection ended long ago and who has turned 13 since keeps the date and stays protected", async () => {
+        const [grown, ended] = [await family(), await family()];
+        for (const f of [grown, ended]) {
+          await prisma.child.update({ where: { id: f.child.id }, data: { birthDate: born(14), birthYear: born(14).getUTCFullYear() } });
+          await prisma.ruleSet.create({ data: defaultRuleSetRow(f.child.id) });
+        }
+        // A date below 13 closed this child in the US and left the mark. The birthday opened the gate, and the mark stays.
+        await prisma.family.update({ where: { id: grown.familyId }, data: { region: "US", timezone: "America/New_York", timezoneSource: "parent" } });
+        await prisma.child.update({ where: { id: grown.child.id }, data: { protectionEndConfirmedAt: new Date(Date.now() - 400 * 86_400_000), protectionEndConfirmedBy: grown.parent.id } });
+        expect(await active(grown)).toBe(true);
+        await seal();
+        await backup();
+        expect(await updateChildProfile({ childId: ended.child.id, parentId: ended.parent.id, data: { birthDate: born(20) }, confirmEndsProtection: true })).toMatchObject({ ok: true });
+        await lose();
+        await twice();
+        expect(await active(ended)).toBe(false);
+        expect(await active(grown)).toBe(true);
+        expect((await prisma.child.findUniqueOrThrow({ where: { id: grown.child.id } })).birthDate).toEqual(born(14));
+      });
+
+      it("a child closed by a time zone and then by a date of birth stays closed when the time zone goes back", async () => {
+        const f = await family();
+        await prisma.child.update({ where: { id: f.child.id }, data: { birthDate: born(11), birthYear: born(11).getUTCFullYear() } });
+        await prisma.ruleSet.create({ data: defaultRuleSetRow(f.child.id) });
+        await seal();
+        await backup();
+        const zone = (timezone: string) => chooseFamilyTimeZone({ familyId: f.familyId, parentId: f.parent.id, timezone, confirmEndsProtection: true });
+        await zone("America/New_York");
+        expect(await updateChildProfile({ childId: f.child.id, parentId: f.parent.id, data: { birthDate: born(20) }, confirmEndsProtection: true })).toMatchObject({ ok: true });
+        await zone("Asia/Dubai");
+        expect(await active(f)).toBe(false);
+        await lose();
+        await twice();
+        expect(await active(f)).toBe(false);
+        expect(await prisma.family.findUnique({ where: { id: f.familyId } })).toMatchObject({ timezone: "Asia/Dubai" });
+      });
     });
 
     it("a changed contact list, a muted sender and a new date of birth are named for a second look, without who or when", async () => {
@@ -1229,6 +1269,9 @@ describeDatabase("after a restore from a backup", () => {
       const checked = await run([command, "check", ...lost]);
       expect(checked, checked.out).toMatchObject({ code: 0 });
       expect(checked.out).toContain('"family_deleted":1');
+      expect(checked.out).toContain("the age rules DO NOT apply here");
+      expect((await run([command, "check", ...lost], { NODE_ENV: "production" })).out).toContain("the age rules apply here");
+      expect((await run([command, "check", ...lost], { NODE_ENV: "production", OSRA_DEPLOYMENT_SCOPE: "staging" })).out).toContain("DO NOT apply");
       expect(await prisma.family.count({ where: { id: f.familyId } })).toBe(1);
       const acts = /"acts":(\d+)/.exec(checked.out)![1];
       const replayed = await run([command, "replay", ...lost, "--acts", acts, "--by", "test"]);

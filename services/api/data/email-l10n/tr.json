@@ -126,7 +126,10 @@
   "sosZoneSuffix": " ({timeZone})",
   "sosBodyPressedNamed": "{childName}, {when} tarihinde OSRA’daki SOS düğmesine bastı.",
   "sosBodyPressedGeneric": "Çocuğunuz {when} tarihinde OSRA’daki SOS düğmesine bastı.",
+  "sosBodyReceivedNamed": "{childName} adlı çocuğunuzdan gelen SOS uyarısı OSRA’ya {when} tarihinde ulaştı.",
+  "sosBodyReceivedGeneric": "Çocuğunuzdan gelen SOS uyarısı OSRA’ya {when} tarihinde ulaştı.",
   "sosMapLinkLabel": "Konumu haritada gör",
+  "sosArrivedLate": "Uyarı geç ulaştı.",
   "sosPositionTime": "Konumun alındığı zaman: {when}.",
   "sosPositionTimeUnknown": "Bu konumun alındığı zaman bilinmiyor.",
   "sosBodyAction": "Uyarıyı görmek ve çocuğunuzu kontrol ettikten sonra kapatmak için OSRA’yı hemen açın.",
@@ -182,5 +185,11 @@
   "mfaResetPushOwn": "İki adımlı doğrulamanızı sıfırlama işlemi başladı. Siz değilseniz durdurmak için giriş yapın.",
   "mfaResetPushOtherStarted": "Ailenizdeki bir ebeveyn iki adımlı doğrulamayı sıfırlamak istedi. E-postanızı kontrol edin.",
   "mfaResetPushOtherReminder": "Bir ebeveynin iki adımlı doğrulaması yakında sıfırlanabilir. E-postanızı kontrol edin.",
-  "mfaResetPushOtherDone": "Bir ebeveynin iki adımlı doğrulaması sıfırlandı. E-postanızı kontrol edin."
+  "mfaResetPushOtherDone": "Bir ebeveynin iki adımlı doğrulaması sıfırlandı. E-postanızı kontrol edin.",
+  "afterRestoreTitle": "Lütfen ailenizin ayarlarını kontrol edin",
+  "afterRestoreBody": "OSRA’yı bir yedekten geri yüklememiz gerekti. {from} ile {to} arasında yapılan değişiklikler eksik olabilir. Lütfen bunları bir kez kontrol edin:",
+  "afterRestoreRules": "Kurallar, süre sınırları ve engellenen siteler: her şey ayarladığınız gibi mi?",
+  "afterRestoreNotifications": "Bildirimler ve mesaj kontrolleri: doğru kişiler ve uyarılar açık mı?",
+  "afterRestoreBirthDates": "Doğum tarihleri: her çocuk için hâlâ doğru mu?",
+  "afterRestoreDevices": "Cihazlar: bu süre içinde bir cihaz bağladıysanız yeniden bağlayın. Çocuğunuzun sayfasını açın ve \"Cihaz eşleştir\" seçeneğine dokunun."
 }
