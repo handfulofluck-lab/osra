@@ -9,12 +9,8 @@ import '../theme/app_tokens.dart';
 bool isTightForWords(BuildContext context) =>
     MediaQuery.sizeOf(context).width < 360 && MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
-/// How large a title grows where words are tight: less than the text under it, as Flutter's app bar titles do.
-/// It is still the largest text, and its long words stay whole. Null keeps the phone's own text size.
-TextScaler? tightTitleScaler(BuildContext context) =>
-    isTightForWords(context) ? MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5) : null;
-
-/// A dialog title that takes [tightTitleScaler].
+/// A dialog title that grows less than the text under it where words are tight, as Flutter's app bar titles
+/// do. It is still the largest text of the dialog, and its long words stay whole.
 class FittingDialogTitle extends StatelessWidget {
   const FittingDialogTitle(this.title, {super.key});
 
@@ -23,7 +19,7 @@ class FittingDialogTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
         title,
-        textScaler: tightTitleScaler(context),
+        textScaler: isTightForWords(context) ? MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5) : null,
       );
 }
 
@@ -69,16 +65,20 @@ class SegmentsOrWrap extends StatelessWidget {
 /// Formats a device's platform and optional OS version into a clean,
 /// human-readable label (for example `Android 14` or `iOS 17.4`).
 /// The version belongs to the system, so it is "iOS"; without one the device is an "iPhone".
+/// A computer sends its version as `Microsoft Windows NT 10.0.19045.0`, so it reads `Windows 10` ([windowsName]).
 /// Returns the version alone or an empty string when [platform] is blank so no
 /// untranslated fallback word is introduced in code.
 String formatDevicePlatformLabel(String platform, String osVersion) {
   final trimmedPlatform = platform.trim();
   final normalized = trimmedPlatform.toLowerCase();
+  if (normalized == 'windows') return windowsName(osVersion);
   final String base;
   if (normalized == 'android') {
     base = 'Android';
   } else if (normalized == 'ios') {
     base = osVersion.trim().isEmpty ? 'iPhone' : 'iOS';
+  } else if (normalized == 'macos') {
+    base = 'macOS';
   } else {
     base = trimmedPlatform;
   }
@@ -91,6 +91,22 @@ String formatDevicePlatformLabel(String platform, String osVersion) {
     return base;
   }
   return trimmedVersion;
+}
+
+final _windowsVersion = RegExp(r'\b10\.0\.(\d{4,6})(?:\.\d+)?\b');
+
+/// The number Windows gives itself, `10.0.19045`, out of whatever the computer sent; null without one.
+String? windowsBuildNumber(String osVersion) {
+  final build = _windowsVersion.firstMatch(osVersion)?.group(1);
+  return build == null ? null : '10.0.$build';
+}
+
+/// `Windows 10` or `Windows 11`. Both call themselves 10.0, and only the build tells them apart: 11 begins at 22000.
+/// Without a build it is `Windows`: a guess would be wrong on half of the computers.
+String windowsName(String osVersion) {
+  final build = windowsBuildNumber(osVersion);
+  if (build == null) return 'Windows';
+  return int.parse(build.split('.').last) >= 22000 ? 'Windows 11' : 'Windows 10';
 }
 
 /// A label/value pair that keeps [label] intact and lays [value] out beside

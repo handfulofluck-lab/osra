@@ -293,16 +293,16 @@ describe("the parent reads and deletes", () => {
   });
 
   it.each([
-    ["a guardian, whatever its permissions", { familyId: "fam-1", role: "guardian", permissions: ["alerts"] }],
-    ["a co-parent removed a moment ago", null],
-    ["a co-parent who moved to another family", { familyId: "fam-2", role: "co-parent" }],
-  ])("%s is refused on every route", async (_name, parent) => {
+    ["a guardian, whatever its permissions", { familyId: "fam-1", role: "guardian", permissions: ["alerts"] }, 403],
+    ["a co-parent removed a moment ago", null, 403],
+    ["a co-parent who moved to another family", { familyId: "fam-2", role: "co-parent" }, 401],
+  ])("%s is refused on every route", async (_name, parent, status) => {
     // The session itself is still live: only the parent's place in the family changed.
     prismaMock.parent.findUnique.mockImplementation(async (args: { select?: { role?: boolean } }) =>
       args.select?.role ? parent : { id: "parent-1", familyId: "fam-1", role: "co-parent", sessionVersion: 0 });
     for (const [method, url] of [["GET", ""], ["GET", "/hr-1"], ["DELETE", "/hr-1"]] as const) {
       const res = await app.inject({ method, url: `/v1/help-requests${url}`, headers: authHeader(app) });
-      expect(res.statusCode, `${method} ${url}`).toBe(403);
+      expect(res.statusCode, `${method} ${url}`).toBe(status);
     }
     expect(prismaMock.helpRequest.findMany).not.toHaveBeenCalled();
     expect(prismaMock.helpRequest.findFirst).not.toHaveBeenCalled();

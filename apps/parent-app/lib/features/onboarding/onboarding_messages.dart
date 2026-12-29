@@ -15,7 +15,7 @@ String onboardingAuthError(AppLocalizations l10n, String raw) {
   if (lower.contains('invalid authentication code') || lower.contains('invalid_code')) {
     return l10n.onboardingInvalidMfaCode;
   }
-  if (raw == 'mfa_reenroll_required' || lower.startsWith('two-step verification was reset')) {
+  if (raw == 'mfa_reenroll_required' || lower.contains('two-step verification was reset')) {
     return l10n.authMfaReenrollRequired;
   }
   if (raw == 'too_many_attempts') return l10n.mfaTooManyAttempts;

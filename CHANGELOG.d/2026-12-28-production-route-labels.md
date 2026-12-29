@@ -1,0 +1,3 @@
+### Changed
+
+- **AI engine (`services/ai-engine`, follow-up to #2120 / #1637):** `load_serving_config` now accepts either supported label set (seven classes or eight classes with `gambling`) as the serving config's default `labels` while still refusing unknown or reordered labels, and `production_scoring.py` (`load_pinned_model`, `ProductionScorer.score`, `prove`) now uses each route's own model label set (`config.labels_for_tag(...)`) so mixed seven-class and eight-class production routes return and prove their own classes with warning-only severity for `gambling`. No cut-offs, release records, or production candidates are changed.

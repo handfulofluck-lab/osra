@@ -38,6 +38,11 @@ String phoneClockText(
   ));
 }
 
+/// The phone's setting now, for a text that is made without a `BuildContext` while the app is open. It is the value
+/// `MediaQuery.alwaysUse24HourFormatOf` starts from. A notification uses [savedPhoneUses24Hour] instead.
+bool phoneUses24HourNow() =>
+    WidgetsBinding.instance.platformDispatcher.alwaysUse24HourFormat;
+
 /// The saved setting. Before the app has saved one, notifications keep the 24-hour clock they always had.
 bool savedPhoneUses24Hour(SharedPreferences prefs) =>
     prefs.getBool(kPhoneUses24HourKey) ?? true;

@@ -118,5 +118,21 @@
     "reason": "#1305 item 12 / ADR-0051 makes registration non-enumerating: a new and an already-registered address get the same 202 { accepted, verificationRequired } with no token. A 409 for a duplicate is now the defect (it tells a stranger the address has an account). The renamed check is stricter: it requires the exact accepted body, not only a status. Pending verification by Codex on the #1319 Task 6 PR.",
     "acknowledgedBy": "Claude (pending Codex verification)",
     "date": "2026-11-29"
+  },
+  {
+    "kind": "check",
+    "name": "O2 generating recovery codes needs the password or a current TOTP, never the session alone (401 reauth_required)",
+    "renamedTo": "O2 generating recovery codes needs the password and a current TOTP, never the session alone (401 reauth_required)",
+    "reason": "#894 (ADR-0023, amendment of 28 December 2026): new recovery codes ask for the password and a current code. The renamed check asks for more than the old one.",
+    "acknowledgedBy": "Claude (pending Ahmed's review)",
+    "date": "2026-12-28"
+  },
+  {
+    "kind": "check",
+    "name": "O11 regenerating with the password replaces the batch: the old set is refused, ten new codes are issued",
+    "renamedTo": "O11 regenerating with the password and a code replaces the batch: the old set is refused, ten new codes are issued",
+    "reason": "#894 (ADR-0023, amendment of 28 December 2026): new recovery codes ask for the password and a current code. The renamed check asks for more than the old one.",
+    "acknowledgedBy": "Claude (pending Ahmed's review)",
+    "date": "2026-12-28"
   }
 ]
