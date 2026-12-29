@@ -268,10 +268,11 @@ jobs:
           # The SOS button in a reopened setup adds one case (583 -> 584).
           # #2031 adds 17 Ask-for-help cases (584 -> 601).
           # #1627 adds seven cases for the always-open apps (601 -> 608).
+          # #1108 adds fourteen cases for a parent PIN set from the Parent app (608 -> 622).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 608:
-              print(f"macOS test count changed: expected 608, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 608:
+          if len(tests) != 622:
+              print(f"macOS test count changed: expected 622, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 622:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")

@@ -252,6 +252,7 @@ describe("family invites (Feature #13)", () => {
     const freshClaims = app.jwt.decode(res.json().token) as { iat: number; familyId: string };
     expect(freshClaims.familyId).toBe("fam-1");
     expect(freshClaims.iat).toBeGreaterThanOrEqual(epoch);
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-2", familyId: "fam-1", role: "co-parent", permissions: [] });
     const fresh = await app.inject({ method: "GET", url: "/v1/family/invites", headers: { authorization: `Bearer ${res.json().token}` } });
     expect(fresh.statusCode).toBe(200);
     // The token minted for the previous family is dead on a parent-gated route.

@@ -73,6 +73,7 @@ final class CapabilityReportTests: XCTestCase {
         XCTAssertEqual(on["app_blocking"], "ready")
         XCTAssertEqual(on["screen_time"], "ready")
         XCTAssertEqual(on["web_filter"], "degraded")
+        XCTAssertEqual(on["reset_pin"], "ready", "#1108: the server sends a new PIN only to a build that says so")
         XCTAssertEqual(on["location"], "ready")
         for key in ["uninstall_guard", "notification_scan", "call_sms_log"] {
             XCTAssertEqual(on[key], "not_supported", key)
