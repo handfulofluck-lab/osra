@@ -191,4 +191,11 @@ void main() {
     await pump(tester, {_get: (_) => _waiting()}, language: 'ar');
     expect(shown(tester), matches(RegExp(' في (15:30|١٥:٣٠)')));
   });
+
+  for (final (language, at) in [('id', 'pukul 15.30'), ('ms', 'jam 15:30')]) {
+    testWidgets('$language has its own word for "at" between the day and the hour', (tester) async {
+      await pump(tester, {_get: (_) => _waiting()}, language: language);
+      expect(shown(tester), contains(' $at'));
+    });
+  }
 }

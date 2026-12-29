@@ -111,7 +111,7 @@
   "familyWaitCancelledOtherBody": "Un autre parent de votre famille a annulé la suppression. Rien n’a été supprimé. Pour supprimer la famille, demandez un nouveau lien.",
   "familyWaitCancelledSupportBody": "L’assistance OSRA a annulé la suppression. Rien n’a été supprimé. Si vous avez des questions, écrivez à {support}.",
   "familyWaitMemberTitle": "Une famille OSRA dont vous faites partie va être supprimée",
-  "familyWaitMemberBody": "Le propriétaire a demandé à OSRA de supprimer la famille et toutes ses données le {when}. Votre compte OSRA sera supprimé aussi. Si cela vous surprend, parlez-en au propriétaire. D’ici là, vous pouvez tous les deux annuler dans l’application OSRA.",
+  "familyWaitMemberBody": "Le propriétaire a demandé à OSRA de supprimer la famille et toutes ses données le {when}. Votre compte OSRA sera supprimé aussi. Si cela vous surprend, parlez-en au propriétaire. D’ici là, vous ou le propriétaire pouvez annuler dans l’application OSRA.",
   "familyWaitMemberOwnerOnlyBody": "Le propriétaire a de nouveau demandé à OSRA de supprimer la famille et toutes ses données le {when}. Votre compte OSRA sera supprimé aussi. Cette fois, seul le propriétaire peut annuler. Si vous pensez que le propriétaire n’a pas fait cette demande, écrivez à {support}.",
   "familyWaitMemberStoppedTitle": "La famille OSRA ne sera pas supprimée",
   "familyWaitMemberStoppedBody": "La suppression a été arrêtée. Rien n’a été supprimé.",

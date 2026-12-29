@@ -111,7 +111,7 @@
   "familyWaitCancelledOtherBody": "Ailenizdeki başka bir ebeveyn silme işlemini iptal etti. Hiçbir şey silinmedi. Aileyi silmek için yeni bir bağlantı isteyin.",
   "familyWaitCancelledSupportBody": "OSRA destek ekibi silme işlemini iptal etti. Hiçbir şey silinmedi. Sorularınız varsa {support} adresine yazın.",
   "familyWaitMemberTitle": "Üyesi olduğunuz bir OSRA ailesi silinecek",
-  "familyWaitMemberBody": "Aile sahibi, OSRA’dan aileyi ve tüm verilerini {when} tarihinde silmesini istedi. Sizin OSRA hesabınız da silinecek. Bu sizi şaşırttıysa aile sahibiyle konuşun. O zamana kadar ikiniz de OSRA uygulamasından iptal edebilirsiniz.",
+  "familyWaitMemberBody": "Aile sahibi, OSRA’dan aileyi ve tüm verilerini {when} tarihinde silmesini istedi. Sizin OSRA hesabınız da silinecek. Bu sizi şaşırttıysa aile sahibiyle konuşun. O zamana kadar siz veya aile sahibi OSRA uygulamasından iptal edebilirsiniz.",
   "familyWaitMemberOwnerOnlyBody": "Aile sahibi, OSRA’dan aileyi ve tüm verilerini {when} tarihinde silmesini tekrar istedi. Sizin OSRA hesabınız da silinecek. Bu kez yalnızca aile sahibi iptal edebilir. Bunu aile sahibinin istemediğini düşünüyorsanız {support} adresine yazın.",
   "familyWaitMemberStoppedTitle": "OSRA ailesi silinmeyecek",
   "familyWaitMemberStoppedBody": "Silme işlemi durduruldu. Hiçbir şey silinmedi.",

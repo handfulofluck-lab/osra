@@ -195,11 +195,11 @@ class _FamilyDeletionCardState extends ConsumerState<FamilyDeletionCard> {
   }
 }
 
-/// English and Arabic have the word "at" between the day and the hour, or the hour reads like a part of the date.
+/// These languages have the word "at" between the day and the hour, or the hour reads like a part of the date.
 String _time(AppLocalizations l10n, DateTime when) {
   final local = when.toLocal();
   final day = DateFormat.yMMMd(l10n.localeName);
-  final at = switch (l10n.localeName.split('_').first) { 'ar' => 'في', 'en' => 'at', _ => null };
+  final at = switch (l10n.localeName.split('_').first) { 'ar' => 'في', 'en' => 'at', 'id' => 'pukul', 'ms' => 'jam', _ => null };
   if (at != null) return '${day.format(local)} $at ${DateFormat.Hm(l10n.localeName).format(local)}';
   return day.add_Hm().format(local);
 }
