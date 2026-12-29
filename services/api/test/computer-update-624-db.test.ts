@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * #624: the update a Windows computer registers, on a real Postgres. Same loopback, trust-only database as
@@ -207,14 +207,18 @@ describeDatabase("an update of OSRA Kids that nobody confirms (#624)", () => {
     expect(await runUnconfirmedUpdateCheck(at(60))).toBe(0);
   });
 
-  // Mutants: leave the restore out; keep the old row, or its time, for the next try.
-  it("after a restore nothing about an update from before it", async () => {
-    const [before, after, again] = [await computer(), await computer(), await computer()];
-    await start(before, randomUUID(), 0);
-    await start(again, randomUUID(), 0);
-    const state = { lostAt: at(1), openedAt: at(5) };
-    await prisma.restoreRecordState.upsert({ where: { id: 1 }, create: { id: 1, ...state }, update: state });
-    try {
+  describe("after a restore", () => {
+    const restored = async (lostAt: Date | null, openedAt: Date | null) => {
+      await prisma.restoreRecordState.upsert({ where: { id: 1 }, create: { id: 1, lostAt, openedAt }, update: { lostAt, openedAt } });
+    };
+    afterEach(() => restored(null, null));
+
+    // Mutants: leave the restore out; keep the old row, or its time, for the next try.
+    it("nothing about an update from before it", async () => {
+      const [before, after, again] = [await computer(), await computer(), await computer()];
+      await start(before, randomUUID(), 0);
+      await start(again, randomUUID(), 0);
+      await restored(at(1), at(5));
       await start(after, randomUUID(), 6);
       await start(again, randomUUID(), 8);
       expect(await runUnconfirmedUpdateCheck(at(16))).toBe(1);
@@ -222,9 +226,53 @@ describeDatabase("an update of OSRA Kids that nobody confirms (#624)", () => {
       expect(await row(before)).toBeNull();
       expect((await row(again))?.startedAt).toEqual(at(8));
       expect(await alerts(after)).toHaveLength(1);
-    } finally {
-      await prisma.restoreRecordState.update({ where: { id: 1 }, data: { lostAt: null, openedAt: null } });
-    }
+      expect(await runUnconfirmedUpdateCheck(at(18))).toBe(1);
+      expect(await alerts(again)).toHaveLength(1);
+    });
+
+    // Mutant: answer "started" for the same id before looking at the restore. The row would go at the next look.
+    it("a repeat of the same id is stored anew, so its 204 has a row that is looked at", async () => {
+      const d = await computer();
+      const id = randomUUID();
+      await start(d, id, 0);
+      await restored(at(1), at(5));
+      expect(await start(d, id, 8)).toBe("started");
+      expect(await runUnconfirmedUpdateCheck(at(16))).toBe(0);
+      expect((await row(d))?.startedAt).toEqual(at(8));
+      expect(await runUnconfirmedUpdateCheck(at(18))).toBe(1);
+      expect(await alerts(d)).toHaveLength(1);
+    });
+
+    it("without a restore, a repeat of the same id keeps the first time", async () => {
+      const d = await computer();
+      const id = randomUUID();
+      await start(d, id, 0);
+      expect(await start(d, id, 8)).toBe("started");
+      expect((await row(d))?.startedAt).toEqual(at(0));
+    });
+
+    // Mutant: ask only for a restore of the last 24 hours.
+    it("the first look may come more than a day later", async () => {
+      const [before, after] = [await computer(), await computer()];
+      await start(before, randomUUID(), 0);
+      await restored(at(1), at(5));
+      await start(after, randomUUID(), 6);
+      expect(await runUnconfirmedUpdateCheck(at(5 + 24 * 60 + 1))).toBe(1);
+      expect(await alerts(before)).toHaveLength(0);
+      expect(await row(before)).toBeNull();
+      expect(await alerts(after)).toHaveLength(1);
+    });
+
+    // Mutant: the same, for the next try.
+    it("a try more than a day later doesn't take over the time from before", async () => {
+      const d = await computer();
+      await start(d, randomUUID(), 0);
+      await restored(at(1), at(5));
+      const late = 5 + 24 * 60 + 1;
+      await start(d, randomUUID(), late);
+      expect((await row(d))?.startedAt).toEqual(at(late));
+      expect(await runUnconfirmedUpdateCheck(at(late + 1))).toBe(0);
+    });
   });
 
   it("goes with its computer", async () => {

@@ -6,7 +6,7 @@ import { storeAlertOnce } from "./alerts.js";
 import { checkActiveConsent } from "./consent.js";
 import { computerNameInSentence } from "./deviceDisplayName.js";
 import { deviceLifecycleLockKey } from "./deviceCommands.js";
-import { recentRestore } from "./restoreRecord.js";
+import { lastRestoreOpening } from "./restoreRecord.js";
 
 /**
  * #624: while OSRA Kids is replaced on a Windows computer, nothing on it can say that something went wrong. So the
@@ -30,19 +30,21 @@ export const lockComputer = (tx: Prisma.TransactionClient, deviceId: string) =>
 
 /**
  * The time counts from the first try since the last confirmation, so tries close together can't keep the message away.
- * `started` also answers a repeat. `ended`: this try was confirmed already,
- * so nobody would notice if it began now; the computer needs a new id.
+ * `started` also answers a repeat. `ended`: this try was confirmed already, so nobody would notice if it began now; the
+ * computer needs a new id.
  */
 export async function registerUpdateStart(
   device: UpdatingDevice, update: z.infer<typeof UpdateStartSchema>, now: Date = new Date(),
 ): Promise<"started" | "ended"> {
-  const openedAt = (await recentRestore(now))?.openedAt;
+  const openedAt = await lastRestoreOpening();
   return prisma.$transaction(async (tx) => {
     await lockComputer(tx, device.id);
     const row = (await tx.computerUpdate.findUnique({ where: { deviceId: device.id } })) ?? null;
-    if (row?.updateId === update.updateId) return row.confirmedAt ? "ended" : "started";
-    // A row from before a restore may have been confirmed since: it doesn't count.
-    const open = row && !row.confirmedAt && !(openedAt && row.startedAt < openedAt) ? row : null;
+    // An unconfirmed row from before a restore may have been confirmed since: it doesn't count, also not for a repeat of its
+    // own id. That repeat is stored anew, because every 204 needs a row that the check still looks at.
+    const old = row !== null && !row.confirmedAt && openedAt !== null && row.startedAt < openedAt;
+    if (row?.updateId === update.updateId && !old) return row.confirmedAt ? "ended" : "started";
+    const open = row && !row.confirmedAt && !old ? row : null;
     // Once the parents know that this computer hasn't confirmed, the next try doesn't tell them again.
     const data = {
       updateId: update.updateId, build: update.build, confirmedAt: null,

@@ -1,6 +1,6 @@
 import { prisma } from "../db.js";
 import { overdue, tellUpdateNotConfirmed } from "../lib/computerUpdate.js";
-import { recentRestore } from "../lib/restoreRecord.js";
+import { lastRestoreOpening } from "../lib/restoreRecord.js";
 
 /**
  * #624: once a minute, tells the parents about every computer whose update wasn't confirmed within ten minutes
@@ -13,8 +13,8 @@ export async function runUnconfirmedUpdateCheck(now: Date = new Date()): Promise
   const rows = await prisma.computerUpdate.findMany({ where: overdue(now), select: { deviceId: true, startedAt: true } });
   if (rows.length === 0) return 0;
   // A database from a backup doesn't know what was confirmed after it. An update from before the restore tells nothing,
-  // also not when the restore is long ago.
-  const openedAt = (await recentRestore(now))?.openedAt;
+  // also not when this check comes days after the restore.
+  const openedAt = await lastRestoreOpening();
   let told = 0;
   for (const { deviceId, startedAt } of rows) {
     try {
